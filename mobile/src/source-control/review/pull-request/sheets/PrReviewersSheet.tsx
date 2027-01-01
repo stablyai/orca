@@ -20,6 +20,7 @@ import { isSessionErrorVerdict } from '../../../../session/session-connection-ve
 import { useReviewerPeople } from './use-reviewer-people'
 import { filterReviewerCandidates } from './reviewer-candidate-search'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
 import { livePrDetails, readyPrData, type MobilePrTab } from '../use-mobile-pr-tab'
@@ -139,13 +140,15 @@ export function PrReviewersSheet({
       <SheetHeader
         title={t('pullRequest.reviewersSection.title', 'Reviewers')}
         subtitle={
-          approvals === 1
-            ? t('pullRequest.reviewersSheet.approvals_one', '{{count}} approval', {
-                count: approvals
-              })
-            : t('pullRequest.reviewersSheet.approvals_other', '{{count}} approvals', {
-                count: approvals
-              })
+          !details
+            ? undefined
+            : approvals === 1
+              ? t('pullRequest.reviewersSheet.approvals_one', '{{count}} approval', {
+                  count: approvals
+                })
+              : t('pullRequest.reviewersSheet.approvals_other', '{{count}} approvals', {
+                  count: approvals
+                })
         }
         trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: tab.closeSheet }}
       />
@@ -192,12 +195,10 @@ export function PrReviewersSheet({
           )
         ) : !details ? (
           detailsFailed ? (
-            <Text style={sheetStyles.error}>
-              {t(
-                'pullRequest.reviewersSection.loadFailed',
-                'Could not load reviewers. Tap refresh to try again.'
-              )}
-            </Text>
+            <MobileLoadErrorState
+              error={null}
+              onRetry={() => tab.refetch({ includeDetails: true, refresh: true })}
+            />
           ) : (
             <WaitSpinner />
           )
@@ -218,24 +219,26 @@ export function PrReviewersSheet({
                   </Text>
                 }
                 accessory={
-                  <Pressable
-                    onPress={() => removeReviewer(row.login)}
-                    disabled={actions.isBusy({ kind: 'reviewer', login: row.login })}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={t(
-                      'pullRequest.reviewersSection.removeReviewer',
-                      'Remove {{login}}',
-                      { login: row.login }
-                    )}
-                    style={({ pressed }) => pressed && pressedStyle}
-                  >
-                    {actions.isBusy({ kind: 'reviewer', login: row.login }) ? (
-                      <ActivityIndicator size="small" color={colors.textMuted} />
-                    ) : (
-                      <X size={16} color={colors.textMuted} strokeWidth={2.2} />
-                    )}
-                  </Pressable>
+                  <ReadFirst alike>
+                    <Pressable
+                      onPress={() => removeReviewer(row.login)}
+                      disabled={actions.isBusy({ kind: 'reviewer', login: row.login })}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={t(
+                        'pullRequest.reviewersSection.removeReviewer',
+                        'Remove {{login}}',
+                        { login: row.login }
+                      )}
+                      style={({ pressed }) => pressed && pressedStyle}
+                    >
+                      {actions.isBusy({ kind: 'reviewer', login: row.login }) ? (
+                        <ActivityIndicator size="small" color={colors.textMuted} />
+                      ) : (
+                        <X size={16} color={colors.textMuted} strokeWidth={2.2} />
+                      )}
+                    </Pressable>
+                  </ReadFirst>
                 }
               />
             ))}

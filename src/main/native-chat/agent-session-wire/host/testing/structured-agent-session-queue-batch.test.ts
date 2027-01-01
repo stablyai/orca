@@ -11,6 +11,10 @@ import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agen
 import { queueBatchAttempt } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { batchRequest, openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
 import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
+import {
+  QueuedMessageAdmissionUnavailableError,
+  QueuedMessageNotOwedError
+} from '../../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { typedOnAnotherDevice } from '../../../../bots/turns/bot-typed-in-orca'
@@ -395,3 +399,120 @@ it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi 
     expect(rig!.host.collaboratorsForTests().sessions.get(SESSION)!.child).toBe(child)
   }
 )
+
+it.each(['success', 'failure'] as const)(
+  'takes back a card whose author lost the chat instead of running it, after a turn’s %s',
+  async (outcome) => {
+    const by = (accountId: string) => ({
+      ...hostTestMessage(accountId),
+      typedBy: { by: 'device' as const, deviceId: accountId, accountId, share: true as const }
+    })
+    const finish = await seedQueue([by('usr_gone'), by('usr_here'), by('usr_too')], undefined, {
+      hostDeps: {
+        assertQueuedMessageAllowed: (_session, messageId, typedBy) => {
+          if (typedBy?.by === 'device' && typedBy.accountId === 'usr_gone') {
+            throw new QueuedMessageNotOwedError(messageId, 'stale')
+          }
+        }
+      }
+    })
+    await finish(outcome)
+    const waiting = async () => (await snapshot()).messageIds.length
+    if (outcome === 'failure') {
+      // The failure holds the queue, so the owner presses Send all.
+      expect(await sendAll(await snapshot())).toMatchObject({
+        ok: false,
+        refusal: { message: QUEUE_BATCH_BLOCK_COPY.changed }
+      })
+      expect(await waiting()).toBe(2)
+      expect(await sendAll(await snapshot())).toMatchObject({ ok: true })
+    }
+    const handedOver = () => JSON.stringify(rig!.dispatch.mock.calls)
+    await eventually(() => expect(handedOver()).toContain('usr_here'))
+    expect(handedOver()).not.toContain('usr_gone')
+    expect(JSON.stringify(await journal().queuedMessages.list())).not.toContain('usr_gone')
+  }
+)
+
+it('leaves a Send all as it is while nobody can say whether a teammate may still be in the chat', async () => {
+  let readable = false
+  const asked = vi.fn((..._card: [string, string, unknown]) => {
+    if (!readable) {
+      throw new QueuedMessageAdmissionUnavailableError(new Error('busy'))
+    }
+  })
+  const typedBy = { by: 'device', deviceId: 'd-1', accountId: 'usr_mate', share: true } as const
+  const bodies = [hostTestMessage('owner'), { ...hostTestMessage('mate'), typedBy }]
+  const hostDeps = { assertQueuedMessageAllowed: asked }
+  const finish = await seedQueue(bodies, undefined, { hostDeps })
+  await finish()
+  const batch = await snapshot()
+  const before = await journal().queuedMessages.list()
+  asked.mockClear()
+  expect(await sendAll(batch)).toMatchObject({ ok: false })
+  expect(await journal().queuedMessages.list()).toEqual(before)
+  readable = true
+  expect(await sendAll(batch)).toMatchObject({ ok: true })
+  // The owner's own message is never asked about.
+  expect(asked).toHaveBeenCalledTimes(2)
+  expect(asked).toHaveBeenCalledWith(SESSION, batch.messageIds[1], expect.objectContaining(typedBy))
+  expect(asked).not.toHaveBeenCalledWith(SESSION, batch.messageIds[0], undefined)
+})
+
+it.each(['while the usage limit is read', 'just before it is stored'] as const)(
+  'runs nothing of a teammate who loses the chat during a Send all, %s',
+  async (when) => {
+    let shared = true
+    const typedBy = { by: 'device', deviceId: 'd-1', accountId: 'usr_mate', share: true } as const
+    const bodies = [hostTestMessage('owner'), { ...hostTestMessage('mate'), typedBy }]
+    const finish = await seedQueue(bodies, undefined, {
+      hostDeps: {
+        assertQueuedMessageAllowed: (_session, messageId) => {
+          if (!shared) {
+            throw new QueuedMessageNotOwedError(messageId, 'stale')
+          }
+        }
+      }
+    })
+    await finish()
+    const batch = await snapshot()
+    const { queuedMessages, reads } = journal()
+    const limitCut = reads.usageLimitCut.bind(reads)
+    const append = journal().appendQueueBatch.bind(journal())
+    if (when === 'just before it is stored') {
+      // The last write is the one that stores a batch with a teammate's message.
+      vi.spyOn(journal(), 'appendQueueBatch').mockImplementation((...args) => {
+        shared = args.at(-1) !== true
+        return append(...args)
+      })
+    } else {
+      vi.spyOn(reads, 'usageLimitCut').mockImplementationOnce(async (...args) => {
+        const cut = await limitCut(...args)
+        shared = false
+        return cut
+      })
+    }
+    const sent = rig!.dispatch.mock.calls.length
+    expect(await sendAll(batch)).toMatchObject({
+      ok: false,
+      refusal: { message: QUEUE_BATCH_BLOCK_COPY.changed }
+    })
+    expect(shared).toBe(false)
+    expect((await queuedMessages.list()).map(({ messageId }) => messageId)).toEqual([
+      batch.messageIds[0]
+    ])
+    expect(rig!.dispatch.mock.calls.length).toBe(sent)
+  }
+)
+
+it('reads no queue for a Send all without a teammate’s message', async () => {
+  const finish = await seedQueue(['one', 'two'].map(hostTestMessage))
+  await finish()
+  const batch = await snapshot()
+  const { queuedMessages } = journal()
+  const listed = vi.spyOn(queuedMessages, 'list')
+  const appended = vi.spyOn(journal(), 'appendQueueBatch')
+  expect(await sendAll(batch)).toMatchObject({ ok: true })
+  expect(appended).toHaveBeenCalledTimes(1)
+  expect(listed).not.toHaveBeenCalled()
+})

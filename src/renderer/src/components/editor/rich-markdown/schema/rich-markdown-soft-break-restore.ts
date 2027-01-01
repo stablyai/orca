@@ -3,7 +3,7 @@ import { isHtmlLineBreak } from '../raw-source/raw-markdown-html-source-dom'
 
 export type TextRange = { from: number; to: number }
 /** Replace `from`..`to` of the reparsed text with `text`, the whitespace the document had there. */
-export type SoftBreakRestore = TextRange & { text: string }
+type SoftBreakRestore = TextRange & { text: string }
 /** The character on each side of the reparsed range in its paragraph, '' at the paragraph's edge. */
 export type RangeNeighbors = { left: string; right: string }
 
