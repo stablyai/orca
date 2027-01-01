@@ -489,11 +489,10 @@ export function BotAutomationEditor(props: {
           </>
         )}
         <BotAutomationRunsOnRows
-          {...{ client, disabled }}
+          {...{ client, disabled, present: props.present }}
           value={form.runsOn}
           botRunsOn={bot?.runsOn ?? null}
           inChat={target?.runsIn === 'chat'}
-          present={props.present}
           onChange={(runsOn) => change({ runsOn })}
         />
       </View>
