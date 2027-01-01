@@ -1,5 +1,5 @@
-import type { PluginThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-theme-artifact'
-import { paintableThemeColorOr } from '../../../../../shared/theme/theme-color-value-policy'
+import type { PluginThemeRegistration } from '#shared/plugins/artifacts/plugin-theme-artifact'
+import { paintableThemeColorOr } from '#shared/theme/theme-color-value-policy'
 
 /** A two-tone chip of a theme's background and accent. */
 export function ThemeColorSwatch({

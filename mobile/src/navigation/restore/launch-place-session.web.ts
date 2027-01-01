@@ -16,6 +16,18 @@ export function recordHomeTab(tab: string): void {
     .catch(() => undefined)
 }
 
+/** Whether this Home is the one on screen: one drawn behind it, to take its place, is refused its tab. */
+export async function isHomeInView(tab: string): Promise<boolean> {
+  const said = await readPageComputers()
+    ?.act({ action: 'home-tab', tab })
+    .catch(() => undefined)
+  return said?.done !== false
+}
+
+export function useReopenedTrail(): string[] | undefined {
+  return undefined
+}
+
 export function useRecordedPageSession(): (href: string) => void {
   return () => {}
 }

@@ -11,8 +11,8 @@ import {
   isActiveMoveSourcePath
 } from '@/lib/editor/file-operations/editor-path-move-inflight'
 import { lazyWorktreeHostIgnoresLetterCase } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import {
   ORCA_WORKTREE_FILE_CHANGE_EVENT,
   type WorktreeFileChangeEventDetail
@@ -37,7 +37,7 @@ import {
   supersedeOverflowProbesForBatch
 } from './editor-external-watch-overflow'
 import { hasRenameCorrelatedCreate } from './editor-external-watch-rename-correlation'
-import { WATCH_BATCH_INTERVAL_MS } from '../../../../../../shared/file-watch/filesystem-watch-batch-window'
+import { WATCH_BATCH_INTERVAL_MS } from '#shared/file-watch/filesystem-watch-batch-window'
 
 function isTargetList(
   found: EditorExternalWatchTarget | readonly EditorExternalWatchTarget[] | undefined

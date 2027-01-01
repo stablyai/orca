@@ -7,8 +7,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botTelegramCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotTelegram, useBotTelegram } from '@/lib/bot-telegram-state'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { Bot, BotTelegramLink } from '../../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { Bot, BotTelegramLink } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
@@ -123,6 +123,7 @@ export function BotTelegramCard({
     { handle: face.handle, ...HOW_TO_ASK_ESCAPED }
   )
 
+  const ownerConnects = bot.shareViewer?.ownerConnects
   // Setting up again replaces every agent's saved credentials, so only the owner may.
   const unreadable = face.kind === 'credentials-unreadable'
   const lead =
@@ -182,7 +183,9 @@ export function BotTelegramCard({
       </BotConnectorNotice>
     ) : face.kind === 'unclaimed' ? (
       <BotConnectorNotice
-        actionLabel={t('bots.telegram.card.finishSetup', 'Finish setup')}
+        actionLabel={
+          ownerConnects ? undefined : t('bots.telegram.card.finishSetup', 'Finish setup')
+        }
         disabled={busy}
         onAction={finishSetup}
       >
@@ -190,7 +193,7 @@ export function BotTelegramCard({
       </BotConnectorNotice>
     ) : face.kind === 'auth-error' ? (
       <BotConnectorNotice
-        actionLabel={t('bots.telegram.card.reconnect', 'Reconnect')}
+        actionLabel={ownerConnects ? undefined : t('bots.telegram.card.reconnect', 'Reconnect')}
         disabled={busy}
         onAction={reconnectBot}
       >

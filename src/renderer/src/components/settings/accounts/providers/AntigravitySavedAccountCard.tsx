@@ -1,15 +1,15 @@
-import { LogIn } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
 import type { AntigravityAccountSummary } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
-import { Button } from '../../../ui/button'
 import { AccountCard } from '../account-card'
+import { SignInAgainButton, type AccountProblem } from '../account-problem'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
+import { EmptyAccountUsage } from '../account-usage-empty'
 import type {
   InactiveAntigravityReadStatus,
   ProviderRateLimits
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { AntigravityUnreadUsage } from '../../../status-bar/accounts/AntigravityUnreadUsage'
+import { antigravityUnreadReason } from '../../../status-bar/accounts/AntigravityUnreadUsage'
 import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-labels'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
@@ -33,8 +33,7 @@ export function AntigravitySavedAccountCard({
   unreadStatus,
   paused = false,
   adc,
-  expiredTag,
-  expired,
+  expiredOn,
   cardError,
   signInAlert,
   note,
@@ -57,8 +56,8 @@ export function AntigravitySavedAccountCard({
   unreadStatus: InactiveAntigravityReadStatus | undefined | null
   paused?: boolean
   adc: boolean
-  expiredTag: string
-  expired: boolean
+  /** "Expired 12/19/2026" while this account's login must be renewed. */
+  expiredOn: string | null
   cardError: React.ReactNode
   signInAlert: React.ReactNode
   note: string | null
@@ -85,49 +84,52 @@ export function AntigravitySavedAccountCard({
           time: formatTimeAgo(limits.updatedAt, t)
         })
       : null
-  const subtitle = joinAccountDetails([namedEmail, note ?? lastRead])
-  const canRemove = !expired && !active
+  const expired = expiredOn !== null
+  // Without a button to say it, the row itself says the login has expired.
+  const detail = joinAccountDetails([note, signInAgain ? null : expiredOn])
+  // An inactive account's host says when its login no longer reads usage.
+  const heldOut = !active && unreadStatus === 'sign-in-hold'
+  const unreadReason = unreadStatus == null ? null : antigravityUnreadReason(unreadStatus, t)
+  const problem: AccountProblem | null = expired
+    ? { lines: [expiredOn] }
+    : heldOut && signInAgain && unreadReason
+      ? { lines: [unreadReason] }
+      : null
   const isEditing = rename?.editingId === account.id
   const renaming = rename?.pendingIds.has(account.id) === true
   const signInAgainLabel = t('accounts.antigravity.signInAgain', 'Sign in again')
-  const menuSignInAgain = !expired && signInAgain
-  const current = active && !drifted && !adc && !expired
-  const moreMenu =
-    rename || menuSignInAgain || onTogglePause || canRemove ? (
-      <AccountRowMoreMenu
-        accountLabel={label}
-        t={t}
-        rename={
-          rename
-            ? { disabled: busy, pending: renaming, onRename: () => rename.start(account) }
-            : undefined
-        }
-        signInAgain={
-          menuSignInAgain
-            ? {
-                label: signInAgainLabel,
-                disabled: busy || signInAgain.disabled,
-                onSignInAgain: signInAgain.onClick
-              }
-            : undefined
-        }
-        pause={onTogglePause ? { paused, disabled: busy, onToggle: onTogglePause } : undefined}
-        remove={
-          canRemove
-            ? {
-                label: t('accounts.antigravity.remove', 'Remove'),
-                disabled: busy,
-                onRemove
-              }
-            : undefined
-        }
-      />
-    ) : null
+  const menuSignInAgain = !problem && signInAgain
+  const current = active && !drifted && !adc
+  const moreMenu = (
+    <AccountRowMoreMenu
+      accountLabel={label}
+      t={t}
+      rename={
+        rename
+          ? { disabled: busy, pending: renaming, onRename: () => rename.start(account) }
+          : undefined
+      }
+      signInAgain={
+        menuSignInAgain
+          ? {
+              label: signInAgainLabel,
+              disabled: busy || signInAgain.disabled,
+              onSignInAgain: signInAgain.onClick
+            }
+          : undefined
+      }
+      pause={onTogglePause ? { paused, disabled: busy, onToggle: onTogglePause } : undefined}
+      remove={{
+        label: t('accounts.antigravity.remove', 'Remove'),
+        disabled: busy,
+        onRemove
+      }}
+    />
+  )
   return (
     <AccountCard
       accountId={account.id}
       orderHandle={orderHandle}
-      stackActions={expired}
       title={
         isEditing && rename ? (
           <AccountNameInlineEdit
@@ -145,65 +147,46 @@ export function AntigravitySavedAccountCard({
       label={label}
       usage={
         limits ? (
-          <AccountCardUsage
+          <AccountCardUsage provider="antigravity" reading={limits} isRefreshing={false} t={t} />
+        ) : !active && unreadReason ? (
+          <EmptyAccountUsage
             provider="antigravity"
-            reading={limits}
-            isRefreshing={false}
-            paused={paused}
-            t={t}
+            reason={unreadReason}
+            loading={unreadStatus === 'reading'}
           />
-        ) : !active && unreadStatus != null ? (
-          paused ? (
-            <span className="opacity-60">
-              <AntigravityUnreadUsage status={unreadStatus} />
-            </span>
-          ) : (
-            <AntigravityUnreadUsage status={unreadStatus} />
-          )
         ) : undefined
       }
-      info={limits && <AccountUsageDetails limits={limits} />}
+      info={limits ? <AccountUsageDetails limits={limits} /> : !active && unreadReason}
+      problem={problem}
       paused={paused}
       editing={isEditing}
       renaming={renaming}
-      attention={expired ? expiredTag : undefined}
+      notes={[lastRead]}
+      email={namedEmail}
       detail={
-        cardError || (expired && signInAlert) || subtitle ? (
+        cardError || (expired && signInAlert) ? (
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-            {cardError ?? (expired ? signInAlert : null)}
-            {subtitle ? (
-              <span className="truncate" title={subtitle}>
-                {subtitle}
-              </span>
-            ) : null}
+            {cardError ?? signInAlert}
+            {detail}
           </span>
-        ) : undefined
+        ) : (
+          detail || undefined
+        )
       }
       onSelect={expired && signInAgain ? undefined : onSelect}
       selecting={selecting}
       selectDisabled={busy}
-      actions={
-        (expired && signInAgain) || moreMenu ? (
-          <>
-            {expired && signInAgain ? (
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                disabled={busy || signInAgain.disabled}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  signInAgain.onClick()
-                }}
-              >
-                <LogIn />
-                {signInAgainLabel}
-              </Button>
-            ) : null}
-            {moreMenu}
-          </>
-        ) : null
+      action={
+        problem && signInAgain ? (
+          <SignInAgainButton
+            identity={label}
+            problem={problem}
+            disabled={busy || signInAgain.disabled}
+            onSignIn={signInAgain.onClick}
+          />
+        ) : undefined
       }
+      menu={moreMenu}
     />
   )
 }

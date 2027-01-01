@@ -1,6 +1,6 @@
 import type { TerminalTab } from '../terminal-tab-types'
 
-export type NumberedTerminal = Pick<TerminalTab, 'defaultTitle' | 'title'>
+type NumberedTerminal = Pick<TerminalTab, 'defaultTitle' | 'title'>
 
 export function terminalOrdinalOf(tab: NumberedTerminal): number | null {
   const match = /^Terminal (\d+)$/.exec(tab.defaultTitle ?? tab.title)

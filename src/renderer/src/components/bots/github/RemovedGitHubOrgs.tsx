@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
 import { BotAppRowButton } from '../apps/BotAppRow'
 

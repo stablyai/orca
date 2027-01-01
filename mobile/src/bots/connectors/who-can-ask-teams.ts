@@ -1,14 +1,12 @@
 // Who can ask's lists for Microsoft Teams, one per company, as the desktop's use-teams-who-can-ask builds
 // them. Teams is set up on the computer; here each company's people can be added, seen and removed.
-import { botTeamsCompanies, teamsMembersOf } from '../../../../src/shared/bot-types'
-import { teamsPeopleFound } from '../../../../src/shared/bots/access/bot-people-found'
-import {
-  botConnectorTitles,
-  teamsTitleParts
-} from '../../../../src/shared/bots/connectors/bot-connector-titles'
-import { botIsInTeams } from '../../../../src/shared/connectors/chat-app-registry'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../src/shared/connectors/connector-cloud-contract'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
+import { botTeamsCompanies, teamsMembersOf } from '#shared/bot-types'
+import { teamsPeopleFound } from '#shared/bots/access/bot-people-found'
+import { botConnectorTitles, teamsTitleParts } from '#shared/bots/connectors/bot-connector-titles'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+import { botIsInTeams } from '#shared/connectors/chat-app-registry'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostReadClient } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -24,6 +22,31 @@ export type TeamsReads = {
   /** Its Orca account doesn't have Teams. A company stays saved when Teams is switched off: its people
    *  can then only be seen and removed. */
   off: boolean
+}
+
+/** Each company's name, alike everywhere, the last step before access is given too. */
+function companyTitlesOf(bot: PhoneBot, separator: string) {
+  const companies = botTeamsCompanies(bot)
+  return botConnectorTitles(
+    companies.map((company) => ({
+      key: company.companyId,
+      ...teamsTitleParts(company, companies)
+    })),
+    separator
+  )
+}
+
+/** Orca Cloud keeps no company's name, so a request from Teams gets it from the bot, as on the desktop. */
+export function withTeamsCompanyNames(
+  requests: readonly ConnectorAccessRequest[],
+  bot: PhoneBot | undefined,
+  t: Translate
+): readonly ConnectorAccessRequest[] {
+  const titles = bot && companyTitlesOf(bot, t('bots.connector.titleSeparator', ' · '))
+  return requests.map((request) => ({
+    ...request,
+    workspaceName: request.workspaceName || titles?.get(request.workspaceId)?.name || ''
+  }))
 }
 
 export function teamsConnectors({
@@ -44,13 +67,7 @@ export function teamsConnectors({
   separator: string
 } & TeamsReads): WhoCanAskConnector[] {
   const companies = botTeamsCompanies(bot)
-  const companyTitles = botConnectorTitles(
-    companies.map((company) => ({
-      key: company.companyId,
-      ...teamsTitleParts(company, companies)
-    })),
-    separator
-  )
+  const companyTitles = companyTitlesOf(bot, separator)
   const place = t('bots.teams.whoCanAsk.place', '{{name}}’s teams', { name: bot.name })
   const whoCanBeAdded = t(
     'bots.teams.whoCanAsk.noMatchDetail',
@@ -59,7 +76,6 @@ export function teamsConnectors({
   )
   const lists = companies.map((company): WhoCanAskConnector => {
     const { companyId } = company
-    // Named alike everywhere, the last step before access is given too.
     const name = companyTitles.get(companyId)?.name ?? null
     const ready = botIsInTeams({ teamsCompanies: [company] })
     return {

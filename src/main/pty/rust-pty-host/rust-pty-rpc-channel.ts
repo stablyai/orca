@@ -50,9 +50,9 @@ export class RustPtyRpcChannel {
     this.sendFrame(encodeJsonCommandFrame(command))
   }
 
-  sendChunkedWrite(ptyId: number, data: string, expectedFgPgid?: number): void {
+  sendChunkedWrite(ptyId: number, data: string, expectedFgPgid?: number): void | false {
     if (this.isClosed() || this.stdin.destroyed) {
-      return
+      return false
     }
     const bytes = Buffer.from(data, 'utf8')
     let queue = this.writeQueues.get(ptyId)
@@ -69,7 +69,7 @@ export class RustPtyRpcChannel {
         )
       }
       this.flushQueue()
-      return
+      return false
     }
     for (let offset = 0; offset < bytes.length;) {
       let end = Math.min(bytes.length, offset + MAX_WRITE_CHUNK_BYTES)

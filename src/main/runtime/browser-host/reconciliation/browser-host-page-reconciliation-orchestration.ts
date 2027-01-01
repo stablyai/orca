@@ -12,7 +12,7 @@ import {
   type BrowserHostRuntimePageIntent
 } from './browser-host-page-reconciliation-plan'
 
-export type BrowserHostPageReconciliationOptions = {
+type BrowserHostPageReconciliationOptions = {
   maxConcurrency?: number
   actionTimeoutMs?: number
   signal?: AbortSignal

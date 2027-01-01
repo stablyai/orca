@@ -8,7 +8,7 @@ import { phoneDictationFailedMessage } from './recording/mobile-dictation-device
 import { dictationFailureMessage, dictationSessionLostMessage } from './mobile-dictation-setup'
 
 // Active: starting or recording, so the mic is a Stop.
-export type MobileDictationMicState = { starting: boolean; active: boolean; processing: boolean }
+type MobileDictationMicState = { starting: boolean; active: boolean; processing: boolean }
 
 // One set of dictation labels for the chat composer, the terminal and the pill.
 export const dictationControlsCopy = {

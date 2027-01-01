@@ -28,7 +28,7 @@ function joinGuestDrivePath(root: string, tail: string): string {
 }
 
 /** Shell words for host paths plus the lines that must run first; empty `prelude` when none is a drive path. */
-export type WslGuestShellPaths = { prelude: string; words: string[] }
+type WslGuestShellPaths = { prelude: string; words: string[] }
 
 /**
  * `C:\src\app` becomes a word that expands to `<C: mount>/src/app` in the guest; other values, and

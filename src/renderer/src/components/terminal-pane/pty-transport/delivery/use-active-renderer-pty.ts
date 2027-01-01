@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { useEffect } from 'react'
 
 export function useActiveRendererPty({

@@ -2,6 +2,11 @@ import { mockBrowserManager } from '../browser/agent-browser/testing/agent-brows
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
 import { expect, it } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
+import {
+  BACKEND_BROWSER_HOST,
+  BACKEND_BROWSER_ROWS,
+  BACKEND_RUNTIME_RPC_LIMITS
+} from '#shared/backend/backend-runtime-contract'
 import { handleBrowserCommand } from '../backend-desktop/backend-browser-command-handler'
 import { AgentPageCommands } from '../browser/agent-browser/command-queue/agent-page-commands'
 import { AgentPageQueues } from '../browser/agent-browser/command-queue/agent-page-queues'
@@ -30,11 +35,11 @@ function wrap(port: MessagePort): BackendPort {
 
 function connect(commands: RuntimeBrowserCommands, onClose?: () => void) {
   const { port1, port2 } = new MessageChannel()
-  const main = new BackendPortRpc(
+  const main: BackendPortRpc = new BackendPortRpc(
     wrap(port1),
     'main',
     (_method, params, signal, connection) =>
-      handleBrowserCommand(params, signal, connection, async () => commands),
+      handleBrowserCommand(params, signal, connection, async () => commands, main),
     onClose
   )
   const backend = new BackendPortRpc(wrap(port2), 'backend', async () => null)
@@ -140,6 +145,179 @@ it('preserves agent identity and prevents a queued action after the backend dies
     )
   } finally {
     hold.resolve()
+    backend.close()
+    main.close()
+  }
+})
+
+it('opens in the new owner when the workspace moves while its window is loading', async () => {
+  const { getRuntimeDesktopSurface, setRuntimeDesktopSurface } =
+    await import('../runtime/construction/runtime-desktop-surface')
+  const { createBrowserTabInRenderer } =
+    await import('../runtime/browser/tabs/browser-tab-renderer-create')
+  const previous = getRuntimeDesktopSurface()
+  let owner = 'first'
+  setRuntimeDesktopSurface({
+    ...previous,
+    windowIdOfKey: (key) => (key === 'first' ? 2 : key === 'second' ? 3 : 1),
+    hasWindow: () => true,
+    hasLiveRenderer: () => true,
+    isBrowserTabsReady: (id) => id !== 2,
+    whenBrowserTabsReady: async () => {
+      owner = 'second'
+      return true
+    },
+    requestRenderer: async <T>(id: number) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only tab creation requests reach this renderer.
+      return { requestId: 'create', browserPageId: `window-${id}` } as T
+    }
+  })
+  try {
+    const host = {
+      getAuthoritativeWindowId: () => 1,
+      ownerWindowKeyForBrowserTarget: async () => owner
+    }
+    expect(
+      await createBrowserTabInRenderer(host, 'about:blank', 'workspace', null, undefined)
+    ).toEqual({ browserPageId: 'window-3' })
+  } finally {
+    setRuntimeDesktopSurface(previous)
+  }
+})
+
+it('cancels evaluation while the workspace lookup is still held', async () => {
+  const lookup = Promise.withResolvers<never>()
+  const cancel = new AbortController()
+  const commands = backendBrowserCommands(
+    {
+      call: async () => {
+        throw new Error('unexpected forward')
+      }
+    },
+    new AbortController().signal,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: evaluation stops at the held workspace lookup.
+    { getRuntimeId: () => 'core', resolveWorkspaceSelector: () => lookup.promise } as never
+  )
+  const result = commands.browserEval({ expression: '1', worktree: 'id:w' }, cancel.signal)
+  cancel.abort(new Error('cancelled'))
+  try {
+    await expect(result).rejects.toThrow('cancelled')
+  } finally {
+    lookup.reject(new Error('late lookup failure'))
+  }
+})
+
+it('delivers a page removal while browser workspace lookups are saturated', async () => {
+  const { port1, port2 } = new MessageChannel()
+  const hold = Promise.withResolvers<void>()
+  const limits = {
+    ...BACKEND_RUNTIME_RPC_LIMITS,
+    channels: { ...BACKEND_RUNTIME_RPC_LIMITS.channels, 'runtime-browser': 1 },
+    maxWaiting: 1
+  }
+  const main = new BackendPortRpc(wrap(port1), 'main', async () => null, undefined, undefined, {
+    limits
+  })
+  const backend = new BackendPortRpc(
+    wrap(port2),
+    'backend',
+    async (method, params) =>
+      method === BACKEND_BROWSER_HOST ? hold.promise.then(() => null) : params,
+    undefined,
+    undefined,
+    { limits }
+  )
+  const busy = Promise.all([main.call(BACKEND_BROWSER_HOST), main.call(BACKEND_BROWSER_HOST)])
+  try {
+    const removal = { pages: [['closed', null]] }
+    await expect(main.call(BACKEND_BROWSER_ROWS, removal)).resolves.toEqual(removal)
+  } finally {
+    hold.resolve()
+    await busy
+    main.close()
+    backend.close()
+  }
+})
+
+it('stops a capture that finishes starting after its viewer cancelled', async () => {
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  const stopped = Promise.withResolvers<void>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only capture startup crosses the real control port here.
+  const commands = {
+    browserStop: async () => undefined,
+    browserScreencast: async () => {
+      started.resolve()
+      await finish.promise
+      return {
+        session: { done: stopped.promise, stop: stopped.resolve },
+        ready: { type: 'ready', subscriptionId: 'sub', browserPageId: 'page', format: 'jpeg' }
+      }
+    }
+  } as unknown as RuntimeBrowserCommands
+  const { main, backend, proxy } = connect(commands)
+  try {
+    const cancel = new AbortController()
+    const result = runWithActiveRpcCaller({ kind: 'paired-device', deviceId: 'phone' }, () =>
+      proxy
+        .browserScreencast(
+          { page: 'page', format: 'jpeg' },
+          {
+            pairedDeviceId: 'phone',
+            signal: cancel.signal,
+            sendBinary: () => true
+          }
+        )
+        .catch((error: unknown) => error)
+    )
+    await Promise.race([
+      started.promise,
+      result.then(() => {
+        throw new Error('Capture never started')
+      })
+    ])
+    cancel.abort()
+    await expect(result).resolves.toMatchObject({ name: 'AbortError' })
+    // Wait for the cancel to cross the port before the provider returns its handle.
+    await proxy.browserStop({ page: 'page' })
+    finish.resolve()
+    await stopped.promise
+  } finally {
+    finish.resolve()
+    backend.close()
+    main.close()
+  }
+})
+
+it('never arms a picker that was cancelled during its workspace lookup', async () => {
+  const armed: unknown[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The channel invokes only these two commands.
+  const commands = {
+    browserGrabSetMode: async ({ requestId }: { requestId?: string }) => {
+      armed.push(requestId)
+      return { ok: true }
+    },
+    browserGrabCancel: async () => ({ cancelled: false })
+  } as unknown as RuntimeBrowserCommands
+  const lookup = Promise.withResolvers<{ id: string }>()
+  const { main, backend } = connect(commands)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the workspace lookup is used.
+  const host = {
+    getRuntimeId: () => 'core',
+    resolveWorkspaceSelector: () => lookup.promise,
+    readBrowserTabBar: () => []
+  } as never
+  const proxy = backendBrowserCommands(backend, new AbortController().signal, host)
+  const target = { page: 'p', worktree: 'id:w' }
+  try {
+    const enable = proxy.browserGrabSetMode({ ...target, enabled: true, requestId: 'early' })
+    const cancel = proxy.browserGrabCancel({ ...target, requestId: 'early' })
+    lookup.resolve({ id: 'w' })
+    expect(await cancel).toEqual({ cancelled: true })
+    expect(await enable).toMatchObject({ ok: false })
+    await proxy.browserGrabSetMode({ ...target, enabled: true, requestId: 'next' })
+    expect(armed).toEqual(['next'])
+  } finally {
     backend.close()
     main.close()
   }

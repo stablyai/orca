@@ -1,4 +1,7 @@
 // A bot chat's paging, the same in the sidebar and the Activity panel, and the panel row's end.
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { sharedBotOwnerLeavingText } from '@/runtime/rpc/calls/bot-member-refusal'
 import { Fragment } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -6,9 +9,9 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
-import { chatFoldSummary } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
-import type { BotSidebarChatTrailing } from '../../../../../shared/bots/sidebar/bot-sidebar-tree'
+import type { Bot } from '#shared/bot-types'
+import { chatFoldSummary } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotSidebarChatTrailing } from '#shared/bots/sidebar/bot-sidebar-tree'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { flashChatPaneRim } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 import { appStoreActions } from '@/store/actions'
@@ -141,16 +144,21 @@ function sidebarRetryRef(button: HTMLButtonElement | null): (() => void) | undef
 
 /** Why this bot's chats couldn't be listed. */
 export function ChatsReadNote({
+  hostId,
   retry,
   sidebar
 }: {
+  hostId: ExecutionHostId
   retry: () => void
   sidebar?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const ownerLeaving = useSharedBotHostOf(hostId)?.ownerLeaving
   return (
     <p className={cn(CHAT_NOTE, sidebar && 'pl-1')} role="status">
-      {t('bots.chats.readFailed', "Couldn't read this bot's chats.")}{' '}
+      {ownerLeaving
+        ? sharedBotOwnerLeavingText(t, ownerLeaving)
+        : t('bots.chats.readFailed', "Couldn't read this bot's chats.")}{' '}
       <Button
         ref={sidebar ? sidebarRetryRef : undefined}
         variant="link"

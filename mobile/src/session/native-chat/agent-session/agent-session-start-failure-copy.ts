@@ -2,7 +2,7 @@ import {
   AGENT_SESSION_FAILURE_COPY as COPY,
   type AgentSessionFailureCopyId,
   type AgentSessionFailureCopyValues
-} from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+} from '#shared/agent-session/failures/agent-session-failure-copy'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import {
   offlineWslDriveProjectText,
@@ -41,6 +41,24 @@ export function startFailureCopy(t: Translate) {
       t('session.failure.couldNotStart', "{{agent}} couldn't start.", values),
     couldNotRestart: (values) =>
       t('session.failure.couldNotRestart', "{{agent}} couldn't restart.", values),
+    startProgramMissing: () => t('session.failure.startProgramMissing', COPY.startProgramMissing),
+    startProgramMissingStep: (values) =>
+      t('session.failure.startProgramMissingStep', COPY.startProgramMissingStep, values),
+    startNotAllowed: () => t('session.failure.startNotAllowed', COPY.startNotAllowed),
+    startNotAllowedStep: () => t('session.failure.startNotAllowedStep', COPY.startNotAllowedStep),
+    startStorageFull: () => t('session.failure.startStorageFull', COPY.startStorageFull),
+    startStorageFullStep: () =>
+      t('session.failure.startStorageFullStep', COPY.startStorageFullStep),
+    startFolderNotPrivate: (values) =>
+      t('session.failure.startFolderNotPrivate', COPY.startFolderNotPrivate, values),
+    startFolderNotPrivateStep: () =>
+      t('session.failure.startFolderNotPrivateStep', COPY.startFolderNotPrivateStep),
+    startNoAnswer: () => t('session.failure.startNoAnswer', COPY.startNoAnswer),
+    startNoAnswerStep: () => t('session.failure.startNoAnswerStep', COPY.startNoAnswerStep),
+    startNoAnswerHint: () => t('session.failure.startNoAnswerHint', COPY.startNoAnswerHint),
+    startServiceRestarted: () =>
+      t('session.failure.startServiceRestarted', COPY.startServiceRestarted),
+    startServerLog: () => t('session.failure.startServerLog', COPY.startServerLog),
     cliTooOld: (values) =>
       t(
         'session.failure.cliTooOld',

@@ -11,16 +11,17 @@ import {
 } from '../../../terminal/protocol/escape/ansi-escape-sequences'
 import { PR_CHECK_LOG_TAIL_BYTES, sanitizeCheckJobLogExcerpt } from './check-job-log-excerpt'
 
-export const PR_CHECK_LOG_TAIL_LINES = 200
-export const PR_CHECK_LOG_TAIL_RECENT_LINES = 100
-export const PR_CHECK_LOG_TAIL_ERROR_CONTEXT_LINES = 2
-export const PR_CHECK_LOG_TAIL_MAX_EARLIER_LINES = 30
+const PR_CHECK_LOG_TAIL_LINES = 200
+const PR_CHECK_LOG_TAIL_RECENT_LINES = 100
+const PR_CHECK_LOG_TAIL_ERROR_CONTEXT_LINES = 2
+const PR_CHECK_LOG_TAIL_MAX_EARLIER_LINES = 30
 export const PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR = '… earlier errors …'
 const FAILURE_LINES_MAX_BYTES = PR_CHECK_LOG_TAIL_BYTES / 4
 
 // Install/cache output may bury earlier errors; retain a small error window without downloading the full log.
 const ERROR_LINE_PATTERN =
   /(?:##\[error\]|::error::|::error\b|\berror:|FAILED|exit code|ENOENT|EACCES|panic:|AssertionError)/i
+const CARGO_PASSING_SUMMARY_PATTERN = /(\btest result: ok\.\s+\d+ passed;\s+0\s+)failed(?=;|\s|$)/gi
 
 // Failures that ERROR_LINE_PATTERN misses. FAIL must start the line, after any CI timestamp and task name
 // (`web:test: FAIL a.test.ts`), so totals such as `0 FAIL` and passing tests named after it stay out.
@@ -34,21 +35,34 @@ const CERTAIN_FAILURE_HINT = /FAIL(?![\w=-]|:?\s+0\b)|rror(?:[^ -Z\\-~]| [A-Z]+\
 const FAILURE_LINE_HINT =
   /FAIL(?![\w=-]|:?\s+0\b)|rror(?:[^ -Z\\-~]| [A-Z]+\d| [A-Z]*[^ -~])|(?:rror|xception)(?::[^!-~]|[^ -~])|panicked/
 
-function matchesPattern(candidate: string, pattern: RegExp): boolean {
-  return pattern.test(
-    stripAnsiEscapeSequences(candidate).replace(TERMINAL_CONTROL_CHARACTER_PATTERN, '')
-  )
+type LineMatcher = RegExp | ((candidate: string) => boolean)
+
+function matchesCandidate(candidate: string, matcher: LineMatcher): boolean {
+  const line = stripAnsiEscapeSequences(candidate).replace(TERMINAL_CONTROL_CHARACTER_PATTERN, '')
+  return typeof matcher === 'function' ? matcher(line) : matcher.test(line)
 }
 
-function lineMatches(rawLine: string, pattern: RegExp): boolean {
+function lineMatches(rawLine: string, matcher: LineMatcher): boolean {
   if (isUtf8ByteLengthWithinLimit(rawLine, PR_CHECK_LOG_TAIL_BYTES)) {
-    return matchesPattern(rawLine, pattern)
+    return matchesCandidate(rawLine, matcher)
   }
   const windowBytes = PR_CHECK_LOG_TAIL_BYTES / 2
   return (
-    matchesPattern(clampUtf8TextPrefix(rawLine, windowBytes), pattern) ||
-    matchesPattern(clampUtf8TextTail(rawLine, windowBytes).text, pattern)
+    matchesCandidate(clampUtf8TextPrefix(rawLine, windowBytes), matcher) ||
+    matchesCandidate(clampUtf8TextTail(rawLine, windowBytes).text, matcher)
   )
+}
+
+function matchesErrorMarker(candidate: string): boolean {
+  // Most lines have no marker, so only a match pays for the replace.
+  return (
+    ERROR_LINE_PATTERN.test(candidate) &&
+    ERROR_LINE_PATTERN.test(candidate.replace(CARGO_PASSING_SUMMARY_PATTERN, '$1'))
+  )
+}
+
+export function isCheckLogErrorLine(line: string): boolean {
+  return lineMatches(line, matchesErrorMarker)
 }
 
 function applyLogTailByteCap(text: string): string {
@@ -80,7 +94,7 @@ function collectEarlierErrorLineIndexes(lines: string[], recentStart: number): n
   const indexes = new Set<number>()
   // Newest-first errors and descending windows add the newest unique indexes first.
   for (let index = recentStart - 1; index >= 0; index -= 1) {
-    if (!lineMatches(lines[index] ?? '', ERROR_LINE_PATTERN)) {
+    if (!isCheckLogErrorLine(lines[index] ?? '')) {
       continue
     }
     const contextStart = Math.max(0, index - PR_CHECK_LOG_TAIL_ERROR_CONTEXT_LINES)
@@ -96,7 +110,7 @@ function collectEarlierErrorLineIndexes(lines: string[], recentStart: number): n
 }
 
 function isMarkerLine(line: string): boolean {
-  return lineMatches(line, ERROR_LINE_PATTERN) || lineMatches(line, FAILURE_LINE_PATTERN)
+  return isCheckLogErrorLine(line) || lineMatches(line, FAILURE_LINE_PATTERN)
 }
 
 /** Newest failures first, each with its context, before the part of the tail that fits. They use spare bytes

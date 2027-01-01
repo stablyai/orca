@@ -4,7 +4,7 @@ import { memberMayCall, teammateMethodClass } from '../../../bots/team-share/tea
 import { BOT_TEAM_PAUSED_TEXT } from '#shared/bots/sharing/bot-share-role'
 import { PHONE_CHAT_METHODS } from './phone-chat-methods'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
-import type { RpcMethodShare } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
+import type { RpcMethodShare } from '#shared/bots/sharing/bot-share-rpc-methods'
 
 export type RpcCallerScope =
   | { kind: 'owner' }
@@ -71,6 +71,9 @@ const CONNECTION_METHODS: ReadonlySet<string> = new Set([
   'pairing.renewPhonePass',
   'agentSessionAttachment.uploadAbort'
 ])
+
+/** Answered during a pause too, so an answer to it says nothing about one. */
+export const isAnsweredWhilePaused = (method: string): boolean => CONNECTION_METHODS.has(method)
 
 /** Mobile checks unknown methods by name because older phones interpret forbidden as unsupported; other callers retain method_not_found. */
 export function denyRpcMethodForCaller(

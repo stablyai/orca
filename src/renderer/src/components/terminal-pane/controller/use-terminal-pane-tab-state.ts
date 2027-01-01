@@ -4,9 +4,9 @@ import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use
 import { useTerminalPaneTitleAgents } from '../titles/use-terminal-pane-title-agents'
 import { getCachedTerminalTabForWorktree } from './tab-state/terminal-tab-lookup'
 import { useTerminalTabAgentTypes } from '../titles/use-terminal-tab-agent-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { EMPTY_LAYOUT } from '../layout/empty-terminal-layout'
-import { sanitizeTerminalLayoutPaneTitles } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
+import { sanitizeTerminalLayoutPaneTitles } from '#shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
 import { selectUnifiedTerminalTabFields } from './tab-state/terminal-unified-tab-lookup'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 

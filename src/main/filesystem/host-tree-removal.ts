@@ -5,13 +5,13 @@ import { readCheckoutMarkerFile } from './checkout-marker-file'
 import {
   CheckoutIdentityRefusal,
   differentCheckoutAtPathError
-} from '../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { join, resolve, win32 } from 'node:path'
 import { lstat, lstatBigInt, readdir, rm, rmdir, unlink } from './asar-transparent-fs'
 import { assertNothingHeldOnWindows } from './windows-held-entry'
-import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../shared/file-access/wsl-paths'
-import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import {
   describeRemovalFailure,
   describeRemovalFailureWithProcesses,

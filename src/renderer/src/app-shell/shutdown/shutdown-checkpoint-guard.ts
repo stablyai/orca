@@ -4,11 +4,12 @@ import {
   ORCA_RENDERER_SHUTDOWN_CHECKPOINT_FAILED_EVENT,
   ORCA_RENDERER_UNLOAD_PREVENTED_EVENT,
   publishShutdownCheckpointFailureReason
-} from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+} from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import { recordRendererCrashBreadcrumb } from '../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 
-export type ShutdownCheckpointGuard = {
+type ShutdownCheckpointGuard = {
   persistOnce: () => boolean
+  renew: () => void
   abortAfterCheckpointFailure: () => void
   abandonAttempt: () => void
 }
@@ -41,6 +42,17 @@ export function createShutdownCheckpointGuard(
       persisted = true
       clearShutdownCheckpointFailureReason()
       return true
+    },
+    renew(): void {
+      // A window without a checkpoint takes its first one when it unloads.
+      if (!persisted) {
+        return
+      }
+      try {
+        persist()
+      } catch (error) {
+        console.error('[app] Shutdown checkpoint renewal failed; keeping the earlier one', error)
+      }
     },
     abortAfterCheckpointFailure(): void {
       persisted = false

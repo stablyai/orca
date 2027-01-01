@@ -16,7 +16,7 @@ const WS_ENDPOINT_RETRYABLE_CODE = 1000040343
 // Live `/callback/ws/endpoint` rejects bad AppID/AppSecret with 1000040345 rather than REST codes.
 const WS_ENDPOINT_INVALID_CREDENTIALS_CODE = 1000040345
 
-export type LarkWsEndpointResult =
+type LarkWsEndpointResult =
   | { ok: true; url: string; serviceId: number; rawConfig: unknown }
   | { ok: false; retryable: true }
   | { ok: false; retryable: false; code: number; authRejected: boolean; error: string }

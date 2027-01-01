@@ -13,13 +13,17 @@ import {
   setMobileNativeChatDraftText
 } from '../drafts/mobile-native-chat-draft-store'
 import {
+  giveUpSavedMobileNativeChatDraft,
   loadMobileNativeChatDrafts,
   recordMobileNativeChatTabSessions
 } from '../drafts/mobile-native-chat-draft-persistence'
 import { isMobileNativeChatDraftUnsaved } from '../drafts/mobile-native-chat-unsaved-drafts'
 import { parseSavedDrafts } from '../drafts/mobile-native-chat-saved-drafts'
+import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
+import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import {
+  dropRecordedMobileNativeChatOfflineSends,
   queueMobileNativeChatOfflineSend,
   readMobileNativeChatOfflineSends
 } from './mobile-native-chat-offline-sends'
@@ -97,6 +101,30 @@ function chatTab(id: string, sessionId: string) {
     agent: 'codex',
     isActive: true
   } as const
+}
+
+function terminalTab(id: string, sessionId?: string): MobileSessionTab {
+  const providerSession = sessionId ? { key: 'session_id' as const, id: sessionId } : undefined
+  return {
+    type: 'terminal',
+    id,
+    title: '',
+    parentTabId: id,
+    leafId: id,
+    terminal: null,
+    isActive: true,
+    agentStatus: providerSession
+      ? {
+          state: 'done',
+          prompt: '',
+          updatedAt: 0,
+          stateStartedAt: 0,
+          stateHistory: [],
+          paneKey: id,
+          providerSession
+        }
+      : null
+  }
 }
 
 function queuedSend(text: string) {
@@ -192,6 +220,7 @@ describe('restoring the offline queue after a restart', () => {
     storage.failRead = false
     storage.failWrite = false
     storage.onWriteStart = null
+    vi.useRealTimers()
   })
 
   it('keeps a saved message when another is queued before the saved drafts load', async () => {
@@ -212,6 +241,44 @@ describe('restoring the offline queue after a restart', () => {
       ['second', undefined]
     ])
     await vi.waitFor(async () => expect(await storedQueue('race')).toEqual(['first', 'second']))
+  })
+
+  it('sends what was left in the queue by itself, but not a failed or an old message', async () => {
+    const now = 1_798_000_000_000
+    vi.setSystemTime(now)
+    const left = {
+      ...queuedSend('left'),
+      clientMessageId: structuredSessionOperationId(now - 1000)
+    }
+    const draft = { text: '', skills: [], images: [], files: [], inFlight: [] }
+    const queued = [
+      { ...queuedSend('failed'), paused: 'failed' },
+      left,
+      { ...queuedSend('old'), clientMessageId: structuredSessionOperationId(now - 86_401_000) }
+    ]
+    await AsyncStorage.setItem(
+      'orca:terminalDrafts:host:left',
+      JSON.stringify({ chatDrafts: { [TAB]: { ...draft, queued } } })
+    )
+    // The computer has it already, as Home sent it: it leaves as it loads, before the chat can send it again.
+    const stop = dropRecordedMobileNativeChatOfflineSends(new Set([left.clientMessageId]))
+    await loadMobileNativeChatDrafts('host', 'left')
+    stop()
+    const scope = `host\0left\0${TAB}`
+    expect(readMobileNativeChatOfflineSends(scope).map((send) => [send.text, send.paused])).toEqual(
+      [
+        ['failed', 'failed'],
+        ['old', 'closed']
+      ]
+    )
+
+    await AsyncStorage.setItem(
+      'orca:terminalDrafts:host:left-2',
+      JSON.stringify({ chatDrafts: { [TAB]: { ...draft, queued: [left] } } })
+    )
+    await loadMobileNativeChatDrafts('host', 'left-2')
+    const [back] = readMobileNativeChatOfflineSends(`host\0left-2\0${TAB}`)
+    expect([back?.paused, back?.clientMessageId]).toEqual([undefined, left.clientMessageId])
   })
 
   it('keeps a send that was on its way at the close ahead of the restored queue', async () => {
@@ -319,7 +386,9 @@ describe('restoring the offline queue after a restart', () => {
       ])
       await vi.waitFor(async () => {
         const raw = await AsyncStorage.getItem(`orca:terminalDrafts:host:${worktreeId}`)
-        expect([...parseSavedDrafts(JSON.parse(raw ?? 'null')).keys()]).toEqual([TAB])
+        const saved = parseSavedDrafts(JSON.parse(raw ?? 'null'))
+        expect([...saved.keys()].sort()).toEqual(['gone', TAB])
+        expect(saved.get('gone')?.text).toBe('closed')
       })
       expect(await storedQueue(worktreeId)).toEqual(['waiting', 'later'])
     }
@@ -517,6 +586,92 @@ describe('restoring the offline queue after a restart', () => {
     await vi.waitFor(() => expect(isMobileNativeChatDraftUnsaved(scopeOf(TAB))).toBe(false))
     const saved = parseSavedDrafts(JSON.parse((await AsyncStorage.getItem(key)) ?? 'null'))
     expect(saved.get(TAB)?.text).toBe('short draft!')
+  })
+
+  it('keeps the text of a closed tab until its session is opened again, and of an open tab for itself', async () => {
+    const worktreeId = 'done-then-reopened'
+    const scopeOf = (id: string) => `host\0${worktreeId}\0${id}`
+    const list = (...tabs: MobileSessionTab[]) => {
+      recordMobileNativeChatTabSessions('host', worktreeId, tabs)
+      pruneMobileNativeChatTabDrafts('host', worktreeId, tabs, [])
+    }
+    await loadMobileNativeChatDrafts('host', worktreeId)
+    list(terminalTab('done', 'login'), terminalTab('open', 'docs'))
+    queueMobileNativeChatOfflineSend(scopeOf('done'), queuedSend('deploy it'))
+    setMobileNativeChatDraftText(scopeOf('done'), 'check the cookie too', 'edit')
+    setMobileNativeChatDraftText(scopeOf('open'), 'for the next agent', 'edit')
+
+    // The agent in the open tab quit, and its session is resumed beside it.
+    list(terminalTab('open'), terminalTab('resumed', 'docs'))
+    expect(readMobileNativeChatDraftText(scopeOf('open'))).toBe('for the next agent')
+    list(terminalTab('resumed', 'docs'))
+    expect(readMobileNativeChatDraftText(scopeOf('resumed'))).toBe('')
+
+    list(terminalTab('resumed', 'docs'), terminalTab('reopened', 'login'))
+    expect(readMobileNativeChatDraftText(scopeOf('reopened'))).toBe('check the cookie too')
+    const [queuedAgain] = readMobileNativeChatOfflineSends(scopeOf('reopened'))
+    expect([queuedAgain?.text, queuedAgain?.paused]).toEqual(['deploy it', 'closed'])
+  })
+
+  it('drops the text of a tab closed here, but keeps what is typed once the same tab is open again', async () => {
+    const worktreeId = 'closed-here-then-listed-again'
+    const scopeOf = (id: string) => `host\0${worktreeId}\0${id}`
+    const list = (...tabs: MobileSessionTab[]) => {
+      recordMobileNativeChatTabSessions('host', worktreeId, tabs)
+      pruneMobileNativeChatTabDrafts('host', worktreeId, tabs, [])
+    }
+    const other = terminalTab('other', 'docs')
+    const closing = terminalTab('closing', 'login')
+    await loadMobileNativeChatDrafts('host', worktreeId)
+    list(other, closing)
+    setMobileNativeChatDraftText(scopeOf('closing'), 'thrown away', 'edit')
+    expect(giveUpSavedMobileNativeChatDraft(scopeOf('closing'), true)).toBe(false)
+    // Sent before the close reached the computer.
+    list(other, closing)
+    list(other)
+    list(other, terminalTab('second', 'login'))
+    expect(readMobileNativeChatDraftText(scopeOf('second'))).toBe('')
+
+    list(other, closing)
+    setMobileNativeChatDraftText(scopeOf('closing'), 'typed after', 'edit')
+    list(other)
+    list(other, terminalTab('third', 'login'))
+    expect(readMobileNativeChatDraftText(scopeOf('third'))).toBe('typed after')
+  })
+
+  it('gives up the text of closed chats, oldest first, but not their queue, before that of an open one in a full store', async () => {
+    const worktreeId = 'closed-in-a-full-store'
+    const words = { skills: [], images: [], files: [], inFlight: [] }
+    const waiting = (closedAt: number, seed: number) => ({
+      ...words,
+      sessionId: `chat-${seed}`,
+      closedAt,
+      text: randomCjk(seed, 6_500)
+    })
+    await AsyncStorage.setItem(
+      `orca:terminalDrafts:host:${worktreeId}`,
+      JSON.stringify({
+        chatDrafts: {
+          older: { ...waiting(4e12, 41), queued: [queuedSend('deploy it')] },
+          newer: waiting(4e12 + 1, 42)
+        }
+      })
+    )
+    await loadMobileNativeChatDrafts('host', worktreeId)
+    const tabs = [chatTab(TAB, 'open')]
+    recordMobileNativeChatTabSessions('host', worktreeId, tabs)
+    pruneMobileNativeChatTabDrafts('host', worktreeId, tabs, [])
+    const typed = randomCjk(43, 6_500)
+    setMobileNativeChatDraftText(`host\0${worktreeId}\0${TAB}`, typed, 'edit')
+    const savedTabs = async () => {
+      const raw = await AsyncStorage.getItem(`orca:terminalDrafts:host:${worktreeId}`)
+      return parseSavedDrafts(JSON.parse(raw ?? 'null'))
+    }
+    await vi.waitFor(async () => expect((await savedTabs()).get(TAB)?.text).toBe(typed))
+    const saved = await savedTabs()
+    expect([...saved.keys()].sort()).toEqual(['newer', 'older', TAB])
+    expect(saved.get('older')).toMatchObject({ text: '', closedAt: 4e12, sessionId: 'chat-41' })
+    expect(saved.get('older')?.queued?.map(({ text }) => text)).toEqual(['deploy it'])
   })
 
   it('preserves a saved offline queued send when stale composer text yields to a new sibling draft', async () => {

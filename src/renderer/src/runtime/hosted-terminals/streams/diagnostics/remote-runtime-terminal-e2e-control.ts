@@ -1,4 +1,4 @@
-import { TerminalStreamOpcode } from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+import { TerminalStreamOpcode } from '#shared/terminal/stream/terminal-stream-protocol'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import type { RemoteRuntimeMultiplexedTerminalState } from '../remote-terminal-stream-state'
 import type { RuntimeEnvironmentSubscriptionHandle } from '../../../rpc/subscriptions/runtime-environment-subscription-handle'
@@ -32,7 +32,7 @@ type E2eRemoteTerminalMultiplexAckGateWindow = Window & {
   __remoteTerminalMultiplexAckGate?: E2eRemoteTerminalMultiplexAckGateApi
 }
 
-export type RemoteRuntimeTerminalMultiplexerE2eAccess = {
+type RemoteRuntimeTerminalMultiplexerE2eAccess = {
   getStreamsForE2e: () => Iterable<RemoteRuntimeMultiplexedTerminalState>
   forceErrorForE2e: (terminals: ReadonlySet<string>, message: string) => number
   releaseHeldAcksForE2e: () => number

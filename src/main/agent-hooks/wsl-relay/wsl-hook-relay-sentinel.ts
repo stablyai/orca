@@ -6,7 +6,7 @@ import type { MultiplexerTransport } from '../../ssh/protocol/ssh-multiplexer-tr
 export const MAX_STARTUP_BUFFER_BYTES = 64 * 1024
 
 // Older wsl.exe ignores WSL_UTF8; strip UTF-16LE ASCII padding before matching failure text.
-export function decodeWslText(value: string): string {
+function decodeWslText(value: string): string {
   return value.split(String.fromCharCode(0)).join('')
 }
 

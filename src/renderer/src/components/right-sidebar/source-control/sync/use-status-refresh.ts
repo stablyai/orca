@@ -1,6 +1,6 @@
 import { useSourceControlState, useSourceControlScope } from '../panel/worktree-scope'
 import { useCallback, useEffect } from 'react'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { toast } from 'sonner'
 import {
   resolveWorktreeGitCopyNow,
@@ -17,9 +17,10 @@ import {
   markHugeRepoWarningDismissed
 } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorMessage, uncodedFailureToastText } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
-import { isWslDistroNotRunningRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import type { GitPushTarget } from '#shared/worktree/types'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { PullRequestGenerationContext } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { refreshGitStatusForWorktree } from './git-status-refresh'
 
@@ -135,8 +136,15 @@ export function useSourceControlStatusRefresh({
                 }
                 void window.api.git
                   .appendGitignore({ worktreePath, folderName })
-                  .then(() => refreshActiveGitStatus())
-                  .catch((error) => console.warn('[SourceControl] add to .gitignore failed', error))
+                  .then(refreshActiveGitStatusAfterMutation, (error) => {
+                    console.warn('[SourceControl] add to .gitignore failed', error)
+                    toast.error(
+                      ...uncodedFailureToastText(
+                        translate('settings.bots.fileSaveFailed', "Couldn't save the file"),
+                        readIpcErrorMessage(error)
+                      )
+                    )
+                  })
               }
             }
           }
@@ -156,7 +164,7 @@ export function useSourceControlStatusRefresh({
     activeWorktreeInstanceId,
     worktreePath,
     localIgnoreBlocked,
-    refreshActiveGitStatus
+    refreshActiveGitStatusAfterMutation
   ])
 
   const refreshGitStatusAfterPullRequestGeneration = useCallback(

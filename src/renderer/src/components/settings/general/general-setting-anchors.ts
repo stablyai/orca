@@ -89,7 +89,7 @@ const GENERAL_SETTING_OWNER_MAP = {
 export const GENERAL_SETTING_OWNERS: Readonly<Record<string, GeneralSubPage | null>> =
   GENERAL_SETTING_OWNER_MAP
 
-export type GeneralSearchDescriptor = {
+type GeneralSearchDescriptor = {
   sectionId: string
   page: GeneralSubPage | null
   entry: SettingsSearchEntry

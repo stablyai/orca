@@ -6,8 +6,7 @@ import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 import { visit as visitJson } from 'jsonc-parser'
 
-// TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
-import ts from 'typescript-api'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
 
 import { analysisSignature } from '../../static-analysis/clone-result-cache/analysis-signature.mjs'
 import { openCloneResultCache } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
@@ -19,6 +18,8 @@ import {
 } from './locale-glossary-checks.mjs'
 import {
   interpolationVariablesMatch,
+  localeCoverageLine,
+  missingLocaleKeys,
   pluralFamilyDefaults,
   resolveLocaleSourceKey,
   syncLocalePluralForms
@@ -77,6 +78,7 @@ export function collectLocalizationKeyReferences(
   if (!LOCALIZATION_NAME_RE.test(sourceText)) {
     return references
   }
+  const ts = getTypeScript()
   const searchKeywordNames = createSearchKeywordNames()
 
   rawElements.scanSourceFileWithRawElementGuard(ts, filePath, sourceText, root, {
@@ -84,16 +86,14 @@ export function collectLocalizationKeyReferences(
     violations: rawElementViolations,
     onNode: (node) => recordSearchKeywordImport(node, searchKeywordNames),
     onCall(node, sourceFile) {
-      const name = expressionNameText(node.expression)
-      const functionName = name?.split('.').at(-1)
-      const firstArg = node.arguments[0]
+      const functionName = expressionNameText(node.expression)?.split('.').at(-1)
+      const [firstArg, secondArg] = node.arguments
       if (
         functionName &&
         LOCALIZATION_FUNCTION_NAMES.has(functionName) &&
         firstArg &&
         ts.isStringLiteralLike(firstArg)
       ) {
-        const secondArg = node.arguments[1]
         const fallback = secondArg && ts.isStringLiteralLike(secondArg) ? secondArg.text : undefined
         const keys = pluralFamilyDefaults(ts, firstArg.text, fallback, node.arguments[2]) ?? [
           [firstArg.text, fallback]
@@ -259,7 +259,7 @@ function setCatalogEntry(catalog, key, value) {
 
 function collectLocaleParityIssues(enEntries, localeCatalog, localeName) {
   const localeEntries = flattenCatalogEntries(localeCatalog)
-  const missingInLocale = [...enEntries.keys()].filter((key) => !localeEntries.has(key))
+  const missingInLocale = missingLocaleKeys(enEntries, localeEntries, localeName)
   const extraInLocale = []
   const interpolationMismatches = []
 
@@ -346,6 +346,7 @@ function collectDuplicateCatalogKeys(fileName, text) {
   if (!needsDuplicateDiagnostics(text)) {
     return []
   }
+  const ts = getTypeScript()
   const sourceFile = ts.parseJsonText(fileName, text)
   const duplicates = []
   const visit = (node, prefix) => {
@@ -392,9 +393,7 @@ function verifyLocaleCatalog(enEntries, localeName, localeCatalog) {
   const glossaryViolations = collectGlossaryViolations(localeEntries, localeName)
 
   // Feature PRs own English declarations; missing target translations use i18next fallback until localization supplies them.
-  console.log(
-    `${localeName}.json coverage: ${enEntries.size - missingInLocale.length}/${enEntries.size} translated, ${missingInLocale.length} missing.`
-  )
+  console.log(localeCoverageLine(enEntries, localeEntries, localeName, missingInLocale))
 
   if (
     extraInLocale.length > 0 ||

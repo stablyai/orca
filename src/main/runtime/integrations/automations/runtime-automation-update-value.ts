@@ -1,4 +1,4 @@
-import type { AutomationUpdateInput } from '../../../../shared/automations/automation-definition'
+import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
 import type { RuntimeAutomationUpdateInput } from './runtime-automation-run-context'
 import { RUNTIME_AUTOMATION_PATCH_KEYS } from './runtime-automation-patch-keys'
 

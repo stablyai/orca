@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { PopoverClose, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { ChevronDown, Check, UserRound, LoaderCircle, Clock3 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { LinearMember } from '../../../../../../shared/linear/workspace-types'
+import type { LinearMember } from '#shared/linear/workspace-types'
 
 export function LinearProjectFieldTrigger({
   disabled,

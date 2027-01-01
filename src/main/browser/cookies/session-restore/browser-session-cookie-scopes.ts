@@ -162,7 +162,7 @@ export function noteScopeChange(
   }
 }
 
-export type SavedCookiesAfterChangesOptions = {
+type SavedCookiesAfterChangesOptions = {
   /**
    * At quit (no CDP available): when a restored scope only saw session inserts/overwrites, keep
    * saved cookies whose exact value and protections were never overwritten and still appear
@@ -257,7 +257,7 @@ export function exactCookieIdentitySet(cookies: readonly CdpCookie[]): ReadonlyS
   return identities
 }
 
-export type QuitUnrestoredContext = {
+type QuitUnrestoredContext = {
   liveAll: readonly Cookie[]
   saved: ReadonlyMap<string, CdpCookie[]>
 }

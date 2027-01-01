@@ -7,7 +7,7 @@ import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   canStopWorkspacePort,
   killWorkspacePortForTarget,
@@ -15,12 +15,12 @@ import {
   refreshWorkspacePortScanAfterStop
 } from '@/lib/workspace-ports/workspace-port-actions'
 import {
-  getPortOpenBrowserTooltipLabel,
-  resolvePortOpenInOrcaBrowser
+  resolvePortOpenInOrcaBrowser,
+  usePortOpenBrowserTooltipLabel
 } from '@/lib/workspace-ports/workspace-port-browser-open'
 import { useLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
 import { addressForPort, copyAddressForPort } from '@/lib/workspace-ports/workspace-port-urls'
-import type { WorkspacePort } from '../../../../../../shared/workspace/ports/workspace-ports'
+import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
 import { DetailHeader } from '../metadata/WorktreeCardMetadataControls'
 import {
   WorktreeCardDetailSection,
@@ -131,6 +131,7 @@ function WorktreePortRow({
     'auto.components.sidebar.WorktreeCardPorts.33bc7d7495',
     'Open in Browser'
   )
+  const openBrowserTooltip = usePortOpenBrowserTooltipLabel(openBrowserLabel)
 
   const handleOpen = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -276,7 +277,7 @@ function WorktreePortRow({
         >
           <PortAction
             label={openBrowserLabel}
-            tooltipLabel={getPortOpenBrowserTooltipLabel(openBrowserLabel)}
+            tooltipLabel={openBrowserTooltip}
             onClick={handleOpen}
           >
             <ExternalLink className="size-3" />

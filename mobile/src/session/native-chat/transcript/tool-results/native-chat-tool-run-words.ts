@@ -1,7 +1,7 @@
 import {
   continueNativeChatToolRunClause,
   type NativeChatToolRunSentenceWords
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
+} from '#shared/native-chat/tools/native-chat-tool-run-sentence'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 export function nativeChatToolRunWords(

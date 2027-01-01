@@ -253,6 +253,7 @@ export function AutomationEditorDialog({
     <Dialog open={open} onOpenChange={requestOpenChange}>
       <DialogContent
         busy={isSaving}
+        data-unsaved-draft={isDirty || undefined}
         surface="opaque-panel"
         className="@container flex h-[min(880px,90vh)] w-[min(1080px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col overflow-hidden sm:max-w-[1080px]"
         aria-describedby={undefined}
@@ -359,7 +360,8 @@ export function AutomationEditorDialog({
         <AutomationEditorDialogFooter
           isEditing={isEditing}
           isSaving={isSaving}
-          canSave={canSave && (surface !== 'chat' || chatSupported === true)}
+          // The form keeps its text while it fades out, so a double click must not save it twice.
+          canSave={open && canSave && (surface !== 'chat' || chatSupported === true)}
           hasProjects={repos.length > 0 || draft.bot !== null}
           onOpenChange={requestOpenChange}
           onSave={() => {

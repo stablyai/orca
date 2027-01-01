@@ -24,7 +24,7 @@ type BufferedPrefetchEntry = {
   candidateIndex: number
 }
 
-export type AdmittedAntigravityPrefetchState = {
+type AdmittedAntigravityPrefetchState = {
   scanIndex: number
   bufferedByRoot: Map<string, Set<string>>
   bufferedOrder: BufferedPrefetchEntry[]

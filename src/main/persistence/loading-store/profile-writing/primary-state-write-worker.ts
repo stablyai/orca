@@ -229,7 +229,7 @@ function beginWrite(
 const SEAL_AHEAD_ROUNDS = 3
 
 /** Seal secrets, write in the worker, and forget failed seals. */
-export async function writeProfileStateInWorkerWithSealing(
+async function writeProfileStateInWorkerWithSealing(
   context: PrimaryStateWriteOperationsContext,
   authority: AsyncProfileStateAuthority,
   wholeSessions: boolean
@@ -281,12 +281,12 @@ export async function writePrimaryStateToDiskAsync(
   if (!mayCaptureState(runtime)) {
     return false
   }
-  if (runtime.profileStateAuthority?.asynchronous) {
-    return writeProfileStateInWorkerWithSealing(
-      context,
-      runtime.profileStateAuthority,
-      wholeSessions
-    )
+  try {
+    return await (runtime.profileStateAuthority?.asynchronous
+      ? writeProfileStateInWorkerWithSealing(context, runtime.profileStateAuthority, wholeSessions)
+      : writeToDiskSync(context, { expectedGeneration: runtime.changes.generation }))
+  } catch (error) {
+    runtime.changes.lastSaveFailed = true
+    throw error
   }
-  return writeToDiskSync(context, { expectedGeneration: runtime.changes.generation })
 }

@@ -2,7 +2,10 @@ import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup, BotGroupRemoteMember } from '../../../../../shared/bots/groups/bot-group'
-import { savedRemoteMemberBot } from '../../../../../shared/bots/groups/bot-group-roster'
+import {
+  resolveRemoteMemberInCatalog,
+  savedRemoteMemberBot
+} from '../../../../../shared/bots/groups/bot-group-roster'
 import {
   parseRoutableExecutionHostId,
   toRuntimeExecutionHostId,
@@ -14,7 +17,7 @@ import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-r
 // group's saved remote members map to and from the catalog's bots.
 
 /** A room here can hold this computer's bots and paired computers' bots, never an SSH host's. */
-export function mixable(hostId: ExecutionHostId): boolean {
+function mixable(hostId: ExecutionHostId): boolean {
   const parsed = parseRoutableExecutionHostId(hostId)
   return parsed?.kind === 'local' || parsed?.kind === 'runtime'
 }
@@ -73,6 +76,23 @@ export function groupMemberKeys(group: BotGroup): string[] {
     ...group.members.map((member) => botRefKey({ hostId: group.hostId, id: member.botId })),
     ...(group.remoteMembers ?? []).map(remoteMemberRefKey)
   ]
+}
+
+/** The members `group`, a room on another computer, holds from other computers, this one included:
+ *  shown ticked here, changed only there. `computer` names the one of a bot no listed computer has. */
+export function membersChangedElsewhere(
+  group: BotGroup | undefined,
+  bots: readonly Bot[]
+): { bot: Bot; computer?: string }[] {
+  if (!group) {
+    return []
+  }
+  return (group.remoteMembers ?? []).map((member) => {
+    const listed = resolveRemoteMemberInCatalog(group, member, bots)
+    return listed
+      ? { bot: listed }
+      : { bot: savedRemoteMemberBot(member, false), computer: member.computer }
+  })
 }
 
 /** Keyed under the host id the catalog stamps on that computer's bots, so its row is the same. */

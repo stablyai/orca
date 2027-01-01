@@ -2,12 +2,12 @@ import {
   advanceAgentHookAdmission,
   pendingAgentHookBirthProof
 } from '../agent-hooks/installation/agent-hook-birth-proof'
-import { readAgentHookAdmissionPhase } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { readAgentHookAdmissionPhase } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { sanitizeOnboardingUpdate } from '../persistence/applying-settings/onboarding-normalization'
 import type { Store } from '../persistence/loading-store/store'
-import type { OnboardingState } from '../../shared/onboarding/onboarding-state-types'
-import type { ChatUiLaunchTipVariant } from '../../shared/feature-education/chat-ui-launch-tip-audience'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
+import type { ChatUiLaunchTipVariant } from '#shared/feature-education/chat-ui-launch-tip-audience'
 import { isChatUiLaunchTipDeferredForConsent } from '../telemetry/chat-ui-launch-tip-cohort'
 import { recordAgentHookSetupEnded } from '../telemetry/agent-hook-telemetry'
 

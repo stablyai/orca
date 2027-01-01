@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeComputerEntry } from './home-computer-record'
 

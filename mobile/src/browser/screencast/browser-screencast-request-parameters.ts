@@ -1,5 +1,6 @@
 import { getResponsiveLayoutMetrics } from '../../layout/responsive-layout-metrics'
 import type { BrowserScreencastFormat } from './browser-screencast-protocol'
+import { clamp } from '#shared/numbers/clamp'
 
 export type BrowserStreamLayout = {
   width: number
@@ -22,14 +23,14 @@ export type MobileBrowserScreencastRequest = {
 
 export type MobileBrowserViewMode = 'web' | 'mobile'
 
-export type AssembleMobileBrowserScreencastOptions = {
+type AssembleMobileBrowserScreencastOptions = {
   sizeDesktopToPane?: boolean
   frameAreaBudget?: number
   maxStillFrameBytes?: number
 }
 
-export const BROWSER_FRAME_FORMAT: BrowserScreencastFormat = 'jpeg'
-export const BROWSER_FRAME_QUALITY = 72
+const BROWSER_FRAME_FORMAT: BrowserScreencastFormat = 'jpeg'
+const BROWSER_FRAME_QUALITY = 72
 // Do not skip compositor frames: menus can be final static update; server credit windowing governs slow links dynamically.
 const BROWSER_FRAME_EVERY_NTH_FRAME = 1
 export const MOBILE_BROWSER_FRAME_MIN_INTERVAL_MS = 33
@@ -40,8 +41,8 @@ const BROWSER_MAX_FRAME_HEIGHT = 2160
 const BROWSER_MAX_STREAM_SCALE = 2.5
 
 // Wide/tablet panes have room for a desktop layout sized to the pane; phones and Slide Over keep host-sized `web` mode.
-export const DESKTOP_PANE_FIT_MIN_WIDTH = 600
-export const DESKTOP_PANE_FIT_MIN_HEIGHT = 450
+const DESKTOP_PANE_FIT_MIN_WIDTH = 600
+const DESKTOP_PANE_FIT_MIN_HEIGHT = 450
 
 export function shouldSizeDesktopBrowserToPane(
   layout: BrowserStreamLayout | null,
@@ -165,8 +166,4 @@ function fitFrameDimensionsToAreaBudget(
     }
   }
   return { maxWidth, maxHeight }
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value))
 }

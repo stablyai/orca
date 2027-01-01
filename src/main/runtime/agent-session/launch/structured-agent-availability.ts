@@ -1,11 +1,11 @@
 // Share/cache this host's agent health independently of readers. Probe each registration in server home; launches recheck in their workspace.
 
 import { homedir } from 'node:os'
-import { posix, win32 } from 'node:path'
-import type { AgentSessionAgentAvailability } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { posix, resolve, win32 } from 'node:path'
+import type { AgentSessionAgentAvailability } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { onManagedRuntimeReleasesChanged } from '../../../node-runtime/managed-runtime-installation'
 import { onAgentsRefreshedOnHost } from '../../../preflight/agents-refreshed-on-host'
 import { ACP_LAUNCH_SPECS } from '../../../agent-acp/acp-launch-registry'
@@ -24,14 +24,19 @@ import type { StructuredAgentRuntimeMetadata } from '../installation/structured-
 import { recaptureHostShellEnvironment } from '../environment/structured-agent-shell-environment'
 import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
-import { chatProgramInstalled } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { structuredChatUnavailableOnPlatform } from '#shared/agent-session/capabilities/structured-chat-platform-support'
+import { chatProgramInstalled } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { withCliCommandLookupPass } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { normalizePathEntry } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  resolveExecutableCommandAsync,
+  withCliCommandLookupPass
+} from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import { bareCommandAbsentFromSpawnPath } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 
 export type StructuredAgentAvailabilityReader = (
-  agents: readonly AgentSessionAgentAvailability[]
+  agents: readonly AgentSessionAgentAvailability[],
+  revision?: number
 ) => void
 
 // Why: these pick the profile-loading shell the check's environment is captured from.
@@ -90,7 +95,8 @@ async function observeHostAgent(
 async function observeChatProgram(
   { definition: { agent }, chatProgram, supportsLocation }: StructuredAgentRuntimeMetadata,
   host: HealthHost,
-  cachedOnly = false
+  cachedOnly = false,
+  cwd?: string
 ): Promise<NonNullable<AgentSessionAgentAvailability['chatProgram']>> {
   if (!chatProgram) {
     return 'unknown'
@@ -109,6 +115,19 @@ async function observeChatProgram(
         throw error
       }
     )
+    if (cwd) {
+      if (!command) {
+        return 'missing'
+      }
+      const found = /[\\/]/.test(command)
+        ? await resolveExecutableCommandAsync(resolve(cwd, command))
+        : !(await bareCommandAbsentFromSpawnPath(
+            command,
+            readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
+            cwd
+          ))
+      return found ? 'available' : 'missing'
+    }
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
     if (isAbsolute(command)) {
       return 'available'
@@ -151,7 +170,8 @@ export async function structuredAgentChatProgramNeedsInstall(
 
 async function isChatProgramAvailableOnHost(
   metadata: StructuredAgentRuntimeMetadata,
-  host: HealthHost
+  host: HealthHost,
+  cwd?: string
 ): Promise<boolean> {
   if (!metadata.supportsLocation(HOST_LOCATION)) {
     return false
@@ -170,17 +190,18 @@ async function isChatProgramAvailableOnHost(
     }
   }
   return chatProgramInstalled(
-    await observeChatProgram(metadata, host, true).catch(() => 'unknown' as const)
+    await observeChatProgram(metadata, host, true, cwd).catch(() => 'unknown' as const)
   )
 }
 
 /** One-shot single-agent check without starting the shared availability monitor; spawns only where resolution asks a file what it is. */
 export async function structuredAgentChatProgramInstalled(
   agent: string,
-  host: HealthHost
+  host: HealthHost,
+  cwd?: string
 ): Promise<boolean> {
   const metadata = structuredAgentRuntimeMetadata(agent)
-  return metadata ? isChatProgramAvailableOnHost(metadata, host) : false
+  return metadata ? isChatProgramAvailableOnHost(metadata, host, cwd) : false
 }
 
 /** `agents`' chat programs as this host has them now, from the shell facts the snapshot last captured. */
@@ -236,9 +257,9 @@ export function installStructuredAgentAvailability(
   runtimeHost: HealthHost
 ) {
   const readers = new Set<StructuredAgentAvailabilityReader>()
-  let latest: readonly AgentSessionAgentAvailability[] | undefined
+  let latest: { agents: readonly AgentSessionAgentAvailability[]; revision: number } | undefined
   let pass = 0
-  const derive = (capture = true): void => {
+  const derive = (capture = true): number => {
     const mine = ++pass
     // Explicit Refresh already captured; first use and settings changes need fresh facts.
     void (capture ? recaptureHostShellEnvironment() : Promise.resolve())
@@ -261,10 +282,11 @@ export function installStructuredAgentAvailability(
       .then((agents) => {
         // A newer pass supersedes this one, so nothing is owed after it.
         if (mine === pass) {
-          latest = agents
-          readers.forEach((read) => read(agents))
+          latest = { agents, revision: mine }
+          readers.forEach((read) => read(agents, mine))
         }
       })
+    return mine
   }
   store?.onSettingsChanged?.((updates) => {
     if (HEALTH_SETTINGS.some((key) => key in updates)) {
@@ -272,17 +294,25 @@ export function installStructuredAgentAvailability(
     }
   })
   onAgentsRefreshedOnHost(() => derive(false))
-  onManagedRuntimeReleasesChanged(() => derive(false))
-  onCustomAcpAgentsChanged(() => derive(false))
+  onManagedRuntimeReleasesChanged(() => {
+    derive(false)
+  })
+  onCustomAcpAgentsChanged(() => {
+    derive(false)
+  })
   // A host program's new answer (e.g. agy found incompatible at a chat start) changes its chat program.
-  ACP_LAUNCH_SPECS.forEach((spec) => spec.hostBackend?.onSelectionChanged?.(() => derive(false)))
+  ACP_LAUNCH_SPECS.forEach((spec) =>
+    spec.hostBackend?.onSelectionChanged?.(() => {
+      derive(false)
+    })
+  )
   derive()
   return {
     /** Reads the latest snapshot and every later one; returns the release. */
     subscribe(read: StructuredAgentAvailabilityReader): () => void {
       readers.add(read)
       if (latest) {
-        read(latest)
+        read(latest.agents, latest.revision)
       }
       return () => readers.delete(read)
     }

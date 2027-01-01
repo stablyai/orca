@@ -18,13 +18,28 @@ function applyOrFail(text: string, hooksPath = HOOKS_PATH): string {
 const USER_ROWS = ['- id: llm-deepseek', '  config:', "    apiKeyEnv: 'MY_KEY'", ''].join('\n')
 
 describe('applyManagedDshPatch', () => {
-  it.each(['[{ id: llm-deepseek }]\n', '[\n  { id: a },\n  { id: b }\n]\n'])(
-    'refuses to append after the non-empty flow sequence %j',
-    (text) => {
-      // YAML forbids appending block entries after a flow sequence.
-      expect(applyManagedDshPatch(text, HOOKS_PATH)).toBeNull()
+  it.each([
+    '[{ id: llm-deepseek }]\n',
+    '[\n  { id: a },\n  { id: b }\n]\n',
+    '---\n[{ id: llm-deepseek }]\n',
+    '--- []\n',
+    '--- [{ id: a }]\n'
+  ])('refuses to append after the non-empty flow sequence %j', (text) => {
+    // YAML forbids appending block entries after a flow sequence.
+    expect(applyManagedDshPatch(text, HOOKS_PATH)).toBeNull()
+  })
+})
+
+describe('YAML document headers', () => {
+  it('handles an empty patch file with a document header', () => {
+    for (const original of ['--- # user header\n# note\n[]\n', '---\n[]\n']) {
+      const installed = applyOrFail(original)
+      expect(installed.startsWith(original.replace('[]\n', ''))).toBe(true)
+      expect(installed).toContain('# >>> orca-managed-dsh-hooks (managed by Orca; do not edit) >>>')
+      expect(installed).not.toContain('[]')
+      expect(removeManagedDshPatch(installed)).toEqual({ changed: true, text: original })
     }
-  )
+  })
 })
 
 describe('removeManagedDshPatch', () => {

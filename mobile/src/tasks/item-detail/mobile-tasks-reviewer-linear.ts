@@ -1,5 +1,5 @@
-import { orderLinearStatusSections } from '../../../../src/shared/linear/status-section-order'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
+import { orderLinearStatusSections } from '#shared/linear/status-section-order'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import {
   getLinearPriorityLabel,
   getLinearPriorityRank
@@ -73,14 +73,7 @@ function getLinearIssueGroup(
       color: issue.priority === 1 ? colors.statusRed : colors.accentBlue
     }
   }
-  if (groupBy === 'team') {
-    return { key: `team:${issue.team.id}`, label: issue.team.name, color: issue.state.color }
-  }
-  return {
-    key: 'all',
-    label: t('tasks.reviewerLinear.issues', 'Issues'),
-    color: colors.accentBlue
-  }
+  return { key: `team:${issue.team.id}`, label: issue.team.name, color: issue.state.color }
 }
 
 export function groupSortedLinearIssues(
@@ -98,16 +91,6 @@ function groupOrderedLinearIssues(
   t: Translate,
   colors: MobilePalette
 ): LinearIssueSection[] {
-  if (groupBy === 'none') {
-    return [
-      {
-        key: 'all',
-        label: t('tasks.reviewerLinear.issues', 'Issues'),
-        color: colors.accentBlue,
-        issues: sorted
-      }
-    ]
-  }
   const sections = new Map<
     string,
     { key: string; label: string; color: string; issues: LinearIssue[] }

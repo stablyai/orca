@@ -4,18 +4,18 @@ import {
   readAdminRefFile,
   UNRESOLVED_HEAD_REF
 } from '#shared/git/worktrees/git-worktree-ref-reader'
-import { resolveRuntimePath } from '../../../../shared/file-access/cross-platform-path'
-import { annotateWorktreeLocksFromAdmin } from '../../../../shared/git/worktrees/git-worktree-admin'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { toWslExecutionSpace } from '../../../../shared/file-access/wsl-paths'
+import { resolveRuntimePath } from '#shared/file-access/cross-platform-path'
+import { annotateWorktreeLocksFromAdmin } from '#shared/git/worktrees/git-worktree-admin'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { toWslExecutionSpace } from '#shared/file-access/wsl-paths'
 import {
   hasUnsupportedRevParsePathFormatEcho,
   isUnsupportedRevParsePathFormatError,
   isUnsupportedWorktreeListZError
-} from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
+} from '#shared/git/worktrees/git-worktree-command-capabilities'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
-import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
-import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
+import { parseWorktreeList } from '#shared/git/worktrees/git-worktree-porcelain-parser'
+import { isIncompleteChildOutput } from '#shared/process-streams/bounded-child-output-drain'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import {
   WORKTREE_LIST_TIMEOUT_MS,

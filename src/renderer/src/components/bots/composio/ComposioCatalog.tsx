@@ -15,9 +15,9 @@ import {
   type ComposioApp,
   type ComposioConnection,
   type ComposioPendingConnect
-} from '../../../../../shared/composio/composio-apps'
+} from '#shared/composio/composio-apps'
 import { foldSearchText } from '#shared/locale-lowercase-index'
-import { composioAppName } from '../../../../../shared/composio/composio-curated-apps'
+import { composioAppName } from '#shared/composio/composio-curated-apps'
 import { ComposioAppLogo } from './ComposioAppLogo'
 import {
   addComposioTool,

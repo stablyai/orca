@@ -239,7 +239,6 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: docs/site/package.json
-          check-latest: true
           package-manager-cache: false
 
       - name: Install site dependencies

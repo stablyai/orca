@@ -1,7 +1,7 @@
 /** How catalog plugins update. A union, not a boolean, so later policies (e.g. official only)
  *  can be added without migrating the setting. */
-export const PLUGIN_UPDATE_POLICIES = ['auto', 'manual'] as const
-export type PluginUpdatePolicy = (typeof PLUGIN_UPDATE_POLICIES)[number]
+const PLUGIN_UPDATE_POLICIES = ['auto', 'manual'] as const
+type PluginUpdatePolicy = (typeof PLUGIN_UPDATE_POLICIES)[number]
 
 export type PluginUpdatePolicySettings = {
   /** Absent means `auto`: updates that ask for nothing new install on their own. */
@@ -36,9 +36,9 @@ export type PluginAutoUpdateState = {
   needsReview: Record<string, string>
 }
 
-/** An automatic update left uninstalled for the user's review: it asks for more access, or its
- *  source repository moved. */
-export type PluginUpdateHold = { version: string; reason: 'access' | 'repository' }
+/** An automatic update left uninstalled for the user's review: it asks for more access, its
+ *  source repository moved, or it connects a chat app and is always asked about. */
+export type PluginUpdateHold = { version: string; reason: 'access' | 'repository' | 'chat-app' }
 
 /** A held update the user has not been told about yet. `publisher` is the catalog-derived owner
  *  in the plugin key, never the manifest's own claim. */

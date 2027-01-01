@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import type { WorkspaceCleanupRemoveResult } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { makeFacetCandidate } from '../../query/workspace-cleanup-facet.test.fixture'
 import { startWorkspaceCleanupBackgroundRemoval } from './workspace-cleanup-background-removal'

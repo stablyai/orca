@@ -1,14 +1,17 @@
-import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
 // `bots.github.*`: the host account's GitHub link and installs, as this host's own Orca account.
 import {
   BotGitHubDefaultBot,
+  BotGitHubSignInParams,
   BotGitHubUnlink,
   BotGitHubUsers
-} from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+} from '#shared/rpc-contract/bots-connector-setup-params'
 import { readGhSignIn } from '../../../../../bots/connectors/bot-local-sign-ins'
-import { defineMethod } from '../../../core'
+import { defineMethod, InvalidArgumentError } from '../../../core'
+import { botGitHubOf } from '../../../../../bots/github/bot-github-runtime'
+import { BOT_TOKEN_ENDED, botOfToken } from '../../../../../bots/access/bot-of-caller'
 import { withHostCloudClient } from './bots-slack'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { ConnectorGitHubState } from '#shared/connector-bot-github-contract'
@@ -63,6 +66,24 @@ export const BOT_GITHUB_METHODS = [
     params: BotGitHubUnlink,
     handler: async ({ userId }, context): Promise<RpcResultByMethod['bots.github.unlink']> =>
       withHostCloudClient(context, (client) => client.unlinkGitHub(userId))
+  }),
+  defineMethod({
+    name: 'bots.github.signIn',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotGitHubSignInParams,
+    handler: async (
+      { botToken, repository },
+      { runtime, pairedDeviceId }
+    ): Promise<RpcResultByMethod['bots.github.signIn']> => {
+      runtime.parts.bots.records.assertEnabled()
+      const caller = botOfToken(runtime, botToken, pairedDeviceId)
+      if (caller.kind !== 'bot') {
+        throw new InvalidArgumentError(BOT_TOKEN_ENDED)
+      }
+      return await botGitHubOf(runtime.parts.bots).signIn(caller.bot, repository)
+    }
   }),
   defineMethod({
     name: 'bots.github.setDefaultBot',

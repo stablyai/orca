@@ -9,6 +9,7 @@ import {
 } from 'react'
 import {
   isPathMode,
+  isUnfinishedUncShare,
   parsePathInput,
   shouldDeferRemoteFileBrowserPasteResolve
 } from './remote-file-browser-entry-actions'
@@ -19,11 +20,11 @@ import {
   type PreviewState
 } from './remote-file-browser-path-preview-resolver'
 import type { FetchListing } from './use-remote-file-browser-listing'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
 const PATH_DEBOUNCE_MS = 300
 
-export type RemoteFileBrowserPathPreviewArgs = {
+type RemoteFileBrowserPathPreviewArgs = {
   resolvedPath: string
   pathFlavor: FilesystemPathFlavor
   fetchListing: FetchListing
@@ -33,10 +34,12 @@ export type RemoteFileBrowserPathPreviewArgs = {
   setFilter: Dispatch<SetStateAction<string>>
 }
 
-export type RemoteFileBrowserPathPreview = {
+type RemoteFileBrowserPathPreview = {
   preview: PreviewState | null
   handleInputChange: (raw: string) => void
   handleInputPaste: (e: ClipboardEvent<HTMLInputElement>) => void
+  /** List the typed path now, without the typing debounce. */
+  resolvePathInput: (raw: string) => Promise<void>
   /** Escape: drop the preview and any pending resolve, keeping the committed-prefix marker. */
   discardPreview: () => void
   /** Navigation: drop the preview, pending resolve, and the committed-prefix fast-path marker. */
@@ -145,6 +148,17 @@ export function useRemoteFileBrowserPathPreview({
         return
       }
 
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current)
+        debounceTimerRef.current = null
+      }
+
+      // Listing a half-typed share would make the host contact that server; Enter or a paste opens it.
+      if (pathFlavor === 'win32' && isUnfinishedUncShare(raw)) {
+        discardPreview()
+        return
+      }
+
       const parsed = parsePathInput(raw, pathFlavor)
       // An unchanged committed prefix needs only local filtering, without another directory read.
       if (
@@ -154,20 +168,20 @@ export function useRemoteFileBrowserPathPreview({
         !parsed.invalid &&
         committedPrefix(raw) === lastCommittedPrefixRef.current
       ) {
-        // Allow local filter edits during loading; the committed path is unchanged.
         setPreview({ ...preview, filter: parsed.trailingFilter })
-        return
+        if (!preview.loading) {
+          return
+        }
+        // The read in flight may be for another prefix: drop it and resolve this one again.
+        previewGenRef.current++
       }
 
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current)
-      }
       debounceTimerRef.current = setTimeout(() => {
         debounceTimerRef.current = null
         resolvePathInput(raw)
       }, PATH_DEBOUNCE_MS)
     },
-    [clearFileHint, preview, resolvePathInput, pathFlavor, setFilter]
+    [clearFileHint, discardPreview, preview, resolvePathInput, pathFlavor, setFilter]
   )
 
   const handleInputPaste = useCallback(
@@ -206,6 +220,7 @@ export function useRemoteFileBrowserPathPreview({
     preview,
     handleInputChange,
     handleInputPaste,
+    resolvePathInput,
     discardPreview,
     resetPreviewForNavigation,
     cancelPreviewWork,

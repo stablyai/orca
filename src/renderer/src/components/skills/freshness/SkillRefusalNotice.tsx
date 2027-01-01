@@ -1,5 +1,5 @@
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
-import type { BundledSkillRefusalNotice } from '../../../../../shared/skills/bundled/bundled-skill-backup-refusal'
+import type { BundledSkillRefusalNotice } from '#shared/skills/bundled/bundled-skill-backup-refusal'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'

@@ -1,7 +1,7 @@
 import {
   browserNavigationLeavesFaviconOrigin,
   clientTabFavicon
-} from '../../../../../../shared/browser/browser-favicon-url'
+} from '#shared/browser/browser-favicon-url'
 import { browserGuestFaviconReaderFor } from './browser-client-page-favicon-guest-read'
 import {
   applyBrowserExtensionPageFavicon,

@@ -1,4 +1,4 @@
-export type ShardPatience = { totalMs: number; attemptMs: number; pauseMs: number }
+type ShardPatience = { totalMs: number; attemptMs: number; pauseMs: number }
 // A restart takes about a second. Hosts stop waiting after 15.
 const PATIENCE: ShardPatience = { totalMs: 8000, attemptMs: 4000, pauseMs: 300 }
 

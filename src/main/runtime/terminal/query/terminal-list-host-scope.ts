@@ -10,7 +10,7 @@ import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export type TerminalListHostScopeHost = {
+type TerminalListHostScopeHost = {
   getStore(): RuntimeStore | null
   tryGetExecutionHostIdForWorktree(worktreeId: string): ExecutionHostId | null
 }

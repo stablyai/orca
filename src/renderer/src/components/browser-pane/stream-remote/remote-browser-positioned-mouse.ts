@@ -5,7 +5,7 @@ import type {
   RemoteBrowserImagePoint,
   RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
-import type { BrowserMouseModifier } from '../../../../../shared/rpc-contract/browser/browser-params'
+import type { BrowserMouseModifier } from '#shared/rpc-contract/browser/browser-params'
 
 const MOUSE_RPC_OPTIONS = { timeoutMs: 15_000, suppressFeatureInteraction: true } as const
 
@@ -15,6 +15,14 @@ const positionedWheelSupportByHost = new Map<string, boolean>()
 
 function hostRuntimeCacheKey(environmentId: string): string {
   return `${environmentId}:${observedRuntimeEnvironmentRuntimeId(environmentId) ?? ''}`
+}
+
+/** False on older hosts, which need a mouseMove before each wheel, and until this runtime has answered one. */
+export function hostPositionsWheel(environmentId: string): boolean {
+  return (
+    observedRuntimeEnvironmentRuntimeId(environmentId) !== undefined &&
+    positionedWheelSupportByHost.get(hostRuntimeCacheKey(environmentId)) === true
+  )
 }
 
 function isPositionedResult(result: unknown): boolean {
@@ -78,7 +86,7 @@ export async function sendPositionedMouseWheelRpc(args: {
   const { target, worktree, pageId, point, dx, dy } = args
   const base = { worktree, page: pageId }
   const cacheKey = hostRuntimeCacheKey(target.environmentId)
-  if (positionedWheelSupportByHost.get(cacheKey) !== true) {
+  if (!hostPositionsWheel(target.environmentId)) {
     await callRuntimeRpc(target, 'browser.mouseMove', { ...base, ...point }, MOUSE_RPC_OPTIONS)
   }
   const result = await callRuntimeRpc(

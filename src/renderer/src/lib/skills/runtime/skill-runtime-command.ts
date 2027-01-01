@@ -1,17 +1,17 @@
 // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { deriveGlobalWindowsRuntimeDefaultFromLegacySettings } from '../../../../../shared/execution-host/project-runtime-legacy-migration'
-import { normalizeGlobalWindowsRuntimeDefault } from '../../../../../shared/execution-host/project-runtime-preference'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { deriveGlobalWindowsRuntimeDefaultFromLegacySettings } from '#shared/execution-host/project-runtime-legacy-migration'
+import { normalizeGlobalWindowsRuntimeDefault } from '#shared/execution-host/project-runtime-preference'
 import {
   quotePowerShellLiteral,
   quotePowerShellNativeArgument
-} from '../../../../../shared/shell/launch/powershell-native-argument'
-import { buildWslLoginShellCommand } from '../../../../../shared/shell/wsl/wsl-login-shell-command'
-import { isWslShellName } from '../../../../../shared/shell/launch/local-windows-terminal-runtime'
+} from '#shared/shell/launch/powershell-native-argument'
+import { buildWslLoginShellCommand } from '#shared/shell/wsl/wsl-login-shell-command'
+import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 import {
   resolveAvailableWindowsTerminalShell,
   resolveWindowsShellStartupFamily
-} from '../../../../../shared/shell/launch/windows-terminal-shell'
+} from '#shared/shell/launch/windows-terminal-shell'
 import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
@@ -28,7 +28,7 @@ const LOCAL_HOST_AGENT_RUNTIME: LocalAgentRuntime = {
   label: ''
 }
 
-export function getHostRuntimeLabel(t: Translate = translate): string {
+function getHostRuntimeLabel(t: Translate = translate): string {
   return navigator.userAgent.includes('Windows')
     ? 'Windows'
     : t('settings.browser.clientHostedRemote.optionDevice', 'This device')

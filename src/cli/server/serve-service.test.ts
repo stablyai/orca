@@ -84,6 +84,10 @@ function setupLinuxService() {
   }
 }
 
+function legacyUnit(marked: string): string {
+  return marked.slice(marked.indexOf('\n') + 1).replace('OOMPolicy=continue\n', '')
+}
+
 describe('installServeService systemd unit protection', () => {
   it('installs a hash-marked stock unit and allows reinstalling over stock or legacy stock units', async () => {
     const { unitPath, command, userDataPath, servicePath, deps } = setupLinuxService()
@@ -95,8 +99,7 @@ describe('installServeService systemd unit protection', () => {
     expect(isStockOrcaSystemdUnit(installed, expected)).toBe(true)
 
     // Pre-marker stock unit (including one before TasksMax=infinity) may be replaced without --force.
-    const body = installed.slice(installed.indexOf('\n') + 1)
-    const legacyStock = body.replace('TasksMax=infinity\n', '')
+    const legacyStock = legacyUnit(installed).replace('TasksMax=infinity\n', '')
     writeFileSync(unitPath, legacyStock)
     expect(isStockOrcaSystemdUnit(legacyStock, expected)).toBe(true)
 
@@ -105,7 +108,7 @@ describe('installServeService systemd unit protection', () => {
     expect(updated).toContain('--port 6769 --bind 127.0.0.1')
     expect(updated.startsWith(ORCA_SYSTEMD_UNIT_MARKER_PREFIX)).toBe(true)
 
-    const canonicalLegacyWithBindAndPort = updated.slice(updated.indexOf('\n') + 1)
+    const canonicalLegacyWithBindAndPort = legacyUnit(updated)
     expect(isStockOrcaSystemdUnit(canonicalLegacyWithBindAndPort, expected)).toBe(true)
   })
 
@@ -114,7 +117,7 @@ describe('installServeService systemd unit protection', () => {
     const expected = { userDataPath, path: servicePath }
     await installServeService({ command, dryRun: false }, deps)
     const stockMarked = readFileSync(unitPath, 'utf8')
-    const stockLegacy = stockMarked.slice(stockMarked.indexOf('\n') + 1)
+    const stockLegacy = legacyUnit(stockMarked)
 
     const edits: [string, (unit: string) => string][] = [
       [

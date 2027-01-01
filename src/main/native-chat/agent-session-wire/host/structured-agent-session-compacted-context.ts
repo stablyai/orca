@@ -1,3 +1,4 @@
+import { agentSessionInstructionsContext } from '../../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 
@@ -7,9 +8,17 @@ export async function noteStructuredAgentSessionCompacted(
     store?: Partial<Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>>
   },
   sessionId: string,
-  fence: number
+  fence: number,
+  source?: 'live'
 ): Promise<void> {
-  deps.turnContext?.compacted?.(sessionId, deps.store?.getRecord?.(sessionId)?.botContextKeys)
+  const record = deps.store?.getRecord?.(sessionId)
+  deps.turnContext?.compacted?.(
+    sessionId,
+    record?.botContextKeys,
+    source === 'live' && record?.lease.runtimeFence === fence
+      ? agentSessionInstructionsContext(record)
+      : undefined
+  )
   try {
     await deps.store?.updateRecord?.(sessionId, { kind: 'context-compacted', fence })
   } catch (error) {

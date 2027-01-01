@@ -1,5 +1,5 @@
-import type { PluginDeclaredSettingsSnapshot } from '../../../../../shared/plugins/contributions/plugin-settings-values'
-import type { PluginJsonValue } from '../../../../../shared/plugins/workers/plugin-host-api'
+import type { PluginDeclaredSettingsSnapshot } from '#shared/plugins/contributions/plugin-settings-values'
+import type { PluginJsonValue } from '#shared/plugins/workers/plugin-host-api'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { PluginSettingsSection } from './PluginSettingsSection'
 

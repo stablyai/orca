@@ -22,7 +22,7 @@ const MOTION_SCALE = 0.58
 const MOTION_MIN_WIDTH = 320
 const MOTION_MIN_HEIGHT = 240
 
-export type BrowserScreencastMotionQuality = {
+type BrowserScreencastMotionQuality = {
   /** Returns the pacing interval for this live frame. */
   noteLiveFrame: (
     metadata: BrowserScreencastFrameMetadata,

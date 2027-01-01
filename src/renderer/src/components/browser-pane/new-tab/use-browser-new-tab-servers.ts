@@ -8,13 +8,13 @@ import {
   probeWorkspacePortPageForTarget,
   runWorkspacePortScanForTarget as scan
 } from '@/lib/workspace-ports/workspace-port-scan-client'
-import { createCoalescingKeyedRunner } from '../../../../../shared/concurrency/coalescing-keyed-runner'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { createCoalescingKeyedRunner } from '#shared/concurrency/coalescing-keyed-runner'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   WorkspacePort,
   WorkspacePortPageProbeResult
-} from '../../../../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 import { appStoreActions } from '@/store/actions'
 
 export type BrowserNewTabServer = {

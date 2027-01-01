@@ -44,7 +44,7 @@ export type CachedViewPatchAdvance = {
   canAdvanceCache: boolean
 }
 
-export type CachedViewRecordMergeResult = {
+type CachedViewRecordMergeResult = {
   session: WorkspaceSessionState
   kept?: WindowViewRecord
   advance: CachedViewPatchAdvance

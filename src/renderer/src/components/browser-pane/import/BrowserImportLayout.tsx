@@ -41,12 +41,14 @@ export function ImportHeader({
           </TooltipContent>
         </Tooltip>
       )}
-      <DialogHeader className="min-w-0 flex-1 wrap-anywhere">
-        <DialogTitle size="step" tabIndex={-1} aria-live="polite">
-          {title}
-        </DialogTitle>
-        <DialogDescription size="step">{description}</DialogDescription>
-      </DialogHeader>
+      <div className="scrollbar-sleek max-h-[35dvh] min-w-0 flex-1 overflow-y-auto overscroll-contain wrap-anywhere">
+        <DialogHeader>
+          <DialogTitle size="step" tabIndex={-1} aria-live="polite">
+            {title}
+          </DialogTitle>
+          <DialogDescription size="step">{description}</DialogDescription>
+        </DialogHeader>
+      </div>
       {!busy && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -76,6 +78,18 @@ export function ImportBody({ children }: { children: React.ReactNode }) {
     <div className="scrollbar-sleek min-h-0 overflow-y-auto overscroll-contain px-3 py-3.5 text-sm leading-5 max-[420px]:px-2">
       {children}
     </div>
+  )
+}
+
+export function ImportPolicyNotice() {
+  const t = useTranslate()
+  return (
+    <p role="status" className="px-2 text-xs text-muted-foreground">
+      {t(
+        'browser.cookieImport.errors.blockedByTeamPolicy',
+        'Cookie import is turned off by your team.'
+      )}
+    </p>
   )
 }
 
@@ -194,6 +208,11 @@ export function SourceRow({
           className="size-4 text-muted-foreground opacity-55 group-hover:opacity-100"
         />
       </Button>
+      {error !== undefined && (
+        <span role="alert" className="sr-only">
+          {error ? detail : null}
+        </span>
+      )}
     </li>
   )
 }

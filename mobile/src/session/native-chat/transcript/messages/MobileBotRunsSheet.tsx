@@ -1,13 +1,21 @@
 // One automation's runs from a gap in the chat, newest first and grouped by day, in a sheet that
 // scrolls. A run opens its result on a page inside the sheet; runs that didn't finish can be shown alone.
-import { useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
+import {
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  Text,
+  View
+} from 'react-native'
 import { ChevronRight, CircleAlert, CircleCheck, Clock } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { AutomationResultNote } from '../../../../../../src/shared/bots/automations/bot-automation-result-note'
 import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../../../../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { MobileSegmentedControl } from '../../../../components/controls/MobileSegmentedControl'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
@@ -145,6 +153,8 @@ export function MobileBotRunsSheet({
   const [openedId, setOpenedId] = useState<string | null>(null)
   // The list keeps the height it opened at, so the filter never jumps the sheet.
   const [listHeight, setListHeight] = useState(0)
+  const list = useRef<ScrollViewInstance>(null)
+  const details = useRef<ScrollViewInstance>(null)
   const since = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, 'since')
   const runs: Run[] = group.updates.toReversed().map((row) => {
     const result = mobileBotAutomationResult(row)
@@ -162,7 +172,7 @@ export function MobileBotRunsSheet({
     <MobileNativeChatSheetLinks onClose={close}>
       <BottomDrawer visible={visible} onClose={close} onAfterClose={onClose}>
         {opened ? (
-          <>
+          <Fragment key="run">
             <SheetHeader
               title={name}
               subtitle={openedTime?.short}
@@ -172,7 +182,9 @@ export function MobileBotRunsSheet({
               }}
               onClose={close}
             />
+            <SheetTopFade list={details} />
             <ScrollView
+              ref={details}
               style={styles.scroll}
               contentContainerStyle={styles.page}
               showsVerticalScrollIndicator={false}
@@ -189,7 +201,7 @@ export function MobileBotRunsSheet({
                 <View style={styles.member}>{renderMember(opened.row)}</View>
               )}
             </ScrollView>
-          </>
+          </Fragment>
         ) : (
           <>
             <SheetHeader
@@ -221,7 +233,9 @@ export function MobileBotRunsSheet({
                 style={styles.filter}
               />
             ) : null}
+            <SheetTopFade list={list} />
             <ScrollView
+              ref={list}
               style={[styles.scroll, { minHeight: listHeight }]}
               contentContainerStyle={styles.list}
               showsVerticalScrollIndicator={false}
@@ -284,7 +298,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   dayLabel: { color: colors.textSecondary },
   dayCount: { color: colors.textMuted, fontWeight: '400' },
-  group: { backgroundColor: colors.sheetGroup, borderRadius: radii.surface, overflow: 'hidden' },
+  group: { backgroundColor: colors.sheetGroup, borderRadius: radii.group, overflow: 'hidden' },
   run: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -297,7 +311,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     position: 'absolute',
     top: 0,
     left: spacing.lg + 20 + spacing.md,
-    right: 0,
+    right: spacing.lg,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator
   },

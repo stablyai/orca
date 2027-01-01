@@ -4,7 +4,7 @@ import { PLUGIN_SAVE_AS_BLOCKED_EXTENSIONS } from '#shared/plugins/frames/plugin
 /** What a link click may do with a local file: hand it to the OS, show it as text in Orca, or reveal it. */
 export type LinkedFileAction = 'open' | 'view-as-text' | 'reveal'
 
-export type LinkedFileFacts = {
+type LinkedFileFacts = {
   /** The link's own path, each symlink hop, and the final target: the OS opens by the target's type. */
   names: readonly string[]
   isFile: boolean

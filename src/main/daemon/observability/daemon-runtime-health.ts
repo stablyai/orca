@@ -1,8 +1,8 @@
 import type { ChildProcess } from 'node:child_process'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { DAEMON_JIT_RUNTIME_NAME } from '../../../shared/runtime/desktop-bun-aot-runtime'
-import { ORCA_INTERNAL_CHILD_FLAG } from '../../../shared/runtime/orcad-internal-child'
-import { classifyDaemonAppVersionMatch } from '../../../shared/telemetry/daemon-adoption-telemetry'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { DAEMON_JIT_RUNTIME_NAME } from '#shared/runtime/desktop-bun-aot-runtime'
+import { ORCA_INTERNAL_CHILD_FLAG } from '#shared/runtime/orcad-internal-child'
+import { classifyDaemonAppVersionMatch } from '#shared/telemetry/daemon-adoption-telemetry'
 import { getKnownLocalDaemonPid } from '../../memory/local-daemon-pid'
 import {
   bunAotDaemonKind,

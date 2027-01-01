@@ -7,6 +7,7 @@ import type {
 import { DEFINITIONS_BY_ID, DIGIT_INDEX_KEY_PATTERN, KEYBINDING_DEFINITIONS } from './definitions'
 import { getKeybindingPlatform } from './definitions-support'
 import { canonicalizeParsedKeybinding, hasModifier, parseKeybinding } from './parser'
+import { macOptionLayoutKeyToken, macOptionPositionKeyToken } from './input-key-identities'
 import { digitKeyMatches } from './matching-key'
 import {
   getActiveKeybindingsInContext,
@@ -77,6 +78,11 @@ export function keybindingRunsInChatPrompt(
 }
 
 export function digitFromInput(input: KeybindingInput, platform: NodeJS.Platform): string | null {
+  const layoutKey = macOptionLayoutKeyToken(input, platform)
+  if (layoutKey !== undefined) {
+    const key = macOptionPositionKeyToken(input, layoutKey) ?? layoutKey
+    return key !== null && DIGIT_INDEX_KEY_PATTERN.test(key) ? key : null
+  }
   for (let value = 1; value <= 9; value++) {
     const digit = String(value)
     if (digitKeyMatches(input, digit, platform)) {

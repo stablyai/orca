@@ -9,6 +9,7 @@ import {
   botLinearWorkspaces,
   botSlackApps,
   botTeamsCompanies,
+  botPluginAccounts,
   botTelegramBots,
   botTelegramHandle,
   type Bot,
@@ -20,6 +21,7 @@ import {
   quotePosixShellUnlessPlainNoAt
 } from './shell/launch/shell-argument-quoting'
 import { stripAnsiEscapeSequences } from './terminal/protocol/escape/ansi-escape-sequences'
+import { foldSearchText } from './locale-lowercase-index'
 import { isSafeDisplayText, toSafeDisplayLine } from './text/display-text-safety'
 
 /** `--to bot:<name>` or `--to bot:<id>` mails that bot. */
@@ -81,6 +83,20 @@ export function botOfAddress<B extends Pick<Bot, 'id' | 'name'>>(
   )
 }
 
+/** The bot a person typed, also matching look-alike quotes, sigmas and Turkish i. Two that match are refused. */
+export function botOfTypedName<B extends Pick<Bot, 'id' | 'name'>>(
+  bots: readonly B[],
+  typed: string
+): B | null {
+  const exact = botOfAddress(bots, typed)
+  if (exact) {
+    return exact
+  }
+  const key = foldSearchText(typed)
+  const folded = bots.filter((bot) => foldSearchText(bot.name) === key)
+  return folded.length === 1 ? folded[0]! : null
+}
+
 /** `bot:<name>` as a shell argument. */
 export function botAddressArgument(name: string): string {
   return quotePosixDoubleQuotedUnlessPlain(`${BOT_ADDRESS_PREFIX}${name}`)
@@ -132,6 +148,7 @@ export function botRosterFields(
     | 'teamsCompanies'
     | 'telegramBots'
     | 'larkApps'
+    | 'pluginAccounts'
   >
 ): Omit<BotRosterEntry, 'specialty'> {
   return {
@@ -156,6 +173,7 @@ export function botLinkedPlaces(
     | 'teamsCompanies'
     | 'telegramBots'
     | 'larkApps'
+    | 'pluginAccounts'
   >
 ): string[] {
   return [
@@ -169,7 +187,8 @@ export function botLinkedPlaces(
     ...botTelegramBots(bot).map((tg) => `Telegram ${botTelegramHandle(tg)}`),
     ...botLarkApps(bot).map(
       (app) => `${botLarkServiceName(app)} ${app.tenantName || app.botName || app.appId}`
-    )
+    ),
+    ...botPluginAccounts(bot).map(({ appName, name }) => (name ? `${appName} ${name}` : appName))
   ]
 }
 

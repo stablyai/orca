@@ -2,7 +2,7 @@ import React from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { dirname } from '@/lib/path'
 import { cn } from '@/lib/class-names'
-import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
+import type { GitFileStatus } from '#shared/git/status/git-status-types'
 import { fileExplorerIndent } from '../tree/file-explorer-indent'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { FileExplorerRow, type FileExplorerRowProps } from './FileExplorerRow'
@@ -11,7 +11,7 @@ import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-dec
 import {
   getPathDecoration,
   shouldShowIgnoredDecoration
-} from '../../../../../../shared/git/status/git-path-decoration'
+} from '#shared/git/status/git-path-decoration'
 import type {
   DirCache,
   FileExplorerOperationOwner,

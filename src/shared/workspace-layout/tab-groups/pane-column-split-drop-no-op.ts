@@ -29,7 +29,7 @@ function getDirectLayoutSiblingOnSplitSide(
   return null
 }
 
-export function findLayoutSiblingOnSplitSide(
+function findLayoutSiblingOnSplitSide(
   root: TabGroupLayoutNode,
   targetGroupId: string,
   splitDirection: GroupSide
