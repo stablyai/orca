@@ -1,11 +1,11 @@
 import { browserGrabTargetFrame } from '../element-grab/browser-grab-target-frame'
 import type { BrowserGrabPayload } from '../element-grab/browser-grab-types'
-import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 function compactInlineText(content: string, maxLength = 160): string {
   const normalized = content.replace(/\s+/g, ' ').trim()
   return normalized.length > maxLength
-    ? `${sliceAtCodeUnitLimit(normalized, maxLength - 3)}...`
+    ? `${sliceAtGraphemeCodeUnitLimit(normalized, maxLength - 3)}...`
     : normalized
 }
 
