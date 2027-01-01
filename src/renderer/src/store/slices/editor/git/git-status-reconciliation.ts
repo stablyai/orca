@@ -53,17 +53,17 @@ export function toCommitCompareSnapshot(
   }
 }
 
-// Why: a dirty tab stays editable when its file is deleted on disk; a placeholder would hide the unsaved buffer.
+// Why: with `keepEditable`, a tab whose file is deleted on disk keeps its text; a placeholder would hide it.
 export function toOpenConflictMetadata(
   entry: GitStatusEntry,
-  openFile?: Pick<OpenFile, 'isDirty'>
+  keepEditable = false
 ): OpenConflictMetadata | undefined {
   if (!entry.conflictKind || !entry.conflictStatus || !entry.conflictStatusSource) {
     return undefined
   }
 
   // A submodule is a folder, so there is no text to edit.
-  return openFile?.isDirty || (entry.status !== 'deleted' && !entry.submodule)
+  return keepEditable || (entry.status !== 'deleted' && !entry.submodule)
     ? {
         kind: 'conflict-editable',
         conflictKind: entry.conflictKind,
@@ -228,7 +228,10 @@ export function reconcileOpenFilesForStatus(
         : [{ ...file, conflict: undefined }]
     }
 
-    const nextConflict = toOpenConflictMetadata(entry, file)
+    const nextConflict = toOpenConflictMetadata(
+      entry,
+      file.isDirty || file.conflict.kind === 'conflict-editable'
+    )
     if (!nextConflict) {
       return [file]
     }
