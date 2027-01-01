@@ -27,10 +27,7 @@ import {
   rejectClaudeBuiltinReset
 } from './claude-structured-dispatch-content'
 import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
-import {
-  claudeMovesWorkForPerson,
-  claudeNextJoinsCompactedRequest
-} from '../../cli-capabilities/claude-hook-event-versions'
+import { claudeNextJoinsCompactedRequest } from '../../cli-capabilities/claude-hook-event-versions'
 import { dispatchWriteOutcomeUnknownReason } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { DISPATCH_REJECTED_QUEUE_FULL } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
@@ -134,11 +131,6 @@ function claudeWriteFailureRejection(error: unknown): AgentJournalDispatchReject
   return claudeDispatchRejection(agentSessionFailureFact('writeFailed'))
 }
 
-/** Claude trusts a `human` message more, so only what was typed in Orca's own window counts. */
-function typedInWindow({ from, origin, typedBy }: AgentJournalMessageItem): boolean {
-  return !from && !origin && typedBy?.by === 'host'
-}
-
 export async function dispatchClaudeTurn(
   session: ClaudeSession,
   input: Partial<dispatchInput.StructuredAgentSessionDispatchInput> & {
@@ -237,14 +229,6 @@ export async function dispatchClaudeTurn(
               session.compacting && claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
                 ? 'next'
                 : 'now'
-            if (
-              message.priority === 'now' &&
-              typedInWindow(input.body) &&
-              claudeMovesWorkForPerson(session.translator?.cliVersion)
-            ) {
-              // Claude then moves all running work aside itself and carries on with the same turn.
-              message.origin = { kind: 'human' }
-            }
             pending.replay.waiter.steers = true
           }
         })

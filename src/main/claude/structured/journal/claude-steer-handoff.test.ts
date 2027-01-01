@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
-  AgentJournalMessageItem,
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
 } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -10,7 +9,6 @@ import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { botGroupCompletedText } from '#shared/bots/groups/bot-group'
 import { botGroupTurnItems } from '#shared/bots/groups/bot-group-journal'
-import { combinedQueueBody } from '../../../native-chat/agent-session-journal/queued-messages/journal-domain-queue-batch-body'
 import { openClaudeSessionHarness } from './claude-steer-handoff.test-support'
 import { structuredAgentSessionCommandTurn } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 
@@ -22,8 +20,17 @@ function sentUuid(message: Record<string, unknown> | undefined): string {
 }
 
 function openHarness(options?: { holdInterrupt?: boolean }) {
-  const { adapter, sent, emit, startSession, writes, itemsById, lateSettlements, heldChanges } =
-    openClaudeSessionHarness(options)
+  const {
+    adapter,
+    sent,
+    emit,
+    startSession,
+    writes,
+    itemsById,
+    lateSettlements,
+    heldChanges,
+    moved
+  } = openClaudeSessionHarness(options)
 
   const openFirstTurn = async (claudeCodeVersion: string | null = '2.1.339'): Promise<string> => {
     await adapter.dispatch({
@@ -122,7 +129,8 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
     failureKinds,
     itemsById,
     lateSettlements,
-    heldChanges
+    heldChanges,
+    moved
   }
 }
 
@@ -286,51 +294,110 @@ it('credits a mid-turn send with the cycle it opens when the CLI never reports c
   ])
 })
 
-type TypedBy = AgentJournalMessageItem['typedBy']
-const WINDOW: TypedBy = { by: 'host' }
+describe('a steer sent while Claude has not yet reported the command it began', () => {
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+  const began = async () => {
+    const h = openHarness()
+    await h.startSession()
+    await h.openFirstTurn()
+    for (const id of ['toolu_1', 'toolu_2']) {
+      h.emit(12_000, {
+        type: 'assistant',
+        uuid: `asst-${id}`,
+        message: {
+          id: 'msg_1',
+          role: 'assistant',
+          content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'cat log' } }]
+        }
+      })
+    }
+    return h
+  }
+  const report = (h: ReturnType<typeof openHarness>, id: string) =>
+    h.emit(15_000, {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: `task-${id}`,
+      tool_use_id: id,
+      task_type: 'local_bash',
+      uuid: `ts-${id}`
+    })
+  const sentTexts = (h: ReturnType<typeof openHarness>) =>
+    h.sent.slice(1).map(({ message }) => JSON.stringify(message).match(/mail|first|second/)?.[0])
 
-function sentTogether(...typists: TypedBy[]): TypedBy {
-  return combinedQueueBody(
-    typists.map((typedBy) => ({
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hi' }], typedBy }
-    }))
-  ).typedBy
-}
+  it('goes in once the commands are moved, in order, holding no worker mail', async () => {
+    const h = await began()
+    const steers = [sendText(h, 'c-1', 'first'), sendText(h, 'c-2', 'second')]
+    const mail = h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: 'c-3',
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'mail' }],
+        from: {
+          kind: 'agent',
+          senders: [],
+          orchestration: { message: 'mail-notice', mailbox: 'm', dispatchId: null, messages: [] }
+        }
+      },
+      fence: 1
+    })
+    await mail
+    await settle()
+    expect(sentTexts(h)).toEqual(['mail'])
 
-it.each<[string, boolean, Partial<AgentJournalMessageItem>, string?]>([
-  ["typed in Orca's window", true, { typedBy: WINDOW }],
-  ['sent together, all from the window', true, { typedBy: sentTogether(WINDOW, WINDOW) }],
-  ['typed for an older Claude', false, { typedBy: WINDOW }, '2.1.285'],
-  ['from a paired device', false, { typedBy: { by: 'device', deviceId: 'phone', own: true } }],
-  ['from the command line', false, { typedBy: { by: 'agent' } }],
-  ['from a connected app', false, { origin: 'connector', typedBy: WINDOW }],
-  [
-    'from another agent',
-    false,
-    { from: { kind: 'agent', senders: [], orchestration: null }, typedBy: WINDOW }
-  ],
-  ['unstamped, as an automation', false, {}],
-  [
-    'sent together with the command line',
-    false,
-    { typedBy: sentTogether(WINDOW, { by: 'agent' }) }
-  ],
-  ['sent together with an unstamped one', false, { typedBy: sentTogether(WINDOW, undefined) }]
-])('marks a steer as human only when typed in the window: %s', async (_, human, sender, cli) => {
-  const h = openHarness()
-  await h.startSession()
-  await h.openFirstTurn(cli)
-  await h.adapter.dispatch({
-    sessionId: 'chat-1',
-    clientMessageId: 'steer',
-    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hi' }], ...sender },
-    fence: 1
+    report(h, 'toolu_1')
+    report(h, 'toolu_2')
+    await Promise.all(steers)
+    expect(sentTexts(h)).toEqual(['mail', 'first', 'second'])
+    expect(new Set(h.moved)).toEqual(new Set(['toolu_1', 'toolu_2']))
   })
 
-  const { priority, origin } = h.sent[1] ?? {}
-  expect({ priority, origin }).toEqual({
-    priority: 'now',
-    origin: human ? { kind: 'human' } : undefined
+  it.each([
+    [
+      'the commands end',
+      {
+        type: 'user',
+        uuid: 'results',
+        message: {
+          role: 'user',
+          content: ['toolu_1', 'toolu_2'].map((tool_use_id) => ({
+            type: 'tool_result',
+            tool_use_id,
+            content: 'ok'
+          }))
+        }
+      }
+    ],
+    ['the turn ends', { type: 'result', subtype: 'success', is_error: false, uuid: 'res-1' }]
+  ])('goes in when %s first', async (_, frame) => {
+    const h = await began()
+    const steer = sendText(h, 'c-1', 'first')
+    await settle()
+    expect(sentTexts(h)).toEqual([])
+    h.emit(13_000, frame)
+    await steer
+    expect(sentTexts(h)).toEqual(['first'])
+  })
+
+  it('is never written once Stop aborts it', async () => {
+    const h = await began()
+    const stop = new AbortController()
+    const steer = h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: 'c-1',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'first' }] },
+      fence: 1,
+      signal: stop.signal
+    })
+    await settle()
+    stop.abort()
+    await expect(steer).rejects.toThrow()
+    report(h, 'toolu_1')
+    await settle()
+    expect(sentTexts(h)).toEqual([])
+    expect(h.moved).toEqual([])
   })
 })
 

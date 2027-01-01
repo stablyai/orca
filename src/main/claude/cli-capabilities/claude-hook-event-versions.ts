@@ -49,9 +49,6 @@ const CLAUDE_UNQUEUED_CONTEXT_CHECK_FIRST_VERSION = '2.1.304'
 // shipped) holds it until that step's tools finish.
 const CLAUDE_NEXT_JOINS_COMPACTED_REQUEST_FIRST_VERSION = '2.1.339'
 
-// Earlier CLIs end the turn on a person's `now` message and wait for its running work.
-const CLAUDE_MOVES_WORK_FOR_PERSON_FIRST_VERSION = '2.1.286'
-
 // Earlier CLIs refuse `--resume` of a session that is still running in the background.
 const CLAUDE_RESUMES_BACKGROUND_SESSION_FIRST_VERSION = '2.1.285'
 
@@ -126,10 +123,6 @@ export function claudeChecksContextWithoutQueueing(version: string | null | unde
 // Unknown versions steer with `now`, which reaches the model before any further tool step.
 export function claudeNextJoinsCompactedRequest(version: string | null | undefined): boolean {
   return claudeVersionReaches(version, CLAUDE_NEXT_JOINS_COMPACTED_REQUEST_FIRST_VERSION)
-}
-
-export function claudeMovesWorkForPerson(version: string | null | undefined): boolean {
-  return claudeVersionReaches(version, CLAUDE_MOVES_WORK_FOR_PERSON_FIRST_VERSION)
 }
 
 // Unknown versions are assumed to refuse.

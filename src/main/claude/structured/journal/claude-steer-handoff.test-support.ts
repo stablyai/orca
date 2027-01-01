@@ -23,6 +23,7 @@ export function openClaudeSessionHarness(options?: { holdInterrupt?: boolean }) 
   const writes: { identity: AgentJournalItemIdentity; body: AgentJournalItemBody }[] = []
   const itemsById = new Map<string, AgentJournalRenderItem>()
   const heldChanges: string[][] = []
+  const moved: string[] = []
   const lateSettlements: ({ sessionId: string } & ClaudeLateDispatchOutcome)[] = []
 
   const sink: StructuredAgentSessionEventSink = {
@@ -84,7 +85,10 @@ export function openClaudeSessionHarness(options?: { holdInterrupt?: boolean }) 
         setPermissionMode: async () => {},
         applyFlagSettings: async () => {},
         stopTask: async () => {},
-        backgroundTask: async () => false,
+        backgroundTask: async (toolUseId) => {
+          moved.push(toolUseId)
+          return true
+        },
         supportedModels: async () => [],
         mcpServerStatus: async () => [],
         initializationResult: async () => ({
@@ -133,5 +137,15 @@ export function openClaudeSessionHarness(options?: { holdInterrupt?: boolean }) 
     })
   }
 
-  return { adapter, sent, emit, startSession, writes, itemsById, lateSettlements, heldChanges }
+  return {
+    adapter,
+    sent,
+    emit,
+    startSession,
+    writes,
+    itemsById,
+    lateSettlements,
+    heldChanges,
+    moved
+  }
 }

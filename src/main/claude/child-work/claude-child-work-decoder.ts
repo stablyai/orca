@@ -17,6 +17,7 @@ import {
 import { claudeStartedTaskKind } from '../subagents/claude-subagent-task-frames'
 import { ClaudeWorkflowMemberTasks } from '../background-tasks/claude-workflow-member-tasks'
 import { ClaudeAgentWaitCalls } from './claude-agent-wait-calls'
+import { ClaudeStartingCommands } from './claude-starting-commands'
 import { childWorkEndedEvidence, claudeChildWake } from './claude-child-wake-lease'
 import { ClaudeChildOwnerIndex } from './claude-child-owner-index'
 // tf: the decoder's task-frame rules (roster starts, turn ends, survivors).
@@ -44,6 +45,7 @@ export class ClaudeChildWorkDecoder {
   private waiting: ReadonlySet<string> = new Set()
   private pending: PendingEdge[] = []
   private readonly agentWaits = new ClaudeAgentWaitCalls()
+  readonly startingCommands = new ClaudeStartingCommands()
   /** The task tracker reads this too, after the decoder has seen the frame. */
   readonly workflowMembers = new ClaudeWorkflowMemberTasks()
   private readonly wake = claudeChildWake({
@@ -57,6 +59,7 @@ export class ClaudeChildWorkDecoder {
 
   observe(message: Record<string, unknown>, ownerOf?: ClaudeToolOwner): void {
     this.taskInvocations.observe(message)
+    this.startingCommands.observe(message)
     for (const [id, task] of this.workflowMembers.observe(message, this.live, ownerOf)) {
       this.upsert(id, { ...task, backgrounded: true }, {})
     }
@@ -160,6 +163,7 @@ export class ClaudeChildWorkDecoder {
     this.ended.clear()
     this.childrenByOwner.clear()
     this.agentWaits.clear()
+    this.startingCommands.clear()
     this.workflowMembers.clear()
     this.wake.clear()
     this.waiting = new Set()
