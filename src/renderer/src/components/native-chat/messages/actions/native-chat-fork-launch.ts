@@ -1,11 +1,17 @@
-import { agentSessionForkSourceFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-fork-source-failure-words'
+import { agentSessionForkSourceFailureWords } from '#shared/agent-session/failures/agent-session-fork-source-failure-words'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { startStructuredAgentLaunch } from '@/lib/agent-session/launch/structured-agent-session-launch'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import {
+  cancelStructuredAgentLaunch,
+  startStructuredAgentLaunch
+} from '@/lib/agent-session/launch/structured-agent-session-launch'
+import { StructuredAgentSessionLaunchCancelledError } from '@/lib/agent-session/launch/structured-agent-session-launch-recovery'
 import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
 import type { StructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-record'
 import { STRUCTURED_LAUNCH_FORK_UNSUPPORTED_REFUSAL } from '@/lib/agent-session/launch/structured-agent-session-launch-fork-support'
@@ -71,14 +77,70 @@ type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
 export type NativeChatForkOutcome = {
   chat?: { sessionId: string; executionHostId: ExecutionHostId }
   question?: NativeChatSideQuestionDelivery
+  cancelled?: true
+}
+
+export type ActiveNativeChatForkHandle = {
+  sessionId: string
+  cancel: () => Promise<void>
+}
+
+/** Reads the source transcript size asynchronously for the fork dialog; null on older hosts or errors. */
+export async function readNativeChatForkSourceSize(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  signal?: AbortSignal
+): Promise<number | null> {
+  try {
+    const result = await callStructuredAgentSession(
+      target,
+      'agentSession.forkSourceSize',
+      { sessionId },
+      signal ? { signal, abortableLocal: true } : undefined
+    )
+    return result.byteSize
+  } catch (error) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_331)) {
+      return null
+    }
+    return null
+  }
+}
+
+/** Cancels both the renderer launch state and the executing host's in-flight conversation copy. */
+export async function cancelNativeChatFork(
+  target: RuntimeClientTarget,
+  worktreeId: string,
+  sessionId: string
+): Promise<void> {
+  cancelStructuredAgentLaunch(worktreeId, sessionId)
+  try {
+    await callStructuredAgentSession(target, 'agentSession.cancelFork', { sessionId })
+  } catch (error) {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_331)) {
+      console.warn('[native-chat-fork] cancelling in-flight fork copy failed', error)
+    }
+  }
+}
+
+function isForkCancelledFailure(error: unknown): boolean {
+  return (
+    error instanceof StructuredAgentSessionLaunchCancelledError ||
+    (error instanceof StructuredAgentSessionCreateRefusalError &&
+      error.refusal?.details?.reason === 'forkCancelled')
+  )
 }
 
 /** Opens the fork in a new chat tab and says, once, why it didn't; the source chat is never touched.
  *  A side question stays the caller's until it goes out, so no composer gets a copy. */
 export async function launchNativeChatFork(
-  request: NativeChatForkRequest & { side?: NativeChatSideChatRequest }
+  request: NativeChatForkRequest & {
+    side?: NativeChatSideChatRequest
+    onStarted?: (handle: ActiveNativeChatForkHandle) => void
+  }
 ): Promise<NativeChatForkOutcome> {
   const question = request.side?.question
+  let userCancelled = false
   let launch: ReturnType<typeof startStructuredAgentLaunch>
   try {
     launch = startStructuredAgentLaunch(request.worktreeId, request.agent, {
@@ -95,10 +157,23 @@ export async function launchNativeChatFork(
     reportNativeChatForkFailure(request.agent, error, false)
     return question ? { question: 'failed' } : {}
   }
+  request.onStarted?.({
+    sessionId: launch.sessionId,
+    cancel: () => {
+      userCancelled = true
+      return cancelNativeChatFork(request.target, request.worktreeId, launch.sessionId)
+    }
+  })
   const failure = await launch.launchResult.then(
     () => null,
     (error: unknown) => ({ error })
   )
+  if (userCancelled || (failure && isForkCancelledFailure(failure.error))) {
+    if (userCancelled) {
+      toast.message(translate('components.native-chat.fork.cancelled', 'Fork cancelled'))
+    }
+    return { cancelled: true }
+  }
   // A question sent after create can still be refused once the chat exists.
   const delivery = launch.promptDeliveryResult
     ? await sideQuestionDelivery(launch.promptDeliveryResult)

@@ -24986,7 +24986,21 @@
         "markedName": "{{mark}} {{name}}",
         "accessibleName": "Branche : {{name}}",
         "sourceTooltip": "Branche de {{name}}",
-        "unknownSourceTooltip": "Branche d’une autre conversation"
+        "unknownSourceTooltip": "Branche d’une autre conversation",
+        "confirmTitle": "Créer une branche de ce chat ?",
+        "confirmDescription": "Copie l’historique de conversation jusqu’à cette réponse dans un nouvel onglet de chat. Aucun jeton n’est consommé avant l’envoi d’un message.",
+        "confirmLargeSize": "L’historique de ce chat pèse {{size}} et sa copie peut prendre un moment.",
+        "confirmSize": "Taille de l’historique du chat : {{size}}.",
+        "confirmAction": "Créer une branche du chat",
+        "cancel": "Annuler",
+        "copyingTitle": "Création de la branche…",
+        "copyingDescriptionWithSize": "Copie de {{size}} d’historique de conversation dans un nouvel onglet de chat.",
+        "copyingDescription": "Copie de l’historique de conversation dans un nouvel onglet de chat.",
+        "copyingStatus": "Copie de l’historique de conversation…",
+        "cancellingStatus": "Annulation de la copie…",
+        "cancelled": "Création de branche annulée",
+        "cancelAction": "Annuler la création de branche de ce chat",
+        "pendingCancelTooltip": "Création d’une branche de cette conversation… Cliquez pour annuler"
       },
       "importPlan": {
         "comes": "À importer",

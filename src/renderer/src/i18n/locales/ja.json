@@ -23943,7 +23943,21 @@
         "markedName": "{{mark}} {{name}}",
         "accessibleName": "分岐: {{name}}",
         "sourceTooltip": "{{name}} から分岐",
-        "unknownSourceTooltip": "別のチャットから分岐"
+        "unknownSourceTooltip": "別のチャットから分岐",
+        "confirmTitle": "このチャットを分岐しますか？",
+        "confirmDescription": "この応答までの会話履歴を新しいチャットタブにコピーします。メッセージを送信するまでトークンは消費されません。",
+        "confirmLargeSize": "このチャットの履歴は {{size}} あり、コピーにしばらくかかる場合があります。",
+        "confirmSize": "チャット履歴のサイズ: {{size}}。",
+        "confirmAction": "チャットを分岐",
+        "cancel": "キャンセル",
+        "copyingTitle": "チャットを分岐中…",
+        "copyingDescriptionWithSize": "{{size}} の会話履歴を新しいチャットタブにコピーしています。",
+        "copyingDescription": "会話履歴を新しいチャットタブにコピーしています。",
+        "copyingStatus": "会話履歴をコピー中…",
+        "cancellingStatus": "コピーをキャンセル中…",
+        "cancelled": "分岐をキャンセルしました",
+        "cancelAction": "このチャットの分岐をキャンセル",
+        "pendingCancelTooltip": "このチャットを分岐中… クリックしてキャンセル"
       },
       "importPlan": {
         "comes": "インポートする項目",

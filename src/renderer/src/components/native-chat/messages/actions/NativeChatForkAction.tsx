@@ -11,10 +11,13 @@ export function NativeChatForkAction({
   fork: NativeChatForkRowAction
 }) {
   const t = useTranslate()
-  const label = t('components.native-chat.fork.action', 'Fork from this response')
-  // Disabled while support is still being learned; an unoffered row keeps an empty slot of this size.
+  const isPendingThisRow = fork.pendingItemId === itemId
+  const label = isPendingThisRow
+    ? t('components.native-chat.fork.cancelAction', 'Cancel forking this chat')
+    : t('components.native-chat.fork.action', 'Fork from this response')
+  // Disabled while support is still being learned or another response is forking.
   const disabledReason =
-    fork.pendingItemId !== null
+    fork.pendingItemId !== null && !isPendingThisRow
       ? t('components.native-chat.fork.pending', 'Forking this chat…')
       : fork.support.kind === 'unknown'
         ? t('components.native-chat.fork.checking', 'Checking whether this chat can fork…')
@@ -29,24 +32,31 @@ export function NativeChatForkAction({
           aria-description={disabledReason ?? undefined}
           aria-disabled={disabledReason !== null}
           onClick={() => {
-            if (disabledReason === null) {
+            if (isPendingThisRow) {
+              fork.cancel?.()
+            } else if (disabledReason === null) {
               void fork.request(itemId)
             }
           }}
         >
-          {fork.pendingItemId === itemId ? (
-            <Loader2 className="size-3.5 animate-spin" />
+          {isPendingThisRow ? (
+            <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
           ) : (
             <GitFork className="size-3.5" />
           )}
         </button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
-        {disabledReason ??
-          t(
-            'components.native-chat.fork.tooltip',
-            'Fork from this response. The new chat includes this whole response, up to the end of its turn.'
-          )}
+        {isPendingThisRow
+          ? t(
+              'components.native-chat.fork.pendingCancelTooltip',
+              'Forking this chat… Click to cancel'
+            )
+          : (disabledReason ??
+            t(
+              'components.native-chat.fork.tooltip',
+              'Fork from this response. The new chat includes this whole response, up to the end of its turn.'
+            ))}
       </TooltipContent>
     </Tooltip>
   )

@@ -40,6 +40,7 @@ export type StructuredAgentSessionCreateIntentInput = {
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
+  signal?: AbortSignal
 }
 
 export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {

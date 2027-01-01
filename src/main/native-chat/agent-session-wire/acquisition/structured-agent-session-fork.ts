@@ -16,19 +16,82 @@ import {
   AgentConversationCopyError,
   AgentConversationCopySourceMissingError,
   agentConversationCopyRefusal,
-  AgentConversationNotCopiedError
+  AgentConversationNotCopiedError,
+  isConversationCopyCancelledError
 } from '../../conversation-adoption/agent-conversation-copy-error'
 import { AgentCliInstallationError } from '../../agent-launch/agent-cli-installation-error'
 import { acpAgentName } from '../../../acp/session/acp-structured-agent-definitions'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  isAgentSessionRefusalError,
+  type AgentSessionRefusalError
+} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { requireUnownedStructuredAgentSessionAdoption } from '../../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
 import type { AgentSessionAttachParams } from './structured-agent-session-attach'
 import type { JournalSqlForkCopy } from '../../agent-session-journal/forks/journal-sql-fork-copy'
 
+function throwForkCancelledRefusal(): never {
+  const refusal = agentConversationCopyRefusal(
+    'agent_session_operation_invalid',
+    { reason: 'forkCancelled' },
+    'Fork cancelled.'
+  )
+  refusal.refusal.createAttemptRefusedBeforeCommit = true
+  throw refusal
+}
+
+function assertForkNotCancelled(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throwForkCancelledRefusal()
+  }
+}
+
+function normalizeForkCopyFailure(
+  error: unknown,
+  name: string,
+  sessionId: string,
+  signal: AbortSignal | undefined,
+  logger: StructuredAgentSessionForkInput['host']['deps']['logger'],
+  fail: (message: string | AgentSessionRefusalError) => never
+): never {
+  if (signal?.aborted || isConversationCopyCancelledError(error)) {
+    throwForkCancelledRefusal()
+  }
+  if (isAgentSessionRefusalError(error)) {
+    return fail(error)
+  }
+  if (error instanceof AgentConversationNotCopiedError) {
+    const refusal = agentConversationCopyRefusal(
+      'agent_session_operation_invalid',
+      { reason: error.reason },
+      error.message
+    )
+    refusal.refusal.createAttemptRefusedBeforeCommit = true
+    return fail(refusal)
+  }
+  logger.warn('native conversation copy failed', { scope: 'chat-fork', sessionId, error })
+  const message =
+    error instanceof AgentConversationCopyError || error instanceof AgentCliInstallationError
+      ? error.message
+      : error instanceof Error &&
+          (error.name === 'TimeoutError' ||
+            (error.cause instanceof Error && error.cause.name === 'TimeoutError'))
+        ? `${name} took too long to copy this chat. Try again.`
+        : `${name} could not copy this conversation. Try again.`
+  // Copy failed before any Orca session committed; mark pre-commit so launch recovery never auto-restarts.
+  const refusal = agentConversationCopyRefusal(
+    'agent_session_operation_invalid',
+    { reason: 'providerRejected' },
+    message
+  )
+  refusal.refusal.createAttemptRefusedBeforeCommit = true
+  return fail(refusal)
+}
+
 export async function prepareStructuredAgentSessionFork(
   input: StructuredAgentSessionForkInput
 ): Promise<AgentSessionAttachParams> {
+  assertForkNotCancelled(input.signal)
   const { host } = input
   const name = acpAgentName(input.agent)
   const {
@@ -75,7 +138,9 @@ export async function prepareStructuredAgentSessionFork(
   })
   // The first message starts a fresh session and hands it the copied history.
   if (proof.capability === 'portable') {
+    assertForkNotCancelled(input.signal)
     const prepared = await host.deps.journalDatabase.prepareForkCopy({ source: proof })
+    assertForkNotCancelled(input.signal)
     return {
       envelope: input.envelope,
       fork: { ...fork(prepared), conversationName: title },
@@ -98,11 +163,13 @@ export async function prepareStructuredAgentSessionFork(
     homeKey(launchedHome) !== homeKey(record.accountHome)
       ? launchedHome
       : record.accountHome
+  assertForkNotCancelled(input.signal)
   const copyFromHome = () =>
     host.deps.adapter.copyConversation!({
       record,
       checkpoint: selected.checkpoint,
       title,
+      ...(input.signal ? { signal: input.signal } : {}),
       identity: {
         sessionId: record.sessionId,
         workspaceId: record.location.workspaceId,
@@ -116,6 +183,8 @@ export async function prepareStructuredAgentSessionFork(
     })
   const copying = copyFromHome().catch((error: unknown) => {
     if (
+      input.signal?.aborted ||
+      isConversationCopyCancelledError(error) ||
       accountHome === record.accountHome ||
       !(error instanceof Error && error.cause instanceof AgentConversationCopySourceMissingError)
     ) {
@@ -125,35 +194,10 @@ export async function prepareStructuredAgentSessionFork(
     accountHome = record.accountHome
     return copyFromHome()
   })
-  const copy = await copying.catch((error: unknown) => {
-    if (isAgentSessionRefusalError(error)) {
-      return fail(error)
-    }
-    if (error instanceof AgentConversationNotCopiedError) {
-      const refusal = agentConversationCopyRefusal(
-        'agent_session_operation_invalid',
-        { reason: error.reason },
-        error.message
-      )
-      refusal.refusal.createAttemptRefusedBeforeCommit = true
-      return fail(refusal)
-    }
-    host.deps.logger.warn('native conversation copy failed', {
-      scope: 'chat-fork',
-      sessionId: record.sessionId,
-      error
-    })
-    return fail(
-      error instanceof AgentConversationCopyError || error instanceof AgentCliInstallationError
-        ? error.message
-        : error instanceof Error &&
-            (error.name === 'TimeoutError' ||
-              (error.cause instanceof Error && error.cause.name === 'TimeoutError'))
-          ? `${name} took too long to copy this chat. Try again.`
-          : `${name} could not copy this conversation. Try again.`,
-      'providerRejected'
-    )
-  })
+  const copy = await copying.catch((error: unknown) =>
+    normalizeForkCopyFailure(error, name, record.sessionId, input.signal, host.deps.logger, fail)
+  )
+  assertForkNotCancelled(input.signal)
   await requireCurrent()
   if (!copy.sessionId.trim() || copy.sessionId === providerSessionId) {
     fail(`${name} did not save an independent chat copy. Try again.`)

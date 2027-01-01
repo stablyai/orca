@@ -36,7 +36,9 @@ export function isAgentSessionForkSourceAdmissionRefusal(
         'conversationCleared',
         'rewindUnconfirmed',
         'turnActive',
-        'launchFolderMissing'
+        'launchFolderMissing',
+        'providerRejected',
+        'forkCancelled'
       ].includes(refusal.details?.reason ?? ''))
   )
 }

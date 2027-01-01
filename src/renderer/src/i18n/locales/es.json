@@ -24202,7 +24202,21 @@
         "markedName": "{{mark}} {{name}}",
         "accessibleName": "Rama: {{name}}",
         "sourceTooltip": "Rama de {{name}}",
-        "unknownSourceTooltip": "Rama de otro chat"
+        "unknownSourceTooltip": "Rama de otro chat",
+        "confirmTitle": "¿Crear una rama de este chat?",
+        "confirmDescription": "Copia el historial de conversación hasta esta respuesta en una nueva pestaña de chat. No se consumen tokens hasta que envíes un mensaje.",
+        "confirmLargeSize": "El historial de este chat ocupa {{size}} y puede tardar un momento en copiarse.",
+        "confirmSize": "Tamaño del historial del chat: {{size}}.",
+        "confirmAction": "Crear rama del chat",
+        "cancel": "Cancelar",
+        "copyingTitle": "Creando rama del chat…",
+        "copyingDescriptionWithSize": "Copiando {{size}} del historial de conversación en una nueva pestaña de chat.",
+        "copyingDescription": "Copiando el historial de conversación en una nueva pestaña de chat.",
+        "copyingStatus": "Copiando el historial de conversación…",
+        "cancellingStatus": "Cancelando copia…",
+        "cancelled": "Creación de rama cancelada",
+        "cancelAction": "Cancelar la creación de rama de este chat",
+        "pendingCancelTooltip": "Creando una rama de este chat… Haz clic para cancelar"
       },
       "importPlan": {
         "comes": "Se importará",

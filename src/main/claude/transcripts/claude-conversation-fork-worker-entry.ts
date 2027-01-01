@@ -33,12 +33,27 @@ export type ClaudeConversationForkWork = {
   title?: string
 }
 
-async function fork(input: ClaudeConversationForkWork) {
-  const { forkSession } = await import('@anthropic-ai/claude-agent-sdk')
+function workerAbortError(): Error {
+  const error = new Error('Claude conversation copy cancelled.')
+  error.name = 'AbortError'
+  return error
+}
+
+function throwIfAborted(signal: AbortSignal): void {
+  if (signal.aborted) {
+    throw workerAbortError()
+  }
+}
+
+async function readSourceEntries(sourcePath: string, signal: AbortSignal) {
+  throwIfAborted(signal)
   const entries: SessionStoreEntry[] = []
-  const stream = createReadStream(input.sourcePath)
+  const stream = createReadStream(sourcePath)
+  const onAbort = () => stream.destroy()
+  signal.addEventListener('abort', onAbort, { once: true })
   try {
     for await (const line of readTranscriptLines(stream)) {
+      throwIfAborted(signal)
       try {
         const value = JSON.parse(line)
         if (value && typeof value.type === 'string') {
@@ -48,9 +63,19 @@ async function fork(input: ClaudeConversationForkWork) {
         // Ignore a crash-torn line, as the native reader does.
       }
     }
+    throwIfAborted(signal)
+    return entries
   } finally {
+    signal.removeEventListener('abort', onAbort)
     stream.destroy()
   }
+}
+
+async function fork(input: ClaudeConversationForkWork, signal: AbortSignal) {
+  throwIfAborted(signal)
+  const { forkSession } = await import('@anthropic-ai/claude-agent-sdk')
+  const entries = await readSourceEntries(input.sourcePath, signal)
+  throwIfAborted(signal)
   const throughEntryId = input.checkpoint
     ? claudeConversationForkBoundary(entries, input.checkpoint)
     : input.throughEntryId
@@ -61,8 +86,12 @@ async function fork(input: ClaudeConversationForkWork) {
     upToMessageId: throughEntryId,
     ...(input.title ? { title: input.title } : {}),
     sessionStore: {
-      load: async () => entries,
+      load: async () => {
+        throwIfAborted(signal)
+        return entries
+      },
       append: async (key, copied) => {
+        throwIfAborted(signal)
         // A rewind has no checkpoint: it stays the same chat, so it keeps its schedules.
         const schedules = input.checkpoint ? leaveSchedulesWithSource(entries, copied) : null
         const kept = schedules?.entries ?? copied
@@ -84,15 +113,18 @@ async function fork(input: ClaudeConversationForkWork) {
         if (!resumeCursor) {
           return
         }
+        throwIfAborted(signal)
         await mkdir(input.destinationDirectory, { recursive: true })
         await publishClaudeConversationTranscript(
           input.temporaryPath,
           join(input.destinationDirectory, `${key.sessionId}.jsonl`),
-          kept
+          kept,
+          signal
         )
       }
     }
   })
+  throwIfAborted(signal)
   return resumeCursor
     ? {
         sessionId: result.sessionId,
@@ -135,12 +167,37 @@ async function recover(filePath: string) {
   return null
 }
 
+const forkAbortController = new AbortController()
+if (workerData.kind !== 'recover') {
+  parentPort?.on('message', (message: unknown) => {
+    if (
+      typeof message === 'object' &&
+      message !== null &&
+      'type' in message &&
+      message.type === 'abort'
+    ) {
+      forkAbortController.abort()
+    }
+  })
+}
+
 signalHostedUtilityWorkerLoaded()
-;(workerData.kind === 'recover' ? recover(workerData.filePath) : fork(workerData)).then(
+;(workerData.kind === 'recover'
+  ? recover(workerData.filePath)
+  : fork(workerData, forkAbortController.signal)
+).then(
   (result) => parentPort?.postMessage({ result }),
-  (error) =>
+  (error) => {
+    if (
+      forkAbortController.signal.aborted ||
+      (error instanceof Error && error.name === 'AbortError')
+    ) {
+      parentPort?.postMessage({ aborted: true })
+      return
+    }
     parentPort?.postMessage({
       error: errorMessage(error),
       ...(error instanceof AgentConversationNotCopiedError ? { notCopied: error.reason } : {})
     })
+  }
 )

@@ -25215,7 +25215,21 @@
         "markedName": "{{mark}} {{name}}",
         "accessibleName": "分支：{{name}}",
         "sourceTooltip": "{{name}} 的分支",
-        "unknownSourceTooltip": "另一個聊天的分支"
+        "unknownSourceTooltip": "另一個聊天的分支",
+        "confirmTitle": "建立此聊天的分支？",
+        "confirmDescription": "將此回覆之前的對話歷史複製到新的聊天分頁。傳送訊息前不會消耗 token。",
+        "confirmLargeSize": "此聊天的歷史記錄為 {{size}}，複製可能需要一些時間。",
+        "confirmSize": "聊天歷史記錄大小：{{size}}。",
+        "confirmAction": "建立聊天分支",
+        "cancel": "取消",
+        "copyingTitle": "正在建立分支…",
+        "copyingDescriptionWithSize": "正在將 {{size}} 的對話歷史複製到新的聊天分頁。",
+        "copyingDescription": "正在將對話歷史複製到新的聊天分頁。",
+        "copyingStatus": "正在複製對話歷史…",
+        "cancellingStatus": "正在取消複製…",
+        "cancelled": "已取消建立分支",
+        "cancelAction": "取消建立此聊天的分支",
+        "pendingCancelTooltip": "正在從此聊天建立分支… 按一下以取消"
       },
       "importPlan": {
         "comes": "將匯入",
