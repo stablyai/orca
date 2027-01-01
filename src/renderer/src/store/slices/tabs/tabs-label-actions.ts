@@ -161,7 +161,8 @@ export function createTabsLabelActions(
       const reorderHere = (): void => {
         let reordered = false
         set((state) => {
-          for (const [worktreeId, groups] of ownWorkspaceEntries(state.groupsByWorktree)) {
+          // A named group, so also one in a teammate's workspace this window views.
+          for (const [worktreeId, groups] of Object.entries(state.groupsByWorktree)) {
             const group = groups.find((candidate) => candidate.id === groupId)
             if (!group) {
               continue

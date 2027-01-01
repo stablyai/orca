@@ -15,6 +15,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { useWebSessionTabsSync } from '../web-session-tabs-sync/use-web-session-tabs-sync'
 import { resetWebSessionTabsSyncTestState } from '../web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
 import { clearRuntimeCompatibilityCache } from '../rpc/compatibility/runtime-compatibility-cache'
+import { reorderTabInGroup } from '../workspace-layout/commands/tab-group-layout-owner-commands'
 import { useTeammateViewLifetime } from './teammate-view-lifetime'
 import { endTeammateView, viewTeammateWorkspace } from './teammate-view-owner'
 import {
@@ -396,6 +397,33 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     })
     expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
     expect(useAppStore.getState().activeTabId).toBe('owner-tab-1')
+  })
+
+  it('draws the order a tab is moved to there, as it sends it to their host', async () => {
+    const host = harness()
+    ownerOnHome()
+    const window = await enterView(
+      host,
+      frame([terminalRow('mate-t1', 'term_mate-1'), terminalRow('mate-t2', 'term_mate-2')])
+    )
+    const group = () => useAppStore.getState().groupsByWorktree[K]![0]!
+    const [first, second] = group().tabOrder
+    act(() => {
+      reorderTabInGroup(K, {
+        kind: 'reorder',
+        tabId: second!,
+        groupId: group().id,
+        tabOrder: [second!, first!]
+      })
+    })
+
+    expect(group().tabOrder).toEqual([second, first])
+    await vi.waitFor(() =>
+      expect(host.sent.find(({ method }) => method === 'session.tabs.move')?.params).toMatchObject({
+        tabOrder: ['mate-t2', 'mate-t1']
+      })
+    )
+    window.unmount()
   })
 
   it.each([
