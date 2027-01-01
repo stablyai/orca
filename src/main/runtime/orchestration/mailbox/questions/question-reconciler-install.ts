@@ -46,9 +46,9 @@ export function installQuestionReconciler(
   /** Decides again for each chat held only by background work, once that ran too long to answer. */
   const workLimits = new Map<string, ReturnType<typeof setTimeout>>()
   /** Background work the chat's finished turn left running wakes it again, so it may still answer. */
-  const awaitsOwnWork = (sessionId: string): boolean => {
+  const awaitsOwnWork = (sessionId: string, turnEndedAt: number | undefined): boolean => {
     const work = getStructuredAgentSessionHost()?.reads.readBackgroundWork(sessionId)
-    const waitMs = work ? backgroundAnswerWaitMs(work, Date.now()) : 0
+    const waitMs = work ? backgroundAnswerWaitMs(work, Date.now(), turnEndedAt) : 0
     clearTimeout(workLimits.get(sessionId))
     workLimits.delete(sessionId)
     if (waitMs > 0 && waitMs !== Infinity) {
@@ -90,7 +90,7 @@ export function installQuestionReconciler(
         if (last?.turnState !== 'completed' || last.outcome !== 'success') {
           return null
         }
-        return awaitsOwnWork(sessionId)
+        return awaitsOwnWork(sessionId, last.settledAt)
       }
     },
     terminalParty: (ptyId) => terminalParty(install.terminalOfPty(ptyId))

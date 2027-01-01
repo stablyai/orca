@@ -3,6 +3,7 @@ import {
   runsOrcaOrchestrationWorkerStart
 } from '../../cli/orca-cli-invocations'
 import type { AgentJournalCursor } from '../../agent-session/journal/agent-session-journal-identity'
+import { isOpenCodeAgent } from '../../program-status/opencode-program-status'
 import type { AgentChildWorkRecord } from './agent-status-child-work'
 import { isLiveChildWork } from './agent-status-child-work-liveness'
 
@@ -17,6 +18,9 @@ export type LiveBackgroundWorkSummary = BackgroundTaskAnswers & {
   count: number
   blocking: boolean
   blockers: readonly BlockingWork[]
+  /** Newest live start and successful finish. Only questions wait for OpenCode subagents. */
+  openCodeLiveSince?: number
+  openCodeResultAt?: number
 }
 type FirstSeen = ReadonlyMap<string, AgentJournalCursor>
 export type LiveBackgroundWorkListener = (id: string, summary: LiveBackgroundWorkSummary) => void
@@ -32,6 +36,8 @@ export function summarizeLiveBackgroundWork(
   answers?: BackgroundTaskAnswers
 ): LiveBackgroundWorkSummary {
   let count = 0
+  let openCodeLiveSince: number | undefined
+  let openCodeResultAt: number | undefined
   const blockers: BlockingWork[] = []
   const block = (r: AgentChildWorkRecord, awaitsMail = false): void => {
     const start =
@@ -44,14 +50,19 @@ export function summarizeLiveBackgroundWork(
     })
   }
   for (const r of records ?? []) {
-    if (
-      r.provider !== 'claude' ||
-      r.membership !== 'live' ||
-      !isLiveChildWork(r) ||
-      r.residency !== 'background' ||
-      r.parentChildWorkId !== undefined ||
-      r.kind === 'monitor'
-    ) {
+    if (r.residency !== 'background' || r.parentChildWorkId !== undefined) {
+      continue
+    }
+    const live = r.membership === 'live' && isLiveChildWork(r)
+    if (r.kind === 'agent' && isOpenCodeAgent(r.provider)) {
+      if (live) {
+        openCodeLiveSince = Math.max(openCodeLiveSince ?? 0, r.firstObservedAt)
+      } else if (r.outcome === 'succeeded' && r.settledAt !== undefined) {
+        openCodeResultAt = Math.max(openCodeResultAt ?? 0, r.settledAt)
+      }
+      continue
+    }
+    if (r.provider !== 'claude' || !live || r.kind === 'monitor') {
       continue
     }
     if (r.kind === 'workflow') {
@@ -73,7 +84,14 @@ export function summarizeLiveBackgroundWork(
       count += 1
     }
   }
-  return { count, blocking: blockers.length > 0, blockers, ...answers }
+  return {
+    count,
+    blocking: blockers.length > 0,
+    blockers,
+    openCodeLiveSince,
+    openCodeResultAt,
+    ...answers
+  }
 }
 
 /** Whether work that may have started since `opened` is still live; an unknown position on either side counts, a launch in `except` never does. */
@@ -93,14 +111,31 @@ export function hasBackgroundWorkSince(
 
 /** Work that runs longer than this is taken for a server or a hang, which brings no answer. */
 const BACKGROUND_ANSWER_MS = 30 * 60_000
+// Bound a missing OpenCode wake like Claude's wait for a reaction to a task result.
+const OPENCODE_WAKE_MS = 10 * 60_000
 
 /** How much longer this work may wake its agent with something to answer: 0 for none, `Infinity`
  *  for ended work the agent has not reacted to yet, whose own expiry ends that. */
-export function backgroundAnswerWaitMs(work: LiveBackgroundWorkSummary, now: number): number {
+export function backgroundAnswerWaitMs(
+  work: LiveBackgroundWorkSummary,
+  now: number,
+  turnEndedAt: number | undefined
+): number {
   // A clock set back must not make work look younger than new.
   const waits = work.blockers.map(({ seenAt, awaitsMail }) =>
     awaitsMail ? 0 : BACKGROUND_ANSWER_MS - Math.max(0, now - seenAt)
   )
+  if (work.openCodeLiveSince !== undefined) {
+    waits.push(BACKGROUND_ANSWER_MS - Math.max(0, now - work.openCodeLiveSince))
+  }
+  // A later parent turn has already had a chance to answer from this result.
+  if (
+    work.openCodeResultAt !== undefined &&
+    turnEndedAt !== undefined &&
+    work.openCodeResultAt > turnEndedAt
+  ) {
+    waits.push(OPENCODE_WAKE_MS - Math.max(0, now - work.openCodeResultAt))
+  }
   return work.owedTo ? Infinity : Math.max(0, ...waits)
 }
 
@@ -166,13 +201,21 @@ export class LiveBackgroundWorkSignal {
     const answers = this.taskAnswers?.(id)
     const next = summarizeLiveBackgroundWork(records, this.place(id, records), answers)
     const prev = this.state.get(id) ?? EMPTY_LIVE_BACKGROUND_WORK
-    if (next.count === 0 && !next.blocking && !answers) {
+    if (
+      next.count === 0 &&
+      !next.blocking &&
+      !answers &&
+      next.openCodeLiveSince === undefined &&
+      next.openCodeResultAt === undefined
+    ) {
       this.state.delete(id)
     } else {
       this.state.set(id, next)
     }
     if (
       prev.count === next.count &&
+      prev.openCodeLiveSince === next.openCodeLiveSince &&
+      prev.openCodeResultAt === next.openCodeResultAt &&
       sameBlockers(prev.blockers, next.blockers) &&
       prev.owedTo === next.owedTo &&
       prev.interruptedFor === next.interruptedFor

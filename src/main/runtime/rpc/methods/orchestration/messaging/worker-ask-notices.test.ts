@@ -489,8 +489,7 @@ async function recordTurn(
   await rig.settleAccepted(id, id)
 }
 
-/** A real chat that coordinates a worker and took its ask in a turn still running. */
-async function setupAskedChat({
+async function setupChatQuestion({
   receives = true,
   ...options
 }: { receives?: boolean } & Parameters<typeof createQueuedMessageTestRig>[0] = {}) {
@@ -546,12 +545,19 @@ async function setupAskedChat({
     await reconciler.settled()
   }
 
+  return { db, rig, message, told, decided, reconciler, duringDecision }
+}
+
+/** A real chat that coordinates a worker and took its ask in a turn still running. */
+async function setupAskedChat(options?: Parameters<typeof setupChatQuestion>[0]) {
+  const chat = await setupChatQuestion(options)
+  const { db, rig, message, decided, told } = chat
   const first = await rig.workingSend()
   await recordTurn(rig, first, 'running')
   db.inbox.markAsRead([message.id], { kind: 'session', sessionId: DOCS_CHAT })
   await decided()
   expect(told()).toBeNull()
-  return { db, rig, first, message, told, decided, reconciler, duringDecision }
+  return { ...chat, first }
 }
 
 it("leaves an ask open when Orca stops during its chat coordinator's turn", async () => {
@@ -627,7 +633,8 @@ it.each([
 /** A chat coordinator that took an ask and ended its turn with this work still running. */
 async function setupChatLeavingRunning(
   description: string,
-  kind: 'command' | 'agent' | 'workflow' = 'command'
+  kind: 'command' | 'agent' | 'workflow' = 'command',
+  childProvider?: 'opencode2'
 ) {
   const server = new AgentHookServer()
   const chat = await setupAskedChat({
@@ -637,7 +644,7 @@ async function setupChatLeavingRunning(
         publish: (summary, subject) => server.ingestStructuredStatus(summary, subject),
         forget: (subject) => server.dropStructuredStatus(subject),
         publishChildWork: (subject, items, provider, authority) =>
-          server.structuredChildWork.ingest(subject, items, provider, authority),
+          server.structuredChildWork.ingest(subject, items, childProvider ?? provider, authority),
         readChildWorkRecords: (subject) => server.structuredChildWork.records(subject)
       }
     }
@@ -660,6 +667,35 @@ async function setupChatLeavingRunning(
   const end = { type: 'ended', observedAt: Date.now(), handle, outcome: 'succeeded' } as const
   return { ...chat, publish, end }
 }
+
+it('holds an ask across the gap between an OpenCode subagent finishing and its parent waking', async () => {
+  const { told, publish, end, decided, rig } = await setupChatLeavingRunning(
+    'Check the docs',
+    'agent',
+    'opencode2'
+  )
+  expect(told()).toBeNull()
+  const finishedAt = Math.max(HOST_TEST_NOW + 1, end.observedAt)
+  publish({ ...end, observedAt: finishedAt })
+  await rig.host.collaboratorsForTests().clientDelivery.drainChildWork(DOCS_CHAT)
+  await decided()
+  expect(told()).toBeNull()
+
+  await rig.journal().appendItem(
+    { provider: 'legacy', agent: 'opencode2', sessionId: DOCS_CHAT, recordId: 'wake' },
+    {
+      kind: 'turn',
+      turnId: 'wake',
+      startedAt: finishedAt + 1,
+      completedAt: finishedAt + 2,
+      state: 'completed',
+      outcome: 'success'
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await decided()
+  await vi.waitFor(() => expect(told()).toBe('unanswered'))
+})
 
 it("holds an ask for a check its chat coordinator left running, until the coordinator's reaction to it answers nothing", async () => {
   const { rig, told, decided, end } = await setupChatLeavingRunning('npm test')
@@ -757,51 +793,9 @@ it("asks the chat whose mail started a finished worker's turn once no one reads 
 it.each(['running', 'completed'] as const)(
   'decides an ask on a fresh read when its %s coordinator chat changes during the first',
   async (state) => {
-    const harness = createOrchestrationRpcHarness()
-    const { db, runtime } = harness.setup(false)
-    const coordinator = caller(DOCS_CHAT)
-    const rig = await createQueuedMessageTestRig({ sessionId: coordinator.sessionId })
-    setStructuredAgentSessionHost(rig.host)
-    const { reconciler, stop } = installQuestionReconciler(db, {
-      takersBack: Promise.resolve(),
-      isShuttingDown: () => false,
-      reads: {
-        liveSession: (root) => root,
-        chatReceiving: () => null,
-        chatHandingOver: () => false,
-        terminal: () => null,
-        terminalHandingOver: () => false,
-        botDeleted: () => false
-      },
-      notices: async (taker) => workerAskNotices(runtime, taker),
-      sessionParty: (sessionId) => `session:${sessionId}`,
-      terminalOfPty: () => null,
-      terminalOfPane: () => null,
-      subscribePtys: () => () => {},
-      subscribePanes: () => () => {}
-    })
-    onTestFinished(async () => {
-      stop()
-      setStructuredAgentSessionHost(null)
-      await rig.dispose()
-      harness.cleanup()
-    })
+    const { db, rig, message, told, reconciler } = await setupChatQuestion({ receives: false })
     const { clientDelivery, sessions } = rig.host.collaboratorsForTests()
     const session = sessions.get(DOCS_CHAT)!
-    const run = db.runs.createRun({
-      objective: 'Review',
-      coordinatorHandle: null,
-      coordinatorPaneKey: null,
-      coordinatorOrcaSessionId: coordinator.orcaSessionId
-    })
-    const task = db.tasks.createTask({ spec: 'Ship', runId: run.id })
-    const { message } = db.questions.createQuestion({
-      runId: run.id,
-      dispatchId: createRootDispatch(db, task.id, 'term_worker').id,
-      askerHandle: 'term_worker',
-      question: 'Ship?'
-    })
-    const told = () => db.questions.getQuestion(message.id)?.told
     const id = await rig.workingSend()
     await rig.settleAccepted(id, id)
     const append = (ordinal: number, body: AgentJournalItemBody) =>
