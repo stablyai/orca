@@ -10,14 +10,21 @@ import {
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import {
   createLiveScrollToFn,
+  hasUnseenScroll,
+  isLayoutCommitted,
   isRowAboveReader,
   markLayoutCommitted,
-  readerScrollOffset
+  readerScrollOffset,
+  UNSEEN_SCROLL_PX
 } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
+import {
+  geometryOf,
+  type ScrollGeometry
+} from '../../native-chat/viewport/scroll/native-chat-autoscroll'
 import { measureNativeChatRowElement } from '../../native-chat/viewport/virtualization/use-native-chat-kept-row-sizes'
 import { useNativeChatRowMeasure } from '../../native-chat/viewport/virtualization/use-native-chat-row-measure'
 import { useNativeChatScrollMargin } from '../../native-chat/viewport/virtualization/use-native-chat-scroll-margin'
@@ -61,6 +68,8 @@ export function BotGroupMessageList({
   readerAtEnd,
   leaveEnd,
   showLatest,
+  repinIfFollowing,
+  recordApplicationGeometry,
   ownerRows,
   roomContext,
   fileContexts,
@@ -70,6 +79,7 @@ export function BotGroupMessageList({
   onStop,
   onReply,
   revealRef,
+  cancelRestoreRef,
   scrollMessageToTop,
   unaskedOwnerIds
 }: {
@@ -88,6 +98,8 @@ export function BotGroupMessageList({
   leaveEnd: () => void
   /** Set while a notification click waits for the newest posts instead of the saved position. */
   showLatest: (() => void) | null
+  repinIfFollowing: () => void
+  recordApplicationGeometry: (geometry: ScrollGeometry) => void
   ownerRows: ReadonlyMap<string, NativeChatMessage>
   roomContext: BotGroupFileContext | null
   fileContexts: ReadonlyMap<string, BotGroupFileContext>
@@ -98,6 +110,8 @@ export function BotGroupMessageList({
   onReply: (botId: string) => void
   /** Scrolls to a loaded message's row, or its turn's, drawn or not; false when it is not loaded. */
   revealRef: React.Ref<(messageId: string) => boolean>
+  /** Cancels a clamped saved-position restore once the reader scrolls. */
+  cancelRestoreRef?: React.Ref<() => void>
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
   /** Owner posts whose stored turns and remote asks are both empty. */
   unaskedOwnerIds: ReadonlySet<string>
@@ -109,6 +123,14 @@ export function BotGroupMessageList({
     programmaticScrollMarks,
     scrollOffset: virtualizerScrollOffset
   })
+  const sizerNodeRef = useRef<HTMLDivElement | null>(null)
+  const setSizerNode = useCallback(
+    (node: HTMLDivElement | null) => {
+      sizerNodeRef.current = node
+      sizerRef(node)
+    },
+    [sizerRef]
+  )
   const getItemKey = useCallback(
     (index: number) => (messages[index] ? rowKey(messages[index]) : index),
     [messages]
@@ -126,8 +148,11 @@ export function BotGroupMessageList({
   const rangeExtractor = useBotGroupMessageRange(messages, scrollRef, isVisible, findActive)
   const restoredAnchorKeyRef = useRef<string | null>(null)
   const scrollToFn = useMemo(
-    () => createLiveScrollToFn(programmaticScrollMarks),
-    [programmaticScrollMarks]
+    () =>
+      createLiveScrollToFn(programmaticScrollMarks, (element) =>
+        recordApplicationGeometry(geometryOf(element))
+      ),
+    [programmaticScrollMarks, recordApplicationGeometry]
   )
   const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer(
     {
@@ -159,6 +184,9 @@ export function BotGroupMessageList({
       if (isFollowingEnd()) {
         return false
       }
+      if (!isLayoutCommitted(instance) && hasUnseenScroll(instance)) {
+        return false
+      }
       const firstMeasure = !instance.itemSizeCache.has(item.key)
       return firstMeasure
         ? item.start < readerScrollOffset(instance)
@@ -169,12 +197,20 @@ export function BotGroupMessageList({
   useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
+  // Re-pin following readers when same-frame shrink+grow swaps leave totalSize changed.
+  useLayoutEffect(() => {
+    if (!isVisible || !isFollowingEnd()) {
+      return
+    }
+    repinIfFollowing()
+  }, [isFollowingEnd, isVisible, repinIfFollowing, totalSize])
 
   // Anchor reading position by message id + row offset so remounting with estimated row heights lands on the exact row.
-  const readingAnchorMemory = useNativeChatViewMemory<BotGroupReadingAnchor>(
-    'bot-group-reading-anchor'
-  )
+  const { saved: savedReadingAnchor, write: writeReadingAnchor } =
+    useNativeChatViewMemory<BotGroupReadingAnchor>('bot-group-reading-anchor')
   const restoredAnchorRef = useRef(false)
+  const pendingRestoreRef = useRef<Extract<BotGroupReadingAnchor, { atEnd: false }> | null>(null)
+  const restoreObserverRef = useRef<ResizeObserver | null>(null)
   const latestAnchorRef = useRef<BotGroupReadingAnchor>({ atEnd: true })
   const latestMessagesRef = useRef(messages)
   const latestVirtualizerRef = useRef(virtualizer)
@@ -182,6 +218,79 @@ export function BotGroupMessageList({
     latestMessagesRef.current = messages
     latestVirtualizerRef.current = virtualizer
   }, [messages, virtualizer])
+
+  const stopRestoreObserver = useCallback(() => {
+    restoreObserverRef.current?.disconnect()
+    restoreObserverRef.current = null
+  }, [])
+  const cancelPendingRestore = useCallback(() => {
+    pendingRestoreRef.current = null
+    stopRestoreObserver()
+  }, [stopRestoreObserver])
+
+  // Restore only once the virtualizer itself has attached its scrollElement (after commit 2's
+  // layout effect); before attachment measurements are not ready.
+  const attachedScrollElement = virtualizer.scrollElement
+  const applyPendingRestore = useCallback(() => {
+    const pending = pendingRestoreRef.current
+    const element = scrollRef.current
+    if (!pending || !isVisible || !attachedScrollElement || !element) {
+      return
+    }
+    const index = latestMessagesRef.current.findIndex((message) => rowKey(message) === pending.row)
+    if (index === -1) {
+      cancelPendingRestore()
+      return
+    }
+    // Use unclamped measurement start so a short transcript stays pending instead of completing early.
+    const start = latestVirtualizerRef.current.measurementsCache[index]?.start
+    if (start === undefined) {
+      return
+    }
+    leaveEnd()
+    restoredAnchorKeyRef.current = pending.row
+    const target = Math.max(0, start + pending.offsetInRow)
+    const previous = element.scrollTop
+    element.scrollTop = target
+    if (element.scrollTop !== previous) {
+      programmaticScrollMarks.mark(element.scrollTop)
+      recordApplicationGeometry(geometryOf(element))
+    }
+    latestAnchorRef.current = pending
+    if (Math.abs(element.scrollTop - target) <= UNSEEN_SCROLL_PX) {
+      cancelPendingRestore()
+    }
+  }, [
+    attachedScrollElement,
+    cancelPendingRestore,
+    isVisible,
+    leaveEnd,
+    programmaticScrollMarks,
+    recordApplicationGeometry,
+    scrollRef
+  ])
+  const watchPendingRestore = useCallback(() => {
+    stopRestoreObserver()
+    const element = scrollRef.current
+    if (
+      !pendingRestoreRef.current ||
+      !isVisible ||
+      !element ||
+      typeof ResizeObserver === 'undefined'
+    ) {
+      return
+    }
+    const observer = new ResizeObserver(applyPendingRestore)
+    observer.observe(element)
+    const sizer = sizerNodeRef.current
+    if (sizer) {
+      observer.observe(sizer)
+      if (sizer.parentElement) {
+        observer.observe(sizer.parentElement)
+      }
+    }
+    restoreObserverRef.current = observer
+  }, [applyPendingRestore, isVisible, scrollRef, stopRestoreObserver])
 
   // Track the current row anchor on scroll in a ref (zero view-memory writes during scroll) so
   // unmount cleanup never depends on ancestor scrollRef.current still being attached in React 19.
@@ -191,6 +300,10 @@ export function BotGroupMessageList({
       return
     }
     const capture = (): void => {
+      // Clamped scroll events emitted while restoring must not replace the saved reading position.
+      if (pendingRestoreRef.current) {
+        return
+      }
       if (readerAtEnd()) {
         latestAnchorRef.current = { atEnd: true }
         return
@@ -213,60 +326,58 @@ export function BotGroupMessageList({
     }
   }, [isVisible, readerAtEnd, scrollRef])
 
-  // Restore only once the virtualizer itself has attached its scrollElement (after commit 2's
-  // layout effect); before attachment getOffsetForIndex returns [0, 'start'].
-  const attachedScrollElement = virtualizer.scrollElement
   useEffect(() => {
     if (showLatest && isVisible && attachedScrollElement && messages.length > 0) {
       restoredAnchorRef.current = true
+      cancelPendingRestore()
       showLatest()
     }
-  }, [attachedScrollElement, isVisible, messages.length, showLatest])
+  }, [attachedScrollElement, cancelPendingRestore, isVisible, messages.length, showLatest])
   useEffect(() => {
     if (restoredAnchorRef.current || !isVisible || messages.length === 0) {
       return
     }
-    const element = scrollRef.current
-    if (!attachedScrollElement || !element) {
+    if (!attachedScrollElement || !scrollRef.current) {
       return
     }
     restoredAnchorRef.current = true
-    const saved = readingAnchorMemory.saved
-    if (!saved || saved.atEnd) {
+    if (!savedReadingAnchor || savedReadingAnchor.atEnd) {
       return
     }
-    const index = messages.findIndex((message) => rowKey(message) === saved.row)
-    if (index === -1) {
-      return
-    }
-    const offset = virtualizer.getOffsetForIndex(index, 'start')
-    if (!offset) {
-      return
-    }
-    leaveEnd()
-    restoredAnchorKeyRef.current = saved.row
-    const target = Math.max(0, offset[0] + saved.offsetInRow)
-    element.scrollTop = target
-    programmaticScrollMarks.mark(element.scrollTop)
-    latestAnchorRef.current = saved
+    pendingRestoreRef.current = savedReadingAnchor
+    latestAnchorRef.current = savedReadingAnchor
+    applyPendingRestore()
+    watchPendingRestore()
   }, [
+    applyPendingRestore,
     attachedScrollElement,
     isVisible,
-    leaveEnd,
-    messages,
-    programmaticScrollMarks,
-    readingAnchorMemory.saved,
-    scrollMargin,
+    messages.length,
+    savedReadingAnchor,
     scrollRef,
-    virtualizer
+    watchPendingRestore
   ])
+  useLayoutEffect(() => {
+    if (!isVisible || !pendingRestoreRef.current) {
+      return
+    }
+    applyPendingRestore()
+  }, [applyPendingRestore, isVisible, messages, scrollMargin, totalSize])
+  useEffect(() => {
+    if (isVisible && pendingRestoreRef.current) {
+      watchPendingRestore()
+    }
+    return stopRestoreObserver
+  }, [isVisible, stopRestoreObserver, watchPendingRestore])
 
   useEffect(
     () => () => {
-      readingAnchorMemory.write(latestAnchorRef.current)
+      stopRestoreObserver()
+      writeReadingAnchor(latestAnchorRef.current)
     },
-    [readingAnchorMemory]
+    [stopRestoreObserver, writeReadingAnchor]
   )
+  useImperativeHandle(cancelRestoreRef, () => cancelPendingRestore, [cancelPendingRestore])
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
   useImperativeHandle(
     revealRef,
@@ -275,6 +386,7 @@ export function BotGroupMessageList({
       if (index === -1) {
         return false
       }
+      cancelPendingRestore()
       leaveEnd()
       virtualizer.scrollToIndex(index, {
         align: 'start',
@@ -290,11 +402,11 @@ export function BotGroupMessageList({
       })
       return true
     },
-    [leaveEnd, messages, scrollMessageToTop, scrollRef, virtualizer]
+    [cancelPendingRestore, leaveEnd, messages, scrollMessageToTop, scrollRef, virtualizer]
   )
 
   return (
-    <div ref={sizerRef} data-bot-group-window className="relative w-full">
+    <div ref={setSizerNode} data-bot-group-window className="relative w-full">
       {virtualItems.map((item, position) => {
         const message = messages[item.index]
         if (!message) {
