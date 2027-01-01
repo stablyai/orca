@@ -31,7 +31,7 @@ const agent = lazyZodSchema(() =>
 const location = lazyZodSchema(() => z.object({ directory: z.string() }))
 const agentResponse = lazyZodSchema(() => z.object({ location, data: z.unknown().array() }))
 
-export type OpenCodeLaunchModelContext = {
+type OpenCodeLaunchModelContext = {
   primaryAgent: string
 }
 

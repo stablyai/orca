@@ -28,7 +28,7 @@ const OPENCODE_BINDER_UNBOUND_RETRY_MS = 10 * 60_000
 const OPENCODE_BINDER_PARENTS_MAX = 2_000
 const OPENCODE_BINDER_UNBOUND_MAX = 500
 
-export type OpenCodeBinderLoopDeps = {
+type OpenCodeBinderLoopDeps = {
   now: () => number
   dbPath: () => string
   /** The default reader resolves [] when the store or worker cannot answer. */

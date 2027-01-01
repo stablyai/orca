@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import type { AgentSessionOptionsResult } from '../../../../../../src/shared/agent-session/options/protocol/agent-session-options-result'
-import { BoundedMap } from '../../../../../../src/shared/collections/bounded-map'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { readViewBase } from '../../../../query/host-read-client'
 import { hostConnectionEpoch } from '../../../../query/host-status-query'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'

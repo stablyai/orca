@@ -26,7 +26,7 @@ export type BotTeamsView =
 
 /** `setUp`: this window may set a bot up there, which a teammate can't on every cloud.
  *  `failed`: nobody can say, which is not on. */
-export type TeamsOffer =
+type TeamsOffer =
   | { status: 'loading' }
   | { status: 'on'; setUp: boolean }
   | { status: 'off' }

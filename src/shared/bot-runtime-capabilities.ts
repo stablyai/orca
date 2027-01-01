@@ -25,6 +25,10 @@ export const BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY = 'bots.chat-mentions.v1' as 
 // Host checks linked-chat authority at open commit; the served phone page selects the exact item.
 export const BOTS_SESSION_LINKS_RUNTIME_CAPABILITY = 'bots.session-links.v1' as const
 
+// Host takes `clientWriteId` on bots.tools.add and mcpServers.add and keeps the answer for a client that lost
+// the reply. An older host refuses the field.
+export const TOOL_ADD_WRITE_ID_RUNTIME_CAPABILITY = 'tools.add-write-id.v1' as const
+
 // Host serves a bot's items to phones (bots.items.owner.* routed for them, Needs you counts on bots.list);
 // an older host refuses a phone's item calls, so the phone keeps its bot sheet without Items.
 export const BOTS_ITEMS_RUNTIME_CAPABILITY = 'bots.items.v1' as const
@@ -89,8 +93,12 @@ export const BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY =
 export const BOTS_HOME_PIN_RUNTIME_CAPABILITY = 'bots.home-pin.v1' as const
 
 // Read only alongside v1: a `layout.apply` pin or unpin on a bot's page keeps its Home first, so clients may
-// pin side chats there. `session.tabs.setTabProps` still refuses them; an older host can put a pin ahead of Home.
+// pin side chats there. `session.tabs.setTabProps` still refuses them on v2 hosts; an older host can put a pin ahead of Home.
 export const BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY = 'bots.home-pin.v2' as const
+
+// Read only alongside v1: `session.tabs.setTabProps` pins and unpins a bot's main-owned side chats while
+// keeping Home first, so web and other session.tabs clients can pin side chats too.
+export const BOTS_HOME_PIN_SESSION_TABS_SIDE_CHATS_RUNTIME_CAPABILITY = 'bots.home-pin.v3' as const
 
 // Host has the Waiting item status (bots.items.owner.status `waiting` with `note`), and clients send it
 // too: a host shows Waiting only to a client that reads it, and as In progress to one that doesn't.
@@ -214,6 +222,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SLACK_ICON_RUNTIME_CAPABILITY,
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY,
+  TOOL_ADD_WRITE_ID_RUNTIME_CAPABILITY,
   BOTS_CONNECTORS_RUNTIME_CAPABILITY,
   BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY,
   BOTS_TEMPLATES_RUNTIME_CAPABILITY,
@@ -234,6 +243,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY,
+  BOTS_HOME_PIN_SESSION_TABS_SIDE_CHATS_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,
   BOTS_ITEM_REASSIGN_CAPABILITY,
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,

@@ -216,6 +216,11 @@ export function mergeBrowserTabListing(input: {
   }))
 }
 
+/** The pages open in the front tab of their workspace's tab bar. */
+export function shownPageIds(tabBar: readonly BrowserTabBarEntry[]): Set<string> {
+  return new Set(tabBar.filter((entry) => entry.active).map((entry) => entry.browserPageId))
+}
+
 /** Map a copied workspace tab id (or browser workspace id) to its `browserPageId`; direct page ids win. */
 export function resolveBrowserPageIdFromTabBar(
   entries: readonly Pick<

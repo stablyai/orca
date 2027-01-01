@@ -2,7 +2,7 @@ import { URL } from 'node:url'
 import {
   FetchResponseBodyTooLargeError,
   readFetchResponseTextWithinLimit
-} from '../../shared/network/fetch-response-body'
+} from '#shared/network/fetch-response-body'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { mainSessionFetch } from '../network/main-session-fetch'
 

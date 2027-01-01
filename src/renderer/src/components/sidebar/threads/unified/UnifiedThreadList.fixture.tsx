@@ -1,3 +1,4 @@
+import type { Bot } from '#shared/bot-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -7,6 +8,7 @@ import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/co
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { hoverRow } from '../../../../component-fixtures/hover-row'
+import { fixtureCos } from '../../../../component-fixtures/fixture-bot-panel'
 import { stubBots } from '../../../../component-fixtures/fixture-bots'
 import { subscribeThroughCall } from '../../../../component-fixtures/fixture-runtime-subscribe'
 import { finishCustomSnooze } from '../snooze/custom-snooze-request'
@@ -279,11 +281,12 @@ export const fewerParts = list(
 )
 export const empty = list({}, { empty: true, height: 240 })
 
-function menu(view: Partial<UnifiedSidebarView> | null) {
+function menu(view: Partial<UnifiedSidebarView> | null, bots: Bot[] = []) {
   return defineFixture({
     width: 340,
     setup: () => {
       seed(view)
+      stubBots(bots)
       useAppStore.setState({ hideDefaultBranchWorkspace: true })
     },
     render: () => (
@@ -304,4 +307,5 @@ function menu(view: Partial<UnifiedSidebarView> | null) {
 export const optionsOff = menu(null)
 export const optionsCards = menu({ workspaces: true })
 export const optionsThreads = menu({ workspaces: false })
+export const optionsThreadsBots = menu({ workspaces: false }, [fixtureCos])
 export const optionsThreadsUngrouped = menu({ workspaces: false, threadGroupBy: 'none' })

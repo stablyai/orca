@@ -1,12 +1,12 @@
 /** Plain-language copy for why a UNC Windows-drive project can't be converted right now. */
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { wslUncDrivePathToWindows } from '../../../../shared/file-access/wsl-paths'
-import type { WslWorktreeRepairBlockedRecord } from '../../../../shared/wsl-move/wsl-worktree-repair-types'
+import { wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
+import type { WslWorktreeRepairBlockedRecord } from '#shared/wsl-move/wsl-worktree-repair-types'
 import type {
   WslDriveUncConversionBlocker,
   WslDriveUncConversionResult
-} from '../../../../shared/wsl-move/wsl-drive-unc-conversion-types'
+} from '#shared/wsl-move/wsl-drive-unc-conversion-types'
 import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
 
 export type WslDriveUncConversionProblem = Exclude<
@@ -15,7 +15,7 @@ export type WslDriveUncConversionProblem = Exclude<
 >
 
 /** `offline`: the project is offline, so only Remove (and a retry) can follow; never "keep using WSL". */
-export type WslDriveUncCopyContext = {
+type WslDriveUncCopyContext = {
   distro: string
   offline: boolean
   /** This computer's path of a repo; the id when it's gone. */

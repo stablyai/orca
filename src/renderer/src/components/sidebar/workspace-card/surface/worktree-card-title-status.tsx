@@ -15,12 +15,12 @@ import {
   selectActivityStampsFor,
   selectWorkspaceLastActivityAt
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
-import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import { lineageLaneStatus } from './worktree-card-lineage-lane-status'
 import {
   composeWorktreeHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { selectAgentRowsUnread } from '../activity/worktree-card-agent-ack-inputs'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
@@ -55,10 +55,10 @@ import { createWorkspaceUnreadSelector } from './worktree-card-workspace-unread-
 import {
   getEphemeralVmHostState,
   type ExecutionHostVmState
-} from '../../../../../../shared/execution-host/execution-host-health'
-import type { EphemeralVmFailure } from '../../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
+} from '#shared/execution-host/execution-host-health'
+import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { LineageChildRef } from '#shared/sidebar-list/row-types'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
@@ -163,7 +163,7 @@ export function WorktreeCardTitleStatusProvider({
     lineageDescendantIdentities
   } = card
   const v2 = card.newCardStyleV2
-  // Open in another window, the row is its title alone in every style: no status lane, no agent lines.
+  // Open in another window, the row is its title and child control in every style: no status lane, no agent lines.
   const moved = Boolean(card.windowMarkerOwnerKey)
   const agents = card.inlineAgentRows
   const signals = useSlotAgentSignals(agents)

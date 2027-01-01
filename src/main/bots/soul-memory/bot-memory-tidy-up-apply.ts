@@ -1,14 +1,14 @@
 // Writes a tidy-up's draft or ops: checked against the MEMORY.md the run read, then written onto the
 // files as they are now, memory/ first, so a line MEMORY.md loses is always kept somewhere.
 import { dirname, join } from 'node:path'
-import { botFailure, botFailureEnglish } from '../../../shared/bots/core/bot-failure-copy'
+import { botFailure, botFailureEnglish } from '#shared/bots/core/bot-failure-copy'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryChange,
   type BotMemoryLine,
   countBotMemoryLines
-} from '../../../shared/bot-memory-lines'
-import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+} from '#shared/bot-memory-lines'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { withLimit } from '../automations/bot-background-run'
 import type { BotMemoryRecord } from './bot-memory-record'
@@ -40,7 +40,9 @@ type Applied =
   | { error: string; alerted: false }
   | (TidyUpApplied & { opsFailed?: string; moreToAdd?: boolean })
 const SALVAGE_RECORD_LIMIT_MS = 10_000
-const TIDY_UP_UNCHANGED_REPLY = /^MEMORY\.md unchanged\b/i
+// Models decorate or fence the sentinel; then it must be the whole reply, or a cut-off draft would count.
+const TIDY_UP_UNCHANGED_REPLY =
+  /^MEMORY\.md unchanged\b|^(?:```[^\n]*\n)?[^\p{L}\p{N}]*MEMORY\.md[`*_]*\s+unchanged[^\p{L}\p{N}]*$/iu
 
 export async function applyTidyUpDraft(
   deps: ApplyDeps,
@@ -136,7 +138,6 @@ async function applyTidyUpPlan(
   migration: TidyUpPlan | null = null
 ): Promise<Applied> {
   const { botId, folder, today, signal } = run
-  let asked: BotMemoryChange = { added: [], removed: [] }
   const written = new Map<string, number>()
   try {
     signal?.throwIfAborted()
@@ -144,7 +145,7 @@ async function applyTidyUpPlan(
       botId,
       folder,
       { kind: 'tidy-up' },
-      (file) => (asked = tidyUpChangeFor(plan, file)),
+      (file) => tidyUpChangeFor(plan, file),
       async (willMake) => {
         // What the file will really lose, with the anchors History stores from it: a secret-looking
         // one (added since the run read the file) would make the row non-undoable, so refuse.
@@ -158,7 +159,7 @@ async function applyTidyUpPlan(
     if (migration) {
       await recordMoved(deps, run, migration, made)
     }
-    const summary = tidyUpSummaryOf(plan, asked, made, written)
+    const summary = tidyUpSummaryOf(plan, made, written)
     return plan.moreToAdd ? { ...summary, moreToAdd: true } : summary
   } catch (error) {
     if (signal?.aborted) {

@@ -182,11 +182,13 @@ function createHarness(options?: {
   )
 
   const runtimeForwarder = createBackendRuntimeForwarder({
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (method, params, signal, callOpts) =>
       mainRpc.call(method, params, signal, callOpts)
   })
   const terminalForwarder = createBackendTerminalForwarder(
     {
+      readRuntimeControl: mainRpc.call.bind(mainRpc),
       callRuntimeControl: (method, params, signal, callOpts) =>
         mainRpc.call(method, params, signal, callOpts)
     },

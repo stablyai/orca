@@ -1,4 +1,6 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
@@ -12,6 +14,7 @@ import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
 import { NativeChatSendShortcutSetting } from './NativeChatSendShortcutSetting'
+import { NativeChatEscapeStopSetting } from './NativeChatEscapeStopSetting'
 import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -59,7 +62,11 @@ export function ChatBehaviorSetting({
     ) === 'supported'
   // Only force-on locally; older remote hosts may still treat switching and auto-continue separately.
   const automaticSwitchingOn =
-    hostScope.target.kind === 'local' && settings.automaticAccountSwitching === true
+    hostScope.target.kind === 'local' &&
+    // A provider that doesn't switch follows this choice, so it stays editable.
+    AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.every((provider) =>
+      isAutomaticSwitchingOn(settings, provider)
+    )
   const entries = getChatBehaviorEntriesByKey()
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
@@ -72,6 +79,7 @@ export function ChatBehaviorSetting({
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
     entries.sendShortcut,
+    entries.escapeToStop,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
@@ -234,6 +242,12 @@ export function ChatBehaviorSetting({
           description={entries.sendShortcut.description}
         />
       </SearchableSetting>
+      <NativeChatEscapeStopSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        entry={entries.escapeToStop}
+        forceVisible={forceVisible}
+      />
       {hostQueuesMessages ? (
         <SearchableSetting
           {...entries.queueFollowUps}

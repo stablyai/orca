@@ -50,6 +50,7 @@ export type ConnectorBotSlackAppResponse = z.infer<typeof ConnectorBotSlackAppRe
 // Slack asks about Orca first, then the bot is added with nothing more to press. busy: another bot is
 // being added and this one wasn't started, so ask again shortly. `adminApproval`, only for a setup sent
 // with `adminRequest`: an admin has to approve this bot, and how far that is; one unknown here is as none.
+// `appLimit`: the workspace has as many apps as its Slack plan allows.
 export const ConnectorBotSlackViaOrcaResponse = lazyZodSchema(() =>
   z.union([
     z.discriminatedUnion('state', [
@@ -63,7 +64,8 @@ export const ConnectorBotSlackViaOrcaResponse = lazyZodSchema(() =>
       z.object({ state: z.literal('installed') })
     ]),
     ConnectorBotSlackAppResponse.extend({
-      adminApproval: z.enum(['needed', 'requested', 'denied']).optional().catch(undefined)
+      adminApproval: z.enum(['needed', 'requested', 'denied']).optional().catch(undefined),
+      appLimit: z.literal(true).optional().catch(undefined)
     })
   ])
 )
@@ -308,6 +310,9 @@ export const BOT_SLACK_REMOVE_TIMEOUT_MS = 45_000
 
 /** A bare 404 on `${slack}/connect`: a cloud from before Sign in with Slack. */
 export const BOT_SLACK_SIGN_IN_OFF = 'slack_sign_in_off'
+
+/** The bot is in as many Slack workspaces as a hello carries. */
+export const BOT_SLACK_WORKSPACE_LIMIT = 'slack_workspace_limit'
 
 /** The desktop's own codes, beside the cloud's (grant_expired, unknown_bot, wrong_workspace, …). */
 export const BOT_SLACK_DESKTOP_ERRORS = {

@@ -13,18 +13,19 @@ import {
   isPaneSleepingInView,
   markPaneSleepingInView,
   markWorktreeSleepIntent,
+  noteTabStoppedBySleep,
   withWorktreeSleepTeardown
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { notePanesPausedInView } from '@/lib/workspace/sleep/move-paused-view'
 import { noteWorkspaceSleepStarted } from '@/lib/workspace/sleep/workspace-sleep-cause'
 import { preserveSidebarWorktreePosition } from './sleep-worktree-sidebar-position'
 import { markWorktreeTabsForActivationSpawn } from '@/store/slices/tabs/worktree-terminal-tab-respawn'
-import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { toastWorkspaceSleepOutcome } from './sleep-worktree-flow'
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { HostTerminalStop } from '@/store/terminals/terminal-actions'
-import type { WorkspaceSleepNotice } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { WorkspaceSleepNotice } from '#shared/workspace/lifecycle/workspace-sleep'
 
 type FollowedSleep = {
   settle: (stop: HostTerminalStop) => void
@@ -34,6 +35,8 @@ type FollowedSleep = {
   selectionBeforeSleep: WorkspaceSelection | null
   /** By tab, the panes this sleep put to sleep in a tab window, which keeps showing them. */
   paneKeysInView: Map<string, string[]>
+  /** The tabs with a live terminal when the sleep started. */
+  liveTabIds: string[]
 }
 
 const followed = new Map<string, FollowedSleep>()
@@ -116,6 +119,9 @@ export function followWorkspaceSleep(
     const selectionBeforeSleep = wasActive ? captureWorkspaceSelection(state) : null
     // Why first: clearing the active workspace unmounts its panes, whose exits must not stamp activity.
     markWorktreeSleepIntent(worktreeId)
+    const liveTabIds = (state.tabsByWorktree[worktreeId] ?? [])
+      .map((tab) => tab.id)
+      .filter((id) => tabHasLivePty(state.ptyIdsByTabId, id))
     const paneKeysInView = staysShown
       ? markRunningTabsSleepingInView(worktreeId)
       : new Map<string, string[]>()
@@ -133,10 +139,7 @@ export function followWorkspaceSleep(
     let settle!: (stop: HostTerminalStop) => void
     const hostStop = new Promise<HostTerminalStop>((resolve) => (settle = resolve))
     const teardown = withWorktreeSleepTeardown(worktreeId, () =>
-      useAppStore.getState().shutdownWorktreeTerminals(worktreeId, {
-        keepIdentifiers: true,
-        hostStop
-      })
+      useAppStore.getState().shutdownWorktreeTerminals(worktreeId, { hostStop })
     ).then(
       () => null,
       (error: unknown) => {
@@ -149,6 +152,7 @@ export function followWorkspaceSleep(
       teardown,
       selectionBeforeSleep,
       paneKeysInView,
+      liveTabIds,
       stopWatchingReopen: staysShown ? () => {} : watchReopenDuringSleep(worktreeId)
     })
     return
@@ -180,6 +184,11 @@ export function followWorkspaceSleep(
           bumpGeneration: true
         })
       })
+    } else {
+      // Opening the workspace later remounts these, even if another terminal is live by then.
+      entry?.liveTabIds
+        .filter((id) => !tabHasLivePty(state.ptyIdsByTabId, id))
+        .forEach(noteTabStoppedBySleep)
     }
     if (!notice.slept) {
       entry?.paneKeysInView.forEach((paneKeys) => paneKeys.forEach(clearPaneSleepingInView))

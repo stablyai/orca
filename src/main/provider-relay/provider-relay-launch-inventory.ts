@@ -1,6 +1,6 @@
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import { serveKeptToolGrants } from '../bots/tool-relay/kept-tool-grants'
@@ -141,6 +141,12 @@ async function listOne(client: DaemonClient): Promise<boolean> {
     listedClientNonces.set(client, identity.launchNonce)
   }
   return listing !== null
+}
+
+/** A daemon kept only for its chats stops once they end; nothing else lists it while the app runs. */
+export async function listRetainedDaemonRelays(clients: readonly DaemonClient[]): Promise<void> {
+  const retained = clients.filter((client) => client.getDaemonIdentity()?.retainedForChats)
+  await Promise.all(retained.map(listOne))
 }
 
 /**

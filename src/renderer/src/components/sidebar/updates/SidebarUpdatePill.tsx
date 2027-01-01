@@ -10,7 +10,7 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
-import { agentCliUpdateBusy } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import { agentCliUpdateBusy } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import * as model from './sidebar-update-pill-model'
 
 const isLocalAgentCliBusy = (agentCliUpdates: AppState['agentCliUpdates']): boolean => {
@@ -29,6 +29,7 @@ export function SidebarUpdatePill() {
   const dismissedUpdateVersion = useAppStoreKey('dismissedUpdateVersion')
   const updateUserInitiatedCycle = useAppStoreKey('updateUserInitiatedCycle')
   const updateSettingsRun = useAppStoreKey('updateSettingsRun')
+  const updateCardCollapsed = useAppStoreKey('updateCardCollapsed')
   const [open, setOpen] = useState(false)
   // The pill mounts with an update already waiting; opening a frame later lets it grow in.
   const [entered, setEntered] = useState(false)
@@ -38,7 +39,13 @@ export function SidebarUpdatePill() {
   }, [])
 
   const v = model.deriveSidebarUpdatePillView(
-    { updateStatus, dismissedUpdateVersion, updateUserInitiatedCycle, updateSettingsRun },
+    {
+      updateStatus,
+      dismissedUpdateVersion,
+      updateUserInitiatedCycle,
+      updateSettingsRun,
+      updateCardCollapsed
+    },
     { t }
   )
   const localCliBusy = useAppStoreKeyWhen(

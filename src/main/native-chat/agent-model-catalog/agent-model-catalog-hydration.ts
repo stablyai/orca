@@ -1,4 +1,4 @@
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
   type AgentModelCatalogFailures
@@ -73,15 +73,17 @@ export function hydratePersistedAgentModelCatalogEntries(
         }
       }
       state.entries.set(entry.fingerprint, entry)
+      const stamp = entry.inputStamp ?? entry.hermesRetention?.stamp
       if (
         (!fallback &&
+          !entry.hermesRetention &&
           !isPersistedAgentModelCatalogEntryFresh(entry, clock, state.persistenceTtlMs)) ||
-        (observedStamp !== undefined && observedStamp !== entry.inputStamp)
+        (observedStamp !== undefined && observedStamp !== stamp)
       ) {
         state.dueEntries.add(entry.fingerprint)
       }
-      if (entry.inputStamp !== undefined && observedStamp === undefined) {
-        hydratedStamps.push([entry.fingerprint, entry.inputStamp])
+      if (stamp !== undefined && observedStamp === undefined) {
+        hydratedStamps.push([entry.fingerprint, stamp])
       }
     }
   }

@@ -14,11 +14,7 @@ import { listUnopenedFolders } from './git-checkpoint-unread-files'
 // Ref names cannot contain spaces but can contain parentheses, e.g. `(heads/fix(ui))`.
 const SUBMODULE_DESCRIBE_SUFFIX = / \([^ ]+\)$/
 
-export function isPathWithinCheckpointRoot(
-  root: string,
-  candidate: string,
-  isPosix: boolean
-): boolean {
+function isPathWithinCheckpointRoot(root: string, candidate: string, isPosix: boolean): boolean {
   const rel = isPosix ? path.posix.relative(root, candidate) : path.relative(root, candidate)
   const sep = isPosix ? '/' : path.sep
   return (

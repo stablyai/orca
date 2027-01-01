@@ -3,7 +3,7 @@ import {
   FEATURE_WALL_SETUP_STEPS,
   getFirstIncompleteFeatureWallSetupStepId,
   type FeatureWallSetupStepId
-} from '../../../../../shared/feature-education/explore/feature-wall-setup-steps'
+} from '#shared/feature-education/explore/feature-wall-setup-steps'
 import { useSetupGuideProgress } from '../../setup-guide/use-setup-guide-progress'
 
 export type SettingsSetupGuideProgress = {
@@ -13,7 +13,7 @@ export type SettingsSetupGuideProgress = {
   firstIncompleteStepId: FeatureWallSetupStepId | null
 }
 
-export function getSettingsSetupGuideProgress(progress: {
+function getSettingsSetupGuideProgress(progress: {
   ready: boolean
   stepDone: Partial<Record<FeatureWallSetupStepId, boolean>>
 }): SettingsSetupGuideProgress {

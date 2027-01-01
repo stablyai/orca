@@ -17,7 +17,7 @@ const NEAR_MARGIN = '480px 0px'
 /** The newest rows drawn on open, by guessed height: about one pane's worth. */
 const TAIL_HEIGHT = 720
 
-export type BotItemActivityWindowRow = {
+type BotItemActivityWindowRow = {
   key: string
   /** Its height before it has ever been drawn. */
   estimate: number

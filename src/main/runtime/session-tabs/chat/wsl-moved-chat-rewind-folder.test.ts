@@ -18,14 +18,14 @@ import Database from '../../../sqlite/sync-database'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../../shared/secure-storage/windows-security-addon'
-import { createFakeWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
+} from '#shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { migrateJournalDomainSchema } from '../../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { readJournalSqlDatabase } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-database-read'
 import { applyJournalWriterEffect } from '../../../native-chat/agent-session-journal/journal-writer-effects'
 import { createStructuredAgentSessionRewindCheckpoints } from '../../../native-chat/checkpoints/rewind-checkpoint-host'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   MOVED_REPO,
   seedRecordedWslMove

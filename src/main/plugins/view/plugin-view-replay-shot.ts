@@ -8,7 +8,7 @@ import { capturePluginPanelPng, withPaintingWhileHidden } from './plugin-view-ca
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 import { pluginShotReplayRefusal } from './plugin-shot-policy'
 
-export type PluginShotReplayDeps = {
+type PluginShotReplayDeps = {
   /** The main window's renderer, never a plugin guest. */
   contents: WebContents
   windowShown: boolean

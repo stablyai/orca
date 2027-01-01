@@ -5,6 +5,7 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { formatCliStatus, formatCliStatus as formatStatus } from '../status/cli-status-format'
 import { printResult } from '../../output/command-result-output'
 import { RuntimeClientError } from '../connection/types'
+import { readServeChromiumSwitches } from '../serve/startup/serve-chromium-switches'
 import { getOptionalServeBind } from './serve-bind-flag'
 import { stripElectronRunAsNode } from '../orca-app-executable'
 import { resolveCliStatusCaller } from '../status/status-caller'
@@ -138,6 +139,10 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   serve: async ({ flags, json }) => {
+    const { userDataDir, chromiumSwitches } = readServeChromiumSwitches(flags)
+    if (userDataDir) {
+      process.env.ORCA_USER_DATA_PATH = resolve(userDataDir)
+    }
     if (flags.get('reclaim-stale-lock') === true) {
       const dataRoot = flags.get('data-root')
       // Why refuse rather than default: a missing value would point a destructive command elsewhere.
@@ -201,6 +206,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       grantDesktopControl,
       recipeJson,
       projectRoot,
+      chromiumSwitches,
       ...(allowPublic ? { allowPublic: true } : {}),
       ...(refusePublic ? { refusePublic: true } : {}),
       ...(force ? { force: true } : {}),

@@ -15,6 +15,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import { admitClaudeModelCommand, type ClaudeModelCommand } from '../turns/claude-model-command'
 import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
 import {
   claudeDispatchContentKey,
@@ -136,7 +137,7 @@ export async function dispatchClaudeTurn(
     body: AgentJournalMessageItem
     sentUuid?: string
   },
-  beforeDispatch?: () => Promise<{ steers: boolean }>
+  beforeDispatch?: () => Promise<{ steers: boolean; modelCommand?: ClaudeModelCommand }>
 ): Promise<AgentSessionDispatchOutcome> {
   let content: unknown[]
   try {
@@ -207,13 +208,19 @@ export async function dispatchClaudeTurn(
   const authorize = beforeDispatch
     ? async () => {
         checkTarget()
-        const { steers } = await beforeDispatch()
+        const { steers, modelCommand } = await beforeDispatch()
         await admission.admitStructuredAgentSessionInput(input.admitFreshInput, () => {
           if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
             throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
           }
           checkTarget()
           pending.replay = arm()
+          if (
+            modelCommand &&
+            admitClaudeModelCommand(session, modelCommand, pending.replay.waiter)
+          ) {
+            input.onModelCommandAdmitted?.()
+          }
           if (steers) {
             // `now` ends the running step at once; its open turn carries on with this message. It
             // would also abort and restart Claude's compaction, so `next` joins the request after

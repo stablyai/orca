@@ -4,7 +4,7 @@ import type { AppState } from '../types'
 
 type StoreKeySource = { getState?: unknown }
 
-export function samePaneTitleRecord(
+function samePaneTitleRecord(
   a: Readonly<Record<number, string>> | undefined,
   b: Readonly<Record<number, string>> | undefined
 ): boolean {

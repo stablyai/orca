@@ -5,15 +5,15 @@ import {
   getRemoteRuntimePtyEnvironmentId,
   getRemoteRuntimePtyOwner
 } from '../identity/remote-runtime-pty-owner'
-import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   clientOnlyUnverifiableInspection,
   isClientOnlyUnverifiableInspection,
   type TerminalProcessInspection,
   type TerminalProcessInspection as RuntimeTerminalProcessInspection,
   classifyTerminalProcessInspectionFailure
-} from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 function isRemoteInspectionPtyId(ptyId: string): boolean {
   return getRemoteRuntimePtyEnvironmentId(ptyId) !== null || parseAppSshPtyId(ptyId) !== null
@@ -60,6 +60,8 @@ export async function inspectRuntimeTerminalProcess(
     foregroundOnly?: boolean
     /** Never start a host that stopped while idle; nothing runs there once it proved its terminals ended. */
     leaveStoppedHost?: boolean
+    /** A person is closing this terminal, so the check waits for a restarting backend. */
+    closing?: boolean
   }
 ): Promise<RuntimeTerminalProcessInspection> {
   const owner = getRemoteRuntimePtyOwner(ptyId)
@@ -111,6 +113,11 @@ export async function inspectRuntimeTerminalProcess(
     }
     throw error
   }
+}
+
+/** Whether an agent in this local terminal waits for its prompt editor, which a restart would end. */
+export async function isPromptEditorOpenInTerminal(ptyId: string): Promise<boolean> {
+  return (await window.api?.pty?.isPromptEditorOpen?.(ptyId).catch(() => false)) ?? false
 }
 
 /**

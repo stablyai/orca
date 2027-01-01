@@ -34,6 +34,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '../search/settings-search-keywords'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 type TerminalAppearanceSearchOptions = {
   showDesktopThemeImports?: boolean
@@ -82,11 +83,12 @@ export function getTerminalPaneSearchEntries(
 ): SettingsSearchEntry[] {
   const isLocalWindowsHost = platform.isLocalWindowsHost ?? platform.isWindows
   const showWindowsShellSettings = isLocalWindowsHost || platform.isWindowsTerminalHost === true
+  const isWebClient = isWebClientLocation()
   // Mirror visible platform controls so search cannot link to hidden options.
   return [
     ...getTerminalRenderingSearchEntries(),
     ...getTerminalPaneInteractionSearchEntries(),
-    ...(platform.isWindows ? getTerminalWindowsAdministratorSearchEntry() : []),
+    ...(platform.isWindows && !isWebClient ? getTerminalWindowsAdministratorSearchEntry() : []),
     ...(!isLocalWindowsHost
       ? [
           {
@@ -121,7 +123,7 @@ export function getTerminalPaneSearchEntries(
         ]
       : []),
     ...getTerminalRightClickToPasteSearchEntry(),
-    ...getManageSessionsSearchEntries(),
+    ...(isWebClient ? [] : getManageSessionsSearchEntries()),
     ...getTerminalAdvancedSearchEntries(),
     ...(platform.isMac
       ? [...getTerminalMacOptionSearchEntries(), ...getTerminalMacYenSearchEntries()]

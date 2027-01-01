@@ -40,6 +40,7 @@ import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
+import { canContinueCutLog } from './daemon-cut-log-continuation'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 
@@ -170,6 +171,7 @@ export class DaemonPtySessionSpawn {
     }
     const detectColdRestore = async (options?: {
       ignoreCleanEnd?: boolean
+      isRunning?: boolean
     }): Promise<ColdRestoreInfo | null> => {
       if (!this.parts.historyReader) {
         return null
@@ -187,7 +189,10 @@ export class DaemonPtySessionSpawn {
         return null
       }
       const restoreInfo = detection.status === 'restored' ? detection.restoreInfo : null
-      if (detection.status === 'restored' && detection.hasUnreadableRecovery) {
+      const continuesCutLog =
+        options?.isRunning === true &&
+        canContinueCutLog(detection, this.parts.client.protocolVersion)
+      if (detection.status === 'restored' && detection.hasUnreadableRecovery && !continuesCutLog) {
         historyRecovery.unreadableSessionId = detection.sessionId
         historyRecovery.damaged = !detection.couldNotRead
       }
@@ -245,7 +250,7 @@ export class DaemonPtySessionSpawn {
       if (isRunning) {
         restoreSkippedForLiveSession = true
         if (this.parts.historyManager && !this.parts.historyManager.hasWriter(sessionId)) {
-          runningShellHistory = await detectColdRestore()
+          runningShellHistory = await detectColdRestore({ isRunning: true })
         }
       } else {
         restoreInfo = await detectColdRestore()
@@ -266,6 +271,7 @@ export class DaemonPtySessionSpawn {
       const barrier = resolveDaemonPtyStartupBarrier(launchOpts, wslDistro, resolveUnixShellPath)
       return {
         opts: barrier.opts,
+        minted,
         operation,
         historyRecovery,
         requestedSessionId,

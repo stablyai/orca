@@ -29,7 +29,7 @@ export function mainStartsPane(session: {
   cacheKey?: string
   runtimeEnvironmentId?: string | null
 }): boolean {
-  // Main handed a twin's start back: the window starts it as today from then on.
+  // Main handed a twin's start back: the window starts it itself from then on.
   if (session.cacheKey !== undefined && paneStartOwner(session.cacheKey) === 'window') {
     return false
   }
