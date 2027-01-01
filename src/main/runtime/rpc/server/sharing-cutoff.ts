@@ -1,7 +1,7 @@
 import type { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot-share-phone-credentials'
 import { onSharedHostOneLinkTurnedOff } from '../../../bots/team-share/shared-host-one-link-switch'
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
-import { endChatSharesOfFormerTeammates } from '../../../bots/team-share/bot-chat-shares'
+import { endChatSharesOfFormerTeammates } from '../../../bots/team-share/bot-chat-share-changes'
 import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-request'
 import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'

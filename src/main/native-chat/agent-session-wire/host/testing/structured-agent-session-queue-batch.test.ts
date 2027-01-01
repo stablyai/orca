@@ -11,6 +11,7 @@ import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agen
 import { queueBatchAttempt } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { batchRequest, openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
 import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
+import { QueuedMessageNotOwedError } from '../../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { typedOnAnotherDevice } from '../../../../bots/turns/bot-typed-in-orca'
@@ -393,5 +394,39 @@ it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi 
       : batch.messageIds.map((messageId) => ({ messageId, state: 'returned' }))
     expect(await rig!.drafts()).toEqual(drafts)
     expect(rig!.host.collaboratorsForTests().sessions.get(SESSION)!.child).toBe(child)
+  }
+)
+
+it.each(['success', 'failure'] as const)(
+  'takes back a card whose author lost the chat instead of running it, after a turn’s %s',
+  async (outcome) => {
+    const by = (accountId: string) => ({
+      ...hostTestMessage(accountId),
+      typedBy: { by: 'device' as const, deviceId: accountId, accountId, share: true as const }
+    })
+    const finish = await seedQueue([by('usr_gone'), by('usr_here'), by('usr_too')], undefined, {
+      hostDeps: {
+        assertQueuedMessageAllowed: (_session, messageId, typedBy) => {
+          if (typedBy?.by === 'device' && typedBy.accountId === 'usr_gone') {
+            throw new QueuedMessageNotOwedError(messageId, 'stale')
+          }
+        }
+      }
+    })
+    await finish(outcome)
+    const waiting = async () => (await snapshot()).messageIds.length
+    if (outcome === 'failure') {
+      // The failure holds the queue, so the owner presses Send all.
+      expect(await sendAll(await snapshot())).toMatchObject({
+        ok: false,
+        refusal: { message: QUEUE_BATCH_BLOCK_COPY.changed }
+      })
+      expect(await waiting()).toBe(2)
+      expect(await sendAll(await snapshot())).toMatchObject({ ok: true })
+    }
+    const handedOver = () => JSON.stringify(rig!.dispatch.mock.calls)
+    await eventually(() => expect(handedOver()).toContain('usr_here'))
+    expect(handedOver()).not.toContain('usr_gone')
+    expect(JSON.stringify(await journal().queuedMessages.list())).not.toContain('usr_gone')
   }
 )

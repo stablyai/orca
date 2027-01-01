@@ -8,7 +8,7 @@ import {
   chatShareablePeople,
   narrowsChatShare,
   setBotChatShare
-} from '../../../../../bots/team-share/bot-chat-shares'
+} from '../../../../../bots/team-share/bot-chat-share-changes'
 import { actingTeammateOf } from '../../../../../bots/team-share/bot-share-chats'
 import { readBotConversationActsFor } from '../../../../../bots/access/bot-conversation-acts-for'
 import { chatWorkPerson } from '../../../../../bots/team-share/chat-work-person'

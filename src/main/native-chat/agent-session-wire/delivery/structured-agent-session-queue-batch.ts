@@ -1,3 +1,4 @@
+import { settleRefusedQueuedCard } from './structured-agent-session-queued-mail'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult
@@ -130,6 +131,17 @@ export function sendAllQueuedStructuredAgentMessages(
               return { ok: false, refusal }
             }
           }
+        }
+      }
+      for (const messageId of batch.messageIds) {
+        const typedBy = (await ctx.journal.queuedMessages.get(messageId))?.body.typedBy
+        try {
+          if (typedBy?.by === 'device' && typedBy.share) {
+            context.deps.assertQueuedMessageAllowed?.(ctx.sessionId, messageId, typedBy)
+          }
+        } catch (error) {
+          await settleRefusedQueuedCard(ctx.journal.queuedMessages, messageId, error)
+          return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
         }
       }
       const limited = switchesAgent

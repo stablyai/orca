@@ -1,9 +1,10 @@
 // A chat shared with a Member opens that chat to them and nothing else, and closes again when it is taken
 // back. What this catches is somebody reading a chat nobody shared with them, or no longer does.
 import { afterEach, expect, it, vi } from 'vitest'
+import { QueuedMessageNotOwedError } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { endChatSharesOfFormerTeammates } from './bot-chat-shares'
+import { endChatSharesOfFormerTeammates } from './bot-chat-share-changes'
 import {
   matesComputer,
   NOW,
@@ -113,6 +114,7 @@ it('opens the chat to a Member while it is shared, and ends what they have open 
 
   const watching = await mate.open('agentSession.subscribeStatus', null)
   expect(watching.answers[0]).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(JSON.stringify(watching.answers)).toContain(O))
   expect(watching.closed).toBe(false)
   expect(await shareAs(r, 'owner-desk', O, [])).toMatchObject({ ok: true })
   await vi.waitFor(() => expect(watching.closed).toBe(true))
@@ -235,6 +237,36 @@ it('takes nothing back from people who only wait for their team to be read again
   expect(await waiting()).toEqual([accountId])
   await saveTeam(r, team(null))
   await vi.waitFor(async () => expect(await waiting()).toEqual([]))
+})
+
+it('lets a waiting message run only while its author may be in the chat, in a worker of it too', async () => {
+  const r = await rig()
+  await saveTeam(r, team('member'))
+  const { worker, bind } = await placeWorker(r, sessionCreator(O), r.home)
+  bind()
+  // What the chats' host asks right before it hands a waiting message over.
+  const mayRun = (sessionId: string) => {
+    const typedBy = { by: 'device', deviceId: 'device-1', accountId, share: true } as const
+    try {
+      r.host.deps.assertQueuedMessageAllowed!(sessionId, 'message-1', typedBy)
+      return true
+    } catch (error) {
+      expect(error).toBeInstanceOf(QueuedMessageNotOwedError)
+      return false
+    }
+  }
+  const chats = () => [O, worker.sessionId, B].map(mayRun)
+  expect(chats()).toEqual([false, false, true])
+  await shareAs(r, 'owner-desk', O, [accountId])
+  expect(chats()).toEqual([true, true, true])
+  await shareAs(r, 'owner-desk', O, [])
+  expect(chats()).toEqual([false, false, true])
+  await saveTeam(r, team('admin'))
+  expect(chats()).toEqual([true, true, true])
+  await saveTeam(r, team('admin', NOW - 2 * 60 * 60 * 1000))
+  expect(chats()).toEqual([true, true, true])
+  await saveTeam(r, team(null))
+  expect(chats()).toEqual([false, false, false])
 })
 
 it('never lets a Member send the messages others have waiting by lifting a pause', async () => {
