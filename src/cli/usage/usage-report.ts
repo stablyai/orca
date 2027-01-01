@@ -1,10 +1,11 @@
 import { isProviderConfigured } from '#shared/agent-usage/display/usage-provider-configured'
 import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
-import { activeAccountId, toReportEntry, type UsageReportEntry } from './usage-report-entry'
+import { toReportEntry, type UsageReportEntry } from './usage-report-entry'
 import {
   antigravityActiveSelected,
   inactiveEntries,
   pendingActiveEntry,
+  readingAccountId,
   type SavedAccounts
 } from './usage-report-saved'
 
@@ -47,7 +48,7 @@ export function buildUsageReport(
     let active: UsageReportEntry | null
     // Skip providers that were never set up, as the status bar does.
     if (isProviderConfigured(limits)) {
-      const accountId = activeAccountId(limits)
+      const accountId = readingAccountId(key, state, saved)
       const selected = key === 'antigravity' ? antigravityActiveSelected(state, accountId) : null
       active = toReportEntry(limits, { accountId, active: true, selected }, now)
     } else {

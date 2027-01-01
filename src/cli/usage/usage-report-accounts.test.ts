@@ -209,6 +209,44 @@ describe('usage report accounts', () => {
     }
   })
 
+  it('names the selected account when its WSL home is missing and the reading names none', () => {
+    const report = buildUsageReport(
+      state({
+        codex: limits('codex', {
+          session: null,
+          weekly: null,
+          status: 'error',
+          error: 'WSL Codex home unavailable for Ubuntu'
+        }),
+        codexTarget: { runtime: 'wsl', wslDistro: 'Ubuntu' }
+      }),
+      NOW,
+      {
+        codex: {
+          accounts: [{ id: 'saved-1' }, { id: 'saved-2' }],
+          activeAccountId: null,
+          activeAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'saved-2' } }
+        }
+      }
+    )
+    expect(
+      report.providers.map(({ accountId, active, status, error }) => ({
+        accountId,
+        active,
+        status,
+        error
+      }))
+    ).toEqual([
+      {
+        accountId: 'saved-2',
+        active: true,
+        status: 'error',
+        error: 'WSL Codex home unavailable for Ubuntu'
+      },
+      { accountId: 'saved-1', active: false, status: 'unread', error: null }
+    ])
+  })
+
   it('lists the active Codex account once when a WSL target names no distro', () => {
     const report = buildUsageReport(
       state({

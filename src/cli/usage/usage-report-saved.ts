@@ -7,6 +7,7 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '#shared/agent-accounts/managed-account-types'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { accountDistroKey, resolveRuntimeSelection } from '#shared/agent-accounts/runtime-selection'
 import type { UsageProviderKey } from './usage-report'
 import {
@@ -55,6 +56,24 @@ function selectedAccountId(key: ManagedProvider, state: RateLimitState, saved: S
     { runtime: target?.runtime ?? 'host', wslDistro: target?.wslDistro ?? null }
   )
   return selection.kind === 'selected' ? selection.accountId : null
+}
+
+/** The account the active reading covers; null is the provider's own sign-in or an unnamed reading. */
+export function readingAccountId(
+  key: UsageProviderKey,
+  state: RateLimitState,
+  saved: SavedAccounts
+): string | null {
+  const limits = state[key]
+  const named = activeAccountId(limits)
+  if (named !== null || !limits || (key !== 'claude' && key !== 'codex')) {
+    return named
+  }
+  // A read that fails before it opens the account, such as a missing WSL home, names no account.
+  // `readingAccount` with a null id does name one: the provider's own sign-in.
+  const failedUnnamed =
+    limits.status === 'error' && !hasUsageData(limits) && !limits.usageMetadata?.readingAccount
+  return failedUnnamed ? selectedAccountId(key, state, saved) : null
 }
 
 /** Whether a saved WSL selection key names the distro the reading covers; null means `__default__`. */
