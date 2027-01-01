@@ -37,7 +37,7 @@ import { webhookNoticeText } from './webhook-notice-text'
 import { webhookCallFileIn } from './webhook-call-file'
 import { MovedWebhooks } from './webhook-host-ledger-schemas'
 import { WebhookHostLedger } from './webhook-host-ledger'
-import { nothingLost } from '../../shared/validation/nothing-lost'
+import { nothingLost } from '#shared/validation/nothing-lost'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>

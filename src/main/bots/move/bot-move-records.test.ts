@@ -99,7 +99,7 @@ function twoComputers() {
     const ran: string[] = []
     const removed: string[] = []
     const coming = new Set<string>()
-    const signedIn = { as: 'ada' as string | null }
+    const signedIn: { as: string | null } = { as: 'ada' }
     const webhooks = new WebhookHostService({
       userDataPath: files,
       account: () => signedIn.as,
@@ -455,6 +455,12 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   const sent = await readMovingRecords(old.stores, scout, root, ['old-chat'], old.uploads)
   writeFileSync(file, JSON.stringify(sent))
   await checkMovedRecords(here.stores, 'scout', file)
+  const robins = { ...hook, hookId: 'wh_dddddddddddddddd', botId: 'robin' }
+  const theirs = { ...call('theirs'), hookId: robins.hookId, automationId: 'robins' }
+  here.stores.webhooks.putMoved(
+    { hooks: [robins], calls: [{ ...theirs, state: 'received', updatedAt: 1 }] },
+    root
+  )
   here.coming.add('scout')
   const { live } = await writeMovedRecords(
     here.stores,
@@ -464,15 +470,16 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
     here.home.id,
     here.uploads
   )
-  expect(ledgerOf(here).calls()).toHaveLength(2)
+  expect(ledgerOf(here).calls()).toHaveLength(3)
   // Orca stopped before the bot was saved: its next start neither runs a call nor deletes the hook.
+  here.stores.webhooks.arrived()
+  await vi.waitFor(() => expect(here.ran).toEqual(['robins']))
   await here.stores.webhooks.start()
   await here.stores.webhooks.lifecyclePending(hookId)
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  expect([here.ran, here.removed]).toEqual([[], []])
+  expect([here.ran, here.removed]).toEqual([['robins'], [robins.hookId]])
   here.coming.clear()
   live()
-  await vi.waitFor(() => expect(here.ran).toEqual(['auto']))
+  await vi.waitFor(() => expect(here.ran).toEqual(['robins', 'auto']))
 
   // What a restart reads.
   const again = new BotLookAroundStore(
@@ -512,9 +519,8 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
     calls: [{ ...call('x'), hookId: 'wh_bbbbbbbbbbbbbbbb', state: 'received', updatedAt: 1 }]
   })
   await refused(its, { webhooks: null })
-  const robins = { ...its.hooks[0]!, hookId: 'wh_cccccccccccccccc' }
-  here.stores.webhooks.putMoved({ hooks: [{ ...robins, botId: 'robin' }], calls: [] }, root)
-  await refused({ hooks: [robins], calls: [] })
+  here.stores.webhooks.putMoved({ hooks: [robins], calls: [] }, root)
+  await refused({ hooks: [{ ...robins, botId: 'scout' }], calls: [] })
   here.signedIn.as = null
   await refused(its)
   expect(() => here.stores.webhooks.putMoved(its, root)).toThrow('signed_out')
