@@ -82,13 +82,17 @@ export function createPaletteQueryToken(text: string, index: number): PaletteQue
   }
 }
 
+export function normalizePalettePhrase(text: string): string {
+  return normalizePaletteText(text).normalized.replace(/ +/g, ' ').trim()
+}
+
 /** Fold per keystroke and split only whitespace so identifier punctuation survives within tokens. */
 export function preparePaletteQuery(query: string): PreparedPaletteQuery {
   if (isWorktreePaletteQueryTooLarge(query)) {
     return { state: 'invalid', reason: 'too-large' }
   }
   // Field text is single-spaced, and this value has no source-offset mapping to preserve.
-  const normalized = normalizePaletteText(query).normalized.replace(/ +/g, ' ').trim()
+  const normalized = normalizePalettePhrase(query)
   if (!normalized) {
     return { state: 'empty' }
   }

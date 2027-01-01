@@ -79,13 +79,19 @@ export type ChatHistoryResults = {
 export function placeChatHistory(
   { search, paint, items, count, expanded }: ChatHistoryResults,
   /** How many of Workspaces and Open Tabs match, how well, and if a section follows chats that do not lead. */
-  live: { sections: number; bestQualityRank: number; hasSectionBelow: boolean }
+  live: {
+    sections: number
+    hasOtherMatches: boolean
+    bestQualityRank: number
+    hasSectionBelow: boolean
+  }
 ): ChatHistoryPlacement {
   const painted = paint.read(search)
   const inSlot = new Set(painted?.slot.visible.map((item) => item.id))
   const atEnd = new Set(painted?.end.visible.map((item) => item.id))
   const held = items.filter((item) => inSlot.has(item.id) || atEnd.has(item.id))
-  const cap = (live.sections > 0 ? CHATS_BESIDE_LIVE_RESULTS : CHATS_ALONE) + expanded
+  const cap =
+    (live.sections > 0 || live.hasOtherMatches ? CHATS_BESIDE_LIVE_RESULTS : CHATS_ALONE) + expanded
   // Rows the reader asks for with "See more" open where they asked.
   const slotTakesMore =
     !painted ||
@@ -93,7 +99,7 @@ export function placeChatHistory(
       (painted.slotMayGrow || expanded > painted.expanded))
   const slotKeepsHint = !slotTakesMore && painted.slot.overflowCount > 0
   const most = Math.max(cap, held.length)
-  const visible = slotKeepsHint ? held : items.slice(0, count === most + 1 ? count : most)
+  const visible = slotKeepsHint ? held : items.slice(0, count === cap + 1 ? count : most)
   const overflow = count - visible.length
   const hintInSlot = slotTakesMore || slotKeepsHint
   const slotRows = slotTakesMore ? visible : visible.filter((item) => inSlot.has(item.id))
