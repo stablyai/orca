@@ -26168,6 +26168,8 @@
         "tryAgain": "Try again",
         "continueInCopy": "Continue in a copy",
         "keepHere": "Keep it here",
+        "move": "Move",
+        "moveTo": "Move to {{computer}}",
         "notThere": "The chat isn’t on {{computer}}.",
         "pictureElsewhere": "Picture is on {{computer}}",
         "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
@@ -26178,6 +26180,7 @@
           "command": "Wait for the /compact or /clear to finish.",
           "mail": "This chat can’t move: a message from another agent is waiting.",
           "noRemote": "This chat can’t move: its project has no Git remote.",
+          "oldGit": "This chat can’t move: Git on {{computer}} is too old.",
           "rewind": "Wait for the rewind to finish.",
           "task": "This chat can’t move while it works on a task for another chat.",
           "workers": "This chat can’t move while its workers are running."
@@ -26216,7 +26219,21 @@
           "unknown": "Couldn’t check.",
           "updating": "Updating Orca…",
           "wsl": "Project is in WSL."
-        }
+        },
+        "computers": "Computer",
+        "says": {
+          "moves": "The chat moves with its branch and uncommitted changes.",
+          "noProject": "The chat moves without its files.",
+          "staysHere": "Ignored files like .env stay here.",
+          "staysHereCleared": "Ignored files like .env and messages before /clear stay here.",
+          "staysHereClearedLarge": "Ignored files like .env and messages before /clear stay here; large files come as placeholders.",
+          "staysHereLarge": "Ignored files like .env stay here; large files come as placeholders.",
+          "staysThere": "Ignored files like .env stay on {{computer}}.",
+          "staysThereCleared": "Ignored files like .env and messages before /clear stay on {{computer}}.",
+          "staysThereClearedLarge": "Ignored files like .env and messages before /clear stay on {{computer}}; large files come as placeholders.",
+          "staysThereLarge": "Ignored files like .env stay on {{computer}}; large files come as placeholders."
+        },
+        "title": "Move to another computer"
       },
       "loadingLatestMessages": "Loading latest messages…",
       "terminalInstall": {

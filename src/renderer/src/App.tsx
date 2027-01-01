@@ -1,3 +1,5 @@
+import { NativeChatMoveHosts } from './components/native-chat/move/NativeChatMoveHosts'
+import { CHAT_MOVE_OFFERED } from './components/native-chat/move/native-chat-move-context'
 import { MemberRefusalLine } from '@/components/bots/member-refusal-line'
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
 import { useCallback, useEffect, useLayoutEffect } from 'react'
@@ -188,7 +190,7 @@ function App(): React.JSX.Element {
         {managedAuthBlocked ? (
           <ManagedSignInGateHost />
         ) : (
-          <>
+          <NativeChatMoveHosts enabled={desktop && CHAT_MOVE_OFFERED}>
             <ConfirmationDialogProvider>
               {desktop && <BrowserPagePrompts />}
               <AddToChatPointMenuHost />
@@ -217,7 +219,7 @@ function App(): React.JSX.Element {
             <PlainSshTerminalPanels />
             <PluginShotReplayMount />
             <PluginUpdateReviewHost />
-          </>
+          </NativeChatMoveHosts>
         )}
         <MemberRefusalLine />
         {createPortal(
