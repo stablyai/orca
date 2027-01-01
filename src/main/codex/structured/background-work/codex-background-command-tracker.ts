@@ -39,9 +39,6 @@ type Command = {
   stopNoted?: true
 }
 
-const hasProcess = (command: Command): command is Command & { processId: string } =>
-  command.processId !== undefined
-
 export type CodexListedBackgroundTerminals = {
   itemIds: ReadonlySet<string>
   processIds: ReadonlySet<string>
@@ -255,10 +252,9 @@ export class CodexBackgroundCommandTracker {
     )
   }
 
-  /** One call's live command, in the background or not, once its process is known. */
-  liveCall(itemId: string): (Command & { processId: string }) | undefined {
-    const command = [...this.commands.values()].find((entry) => entry.itemId === itemId)
-    return command && hasProcess(command) ? command : undefined
+  /** One call's live command, in the background or not. An approved one may not know its process yet. */
+  liveCall(itemId: string): Command | undefined {
+    return [...this.commands.values()].find((command) => command.itemId === itemId)
   }
 
   /** Live processes, including foreground tools that are absent from the strip. */

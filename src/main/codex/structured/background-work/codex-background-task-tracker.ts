@@ -103,7 +103,7 @@ export class CodexBackgroundTaskTracker {
   }
 
   liveCall(itemId: string): ReturnType<CodexBackgroundCommandTracker['liveCall']> {
-    return this.stopsTerminals ? this.commands.liveCall(itemId) : undefined
+    return this.commands.liveCall(itemId)
   }
 
   /** Includes descendants' active turns and supported terminals; task IDs here are thread IDs. */

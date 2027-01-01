@@ -9,10 +9,8 @@ const MAIN = 'thread-main'
 function chat(stubborn: readonly string[] = []) {
   const backgroundTasks = new CodexBackgroundTaskTracker(MAIN)
   const running = new Map<string, string>()
-  const requests: string[] = []
   const notes: string[] = []
   const request = async (method: string, params: Record<string, string>) => {
-    requests.push(method)
     if (method === 'thread/inject_items') {
       notes.push(JSON.stringify(params))
     }
@@ -20,7 +18,7 @@ function chat(stubborn: readonly string[] = []) {
       running.delete(params.processId)
     }
     return method === 'thread/backgroundTerminals/list'
-      ? { data: [...running.keys()].map((processId) => ({ processId })) }
+      ? { data: [...running].map(([processId, itemId]) => ({ processId, itemId })) }
       : {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stopping and interrupting read only these fields.
@@ -33,6 +31,15 @@ function chat(stubborn: readonly string[] = []) {
     dispatchEchoes: { hasOpened: () => true }
   } as unknown as CodexSession
   const sessions = new Map([['chat', session]])
+  /** Codex starts an approved command without naming its process. */
+  const startApproved = (id: string) => {
+    backgroundTasks.observe({
+      method: 'item/started',
+      threadId: MAIN,
+      params: { turnId: 'turn-1', item: { type: 'commandExecution', id, status: 'inProgress' } }
+    })
+    running.set(`process-${id}`, id)
+  }
   const start = (type: string, id: string, threadId = MAIN, turnId = 'turn-1') => {
     const command = type === 'commandExecution'
     backgroundTasks.observe({
@@ -61,7 +68,7 @@ function chat(stubborn: readonly string[] = []) {
   }
   return {
     start,
-    requests,
+    startApproved,
     notes,
     survivors: () => [...running.values()],
     stop: (callId: string) =>
@@ -84,4 +91,12 @@ it('ends only the named command, and tells Codex once who did it', async () => {
   expect(await current.stop('stubborn')).toEqual({ cancelled: false })
   expect(current.notes).toHaveLength(2)
   expect(await current.stop('gone')).toEqual({ cancelled: false })
+})
+
+it('ends an approved command, whose process only the list names', async () => {
+  const current = chat()
+  current.start('commandExecution', 'other')
+  current.startApproved('approved')
+  expect(await current.stop('approved')).toEqual({ cancelled: true })
+  expect(current.survivors()).toEqual(['other'])
 })

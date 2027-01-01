@@ -63,8 +63,13 @@ export function useNativeChatCommandStop(input: {
             if (result === null) {
               return
             }
-            attempt = result.cancelled ? ATTEMPTS : attempt + 1
-            await wait(result.cancelled ? SETTLE_MS : ATTEMPT_GAP_MS)
+            if (result.cancelled) {
+              // The host saw it end; only the row may lag, or stand still in a hidden chat.
+              await wait(SETTLE_MS)
+              return
+            }
+            attempt += 1
+            await wait(ATTEMPT_GAP_MS)
           } while (attempt < ATTEMPTS && commandRuns(items(), callId))
           if (commandRuns(items(), callId)) {
             toast.error(

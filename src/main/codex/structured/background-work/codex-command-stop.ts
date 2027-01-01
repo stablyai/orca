@@ -1,5 +1,8 @@
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { terminateCodexBackgroundTerminals } from './codex-background-terminals'
+import {
+  listCodexThreadBackgroundTerminals,
+  terminateCodexBackgroundTerminals
+} from './codex-background-terminals'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 
 // The note is a courtesy: a Codex that does not answer must not hold up the stop.
@@ -21,6 +24,16 @@ export async function stopCodexCommand(
   if (!session || !command) {
     return { cancelled: false }
   }
+  const { threadId } = command
+  if (command.processId === undefined) {
+    // An approved command starts without its process, which only Codex's list names.
+    const listed = await listCodexThreadBackgroundTerminals(session.connection, threadId, timeoutMs)
+    session.backgroundTasks.adoptListed(listed ?? [])
+  }
+  const { processId } = command
+  if (processId === undefined || !session.backgroundTasks.stopsTerminals || !isCurrent()) {
+    return { cancelled: false }
+  }
   if (!command.stopNoted) {
     command.stopNoted = true
     const text = `The user pressed Stop on the running command \`${command.task.description ?? ''}\`. If that ended it early, do not start it again unless the user asks.`
@@ -29,14 +42,18 @@ export async function stopCodexCommand(
     await session.connection
       .request(
         'thread/inject_items',
-        { threadId: command.threadId, items: [{ type: 'message', role: 'developer', content }] },
+        { threadId, items: [{ type: 'message', role: 'developer', content }] },
         { timeoutMs: NOTE_TIMEOUT_MS }
       )
       .catch(() => undefined)
   }
-  const { stopped } = await terminateCodexBackgroundTerminals(session.connection, [command], {
-    timeoutMs,
-    isCurrent
-  })
+  const { stopped } = await terminateCodexBackgroundTerminals(
+    session.connection,
+    [{ threadId, processId }],
+    {
+      timeoutMs,
+      isCurrent
+    }
+  )
   return { cancelled: stopped > 0 }
 }
