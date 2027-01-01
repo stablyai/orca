@@ -118,12 +118,18 @@ it('asks once an hour and shows a saved plan only to the sign-in it was read for
   let asked = 0
   let answer = claudeMax
   setMainHttpClient({ fetch: async () => ((asked += 1), answer()), proxySession: () => null })
-  const read = (login: string) => readClaudePlan(undefined, login, 'token', undefined, true)
+  const read = (login: string, pressed?: boolean) =>
+    readClaudePlan(undefined, login, 'token', undefined, true, pressed)
   // The second read arrives while the first one's question is still out.
   await expect(Promise.all([read('alice'), read('alice')])).resolves.toEqual(['max', 'max'])
   await expect(read('alice')).resolves.toBe('max')
   expect(asked).toBe(1)
+  // A person's refresh does not wait for the hour, and keeps the last answer when it fails.
+  answer = () => Response.json({ organization: { organization_type: 'claude_team' } })
+  await expect(read('alice', true)).resolves.toBe('team')
   answer = () => new Response('{}', { status: 500 })
+  await expect(read('alice', true)).resolves.toBe('team')
+  expect(asked).toBe(3)
   await expect(read('bob')).resolves.toBeUndefined()
 })
 

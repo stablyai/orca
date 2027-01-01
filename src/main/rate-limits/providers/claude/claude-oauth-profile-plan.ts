@@ -40,25 +40,32 @@ async function askPlan(
   store?.savePlans()
 }
 
-/** Claude's answer about an account's plan, asked at most once an hour. Another sign-in or stored plan name drops it and asks at once. */
+/** Claude's answer about an account's plan, asked at most once an hour. A person's refresh, another sign-in or another stored plan name asks at once. */
 export async function readClaudePlan(
   who: UsageReadingAccount | undefined,
   login: string,
   token: string,
   account: ClaudeUsageAccount | undefined,
-  lasting: boolean
+  lasting: boolean,
+  pressed?: boolean
 ): Promise<string | undefined> {
   const key = `${readingsAccountKey('local', 'claude', who?.accountId ?? null)}|${who ? `${who.runtime}:${who.wslDistro}` : account?.configDir}`
   const plans = store && lasting ? await store.plans() : unsaved
   let entry = plans[key]
-  if (entry?.login !== login || Math.abs(Date.now() - entry.askedAt) >= ASK_EVERY_MS) {
+  if (
+    entry?.login !== login ||
+    Math.abs(Date.now() - entry.askedAt) >= ASK_EVERY_MS ||
+    (pressed && !asking.has(entry))
+  ) {
     // Marked as asked before the request, so a failed or slow one is not repeated within the hour.
     entry = { login, plan: entry?.login === login ? entry.plan : undefined, askedAt: Date.now() }
     plans[key] = entry
     store?.savePlans()
     asking.set(
       entry,
-      askPlan(entry, token, account).catch(() => {})
+      askPlan(entry, token, account)
+        .catch(() => {})
+        .finally(() => asking.delete(entry))
     )
   }
   // A read that arrives while the question is out waits for the same answer.

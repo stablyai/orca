@@ -209,7 +209,8 @@ async function readActiveClaudeRateLimits(
     tok,
     proxy,
     // Without account ids the sign-in is named by a token hash, which is never written to disk.
-    credentials.signedInAs !== undefined
+    credentials.signedInAs !== undefined,
+    exp
   )
   const planType = savedPlan ?? credentials.planType
   return {
