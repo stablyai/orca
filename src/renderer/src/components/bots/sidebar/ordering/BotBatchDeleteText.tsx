@@ -128,14 +128,15 @@ export function BotBatchDeleteText({
 }): React.JSX.Element {
   const t = useTranslate()
   const names = asked.map(({ bot }) => bot.name)
+  // Only the text for one bot has its name, and not for one on an older Orca.
+  const named = asked.length === 1 && asked[0].plan !== null
   const agents = [...new Set(asked.flatMap(({ plan }) => plan?.agentsKeepingCopies ?? []))].sort()
   const copies = asked.length > 1 ? agentCopiesText(t, agents, botAgentNames) : ''
   return (
     <DialogDescription asChild>
       <div className="space-y-2">
-        {soFar || asked.length > 1 ? (
-          <p className="break-words">{soFar ? deletedSoFarText(t, soFar) : namesText(t, names)}</p>
-        ) : null}
+        {soFar ? <p className="break-words">{deletedSoFarText(t, soFar)}</p> : null}
+        {named ? null : <p className="break-words">{namesText(t, names)}</p>}
         <p>{joinSentences([questionText(t, asked), copies])}</p>
       </div>
     </DialogDescription>
