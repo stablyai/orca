@@ -115,7 +115,7 @@ function files(flags: Flags, cwd: string): { files?: string[] } {
 /** A link's full path from the caller's folder; undefined when it names no file. */
 function linkFilePath(ref: string, cwd: string): string | undefined {
   const typed = ref.trim()
-  return /^(?:dispatch|automation|pr|https?):/i.test(typed)
+  return /^(?:dispatch|automation|item|pr|https?):/i.test(typed)
     ? undefined
     : resolveCallerFilePath(typed.replace(/^file:/, ''), cwd)
 }
