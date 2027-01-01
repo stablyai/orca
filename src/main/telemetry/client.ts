@@ -27,6 +27,7 @@ import {
 import * as postHogStart from './posthog-client-start'
 import * as transport from './posthog-transport'
 import { captureOptOutThenOptOutSdk } from './opt-out-capture'
+import { flushAgyAccountResults } from './agy-account-result'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
 import * as dailyUsage from './daily-usage-rollup'
 import * as remote from './remote-outcome-rollup'
@@ -37,12 +38,7 @@ import {
   trackedDashboardActiveDays
 } from './agent-dashboard-active-days'
 import { commonPropsSchema, validate } from './validator'
-import {
-  appOpenedEventIdForLaunch,
-  createAppOpenedTracker,
-  mergeAppOpenedProps,
-  observeAppOpenedFlush
-} from './signing-provider'
+import * as signing from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
 import { createListenerSet } from '#shared/collections/listener-set'
 
@@ -104,11 +100,12 @@ export type InitTelemetryOptions = {
 const telemetryAdmissionListeners = createListenerSet()
 
 // Banner resolution gates first app_opened; mark and emit atomically.
-const appOpened = createAppOpenedTracker(
+const appOpened = signing.createAppOpenedTracker(
   (platformProps) => {
     // Repo count zero identifies the pre-repo cohort.
     const tracked = track('app_opened', { ...getCohortAtEmit(), ...platformProps })
     if (tracked) {
+      flushAgyAccountResults()
       flushPickerAccepts(Date.now(), storeRef, track)
       remote.flushRemoteOutcomes()
     }
@@ -125,7 +122,7 @@ export function initTelemetry(
   // Retain Store even for contributor builds so opt-out persists.
   storeRef = store
   activeLaunchId = options?.launchId ?? null
-  appOpenedUuid = activeLaunchId ? appOpenedEventIdForLaunch(activeLaunchId) : null
+  appOpenedUuid = activeLaunchId ? signing.appOpenedEventIdForLaunch(activeLaunchId) : null
   sidebarChoices?.stop()
   sidebarChoices = undefined
   // Rollout cohorts bucket by install whatever telemetry consent says; nothing leaves the machine.
@@ -252,7 +249,7 @@ function ensurePostHogClient(): PostHog | null {
     stopObservingAppOpenedFlush?.()
     stopObservingAppOpenedFlush =
       activeLaunchId && appOpenedUuid
-        ? observeAppOpenedFlush(
+        ? signing.observeAppOpenedFlush(
             posthog,
             activeLaunchId,
             appOpenedUuid,
@@ -440,7 +437,7 @@ function trackEvent<N extends events.EventName>(
   }
   const captureProps =
     name === 'app_opened'
-      ? mergeAppOpenedProps(result.props, settings, storeRef.getActivityBarPosition())
+      ? signing.mergeAppOpenedProps(result.props, settings, storeRef.getActivityBarPosition())
       : sampleRate < 1
         ? { ...result.props, sample_rate: sampleRate }
         : result.props

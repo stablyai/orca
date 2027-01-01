@@ -1,3 +1,4 @@
+import { recordAgyAccountResult as countAgy } from '../../telemetry/agy-account-result'
 import { rename, rm } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
@@ -81,9 +82,11 @@ export async function runProfileLogin(
         ? ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION
         : savedAgyMinimum()
     if (!version) {
+      countAgy('unreadable_version')
       return { error: 'Orca could not read the agy version. Check the configured command.' }
     }
     if (!hasReachedAppVersion(version, minimum)) {
+      countAgy('old_cli')
       return { error: `Update agy to ${minimum} or newer to sign in.` }
     }
     const supportsUnified = hasReachedAppVersion(version, ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION)
@@ -104,8 +107,10 @@ export async function runProfileLogin(
     const staged = await profileCredential(dir)
     return await withVaultWrite(async (store) => {
       const vault = await store.read()
+      const previous = vault.selectedAccountId
       const row = privateLoginRow(vault, staged.login, account)
       if (!row) {
+        countAgy('identity_mismatch')
         return { error: 'Sign in with the original Antigravity account.' }
       }
       const target = paths.antigravityProfileDir(userDataDir, row.id)
@@ -125,6 +130,7 @@ export async function runProfileLogin(
               const persisted = await store.read()
               const actual = persisted.accounts.find(({ id }) => id === row.id)
               if (actual?.credentials !== row.credentials || actual.updatedAt !== row.updatedAt) {
+                countAgy('save')
                 throw error
               }
             }
@@ -147,6 +153,12 @@ export async function runProfileLogin(
           promoted = true
         })
       )
+      if (account && account.id === row.id) {
+        countAgy('repaired')
+      }
+      if (vault.selectedAccountId !== previous) {
+        countAgy('selected')
+      }
       return null
     })
   } finally {

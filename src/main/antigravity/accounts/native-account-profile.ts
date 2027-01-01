@@ -1,3 +1,4 @@
+import { recordAgyAccountResult as countAgy } from '../../telemetry/agy-account-result'
 import {
   AntigravityKeychainAccessError,
   withBriefKeychainAccess
@@ -51,6 +52,7 @@ export async function selectPrivateAccount(
       eligible?.() &&
       (await guard.prepare())
     if (!commit || !eligible?.()) {
+      countAgy('stale_choice')
       throw new AntigravitySelectionSuperseded()
     }
     commit()
@@ -62,6 +64,7 @@ export async function selectPrivateAccount(
     delete vault.driftingAccountIds
     await store.write(vault)
     if (previous !== id) {
+      countAgy(id === null ? 'default' : 'selected')
       switched?.(previous)
     }
   }
@@ -78,32 +81,43 @@ export async function prepareAccountProfile(
   purpose: 'chat' | 'terminal' | undefined,
   locked: <T>(operation: () => Promise<T>) => Promise<T>
 ) {
-  const read = async () => {
-    if (!backend.readForImport) {
-      throw new Error('The computer’s Antigravity login could not be read.')
-    }
-    return backend.readForImport()
-  }
-  const sync = (firstUse?: NativeBackend['read']) =>
-    locked(() => syncAccountProfile(userData, id, store, now, purpose === 'terminal', firstUse))
-  if (purpose === undefined) {
-    return sync(read)
-  }
   try {
-    return await sync()
+    const dir = await prepare()
+    countAgy('prepared')
+    return dir
   } catch (error) {
-    if (!(error instanceof ProfileImportRequired)) {
-      throw error
-    }
-  }
-  // A keychain dialog must hold neither queue. Recheck the row and folder when it answers.
-  const current = await withBriefKeychainAccess(read).catch((error: unknown) => {
-    if (error instanceof AntigravityKeychainAccessError && error.locked) {
-      throw new Error('The macOS keychain is locked. Unlock it and try again.')
-    }
+    countAgy('failed')
     throw error
-  })
-  return sync(async () => current)
+  }
+
+  async function prepare() {
+    const read = async () => {
+      if (!backend.readForImport) {
+        throw new Error('The computer’s Antigravity login could not be read.')
+      }
+      return backend.readForImport()
+    }
+    const sync = (firstUse?: NativeBackend['read']) =>
+      locked(() => syncAccountProfile(userData, id, store, now, purpose === 'terminal', firstUse))
+    if (purpose === undefined) {
+      return sync(read)
+    }
+    try {
+      return await sync()
+    } catch (error) {
+      if (!(error instanceof ProfileImportRequired)) {
+        throw error
+      }
+    }
+    // A keychain dialog must hold neither queue. Recheck the row and folder when it answers.
+    const current = await withBriefKeychainAccess(read).catch((error: unknown) => {
+      if (error instanceof AntigravityKeychainAccessError && error.locked) {
+        throw new Error('The macOS keychain is locked. Unlock it and try again.')
+      }
+      throw error
+    })
+    return sync(async () => current)
+  }
 }
 
 async function syncAccountProfile(
@@ -133,6 +147,7 @@ async function syncAccountProfile(
       return owner?.status === 'match' && owner.account === row ? current : null
     })
     if (next === 'mismatch') {
+      countAgy('identity_mismatch')
       if (!row.profileOwnerMismatch) {
         row.profileOwnerMismatch = true
         await store.write(vault)

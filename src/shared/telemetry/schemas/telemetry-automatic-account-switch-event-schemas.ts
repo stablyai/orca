@@ -478,6 +478,35 @@ export const automaticAccountSwitchEventSchemas = {
     })
   ),
   account_sign_in_result: accountSignInResultSchema,
+  agy_account_result: lazyZodSchema(() =>
+    z.strictObject({
+      usage_day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      counts: z.partialRecord(
+        z.enum([
+          'selected',
+          'default',
+          'resumed',
+          'fallback',
+          'prepared',
+          'failed',
+          'unreadable_vault',
+          'unreadable_version',
+          'unrouted',
+          'keychain',
+          'locked',
+          'offline',
+          'old_cli',
+          'identity_mismatch',
+          'save',
+          'renewal',
+          'stale_choice',
+          'missing_history',
+          'repaired'
+        ]),
+        z.number().int().min(1).max(1000000)
+      )
+    })
+  ),
   // Committed saved local starts, excluding account moves. Automatic means switching was enabled.
   codex_account_restore: lazyZodSchema(() =>
     z.object({ outcome: z.enum(['same', 'automatic', 'changed']) }).strict()

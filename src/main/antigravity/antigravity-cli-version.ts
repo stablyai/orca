@@ -1,3 +1,4 @@
+import { recordAgyAccountResult as countAgy } from '../telemetry/agy-account-result'
 import {
   hasReachedAppVersion,
   isValidAppVersion,
@@ -12,9 +13,11 @@ export function savedAgyMinimum(platform: NodeJS.Platform = process.platform) {
 export function requireSavedAgyVersion(version?: string | null, platform = process.platform) {
   const minimum = savedAgyMinimum(platform)
   if (!version || !isValidAppVersion(version)) {
+    countAgy('unreadable_version')
     throw new Error('Orca could not check the agy version for this saved account.')
   }
   if (!hasReachedAppVersion(version, minimum)) {
+    countAgy('old_cli')
     throw new Error(`Update agy to ${minimum} or newer to use saved accounts.`)
   }
 }

@@ -2,6 +2,7 @@
 // settings, plugin data, MCP credentials and installation identity, plus recoverable lazy migration
 // from canonical stores.
 
+import { recordAgyAccountResult as countAgy } from '../../telemetry/agy-account-result'
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import * as fs from 'node:fs/promises'
@@ -327,6 +328,7 @@ export async function prepareAntigravitySessionStore(input: {
       (!isSafeAntigravityConversationId(input.resumeNativeId) ||
         !(await hasCommittedAntigravityConversationDb(slotDir, input.resumeNativeId)))
     ) {
+      countAgy('missing_history')
       throw new Error('Antigravity could not find this conversation’s history.')
     }
     return migration
