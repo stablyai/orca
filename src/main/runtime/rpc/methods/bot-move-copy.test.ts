@@ -7,9 +7,10 @@ import { botsRootFolder } from '../../../bots/workspaces/bot-home'
 import type { RpcContext } from '../core'
 import { changedInMovingBot, packBot } from './bot-move-copy'
 
+const mocks = vi.hoisted(() => ({ records: vi.fn(async () => ({})) }))
 vi.mock('../../../bots/move/bot-move-records', () => ({
   movedRecordStores: () => ({ store: { listAutomations: () => [] } }),
-  readMovingRecords: async () => ({})
+  readMovingRecords: async () => mocks.records()
 }))
 vi.mock('./structured-sessions/creation/structured-agent-session-gate', () => ({
   requireInstalledStructuredHost: async () => ({
@@ -25,8 +26,7 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-// Each would undo the other's copy and begin again for ever, and what was written last would go unnamed.
-it('knows the last copy of each of two bots that move at once', async () => {
+function twoBots() {
   const ids = ['c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11', '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02']
   const bots = ids.map((id, n) => ({ id, name: `Scout ${n}`, folder: `scout-${n}` }))
   const homes = bots.map(({ folder }) => join(botsRootFolder(), folder))
@@ -47,9 +47,16 @@ it('knows the last copy of each of two bots that move at once', async () => {
     targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1',
     account: 'ada'
   }))
+  const pack = (move: (typeof moves)[number], copy = 1) =>
+    packBot(ctx, root, { action: 'pack-bot', move, sessionIds: [], copy }, new Set())
+  return { ctx, homes, moves, pack }
+}
+
+// Each would undo the other's copy and begin again for ever, and what was written last would go unnamed.
+it('knows the last copy of each of two bots that move at once', async () => {
+  const { ctx, homes, moves, pack } = twoBots()
   for (const move of moves) {
-    const step = { action: 'pack-bot' as const, move, sessionIds: [], copy: 1 }
-    await packBot(ctx, root, step, new Set())
+    await pack(move)
   }
   writeFileSync(join(homes[0]!, 'MEMORY.md'), 'two')
   const changed = await Promise.all(moves.map((move) => changedInMovingBot(ctx, move)))
@@ -57,4 +64,18 @@ it('knows the last copy of each of two bots that move at once', async () => {
     { files: ['MEMORY.md'], records: [] },
     { files: [], records: [] }
   ])
+})
+
+// The driver went on without it: what changed since the newer copy would be looked for in the old one.
+it('forgets a copy that ends only after a newer one began', async () => {
+  const { ctx, homes, moves, pack } = twoBots()
+  const hung = Promise.withResolvers<object>()
+  mocks.records.mockImplementationOnce(() => hung.promise)
+  const late = pack(moves[0]!)
+  await vi.waitFor(() => expect(mocks.records).toHaveBeenCalled())
+  writeFileSync(join(homes[0]!, 'MEMORY.md'), 'two')
+  await pack(moves[0]!, 2)
+  hung.resolve({ of: 'the old copy' })
+  await expect(late).rejects.toThrow('changed')
+  expect(await changedInMovingBot(ctx, moves[0]!)).toEqual({ files: [], records: [] })
 })

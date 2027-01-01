@@ -31,6 +31,8 @@ import { requireInstalledStructuredHost } from './structured-sessions/creation/s
 /** By bot, the home this computer packed last, for every try to bring it to that computer. Lost by a restart,
  *  then the next copy is a whole one. */
 const lastHomes = new Map<string, PackedHome & { move: BotMoveIdentity; sessionIds: string[] }>()
+/** By bot, the packing that began last. An earlier one that hung may still end after it. */
+const packings = new Map<string, Promise<unknown>>()
 const lastHomeOf = ({ botId, targetInstallationId }: BotMoveIdentity) => {
   const last = lastHomes.get(botId)
   return last?.move.targetInstallationId === targetInstallationId ? last : undefined
@@ -63,6 +65,7 @@ export async function packBot(
       last?.copy === since ? last : undefined
     )
   )
+  packings.set(botId, packing)
   const { leftOut, packed, ...file } = await packing.catch(async (error: unknown) => {
     await discardChatFile(root, { id })
     throw error
