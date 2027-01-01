@@ -102,6 +102,9 @@ export function noteSharedChatOpened(
   { botId, accountId }: { botId: string; accountId: string },
   sessionId: string
 ): void {
+  if (!isBotChatSharingReleased()) {
+    return
+  }
   const chatId = createChatOrcaSessionIdResolver()(sessionId)
   const share = countedShares(runtime, [chatId]).get(chatId)
   if (!share || !isNewTo(share, accountId)) {
