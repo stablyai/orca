@@ -77,12 +77,16 @@ export function findBotGroupMemberMessage(
   return room.hasEarlier ? 'load-earlier' : unread ? 'cannot-tell' : 'missing'
 }
 
-/** A step inside a turn has only its row's key; the rows that offer Copy name their message. */
+const LINKED_ITEM = 'data-bot-group-linked-item'
+
+/** A step inside a turn has only its row's key; the rows that offer Copy name their message. A row that
+ *  holds the linked item among others is marked with it by its turn. */
 export function botGroupMessageRow(root: HTMLElement, id: string): HTMLElement | null {
   const named = CSS.escape(id)
   return (
     root.querySelector<HTMLElement>(`[data-native-chat-message-id="${named}"]`) ??
-    root.querySelector<HTMLElement>(`[data-native-chat-row-key="${named}"]`)
+    root.querySelector<HTMLElement>(`[data-native-chat-row-key="${named}"]`) ??
+    root.querySelector<HTMLElement>(`[${LINKED_ITEM}="${named}"]`)
   )
 }
 
@@ -167,12 +171,15 @@ export function useBotGroupMessageLink({
 export function useBotGroupTurnMessageLink({
   sessionId,
   isFolded,
+  rowKeyOf,
   open,
   rootRef,
   scrollMessageToTop
 }: {
   sessionId: string
   isFolded: (itemId: string) => boolean
+  /** The row of this turn that draws the item; null while none does. */
+  rowKeyOf: (itemId: string) => string | null
   open: () => void
   rootRef: RefObject<HTMLElement | null>
   scrollMessageToTop: (row: HTMLElement) => void
@@ -181,6 +188,18 @@ export function useBotGroupTurnMessageLink({
     target?.sessionId === sessionId ? target.itemId : undefined
   )
   const folded = itemId !== undefined && isFolded(itemId)
+  const rowKey = itemId === undefined || folded ? null : rowKeyOf(itemId)
+  useEffect(() => {
+    const row =
+      itemId === undefined || rowKey === null
+        ? null
+        : rootRef.current?.querySelector(`[data-native-chat-row-key="${CSS.escape(rowKey)}"]`)
+    if (itemId === undefined || !row) {
+      return
+    }
+    row.setAttribute(LINKED_ITEM, itemId)
+    return () => row.removeAttribute(LINKED_ITEM)
+  }, [itemId, rowKey, rootRef])
   const opened = useRef<string | undefined>(undefined)
   const onFolded = useEffectEvent(() => open())
   useEffect(() => {

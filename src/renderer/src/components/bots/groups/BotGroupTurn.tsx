@@ -14,6 +14,11 @@ import { NativeChatTranscriptRowStack } from '../../native-chat/viewport/virtual
 import { desktopStructuredTranscript } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import { withLatestBotGroupReconnects } from '#shared/bots/groups/bot-group-reconnects'
 import { createBotGroupTurnSlots } from './bot-group-turn-slots'
+import {
+  nativeChatSlotIndexOf,
+  nativeChatSlotKeyAt
+} from '../../native-chat/conversation/slots/native-chat-transcript-slot-selection'
+import { nativeChatMessageIdOfItem } from '../../native-chat/conversation/slots/native-chat-item-message'
 import { buildNativeChatTranscript } from '../../native-chat/conversation/slots/native-chat-transcript-slots'
 import { useNativeChatSubagentView } from '../../native-chat/subagents/use-native-chat-subagent-scope'
 import {
@@ -326,9 +331,12 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       showsMcpApp
     ]
   )
+  const messageOf = (itemId: string) => nativeChatMessageIdOfItem(itemId, items, scopeMessages)
   useBotGroupTurnMessageLink({
     sessionId: turn.sessionId,
-    isFolded: (itemId) => foldedTurnOf(itemId) !== undefined,
+    isFolded: (itemId) => foldedTurnOf(messageOf(itemId)) !== undefined,
+    rowKeyOf: (itemId) =>
+      nativeChatSlotKeyAt(slots, nativeChatSlotIndexOf(slots, messageOf(itemId))),
     open: toggleExpanded,
     rootRef: roomLinks.rootRef,
     scrollMessageToTop

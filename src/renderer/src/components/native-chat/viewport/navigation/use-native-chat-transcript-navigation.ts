@@ -18,6 +18,7 @@ import {
   nativeChatSlotKeyAt
 } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import { nativeChatMessageIdOfItem } from '../../conversation/slots/native-chat-item-message'
 import { nativeChatRailJumpStep, useNativeChatHistoryJump } from './use-native-chat-history-jump'
 import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
 import { useNativeChatBotLinkJump } from './use-native-chat-bot-link-jump'
@@ -112,7 +113,8 @@ export function useNativeChatNavigation({
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
       if (target.kind === 'item') {
-        if (target.unfold && expandFoldedItem?.(target.id)) {
+        const id = nativeChatMessageIdOfItem(target.id, journalItems ?? [], conversation)
+        if (target.unfold && expandFoldedItem?.(id)) {
           return 'unfolding'
         }
         const pending = journalItems?.find((item) => item.itemId === target.id)?.body
@@ -123,7 +125,7 @@ export function useNativeChatNavigation({
           // Its card, not a row: the chat tells once it draws it.
           return 'landed'
         }
-        const index = nativeChatSlotIndexOf(slots, target.id)
+        const index = nativeChatSlotIndexOf(slots, id)
         const waiting =
           index < 0 && target.offset !== undefined
             ? waitingRowOf(scrollRef.current, waitingSlots, target.id)
@@ -155,9 +157,12 @@ export function useNativeChatNavigation({
         if (index < 0) {
           return 'page'
         }
+        const slot = slots[index]
+        // A run of work is one row, named by its first message, and the ring goes around that row.
+        const isRun = target.highlight && slot?.kind === 'message' && slot.workRun !== undefined
         issue({
           kind: 'rail',
-          messageId: target.id,
+          messageId: isRun ? slot.message.id : id,
           requestId: nextRequestId(),
           fromLink: true,
           offset: target.offset,
