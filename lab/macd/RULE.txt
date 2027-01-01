@@ -719,3 +719,15 @@ SLOWSTART HOURLY  Added before its run, asked for by the coordinator. Step 2: th
           TELEMETRY is off, so no row is made and none can leave. after_slow_start, failure_counted and the other fields are therefore NOT seen here; there is no earlier way to capture rows in the
           signed app. The mark that goes at a good start is the same branch that sets after_slow_start, and step 1 saw the rows.
           Not covered: macOS 26, real slowness, a job that never runs, whether PostHog accepts the rows.
+
+KILLED START  Added before its run, asked for by the coordinator. PR #102254 at 8d1e9b4c4b7a (draft): a Bun daemon killed at its deadline must not count as a crash. One macOS 15 arm64 CI Mac, both
+          sides on it, one after the other, each with a new profile. The case is the PR's own new one in the repo's launchd proof (self-signed stand-in app, real launcher, rollout code and launchd,
+          Bun helper built in the job), run alone. WITH: the commit, src unchanged. WITHOUT: only the four lines of the fix taken out of macos-daemon-launchd.ts; the diff is printed.
+          HOW THE GAP IS HELD OPEN, outside the product: the proof process stands in for the app's main process. Once launchd has taken the job it keeps its own thread busy, so the launcher in it can't
+          ask. Bun is not touched until its run file exists; then it gets SIGSTOP and the thread is free again. So the launcher asks a service that listens and never answers, until the deadline.
+          Restart = the proof's own app start in the same process, as in its other cases.
+          WITH, all must hold: the case passes; no run file left; the mark kept; no "crashed" line; after the restart Bun, with after_slow_start.
+          WITHOUT, all must hold: the case fails, because the service isn't on Bun after the restart; the log calls the frozen pid crashed; the selection is `failed`.
+          If Bun wasn't stopped after its run file, that side is a script fault, not a result. Repeated once after a fix of the script.
+          Recorded, not judged: whether freeze.c (for SLOWSTART HOURLY) compiles and stops a test process.
+          Not covered: Intel, macOS 26, the real signed app, a gap that arises by itself.

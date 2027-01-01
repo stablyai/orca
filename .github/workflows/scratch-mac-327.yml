@@ -132,6 +132,47 @@ jobs:
             ${{ runner.temp }}/slow-start-results.txt
             ${{ runner.temp }}/launchd-proof-slow-*.json
           retention-days: 30
+  killed:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.j).killed
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - { arch: arm64, os: macos-15 }
+    name: killed start ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: '${{ fromJSON(needs.plan.outputs.j).killed }}' }
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node }
+      - uses: ./.github/actions/build-bun-aot-runtime-asset
+        with: { out-dir: '${{ runner.temp }}/bun-aot-runtime' }
+      - name: Build the terminal daemon and its helpers
+        env:
+          ORCA_ELECTRON_VITE_TARGET: main
+          ORCAD_BUN_EXECUTABLE: ${{ runner.temp }}/orca-bun-aot-1.5.0/package/bin/bun
+        run: |
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/desktop-build/execution/run-electron-vite-build.mjs
+          node config/scripts/desktop-build/build-daemon-jit-runtime.mjs --app-version 1.0.1 --out-dir "$RUNNER_TEMP/daemon-jit"
+      - name: Check
+        env:
+          ORCA_PROOF_JIT_RUNTIME: ${{ runner.temp }}/daemon-jit/orca-daemon-runtime
+        run: |
+          node lab-src/lab/macd/killed-start.mjs
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: killed-start-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/killed-start-*
+          retention-days: 30
   linux:
     needs: plan
     if: fromJSON(needs.plan.outputs.j).linux[0]
