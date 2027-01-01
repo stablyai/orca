@@ -55,6 +55,8 @@ type Props = {
   stopPage: () => void
   reloadPage: () => void
   goBack: () => void
+  /** Leaves the browser for the tab shown before it, keeping this tab and its page. */
+  onDismiss?: () => void
   /** Focuses the page's typing field; runs inside the tap so iOS raises the keyboard. */
   onKeyboard: () => void
   menuGroups: readonly (readonly ActionSheetAction[])[]
@@ -63,6 +65,8 @@ type Props = {
 /** Safari's bottom bar in the app's controls: back, the site with the keyboard and reload inside it, and ⋯. */
 export function MobileBrowserBottomBar(props: Props) {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
   const menuAnchor = useRef<HostInstance>(null)
   const addressInputRef = useRef<TextInputInstance>(null)
@@ -95,6 +99,22 @@ export function MobileBrowserBottomBar(props: Props) {
         </View>
       ) : (
         <View style={styles.row}>
+          {!editing && props.onDismiss ? (
+            <GlassPressable
+              onPress={props.onDismiss}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.done', 'Done')}
+              style={(pressed) => [
+                styles.doneButton,
+                pressFeedbackStyle('glass', pressed, {
+                  fill: colors.translucentFill,
+                  reduceMotion
+                })
+              ]}
+            >
+              <Text style={styles.doneText}>{t('common.done', 'Done')}</Text>
+            </GlassPressable>
+          ) : null}
           {!editing && props.canGoBack ? (
             <BarButton
               button={{
@@ -289,6 +309,23 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   },
   rowEnd: {
     justifyContent: 'flex-end'
+  },
+  doneButton: {
+    height: BAR_CONTROL_SIZE,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    ...glassSurface('bar', scheme, {
+      backgroundColor: colors.sheetGroup,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder
+    })
+  },
+  doneText: {
+    color: colors.textPrimary,
+    fontSize: COMPOSER_TEXT_SIZE,
+    fontWeight: '600'
   },
   button: {
     width: BAR_CONTROL_SIZE,

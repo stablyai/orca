@@ -1,7 +1,7 @@
 import { MobileSessionBotIdentity } from './native-chat/MobileSessionBotIdentity'
 import { MobileBotCardHostProvider } from './native-chat/transcript/bot-cards/MobileBotCardHostProvider'
 import { nativeChatTerminalRunner } from './native-chat/native-chat-terminal-runner'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { computeActiveTerminalKeyboardLift } from '../terminal/keyboard/terminal-keyboard-avoidance-lift'
 import {
   terminalPaneDirection,
@@ -10,6 +10,7 @@ import {
 import { Platform, Text, useWindowDimensions, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import { MobileBrowserTabBody } from '../browser/MobileBrowserTabBody'
+import { browserDismissTarget } from '../browser/tab-navigation/browser-dismiss-target'
 import { TerminalPaneView } from '../terminal/session/pane-layout/TerminalPaneView'
 import { MountedTerminalPanes } from '../terminal/session/pane-layout/mounted-terminal-lru'
 import { MobileNativeChatOverlay } from './native-chat/MobileNativeChatOverlayVisibility'
@@ -126,6 +127,21 @@ export function MobileSessionActiveContent(props: {
     retryRefusedTerminal
   } = controller.bulkClose
   const { retryPendingTerminalRecovery } = controller.tabReconciliation
+  // The tab Done in the browser returns to: the last one shown that was not a browser page.
+  const lastShownTabIdRef = useRef<string | null>(null)
+  const activeTab = controller.selection.activeSessionTab
+  useEffect(() => {
+    if (activeTab && activeTab.type !== 'browser') {
+      lastShownTabIdRef.current = activeTab.id
+    }
+  }, [activeTab])
+  const browserDismiss = activeBrowserTab
+    ? browserDismissTarget(
+        controller.bulkClose.visibleTabs,
+        activeBrowserTab.id,
+        lastShownTabIdRef.current
+      )
+    : null
   const { showLoadingState, showEmptyState } = controller.presentation
   const { keyboard, keyboardLift, activeTerminalKeyboardLift } =
     useMobileSessionContentKeyboardLift(controller, terminalFrame.height)
@@ -258,6 +274,14 @@ export function MobileSessionActiveContent(props: {
           keyboardLift={keyboardLift}
           bottomInset={controller.screenLayout.insets.bottom}
           onToast={showToast}
+          onDismiss={
+            browserDismiss
+              ? () =>
+                  controller.selection.switchSessionTabRef.current?.(browserDismiss, {
+                    fallbackTabId: activeBrowserTab.id
+                  })
+              : undefined
+          }
         />
         {toast}
       </View>
