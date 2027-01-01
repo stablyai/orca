@@ -133,11 +133,6 @@ function headlineSections(
   return scope === 'all' ? usedSections(p, t) : primarySections(p, t)
 }
 
-function hasReset(window: RateLimitWindow, now: number): boolean {
-  const resetAt = validResetAt(window.resetsAt)
-  return resetAt !== null && resetAt <= now
-}
-
 /** Whether `a` beats `b`: more used, live over reset, or longer spent window on equal resets. */
 function ranksAbove(a: RateLimitWindow, b: RateLimitWindow, now: number): boolean {
   const usedA = clampUsedPercent(a.usedPercent)
@@ -145,17 +140,14 @@ function ranksAbove(a: RateLimitWindow, b: RateLimitWindow, now: number): boolea
   if (more !== 0) {
     return more > 0
   }
-  if (hasReset(b, now) && !hasReset(a, now)) {
-    return true
+  const resetA = validResetAt(a.resetsAt)
+  const resetB = validResetAt(b.resetsAt)
+  const hasResetA = resetA !== null && resetA <= now
+  const hasResetB = resetB !== null && resetB <= now
+  if (hasResetA !== hasResetB) {
+    return hasResetB
   }
-  if (hasReset(a, now) && !hasReset(b, now)) {
-    return false
-  }
-  return (
-    usedA >= 100 &&
-    validResetAt(a.resetsAt) === validResetAt(b.resetsAt) &&
-    a.windowMinutes > b.windowMinutes
-  )
+  return usedA >= 100 && resetA === resetB && a.windowMinutes > b.windowMinutes
 }
 
 /** Most-consumed window within the scope; a live one beats an equal one whose reset passed. */

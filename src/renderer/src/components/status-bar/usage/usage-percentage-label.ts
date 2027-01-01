@@ -47,9 +47,12 @@ export function formatUsageReading(
   t: Translate,
   blockedReason?: string | null
 ): string {
+  if (blockedReason) {
+    return blockedReason
+  }
   const { usedPercent } = section.window
   const limit = usageLimitName(p, section, t)
-  const reading = !Number.isFinite(usedPercent)
+  return !Number.isFinite(usedPercent)
     ? t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')
     : isUsageSpent(usedPercent)
       ? t('statusBar.usage.limitReached', '{{limit}} limit reached · {{usage}}', {
@@ -66,7 +69,6 @@ export function formatUsageReading(
             }
           )
         : `${limit}: ${formatUsagePercentageLabel(usedPercent, display, t)}`
-  return blockedReason ? `${reading}\n${blockedReason}` : reading
 }
 
 /** What a one-line row shows: its headline limit, then the limit flagged beside it. */
