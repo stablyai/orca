@@ -134,7 +134,9 @@ export function linksOnlyUrls(doc: Node, from: number, to: number, type: MarkTyp
   return onlyUrls
 }
 
-const canonicalUrl = (url: string): string => URL.parse(url)?.href ?? url
+// A label without a scheme is detected as http, so an https destination still matches it.
+const canonicalUrl = (url: string): string =>
+  (URL.parse(url)?.href ?? url).replace(/^http:/, 'https:')
 
 function hasExplicitLink(content: Fragment, type: MarkType, href: string): boolean {
   const normalizedHref = canonicalUrl(href)
@@ -391,7 +393,11 @@ export const RichMarkdownLink = Link.extend({
             if (!plainPaste && hasExplicitLink(slice.content, type, link.href)) {
               // Omit uiEvent so Tiptap's paste rule cannot relink the label.
               view.dispatch(
-                view.state.tr.replaceSelection(slice).scrollIntoView().setMeta('paste', true)
+                view.state.tr
+                  .replaceSelection(slice)
+                  .scrollIntoView()
+                  .setMeta('paste', true)
+                  .setMeta('preventAutolink', true)
               )
               return true
             }

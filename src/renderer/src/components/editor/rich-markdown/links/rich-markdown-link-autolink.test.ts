@@ -135,6 +135,7 @@ describe('rich markdown typed urls left unlinked', () => {
 
   it.each([
     ['<a href="https://example.com">https://example.com</a>', '[Guide](https://example.com)'],
+    ['<a href="https://example.com/docs">example.com/docs</a>', '[Guide](http://example.com/docs)'],
     [
       '<a href="https://other.com">https://example.com</a>',
       '[https://example.com](https://other.com)'
@@ -149,6 +150,14 @@ describe('rich markdown typed urls left unlinked', () => {
       editor.view.pasteHTML(html)
     }, 'Guide')
     expect(markdown).toBe(expected)
+  })
+
+  it('keeps the destination of a labelled link pasted over part of a bare url', () => {
+    const markdown = saved((editor) => {
+      editor.commands.setTextSelection({ from: 9, to: 16 })
+      editor.view.pasteHTML('<a href="https://example.com">README.md</a>')
+    }, 'https://example.com')
+    expect(openedLinks(markdown)).toEqual(['https://README.md.com -> https://example.com'])
   })
 
   it('updates a selected link destination when pasting a plain-text URL', () => {
