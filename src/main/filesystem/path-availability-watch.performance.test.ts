@@ -5,12 +5,13 @@ import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate as nextTurn } from 'node:timers/promises'
+import type { Worker } from 'node:worker_threads'
 import { expect, it, vi } from 'vitest'
 import type * as WorkerThreadSpawn from '../worker-threads/worker-thread-spawn'
 import { watchForPathAvailability } from './path-availability-watch'
 
 const mainLooks = vi.hoisted((): string[] => [])
-let threads = 0
+const threads: Worker[] = []
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof FsPromises>()
   return {
@@ -33,9 +34,10 @@ vi.mock('../worker-threads/worker-thread-spawn', async (original) => {
     ) => {
       // An async stat there would use the same four file threads as the app.
       expect(source).toContain('statSync(path)')
-      threads += 1
       const look = `(/dead-\\d$/.test(path) && ${HANG}, statSync(path))`
-      return actual.spawnWorkerThread(source.replace('statSync(path)', look), options)
+      const thread = actual.spawnWorkerThread(source.replace('statSync(path)', look), options)
+      threads.push(thread)
+      return thread
     }
   }
 })
@@ -57,12 +59,13 @@ it('sees a returning folder and uses no file thread while four others hang', asy
       await nextTurn()
     }
     expect(seen).toHaveBeenCalledOnce()
-    expect(threads).toBe(5)
+    expect(threads).toHaveLength(5)
     expect(mainLooks).toEqual([])
     expect(deadReady).not.toHaveBeenCalled()
   } finally {
     stops.forEach((stop) => stop())
     vi.useRealTimers()
+    await Promise.all(threads.map((thread) => thread.terminate()))
     rmSync(root, { recursive: true, force: true })
   }
 })

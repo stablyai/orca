@@ -1,6 +1,7 @@
 import type { Stats } from 'node:fs'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
+  BACKGROUND_WORKTREE_FS_CONCURRENCY,
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
@@ -59,11 +60,6 @@ function spawnLooker(): ReturnType<typeof spawnWorkerThread> {
   return looker
 }
 
-function endIdleLookers(): void {
-  idleLookers.forEach((looker) => void looker.terminate())
-  idleLookers.clear()
-}
-
 async function lookOnOwnThread(path: string): Promise<FoundPath | null> {
   const looker = idleLookers.values().next().value ?? spawnLooker()
   idleLookers.delete(looker)
@@ -72,9 +68,11 @@ async function lookOnOwnThread(path: string): Promise<FoundPath | null> {
     looker.once('exit', ended)
     looker.once('message', (answer: string | null) => {
       looker.off('exit', ended)
-      idleLookers.add(looker)
-      if (pendingByPath.size === 0) {
-        endIdleLookers()
+      // Two looks run at a time; more threads exist only while some hang.
+      if (pendingByPath.size > 0 && idleLookers.size < BACKGROUND_WORKTREE_FS_CONCURRENCY) {
+        idleLookers.add(looker)
+      } else {
+        void looker.terminate()
       }
       resolve(answer)
     })
@@ -210,7 +208,8 @@ function removeRequest(entry: PendingPath, request: Request): void {
   if (pendingByPath.size === 0) {
     clearTimeout(backstop)
     backstop = undefined
-    endIdleLookers()
+    idleLookers.forEach((looker) => void looker.terminate())
+    idleLookers.clear()
   }
 }
 
