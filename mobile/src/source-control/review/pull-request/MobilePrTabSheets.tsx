@@ -91,14 +91,16 @@ export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
 
 function mergeMethodCopy(
   method: GitHubPRMergeMethod,
-  base: string,
+  base: string | null,
   t: Translate
 ): { title: string; subtitle: string } {
   switch (method) {
     case 'squash':
       return {
         title: t('pullRequest.prActionsState.methodSquash', 'Squash and merge'),
-        subtitle: t('pullRequest.mergeSheet.squashDetail', 'One commit on {{base}}', { base })
+        subtitle: base
+          ? t('pullRequest.mergeSheet.squashDetail', 'One commit on {{base}}', { base })
+          : t('pullRequest.mergeSheet.squashDetailNoBase', 'One commit')
       }
     case 'merge':
       return {
@@ -108,9 +110,9 @@ function mergeMethodCopy(
     case 'rebase':
       return {
         title: t('pullRequest.prActionsState.methodRebase', 'Rebase and merge'),
-        subtitle: t('pullRequest.mergeSheet.rebaseDetail', 'Replays each commit onto {{base}}', {
-          base
-        })
+        subtitle: base
+          ? t('pullRequest.mergeSheet.rebaseDetail', 'Replays each commit onto {{base}}', { base })
+          : t('pullRequest.mergeSheet.rebaseDetailNoBase', 'Replays each commit')
       }
   }
 }
@@ -144,8 +146,8 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
   }
   const pr = merging ?? data.pr
   const provider = data.provider ?? 'github'
-  // Shown only: the GitHub PR schema drops its base, so no ref is picked from it; details still name it.
-  const base = pr.stack?.baseRefName || pr.baseRefName || data.details?.item.baseRefName || 'main'
+  // Never a guess: an older host may not name it.
+  const base = pr.stack?.baseRefName || pr.mergeTargetRefName || pr.baseRefName || null
   const merge = presentPrMerge(
     { ...pr, state: tab.actions.resolveState(pr.state) },
     method,
@@ -175,7 +177,7 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
       }
       tab.closeSheetIf(request)
     }
-    if (await tab.actions.merge(method, reviewedHeadSha, onDone)) {
+    if (await tab.actions.merge(method, reviewedHeadSha, onDone, base)) {
       tab.closeSheetIf(request)
     } else {
       setMerging(null)
@@ -189,7 +191,16 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
             ? t('pullRequest.mergeSheet.titleMr', 'Merge !{{number}}', { number: pr.number })
             : t('pullRequest.mergeSheet.title', 'Merge #{{number}}', { number: pr.number })
         }
-        subtitle={t('pullRequest.mergeSheet.subtitle', 'Into {{base}}', { base })}
+        subtitle={
+          base
+            ? t('pullRequest.mergeSheet.subtitle', 'Into {{base}}', { base })
+            : provider === 'gitlab'
+              ? t(
+                  'pullRequest.mergeSheet.subtitleMrNoBase',
+                  "Into the merge request's target branch"
+                )
+              : t('pullRequest.mergeSheet.subtitleNoBase', "Into the pull request's target branch")
+        }
         trailing={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: tab.closeSheet }}
       />
       <View style={sheetStyles.body}>

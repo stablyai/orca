@@ -3623,6 +3623,7 @@
       "workspaceKept": "“{{name}}” korundu"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Kontroller: İptal edildi",
       "checksFailing": "Kontroller: Başarısız",
       "checksPassing": "Kontroller: Başarılı",
       "checksPending": "Kontroller: Beklemede",
@@ -4131,6 +4132,10 @@
       "reopenMr": "Merge request'i yeniden aç"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "Tek commit",
+      "rebaseDetailNoBase": "Her commit’i yeniden uygular",
+      "subtitleNoBase": "Hedef: pull request’in hedef branch’i",
+      "subtitleMrNoBase": "Hedef: merge request’in hedef branch’i",
       "squashDetail": "{{base}} üzerinde tek commit",
       "mergeDetail": "Her commit’i korur",
       "rebaseDetail": "Her commit’i {{base}} üzerine yeniden uygular",
@@ -5357,6 +5362,7 @@
       "selectAll": "Tümünü seç"
     },
     "terminalInput": {
+      "notSentAsking": "Gönderilmedi, ajanın bir sorusu var",
       "notSentReconnecting": "Gönderilmedi, yeniden bağlanılıyor"
     }
   },
@@ -7211,6 +7217,28 @@
       "editDraft": "“{{name}}” otomasyonunu şöyle değiştir: ",
       "addDraft": "“{{name}}” otomasyonunu şu durumda da çalışacak şekilde değiştir: ",
       "nextRun": "Olaylarda çalışır"
+    },
+    "results": {
+      "ownerDm": "Size özel mesaj",
+      "linearIssueAsk": "Linear kaydı…",
+      "useTyped": "“{{place}}” kullan",
+      "connectChatApp": "Sonuçları bir kanala göndermek için {{name}} botunu bir sohbet uygulamasına bağlayın.",
+      "loading": "Kanallar yükleniyor…",
+      "searching": "Aranıyor…",
+      "typeChannel": "Bir kanal yazın veya bağlantı yapıştırın.",
+      "more": "Kanalların tümü gösterilmiyor. Diğerleri için bir ad yazın veya bağlantı yapıştırın.",
+      "noMatch": "Aramanızla eşleşen kanal yok.",
+      "noChannels": "{{name}} henüz bir kanalda veya grupta değil. Sohbet uygulamasında birine ekleyin, ardından bu listeyi yeniden açın.",
+      "issueHelp": "ENG-123 gibi bir anahtar yazın veya bağlantı yapıştırın.",
+      "channels": "Kanallar",
+      "joins": "{{name}} gönderirken katılır",
+      "gone": "{{name}} artık bu kanala gönderemiyor. Başka bir kanal seçin.",
+      "noLinear": "{{name}} artık Linear’a bağlı değil.",
+      "threadNeeds": "Bu yalnızca bir olay başlattığında ve her seferinde yeni bir sohbette çalışır.",
+      "threadNeedsCloud": "Orca Cloud bunu henüz desteklemiyor.",
+      "issueSearch": "Kayıt anahtarı veya bağlantı",
+      "search": "Arayın veya bağlantı yapıştırın",
+      "failed": "{{app}} kanalları yüklenemedi"
     }
   },
   "auto": {
@@ -7327,6 +7355,10 @@
               "expired": {
                 "label": "Oturumun süresi doldu",
                 "message": "Orca'nın çalıştığı bilgisayarda bir terminalde cursor-agent login komutunu çalıştırın, ardından kullanım bilgilerini yeniden yüklemeyi deneyin."
+              },
+              "permission": {
+                "label": "Henüz okunmadı",
+                "message": "Okumak için Mac’teki Orca’da Cursor kullanımını yenileyin. macOS, Cursor’ın Anahtar Zinciri girdisi için izin isteyebilir. Yalnızca bir kez sorulması için Her Zaman İzin Ver’i seçin."
               }
             },
             "copilot": {
@@ -10276,6 +10308,19 @@
         "notYet": "Teams’te {{name}} asistanına kimlerin soru sorabileceğini seçmek için önce kurulumu tamamlayın.",
         "noMatchDetail": "Yalnızca {{name}} ile ortak olduğunuz bir ekipteki kişiler eklenebilir. Diğer herkes size sormasını söyleyen özel bir not alır."
       }
+    },
+    "delete": {
+      "chats": "{{name}} ve tüm sohbetleri kalıcı olarak silinir.",
+      "chatsShared": "{{name}} ve herkesin onunla sohbetleri kalıcı olarak silinir.",
+      "trash": "Dosyaları Çöp Sepeti’ne taşınır.",
+      "recycleBin": "Dosyaları Geri Dönüşüm Kutusu’na taşınır.",
+      "noTrash": "Dosyaları o bilgisayarda kalır.",
+      "inUse": "İçinde bir proje veya çalışma alanı olduğu için klasörü kalır.",
+      "notItsOwn": "Başka bir şey kullanıyor olabileceği için klasörü kalır.",
+      "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
+      "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
+      "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
     }
   },
   "sidebar": {

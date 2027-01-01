@@ -73,6 +73,8 @@ type ComposerState = Pick<
 
 type Props = {
   view: MobileNextStepBarView
+  /** The one it all happens to. */
+  branch: string | null
   composer: ComposerState
   primaryAction: MobileSourceControlPrimaryAction
   keyboardLift: number
@@ -91,6 +93,7 @@ type Props = {
 /** The one next action for the branch, at the foot of both Source Control tabs. */
 export function MobileSourceControlNextStepBar({
   view,
+  branch,
   composer,
   primaryAction,
   keyboardLift,
@@ -107,9 +110,9 @@ export function MobileSourceControlNextStepBar({
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   // Each step comes up where the last one was: Push after Commit, Merge when ready after Ready for review.
-  const once = usePressOnce(
-    view.kind === 'button' ? view.id : view.kind === 'composer' ? primaryAction.kind : view.kind
-  )
+  // So does another branch's, once the agent has checked that out.
+  const step = 'id' in view ? view.id : view.kind === 'composer' ? primaryAction.kind : view.kind
+  const once = usePressOnce(`${branch}:${step}`)
   // The bar rides the keyboard only for its own commit box; for any other field it steps aside.
   const bodyRef = useRef<HostInstance>(null)
   const ownKeyboard = useWindowBottomKeyboardHeight(bottomInset, bodyRef)

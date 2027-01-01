@@ -50,6 +50,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { typedByOf } from '../../../runtime/rpc/callers/rpc-caller-typed-by'
+import { storedMessageBody } from '../../../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
 import { botMessageTypist } from '../../../bots/turns/bot-typed-in-orca'
 import { ownerDeviceViewCaller } from '../../../bots/team-share/teammate-view-caller'
 import { withTeamSharingOn } from '../../../bots/team-share/team-sharing-switch.test-fixture'
@@ -357,6 +358,31 @@ it('keeps a view this computer answers, and its browser host, when removed serve
   bindPairedTeammateView(view.K, removed)
   noteRuntimeEnvironmentTransportPublished(removed)
   await vi.waitFor(() => expect(clientHostRouteIdentities.has(view.selector)).toBe(false))
+})
+
+it('still knows, on a bot with a team, who typed a message once they lost the bot', () => {
+  const typedOn = (team: boolean) => {
+    const claim = { id: TEAMMATE.accountId, name: 'Lea' }
+    const teamOf = () =>
+      team
+        ? { key: 't1', orgId: 'acme', teamName: 'Acme', ownerId: 'maya', readAt: 1, people: [] }
+        : undefined
+    const typedBy = typedByOf({
+      caller: { kind: 'paired-device', deviceId: 'd1' },
+      callerScope: { kind: 'bot-share', ...TEAMMATE },
+      runtime: {
+        parts: {
+          host: { pairedDeviceAccount: () => claim },
+          bots: { records: { shareRoles: { teamOf } } }
+        }
+      }
+    })
+    // As read back after a restart.
+    const saved = storedMessageBody.parse({ kind: 'message', role: 'user', blocks: [], typedBy })
+    return botMessageTypist({ shares: [] }, saved.typedBy)
+  }
+  expect(typedOn(true)).toMatchObject({ kind: 'person', userId: TEAMMATE.accountId })
+  expect(typedOn(false)).toBeNull()
 })
 
 it('stamps what the owner types in a teammate’s workspace as his own', () => {
