@@ -3,14 +3,14 @@ import {
   FOLDER_WORKTREE_CARD_CLASS,
   FolderWorktreeSectionHeader
 } from '../../folder-workspaces/folder-worktree-section-header'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   buildGitStatusSourceControlTree,
   compactSourceControlTree,
   flattenSourceControlTree
-} from '../../../../../../shared/source-control/listing/source-control-tree'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+} from '#shared/source-control/listing/source-control-tree'
+import type { SourceControlViewMode } from '#shared/ui-chrome/ui-chrome-types'
 import { CommitArea } from '../commit/commit-area'
 import { IDLE_COMMIT_AREA } from '../commit/commit-area-fixture-props'
 import { getSourceControlDirectoryActionPaths } from '../listing/directory-action-paths'

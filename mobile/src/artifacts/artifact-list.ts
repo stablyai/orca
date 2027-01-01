@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
@@ -8,13 +8,12 @@ export function foldArtifactSearchText(text: string): string {
   return foldSearchText(text.replace(/[Ii\u0130\u0131]\p{M}+/gu, (part) => part.normalize('NFD')))
 }
 
+export const ARTIFACT_URL =
+  /^https:\/\/(?:share\.onorca\.dev|share\.orca\.dev|share-staging\.onorca\.dev|staging\.share\.onorca\.dev)\/a\/[A-Za-z0-9_-]{1,128}$/
+
 const item = z
   .object({
-    shareUrl: z
-      .string()
-      .regex(
-        /^https:\/\/(?:share\.onorca\.dev|share\.orca\.dev|share-staging\.onorca\.dev|staging\.share\.onorca\.dev)\/a\/[A-Za-z0-9_-]{1,128}$/
-      ),
+    shareUrl: z.string().regex(ARTIFACT_URL),
     artifact: z.object({
       slug: z.string().min(1),
       title: z.string().nullish(),
@@ -44,6 +43,21 @@ const item = z
   })
 
 export type MobileArtifact = z.infer<typeof item>
+
+// 120 characters of any script, percent-encoded, stay inside the page bridge's 2,048 for an address.
+const MAX_ROUTE_TITLE = 120
+
+/** The app's screen for one artifact, which the page asks for too. */
+export function artifactHref({ shareUrl, title, artifact }: MobileArtifact) {
+  return {
+    pathname: '/artifact',
+    params: {
+      url: shareUrl,
+      title: Array.from(title).slice(0, MAX_ROUTE_TITLE).join(''),
+      ...(artifact.sourceContentType === 'text/html' ? { html: '1' } : {})
+    }
+  } as const
+}
 
 export const artifactList = defineRpcOperation({
   name: 'artifacts.mobile-list',

@@ -2,7 +2,7 @@ import { visibleRepos } from '../persistence/migrating-orcad-catalog/source/cata
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { registerWorktreeIpc } from '../ipc/worktrees'
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
 import { createWorktreeRemovalRegistry } from '../workspaces/removal/execution/worktree-removal-coordinator'
@@ -14,7 +14,7 @@ import { installFirstWorkAttemptNotifier } from '../agent-hooks/first-work/first
 import {
   WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS,
   WORKTREE_HANDLER_CHANNELS
-} from '../../shared/backend/backend-worktree-ipc-channels'
+} from '#shared/backend/backend-worktree-ipc-channels'
 import { registerWorkspaceCleanupHandlers } from '../ipc/workspace-cleanup/workspace-cleanup'
 import { installBackendWorktreeWatchers } from './backend-worktree-watchers'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
@@ -22,7 +22,7 @@ import { resolveBackendSenderWindow, registerLazyBackendIpcGroup } from './backe
 import {
   isCatalogBroadcast,
   type BackendCoreIpcHostSendChannel
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import {
   setFullWindowBroadcaster,
   setFullWindowLiveChecker,
@@ -92,7 +92,12 @@ export function registerBackendCatalogIpcHandlers(options: {
       }
     }
   }
-  const watchers = installBackendWorktreeWatchers(store, reconcile, registrar)
+  const rewatchMountedPaths = (paths: ReadonlySet<string>): void => {
+    void import('../ipc/filesystem/watchers/filesystem-watcher-local-subscription')
+      .then(({ rewatchLocalRoot }) => Promise.all([...paths].map(rewatchLocalRoot)))
+      .catch((error) => console.warn('[worktrees] Remount rewatch failed', error))
+  }
+  const watchers = installBackendWorktreeWatchers(store, reconcile, registrar, rewatchMountedPaths)
   const hasLiveDesktopRenderer = watchers.hasLiveWindow
   installProjectRuntimeGitRouter(store)
   setFullWindowLiveChecker(hasLiveDesktopRenderer)

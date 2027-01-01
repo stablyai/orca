@@ -10,7 +10,7 @@ import {
 } from '../../terminal/stop/worktree-sleep-resume-records'
 import { storedPaneBindingIn } from './stored-pane-binding'
 
-export type PaneMoveResumeRecordsHost = {
+type PaneMoveResumeRecordsHost = {
   getSessionHostId(worktreeId: string): WorkspaceSessionPartitionId
   inResumeRecordOrder<T>(write: () => Promise<T>): Promise<T>
   commitSessionEdit(

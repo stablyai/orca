@@ -1,10 +1,11 @@
 // A request one of the owner's computers hands to a bot on another stays for whom it was asked.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { whoAsked, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers-of'
 import { whomPeopleAreFor } from '../../../../../bots/turns/bot-turn-for'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import type { RpcContext } from '../../../core'
+import { readPeerMailAskers } from './peer-mail-askers'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { journals, RANGER_THREAD, DOCS_CHAT } from '../messaging/bot-recipient.test-fixture'
 import {
@@ -29,6 +30,10 @@ vi.mock('../../../../hosts/platform-probe/host-descriptor', async (original) => 
 vi.mock(
   '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
+)
+vi.mock(
+  '../../../../../bots/hosts/bot-structured-host',
+  async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
   '../../../../../bots/chats/bot-chat-session',
@@ -57,6 +62,7 @@ const typed = {
   blocks: [{ type: 'text', text: 'ask the other computer' }],
   typedBy: { by: 'host' }
 }
+const onPhone = { ...typed, typedBy: { by: 'device', deviceId: 'd', own: true } }
 const { origin: _origin, asker: _asker, ...words } = DANA_OPENER
 const unnamed = { ...words, origin: 'connector' }
 
@@ -67,18 +73,31 @@ describe('a request to a bot on another of the owner’s computers', () => {
     delete journals[DOCS_CHAT]
   })
 
+  /** Whom the work is of, on the other computer too. */
+  const asked = (side: typeof rig.computer, id: string) =>
+    whomPeopleAreFor(
+      whoAsked(JSON.parse(side.db.botRequests.getBotRequest(id)!.record).isFor),
+      () => false
+    )
   const isFor = (side: typeof rig.computer, id: string) => {
     const record = JSON.parse(side.db.botRequests.getBotRequest(id)!.record)
     return whomPeopleAreFor(record.isFor, () => false)
   }
 
   // The chat it is asked in, what opened its running turn, and whom the other computer reads it for.
-  it.each<[string, BotRequestAsker, unknown, object]>([
+  it.each<[string, BotRequestAsker, unknown, object, object?]>([
     ['the owner', OWNER, typed, OWNER],
     ['the owner in a chat an asker started', DANA, typed, OWNER],
+    [
+      'the owner on their phone, in a chat an asker started',
+      DANA,
+      onPhone,
+      { userId: 'U_DANA' },
+      OWNER
+    ],
     ['an asker', OWNER, DANA_OPENER, { userId: 'U_DANA' }],
-    ['a message without a sender', OWNER, unnamed, { kind: 'unknown', notOwner: true }]
-  ])('is for %s, whichever computer asks', async (_who, chat, opener, whom) => {
+    ['a message without a sender', OWNER, unnamed, { kind: 'unknown', notOwner: true }, OWNER]
+  ])('is for %s, whichever computer asks', async (_who, chat, opener, whom, whose = whom) => {
     rig.server.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
       actsFor: [chat]
     })
@@ -89,6 +108,7 @@ describe('a request to a bot on another of the owner’s computers', () => {
       expect(rig.computer.db.inbox.getUnreadMessages(DOCS_HOME)).toHaveLength(1)
     )
     expect(isFor(rig.computer, sent.message.id)).toMatchObject(whom)
+    expect(asked(rig.computer, sent.message.id)).toMatchObject(whose)
 
     rig.computer.db.botConversationActsFor.recordBotConversationActsFor(DOCS_CHAT, {
       actsFor: [chat]
@@ -102,6 +122,7 @@ describe('a request to a bot on another of the owner’s computers', () => {
     )
     const [back] = rig.server.db.inbox.getUnreadMessages(ASKER)
     expect(isFor(rig.server, back!.id)).toMatchObject(whom)
+    expect(asked(rig.server, back!.id)).toMatchObject(whose)
   })
 
   it('keeps whom it is for with a request whose answer goes back to a thread', async () => {
@@ -125,8 +146,16 @@ describe('a request to a bot on another of the owner’s computers', () => {
     expect(
       withCarriedAskers<Parameters<typeof withCarriedAskers>[0]>(turn, [], [DANA]).isFor
     ).toEqual({
-      people: [OWNER, DANA]
+      people: [OWNER, DANA],
+      asked: []
     })
     expect(withCarriedAskers(turn)).toBe(turn)
   })
+})
+
+it('keeps that another assistant passed a request on, also when it can’t read how', () => {
+  const passedOn = { ...DANA, relayed: true }
+  expect(readPeerMailAskers([passedOn, OWNER])).toEqual([expect.objectContaining(passedOn), OWNER])
+  expect(readPeerMailAskers([{ ...DANA, relayed: 'twice' }])).toMatchObject([passedOn])
+  expect(readPeerMailAskers([DANA])[0]).not.toHaveProperty('relayed')
 })

@@ -45,7 +45,6 @@ beforeEach(async () => {
   await writeBinary(command)
 })
 afterEach(async () => {
-  vi.unstubAllEnvs()
   runner.mockReset()
   await rm(dir, { recursive: true, force: true })
 })
@@ -113,20 +112,10 @@ it('accepts stderr ACP help in a disposable private home and invalidates on same
   }
 })
 
-function useTempHome(temp: string) {
-  vi.stubEnv('TMPDIR', temp)
-  vi.stubEnv('TEMP', temp)
-  vi.stubEnv('TMP', temp)
-}
-
-it('refuses a temporary root linked into the external Gemini directory before launch', async () => {
-  const external = join(dir, '.gemini')
-  const temp = join(dir, 'temp')
-  await mkdir(external)
-  await symlink(external, temp, 'junction')
-  useTempHome(temp)
+it('refuses a temporary root inside the external Gemini directory before launch', async () => {
+  // Link Gemini to the real temp folder: a shared Bun test process may ignore a stubbed TMPDIR.
+  await symlink(await realpath(tmpdir()), join(dir, '.gemini'), 'junction')
   runner.mockResolvedValue(output('1.5.15'))
-  // Bun caches os.homedir(), so the stubbed HOME alone does not reach the probe reliably.
   expect(await probeAgyIsolationCapability({ command, userHome: dir })).toEqual({
     status: 'probe-failed'
   })

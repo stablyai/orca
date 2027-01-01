@@ -1,13 +1,13 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { ManagedRuntimeInstallState } from '../../../../shared/agent-launch/installation/managed-runtime-install'
+import type { ManagedRuntimeInstallState } from '#shared/agent-launch/installation/managed-runtime-install'
 import type { ManagedRuntimeInstallSnapshot } from '@/runtime/hosts/installation/managed-runtime-install-status'
 
 export type ManagedRuntimeInstallAction =
   | { kind: 'install'; label: string }
   | { kind: 'cancel'; label: string; operationId: string }
 
-export type ManagedRuntimeInstallView = {
+type ManagedRuntimeInstallView = {
   status: string | null
   /** What a screen reader hears for the status, when the visible text leaves out the agent the row sits under. */
   spokenStatus: string | null

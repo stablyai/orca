@@ -5,14 +5,11 @@ import {
   inspectRuntimeSetupScriptImports
 } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   SetupScriptDraftEdit,
   SetupScriptPromptState

@@ -1,7 +1,11 @@
 import type {
   ClaudeManagedAccount,
   CodexManagedAccount
-} from '../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
+import {
+  claudePlanRefusedAt,
+  CLAUDE_NO_PLAN_COOLDOWN_MS
+} from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
@@ -13,19 +17,19 @@ import {
   spentUntilKnownReset,
   usageRejectsLogin
 } from '../../../providers/accounts/next-account-resolution'
-import { normalizeProviderAccountOrder } from '../../../../shared/agent-accounts/provider-account-order'
-import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
-import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
-import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
+import { normalizeProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
+import { switchDestinationBlock } from '#shared/agent-accounts/switch-destination'
+import { readPausedAccountIds } from '#shared/settings/paused-accounts'
+import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
 import { STALE_THRESHOLD_MS as STALE } from '../../../rate-limits/service/service-types'
-import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
-import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
+import * as demandEval from '#shared/agent-accounts/next-account-in-order'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import type { AgyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { savedChatAuthIsPersonal } from '../../../antigravity/chat/antigravity-chat-route'
 import { antigravitySignInHoldsNativeLogin } from '../../../antigravity/chat/antigravity-chat-sign-in'
 
-export type LimitScope = 'claude' | 'fable' | 'codex' | AgyQuotaGroup
+type LimitScope = 'claude' | 'fable' | 'codex' | AgyQuotaGroup
 export type LimitUsage = Pick<
   RateLimitService,
   | 'cachedAccountUsage'
@@ -38,7 +42,7 @@ type Reading = ReturnType<typeof latestAccountReading>
 type Auth = { lastAuthenticatedAt: number; signedOutAt?: number }
 type Primitive = string | number | boolean | null | undefined
 
-export const scopeProvider = (scope: LimitScope) =>
+const scopeProvider = (scope: LimitScope) =>
   scope === 'fable' ? 'claude' : scope === 'claude' || scope === 'codex' ? scope : 'antigravity'
 
 export function limitScope(provider: string, model?: string, group?: string): LimitScope {
@@ -58,7 +62,7 @@ const freshThrough = (reading: NonNullable<Reading>) => reading.updatedAt + STAL
 const freshEnd = (reading: Reading, spent: number | null | undefined) =>
   reading && spent !== undefined ? Math.min(spent ?? Infinity, freshThrough(reading)) : 0
 
-export function managedBackup(
+function managedBackup(
   reading: Reading,
   account: Auth,
   model: 'fableWeekly' | undefined,
@@ -67,9 +71,10 @@ export function managedBackup(
 ): [string, number] {
   if (
     (account.signedOutAt ?? -Infinity) >= account.lastAuthenticatedAt ||
-    usageRejectsLogin(reading, account)
+    usageRejectsLogin(reading, account, now)
   ) {
-    return ['signed-out', Infinity]
+    const planRefusedAt = reading ? claudePlanRefusedAt(reading) : undefined
+    return ['signed-out', (planRefusedAt ?? Infinity) + CLAUDE_NO_PLAN_COOLDOWN_MS]
   }
   const usage = classifyAccountUsage(reading, account, model, now)
   if (cooldown > now || usage === 'spent') {

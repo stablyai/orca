@@ -1,10 +1,10 @@
-import { freeBotToolName } from '../../../../src/shared/bot-tools'
+import { freeBotToolName } from '#shared/bot-tools'
 import {
   hasSavedValue,
   type BotToolDraft,
   type SecretDraft
-} from '../../../../src/shared/bots/tools/bot-tool-draft'
-import { createNonSecureContextUuid as createUuid } from '../../../../src/shared/identifiers/non-secure-context-uuid'
+} from '#shared/bots/tools/bot-tool-draft'
+import { createNonSecureContextUuid as createUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileBotToolValuePage } from './MobileBotToolValuePage'
 

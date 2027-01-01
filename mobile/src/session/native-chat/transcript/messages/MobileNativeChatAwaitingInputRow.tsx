@@ -1,7 +1,7 @@
 import { useContext } from 'react'
 import { Text, View } from 'react-native'
 import { MessageSquareMore } from 'lucide-react-native'
-import type { NativeChatAskRowSubject } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
+import type { NativeChatAskRowSubject } from '#shared/native-chat/input/questions/native-chat-ask-row'
 import { nativeChatAskRowCopy } from './native-chat-ask-row-copy'
 import {
   matchesMobileNativeChatPromptCard,

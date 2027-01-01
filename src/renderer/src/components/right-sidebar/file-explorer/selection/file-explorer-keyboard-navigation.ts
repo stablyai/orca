@@ -1,7 +1,7 @@
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
-export type NavigationKey =
+type NavigationKey =
   | 'ArrowDown'
   | 'ArrowUp'
   | 'ArrowLeft'
@@ -11,7 +11,7 @@ export type NavigationKey =
   | 'PageUp'
   | 'PageDown'
 
-export type ResolvedNavigation =
+type ResolvedNavigation =
   | { type: 'move'; targetIndex: number }
   | { type: 'toggle-expand'; currentIndex: number; dirPath: string }
   | { type: 'toggle-collapse'; currentIndex: number; dirPath: string }
@@ -21,7 +21,7 @@ export type ResolvedNavigation =
 export type SelectionMode = 'replace' | 'toggle' | 'range' | 'additive-range'
 
 /** Use visible tree order; Left/Right collapse/expand or navigate parent/child, with Home/End/Page keys for larger jumps. */
-export function resolveFileExplorerNavigationTarget(args: {
+function resolveFileExplorerNavigationTarget(args: {
   key: NavigationKey
   currentIndex: number | null
   rowProjection: FileExplorerRowProjection
@@ -103,14 +103,14 @@ export function isNavigationKey(key: string): key is NavigationKey {
   return key in NAVIGATION_KEY_SET
 }
 
-export type NavigationHandlers = {
+type NavigationHandlers = {
   moveSelection: (targetPath: string, mode: SelectionMode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
   focusRowAtIndex: (index: number) => void
 }
 
-export type NavigationContext = {
+type NavigationContext = {
   rowProjection: FileExplorerRowProjection
   activeWorktreeId: string | null
   selectedNode: TreeNode | null

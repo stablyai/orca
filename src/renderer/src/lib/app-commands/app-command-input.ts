@@ -1,4 +1,4 @@
-import type { KeybindingContext, PhysicalModifierToken } from '../../../../shared/keybindings/types'
+import type { KeybindingContext, PhysicalModifierToken } from '#shared/keybindings/types'
 
 // Share dispatch between KeyboardEvent and synthetic double-tap input.
 export type ShortcutDispatchInput = {

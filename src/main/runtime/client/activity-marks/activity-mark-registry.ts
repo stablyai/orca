@@ -2,7 +2,7 @@
 // host applies them in arrival order, numbers each change and tells subscribers; a device reads what changed
 // since the revision it holds. Storage stays the three persisted UI fields, so existing readers are unchanged.
 import { randomUUID } from 'node:crypto'
-import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import {
   ACTIVITY_MARK_EVICT_TO,
   ACTIVITY_MARK_FIELDS,
@@ -13,12 +13,12 @@ import {
   type ActivityMarkField,
   type ActivityMarkPatch,
   type ActivityMarks
-} from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
-import type { AgentActivityMarksResult } from '../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
+} from '#shared/agent-status/activity-marks/activity-mark-patch'
+import type { AgentActivityMarksResult } from '#shared/rpc-contract/agent-activity/agent-activity-marks-params'
 import {
   PANE_KEY_TIMESTAMP_MAX_ENTRIES,
   capPaneKeyTimestampRecord
-} from '../../../../shared/agent-session/view/pane-key-timestamp-record'
+} from '#shared/agent-session/view/pane-key-timestamp-record'
 
 type ActivityMarkUI = Partial<Pick<PersistedUIState, ActivityMarkField>>
 

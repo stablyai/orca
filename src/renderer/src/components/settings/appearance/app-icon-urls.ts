@@ -6,7 +6,7 @@ import {
   DEFAULT_APP_ICON_ID,
   normalizeAppIconId,
   type BuiltInAppIconId
-} from '../../../../../shared/app-lifecycle/identity/app-icon'
+} from '#shared/app-lifecycle/identity/app-icon'
 
 export const APP_ICON_URLS = {
   classic: classicIconUrl,

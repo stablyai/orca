@@ -1,21 +1,20 @@
-import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
-import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
-import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { ChatMailPlace } from '#shared/connectors/external-conversation-link'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
-import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import type { ReportFollowUpAction } from '#shared/orchestration/mailbox/orchestration-report-follow-up'
 import {
   formatMessageBannerWithContent,
   formatMessagePointer
 } from '../formatting/message-formatting'
-import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { structuredAgentSessionBlocksTooLarge } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
-import type { BotItemReportFact } from '../../../../../shared/bots/items/bot-item-report-hint'
-import type { BotItemOwner } from '../../../../../shared/bots/items/bot-item-owner'
+import type { BotItemReportFact } from '#shared/bots/items/bot-item-report-hint'
+import type { BotItemOwner } from '#shared/bots/items/bot-item-owner'
 import {
   structuredMailBatchSource,
   structuredMailSource,
@@ -53,7 +52,6 @@ export function structuredMailMessage(input: {
   itemOwner?: BotItemOwner | null
   /** The chat reading it. */
   sessionId?: string
-  statusRule?: string
   /** The reading chat's bound conversation and whether its answer to this mail lands there. */
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   provenanceCache?: StructuredMailProvenanceCache
@@ -64,7 +62,8 @@ export function structuredMailMessage(input: {
     const formatting = {
       cliCommand: input.cliCommand,
       followUp: input.followUp,
-      senderRecords: input.db
+      senderRecords: input.db,
+      inChat: true as const
     }
     const formatted = formatMessageBannerWithContent(input.message, formatting)
     const whole = [{ type: 'text' as const, text: formatted.text }]
@@ -76,15 +75,15 @@ export function structuredMailMessage(input: {
             reportItem: input.reportItem
           }).text
         : formatted.text
-      // The reply rule is dropped first, so a long mail keeps the line saying where its answer goes.
-      const noted = withConversationNotes(guided, from, input, input.message.from_handle).find(
-        (blocks) => !structuredAgentSessionBlocksTooLarge(blocks)
-      )
+      const noted = withConversationNote(guided, from, input, input.message.from_handle)
       return {
         body: {
           kind: 'message',
           role: 'user',
-          blocks: [...(noted ?? whole), ...botItemMailImageBlocks(input.message)],
+          blocks: [
+            ...(structuredAgentSessionBlocksTooLarge(noted) ? whole : noted),
+            ...botItemMailImageBlocks(input.message)
+          ],
           from: {
             ...from,
             orchestration: {
@@ -116,24 +115,19 @@ export function structuredMailMessage(input: {
 
 /** Mail says where the agent's answer lands: item mail names the item (and its files) if an answer
  *  is needed, plus where the final message goes on a bound chat; other mail in a bound chat goes
- *  there for its own workers' reports and other agents' answers to its asks, else Orca. Peer agent
- *  mail whose answer stays in Orca also carries the agent status and mail rule; owner item mail and
- *  mail answered in a thread never do, so a person's instruction never reads as "answer only if asked".
- *  Returns the fullest note first, then one without the rule. */
-export function withConversationNotes(
+ *  there for its own workers' reports and other agents' answers to its asks, else Orca. */
+export function withConversationNote(
   text: string,
   from: ReturnType<typeof structuredMailSource>,
   {
     cliCommand,
-    statusRule = AGENT_STATUS_RULE,
     conversationPlace
   }: {
     cliCommand: OrchestrationCliCommand
-    statusRule?: string
     conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   },
   sender: string
-): { type: 'text'; text: string }[][] {
+): { type: 'text'; text: string }[] {
   const bound = conversationPlace?.(from)
   const itemMail = sender === BOT_ITEM_MAIL_SENDER
   const itemAnswer = `if this needs an answer, give it on the item with \`${cliCommand} bot item comment <n> --text '...'\`, attaching any files with \`--file <path>\` on that comment.`
@@ -150,10 +144,5 @@ export function withConversationNotes(
       : bound.answersThere
         ? `[Orca: your final message and \`${cliCommand} bot reply\` (with any files) go to ${bound.place}.]`
         : `[Orca: this mail did not come from ${bound.place}, so your final message stays in Orca.]`
-  const placed = [{ type: 'text' as const, text: place ? `${text}\n\n${place}` : text }]
-  if (itemMail || bound?.answersThere) {
-    return [placed]
-  }
-  const rule = `[Agent mail. ${statusRule}]`
-  return [[{ type: 'text', text: `${text}\n\n${place ? `${rule}\n${place}` : rule}` }], placed]
+  return [{ type: 'text', text: place ? `${text}\n\n${place}` : text }]
 }

@@ -1,7 +1,10 @@
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { WORKTREE_CREATE_TIMEOUT_MS } from '#shared/worktree/creation/worktree-create-timeout'
+import {
+  REVIEW_START_POINT_REPLY_TIMEOUT_MS,
+  WORKTREE_CREATE_TIMEOUT_MS
+} from '#shared/worktree/creation/worktree-create-timeout'
 import type { WorkspaceAttachment } from '../../../../../shared/worktree/types'
 import type { WorkspaceAttachmentMutation } from '../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { getLegacyWorkspaceReviewSelectionUpdates } from '../../../../../shared/workspace-attachments/workspace-attachment-legacy'
@@ -142,14 +145,19 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
       isCrossRepository,
       wakeWslDistro
     }) =>
-      callRuntimeResult('worktree.resolvePrBase', {
-        repo: repoId,
-        prNumber,
-        headRefName,
-        baseRefName,
-        isCrossRepository,
-        ...(wakeWslDistro ? { wakeWslDistro } : {})
-      }),
+      callRuntimeResult(
+        'worktree.resolvePrBase',
+        {
+          repo: repoId,
+          prNumber,
+          headRefName,
+          baseRefName,
+          isCrossRepository,
+          ...(wakeWslDistro ? { wakeWslDistro } : {})
+        },
+        undefined,
+        REVIEW_START_POINT_REPLY_TIMEOUT_MS
+      ),
     resolveMrBase: async ({
       repoId,
       mrIid,
@@ -158,14 +166,19 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
       isCrossRepository,
       wakeWslDistro
     }) =>
-      callRuntimeResult('worktree.resolveMrBase', {
-        repo: repoId,
-        mrIid,
-        sourceBranch,
-        targetBranch,
-        isCrossRepository,
-        ...(wakeWslDistro ? { wakeWslDistro } : {})
-      }),
+      callRuntimeResult(
+        'worktree.resolveMrBase',
+        {
+          repo: repoId,
+          mrIid,
+          sourceBranch,
+          targetBranch,
+          isCrossRepository,
+          ...(wakeWslDistro ? { wakeWslDistro } : {})
+        },
+        undefined,
+        REVIEW_START_POINT_REPLY_TIMEOUT_MS
+      ),
     // Each workspace sleeps on the paired host, which runs its terminals, chats and VM.
     sleep: async ({ targets, markChatsAsleep }) =>
       Promise.all(

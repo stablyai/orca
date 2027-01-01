@@ -1,14 +1,11 @@
 import { wslMappedDriveAnswers } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { wslMappedDriveLetterForCheck } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { areSafeCleanupPaths } from './folder-presence'
-import type {
-  AiVaultAgent,
-  AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { CodexRolloutDeleteKeptCounts } from '../../../codex/history/cleanup/codex-rollout-workspace-references'
 import { resolveConsent } from '../../../telemetry/consent'
 import { classifySession, type SweptSession } from './swept-transcript-eligibility'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   ChatHistoryCleanupAgentTotals,
   ChatHistoryCleanupKeptReason,
@@ -71,7 +68,7 @@ export function emptyCleanupTelemetry(
   }
 }
 
-export function pickTopKeptReason(
+function pickTopKeptReason(
   counts: Partial<Record<Exclude<ChatHistoryCleanupKeptReason, 'none'>, number>>
 ): ChatHistoryCleanupKeptReason {
   let top: ChatHistoryCleanupKeptReason = 'none'
@@ -86,7 +83,7 @@ export function pickTopKeptReason(
   return top
 }
 
-export function addAgentTotals(
+function addAgentTotals(
   target: ChatHistoryCleanupAgentTotals,
   source: ChatHistoryCleanupAgentTotals
 ): void {

@@ -19,9 +19,9 @@ import {
   formatCrashReportText,
   MAX_USER_NOTES_LENGTH,
   type CrashReportRecord
-} from '../../../../shared/crash-reporting/crash-reporting'
-import type { CrashReportDiagnosticBundle } from '../../../../shared/crash-reporting/crash-reporting-diagnostic-bundle'
-import type { GitHubViewer } from '../../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/crash-reporting/crash-reporting'
+import type { CrashReportDiagnosticBundle } from '#shared/crash-reporting/crash-reporting-diagnostic-bundle'
+import type { GitHubViewer } from '#shared/github/pull-requests/pull-request-types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   CRASH_REPORT_SUBMIT_FAILURE_TOAST_ID,
@@ -202,6 +202,7 @@ export function CrashReportDialogSurface({
     >
       <DialogContent
         size="form"
+        scrollable
         busy={submitting}
         onPointerDownOutside={guardOutsideDismiss}
         onInteractOutside={guardOutsideDismiss}

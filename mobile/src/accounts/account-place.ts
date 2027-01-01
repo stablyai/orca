@@ -7,7 +7,7 @@ type PlacedAccount = {
   wslDistro?: string | null
 }
 
-export type AccountPlace = { runtime: 'host' | 'wsl'; wslDistro: string | null }
+type AccountPlace = { runtime: 'host' | 'wsl'; wslDistro: string | null }
 
 /** Where the account's login lives: the computer itself or one of its WSL distros. */
 export function accountPlace(account: PlacedAccount): AccountPlace {

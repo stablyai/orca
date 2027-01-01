@@ -1,11 +1,12 @@
 import type {
   SshTargetCreateInput,
   SshTargetUpdateInput
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import {
   parseSshHostInput,
   getDefaultSshTargetLabel,
   getSshTargetDraftConnectionFields,
+  getSshTargetDraftIdentityFile,
   isSshTargetConnectionDirty,
   type EditingTarget
 } from '../../../ssh-host-form/ssh-target-draft'
@@ -49,7 +50,7 @@ export function buildSshTargetSavePayload(
     }
   }
 
-  const identityFile = form.identityFile.trim() || undefined
+  const identityFile = getSshTargetDraftIdentityFile(form)
   const proxyCommand = form.proxyCommand.trim() || undefined
   const jumpHost = form.jumpHost.trim() || undefined
   const systemSshConnectionReuse = form.systemSshConnectionReuse ? undefined : false
@@ -84,6 +85,10 @@ export function buildSshTargetSavePayload(
     }
     if (form.allowRemoteCliControl !== openedForm.allowRemoteCliControl) {
       updates.allowRemoteCliControl = form.allowRemoteCliControl
+    }
+    // A host saved with Explorer's quotes around its key path loses them when it is saved again.
+    if (identityFile !== (openedForm.identityFile || undefined)) {
+      updates.identityFile = identityFile
     }
     return { ok: true, payload: { target, updates } }
   }

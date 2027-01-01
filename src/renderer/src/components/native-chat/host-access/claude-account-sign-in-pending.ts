@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // A login is per account, not per chat: a second press from any chat or tab would cancel the first one.
 const signingIn = new Set<string>()

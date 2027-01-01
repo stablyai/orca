@@ -2,9 +2,9 @@ import type {
   AgentSessionTurnRetryActivity,
   AgentSessionTurnRetryKind,
   AgentSessionTurnRetryReason
-} from '../../../../shared/agent-session/agent-session-wire'
-import { formatNativeChatRetryLabel } from '../../../../shared/native-chat/transcript/turns/native-chat-retry-status'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/agent-session/agent-session-wire'
+import { formatNativeChatRetryLabel } from '#shared/native-chat/transcript/turns/native-chat-retry-status'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const MAX_RETRY_RAW_MESSAGE_CHARS = 280
 

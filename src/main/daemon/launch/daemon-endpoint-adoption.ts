@@ -13,7 +13,7 @@ import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { readDaemonProcessIncarnation } from '../endpoint/identity/daemon-ready-identity'
 import { readSystemBootId } from '../../system/system-boot'
 import * as spawner from './daemon-spawner'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export class DaemonEndpointOwnershipError extends Error {
   readonly canceled?: true

@@ -1,4 +1,4 @@
-import type { RuntimeTerminalWaitBlockedReason } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { startOfLastLines } from '../terminal/wait/terminal-wait-tail-window'
 import type { LineTest } from '../terminal/output/tail/terminal-line-ring'
 import { compileTextTest, type TextMatcher, type TextTerm } from './agent-state-rule-matchers'

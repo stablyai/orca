@@ -1,12 +1,12 @@
 import type { AppState } from '@/store/types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { isSleepingSweepExempt } from '../../../../../shared/workspace-view/workspace-row-filters'
+import type { Worktree } from '#shared/worktree/types'
+import { isSleepingSweepExempt } from '#shared/workspace-view/workspace-row-filters'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import {
   getWorktreeIdsWithLiveAgent,
   isInactiveWorkspace
 } from '@/lib/workspace/activity/worktree-activity-state'
-import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import {

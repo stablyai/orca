@@ -11,12 +11,12 @@ export const DSH_MAX_SUPPORTED_SESSION_FORMAT_VERSION = 4
 
 const DSH_SESSION_FILE_PATTERN = /^session(?:\.v(\d+))?\.jsonl(\.zstd)?$/i
 
-export type DshSessionFileDescriptor = {
+type DshSessionFileDescriptor = {
   version: number
   compressed: boolean
 }
 
-export function parseDshSessionFileName(fileName: string): DshSessionFileDescriptor | null {
+function parseDshSessionFileName(fileName: string): DshSessionFileDescriptor | null {
   const match = DSH_SESSION_FILE_PATTERN.exec(fileName)
   if (!match) {
     return null

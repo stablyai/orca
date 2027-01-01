@@ -1,9 +1,9 @@
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { AppState } from '@/store/types'
-import { isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import { isWebTerminalSurfaceTabId } from '../../../../shared/workspace-layout/terminal-surface-id'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
+import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   isNativeChatTabWideFallbackSafe,
   resolveNativeChatActiveLayoutLeafId

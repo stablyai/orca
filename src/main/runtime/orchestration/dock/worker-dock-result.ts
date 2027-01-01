@@ -1,7 +1,7 @@
 // What a finished worker left for its chat: its report or end reason, read for the dock's result view.
 import { z } from 'zod'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import { WorkerDockResult } from '../../../../shared/orchestration/dock/worker-dock'
+import { WorkerDockResult } from '#shared/orchestration/dock/worker-dock'
 import { OrchestrationError } from '../orchestration-error'
 import { workerDockSession } from './worker-dock-source'
 import { epoch, launchOptions } from './worker-dock-row-values'

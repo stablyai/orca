@@ -90,7 +90,7 @@ function canOpenRtlRun(codePoint: number): boolean {
 }
 
 /** Join first-to-last strong RTL through neutrals, requiring two strong code points (isolated forms already render). xterm limitations: standalone width-zero cells can shift ranges; WebGL unjoins cursor/selection but not decorations, making search highlights all-or-nothing. */
-export function findRtlJoinRanges(text: string): [number, number][] {
+function findRtlJoinRanges(text: string): [number, number][] {
   const length = text.length
   let i = 0
   for (; i < length; i++) {
@@ -180,7 +180,7 @@ function findDomEmojiJoinRanges(text: string): [number, number][] {
 }
 
 /** Deregister on cleanup — Terminal.dispose() leaks joiners (xtermjs/xterm.js#3289). */
-export function registerArabicShapingJoiner(
+function registerArabicShapingJoiner(
   terminal: ArabicShapingTerminal,
   isShapingActive: () => boolean
 ): () => void {

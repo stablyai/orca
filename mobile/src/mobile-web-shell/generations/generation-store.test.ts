@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeMobileWebBundleId } from '../../../../src/shared/mobile-web-bundle/manifest-contract'
+import { computeMobileWebBundleId } from '#shared/mobile-web-bundle/manifest-contract'
 import { createFakeGenerationFileSystem } from './generation-file-system-fake'
 import { createGenerationStore } from './generation-store'
 import { deriveHostCacheKey } from './host-cache-key'

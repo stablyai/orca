@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import type { OrcadHealth } from '../orcad-distribution/orcad-health-types'
 
 export const ORCAD_REMOTE_DIRNAME = '.orca-remote'
-export const ORCAD_PENDING_ACTIVATION_FILENAME = 'orcad-pending-activation.json'
-export const ORCAD_UPDATE_NOTICE_FILENAME = 'orcad-update-notice.json'
+const ORCAD_PENDING_ACTIVATION_FILENAME = 'orcad-pending-activation.json'
+const ORCAD_UPDATE_NOTICE_FILENAME = 'orcad-update-notice.json'
 
 /** Version-stable slot files; a newer tarball's full manifest is unknown to an older supervisor. */
 export const ORCAD_TARBALL_CORE_ARTIFACTS: readonly string[] = [
@@ -49,6 +49,8 @@ export type OrcadPendingActivationIntent = {
   fromVersion: string
   requestedAt: string
   incumbentPid: number
+  /** Set only by a supervisor leaving an update that keeps crashing; never read from the file. */
+  goingBack?: true
 }
 
 /** Left by the supervisor for whichever server runs next, so a client waiting on `targetVersion` learns it failed. */

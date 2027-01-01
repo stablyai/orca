@@ -1,8 +1,15 @@
 // Work a bot's turn starts or asks for stays for whom that turn is: its workers, their reports and
 // follow-ups, and requests to other bots, whatever the chat was last asked.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
-import { startedWorkIsFor, whomBotTurnIsFor } from '../../../../../bots/turns/bot-read-for'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
+import {
+  startedWorkIsFor,
+  whomBotTurnIsFor,
+  whomReadIsFor
+} from '../../../../../bots/turns/bot-read-for'
+import { editedFor, withWhomItIsFor } from '../../automations/runs-in-caller-chat'
+import { readBotTurn } from './bot-recipient'
 import { botTurnFor, runningTurnOf } from '../../../../../bots/turns/bot-turn-for'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { BOT_ITEMS_WRITE_METHODS } from '../../bots/items/write-methods'
@@ -20,6 +27,7 @@ import {
   message,
   RANGER_CHAT,
   RANGER_THREAD,
+  runOf,
   serveLiveChats,
   sessionsOf,
   setupBotMail,
@@ -30,6 +38,10 @@ import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 vi.mock(
   '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
+)
+vi.mock(
+  '../../../../../bots/hosts/bot-structured-host',
+  async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
   '../../../../../bots/chats/bot-chat-session',
@@ -43,11 +55,16 @@ vi.mock(
   '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
-vi.mock('./recipient-routing', async (original) =>
-  (await import('./bot-recipient.test-fixture')).recipientRoutingMock(
-    await original<typeof RecipientRouting>()
-  )
-)
+const addresses = vi.hoisted(() => ({ chosenByOrca: false }))
+vi.mock('./recipient-routing', async (original) => {
+  const actual = await original<typeof RecipientRouting>()
+  const plain = (await import('./bot-recipient.test-fixture')).recipientRoutingMock(actual)
+  return {
+    ...plain,
+    resolveReplyRecipient: (params: Parameters<typeof actual.resolveReplyRecipient>[0]) =>
+      (addresses.chosenByOrca ? actual : plain).resolveReplyRecipient(params)
+  }
+})
 
 const OWNER = { kind: 'owner' } as const
 const DANA: BotRequestAsker = {
@@ -177,7 +194,7 @@ describe('work a turn starts', () => {
     ['an asker in their chat', [DANA], fromDana, [DANA]],
     ['another account', [OWNER], onAnotherAccount, [NOT_OWNER]],
     [
-      'a device not compared',
+      'an unplaced one',
       [OWNER],
       { typedBy: { by: 'device', deviceId: 'd' } },
       [{ kind: 'unknown' }]
@@ -186,6 +203,130 @@ describe('work a turn starts', () => {
     chatOf(RANGER_THREAD, ...chat)
     turns(RANGER_THREAD, opens)
     expect(stampOf(await start())).toMatchObject(stamp)
+  })
+
+  const digest: AutomationBotTarget = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
+  it('keeps an automation for whoever had it made, with the helpers its runs start', async () => {
+    chatOf(RANGER_THREAD, OWNER)
+    for (const [opens, isFor] of [
+      [typed, undefined],
+      [fromOwner, undefined],
+      [fromDana, { userId: 'U_DANA' }]
+    ] as const) {
+      turns(RANGER_THREAD, opens)
+      const made = await withWhomItIsFor({ runtime: mail.runtime }, RANGER_THREAD, digest)
+      expect(made.isFor).toEqual(isFor && expect.objectContaining(isFor))
+      turns(RANGER_THREAD, typed, runOf(made))
+      expect(await whom(RANGER_THREAD)).toMatchObject(isFor ?? OWNER)
+      // What it posts is the owner's, as before.
+      expect(await says(RANGER_THREAD)).toBe('owner')
+      const started = await start()
+      expect(stampOf(started)).toMatchObject([isFor ?? OWNER])
+      // The helper's report, after the owner wrote last.
+      const done = report(started.id)
+      turns(RANGER_THREAD, runOf(made), typed, mailed(done))
+      expect(await whom(RANGER_THREAD)).toMatchObject(isFor ?? OWNER)
+      const { turn } = await readBotTurn(mail.runtime, mail.db, RANGER_THREAD)
+      expect(whomBotTurnIsFor(mail.runtime, 'ranger', turn)).toMatchObject(isFor ?? OWNER)
+      // What its run asks another bot for is theirs there too.
+      chatOf(DOCS_CHAT, OWNER)
+      turns(RANGER_THREAD, runOf(made))
+      const { message: request } = await mail.sent(RANGER_THREAD, {
+        to: 'bot:Docs',
+        type: 'question',
+        body: `Is the guide ready for ${isFor ? JSON.stringify(isFor) : JSON.stringify(opens)}?`
+      })
+      turns(DOCS_CHAT, { from: { ...mailed(request.id).from, sessionId: RANGER_THREAD } })
+      const there = await readBotTurn(mail.runtime, mail.db, DOCS_CHAT)
+      expect(whomBotTurnIsFor(mail.runtime, 'docs', there.turn)).toMatchObject(isFor ?? OWNER)
+    }
+    // Nobody's chat, and a teammate's own.
+    expect(await withWhomItIsFor({ runtime: mail.runtime }, undefined, digest)).toEqual(digest)
+    turns(RANGER_THREAD, fromDana)
+    const theirs = { ...digest, home: 'acct-sol' }
+    expect(await withWhomItIsFor({ runtime: mail.runtime }, RANGER_THREAD, theirs)).toEqual(theirs)
+  })
+
+  it('keeps an automation a helper outside the bot’s home makes for whom the helper works', async () => {
+    // WORKER is in no bot's home: a chat, or a terminal, in a repo's worktree.
+    const terminal = { terminalHandle: 'term-helper', paneKey: 'tab:leaf' }
+    const agentRuns = vi.spyOn(mail.runtime.parts.agents, 'isTerminalRunningAgent')
+    const inTerminal = { runtime: mail.runtime, orchestrationCompatibilityEvidence: terminal }
+    chatOf(RANGER_THREAD, OWNER)
+    for (const [opens, isFor] of [
+      [typed, undefined],
+      [fromDana, expect.objectContaining({ userId: 'U_DANA' })]
+    ] as const) {
+      turns(RANGER_THREAD, opens)
+      const { id } = await start()
+      const made = () => withWhomItIsFor({ runtime: mail.runtime }, WORKER, digest)
+      expect((await made()).isFor).toEqual(isFor)
+      // A chat started as a helper stays theirs once its task is over.
+      startedAsWorker({ id })
+      mail.db.db.prepare("UPDATE dispatch_contexts SET status = 'completed'").run()
+      expect((await made()).isFor).toEqual(isFor)
+      const old = { bot: digest, prompt: 'Old' }
+      const edited = editedFor({ runtime: mail.runtime }, WORKER, old, { prompt: 'New' })
+      await (isFor ? expect(edited).rejects.toThrow('Only the owner') : edited)
+
+      expect((await withWhomItIsFor(inTerminal, undefined, digest)).isFor).toBeUndefined()
+      mail.db.db
+        .prepare(
+          "UPDATE dispatch_contexts SET status = 'dispatched', assignee_handle = ?, assignee_pane_key = ? WHERE id = ?"
+        )
+        .run(terminal.terminalHandle, terminal.paneKey, id)
+      expect((await withWhomItIsFor(inTerminal, undefined, digest)).isFor).toEqual(isFor)
+      // Another computer's terminal of the same name is no helper here.
+      const paired = { ...inTerminal, pairedDeviceId: 'd' }
+      expect((await withWhomItIsFor(paired, undefined, digest)).isFor).toBeUndefined()
+      // It too stays theirs once its task is over, while an agent still runs there.
+      mail.db.db.prepare("UPDATE dispatch_contexts SET status = 'completed'").run()
+      agentRuns.mockResolvedValue(true)
+      expect((await withWhomItIsFor(inTerminal, undefined, digest)).isFor).toEqual(isFor)
+      agentRuns.mockResolvedValue(false)
+      expect((await withWhomItIsFor(inTerminal, undefined, digest)).isFor).toBeUndefined()
+    }
+    // The owner's words in a helper's chat are the owner's, and nobody else's are.
+    const danas = { bot: { ...digest, isFor: DANA }, prompt: 'Old' }
+    const rewrite = () => editedFor({ runtime: mail.runtime }, WORKER, danas, { prompt: 'New' })
+    for (const [opens, owners] of [
+      [typed, true],
+      [{ typedBy: { by: 'device', deviceId: 'd', own: true } }, true],
+      [{ typedBy: { by: 'device', deviceId: 'd' } }, false],
+      [{ typedBy: { by: 'agent' } }, false]
+    ] as const) {
+      turns(WORKER, opens)
+      const made = await withWhomItIsFor({ runtime: mail.runtime }, WORKER, digest)
+      expect(made.isFor === undefined).toBe(owners)
+      expect((await rewrite()).bot?.isFor?.kind).toBe(owners ? 'owner' : undefined)
+    }
+    // So are those of their own shell where a helper worked.
+    const shell = { ...inTerminal, caller: { kind: 'local-cli' as const } }
+    const inShell = () => editedFor(shell, undefined, danas, { prompt: 'New' })
+    expect((await inShell()).bot?.isFor).toEqual(OWNER)
+    agentRuns.mockResolvedValue(true)
+    expect(await inShell()).toEqual({})
+  })
+
+  it('keeps a helper, and the turn it reports in, to the limits of whoever added to its task', async () => {
+    chatOf(RANGER_THREAD, OWNER)
+    for (const [opens, adds, others] of [
+      [typed, fromDana, { relayed: true }],
+      [fromDana, askedBy('U_ELI', 'Eli'), { relayed: true }],
+      [fromDana, typed, {}]
+    ] as const) {
+      turns(RANGER_THREAD, opens)
+      const { id } = await start()
+      turns(RANGER_THREAD, adds)
+      await mail.send(RANGER_THREAD, { to: `orca_session_id:${WORKER}`, subject: 'And the map' })
+      turns(RANGER_THREAD, typed, mailed(report(id)))
+      for (const chat of [WORKER, RANGER_THREAD]) {
+        const made = await withWhomItIsFor({ runtime: mail.runtime }, chat, digest)
+        expect(made.isFor).toMatchObject({ userId: 'U_DANA', ...others })
+        const edit = editedFor({ runtime: mail.runtime }, chat, { bot: digest }, { prompt: 'New' })
+        await expect(edit).rejects.toThrow('Only the owner')
+      }
+    }
   })
 
   it('leaves work a chat of no bot starts, and one Orca can’t read, on the safe side', async () => {
@@ -290,6 +431,41 @@ describe('work a turn starts', () => {
     }
   })
 
+  it('names an asker for a worker’s report only when they wrote what it works on', async () => {
+    chatOf(RANGER_THREAD, DANA)
+    const named = async (bot = 'ranger', chat = RANGER_THREAD) =>
+      (await whomReadIsFor(mail.runtime, bot, chat, chat)).person
+    const joined = async (opens: Record<string, unknown>) => {
+      turns(RANGER_THREAD, opens)
+      await mail.send(RANGER_THREAD, { to: `orca_session_id:${WORKER}`, subject: 'And the map' })
+    }
+    // The chat being theirs doesn't say who wrote this one.
+    const unsaid = {}
+    for (const [opens, joins, person] of [
+      [fromDana, fromDana, { userId: 'U_DANA' }],
+      [unsaid, fromDana, null],
+      [fromDana, unsaid, null]
+    ] as const) {
+      turns(RANGER_THREAD, opens)
+      const { id } = await start()
+      await joined(joins)
+      turns(RANGER_THREAD, fromDana, mailed(report(id)))
+      expect((await named()) ?? null).toEqual(person && expect.objectContaining(person))
+    }
+    // What a worker of theirs asks another bot, they didn't write.
+    chatOf(DOCS_CHAT, OWNER)
+    turns(RANGER_THREAD, fromDana)
+    await start()
+    const { message: asked } = await mail.sent(WORKER, {
+      to: 'bot:Docs',
+      type: 'question',
+      body: 'Is the guide ready?'
+    })
+    turns(DOCS_CHAT, mailed(asked.id))
+    expect(await whom(DOCS_CHAT)).toMatchObject({ userId: 'U_DANA' })
+    expect(await named('docs', DOCS_CHAT)).toBeUndefined()
+  })
+
   it('adds an asker whose turn writes to a running worker, never the owner to an asker’s', async () => {
     const send = async (type?: string) =>
       mail.send(RANGER_THREAD, { to: `orca_session_id:${WORKER}`, subject: 'And the map', type })
@@ -379,6 +555,135 @@ describe('work a turn starts', () => {
     }
   })
 
+  it.each(['is the first', 'repeats the first', 'is refused'] as const)(
+    'counts an asker whose answer to a finished worker %s only when it reaches the worker',
+    async (theirs) => {
+      chatOf(RANGER_THREAD, OWNER)
+      sessionsOf.ranger = [RANGER_THREAD, WORKER]
+      turns(RANGER_THREAD, typed)
+      const worker = await start()
+      const { message: asked } = mail.db.questions.createQuestion({
+        runId: run.id,
+        dispatchId: worker.id,
+        askerHandle: `orca_session_id:${WORKER}`,
+        question: 'Which map?',
+        to: `orca_session_id:${RANGER_THREAD}`,
+        outsideRun: true
+      })
+      // Its chat has finished another task since; what it does now is for whom that one was.
+      const later = await start()
+      mail.db.db.prepare("UPDATE dispatch_contexts SET status = 'completed'").run()
+      const answer = (body: string) =>
+        mail.reply(RANGER_THREAD, {
+          id: asked.id,
+          from: `orca_session_id:${RANGER_THREAD}`,
+          run: worker.run_id,
+          body
+        })
+      if (theirs !== 'is the first') {
+        await answer('The old one')
+      }
+      turns(RANGER_THREAD, fromDana)
+      const reply = answer(theirs === 'is refused' ? 'The new one' : 'The old one')
+      await (theirs === 'is refused'
+        ? expect(reply).rejects.toMatchObject({ code: 'answer_conflict' })
+        : reply)
+
+      const counted = theirs === 'is the first' ? [OWNER, { userId: 'U_DANA' }] : [OWNER]
+      expect(stampOf(mail.db.dispatches.getDispatchContextById(later.id)!)).toEqual(
+        counted.map((person) => expect.objectContaining(person))
+      )
+      startedAsWorker(later)
+      turns(WORKER, mailed(mail.db.questions.getQuestion(asked.id)!.answer_message_id!))
+      expect(await says(WORKER)).toBe(theirs === 'is the first' ? 'someone_else' : 'owner')
+    }
+  )
+
+  /** A question of the finished first task; its chat had another task since, and `next` goes on elsewhere. */
+  const askedAfterReport = async (addressed: boolean) => {
+    chatOf(RANGER_THREAD, OWNER)
+    turns(RANGER_THREAD, typed)
+    const first = await start()
+    const { message: asked } = mail.db.questions.createQuestion({
+      runId: run.id,
+      dispatchId: first.id,
+      askerHandle: `orca_session_id:${WORKER}`,
+      question: 'Which map?',
+      ...(addressed ? { to: `orca_session_id:${RANGER_THREAD}`, outsideRun: true } : {})
+    })
+    const later = await start()
+    mail.db.db.prepare("UPDATE dispatch_contexts SET status = 'completed'").run()
+    const next = follow([OWNER], first.id)
+    turns(RANGER_THREAD, fromDana)
+    return {
+      later,
+      answer: () =>
+        mail.reply(RANGER_THREAD, {
+          id: asked.id,
+          from: `orca_session_id:${RANGER_THREAD}`,
+          run: first.run_id,
+          body: 'The old one'
+        }),
+      question: () => mail.db.questions.getQuestion(asked.id)!,
+      stamps: () =>
+        [later, next].map(({ id }) => stampOf(mail.db.dispatches.getDispatchContextById(id)!))
+    }
+  }
+  const withDana = [OWNER, expect.objectContaining({ userId: 'U_DANA' })]
+
+  it.each([
+    ['in its chat, not where its older task goes on', true, false, [withDana, [OWNER]]],
+    ['where its task goes on, not in its chat', false, false, [[OWNER], withDana]],
+    ['in its chat, which still waits for it', true, true, [withDana, [OWNER]]]
+  ])('counts an asker whose answer reaches a worker %s', async (_at, addressed, waits, stamps) => {
+    const asked = await askedAfterReport(addressed)
+    if (waits) {
+      const { mail: mailPart } = mail.runtime.parts
+      vi.spyOn(mailPart, 'hasMessageWaiterFor').mockImplementation((handle) =>
+        handle.startsWith('question:')
+      )
+      vi.spyOn(mail.runtime, 'notifyMessageWaiters').mockReturnValue(true)
+    }
+    await asked.answer()
+    expect(asked.stamps()).toEqual(stamps)
+  })
+
+  it.each(['coordinates a Run of its own', 'is at a later task'])(
+    'counts an asker at a finished worker’s newest task when its chat %s',
+    async (now) => {
+      onTestFinished(() => void (addresses.chosenByOrca = false))
+      const asked = await askedAfterReport(true)
+      if (now === 'is at a later task') {
+        mail.db.db
+          .prepare("UPDATE dispatch_contexts SET status = 'dispatched' WHERE id = ?")
+          .run(asked.later.id)
+      } else {
+        mail.db.runs.createRun({
+          objective: 'Its own run',
+          coordinatorHandle: null,
+          coordinatorPaneKey: null,
+          coordinatorOrcaSessionId: caller(WORKER).orcaSessionId
+        })
+      }
+      addresses.chosenByOrca = true
+      await asked.answer()
+      const to = mail.db.inbox.getMessageById(asked.question().answer_message_id!)!.to_handle
+      expect(to).toMatch(now === 'is at a later task' ? `dispatch:${asked.later.id}` : /^run:/)
+      expect(asked.stamps()).toEqual([withDana, [OWNER]])
+    }
+  )
+
+  it('keeps no answer whose asker could not be counted, so the same one again counts them', async () => {
+    const asked = await askedAfterReport(true)
+    vi.spyOn(mail.db.dispatchBriefs, 'joinDispatchActsFor').mockImplementationOnce(() => {
+      throw new Error('disk full')
+    })
+    await expect(asked.answer()).rejects.toThrow('disk full')
+    expect(asked.question().status).toBe('pending')
+    await asked.answer()
+    expect(asked.stamps()).toEqual([withDana, [OWNER]])
+  })
+
   it('goes on with a finished worker for whom the turn is, the owner again too', () => {
     // A follow-up no turn says whom it is for keeps the narrower.
     for (const [next, stamp] of [
@@ -434,7 +739,7 @@ describe('work a turn starts', () => {
     for (const chat of [RANGER_THREAD, RANGER_CHAT]) {
       turns(chat, { origin: 'connector', ...rowan })
     }
-    expect(stampOf(await start())).toEqual([OWNER])
+    expect(stampOf(await start())).toMatchObject([{ ...OWNER, as: { userId: 'U_ROWAN' } }])
     // So they go on with an asker's worker as the owner does.
     const forOwner = await startedWorkIsFor(mail.runtime, RANGER_THREAD)
     expect(stampOf(follow(forOwner, follow([DANA]).id))).toEqual([OWNER])
@@ -451,6 +756,8 @@ describe('work a turn starts', () => {
     expect(await says(RANGER_THREAD)).toBe('someone_else')
     turns(RANGER_THREAD, typed, mailed(owners, danas))
     expect(await whom(RANGER_THREAD)).toMatchObject({ userId: 'U_DANA' })
+    const { isFor } = await withWhomItIsFor({ runtime: mail.runtime }, RANGER_THREAD, digest)
+    expect(isFor).toMatchObject({ userId: 'U_DANA', relayed: true })
     // Two reports in turn: the running turn is the newer one's.
     turns(RANGER_THREAD, typed, mailed(danas), mailed(owners))
     expect(await whom(RANGER_THREAD)).toEqual(OWNER)
@@ -520,6 +827,9 @@ describe('work a turn starts', () => {
     }
   })
 
+  const askDocs = (from: string) =>
+    mail.sent(from, { to: 'bot:Docs', type: 'question', body: 'Is the guide ready?' })
+
   it.each<[string, BotRequestAsker[], Record<string, unknown>[], object, object]>([
     ['the owner', [OWNER], [typed], OWNER, OWNER],
     ['the owner in an asker’s chat', [DANA], [typed], OWNER, OWNER],
@@ -536,11 +846,7 @@ describe('work a turn starts', () => {
     chatOf(RANGER_THREAD, ...chat)
     chatOf(DOCS_CHAT, OWNER)
     turns(RANGER_THREAD, ...asked)
-    const { message: request } = await mail.sent(RANGER_THREAD, {
-      to: 'bot:Docs',
-      type: 'question',
-      body: 'Is the guide ready?'
-    })
+    const { message: request } = await askDocs(RANGER_THREAD)
     expect(await whom(RANGER_THREAD)).toMatchObject(said)
     turns(DOCS_CHAT, { from: { ...mailed(request.id).from, sessionId: RANGER_THREAD } })
     expect(await whom(DOCS_CHAT)).toMatchObject(there)
@@ -551,14 +857,7 @@ describe('work a turn starts', () => {
     turns(RANGER_THREAD, typed)
     await start()
     turns(RANGER_THREAD, typed, fromDana)
-    const { message: request } = await mail.sent(WORKER, {
-      to: 'bot:Docs',
-      type: 'question',
-      body: 'Is the guide ready?'
-    })
-    expect(botRequestRecord(mail.db, request.id)).toMatchObject({
-      askers: [OWNER],
-      isFor: [OWNER]
-    })
+    const { message: request } = await askDocs(WORKER)
+    expect(botRequestRecord(mail.db, request.id)).toMatchObject({ askers: [OWNER], isFor: [OWNER] })
   })
 })

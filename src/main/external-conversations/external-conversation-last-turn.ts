@@ -51,7 +51,8 @@ export function recordAdmittedTurn(
     delivered: () => body.origin === 'connector',
     reported: () => opensConversationReport(body, link)
   })
-  if (owned || !joinsRunningTurn) {
+  // A `/compact` is nobody's turn: what the row names stays.
+  if (!(body.kind === 'message' && body.command) && (owned || !joinsRunningTurn)) {
     recordLastTurn(deps, link, owned ? 'conversation' : 'orca', workspace)
   }
   syncAdmittedBotSwitch(deps, link, workspace, sessionId, clientMessageId, body, signal)

@@ -5,7 +5,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import {
   resolveComposerBranchPick,
   getComposerRepoWorktreeBranches
-} from '../../../../../shared/new-workspace/composer-branch-selection'
+} from '#shared/new-workspace/composer-branch-selection'
 
 export function useWorkItemSourceActions(
   groups: Pick<

@@ -11,11 +11,11 @@ import {
   receiveNativeChatText,
   startNativeChatTextReveal,
   type NativeChatTextRevealFrames
-} from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-text-reveal'
+} from '#shared/native-chat/transcript/row-content/native-chat-text-reveal'
 import { MobileNativeChatReplyRevealsContext } from '../tool-results/mobile-native-chat-reply-reveals'
 import { MobileNativeChatGrowthHoldContext } from '../viewport/mobile-native-chat-growth-hold'
-import { sliceAtCodeUnitLimit } from '../../../../../../src/shared/text/surrogate-safe-text-slice'
-import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** Phones spread each arrival over less time than desktop, so new words show sooner. */
 const REVEAL_MS = 180

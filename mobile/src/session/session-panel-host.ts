@@ -1,14 +1,11 @@
 /** A bot's home has Items in Source control's place. */
 export type ActivePanel = 'sourceControl' | 'files' | 'pr' | 'items' | null
 
-export function nextActivePanel(
-  current: ActivePanel,
-  tapped: Exclude<ActivePanel, null>
-): ActivePanel {
+function nextActivePanel(current: ActivePanel, tapped: Exclude<ActivePanel, null>): ActivePanel {
   return tapped === current ? null : tapped
 }
 
-export type PanelAction =
+type PanelAction =
   | { kind: 'dock'; next: ActivePanel }
   | { kind: 'push'; panel: Exclude<ActivePanel, null> }
 

@@ -40,7 +40,7 @@ export type BrowserNetworkRelayHost = {
 type BrowserNetworkRelayBundle = { jsPath: string; version: string }
 
 /** One relay bundle serves WSL distros and POSIX SSH hosts; it needs only Node 18+. */
-export async function resolveBrowserNetworkRelayBundle(): Promise<BrowserNetworkRelayBundle | null> {
+async function resolveBrowserNetworkRelayBundle(): Promise<BrowserNetworkRelayBundle | null> {
   for (const dir of relayBundleCandidates('wsl')) {
     const version = await readFile(join(dir, WSL_BROWSER_NETWORK_RELAY_VERSION_FILE), 'utf8').then(
       (text) => text.trim(),
@@ -64,7 +64,7 @@ function relayDir(homeDir: string, version: string): string {
 }
 
 /** launch.sh finds its own directory, so one script serves every host's relay home. */
-export function buildBrowserNetworkRelayLaunchScript(version: string): string {
+function buildBrowserNetworkRelayLaunchScript(version: string): string {
   return [
     '#!/bin/sh',
     // Escape `*` so naive comment strippers do not treat the POSIX suffix trim as a block comment.
@@ -79,7 +79,7 @@ export function buildBrowserNetworkRelayLaunchScript(version: string): string {
   ].join('\n')
 }
 
-export function buildBrowserNetworkRelayInstallScript(
+function buildBrowserNetworkRelayInstallScript(
   homeDir: string,
   bundle: Buffer,
   version: string

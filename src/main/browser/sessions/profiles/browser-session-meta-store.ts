@@ -1,12 +1,12 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import {
   durableWriteTempPath,
   writeFileDurableIfCurrent
 } from '../../../filesystem/durable-file-write'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type PendingBrowserCookieImport =
   | string

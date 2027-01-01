@@ -1,13 +1,15 @@
 import { StyleSheet } from 'react-native'
+import { glassSurface } from '../../components/glass/glass-surface'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 const FLOATING_CONTROLS_BOTTOM = spacing.md
 const LOAD_EARLIER_HEIGHT = 44
-const RETRY_PILL_HEIGHT = 28
+const RETRY_PILL_HEIGHT = 36
 
-export const stylesSheet = themedStyleSheet((colors) => ({
-  gestureRoot: { flex: 1 },
+export const stylesSheet = themedStyleSheet((colors, scheme) => ({
+  // The chat's ground, for where its column has ridden up with the keyboard.
+  gestureRoot: { flex: 1, backgroundColor: colors.chatCanvas },
   root: {
     flex: 1,
     backgroundColor: colors.chatCanvas
@@ -48,10 +50,12 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm
   },
+  floatingControlsInRail: { display: 'none' },
   listWrap: {
     flex: 1,
     position: 'relative'
   },
+  listFill: { flex: 1 },
   // Clear of the edge fades at either end.
   listContent: {
     paddingTop: spacing.lg,
@@ -64,9 +68,11 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
+    ...glassSurface('control', scheme, {
+      backgroundColor: colors.bgRaised,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.borderSubtle
+    })
   },
   loadEarlier: {
     alignItems: 'center',
@@ -87,10 +93,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: RETRY_PILL_HEIGHT,
     paddingVertical: spacing.xxs,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
+    borderRadius: radii.button,
+    backgroundColor: colors.translucentFill
   },
   retryPillPressed: {
     opacity: feedback.pressedOpacity
