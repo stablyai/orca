@@ -9,6 +9,8 @@ const MOBILE = path.resolve(import.meta.dirname, '../../../../mobile')
 const TSCONFIG = path.join(MOBILE, 'tsconfig.json')
 // The app reaches about 1600 and the terminal document 80; fewer means the imports are not followed.
 const MIN_SHARED_FILES = 50
+// Metro's order for the phone app, without its style files.
+const METRO_EXTENSIONS = ['.ts', '.tsx', '.mjs', '.js', '.jsx', '.json', '.cjs']
 const ts = getTypeScript()
 
 /** `paths` patterns that lead to a package in mobile/node_modules, not only to its types. */
@@ -34,7 +36,7 @@ function readMetroPackages() {
 }
 
 /** Packages that files outside mobile/ import in one phone bundle, each with its importers. */
-async function collectSharedPackages(entryPoints, suffixes) {
+async function collectSharedPackages(entryPoints, resolveExtensions) {
   const packages = new Map()
   const recordPackages = {
     name: 'record-packages',
@@ -58,9 +60,7 @@ async function collectSharedPackages(entryPoints, suffixes) {
     absWorkingDir: MOBILE,
     entryPoints,
     tsconfig: TSCONFIG,
-    resolveExtensions: suffixes.flatMap((suffix) =>
-      ['.tsx', '.ts', '.js', '.json'].map((extension) => suffix + extension)
-    ),
+    resolveExtensions,
     platform: 'neutral',
     bundle: true,
     metafile: true,
@@ -91,8 +91,11 @@ if (routes.length === 0) {
   throw new Error('Found no screens in mobile/app.')
 }
 for (const platform of ['ios', 'android']) {
-  const suffixes = [`.${platform}`, '.native', '']
-  for (const [specifier, files] of await collectSharedPackages(['index.js', ...routes], suffixes)) {
+  const extensions = METRO_EXTENSIONS.flatMap((extension) =>
+    [`.${platform}`, '.native', ''].map((suffix) => suffix + extension)
+  )
+  const packages = await collectSharedPackages(['index.js', ...routes], extensions)
+  for (const [specifier, files] of packages) {
     const places = [
       !isCovered(specifier) && '`singlePackageOwners` in mobile/metro.config.js',
       !isInstalled(specifier) && '`dependencies` in mobile/package.json'
@@ -106,8 +109,11 @@ for (const platform of ['ios', 'android']) {
 }
 
 // mobile's postinstall bundles the terminal document, without either list.
-const documentEntry = 'src/terminal/document/native-document-entry.ts'
-for (const [specifier, files] of await collectSharedPackages([documentEntry], [''])) {
+const documentPackages = await collectSharedPackages(
+  ['src/terminal/document/native-document-entry.ts'],
+  ['.tsx', '.ts', '.js', '.json']
+)
+for (const [specifier, files] of documentPackages) {
   problems.add(
     `${files.join(', ')} imports \`${specifier}\`, but mobile/scripts/build-terminal-document-script.mjs finds no packages for code outside mobile/. Move the import to a file that the terminal document does not use.`
   )
