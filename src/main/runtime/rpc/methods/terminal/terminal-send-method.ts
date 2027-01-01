@@ -282,7 +282,7 @@ export const TERMINAL_SEND_METHODS = [
           mobileFloorClaim.current?.rollback()
         }
         if (leaf?.ptyId && result.writeSettlement?.outcome === 'refused') {
-          forgetTerminalAnswer(leaf.ptyId)
+          forgetTerminalAnswer(leaf.ptyId, params)
         }
         if (
           result.accepted === true &&

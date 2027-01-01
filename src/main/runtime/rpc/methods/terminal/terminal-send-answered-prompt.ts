@@ -22,10 +22,14 @@ const ESCAPE = '\x1b'
 const lastAsked = new Map<string, { question: string; at: number }>()
 
 /** What each terminal's question looked like as it got its last key. */
-const lastAnswered = new Map<string, { shown: string; at: number }>()
+const lastAnswered = new Map<string, { shown: string; at: number; send: object }>()
 
-/** For a key that turned out not to be written. */
-export const forgetTerminalAnswer = (ptyId: string): void => void lastAnswered.delete(ptyId)
+/** For a send that turned out not to be written. */
+export function forgetTerminalAnswer(ptyId: string, send: object): void {
+  if (lastAnswered.get(ptyId)?.send === send) {
+    lastAnswered.delete(ptyId)
+  }
+}
 
 /** Whether the pane has asked this only since. Its agent can report the same question again while it waits. */
 function justAsked(paneKey: string, question: string, at: number): boolean {
@@ -140,7 +144,7 @@ export function answeredPromptAssertion(
     }
     const shown = answers && readShown(ptyId)
     if (shown) {
-      lastAnswered.set(ptyId, { shown, at: Date.now() })
+      lastAnswered.set(ptyId, { shown, at: Date.now(), send: params })
     }
   }
 }
