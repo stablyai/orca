@@ -97,6 +97,35 @@ async function finishSent(
   return said
 }
 
+function creationParent(
+  repo: MobileWorkspaceRepo,
+  parentId?: string
+): WorktreeCreateParent | undefined {
+  return parentId && repo.kind !== 'folder'
+    ? { parentWorkspace: `id:${parentId}`, parentWorkspaceOrigin: 'manual' }
+    : undefined
+}
+
+// Folder projects register the workspace without recording its parent during creation.
+async function attachFolderParent(
+  client: RpcClient,
+  parentId: string,
+  created: { worktreeId: string; warning?: string }
+): Promise<void> {
+  try {
+    worktreeParentWrite.interpret(
+      await worktreeParentWrite.request(client, {
+        worktree: `id:${created.worktreeId}`,
+        parentWorktree: `id:${parentId}`
+      })
+    )
+  } catch {
+    created.warning = [created.warning, createCopy.parentUnconfirmedMessage()]
+      .filter(Boolean)
+      .join(' ')
+  }
+}
+
 export function useNewWorkspaceCreateSubmit(args: {
   repoChoices?: RepoChoices
   client: RpcClient | null
@@ -262,10 +291,6 @@ export function useNewWorkspaceCreateSubmit(args: {
         await refuse(createCopy.parentProjectChangedMessage())
         return
       }
-      const parent =
-        parentId && selectedRepo.kind !== 'folder'
-          ? { parentWorkspace: `id:${parentId}`, parentWorkspaceOrigin: 'manual' as const }
-          : undefined
       // Setup is checked and shown for the repo the create lands in, which a work item may not share.
       const setupRepo =
         createRepoId === selectedRepo.id
@@ -325,7 +350,7 @@ export function useNewWorkspaceCreateSubmit(args: {
         worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
         agentLaunchSupported: args.getAgentLaunchSupport(),
         repoChoices: createRepoId === selectedRepo.id ? args.repoChoices : undefined,
-        parent: folder?.parent ?? parent
+        parent: folder?.parent ?? creationParent(selectedRepo, parentId)
       }
       if (abandoned.current) {
         return
@@ -365,20 +390,8 @@ export function useNewWorkspaceCreateSubmit(args: {
         return
       }
       outcome = 'created'
-      // Folder projects register the workspace without recording its parent during creation.
       if (parentId && selectedRepo.kind === 'folder') {
-        try {
-          worktreeParentWrite.interpret(
-            await worktreeParentWrite.request(client, {
-              worktree: `id:${result.worktreeId}`,
-              parentWorktree: `id:${parentId}`
-            })
-          )
-        } catch {
-          result.warning = [result.warning, createCopy.parentUnconfirmedMessage()]
-            .filter(Boolean)
-            .join(' ')
-        }
+        await attachFolderParent(client, parentId, result)
       }
       if (presenting() && (!sent.current || folder)) {
         triggerSuccess()
