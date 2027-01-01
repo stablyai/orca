@@ -319,7 +319,7 @@ const MIXED_QUOTA_ACCOUNTS: SampleAccount[] = [
   },
   {
     id: 'mix-3',
-    email: 'long.reset@gmail.com',
+    email: 'alexander.volkov.team@example.com',
     geminiPercent: 45,
     limits: {
       provider: 'antigravity',
@@ -349,7 +349,7 @@ const MIXED_QUOTA_ACCOUNTS: SampleAccount[] = [
       usageMetadata: {
         source: 'cli',
         attemptedSources: ['cli'],
-        account: { id: 'mix-3', email: 'long.reset@gmail.com' }
+        account: { id: 'mix-3', email: 'alexander.volkov.team@example.com' }
       }
     }
   }
