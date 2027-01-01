@@ -335,17 +335,18 @@ export function tidyUpChatTitle(
 }
 
 /** `ownerChatLines`' `leftOut`: every turn with a message by someone a team shares the bot with, unless
- *  they have full access to it now. */
+ *  they have full access to it now, and on a bot with a team a first turn that may go on with one. */
 export function teamMemberItems(
   journal: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
-  roles: Pick<BotShareRoles, 'accessOf'>,
+  roles: Pick<BotShareRoles, 'accessOf' | 'teamOf'>,
   botId: string
 ): ReadonlySet<string> {
-  return itemsOfTurnsWith(journal, (body) => {
+  const isMembers = (body: AgentJournalItemBody) => {
     const mark = teamMark(body)
     const accountId = mark?.by === 'device' && mark.accountId
     return !!mark && !(accountId && roles.accessOf({ botId, accountId }) === 'full')
-  })
+  }
+  return itemsOfTurnsWith(journal, isMembers, roles.teamOf(botId) !== undefined)
 }
 
 /** Reserve each chat's usual share, then give the spare room to the newest chats first. */

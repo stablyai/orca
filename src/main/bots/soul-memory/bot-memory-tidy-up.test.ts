@@ -299,7 +299,11 @@ describe('Tidy-up chats of a bot a team has', () => {
   ) => {
     const journal = { items, submissions }
     const roles = {
-      accessOf: ({ accountId }: { accountId: string }) => team[accountId] ?? ('none' as const)
+      accessOf: ({ accountId }: { accountId: string }) => team[accountId] ?? ('none' as const),
+      teamOf: () =>
+        Object.keys(team).length > 0
+          ? { key: 't1', orgId: 'acme', teamName: 'Acme', ownerId: 'maya', readAt: 1, people: [] }
+          : undefined
     }
     return ownerChatLines(journal, 0, teamMemberItems(journal, roles, 'scout')).map(
       ({ by, text }) => `${by}: ${text}`
@@ -396,6 +400,10 @@ describe('Tidy-up chats of a bot a team has', () => {
       'bot: Noted maya.'
     ])
     expect(read([...lea, ...maya, ...turn('go', goOn)])).toContain('bot: Noted go.')
+    // Her message is from before what tonight reads.
+    const cut = [...turn('go', goOn), ...turn('again', goOn), ...maya]
+    expect(read(cut, { lea: 'member' })).toEqual(['owner: Use short titles.', 'bot: Noted maya.'])
+    expect(read(cut)).toContain('bot: Noted go.')
   })
 
   it('leaves out both answers to one message of a Member', () => {

@@ -144,13 +144,15 @@ export function ownerOnlyTurns(
 }
 
 /** The items of every turn a message `matches` picks opened or joined, of Orca's continues of those
- *  turns, and those messages. */
+ *  turns, and those messages. With `unseenStart`, also of continues the journal begins with: whose
+ *  turn they go on with is from before it. */
 export function itemsOfTurnsWith(
   { items, submissions }: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
-  matches: (body: AgentJournalItemBody) => boolean
+  matches: (body: AgentJournalItemBody) => boolean,
+  unseenStart = false
 ): ReadonlySet<string> {
   const found = new Set(items.flatMap(({ body, itemId }) => (matches(body) ? itemId : [])))
-  if (found.size === 0) {
+  if (found.size === 0 && !unseenStart) {
     return found
   }
   const placed = new Map([
@@ -167,7 +169,7 @@ export function itemsOfTurnsWith(
   const anchors = structuredAgentTurnAnchors(items, submissions)
   const sends = personSendsOf(submissions)
   const continues = new Set(items.flatMap((i) => (isOrcasContinue(i, sends) ? i.itemId : [])))
-  let goesOn = false
+  let goesOn = unseenStart
   for (const [turnId, openerId] of anchors) {
     if (found.has(openerId) || (goesOn && continues.has(openerId))) {
       turns.add(turnId)
