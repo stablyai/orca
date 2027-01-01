@@ -14,7 +14,7 @@ import { deliver } from '@/lib/workspace/ownership/review-bot-open'
 import { currentBotNeedsYouItems } from '@/components/bots/hosts/use-bot-needs-you-items'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { AppStateView } from '@/store/retained-views/app-state-view'
-import { botRefKey, botTarget, callBotRpc } from '@/lib/bot-hosts'
+import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import {
   readBotHostState,
   readBotItemsNeedingOwner,
@@ -85,7 +85,7 @@ async function openNeed(
     return deliver(bot, { kind: 'chat', sessionId }, signal, home)
   }
   if (need?.kind === 'session' && need.row.kind === 'worker') {
-    const open = botWorkerRowOpener(need.row, botTarget(bot), signal)
+    const open = botWorkerRowOpener(need.row, bot, signal)
     if (open) {
       return open()
     }

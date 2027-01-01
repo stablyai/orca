@@ -18,7 +18,11 @@ import { turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { BotShareRoles } from '../../../../../bots/team-share/bot-share-roles'
 import { createBotWriterLines } from '../../../../../bots/turns/bot-writer-line'
-import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
+import {
+  DESKTOP_RPC_CALLER,
+  LOCAL_CLI_RPC_CALLER,
+  type RpcCallerIdentity
+} from '../../../callers/rpc-caller-identity'
 import { withCallerHome } from '../../automations/runs-in-caller-chat'
 import {
   caller,
@@ -31,7 +35,10 @@ import {
   setupBotMail,
   WORKER
 } from '../../orchestration/messaging/bot-recipient.test-fixture'
+import { RpcDispatcher } from '../../../dispatcher'
 import { createOrchestrationRpcHarness } from '../../orchestration/rpc-test-harness'
+import { BOT_CHATS_METHODS } from '../../bots-chats'
+import * as chatList from '../chats/chat-list'
 import { askForBotChange } from '../wishes/ask-for-bot-change'
 import { readBotTurn } from '../../orchestration/messaging/bot-recipient'
 import { chatsOfMembersTurn, memberTurnRefuses } from './member-turn'
@@ -446,6 +453,25 @@ it('lists every chat in a turn of somebody who sees them all, else this one and 
   journals[RANGER_THREAD] = []
   const keeps = await chatsOfMembersTurn(runtime, RANGER_THREAD, 'ranger')
   expect(keeps && rows.map(keeps)).toEqual([true, false, false])
+})
+
+it('limits the chats only for the bot’s own commands, never for the owner’s window', async () => {
+  const chat = { title: null, lastActivityAt: 1, lastAsked: null, lastSaid: null, closed: false }
+  const rows = [DOCS_CHAT, WORKER].map((id) => ({ ...chat, id, self: false, home: false }))
+  vi.spyOn(chatList, 'readBotChats').mockResolvedValue(rows)
+  const dispatcher = new RpcDispatcher({ runtime, methods: BOT_CHATS_METHODS })
+  const params = { botId: 'ranger', callerSessionId: RANGER_THREAD, all: true }
+  const listed = (from: RpcCallerIdentity) =>
+    dispatcher.dispatch(
+      { id: 'r1', authToken: 't', method: 'bots.chats', params },
+      { caller: from }
+    )
+  // A new chat, and one whose newest turn a Member started.
+  for (const turns of [[], [message('m1', typed('lea'))]]) {
+    journals[RANGER_THREAD] = turns
+    expect(await listed(LOCAL_CLI_RPC_CALLER)).toMatchObject({ result: { chats: [] } })
+    expect(await listed(DESKTOP_RPC_CALLER)).toMatchObject({ result: { chats: rows } })
+  }
 })
 
 it('lists for a helper outside the bot’s home what whoever it works for sees', async () => {
