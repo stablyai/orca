@@ -382,7 +382,7 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
     }
   })
 
-  it('does not re-add forgotten or disposed targets to relayMonitored when an in-flight probe settles', async () => {
+  it('stops rechecking a forgotten or disposed daemon when an in-flight probe settles', async () => {
     vi.useFakeTimers()
 
     const cases = ['busy', 'error', 'live-relay'] as const
@@ -448,7 +448,7 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
     }
   })
 
-  it('does not poison relayMonitored when canMonitorRecheck turns false during an in-flight probe', async () => {
+  it('stops rechecking a daemon that gets a routed session during an in-flight probe', async () => {
     vi.useFakeTimers()
 
     const outcomes = ['busy', 'unverifiable', 'error', 'live-relay'] as const

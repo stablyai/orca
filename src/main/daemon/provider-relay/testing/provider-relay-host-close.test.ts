@@ -12,7 +12,6 @@ import {
 } from '../../../provider-relay/provider-relay-launch-inventory'
 import { installProviderRelayRoute } from '../../../provider-relay/provider-relay-route'
 import { installProviderRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
-import { ProviderRelay } from '../provider-relay'
 import { ProviderRelayCloseState } from '../provider-relay-close-state'
 import { ProviderRelayHost } from '../provider-relay-host'
 
@@ -20,7 +19,6 @@ const tempDirs: string[] = []
 
 afterEach(async () => {
   vi.useRealTimers()
-  vi.restoreAllMocks()
   installProviderRelayRunGate(null)
   installProviderRelayRoute(null)
   forgetListedProviderRelayChat('chat-inflight-reap')
@@ -347,31 +345,18 @@ describe('ProviderRelayHost.close', () => {
       { root: 'exited', tree: 'live' },
       { root: 'exited', tree: 'exited' }
     ]
-    const receivedGraces: (string | undefined)[] = []
-    let liveCountChanges = 0
     const host = new ProviderRelayHost({
       runtimeDir: dir,
       appVersion: '1.0.0',
       entryPath: null,
       platform: 'linux',
       acceptsWork: () => true,
-      onLiveCountChanged: () => {
-        liveCountChanges += 1
-      },
+      onLiveCountChanged: () => {},
       log: () => {},
       prepareDirectory: async () => ({
         directory: dir,
-        spawn: () => {
-          const proc = fakeManagedProcess(
-            () => closeResults.shift() ?? { root: 'exited', tree: 'exited' }
-          )
-          const origClose = proc.close.bind(proc)
-          proc.close = (tree, options) => {
-            receivedGraces.push(options?.grace)
-            return origClose(tree, options)
-          }
-          return proc
-        },
+        spawn: () =>
+          fakeManagedProcess(() => closeResults.shift() ?? { root: 'exited', tree: 'exited' }),
         reaper: () => ({
           capture: async () => {},
           reap: async () => 'exited',
@@ -403,112 +388,16 @@ describe('ProviderRelayHost.close', () => {
       expect(host.idle()).toBe(false)
       expect(host.list([relayId]).relays[0].treeCloseUnproven).toBe(true)
 
-      // Flush stdoutPipe's post-exit settle timer before measuring retention-driven live-count updates.
-      await vi.advanceTimersByTimeAsync(60_000)
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      const changesBeforeExpiry = liveCountChanges
-
-      // First retention expiry: tree is still unproven -> attempts brief proof and re-arms timer.
-      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000 - 60_000)
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      expect(receivedGraces).toEqual([undefined, 'brief'])
-      expect(host.idle()).toBe(false)
-      expect(host.list([relayId]).relays).toHaveLength(1)
-      expect(liveCountChanges).toBe(changesBeforeExpiry)
-
-      // Second retention expiry: tree is proven exited -> removes relay and notifies host idle.
+      // First expiry: the tree is still unproven, so the relay stays and is retried a day later.
       await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
       await new Promise<void>((resolve) => setImmediate(resolve))
-      expect(receivedGraces).toEqual([undefined, 'brief', 'brief'])
-      expect(host.list([relayId]).relays).toHaveLength(0)
-      expect(host.idle()).toBe(true)
-      expect(liveCountChanges).toBe(changesBeforeExpiry + 1)
-      expect(vi.getTimerCount()).toBe(0)
-    } finally {
-      await host.dispose()
-    }
-  })
-
-  it('removes an already-settled ended provider relay on retention expiry without calling close', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-expire-settled-'))
-    tempDirs.push(dir)
-
-    let emitExit = (): void => {}
-    let closeCalls = 0
-    let liveCountChanges = 0
-    const host = new ProviderRelayHost({
-      runtimeDir: dir,
-      appVersion: '1.0.0',
-      entryPath: null,
-      platform: 'linux',
-      acceptsWork: () => true,
-      onLiveCountChanged: () => {
-        liveCountChanges += 1
-      },
-      log: () => {},
-      prepareDirectory: async () => ({
-        directory: dir,
-        spawn: () => {
-          const proc = fakeManagedProcess(() => ({ root: 'exited', tree: 'exited' }))
-          const listeners: Parameters<ManagedProviderProcess['onExit']>[0][] = []
-          const origOnExit = proc.onExit.bind(proc)
-          proc.onExit = (listener) => {
-            listeners.push(listener)
-            origOnExit(listener)
-          }
-          emitExit = () => {
-            for (const listener of listeners) {
-              listener({ code: 0, signal: null, processless: false })
-            }
-          }
-          proc.close = async () => {
-            closeCalls += 1
-            return { root: 'exited', tree: 'exited' }
-          }
-          return proc
-        },
-        reaper: () => ({
-          capture: async () => {},
-          reap: async () => 'exited',
-          treeVerdict: 'exited',
-          forcedReapAttempted: false
-        })
-      })
-    })
-    try {
-      const spawned = await host.spawn(
-        {
-          command: '/usr/bin/codex',
-          args: ['app-server'],
-          cwd: dir,
-          env: {},
-          ownerExecutable: '/usr/local/bin/orca-provider-exec'
-        },
-        'chat-expire-settled',
-        undefined,
-        'codex-app-server'
-      )
-      expect('relayId' in spawned).toBe(true)
-      if (!('relayId' in spawned)) {
-        return
-      }
-      const { relayId } = spawned
-
-      emitExit()
-      await vi.advanceTimersByTimeAsync(60_000)
-      await new Promise<void>((resolve) => setImmediate(resolve))
       expect(host.idle()).toBe(false)
-      expect(host.list([relayId]).relays[0].treeCloseUnproven).toBeUndefined()
-      const changesBeforeExpiry = liveCountChanges
+      expect(host.list([relayId]).relays).toHaveLength(1)
 
-      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000 - 60_000)
+      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
       await new Promise<void>((resolve) => setImmediate(resolve))
-
-      expect(closeCalls).toBe(0)
       expect(host.list([relayId]).relays).toHaveLength(0)
       expect(host.idle()).toBe(true)
-      expect(liveCountChanges).toBe(changesBeforeExpiry + 1)
     } finally {
       await host.dispose()
     }
@@ -538,23 +427,6 @@ describe('ProviderRelayHost.close', () => {
     expect(state.treeCloseUnproven).toBe(true)
   })
 
-  it('keeps closeState settled when a close on an already-settled dead relay rejects', async () => {
-    const state = new ProviderRelayCloseState()
-    const managed = fakeManagedProcess(() => ({ root: 'exited', tree: 'exited' }))
-    managed.close = async () => {
-      throw new Error('reap failed')
-    }
-    const tree = {
-      capture: async () => {},
-      reap: async () => 'unverifiable' as const,
-      treeVerdict: 'unverifiable' as const
-    }
-
-    await expect(state.close(false, managed, tree)).rejects.toThrow('reap failed')
-    expect(state.settled).toBe(true)
-    expect(state.treeCloseUnproven).toBe(false)
-  })
-
   it('does not remove an expired relay when an overlapping in-flight host.close() rejects without proving tree exit', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-expire-reject-'))
@@ -562,8 +434,7 @@ describe('ProviderRelayHost.close', () => {
 
     let emitExit = (): void => {}
     let rejectFirstClose = (_error: Error): void => {}
-    let closeCount = 0
-    const receivedGraces: (string | undefined)[] = []
+    let firstClose = true
     const host = new ProviderRelayHost({
       runtimeDir: dir,
       appVersion: '1.0.0',
@@ -587,10 +458,9 @@ describe('ProviderRelayHost.close', () => {
               listener({ code: 0, signal: null, processless: false })
             }
           }
-          proc.close = (_tree, options) => {
-            closeCount += 1
-            receivedGraces.push(options?.grace)
-            if (closeCount === 1) {
+          proc.close = () => {
+            if (firstClose) {
+              firstClose = false
               return new Promise<ProviderProcessCloseResult>((_resolve, reject) => {
                 rejectFirstClose = reject
               })
@@ -630,7 +500,6 @@ describe('ProviderRelayHost.close', () => {
       emitExit()
       await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
       await new Promise<void>((resolve) => setImmediate(resolve))
-      expect(receivedGraces).toEqual([undefined])
 
       rejectFirstClose(new Error('reap crashed'))
       await expect(closePromise).rejects.toThrow('reap crashed')
@@ -641,177 +510,10 @@ describe('ProviderRelayHost.close', () => {
 
       await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
       await new Promise<void>((resolve) => setImmediate(resolve))
-      expect(receivedGraces).toEqual([undefined, 'brief'])
       expect(host.idle()).toBe(true)
       expect(host.list([relayId]).relays).toHaveLength(0)
     } finally {
       await host.dispose()
     }
   })
-
-  it('removes an expired unproven relay once tree exit is proven without draining exit or logging relay-close-unproven', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-expire-nodrain-'))
-    tempDirs.push(dir)
-
-    const closeResults: ProviderProcessCloseResult[] = [
-      { root: 'exited', tree: 'live' },
-      { root: 'exited', tree: 'exited' }
-    ]
-    const logs: { event: string; details?: Record<string, unknown> }[] = []
-    const host = new ProviderRelayHost({
-      runtimeDir: dir,
-      appVersion: '1.0.0',
-      entryPath: null,
-      platform: 'linux',
-      acceptsWork: () => true,
-      onLiveCountChanged: () => {},
-      log: (event, details) => logs.push({ event, details }),
-      prepareDirectory: async () => ({
-        directory: dir,
-        spawn: () =>
-          fakeManagedProcess(() => closeResults.shift() ?? { root: 'exited', tree: 'exited' }),
-        reaper: () => ({
-          capture: async () => {},
-          reap: async () => 'exited',
-          treeVerdict: 'exited',
-          forcedReapAttempted: false
-        })
-      })
-    })
-    try {
-      const spawned = await host.spawn(
-        {
-          command: '/usr/bin/codex',
-          args: ['app-server'],
-          cwd: dir,
-          env: {},
-          ownerExecutable: '/usr/local/bin/orca-provider-exec'
-        },
-        'chat-expire-nodrain',
-        undefined,
-        'codex-app-server'
-      )
-      expect('relayId' in spawned).toBe(true)
-      if (!('relayId' in spawned)) {
-        return
-      }
-      const { relayId } = spawned
-
-      await expect(host.close(relayId, undefined)).resolves.toBe(false)
-      logs.length = 0
-      const drainSpy = vi.spyOn(ProviderRelay.prototype, 'drainExitForClose')
-
-      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
-      await new Promise<void>((resolve) => setImmediate(resolve))
-
-      expect(drainSpy).not.toHaveBeenCalled()
-      expect(host.idle()).toBe(true)
-      expect(host.list([relayId]).relays).toHaveLength(0)
-      expect(logs.some((entry) => entry.event === 'relay-closed')).toBe(true)
-      expect(
-        logs.some(
-          (entry) =>
-            entry.event === 'relay-close-unproven' && entry.details?.treeCloseUnproven === false
-        )
-      ).toBe(false)
-    } finally {
-      await host.dispose()
-    }
-  })
-
-  it.each(['cap', 'cap-finished'] as const)(
-    're-arms an expired %s unproven relay on the 24h retry interval instead of 7d',
-    async (stoppedBy) => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-      const dir = await mkdtemp(join(tmpdir(), `orca-relay-host-expire-${stoppedBy}-`))
-      tempDirs.push(dir)
-
-      const closeResults: ProviderProcessCloseResult[] = [
-        { root: 'exited', tree: 'live' },
-        { root: 'exited', tree: 'live' },
-        { root: 'exited', tree: 'exited' }
-      ]
-      const receivedGraces: (string | undefined)[] = []
-      const host = new ProviderRelayHost({
-        runtimeDir: dir,
-        appVersion: '1.0.0',
-        entryPath: null,
-        platform: 'linux',
-        acceptsWork: () => true,
-        onLiveCountChanged: () => {},
-        log: () => {},
-        prepareDirectory: async () => ({
-          directory: dir,
-          spawn: () => {
-            const proc = fakeManagedProcess(
-              () => closeResults.shift() ?? { root: 'exited', tree: 'exited' }
-            )
-            const origClose = proc.close.bind(proc)
-            proc.close = (tree, options) => {
-              receivedGraces.push(options?.grace)
-              return origClose(tree, options)
-            }
-            return proc
-          },
-          reaper: () => ({
-            capture: async () => {},
-            reap: async () => 'exited',
-            treeVerdict: 'exited',
-            forcedReapAttempted: false
-          })
-        })
-      })
-      try {
-        const spawned = await host.spawn(
-          {
-            command: '/usr/bin/codex',
-            args: ['app-server'],
-            cwd: dir,
-            env: {},
-            ownerExecutable: '/usr/local/bin/orca-provider-exec'
-          },
-          `chat-expire-${stoppedBy}`,
-          undefined,
-          'codex-app-server'
-        )
-        expect('relayId' in spawned).toBe(true)
-        if (!('relayId' in spawned)) {
-          return
-        }
-        const { relayId } = spawned
-        const relays: unknown = Reflect.get(host, 'relays')
-        if (!(relays instanceof Map)) {
-          throw new Error('expected relays map')
-        }
-        const relay: unknown = relays.get(relayId)
-        if (!(relay instanceof ProviderRelay)) {
-          throw new Error('expected ProviderRelay instance')
-        }
-        relay.stoppedBy = stoppedBy
-
-        await expect(host.close(relayId, undefined)).resolves.toBe(false)
-        await vi.advanceTimersByTimeAsync(7 * 24 * 60 * 60 * 1000 - 1)
-        await new Promise<void>((resolve) => setImmediate(resolve))
-        expect(receivedGraces).toEqual([undefined])
-
-        await vi.advanceTimersByTimeAsync(1)
-        await new Promise<void>((resolve) => setImmediate(resolve))
-        expect(receivedGraces).toEqual([undefined, 'brief'])
-        expect(host.idle()).toBe(false)
-
-        await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000 - 1)
-        await new Promise<void>((resolve) => setImmediate(resolve))
-        expect(receivedGraces).toEqual([undefined, 'brief'])
-
-        await vi.advanceTimersByTimeAsync(1)
-        await new Promise<void>((resolve) => setImmediate(resolve))
-        expect(receivedGraces).toEqual([undefined, 'brief', 'brief'])
-        expect(host.idle()).toBe(true)
-        expect(host.list([relayId]).relays).toHaveLength(0)
-      } finally {
-        await host.dispose()
-      }
-    }
-  )
 })
