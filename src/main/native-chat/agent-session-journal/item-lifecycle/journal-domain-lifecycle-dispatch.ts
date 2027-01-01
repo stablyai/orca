@@ -17,8 +17,11 @@ import { unsentSendIsOwnersWork } from '../queued-messages/journal-unsent-send-h
 function keepRejectedSend(
   attempt: JournalDomainSubmissionAttempt,
   dispatch: Extract<ResolveDispatchInput, { state: 'rejected' }>,
-  failedStart = false
+  { keepFailedStart: failedStart = false, returnCard }: JournalLifecycleBatchInput
 ): boolean {
+  if (returnCard) {
+    return attempt.admittedPersonal && attempt.submission.dispatchState === 'pending'
+  }
   const queued = isQueuedAgentJournalSubmission(attempt.submission)
   if (attempt.admittedPersonal && queued) {
     return true
@@ -72,13 +75,17 @@ export function applyJournalDomainLifecycleDispatches(
   for (let dispatch of dispatches) {
     if (dispatch.state === 'rejected' && dispatch.rejection?.kind !== 'cancelled') {
       const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
-      const returnCard = input.returnCard && attempt?.submission.dispatchState === 'pending'
-      if (returnCard && attempt.submission.queuedMessageId && !attempt.admission.batchMessageIds) {
+      const keep = attempt && keepRejectedSend(attempt, dispatch, input)
+      if (
+        keep &&
+        input.returnCard &&
+        attempt.submission.queuedMessageId &&
+        !attempt.admission.batchMessageIds
+      ) {
         dispatch = { ...dispatch, keptAsQueuedMessageId: attempt.submission.queuedMessageId }
       }
       const body =
-        attempt?.admission.familyId === null &&
-        (returnCard || keepRejectedSend(attempt, dispatch, input.keepFailedStart))
+        keep && attempt.admission.familyId === null
           ? readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
           : null
       if (
