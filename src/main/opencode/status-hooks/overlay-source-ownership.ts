@@ -5,7 +5,7 @@ import type { OpenCodeOverlayManifest } from './opencode-overlay-manifest'
 import { sourceOverlayDirName } from './overlay-dir-names'
 import { isFileMissing } from '#shared/errors/errno-code'
 
-export type SourceDirectoryPresence = 'present' | 'absent' | 'unverifiable'
+type SourceDirectoryPresence = 'present' | 'absent' | 'unverifiable'
 
 export async function inspectSourceDirectory(path: string): Promise<SourceDirectoryPresence> {
   if (!isAbsolute(path)) {

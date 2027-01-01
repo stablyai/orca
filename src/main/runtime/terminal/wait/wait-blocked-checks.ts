@@ -18,7 +18,7 @@ import {
 
 const WAIT_BLOCKED_CHECK_MIN_INTERVAL_MS = 50
 
-export type WaitBlockedChecksHost = {
+type WaitBlockedChecksHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getLeaves(ptyId: string): readonly RuntimeLeafRecord[]
   recordPermissionObservation(ptyId: string): void

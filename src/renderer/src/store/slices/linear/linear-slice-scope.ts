@@ -1,13 +1,13 @@
 import type { AppState, AppStoreGet } from '../../types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
 import {
   canonicalizeLinearIssueAttributeFilter,
   isEmptyLinearIssueAttributeFilter,
   type LinearIssueAttributeFilter
-} from '../../../../../shared/linear/issue-attribute-filter'
+} from '#shared/linear/issue-attribute-filter'
 import {
   getProviderRuntimeContextKey,
   getEnvironmentRuntimeContextKey
@@ -30,6 +30,7 @@ export function normalizeListAttributeFilter(
 
 export type LinearReadScope = {
   settings: RowLessSource
+  target: RuntimeClientTarget
   contextKey: string
   runtimeContextKey: string
   cachePrefix: string | null
@@ -78,6 +79,7 @@ function buildLinearReadScope(source: RowLessSource, target: RuntimeClientTarget
   const cachePrefix = source.kind === 'task-source' ? getTaskSourceCacheScope(source) : null
   return {
     settings: source,
+    target,
     runtimeContextKey: runtimeKey,
     contextKey: cachePrefix ? `${runtimeKey}::${cachePrefix}` : runtimeKey,
     cachePrefix,
@@ -86,7 +88,10 @@ function buildLinearReadScope(source: RowLessSource, target: RuntimeClientTarget
   }
 }
 
-export function scopedLinearCacheKey(scope: LinearReadScope, key: string): string {
+export function scopedLinearCacheKey(
+  scope: Pick<LinearReadScope, 'cachePrefix'>,
+  key: string
+): string {
   return scope.cachePrefix ? `${scope.cachePrefix}::${key}` : key
 }
 

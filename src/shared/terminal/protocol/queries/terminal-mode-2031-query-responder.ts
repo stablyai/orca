@@ -10,7 +10,7 @@ type Mode2031Parser = {
   registerEscHandler: (id: EscapeSequenceId, callback: () => boolean) => Disposable
 }
 
-export type Mode2031QueryResponder = Disposable & {
+type Mode2031QueryResponder = Disposable & {
   /** Adopt a subscription change whose bytes never reached this parser. */
   setSubscribed: (subscribed: boolean) => void
 }

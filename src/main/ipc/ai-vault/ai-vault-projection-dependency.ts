@@ -16,7 +16,7 @@ export type AiVaultProjectionDependency = {
 }
 
 /** Only subscriptions, pending requests and retained projected answers hold authority tokens. */
-export function captureAiVaultProjectionDependency(
+function captureAiVaultProjectionDependency(
   hosts: readonly string[],
   identity: (host: string) => string
 ): AiVaultProjectionDependency {

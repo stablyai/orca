@@ -1,13 +1,10 @@
 import { realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { ORCAD_CLI_ENTRY_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { isBunCompiledExecutable } from '../../../../shared/runtime/bun-compiled-executable'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import {
-  hasStrippedCaPolicy,
-  ORCA_OS_CA_POLICY_SET_ENV
-} from '../../../../shared/network/os-ca-policy'
+import { ORCAD_CLI_ENTRY_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
+import { errorMessage } from '#shared/errors/error-message'
+import { hasStrippedCaPolicy, ORCA_OS_CA_POLICY_SET_ENV } from '#shared/network/os-ca-policy'
 import {
   execveThisProcess,
   SERVE_SUPERVISOR_APP_ROOT_ENV

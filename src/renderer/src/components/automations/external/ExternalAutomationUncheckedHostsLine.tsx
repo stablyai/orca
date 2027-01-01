@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -84,80 +83,78 @@ export function ExternalAutomationUncheckedHostsLine({
 
   return (
     <>
-      <Collapse open={Boolean(summary)}>
-        {summary ? (
-          <div
-            className="mb-1 flex h-7 min-w-0 items-center gap-2 text-xs text-muted-foreground"
-            data-external-managers="unchecked"
-            onFocus={() => {
-              focusWithinRef.current = true
-            }}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) {
-                focusWithinRef.current = false
-              }
-            }}
+      {summary ? (
+        <div
+          className="mb-1 flex h-7 min-w-0 items-center gap-2 text-xs text-muted-foreground"
+          data-external-managers="unchecked"
+          onFocus={() => {
+            focusWithinRef.current = true
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              focusWithinRef.current = false
+            }
+          }}
+        >
+          <span className="min-w-0 truncate" title={uncheckedHostsTitle(summary)}>
+            {summary.text}
+          </span>
+          <Button
+            type="button"
+            ref={retryRef}
+            variant="link-quiet"
+            size="inlineText"
+            className="shrink-0"
+            onClick={onRetry}
           >
-            <span className="min-w-0 truncate" title={uncheckedHostsTitle(summary)}>
-              {summary.text}
-            </span>
-            <Button
-              type="button"
-              ref={retryRef}
-              variant="link-quiet"
-              size="inlineText"
-              className="shrink-0"
-              onClick={onRetry}
-            >
-              {t('auto.components.automations.externalScope.retryUncheckedHosts', 'Retry')}
-            </Button>
-            {hasActions ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost-muted"
-                    ref={actionsRef}
-                    size="icon-toolbar"
-                    className="ml-auto shrink-0"
-                    aria-label={t(
-                      'auto.components.automations.externalScope.uncheckedHostActions',
-                      'Host actions'
-                    )}
+            {t('auto.components.automations.externalScope.retryUncheckedHosts', 'Retry')}
+          </Button>
+          {hasActions ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost-muted"
+                  ref={actionsRef}
+                  size="icon-toolbar"
+                  className="ml-auto shrink-0"
+                  aria-label={t(
+                    'auto.components.automations.externalScope.uncheckedHostActions',
+                    'Host actions'
+                  )}
+                >
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-w-60">
+                {removable.map((host) => (
+                  <DropdownMenuItem
+                    key={host.key}
+                    onSelect={() => {
+                      setSelectedKey(host.key)
+                      setDialogHost(host)
+                      setRemoveOpen(true)
+                    }}
                   >
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="max-w-60">
-                  {removable.map((host) => (
-                    <DropdownMenuItem
-                      key={host.key}
-                      onSelect={() => {
-                        setSelectedKey(host.key)
-                        setDialogHost(host)
-                        setRemoveOpen(true)
-                      }}
-                    >
-                      <span className="min-w-0 truncate">
-                        {nameEachHost
-                          ? t(
-                              'auto.components.automations.externalScope.removeNamedUncheckedHost',
-                              'Remove {{host}}…',
-                              { host: host.label }
-                            )
-                          : t(
-                              'auto.components.automations.externalScope.removeUncheckedHost',
-                              'Remove host…'
-                            )}
-                      </span>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
-          </div>
-        ) : null}
-      </Collapse>
+                    <span className="min-w-0 truncate">
+                      {nameEachHost
+                        ? t(
+                            'auto.components.automations.externalScope.removeNamedUncheckedHost',
+                            'Remove {{host}}…',
+                            { host: host.label }
+                          )
+                        : t(
+                            'auto.components.automations.externalScope.removeUncheckedHost',
+                            'Remove host…'
+                          )}
+                    </span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </div>
+      ) : null}
       {dialogHost ? (
         <HostRemoveDialog
           // Remount per host so one host's dialog state never carries into another's.

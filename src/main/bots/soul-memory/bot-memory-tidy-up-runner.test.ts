@@ -1,5 +1,6 @@
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { LOOK_FAILURES_TO_TURN_OFF } from '../look-around/bot-look-around-failures'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
@@ -8,6 +9,7 @@ import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { tidyUpState } from './bot-memory-tidy-up'
 import type { BotTurnEnd } from '../runs/bot-run-turn-watch'
 import { EMPTY_BOT_LOOK, type BotLookState } from '../look-around/bot-look-around-state'
+import type { LookUsageLimit } from '../automations/bot-background-run-history'
 import type { TidyUpFiles } from './bot-memory-ops-pilot'
 
 const NIGHT = new Date(2026, 10, 29, 6, 30).getTime()
@@ -16,6 +18,8 @@ const unused = async (): Promise<never> => {
   throw new Error('not used here')
 }
 
+const memoryPath = (botId: string): string => join(`/homes/${botId}`, 'MEMORY.md')
+
 /** A bot home with no pilot marker, its MEMORY.md read by `readText`. */
 function files(readText: TidyUpFiles['readText']): TidyUpFiles {
   return {
@@ -23,7 +27,8 @@ function files(readText: TidyUpFiles['readText']): TidyUpFiles {
     statFile: async () => null,
     writeText: unused,
     replaceText: unused,
-    makeDirectory: unused
+    makeDirectory: unused,
+    fileMissing: unused
   }
 }
 
@@ -89,6 +94,7 @@ function rig(count: number) {
     }),
     stopTurn: async () => ({ outcome: 'accepted' }),
     turnRunning: () => false,
+    usageLimitOf: async () => null,
     noteTidied: () => {},
     turnOff: async () => {},
     power: {
@@ -115,7 +121,7 @@ it('ends runs whose reads hang past the limit before their slots go, and they ne
     let holds = 0
     deps.power = { ...deps.power, awakeNow: () => awake, holdAwake: () => (holds++, () => {}) }
     const late: (() => void)[] = []
-    const hung = new Set(['/homes/bot-0/MEMORY.md', '/homes/bot-1/MEMORY.md'])
+    const hung = new Set([memoryPath('bot-0'), memoryPath('bot-1')])
     deps.fs = files((path) =>
       hung.has(path) ? new Promise((resolve) => late.push(() => resolve(''))) : Promise.resolve('')
     )
@@ -191,10 +197,7 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
     let readPhase = true
     const fs: TidyUpFiles = {
       readText: async (path) => {
-        if (
-          !readPhase &&
-          (path === '/homes/bot-0/MEMORY.md' || path === '/homes/bot-1/MEMORY.md')
-        ) {
+        if (!readPhase && (path === memoryPath('bot-0') || path === memoryPath('bot-1'))) {
           return new Promise<string | null>((resolve) => lateReads.push(() => resolve('')))
         }
         return memoryText.get(path) ?? ''
@@ -210,7 +213,8 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
         memoryText.set(path, after)
         return true
       },
-      makeDirectory: async () => {}
+      makeDirectory: async () => {},
+      fileMissing: async () => false
     }
     deps.fs = fs
     deps.memory = createBotMemoryRecord(fs)
@@ -247,14 +251,14 @@ it('bounds stalled apply runs, fences late writers, preserves same-bot ownership
     // Bot-2 completes and writes its own MEMORY.md cleanly.
     ends.get(sessionByBot.get('bot-2')!)?.({ outcome: 'success', message: VALID_DRAFT_REPLY })
     await vi.advanceTimersByTimeAsync(0)
-    expect(writes).toEqual(['/homes/bot-2/MEMORY.md'])
+    expect(writes).toEqual([memoryPath('bot-2')])
 
     // Late callbacks for bot-0 and bot-1 now resolve: fenced, so neither writes MEMORY.md,
     // and once settled bot-0 is unblocked and peak concurrency never exceeded TIDY_UP_CONCURRENCY.
     readPhase = true
     lateReads.forEach((resolve) => resolve())
     await vi.advanceTimersByTimeAsync(0)
-    expect(writes).toEqual(['/homes/bot-2/MEMORY.md'])
+    expect(writes).toEqual([memoryPath('bot-2')])
     expect(runner.slots.holds('bot-0')).toBe(false)
     expect(runner.tidyNow('bot-0')).toEqual({ started: true })
     await vi.advanceTimersByTimeAsync(0)
@@ -281,7 +285,7 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
       error: 'failed'
     }))
     states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { runs: priorRuns } })
-    const memoryText = new Map<string, string>([['/homes/bot-0/MEMORY.md', '']])
+    const memoryText = new Map<string, string>([[memoryPath('bot-0'), '']])
     let finishReplace: (() => void) | undefined
     const fs: TidyUpFiles = {
       readText: async (path) => memoryText.get(path) ?? '',
@@ -294,7 +298,8 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
             resolve(true)
           }
         }),
-      makeDirectory: async () => {}
+      makeDirectory: async () => {},
+      fileMissing: async () => false
     }
     deps.fs = fs
     deps.memory = createBotMemoryRecord(fs)
@@ -337,7 +342,7 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
   }
 })
 
-it('reads the same chats again after a draft over the nightly limit, so facts it cut are not lost', async () => {
+it('reads the same chats again after a refused draft or one over the nightly limit, so no fact is lost', async () => {
   vi.useFakeTimers()
   try {
     const { ends, deps } = rig(1)
@@ -350,28 +355,131 @@ it('reads the same chats again after a draft over the nightly limit, so facts it
     const fs: TidyUpFiles = {
       ...files(async (path) => (path.endsWith('MEMORY.md') ? memory : null)),
       replaceText: async (_path, _before, after) => ((memory = after), true),
-      makeDirectory: async () => {}
+      makeDirectory: async () => {},
+      fileMissing: async () => true
     }
     deps.fs = fs
     deps.memory = createBotMemoryRecord(fs)
     const runner = new BotTidyUpRunner(deps)
     const facts = Array.from({ length: 10 }, (_, n) => `- 2026-11-29 new fact ${n}`)
     const all = `${[...facts, '- 2026-11-01 old fact'].join('\n')}\n`
-    const night = async () => {
+    const night = async (index = all) => {
       await runner.tick()
       await vi.advanceTimersByTimeAsync(0)
       const [sessionId, end] = [...ends][0]
       ends.delete(sessionId)
-      end({ outcome: 'success', message: `BEGIN MEMORY.md\n${all}END MEMORY.md` })
+      end({ outcome: 'success', message: `BEGIN MEMORY.md\n${index}END MEMORY.md` })
       await vi.advanceTimersByTimeAsync(0)
       clock += 86_400_000
     }
+    await night('- 2026-11-29 new fact 0: memory/gone.md\n- 2026-11-01 old fact\n')
+    expect(memory).toBe('- 2026-11-01 old fact\n')
     await night()
     expect(memory).toBe(`${[...facts.slice(0, 6), '- 2026-11-01 old fact'].join('\n')}\n`)
     await night()
     expect(memory).toBe(all)
     await night()
-    expect(readFrom).toEqual([NIGHT - 86_400_000, NIGHT - 86_400_000, NIGHT + 86_400_000])
+    const first = NIGHT - 86_400_000
+    expect(readFrom).toEqual([first, first, first, NIGHT + 2 * 86_400_000])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+const MINUTE_MS = 60_000
+const DAY_MS = 24 * 60 * MINUTE_MS
+
+/** One bot whose Tidy-up turns end at once; needs fake timers. */
+function nightsRig() {
+  const { states, ends, deps } = rig(1)
+  const host: { clock: number; limit: LookUsageLimit | null } = { clock: NIGHT, limit: null }
+  deps.now = () => host.clock
+  deps.usageLimitOf = async () => host.limit
+  deps.turnOff = vi.fn(async () => {})
+  const runner = new BotTidyUpRunner(deps)
+  const tickAt = async (
+    at: number,
+    end: BotTurnEnd = { outcome: 'failure', message: '' }
+  ): Promise<void> => {
+    host.clock = at
+    await runner.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    const running = [...ends.values()]
+    ends.clear()
+    running.forEach((settleTurn) => settleTurn(end))
+    await vi.advanceTimersByTimeAsync(0)
+  }
+  return { host, deps, tickAt, runs: () => tidyUpState(states.get('bot-0') ?? {}).runs }
+}
+
+it('runs a Tidy-up its usage limit stopped once more after the reset, never as a failure', async () => {
+  vi.useFakeTimers()
+  try {
+    const { host, deps, tickAt, runs } = nightsRig()
+    const nights = LOOK_FAILURES_TO_TURN_OFF / 2
+    for (let night = 0; night < nights; night++) {
+      const at = NIGHT + night * DAY_MS
+      const known = night % 2 === 0
+      const reset = at + (known ? 20 : 60) * MINUTE_MS
+      host.limit = known ? { resetsAt: reset } : {}
+      await tickAt(at)
+      await tickAt(reset - MINUTE_MS)
+      expect(runs()).toHaveLength(night * 2 + 1)
+      // The retry stops too, its reset unknown or already past.
+      await tickAt(reset)
+      await tickAt(reset + 61 * MINUTE_MS)
+      await tickAt(at + 20 * 60 * MINUTE_MS)
+      expect(runs()).toHaveLength(night * 2 + 2)
+    }
+    expect(runs().every((run) => run.usageLimited)).toBe(true)
+    expect(deps.turnOff).not.toHaveBeenCalled()
+
+    host.limit = null
+    await tickAt(NIGHT + nights * DAY_MS)
+    await tickAt(NIGHT + nights * DAY_MS + 120 * MINUTE_MS)
+    expect(runs()).toHaveLength(LOOK_FAILURES_TO_TURN_OFF + 1)
+    expect(runs().at(-1)?.usageLimited).toBeUndefined()
+    expect(runs().flatMap((run, index) => (run.alerted ? [index] : []))).toEqual([0])
+
+    host.limit = { resetsAt: NIGHT + 30 * DAY_MS }
+    await tickAt(NIGHT + (nights + 1) * DAY_MS)
+    await tickAt(NIGHT + (nights + 1) * DAY_MS + 120 * MINUTE_MS)
+    expect(runs()).toHaveLength(LOOK_FAILURES_TO_TURN_OFF + 2)
+    await tickAt(NIGHT + (nights + 2) * DAY_MS)
+    expect(runs()).toHaveLength(LOOK_FAILURES_TO_TURN_OFF + 3)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('notifies of nightly usage-limit stops once, until a night finishes without one', async () => {
+  vi.useFakeTimers()
+  try {
+    const { host, tickAt, runs } = nightsRig()
+    const finished: BotTurnEnd = { outcome: 'success', message: 'MEMORY.md unchanged' }
+    const stopThenRetry = async (night: number): Promise<void> => {
+      const at = NIGHT + night * DAY_MS
+      host.limit = { resetsAt: at + 20 * MINUTE_MS }
+      await tickAt(at)
+      await tickAt(at + 20 * MINUTE_MS, finished)
+    }
+    await stopThenRetry(0)
+    await stopThenRetry(1)
+    await stopThenRetry(2)
+    await tickAt(NIGHT + 3 * DAY_MS, finished)
+    await stopThenRetry(4)
+    expect(
+      runs().map(
+        (run) => (run.usageLimited ? 'limit' : (run.error ?? 'ok')) + (run.alerted ? '!' : '')
+      )
+    ).toEqual(['limit!', 'ok', 'limit', 'ok', 'limit', 'ok', 'ok', 'limit!', 'ok'])
+
+    // Long enough that the history drops the stop that notified.
+    for (let night = 5; night < 22; night++) {
+      await stopThenRetry(night)
+    }
+    expect(runs().filter((run) => run.usageLimited)).toHaveLength(15)
+    expect(runs().filter((run) => run.alerted)).toEqual([])
   } finally {
     vi.useRealTimers()
   }

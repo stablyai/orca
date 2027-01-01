@@ -5,6 +5,7 @@ import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/pro
 import type { ProjectSecretProviderKind } from '../../../../../../shared/project/secrets/project-secret-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -91,8 +92,9 @@ export function ProjectSecretBindingDialog({
 
   const [nameInput, setNameInput] = useState(initialSecretName)
   const [nameError, setNameError] = useState<string | null>(null)
-  const [providerKind, setProviderKind] = useState<SelectableSecretProviderKind>(defaultKind)
-  const [primaryInput, setPrimaryInput] = useState(() => {
+  const [initialProviderKind] = useState(defaultKind)
+  const [providerKind, setProviderKind] = useState(initialProviderKind)
+  const [initialPrimaryInput] = useState(() => {
     if (defaultKind === 'aws-secrets-manager') {
       return initialAws?.secretId ?? ''
     }
@@ -104,12 +106,22 @@ export function ProjectSecretBindingDialog({
     }
     return ''
   })
+  const [primaryInput, setPrimaryInput] = useState(initialPrimaryInput)
   const [revealValue, setRevealValue] = useState(false)
-  const [awsJsonKey, setAwsJsonKey] = useState(() => initialAws?.jsonKey ?? '')
+  const [initialAwsJsonKey] = useState(() => initialAws?.jsonKey ?? '')
+  const [awsJsonKey, setAwsJsonKey] = useState(initialAwsJsonKey)
   const [awsRegion, setAwsRegion] = useState('')
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
   const primaryInputRef = useRef<HTMLInputElement>(null)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(
+    () =>
+      nameInput !== initialSecretName ||
+      providerKind !== initialProviderKind ||
+      primaryInput !== initialPrimaryInput ||
+      awsJsonKey !== initialAwsJsonKey ||
+      awsRegion !== ''
+  )
 
   const normalizedName = (isCreate ? nameInput : initialSecretName).trim().toUpperCase()
 
@@ -213,7 +225,7 @@ export function ProjectSecretBindingDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent size="form" busy={saving}>
+      <DialogContent size="form" busy={saving} onInteractOutside={guardOutsideDismiss}>
         <DialogHeader>
           <DialogTitle>
             {isCreate
@@ -312,6 +324,7 @@ export function ProjectSecretBindingDialog({
                 setErrorText(null)
               }
             }}
+            onSubmit={handleSubmit}
             onToggleReveal={() => setRevealValue((prev) => !prev)}
             onAwsJsonKeyChange={setAwsJsonKey}
             onAwsRegionChange={setAwsRegion}

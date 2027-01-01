@@ -8,7 +8,7 @@ import type { ResolvedSourceControlAiGenerationParams } from '../../../../../sha
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type SourceControlGenerationPlanResult =
+type SourceControlGenerationPlanResult =
   | { ok: true; commandLabel: string; delivery: string; caveat: string }
   | { ok: false; error: string }
 

@@ -5,7 +5,7 @@ import {
   type OpenMobileFileTapOptions
 } from '../../../files/session-documents/mobile-file-tap-open'
 
-export type OpenMobileNativeChatFileTapOptions<T extends FileTapSessionTab> = Omit<
+type OpenMobileNativeChatFileTapOptions<T extends FileTapSessionTab> = Omit<
   OpenMobileFileTapOptions<T>,
   'terminalHandle' | 'candidates'
 > & { pathText: string }

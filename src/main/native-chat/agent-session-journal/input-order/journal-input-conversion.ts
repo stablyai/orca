@@ -9,7 +9,7 @@ import type Database from '../../../sqlite/sync-database'
 import { restoredJournalPersonAcceptance } from '../replay/journal-historical-inputs'
 import type { JournalOutcomeSource } from '../outcomes/journal-outcome-format'
 
-export type JournalNativePrefix = {
+type JournalNativePrefix = {
   entries: Map<string, JournalInputEntry>
   cards: Map<string, JournalInputCard>
   base: number

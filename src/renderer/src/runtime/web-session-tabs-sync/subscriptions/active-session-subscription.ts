@@ -1,3 +1,4 @@
+import { holdPairedTeammateView } from '../../rpc/subscriptions/paired-teammate-view-holds'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
@@ -66,6 +67,14 @@ export type ActiveSubscriptionArgs = {
 export type ActiveSessionTabsSubscription = WindowVisibilitySubscriptionParking & {
   /** The worktree became selected again while its stream stayed warm. */
   reconsiderSelected: () => void
+}
+
+function openStream(
+  streamed: streamEvents.SessionTabsStreamWorkspace,
+  ...subscription: Parameters<typeof subscribeRuntimeEnvironment>
+): ReturnType<typeof subscribeRuntimeEnvironment> {
+  streamEvents.noteSessionTabsStreamStarted(streamed)
+  return subscribeRuntimeEnvironment(...subscription)
 }
 
 export function installActiveSessionTabsSubscription({
@@ -213,10 +222,12 @@ export function installActiveSessionTabsSubscription({
     return settle
   }
 
+  const streamed = { environmentId, worktreeId: activeWorktreeId }
   const parking = installWindowVisibilitySubscriptionParking([
     holdWhileRelayedHostAsleep(environmentId, {
       subscribe: (isCurrent, { ended }) =>
-        subscribeRuntimeEnvironment(
+        openStream(
+          streamed,
           {
             selector: environmentId,
             method: 'session.tabs.subscribe',
@@ -237,10 +248,9 @@ export function installActiveSessionTabsSubscription({
                 console.warn('[web-session-tabs-sync] subscription failed:', response.error.message)
                 ended()
                 if (streamEvents.isSessionTabsAccessRefusal(response.error)) {
-                  streamEvents.noteSessionTabsStreamRefused({
-                    environmentId,
-                    worktreeId: activeWorktreeId
-                  })
+                  streamEvents.noteSessionTabsStreamRefused(streamed)
+                } else {
+                  streamEvents.noteSessionTabsStreamFailed(streamed)
                 }
                 return
               }
@@ -284,6 +294,7 @@ export function installActiveSessionTabsSubscription({
             onError: (error) => {
               if (isCurrent()) {
                 console.warn('[web-session-tabs-sync] subscription error:', error.message)
+                streamEvents.noteSessionTabsStreamFailed(streamed)
               }
             },
             onClose: () => {
@@ -293,14 +304,19 @@ export function installActiveSessionTabsSubscription({
             }
           }
         ),
-      onSubscribeError: streamEvents.warnSessionTabsSubscribeFailed,
+      onSubscribeError: (error) => {
+        streamEvents.warnSessionTabsSubscribeFailed(error)
+        streamEvents.noteSessionTabsStreamFailed(streamed)
+      },
       onUnsubscribeError: streamEvents.warnSessionTabsUnsubscribeFailed
     })
   ])
+  const releaseView = holdPairedTeammateView(activeWorktreeId)
   return Object.assign(
     () => {
       seeder.dispose()
       parking()
+      releaseView?.()
     },
     {
       restartEnded: () => parking.restartEnded(),

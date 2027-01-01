@@ -8,11 +8,11 @@ import {
   REVIEW_REFRESH_COOLDOWN_MS,
   subscribePRAutoRefreshCadence,
   type PRAutoRefreshCadence
-} from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/source-control/hosted-review/review-refresh-policy'
 import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
 import { getPRRefreshOwnerRuntimeEnvironmentId } from '@/store/github/repositories/repository-routing'
 import { hostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence'
-import type { ChecksDetailPollingPolicy } from '../../../../../../shared/github/checks/checks-detail-polling-policy'
+import type { ChecksDetailPollingPolicy } from '#shared/github/checks/checks-detail-polling-policy'
 import type { ChecksPanelPollingGroups, ChecksPanelPollingState } from './use-checks-panel-polling'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { isBridgeReviewRepo } from '@/store/slices/hosted-review/refresh/bridge-review-blur-pause'
@@ -52,6 +52,10 @@ export function useChecksDetailTimer({
   useEffect(() => {
     if (lastIdentityRef.current !== requestIdentity) {
       lastIdentityRef.current = requestIdentity
+      // An invalidated GitLab poll cannot satisfy the first read after returning to its review.
+      if (isGitLabReview && inFlightRef.current?.identity === requestIdentity) {
+        inFlightRef.current = null
+      }
       lastAttemptAtRef.current = -Infinity
       nextAttemptAtRef.current = -Infinity
       forceNextFetchRef.current = false
@@ -142,7 +146,7 @@ export function useChecksDetailTimer({
         const force =
           forceNextFetchRef.current ||
           trigger === 'visibility' ||
-          (shown && (Number.isFinite(lastAttemptAtRef.current) || checksEntryStale))
+          (shown && (isGitLabReview ? Number.isFinite(lastAttemptAtRef.current) : checksEntryStale))
         firstReadRef.current = false
         lastAttemptAtRef.current = now
         nextAttemptAtRef.current = Infinity

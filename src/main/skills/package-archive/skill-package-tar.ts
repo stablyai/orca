@@ -26,7 +26,7 @@ export type SkillTarWriteEntry = {
   bytes?: Buffer
 }
 
-export type SkillTarReadEntry = {
+type SkillTarReadEntry = {
   path: string
   size: number
   executable: boolean

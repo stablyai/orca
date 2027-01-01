@@ -1,5 +1,5 @@
 import type { IRange } from 'monaco-editor'
-import { fencedCode } from '../../../../../shared/markdown/fenced-code'
+import { fencedCode } from '#shared/markdown/fenced-code'
 
 type FormatCopiedSelectionArgs = {
   relativePath: string
@@ -66,7 +66,7 @@ export function getRemoteUrlLineRange(
   return { line }
 }
 
-export function getInclusiveEndLine(selection: IRange): number {
+function getInclusiveEndLine(selection: IRange): number {
   if (selection.startLineNumber === selection.endLineNumber) {
     return selection.endLineNumber
   }

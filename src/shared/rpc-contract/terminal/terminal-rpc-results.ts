@@ -1,6 +1,9 @@
 import type { ClaudeAgentViewResult } from '../../agent-hook-listener/providers/claude/view/claude-agent-view-constants'
 import type { OrcaSessionAddress } from '../../agent-session/identity/orca-session-address'
-import type { RuntimeCreateAgentSessionResult } from '../../agent-session/lifecycle/operations/agent-session-host-authority'
+import type {
+  RuntimeCreateAgentSessionResult,
+  RuntimeEnsureAgentSessionResult
+} from '../../agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TerminalKittyFileResult } from '../../terminal/images/terminal-kitty-file'
 import type { TerminalProcessInspection } from '../../terminal/pty/lifecycle/terminal-process-inspection'
 import type {
@@ -19,6 +22,7 @@ import type {
   RuntimeWorktreeTerminalCloseResult
 } from '../../terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalSend } from '../../terminal/runtime/runtime-terminal-send-contract'
+import type { CustomCliLaunchPublicTerminal } from '../../agent-launch/custom-cli-agents'
 import type { RuntimeTerminalReveal } from '../../workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type { WindowTabCreateReply } from './window-tab-start-params'
 
@@ -30,6 +34,23 @@ export type ExactTerminalStopResult = {
 }
 
 export type TerminalRpcResults = {
+  'customAcpAgent.launch': {
+    sessionId: string
+    handle: string
+    tabId: string
+    worktreeId: string
+    customAgentId: string
+    customAgentName: string
+    promptDelivered?: boolean
+  }
+  'customCliAgent.launch': {
+    terminal: CustomCliLaunchPublicTerminal
+    frameSeq?: number
+    customAgentId: string
+    customAgentName: string
+    promptDelivered?: boolean
+    warning?: string
+  }
   'terminal.agentId': { orcaSessionId: OrcaSessionAddress | null }
   'terminal.agentStatus': { agentStatus: RuntimeTerminalAgentStatus }
   'terminal.close': { close: RuntimeTerminalClose }
@@ -37,6 +58,7 @@ export type TerminalRpcResults = {
   'terminal.closeTab': { close: RuntimeTerminalClose }
   'terminal.create': WindowTabCreateReply & { frameSeq?: number }
   'terminal.createAgentSession': RuntimeCreateAgentSessionResult
+  'terminal.ensureAgentSession': RuntimeEnsureAgentSessionResult
   'terminal.focus': { focus: RuntimeTerminalFocus }
   'terminal.inferCodexQuestionSkip': { applied: boolean }
   'terminal.inspectProcess': { process: TerminalProcessInspection }
@@ -44,6 +66,7 @@ export type TerminalRpcResults = {
   'terminal.list': RuntimeTerminalListResult | RuntimeTerminalListResultWithoutPreview
   'terminal.read': { terminal: RuntimeTerminalRead }
   'terminal.readKittyFile': TerminalKittyFileResult
+  'terminal.recoverPane': { terminal: RuntimeTerminalResolvePane }
   'terminal.rename': { rename: RuntimeTerminalRename }
   'terminal.resolveActive': { handle: string }
   'terminal.resolveIdentity': { identity: { handle: string; live: boolean } }
@@ -62,4 +85,5 @@ export type TerminalRpcResults = {
   'terminal.submitInput': { input: string }
   'terminal.viewClaudeAgent': { view: ClaudeAgentViewResult }
   'terminal.wait': { wait: RuntimeTerminalWait }
+  'terminal.waitForSetup': { settled: true }
 }

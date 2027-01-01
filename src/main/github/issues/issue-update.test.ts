@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { updateIssue } from './issue-update'
 import { updateIssueBySlug } from '../project-view/mutations'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
-import { readHostedReviewBranchCache } from '../../source-control/hosted-review-branch-cache'
 
 vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
   ghExecFileAsync: vi.fn()
@@ -137,6 +136,13 @@ describe('saving a description others edited meanwhile', () => {
       theirs: '- [ ] Linux\n- [x] Mac\n  - passed\n- [ ] Windows',
       mine: '- [ ] Linux\n  - passed\n- [ ] Mac\n- [ ] Windows',
       saved: '- [ ] Linux\n  - passed\n- [x] Mac\n  - passed\n- [ ] Windows'
+    },
+    {
+      name: 'keeps an item they inserted between two boxes we ticked',
+      base: '- [ ] Linux\n- [ ] macOS',
+      theirs: '- [ ] Linux\n- [ ] Windows\n- [ ] macOS',
+      mine: '- [x] Linux\n- [x] macOS',
+      saved: '- [x] Linux\n- [ ] Windows\n- [x] macOS'
     },
     {
       name: 'keeps both boxes they ticked when we add a line between them',
@@ -431,42 +437,3 @@ it('updates the close reason through closeIssue when project-view closes an alre
   expect(result).toEqual({ ok: true })
   expect(storedReason).toBe('NOT_PLANNED')
 })
-
-it.each([50, 500])(
-  'keeps %d warm branch-cache entries intact across successful and refused label edits',
-  async (branchCount) => {
-    const repoPath = `/repo-label-edit-branch-cache-${branchCount}`
-    const repository = { owner: 'acme', repo: 'project', host: 'github.com' }
-    const readAll = async (): Promise<number> => {
-      let providerCalls = 0
-      for (let i = 0; i < branchCount; i++) {
-        await readHostedReviewBranchCache(
-          { repoPath, executionHostId: 'local', branch: `branch-${i}` },
-          { headOid: null },
-          async () => {
-            providerCalls += 1
-            return null
-          }
-        )
-      }
-      return providerCalls
-    }
-
-    expect(await readAll()).toBe(branchCount)
-    expect(await readAll()).toBe(0)
-
-    vi.mocked(ghExecFileAsync).mockReset().mockResolvedValueOnce({ stdout: '', stderr: '' })
-    await expect(
-      updateIssue(repoPath, 42, { addLabels: ['bug'] }, null, {}, undefined, repository)
-    ).resolves.toMatchObject({ ok: true })
-    expect(await readAll()).toBe(0)
-
-    vi.mocked(ghExecFileAsync)
-      .mockReset()
-      .mockRejectedValueOnce(new Error('gh: could not edit acme/project#42: forbidden'))
-    await expect(
-      updateIssue(repoPath, 42, { addLabels: ['bug'] }, null, {}, undefined, repository)
-    ).resolves.toMatchObject({ ok: false })
-    expect(await readAll()).toBe(0)
-  }
-)

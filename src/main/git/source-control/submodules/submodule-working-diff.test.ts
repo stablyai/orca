@@ -90,6 +90,48 @@ it('shows actual child edits and deletions after the submodule HEAD moves', asyn
   })
 })
 
+it('keeps the rename source when a conflict replaces the submodule range row', async () => {
+  await git(child, ['mv', 'range.txt', 'moved.txt'])
+  await commit(child, 'rename')
+  await git(child, ['checkout', '-qb', 'incoming'])
+  await writeFile(join(child, 'moved.txt'), 'incoming\n')
+  await git(child, ['add', 'moved.txt'])
+  await commit(child, 'incoming')
+  await git(child, ['checkout', '-q', '-'])
+  await writeFile(join(child, 'moved.txt'), 'range A\nours\n')
+  await git(child, ['add', 'moved.txt'])
+  await commit(child, 'ours')
+  await expect(
+    git(child, [
+      '-c',
+      'user.name=Submodule Fixture',
+      '-c',
+      'user.email=fixture@example.invalid',
+      'merge',
+      '--no-commit',
+      'incoming'
+    ])
+  ).rejects.toMatchObject({ code: 1 })
+
+  await writeFile(join(child, 'moved.txt'), 'partial resolution\n')
+  const status = await getSubmoduleStatus(parent, 'vendor', { includeLineStats: false })
+  expect(status.entries).toMatchObject([
+    {
+      path: 'moved.txt',
+      oldPath: 'range.txt',
+      area: 'unstaged',
+      conflictKind: 'both_modified',
+      conflictStatus: 'unresolved'
+    }
+  ])
+  const [entry] = status.entries
+  expect(
+    await getDiff(parent, `vendor/${entry.path}`, false, false, {
+      oldPath: `vendor/${entry.oldPath}`
+    })
+  ).toMatchObject({ originalContent: 'range A\n', modifiedContent: 'partial resolution\n' })
+})
+
 it('shows the checked-out commit, not a deletion, for a changed file outside the sparse checkout', async () => {
   await mkdir(join(child, 'keep'))
   await writeFile(join(child, 'keep', 'k.txt'), 'k\n')
@@ -149,6 +191,12 @@ it('does not show a deletion for a rename staged only in the child under a stage
   expect(
     await getDiff(parent, 'vendor/moved.txt', true, false, { oldPath: 'vendor/working.txt' })
   ).toMatchObject({ originalContent: '', modifiedContent: '' })
+})
+
+it("compares with the child's own HEAD, not a moved parent gitlink, when asked", async () => {
+  expect(
+    await getDiff(parent, 'vendor/range.txt', false, true, { stagedInSubmodule: true })
+  ).toMatchObject({ originalContent: 'range B\n', modifiedContent: 'range B\n' })
 })
 
 it('reads the child index separately from a staged parent gitlink for the same path', async () => {

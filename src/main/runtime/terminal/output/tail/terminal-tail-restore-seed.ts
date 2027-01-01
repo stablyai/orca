@@ -1,3 +1,4 @@
+import { MAX_RESTORE_TAIL_SEED_CHARS } from '#shared/terminal/replay/terminal-scrollback-limits'
 import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { normalizeTerminalChunk } from '../terminal-ansi-normalization'
 import {
@@ -6,11 +7,9 @@ import {
   type TerminalLineRing
 } from './terminal-line-ring'
 import { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
+import { MAX_TAIL_LINES } from './terminal-tail-limits'
 import { appendCompletedTerminalTranscript } from './terminal-tail-state'
 import type { RetainedTailRedrawCursor } from './terminal-tail-redraw-buffer'
-
-// Multi-MB restore payloads retain only a tail; cap spawn-path parsing to the relevant suffix.
-export const MAX_RESTORE_TAIL_SEED_CHARS = 256 * 1024
 
 export type RestoredTerminalTailSeed = {
   lines: TerminalLineRing
@@ -20,11 +19,12 @@ export type RestoredTerminalTailSeed = {
   pendingAnsi: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
+  cutLineNumbers: readonly number[]
   linesTotal: number
   preview: string | null
 }
 
-export type RestorableTerminalTailRecord = {
+type RestorableTerminalTailRecord = {
   lastOutputAt: number | null
   tailBuffer: TerminalLineRing
   tailTranscriptBuffer: TerminalLineRing
@@ -34,6 +34,7 @@ export type RestorableTerminalTailRecord = {
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean
   tailLinesTotal: number
+  tailCutLineNumbers: readonly number[]
   tailPreview: string | null
 }
 
@@ -47,7 +48,7 @@ export function restoredTerminalTailSeedAllowed(record: RestorableTerminalTailRe
 }
 
 // Deliberately untouched: historical bytes must not read as fresh activity or a live wait signal.
-export function applyRestoredTerminalTailSeed(
+function applyRestoredTerminalTailSeed(
   record: RestorableTerminalTailRecord,
   seed: RestoredTerminalTailSeed,
   options: { cloneRings?: boolean; claimOwner?: boolean } = {}
@@ -65,6 +66,8 @@ export function applyRestoredTerminalTailSeed(
   record.tailPendingAnsi = seed.pendingAnsi
   record.tailRedrawCursor = seed.redrawCursor
   record.tailTruncated = seed.truncated
+  const lineOffset = Math.max(0, record.tailLinesTotal - seed.linesTotal)
+  record.tailCutLineNumbers = seed.cutLineNumbers.map((lineNumber) => lineNumber + lineOffset)
   // A terminal continuing a dormant pane's line cursors already counted these lines.
   record.tailLinesTotal = Math.max(record.tailLinesTotal, seed.linesTotal)
   record.tailPreview = seed.preview
@@ -94,15 +97,41 @@ export function applyRestoredTerminalTailSeedToTargets(
   return seedAttachedToPty
 }
 
+/** Empties a record for a new copy, whose lines are then numbered past every position given out. */
+export function restartTerminalTail(record: RestorableTerminalTailRecord): void {
+  record.lastOutputAt = null
+  record.tailBuffer = EMPTY_TAIL_LINE_RING
+  record.tailTranscriptBuffer = EMPTY_TRANSCRIPT_LINE_RING
+  record.tailTranscriptChars = 0
+  record.tailPartialLine = ''
+  record.tailPendingAnsi = ''
+  record.tailRedrawCursor = null
+  record.tailPreview = null
+  record.tailLinesTotal += MAX_TAIL_LINES
+  record.tailCutLineNumbers = []
+}
+
+/** Without what a saved screen adds to restore its cursor and stored lines cannot follow: a repaint
+ *  of a full row, to keep its wrap pending, and a move down past blank rows. */
+export function savedScreenText(ansi: string): string {
+  // oxlint-disable-next-line no-control-regex -- written by buildPendingWrapRestore
+  const text = ansi.replace(/\x1b\]8;;\x1b\\\x1b\[\d+;\d+H\x1b\[0[^]*$/, '')
+  // oxlint-disable-next-line no-control-regex -- written by SerializeAddon
+  return text.replace(/\x1b\[(\d+)B/g, (_, rows) => '\n'.repeat(Number(rows)))
+}
+
 export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTailSeed | null {
   let bounded = text
   let sliced = false
+  let cutPartialStart = false
   if (bounded.length > MAX_RESTORE_TAIL_SEED_CHARS) {
     bounded = sliceTailAtCodeUnitLimit(bounded, MAX_RESTORE_TAIL_SEED_CHARS)
     // A sliced suffix may start mid-escape; restart after a whole line ending (CRs then LF) to avoid a phantom blank row.
     const anchor = /\r+\n?|\n/.exec(bounded)
     if (anchor) {
       bounded = bounded.slice(anchor.index + anchor[0].length)
+    } else {
+      cutPartialStart = true
     }
     sliced = true
   }
@@ -133,6 +162,12 @@ export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTai
     pendingAnsi: normalized.pendingAnsi,
     redrawCursor: tail.redrawCursor,
     truncated: sliced || tail.truncated || transcript.truncated,
+    cutLineNumbers: [
+      ...tail.newlyCompletedCutLineOffsets,
+      ...(tail.partialLineCut || (cutPartialStart && tail.partialLine.length > 0)
+        ? [tail.newCompleteLines]
+        : [])
+    ],
     linesTotal: tail.newCompleteLines,
     preview: null
   }

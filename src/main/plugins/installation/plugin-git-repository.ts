@@ -1,11 +1,11 @@
 import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PLUGIN_COMMIT_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { PLUGIN_COMMIT_PATTERN } from '#shared/plugins/installation/plugin-install-lockfile'
 import {
   parsePluginGitUrl,
   type PluginGitRemoteUrl
-} from '../../../shared/plugins/installation/plugin-git-url'
+} from '#shared/plugins/installation/plugin-git-url'
 import {
   pluginGitCloneArgs,
   pluginGitConfigArgs,
@@ -14,12 +14,12 @@ import {
   PLUGIN_GIT_FETCH_OBJECTS_ARGS,
   pluginGitResolveUrlArgs,
   pluginGitSupportsBlobFetch
-} from '../../../shared/plugins/installation/plugin-git-arguments'
-import { isSafePluginGitRef } from '../../../shared/plugins/installation/plugin-git-install-input'
+} from '#shared/plugins/installation/plugin-git-arguments'
+import { isSafePluginGitRef } from '#shared/plugins/installation/plugin-git-install-input'
 import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
-import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
-import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
 import { MAX_PLUGIN_TOTAL_BYTES } from '../artifacts/plugin-content-hash'
 import {
   materializePluginGitTree,

@@ -68,7 +68,7 @@ export async function settleProvenExitedWorkerTerminal(args: {
   if (settled.disposition !== 'released') {
     return null
   }
-  runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return settled.resource
 }
 

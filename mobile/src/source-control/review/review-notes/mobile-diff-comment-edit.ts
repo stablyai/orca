@@ -1,7 +1,7 @@
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
-import { deliveredCommentMatches } from './mobile-diff-comments'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { createDeliveredDiffCommentMatcher } from '#shared/file-review/diff-comment-mutation'
 
-export type UpdateMobileDiffCommentInput = {
+type UpdateMobileDiffCommentInput = {
   id: string
   body: string
   updatedAt: number
@@ -37,11 +37,8 @@ export function markMobileDiffCommentsSent(
   delivered: readonly DiffComment[],
   sentAt: number
 ): DiffComment[] {
-  const deliveredById = new Map(delivered.map((comment) => [comment.id, comment]))
-  return comments.map((comment) => {
-    const snapshot = deliveredById.get(comment.id)
-    return snapshot && deliveredCommentMatches(comment, snapshot) ? { ...comment, sentAt } : comment
-  })
+  const wasDelivered = createDeliveredDiffCommentMatcher(delivered)
+  return comments.map((comment) => (wasDelivered(comment) ? { ...comment, sentAt } : comment))
 }
 
 export function clearSentMobileDiffComments(comments: readonly DiffComment[]): DiffComment[] {

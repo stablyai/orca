@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { cn } from '@/lib/class-names'
 import { agentResultSetupOption } from './tab-agent-launch-options'
 import { getActiveOptionId, type ActiveOption } from './tab-create-entry-active-option'
@@ -19,6 +19,7 @@ export function TabBarCreateEntryResults({
   hasResultRows,
   activeOptions,
   activeSelectedIndex,
+  pinnedOptionId,
   statusOption,
   statusMessage,
   fileListLoading,
@@ -36,6 +37,7 @@ export function TabBarCreateEntryResults({
   hasResultRows: boolean
   activeOptions: ActiveOption[]
   activeSelectedIndex: number | null
+  pinnedOptionId: string | null
   statusOption: TabEntryOption | undefined
   statusMessage: string
   fileListLoading: boolean
@@ -47,6 +49,19 @@ export function TabBarCreateEntryResults({
   onSubmitOption: (option: ActiveOption) => void
 }): React.JSX.Element {
   const statusLoading = fileListLoading || statusOption?.id === 'domain-loading'
+  const listboxRef = useRef<HTMLDivElement>(null)
+  // Why: focus stays in the search box, so arrow keys never scroll the menu. Only they pin an option; late results must not steal the user's scroll.
+  useLayoutEffect(() => {
+    const selected = listboxRef.current?.querySelector('[role="option"][aria-selected="true"]')
+    if (pinnedOptionId === null || !selected) {
+      return
+    }
+    selected.scrollIntoView({ block: 'nearest' })
+    // Why last: the search box scrolls with the rows; wrapping to the first row must bring it back even past a status line.
+    if (selected.id === resultOptionDomId(0)) {
+      selected.closest('form')?.querySelector('input')?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [pinnedOptionId])
   return (
     <>
       {/* Keep a mounted live region above usable rows so stale-target failures announce without removing other choices. */}
@@ -66,6 +81,7 @@ export function TabBarCreateEntryResults({
         <div
           className={cn(hasStatusRows && 'mt-1')}
           id={RESULT_LISTBOX_ID}
+          ref={listboxRef}
           role={activeOptions.length > 0 ? 'listbox' : undefined}
         >
           {activeOptions.length > 0 ? (

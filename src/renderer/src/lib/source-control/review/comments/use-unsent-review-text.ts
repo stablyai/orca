@@ -1,6 +1,15 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { z } from 'zod'
+import { REVIEW_COMMENT_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
+import { GITHUB_PR_REVIEW_EVENTS } from '#shared/github/pull-requests/pr-review-submission'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import {
+  readNativeChatDraftCache,
+  writeNativeChatDraftCache
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 import { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
-import type { GitHubPRReviewEvent } from '../../../../../../shared/github/pull-requests/pr-review-submission'
+import type { GitHubPRReviewEvent } from '#shared/github/pull-requests/pr-review-submission'
 
 type UnsentReviewText = {
   body: string
@@ -16,15 +25,77 @@ type UnsentReviewText = {
 
 const EMPTY: UnsentReviewText = { body: '', verdict: 'COMMENT', sending: false }
 
-// Session memory, like the New issue draft; its own store because it changes on every keystroke.
+// Its own store because it changes on every keystroke; `savedReviewTextKey` texts outlive a restart.
 const unsentTexts = new KeyedEntityStore<UnsentReviewText>()
+
+const SavedReviewText = lazyZodSchema(() =>
+  z.object({
+    body: z.string(),
+    verdict: z.enum(GITHUB_PR_REVIEW_EVENTS),
+    original: z.string().optional(),
+    unconfirmedBodies: z.array(z.string()).optional()
+  })
+)
+
+/** A box whose unsent text is kept with chat's drafts. `item` names host, repository and number. */
+export function savedReviewTextKey(item: string | null, box: string): string {
+  return item ? `${REVIEW_COMMENT_DRAFT_SCOPE_PREFIX}${item}\0${box}` : box
+}
+
+function isSaved(key: string): boolean {
+  return key.startsWith(REVIEW_COMMENT_DRAFT_SCOPE_PREFIX)
+}
+
+function savedForm(text: UnsentReviewText | undefined): string {
+  if (!text?.body.trim() && !text?.unconfirmedBodies) {
+    return ''
+  }
+  const { body, verdict, original, unconfirmedBodies } = text
+  return JSON.stringify({ body, verdict, original, unconfirmedBodies })
+}
+
+/** Takes over text that loads late, and what another window typed or sent. */
+function followSaved(key: string): void {
+  const saved = readNativeChatDraftCache(key)
+  const text = unsentTexts.get(key)
+  if (saved === savedForm(text)) {
+    return
+  }
+  const { sending, uploading } = text ?? EMPTY
+  try {
+    unsentTexts.set(key, { ...SavedReviewText.parse(JSON.parse(saved)), sending, uploading })
+  } catch {
+    if (sending || uploading) {
+      unsentTexts.set(key, { ...EMPTY, sending, uploading })
+    } else {
+      unsentTexts.delete(key)
+    }
+  }
+}
+
+function subscribeToSaved(key: string): () => void {
+  return isSaved(key)
+    ? subscribeToNativeChatComposerDraft(key, () => followSaved(key))
+    : () => undefined
+}
 
 function read(key: string): UnsentReviewText {
   return unsentTexts.get(key) ?? EMPTY
 }
 
 function write(key: string, patch: Partial<UnsentReviewText>): void {
-  unsentTexts.set(key, { ...read(key), ...patch })
+  const text = { ...read(key), ...patch }
+  unsentTexts.set(key, text)
+  if (isSaved(key)) {
+    writeNativeChatDraftCache(key, savedForm(text))
+  }
+}
+
+function forget(key: string): void {
+  unsentTexts.delete(key)
+  if (isSaved(key)) {
+    writeNativeChatDraftCache(key, '')
+  }
 }
 
 function addUnconfirmedBody(key: string, body: string): void {
@@ -34,11 +105,24 @@ function addUnconfirmedBody(key: string, body: string): void {
   }
 }
 
+export function hasUnsentReviewText(key: string): boolean {
+  const { body, sending } = read(key)
+  return sending || Boolean(body.trim())
+}
+
+export function isSendingReviewText(key: string): boolean {
+  return read(key).sending
+}
+
+export function discardUnsentReviewText(key: string): void {
+  forget(key)
+}
+
 /** Why: a verdict left without words must not wait, already picked, for the next visit. */
 function discardBlankReviewText(key: string): void {
   const { body, sending, uploading, unconfirmedBodies } = read(key)
   if (!sending && !uploading && !unconfirmedBodies && !body.trim()) {
-    unsentTexts.delete(key)
+    forget(key)
   }
 }
 
@@ -63,14 +147,17 @@ async function send(key: string, post: () => Promise<boolean>): Promise<boolean>
     return false
   }
   write(key, { sending: true })
+  // The box can close while its send runs.
+  const unfollow = subscribeToSaved(key)
   let posted = false
   let sent = false
   try {
     posted = await post()
     sent = posted && read(key).body === body
   } finally {
+    unfollow()
     if (sent) {
-      unsentTexts.delete(key)
+      forget(key)
     } else if (unsentTexts.has(key)) {
       // Text typed meanwhile continues from the text that just went out.
       write(key, {
@@ -87,7 +174,12 @@ function useSubscribe(key: string) {
   return useCallback(
     (listener: () => void) => {
       const unsubscribe = unsentTexts.subscribeKey(key, listener)
+      const unfollow = subscribeToSaved(key)
+      if (isSaved(key)) {
+        followSaved(key)
+      }
       return () => {
+        unfollow()
         unsubscribe()
         discardLeftBlank(key)
       }
@@ -117,7 +209,7 @@ export function useUnsentReviewText(key: string) {
       },
       send: (post: () => Promise<boolean>) => send(key, post),
       discardBlank: () => discardBlankReviewText(key),
-      discard: () => unsentTexts.delete(key)
+      discard: () => forget(key)
     }),
     [key]
   )

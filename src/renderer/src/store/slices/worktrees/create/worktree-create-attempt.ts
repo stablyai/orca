@@ -1,3 +1,4 @@
+import { orLostAnswer } from '#shared/backend/backend-document-ipc'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import { createWorktreeOnRuntimeHost } from './host-planned-agent-launch'
@@ -38,8 +39,10 @@ export async function runCreateAttempt(
           })
       : target.kind === 'local'
         ? // Why local can still reject on the parent: paired web clients route this API to their host.
-          await window.api.worktrees.create(
-            buildLocalWorktreeCreateArgs(request, { ...attempt, parentWorkspace })
+          await orLostAnswer(
+            window.api.worktrees.create(
+              buildLocalWorktreeCreateArgs(request, { ...attempt, parentWorkspace })
+            )
           )
         : await createWorktreeOnRuntimeHost(
             target.environmentId,

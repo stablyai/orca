@@ -1,4 +1,4 @@
-import type { ClaudeUsageDailyPoint } from '../../../../shared/agent-usage/analytics/claude-usage-types'
+import type { ClaudeUsageDailyPoint } from '#shared/agent-usage/analytics/claude-usage-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { UsageDailyTokenChart } from './UsageDailyTokenChart'
 

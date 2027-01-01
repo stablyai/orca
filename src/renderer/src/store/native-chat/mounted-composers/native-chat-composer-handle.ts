@@ -9,6 +9,8 @@ export type NativeChatComposerHandle = {
   focus: (options?: { caretAtEnd?: boolean; glow?: boolean }) => boolean
   /** Dictated text is spaced from the text around the caret. */
   insertTypedText: (text: string, options?: { dictated?: boolean }) => boolean
+  /** Puts `text` in place of these offsets, with the caret after it. */
+  replaceText?: (from: number, to: number, text: string) => void
   insertPastedText?: (text: string) => boolean
   /** Whether the input is there and enabled, so text given to it lands. */
   acceptsText: () => boolean
@@ -26,6 +28,8 @@ export type NativeChatComposerHandle = {
   contains: (node: Node | null) => boolean
   /** Sends the draft as Enter would, for a send control outside the composer. */
   submit?: () => void
+  /** Whether Cmd/Ctrl+Shift+Enter in this box would send the head queued message now. */
+  steersQueuedHead?: () => boolean
   /** Why notes can't go with the current draft now: this box is editing a queued message, is setting
    *  a goal (which takes no images), or Enter would run the draft as a command. Null when Enter would
    *  send it to the agent as a message. */

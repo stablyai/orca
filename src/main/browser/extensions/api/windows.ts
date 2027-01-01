@@ -153,14 +153,20 @@ export function registerWindowsNamespace(): void {
       getAll: defineBrowserExtensionMethod(
         z.tuple([queryOptionsSchema.optional()]),
         (caller, options) =>
-          listBrowserExtensionWindows(caller.session)
-            .filter((entry) => !options?.windowTypes || options.windowTypes.includes(entry.type))
-            .map((entry) => describe(caller, entry, options))
+          listBrowserExtensionWindows(caller.session, options?.windowTypes).map((entry) =>
+            describe(caller, entry, options)
+          )
       ),
       get: defineBrowserExtensionMethod(
         z.tuple([windowIdSchema, queryOptionsSchema.optional()]),
-        (caller, windowId, options) =>
-          describe(caller, requireCallerWindow(caller, windowId), options)
+        (caller, windowId, options) => {
+          const entry = requireCallerWindow(caller, windowId)
+          const types = options?.windowTypes
+          if (windowId !== WINDOW_ID_CURRENT && types?.length && !types.includes(entry.type)) {
+            throw new BrowserExtensionApiError(`No window with id: ${windowId}.`)
+          }
+          return describe(caller, entry, options)
+        }
       ),
       getCurrent: defineBrowserExtensionMethod(
         z.tuple([queryOptionsSchema.optional()]),
@@ -170,12 +176,14 @@ export function registerWindowsNamespace(): void {
       getLastFocused: defineBrowserExtensionMethod(
         z.tuple([queryOptionsSchema.optional()]),
         (caller, options) => {
-          const windowId = getLastFocusedBrowserExtensionWindowId(caller.session)
-          return describe(
-            caller,
-            requireCallerWindow(caller, windowId ?? WINDOW_ID_CURRENT),
-            options
+          const windowId = getLastFocusedBrowserExtensionWindowId(
+            caller.session,
+            options?.windowTypes
           )
+          if (windowId === null) {
+            throw new BrowserExtensionApiError('No last-focused window')
+          }
+          return describe(caller, requireCallerWindow(caller, windowId), options)
         }
       ),
       create: defineBrowserExtensionMethod(

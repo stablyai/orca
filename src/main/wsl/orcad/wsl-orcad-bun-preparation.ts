@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { resolveOrcadRemoteContext } from '../../managed-server/install/orcad-remote-context'
 import { followLinuxServerSelection } from '../../managed-server/lifecycle/orcad-bun-after-connect'
 import { readWslDistroDriveFreeKb } from '../discovery/wsl-distro-disk-space'
-import { withStopFencedWslLivenessTransport } from './wsl-orcad-liveness-transport'
+import { withStopFencedWslLivenessTransport } from './liveness/wsl-orcad-liveness-transport'
 
 // Unpacking uses this machine's own CPU and disk, so terminals being restored go first.
 const AFTER_CONNECT_MS = 30_000

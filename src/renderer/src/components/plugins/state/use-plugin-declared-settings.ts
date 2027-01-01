@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { PluginDeclaredSettingsSnapshot } from '../../../../../shared/plugins/contributions/plugin-settings-values'
-import type { PluginJsonValue } from '../../../../../shared/plugins/workers/plugin-host-api'
+import type { PluginDeclaredSettingsSnapshot } from '#shared/plugins/contributions/plugin-settings-values'
+import type { PluginJsonValue } from '#shared/plugins/workers/plugin-host-api'
 
 export type PluginDeclaredSettingsState = {
   snapshot: PluginDeclaredSettingsSnapshot | null
   /** Why the last edit of each key was refused, until it next succeeds. */
   errors: Readonly<Record<string, string>>
-  write: (key: string, value: PluginJsonValue) => void
+  write: (key: string, value: PluginJsonValue) => Promise<void>
 }
 
 /** A plugin's `contributes.settings` and their values, re-read when `revision` changes. */
@@ -31,12 +31,12 @@ export function usePluginDeclaredSettings(
   }, [load, revision])
 
   const write = useCallback(
-    (key: string, value: PluginJsonValue): void => {
+    async (key: string, value: PluginJsonValue): Promise<void> => {
       const setSetting = window.api?.plugins?.setSetting
       if (!setSetting) {
         return
       }
-      void setSetting({ pluginKey, key, value })
+      await setSetting({ pluginKey, key, value })
         .then(async (result) => {
           setErrors(({ [key]: _previous, ...rest }) =>
             result.ok ? rest : { ...rest, [key]: result.error }

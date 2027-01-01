@@ -3,8 +3,8 @@ import {
   BOT_TOOL_HEADER_NAME_PATTERN,
   type BotToolDetails,
   type BotToolInput
-} from '../../../src/shared/bot-tools'
-import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
+} from '#shared/bot-tools'
+import { createNonSecureContextUuid as createUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { PhoneMcpServer } from './mcp-server-operations'
 import { mcpCatalogEntryOf } from './mcp-server-words'
 
@@ -18,7 +18,7 @@ export type RecoveryHeader = {
   prefix?: string
 }
 
-export type RecoveryHeaderError = 'invalid-name' | 'duplicate' | 'invalid-value'
+type RecoveryHeaderError = 'invalid-name' | 'duplicate' | 'invalid-value'
 
 export function headerPrefixFor(server: PhoneMcpServer, rawKey: string): string | undefined {
   const trimmedKey = rawKey.trim()
@@ -30,7 +30,7 @@ export function headerPrefixFor(server: PhoneMcpServer, rawKey: string): string 
   )?.value
 }
 
-export function applyHeaderPrefix(prefix: string | undefined, value: string): string {
+function applyHeaderPrefix(prefix: string | undefined, value: string): string {
   const trimmedValue = value.trim()
   return prefix && trimmedValue !== '' && !/\s/.test(trimmedValue)
     ? `${prefix}${trimmedValue}`

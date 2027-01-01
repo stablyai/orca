@@ -11,8 +11,8 @@ import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { TRIGGER_REFUSAL_HINTS } from '../specs/automation-trigger-hints'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import {
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -82,7 +82,7 @@ export function getProviderFlag(flags: Map<string, string | boolean>): TuiAgent 
 export function getOptionalProviderFlag(
   flags: Map<string, string | boolean>
 ): TuiAgent | undefined {
-  const provider = getOptionalStringFlag(flags, 'provider')
+  const provider = getPresentStringFlag(flags, 'provider')
   if (provider === undefined) {
     return undefined
   }
@@ -120,8 +120,8 @@ export function getScheduleFlag(
   flags: Map<string, string | boolean>,
   { allowEventOnly = false }: { allowEventOnly?: boolean } = {}
 ): { rrule: string; dtstart: number } | undefined {
-  const trigger = getOptionalStringFlag(flags, 'trigger')
-  const schedule = getOptionalStringFlag(flags, 'schedule')
+  const trigger = getPresentStringFlag(flags, 'trigger')
+  const schedule = getPresentStringFlag(flags, 'schedule')
   if (trigger && schedule) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -271,7 +271,7 @@ export function getSourceContextFlag(
 export function getWorkspaceModeFlag(
   flags: Map<string, string | boolean>
 ): 'existing' | 'new_per_run' | undefined {
-  const value = getOptionalStringFlag(flags, 'workspace-mode')
+  const value = getPresentStringFlag(flags, 'workspace-mode')
   if (value === undefined) {
     return undefined
   }

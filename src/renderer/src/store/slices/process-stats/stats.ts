@@ -1,8 +1,9 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { StatsSummary } from '../../../../../shared/diagnostics/process-stats-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { USAGE_ANALYTICS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/host-runtime-capabilities'
+import type { StatsSummary } from '#shared/diagnostics/process-stats-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { USAGE_ANALYTICS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../../runtime/rpc/compatibility/runtime-capability-proof'
@@ -86,7 +87,9 @@ export const createStatsSlice: StateCreator<AppState, [], [], StatsSlice> = (set
       const host = get().statsHost
       const epoch = get().statsHostEpoch
       try {
-        const summary = await callRuntimeRpc<StatsSummary>(host, 'stats.summary')
+        const summary = await callRuntimeRpc<
+          Extract<RpcResultByMethod['stats.summary'], StatsSummary>
+        >(host, 'stats.summary')
         // An answer from an earlier view, even of the same host, is stale.
         if (get().statsHostEpoch === epoch) {
           // A host without a stats collector answers `{}`.
