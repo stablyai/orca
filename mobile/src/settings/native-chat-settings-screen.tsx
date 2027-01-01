@@ -4,6 +4,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { ListRow } from '../components/list/ListGroup'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { Presence } from '../components/motion/AutoHeight'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
@@ -17,6 +18,10 @@ import {
   useNativeChatTextSettingsSnapshot,
   type NativeChatFont
 } from '../session/native-chat/preferences/native-chat-text-settings'
+import {
+  setNativeChatCollapseCommands,
+  useNativeChatCollapseCommands
+} from '../session/native-chat/preferences/native-chat-collapse-commands-preference'
 import {
   nativeChatLineSpacingSegments,
   NativeChatTextPreview,
@@ -56,6 +61,11 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const { settings, stored } = useNativeChatTextSettingsSnapshot()
+  const collapseCommands = useNativeChatCollapseCommands()
+  const collapseCommandsLabel = t(
+    'settings.nativeChatCommands.collapseByDefault',
+    'Collapse all commands by default'
+  )
   const [fontPickerOpen, setFontPickerOpen] = useState(false)
   const [draggedSize, setDraggedSize] = useState<number | null>(null)
   const size = draggedSize ?? settings.size
@@ -133,6 +143,26 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
               testIDPrefix="chat-text-spacing-"
             />
           </StackedRow>
+        </SettingsSection>
+
+        <SettingsSection
+          title={t('settings.nativeChatCommands.heading', 'Commands')}
+          footer={t(
+            'settings.nativeChatCommands.collapseByDefaultDescription',
+            'Show each group of commands and steps as one summary. Tap a summary to open it.'
+          )}
+        >
+          <ListRow
+            key="collapseCommands"
+            title={collapseCommandsLabel}
+            accessory={
+              <MobileSwitch
+                accessibilityLabel={collapseCommandsLabel}
+                value={collapseCommands}
+                onValueChange={setNativeChatCollapseCommands}
+              />
+            }
+          />
         </SettingsSection>
 
         <Presence>

@@ -109,6 +109,19 @@ describe('closed bot group thread preferences', () => {
   })
 })
 
+describe('collapse commands preference storage key', () => {
+  it('allows session pages to read/write orca:nativeChatCollapseCommands only when negotiated', () => {
+    expect(isPageStorageKey('orca:nativeChatCollapseCommands')).toBe(true)
+    expect(
+      isPageStorageKeyForRoute('orca:nativeChatCollapseCommands', 'host-1', SESSION_ROUTE)
+    ).toBe(true)
+    expect(pageReadsStorageKey('orca:nativeChatCollapseCommands', null)).toBe(false)
+    expect(
+      pageReadsStorageKey('orca:nativeChatCollapseCommands', ['orca:nativeChatCollapseCommands'])
+    ).toBe(true)
+  })
+})
+
 describe('persisted browser view mode storage key', () => {
   it('allows session pages to read/write orca:browserViewModes only when negotiated', () => {
     expect(isPageStorageKey('orca:browserViewModes')).toBe(true)
