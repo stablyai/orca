@@ -11,6 +11,7 @@ import type {
 } from '../../../shared/browser/passwords/browser-passwords-types'
 import {
   BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS,
+  BROWSER_PASSWORD_RETRACTION_MS,
   samePasswordInput,
   webEndpoint
 } from '../../../shared/browser/passwords/browser-password-same-form'
@@ -46,6 +47,7 @@ type SubmitTrackerContext = {
   port: BrowserPasswordGuestPort
   scanner: BrowserPasswordFormScanner
   captureOf: (form: ScannedPasswordForm) => BrowserPasswordGuestCapture
+  onSubmitted: (form: ScannedPasswordForm, payload: BrowserPasswordGuestSubmitted) => void
   /** Sends any pending `typed` first, so main sees captures in the order the user made them. */
   flushTyped: () => void
   onNavigate: () => void
@@ -65,8 +67,6 @@ const SAME_GESTURE_MS = 1000
 const SAME_DOCUMENT_SUBMIT_SETTLE_MS = 3000
 const SAME_DOCUMENT_GONE_SETTLE_MS = 2500
 const SAME_DOCUMENT_MAX_SETTLE_MS = 4500
-// Keep watching passively (no timer) after provisional formGone so slow rejections retract the offer.
-const SAME_DOCUMENT_RETRACTION_MS = 10_000
 
 type WatchedSubmission = {
   snapshot: WatchedFormSnapshot
@@ -266,7 +266,7 @@ export function createBrowserPasswordSubmitTracker(
     if (
       watched?.reportedGone &&
       hasSecretValue(capture) &&
-      now - watched.submittedAt < SAME_DOCUMENT_RETRACTION_MS &&
+      now - watched.submittedAt < BROWSER_PASSWORD_RETRACTION_MS &&
       (matchesWatchedForm(context.scanner, form, watched.snapshot) ||
         !isWatchedFormOffScreen(watched.snapshot) ||
         hasMatchingVisiblePasswordForm(context.scanner, watched.snapshot))
@@ -276,6 +276,7 @@ export function createBrowserPasswordSubmitTracker(
     }
     lastGesture = { capture, at: now }
     context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, capture)
+    context.onSubmitted(form, capture)
     if (!hasSecretValue(capture)) {
       return
     }
@@ -377,7 +378,7 @@ export function createBrowserPasswordSubmitTracker(
       }
       const elapsed = performance.now() - watched.submittedAt
       if (watched.reportedGone) {
-        if (elapsed >= SAME_DOCUMENT_RETRACTION_MS) {
+        if (elapsed >= BROWSER_PASSWORD_RETRACTION_MS) {
           clearWatched()
           return
         }
