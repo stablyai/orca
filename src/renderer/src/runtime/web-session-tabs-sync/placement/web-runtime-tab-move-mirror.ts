@@ -8,7 +8,9 @@ import { isTabUnplacedByServerFrames } from '@/store/workspace-layout/frames/fra
 export function mirrorWebRuntimeTabMove(
   args: RuntimeMobileSessionTabMove & {
     worktreeId: string
-  }
+  },
+  /** The host refused the move, or never answered. */
+  onFailed?: () => void
 ): void {
   const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(
     useAppStore.getState(),
@@ -23,6 +25,7 @@ export function mirrorWebRuntimeTabMove(
   }
   void moveWebRuntimeSessionTab({
     ...args,
-    environmentId
+    environmentId,
+    onFailed
   })
 }

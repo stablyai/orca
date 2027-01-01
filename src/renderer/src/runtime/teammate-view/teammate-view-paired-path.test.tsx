@@ -399,30 +399,43 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     expect(useAppStore.getState().activeTabId).toBe('owner-tab-1')
   })
 
-  it('draws the order a tab is moved to there, as it sends it to their host', async () => {
-    const host = harness()
+  it('draws the order a tab is moved to there, until their host refuses it', async () => {
+    let refuses = false
+    const host = harness((method) => {
+      if (method === 'session.tabs.move' && refuses) {
+        throw new Error('invalid_tab_order')
+      }
+      return undefined
+    })
     ownerOnHome()
     const window = await enterView(
       host,
       frame([terminalRow('mate-t1', 'term_mate-1'), terminalRow('mate-t2', 'term_mate-2')])
     )
-    const group = () => useAppStore.getState().groupsByWorktree[K]![0]!
-    const [first, second] = group().tabOrder
-    act(() => {
-      reorderTabInGroup(K, {
-        kind: 'reorder',
-        tabId: second!,
-        groupId: group().id,
-        tabOrder: [second!, first!]
+    const group = (key: string) => useAppStore.getState().groupsByWorktree[key]![0]!
+    // The owner's own group by the same id, as a teammate viewing the owner can hold one.
+    useAppStore.setState(({ groupsByWorktree }) => ({
+      groupsByWorktree: { ...groupsByWorktree, [HOME]: [{ ...group(HOME), id: group(K).id }] }
+    }))
+    const own = group(HOME).tabOrder
+    const [first, second] = group(K).tabOrder
+    const move = (tabId: string, tabOrder: string[]) =>
+      act(() => {
+        reorderTabInGroup(K, { kind: 'reorder', tabId, groupId: group(K).id, tabOrder })
       })
-    })
+    const moves = () => host.sent.filter(({ method }) => method === 'session.tabs.move')
 
-    expect(group().tabOrder).toEqual([second, first])
-    await vi.waitFor(() =>
-      expect(host.sent.find(({ method }) => method === 'session.tabs.move')?.params).toMatchObject({
-        tabOrder: ['mate-t2', 'mate-t1']
-      })
-    )
+    move(second!, [second!, first!])
+    expect(group(K).tabOrder).toEqual([second, first])
+    await vi.waitFor(() => expect(moves()).toHaveLength(1))
+    expect(moves()[0]!.params).toMatchObject({ tabOrder: ['mate-t2', 'mate-t1'] })
+
+    refuses = true
+    move(first!, [first!, second!])
+    expect(group(K).tabOrder).toEqual([first, second])
+    await vi.waitFor(() => expect(group(K).tabOrder).toEqual([second, first]))
+    expect(moves()).toHaveLength(2)
+    expect(group(HOME).tabOrder).toEqual(own)
     window.unmount()
   })
 
