@@ -6,6 +6,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { ProjectHostSetup } from '#shared/project/project-types'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
 export type ArchiveProjectStore = Pick<RuntimeStore, 'getRepo'> & {
@@ -31,19 +32,18 @@ export async function archiveProjectEnv(
   if (!localOnly(repo)) {
     return undefined
   }
-  const owner = store.parts.projects.getProjectOwner(repoId)
-  const authorizedProject = () => {
+  const authorized = (setup: ProjectHostSetup) => {
     const current = store.getRepo(repoId)
-    return owner?.setup.hostId === LOCAL_EXECUTION_HOST_ID &&
-      owner.setup.path === path &&
+    return (
+      setup.hostId === LOCAL_EXECUTION_HOST_ID &&
+      setup.path === path &&
       current?.path === path &&
       getRepoExecutionHostId(current) === LOCAL_EXECUTION_HOST_ID &&
       localOnly(current)
-      ? owner
-      : undefined
+    )
   }
-  const grant = authorizedProject()
-  if (!grant) {
+  const grant = store.parts.projects.getProjectOwner(repoId)
+  if (!grant || !authorized(grant.setup)) {
     return undefined
   }
   // Store records are mutable. Capture the grant before resolving project values.
@@ -75,11 +75,11 @@ export async function archiveProjectEnv(
   })
   const hasValues = Object.keys(env).length > 0
   const isCurrent = () => {
-    const current = authorizedProject()?.project
+    const current = grant.current()
     return (
-      grant.isCurrent() &&
-      current?.id === id &&
-      (!hasValues || (current.updatedAt === updatedAt && (bindingsCurrent?.() ?? true)))
+      current?.project.id === id &&
+      authorized(current.setup) &&
+      (!hasValues || (current.project.updatedAt === updatedAt && (bindingsCurrent?.() ?? true)))
     )
   }
   if (project?.id !== id || checkout !== (await archiveCheckoutIdentity(cwd)) || !isCurrent()) {
