@@ -1,4 +1,4 @@
-import { app, type BrowserWindow } from 'electron'
+import type { BrowserWindow } from 'electron'
 import type { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { backendRoleMessages } from '../backend-desktop/backend-supervisor-state'
 import type { DetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
@@ -6,38 +6,21 @@ import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-cor
 import type { BackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import type { BackendShutdownCheckpointClient } from '../ipc/runtime-client/backend-shutdown-checkpoint'
 import { scheduleMainWindowAutoUpdaterSetup } from '../updater/lifecycle/main-window-updater'
+import { applyAutomaticUpdatesSetting } from '../updater/updater-service-slot'
 import { whenBackendTeamCapabilitiesReady } from './backend-team-capabilities'
 
-function whenSettingsReadyOrBackendStopped(
-  snapshotReady: Promise<void>,
-  backend: BackendSupervisor
-): Promise<void> {
-  if (backend.hasGivenUp() || backend.getConnectionState().unavailable) {
-    return Promise.resolve()
-  }
-  return new Promise<void>((resolve) => {
-    let settled = false
-    let unsubscribeBackend: (() => void) | undefined
-    const settle = (): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      unsubscribeBackend?.()
-      app.removeListener('will-quit', settle)
+function whenBackendUnavailable(backend: BackendSupervisor): Promise<void> {
+  return new Promise((resolve) => {
+    if (backend.getConnectionState().unavailable) {
       resolve()
-    }
-    unsubscribeBackend = backend.onConnectionStateChanged((next) => {
-      if (next.unavailable || backend.hasGivenUp()) {
-        settle()
-      }
-    })
-    app.once('will-quit', settle)
-    if (backend.hasGivenUp() || backend.getConnectionState().unavailable) {
-      settle()
       return
     }
-    void snapshotReady.then(settle, settle)
+    const unsubscribe = backend.onConnectionStateChanged(({ unavailable }) => {
+      if (unavailable) {
+        unsubscribe()
+        resolve()
+      }
+    })
   })
 }
 
@@ -54,9 +37,15 @@ export function scheduleBackendUpdates(
 ): void {
   const { backend, nativeSettings, nativeUiWrites, backendCheckpoints, snapshotReady } = options
   const core = createBackendDesktopCoreCalls(backend)
+  let settingsReady = false
+  const settingsApplied = snapshotReady.then(() => {
+    settingsReady = true
+    applyAutomaticUpdatesSetting()
+  })
   scheduleMainWindowAutoUpdaterSetup(window, nativeSettings, {
+    areUpdateSettingsReady: () => settingsReady,
     whenReady: Promise.all([
-      whenSettingsReadyOrBackendStopped(snapshotReady, backend),
+      Promise.race([settingsApplied, whenBackendUnavailable(backend)]),
       whenBackendTeamCapabilitiesReady()
     ]).then(() => {}),
     hasWorkingAgents: () =>

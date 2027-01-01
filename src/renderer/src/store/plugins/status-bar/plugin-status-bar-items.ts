@@ -45,13 +45,12 @@ function watchPluginStatusBar(): void {
   const refresh = (): void => {
     const request = ++revision
     void statusBarState()
+      .catch(() => ({}))
       .then((overrides) => {
         if (request === revision) {
           usePluginStatusBarStore.setState({ overrides })
         }
       })
-      // Why ignored: an older host has no runtime changes; items keep their manifest values.
-      .catch(() => undefined)
   }
   onStatusBarChanged((overrides) => {
     revision += 1

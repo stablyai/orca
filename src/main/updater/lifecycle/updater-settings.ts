@@ -17,6 +17,7 @@ export type UpdaterSettingsSource = {
   getReleaseChannelOverride?: () => ReleaseChannel | null
   getTeamUpdatePolicy?: () => TeamUpdatePolicy | undefined
   getUpdateDelayDays?: () => number
+  areUpdateSettingsReady?: () => boolean
   getAutomaticUpdateMode?: () => AutomaticUpdateMode
   getAutomaticUpdates?: () => boolean
   installMode?: UpdateInstallMode
@@ -69,6 +70,10 @@ export class UpdaterSettings {
     return isTeamUpdatesDisabled(this.teamPolicy(), app.getVersion())
   }
 
+  get updateSettingsReady(): boolean {
+    return this.source.areUpdateSettingsReady?.() ?? true
+  }
+
   areBackgroundChecksEnabled(): boolean {
     return this.effectiveMode() !== 'off'
   }
@@ -96,6 +101,9 @@ export class UpdaterSettings {
   }
 
   private effectiveMode(): AutomaticUpdateMode {
+    if (!this.updateSettingsReady) {
+      return 'off'
+    }
     const team = this.teamPolicy()
     const currentVersion = app.getVersion()
     if (isTeamUpdatesDisabled(team, currentVersion)) {
