@@ -1,38 +1,73 @@
-import type { ComponentProps } from 'react'
 import { View } from 'react-native'
+import { AlertCircle, Clock, CloudOff } from 'lucide-react-native'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import { useThemedStyles } from '../../../theme/themed-styles'
-import { stylesSheet } from '../mobile-native-chat-view-styles'
+import { Presence } from '../../../components/motion/AutoHeight'
+import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import type { MobileNativeChatInputLockReason } from '../MobileNativeChatView'
+import { useNativeChatFontScale } from '../preferences/native-chat-text-settings'
 import { MobileNativeChatNoticeRow } from '../transcript/notices/MobileNativeChatNoticeRow'
-import { MobileNativeChatInputLockStatus } from '../composer/field/MobileNativeChatInputLockStatus'
-import { MobileNativeChatSendErrorBanner } from './MobileNativeChatSendErrorBanner'
+import type { MobileNativeChatHostOutage } from './mobile-native-chat-host-outage'
+import {
+  MobileNativeChatStateCard,
+  MobileNativeChatStateDockContext
+} from './MobileNativeChatStateCard'
 
-/** What the composer says about the chat right now: its lock, a failed start, a failed send. */
+/** The one thing the chat says above its message box, the first that applies. */
 export function MobileNativeChatComposerNotices({
-  lock,
-  startFailure,
-  sendError,
-  fontScale
+  lockReason,
+  waitingText,
+  hostOutage,
+  startFailure = null,
+  error = null,
+  onDismissError
 }: {
-  lock: ComponentProps<typeof MobileNativeChatInputLockStatus>
-  startFailure: NativeChatMessage | null
-  sendError: ComponentProps<typeof MobileNativeChatSendErrorBanner>
-  fontScale: number
+  lockReason: MobileNativeChatInputLockReason | null
+  waitingText?: string
+  hostOutage: MobileNativeChatHostOutage | null
+  startFailure?: NativeChatMessage | null
+  error?: string | null
+  onDismissError?: () => void
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const fontScale = useNativeChatFontScale()
+  const outage =
+    lockReason === 'disconnected' || lockReason === 'unreachable' || hostOutage?.holdsSends
+      ? hostOutage
+      : null
+  const card = outage ? (
+    <MobileNativeChatStateCard
+      icon={CloudOff}
+      text={outage.text}
+      actions={
+        outage.onReconnect && [
+          { label: t('common.offline.reconnect', 'Reconnect'), onPress: outage.onReconnect }
+        ]
+      }
+    />
+  ) : lockReason === 'waiting' && waitingText ? (
+    <MobileNativeChatStateCard icon={Clock} text={waitingText} />
+  ) : startFailure ? (
+    <MobileNativeChatNoticeRow
+      blocks={startFailure.blocks}
+      cardId={startFailure.id}
+      fontScale={fontScale}
+    />
+  ) : error ? (
+    <MobileNativeChatStateCard icon={AlertCircle} text={error} />
+  ) : null
+  // Always mounted: a live region must exist before its text changes.
   return (
-    <>
-      <MobileNativeChatInputLockStatus {...lock} />
-      {startFailure ? (
-        <View style={styles.startFailure} accessibilityLiveRegion="polite">
-          <MobileNativeChatNoticeRow
-            blocks={startFailure.blocks}
-            cardId={startFailure.id}
-            fontScale={fontScale}
-          />
-        </View>
-      ) : null}
-      <MobileNativeChatSendErrorBanner {...sendError} />
-    </>
+    <View
+      accessibilityRole={error ? 'alert' : undefined}
+      accessibilityLiveRegion={error ? 'assertive' : 'polite'}
+    >
+      <Presence>
+        {card && (
+          <MobileNativeChatStateDockContext value={{ error, onDismissError }}>
+            {card}
+          </MobileNativeChatStateDockContext>
+        )}
+      </Presence>
+    </View>
   )
 }
