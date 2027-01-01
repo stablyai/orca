@@ -363,4 +363,41 @@ describe('paired bot offer acceptance', () => {
     expect(destination.bots.list()).toEqual([])
     expect(await source.call('bots.offer.reservation', offer)).toEqual({ reservation })
   })
+
+  it('skips the initial Home Chat greeting turn when noGreeting is set on local create or remote offer', async () => {
+    const { source, destination } = await pairedHosts()
+
+    // Default local create still sends the initial greeting turn.
+    await source.call('bots.create', { name: 'Greeter', agent: 'codex' })
+    await vi.waitFor(() => expect(sendToChat).toHaveBeenCalledTimes(1))
+
+    // Local create with noGreeting skips the initial greeting turn completely.
+    sendToChat.mockClear()
+    const createdQuiet = z
+      .object({ bot: z.object({ id: z.string(), name: z.string() }) })
+      .parse(
+        await source.call('bots.create', { name: 'Quiet Local', agent: 'codex', noGreeting: true })
+      )
+    expect(createdQuiet.bot.name).toBe('Quiet Local')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(sendToChat).not.toHaveBeenCalled()
+
+    // Remote offer create with noGreeting creates the bot without sending kickoff.
+    const quietCreate = { name: 'Quiet Remote', agent: 'codex', noGreeting: true } as const
+    const { reservation } = z.object({ reservation: BotRemoteOfferReservation }).parse(
+      await source.call('bots.offer.reserve', {
+        offer: { botId: sourceBot.id, offerId: 'offer-quiet' },
+        destinationInstallationId: DESTINATION_ID,
+        create: quietCreate
+      })
+    )
+    expect(
+      await destination.call('bots.offer.create', { reservation, create: quietCreate })
+    ).toMatchObject({ result: { state: 'created' } })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(sendToChat).not.toHaveBeenCalled()
+    expect(destination.bots.list().map((entry) => entry.name)).toEqual(['Quiet Remote'])
+  })
 })

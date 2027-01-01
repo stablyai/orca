@@ -76,7 +76,9 @@ export const BotProposalSchema = lazyZodSchema(() =>
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
     agent: BotAgentSchema.optional(),
     launch: BotLaunchSchema.optional(),
-    destination: BotOfferDestinationSchema.optional()
+    destination: BotOfferDestinationSchema.optional(),
+    /** Skip the initial Home Chat greeting turn when the bot is created. */
+    noGreeting: z.boolean().optional()
   })
 )
 
@@ -147,6 +149,7 @@ export function proposalCreateParams(
       ? { avatar: mascotAvatar(proposal.mascot) }
       : {}),
     ...(proposal.worktrees?.length ? { handOff: proposal.worktrees } : {}),
+    ...(proposal.noGreeting ? { noGreeting: true } : {}),
     seed,
     ...(template && target.templatePackages
       ? { fromTemplate: { id: template.id, skills: [...(target.skills ?? template.skills)] } }

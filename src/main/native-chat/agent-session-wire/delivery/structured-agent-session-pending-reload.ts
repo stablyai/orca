@@ -1,0 +1,218 @@
+// Coordinates explicit bot child reload requests without interrupting active turns or in-flight starts.
+import type {
+  StructuredAgentSessionHostDeps,
+  StructuredAgentSessionHostSession,
+  StructuredAgentSessionProviderChild
+} from '../host/structured-agent-session-host-types'
+import { unchangedStructuredAgentSessionChild } from '../termination/structured-agent-session-unchanged-child'
+import {
+  structuredAgentSessionChildHasOpenWork,
+  type StructuredAgentSessionChildWorkReads
+} from '../termination/structured-agent-session-idle-sweep'
+import { structuredAgentSessionChildOwesWakeUp } from '../recovery/structured-agent-session-outgrown-child'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
+
+type SessionReloadOutcome = 'reloaded' | 'deferred' | 'notRunning'
+
+type PendingReloadEntry = {
+  /** Exact child bound when deferred; null when deferred during a pre-child start flight. */
+  child: StructuredAgentSessionProviderChild | null
+  scheduled: boolean
+  recheck: boolean
+}
+
+type ReloadWorkSource = StructuredAgentSessionChildWorkReads & {
+  childWork: () => readonly AgentChildWorkView[] | undefined
+}
+
+export function createPendingSessionReloads(input: {
+  sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
+  serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
+  delivering: (sessionId: string) => boolean
+  startingFlight: (sessionId: string) => boolean
+  readStopping: (sessionId: string) => Promise<boolean>
+  retainedWork: (sessionId: string) => ReloadWorkSource
+  stopReloadAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
+  isDisposed: () => boolean
+  logger: StructuredAgentSessionHostDeps['logger']
+}) {
+  const pending = new Map<string, PendingReloadEntry>()
+
+  const isPendingForChild = (
+    sessionId: string,
+    child: StructuredAgentSessionProviderChild
+  ): boolean => {
+    const entry = pending.get(sessionId)
+    if (!entry) {
+      return false
+    }
+    if (entry.child === null) {
+      entry.child = child
+      return true
+    }
+    if (entry.child === child) {
+      return true
+    }
+    // A newer child has already replaced the one targeted by the reload request.
+    pending.delete(sessionId)
+    return false
+  }
+
+  const retireIdleNow = async (
+    sessionId: string,
+    session: StructuredAgentSessionHostSession,
+    child: StructuredAgentSessionProviderChild
+  ): Promise<'reloaded' | 'busy'> => {
+    if (input.delivering(sessionId) || (await input.readStopping(sessionId))) {
+      return 'busy'
+    }
+    const { submission } = await session.journal.reads.input({ kind: 'first-queued' })
+    if (submission) {
+      return 'busy'
+    }
+    const workReads = input.retainedWork(sessionId)
+    const unchanged = unchangedStructuredAgentSessionChild(session, child)
+    const work = await workReads.currentWork()
+    const owes = () =>
+      work?.working === true ||
+      structuredAgentSessionChildHasOpenWork(workReads, work) ||
+      structuredAgentSessionChildOwesWakeUp(work?.newestTurnCompletedAt, workReads.childWork())
+    if (owes()) {
+      return 'busy'
+    }
+    await input
+      .stopReloadAgent(sessionId, () => unchanged() && !input.delivering(sessionId) && !owes())
+      .catch((error: unknown) =>
+        input.logger.warn('reloading a bot child failed', {
+          scope: 'bot-reload',
+          sessionId,
+          error
+        })
+      )
+    return input.sessions.get(sessionId)?.child !== child ? 'reloaded' : 'busy'
+  }
+
+  const markDeferred = (
+    sessionId: string,
+    child: StructuredAgentSessionProviderChild | null
+  ): void => {
+    const existing = pending.get(sessionId)
+    if (existing) {
+      existing.child = child
+      return
+    }
+    pending.set(sessionId, { child, scheduled: false, recheck: false })
+  }
+
+  const reloadSession = (sessionId: string): Promise<SessionReloadOutcome> => {
+    if (input.isDisposed()) {
+      return Promise.resolve('notRunning')
+    }
+    // Defer without blocking on an in-flight acquisition holding the chat lane.
+    if (!input.sessions.get(sessionId)?.child && input.startingFlight(sessionId)) {
+      markDeferred(sessionId, null)
+      return Promise.resolve('deferred')
+    }
+    return input.serialize(sessionId, async () => {
+      if (input.isDisposed()) {
+        return 'notRunning'
+      }
+      const session = input.sessions.get(sessionId)
+      const starting = input.startingFlight(sessionId)
+      const child = session?.child ?? null
+      if (!child && !starting) {
+        pending.delete(sessionId)
+        return 'notRunning'
+      }
+      if (child?.close) {
+        pending.delete(sessionId)
+        return 'reloaded'
+      }
+      if (!session || !child || child.phase === 'starting' || starting) {
+        markDeferred(sessionId, child)
+        return 'deferred'
+      }
+      const outcome = await retireIdleNow(sessionId, session, child)
+      if (outcome === 'reloaded') {
+        pending.delete(sessionId)
+        return 'reloaded'
+      }
+      markDeferred(sessionId, child)
+      return 'deferred'
+    })
+  }
+
+  const runRetry = async (sessionId: string, entry: PendingReloadEntry): Promise<void> => {
+    let keep = false
+    try {
+      if (input.isDisposed() || pending.get(sessionId) !== entry) {
+        return
+      }
+      if (!input.sessions.get(sessionId)?.child && input.startingFlight(sessionId)) {
+        keep = true
+        return
+      }
+      keep = await input.serialize(sessionId, async () => {
+        if (input.isDisposed() || pending.get(sessionId) !== entry) {
+          return false
+        }
+        const session = input.sessions.get(sessionId)
+        const child = session?.child ?? null
+        if (!session || !child) {
+          return input.startingFlight(sessionId)
+        }
+        if (child.close || !isPendingForChild(sessionId, child)) {
+          return false
+        }
+        if (child.phase === 'starting' || input.startingFlight(sessionId)) {
+          return true
+        }
+        return (await retireIdleNow(sessionId, session, child)) === 'busy'
+      })
+    } finally {
+      if (pending.get(sessionId) === entry) {
+        if (input.isDisposed() || !keep) {
+          pending.delete(sessionId)
+        } else {
+          entry.scheduled = false
+          if (entry.recheck) {
+            entry.recheck = false
+            scheduleRetry(sessionId, entry)
+          }
+        }
+      }
+    }
+  }
+
+  const scheduleRetry = (sessionId: string, entry: PendingReloadEntry): void => {
+    entry.scheduled = true
+    void runRetry(sessionId, entry).catch((error: unknown) => {
+      input.logger.warn('retrying deferred bot reload failed', {
+        scope: 'bot-reload',
+        sessionId,
+        error
+      })
+    })
+  }
+
+  const retryIfPending = (sessionId: string): void => {
+    const entry = input.isDisposed() ? undefined : pending.get(sessionId)
+    if (!entry) {
+      return
+    }
+    if (entry.scheduled) {
+      entry.recheck = true
+      return
+    }
+    scheduleRetry(sessionId, entry)
+  }
+
+  return {
+    reloadSession,
+    isPendingForChild,
+    hasPending: (sessionId: string) => pending.has(sessionId),
+    retryIfPending,
+    clear: (sessionId: string) => void pending.delete(sessionId),
+    dispose: () => pending.clear()
+  }
+}

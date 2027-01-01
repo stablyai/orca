@@ -32,6 +32,7 @@ async function createOwnerBot(
   {
     handOff,
     takingOver,
+    noGreeting,
     fromOffer,
     fromShare,
     fromTemplate,
@@ -79,8 +80,8 @@ async function createOwnerBot(
   if (bot.projectId) {
     runtime.parts.events.notifyMcpServersChanged()
   }
-  // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
-  if (takingOver) {
+  // Made in Hand to bot or created with --no-greeting: skip the initial Home Chat greeting turn.
+  if (takingOver || noGreeting) {
     return changedBotAnswer(context, bot)
   }
   // The bot speaks first: its first-run rules turn this into a greeting. Made for workspaces, it then

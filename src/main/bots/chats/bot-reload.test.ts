@@ -1,0 +1,370 @@
+// Guards bots.reload authorization boundaries, idle reload preserving history, and busy-turn deferral.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_THREAD as THREAD
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  type QueuedMessageTestRig
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import {
+  DESKTOP_RPC_CALLER,
+  LOCAL_CLI_RPC_CALLER
+} from '../../runtime/rpc/callers/rpc-caller-identity'
+import type { RpcContext } from '../../runtime/rpc/core'
+import { BOT_RELOAD_METHOD } from '../../runtime/rpc/methods/bots/chats/bots-reload'
+import {
+  asRuntime,
+  asStub,
+  attachChat,
+  botLoc,
+  HOME,
+  makeBot,
+  testChatId
+} from './bot-finished-chat-close.test-fixture'
+
+const MANAGER_HOME = testChatId(60)
+const OTHER_HOME = testChatId(61)
+const AT_REST_HOME = testChatId(62)
+
+describe('bots.reload RPC', () => {
+  let rig: QueuedMessageTestRig | undefined
+  let db: OrchestrationDb | undefined
+  let tmpDir: string | undefined
+
+  afterEach(async () => {
+    setStructuredAgentSessionHost(null)
+    await rig?.dispose()
+    db?.close()
+    void (tmpDir && rmSync(tmpDir, { recursive: true, force: true }))
+    rig = db = tmpDir = undefined
+  })
+
+  async function setup() {
+    tmpDir = mkdtempSync(join(tmpdir(), 'orca-bot-reload-'))
+    const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
+    const r = (rig = await createQueuedMessageTestRig({
+      sessionId: HOME,
+      location: botLoc(),
+      restartable: true
+    }))
+    setStructuredAgentSessionHost(r.host)
+    await eventually(() =>
+      expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child?.phase).toBe('ready')
+    )
+
+    const targetBot: Bot = {
+      ...makeBot(HOME),
+      id: 'bot-target',
+      name: 'Target Bot',
+      folderWorkspaceId: 'fw-bot'
+    }
+    const managerBot: Bot = {
+      ...makeBot(MANAGER_HOME),
+      id: 'bot-manager',
+      name: 'Manager Bot',
+      folderWorkspaceId: 'fw-manager',
+      acceptedOffers: [{ offerId: 'offer-target', botId: targetBot.id }]
+    }
+    const otherBot: Bot = {
+      ...makeBot(OTHER_HOME),
+      id: 'bot-other',
+      name: 'Unrelated Bot',
+      folderWorkspaceId: 'fw-other'
+    }
+    const atRestBot: Bot = {
+      ...makeBot(AT_REST_HOME),
+      id: 'bot-rest',
+      name: 'Resting Bot',
+      folderWorkspaceId: 'fw-rest'
+    }
+    const bots = [targetBot, managerBot, otherBot, atRestBot]
+
+    for (const [id, ws] of [
+      [MANAGER_HOME, folderWorkspaceKey('fw-manager')],
+      [OTHER_HOME, folderWorkspaceKey('fw-other')]
+    ] as const) {
+      expect(await attachChat(r.host, id, `thread-${id}`, botLoc(ws))).toMatchObject({ ok: true })
+    }
+
+    const lookAroundIds = new Set<string>()
+    const runtime = asRuntime({
+      parts: {
+        bots: {
+          lookAround: {
+            botOfLook: (id: string) => (lookAroundIds.has(id) ? targetBot.id : null),
+            botOfTidyUp: () => null
+          },
+          getExternalConversationSeam: () => undefined,
+          records: {
+            list: () => bots,
+            enabled: () => true,
+            assertEnabled: () => {},
+            shareRoles: { readable: () => true, teamOf: () => undefined }
+          }
+        },
+        records: {
+          getTerminalHandleForPaneKey: () => null,
+          teammateOfTerminalHandle: (handle: string) =>
+            handle === 'term-mate' ? { botId: targetBot.id, accountId: 'acct-mate' } : null
+        },
+        agents: {
+          isTerminalRunningAgent: async (handle: string) => handle === 'term-agent'
+        },
+        orchestration: {
+          getExistingOrchestrationDb: () => d,
+          getOrchestrationDb: () => d
+        },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        chats: {
+          chatTabPeople: () => ['owner'],
+          chatTabPersonOf: () => 'owner' as const
+        },
+        commands: { automations: { list: () => [], listRuns: () => [] } }
+      }
+    })
+
+    let seq = 0
+    const seedTurn = async (
+      sessionId: string,
+      typedBy: { by: 'host' } | undefined,
+      from?: { kind: 'agent'; senders: []; orchestration: null }
+    ) => {
+      seq += 1
+      const journal = r.journal(sessionId)
+      const fence = r.host.collaboratorsForTests().sessions.get(sessionId)?.child?.fence ?? 1
+      const turnId = `t-${seq}`
+      const userId = {
+        provider: 'codex' as const,
+        threadId: `thread-${sessionId}`,
+        turnId,
+        ordinal: 0
+      }
+      const user = await journal.appendItem(
+        userId,
+        {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: 'Reload target bot' }],
+          ...(typedBy ? { typedBy } : {}),
+          ...(from ? { from } : {})
+        },
+        { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await journal.appendItem(
+        { provider: 'codex', threadId: `thread-${sessionId}`, turnId, ordinal: 1 },
+        {
+          kind: 'turn',
+          turnId,
+          state: 'running',
+          userItemId: user.itemId
+        },
+        { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    }
+
+    const callReload = (
+      params: { bot?: string; botId?: string; chatId?: string; callerSessionId?: string },
+      ctx: Partial<RpcContext> = { caller: DESKTOP_RPC_CALLER }
+    ) =>
+      BOT_RELOAD_METHOD.handler(
+        params,
+        asStub<RpcContext>({
+          runtime,
+          ...ctx
+        })
+      )
+
+    return { r, targetBot, managerBot, otherBot, atRestBot, lookAroundIds, seedTurn, callReload }
+  }
+
+  it('reloads an idle bot child for the owner while preserving chat id and history, and spawns a fresh child on next turn', async () => {
+    const { r, targetBot, callReload } = await setup()
+    const firstChild = r.host.collaboratorsForTests().sessions.get(HOME)?.child
+    expect(firstChild).toBeTruthy()
+
+    // Seed a message in history so we verify reload keeps conversation history intact.
+    await r.journal(HOME).appendItem(
+      { provider: 'codex', threadId: THREAD, turnId: 'hist-1', ordinal: 0 },
+      {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'prior history survives reload' }]
+      },
+      { fence: firstChild!.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+
+    const result = await callReload({ bot: targetBot.name }, { caller: DESKTOP_RPC_CALLER })
+    expect(result).toEqual({
+      botId: targetBot.id,
+      bot: targetBot.name,
+      status: 'reloaded',
+      chats: [{ chatId: HOME, home: true, status: 'reloaded' }]
+    })
+    expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBeNull()
+
+    // History and chat identity remain intact.
+    const history = await r.host.history({ sessionId: HOME, direction: 'tail' })
+    expect(history.ok).toBe(true)
+    if (history.ok) {
+      expect(
+        history.page.items.some(
+          (item) =>
+            item.body.kind === 'message' &&
+            item.body.blocks.some(
+              (b) => b.type === 'text' && b.text === 'prior history survives reload'
+            )
+        )
+      ).toBe(true)
+    }
+
+    // Next turn launches a fresh child on the exact same Home Chat.
+    const next = r.send('after reload', undefined, { sessionId: HOME })
+    await next.result
+    await eventually(() => {
+      const current = r.host.collaboratorsForTests().sessions.get(HOME)?.child
+      if (current?.phase === 'starting') {
+        r.proveOpen()
+      }
+      expect(current).not.toBeNull()
+      expect(current).not.toBe(firstChild)
+      expect(current?.phase).toBe('ready')
+    })
+  })
+
+  it('defers reload while a turn is active and retires cleanly once idle without interrupting the turn', async () => {
+    const { r, targetBot, callReload } = await setup()
+    const activeChild = r.host.collaboratorsForTests().sessions.get(HOME)?.child
+    const msgId = await r.workingSend({ sessionId: HOME })
+    await r
+      .journal(HOME)
+      .appendItem(
+        { provider: 'codex', threadId: THREAD, turnId: 'busy-turn', ordinal: 0 },
+        { kind: 'turn', turnId: 'busy-turn', state: 'running' },
+        { fence: activeChild!.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+
+    const result = await callReload({ botId: targetBot.id }, { caller: DESKTOP_RPC_CALLER })
+    expect(result).toEqual({
+      botId: targetBot.id,
+      bot: targetBot.name,
+      status: 'deferred',
+      chats: [{ chatId: HOME, home: true, status: 'deferred' }]
+    })
+    // Active turn is NOT interrupted.
+    expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBe(activeChild)
+    expect(activeChild?.close).toBeUndefined()
+
+    // Once the active turn finishes, the deferred reload retires the idle child automatically.
+    await r.settleAccepted(msgId, 'busy-turn')
+    await r.journal(HOME).appendItem(
+      { provider: 'codex', threadId: THREAD, turnId: 'busy-turn', ordinal: 0 },
+      {
+        kind: 'turn',
+        turnId: 'busy-turn',
+        state: 'completed',
+        outcome: 'success',
+        completedAt: NOW + 1
+      },
+      { fence: activeChild!.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await eventually(() => {
+      expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBeNull()
+    })
+  })
+
+  it('reports notRunning when a bot has no running child', async () => {
+    const { atRestBot, callReload } = await setup()
+    const result = await callReload({ bot: atRestBot.name }, { caller: DESKTOP_RPC_CALLER })
+    expect(result).toEqual({
+      botId: atRestBot.id,
+      bot: atRestBot.name,
+      status: 'notRunning',
+      chats: [{ chatId: AT_REST_HOME, home: true, status: 'notRunning' }]
+    })
+  })
+
+  it('allows an authorized bot-manager proposer during an owner-typed turn and rejects unauthorized callers before side effects', async () => {
+    const { r, targetBot, lookAroundIds, seedTurn, callReload } = await setup()
+    const warmChild = r.host.collaboratorsForTests().sessions.get(HOME)?.child
+
+    // 1. Unrelated bot (even in an owner-typed turn) is rejected without retiring targetBot.
+    await seedTurn(OTHER_HOME, { by: 'host' })
+    await expect(
+      callReload(
+        { bot: targetBot.name, callerSessionId: OTHER_HOME },
+        {
+          caller: LOCAL_CLI_RPC_CALLER,
+          orchestrationCompatibilityEvidence: { agentSessionId: OTHER_HOME }
+        }
+      )
+    ).rejects.toThrow(/reload/i)
+    expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBe(warmChild)
+
+    // 2. Non-owner teammate is rejected without retiring targetBot.
+    await expect(
+      callReload(
+        { bot: targetBot.name },
+        {
+          caller: DESKTOP_RPC_CALLER,
+          callerScope: {
+            kind: 'bot-share',
+            botId: targetBot.id,
+            accountId: 'acct-mate',
+            member: true
+          }
+        }
+      )
+    ).rejects.toThrow(/owner|reload/i)
+    expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBe(warmChild)
+
+    // 3. Look-around run is rejected without retiring targetBot.
+    lookAroundIds.add(MANAGER_HOME)
+    await expect(
+      callReload(
+        { bot: targetBot.name, callerSessionId: MANAGER_HOME },
+        {
+          caller: LOCAL_CLI_RPC_CALLER,
+          orchestrationCompatibilityEvidence: { agentSessionId: MANAGER_HOME }
+        }
+      )
+    ).rejects.toThrow(/Looking around/i)
+    lookAroundIds.delete(MANAGER_HOME)
+    expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBe(warmChild)
+
+    // 4. Bot-manager proposer during a non-owner (agent mail) turn is rejected.
+    await seedTurn(MANAGER_HOME, undefined, { kind: 'agent', senders: [], orchestration: null })
+    await expect(
+      callReload(
+        { bot: targetBot.name, callerSessionId: MANAGER_HOME },
+        {
+          caller: LOCAL_CLI_RPC_CALLER,
+          orchestrationCompatibilityEvidence: { agentSessionId: MANAGER_HOME }
+        }
+      )
+    ).rejects.toThrow(/reload/i)
+    expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBe(warmChild)
+
+    // 5. Bot-manager proposer during an owner-typed turn IS authorized and reloads targetBot cleanly.
+    await seedTurn(MANAGER_HOME, { by: 'host' })
+    const result = await callReload(
+      { bot: targetBot.name, callerSessionId: MANAGER_HOME },
+      {
+        caller: LOCAL_CLI_RPC_CALLER,
+        orchestrationCompatibilityEvidence: { agentSessionId: MANAGER_HOME }
+      }
+    )
+    expect(result.status).toBe('reloaded')
+    expect(r.host.collaboratorsForTests().sessions.get(HOME)?.child).toBeNull()
+  })
+})

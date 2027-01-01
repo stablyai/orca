@@ -29,6 +29,10 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     request:
       '--request <id>         Send a new version of the request, by the id in the answer you got'
   },
+  'bot reload': {
+    bot: '--bot <name-or-id>     Bot to reload (name or id; also accepted positionally, or omit inside the bot’s own chat)',
+    chat: '--chat <chat-id>       Target one chat id; omit to reload the bot’s Home Chat and open owner chats'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

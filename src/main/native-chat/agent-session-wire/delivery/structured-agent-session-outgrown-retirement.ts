@@ -160,6 +160,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   retainedWork: (sessionId: string, continuingId?: string) => RetirementDeps['work']
   readStopping: StructuredAgentSessionClientDelivery['readStopping']
   stopOutgrownAgent: RetirementDeps['stopAgent']
+  reloadRequested?: (sessionId: string) => boolean
 }): StructuredAgentSessionOutgrownRetirement {
   const { deps, sessions } = input
   const { launchTools } = deps
@@ -258,6 +259,12 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         // Pending: reattached replay is not acked yet; fresh-input admission waits for it.
         return outdated === true
       },
+      ...(deps.launchStartupConfig
+        ? { launchStartupConfigChanged: () => deps.launchStartupConfig!.changed(sessionId) }
+        : {}),
+      ...(input.reloadRequested
+        ? { reloadRequested: () => input.reloadRequested!(sessionId) }
+        : {}),
       logger: deps.logger,
       ...(committed && session
         ? {

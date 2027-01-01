@@ -11,7 +11,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Propose a new bot to your owner as a card in your chat; it is created only when they accept',
     usage:
-      'orca bot create --offer --name <name> --purpose <one sentence> [--on <saved Orca server>] [--template <id>] [--agent <agent>] [--model <id>] [--effort <level>] [--watches <text>] [--does <text>] [--reports <text>] [--worktree <selector>]... [--json]',
+      'orca bot create --offer --name <name> --purpose <one sentence> [--on <saved Orca server>] [--template <id>] [--agent <agent>] [--model <id>] [--effort <level>] [--watches <text>] [--does <text>] [--reports <text>] [--worktree <selector>]... [--no-greeting] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'name',
@@ -25,17 +25,37 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'watches',
       'does',
       'reports',
-      'worktree'
+      'worktree',
+      'no-greeting'
     ],
     repeatableFlags: ['worktree'],
-    booleanFlags: ['offer'],
+    booleanFlags: ['offer', 'no-greeting'],
     notes: [
       "Run it from a bot's chat when your owner asks for a new bot, or work fits no bot `orca bot list` shows. Nothing is created until they press Create bot (or Edit it first).",
       '--on names the saved Orca server where the bot would live. Omit it to propose a bot on this chat’s computer. --environment still selects the runtime receiving the command. A remote offer requires remote creation support to accept and cannot include --worktree.',
       '--purpose becomes the first line of its SOUL.md, written before its first turn; it starts by reading and reporting only. --template takes a built-in template id (pr-review, release, support…; a wrong id lists them all) and fills --name, --purpose, --watches, --does and --reports when you leave them out.',
       "--worktree takes id:<id> or name:<workspace name>, as `orca worktree ps` shows them; the new bot's first turn takes each over. Repeat it for several. Prefer the id: a name found only on a paired server is refused if another one shares it or cannot be read.",
       '--agent: the agent the new bot runs on (claude, codex…; a wrong id lists them all). Your owner sees it on the card and can change it. Default: the agent you run on.',
-      '--model and --effort propose a model id and reasoning effort for that agent.'
+      '--model and --effort propose a model id and reasoning effort for that agent.',
+      '--no-greeting skips the initial Home Chat greeting turn when the bot is created so setup can write folder rules, hooks or skills before the first agent process launches.'
+    ]
+  },
+  {
+    path: ['bot', 'reload'],
+    summary:
+      "Retire a bot's idle warm child process(es) so its next turn loads updated folder rules, hooks and skills",
+    usage: 'orca bot reload [--bot <name-or-id>] [--chat <chat-id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'chat'],
+    positionalArgs: ['bot'],
+    notes: [
+      ...BOT_NOTES,
+      'Retires idle warm agent child processes for the bot without deleting chat history or changing chat IDs. The next turn transparently launches a fresh child with updated `.codex/rules/*.rules`, `AGENTS.override.md`, or Copilot hooks and skills.',
+      'Active turns are never interrupted: a busy chat is marked pending reload and cleanly retires once idle before its next turn (`deferred`).',
+      'Omit `--chat` to reload the bot’s Home Chat and open owner side chats, or pass `--chat <chat-id>` to target one chat. Omit `--bot` when running from the bot’s own chat.'
+    ],
+    examples: [
+      'orca bot reload --bot reviewer --json',
+      'orca bot reload --bot reviewer --chat chat:orca_session_id:2f9e... --json'
     ]
   },
   {

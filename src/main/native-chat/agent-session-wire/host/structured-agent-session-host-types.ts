@@ -356,6 +356,12 @@ export type StructuredAgentSessionHostDeps = {
     /** The host-list servers the running chat got that Orca has since removed or changed. */
     hostChanges?: (sessionId: string) => Promise<ReadonlyMap<string, 'removed' | 'changed'>>
   }
+  /** Startup-only bot folder config (e.g. `.codex/rules/*.rules`, `AGENTS.override.md`, Copilot
+   *  hooks/skills) recorded when a child launches; changes retire an idle child before the next turn. */
+  launchStartupConfig?: {
+    changed: (sessionId: string) => Promise<boolean>
+    forget?: (sessionId: string) => void
+  }
   conversationNaming?: StructuredAgentSessionConversationNaming
   /** What rides ahead of a person's words for this host; absent adds nothing. */
   turnContext?: StructuredAgentSessionTurnContext
