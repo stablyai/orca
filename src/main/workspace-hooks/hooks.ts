@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
+import { setTimeout as delay } from 'node:timers/promises'
 import { access } from 'node:fs/promises'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
@@ -46,6 +47,9 @@ const PROJECT_ENV_FAILURE = Object.freeze({
 })
 
 const SIGTERM_GRACE_MS = 2_000
+
+const UNCONFIRMED_STOP =
+  'The archive script timed out and Orca could not confirm that its processes stopped. Check them before retrying removal.'
 
 /** Bound retained output without failing chatty hooks that otherwise succeed. */
 const HOOK_OUTPUT_LIMIT_BYTES = 10 * 1024 * 1024
@@ -165,13 +169,14 @@ export async function runHook(
   options: {
     identity?: HookWorkspaceIdentity
     timeoutMs?: number
+    requireStoppedOnTimeout?: boolean
     hooks?: OrcaHooks
     extraEnv?: Record<string, string>
     projectStore?: ArchiveProjectStore
     verifyCheckout?: () => Promise<void>
   } = {}
   // Failed hooks without an observed exit are unverifiable to the removal gate (#19334).
-): Promise<{ success: boolean; output: string; exitCode?: number }> {
+): Promise<HookProcessOutcome> {
   const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
   // A caller that already resolved the hooks passes them, so orca.yaml is read once.
   const hooks = options.hooks ?? (await getEffectiveHooksAsync(repo, hooksPath))
@@ -224,9 +229,16 @@ export async function runHook(
       cwd: toShellPath(cwd),
       env: guestEnv,
       timeoutMs: Math.max(0, deadline - Date.now())
-    })
-      .then((result) => classifyHookProcessResult(result, { hookName, cwd, timeoutMs }))
-      .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
+    }).then(
+      (result) => {
+        // Stopping wsl.exe cannot prove the guest command stopped.
+        if (options.requireStoppedOnTimeout && result.timedOut) {
+          throw new Error(UNCONFIRMED_STOP)
+        }
+        return classifyHookProcessResult(result, { hookName, cwd, timeoutMs })
+      },
+      (error: unknown) => hookSpawnFailure(error, { hookName, cwd })
+    )
   }
 
   let grant: Awaited<ReturnType<typeof archiveProjectEnv>>
@@ -259,8 +271,10 @@ export async function runHook(
         await hookCommand.cleanup?.()
         throw error
       }
-      return new Promise<HookProcessOutcome>((resolve) => {
-        // Settle at the deadline even if the hook traps SIGTERM or keeps running (#19334).
+      let stopped: Promise<boolean> | undefined
+      const closed = Promise.withResolvers<boolean>()
+      const outcome = await new Promise<HookProcessOutcome>((resolve) => {
+        // Keep the timeout verdict even when a TERM handler exits successfully.
         let settled = false
         let deadline: NodeJS.Timeout | undefined
         const settle = (result: HookProcessOutcome): void => {
@@ -321,6 +335,7 @@ export async function runHook(
           )
         })
         child.on('close', (code, signal) => {
+          closed.resolve(true)
           settle(
             classifyHookProcessResult(
               {
@@ -343,13 +358,25 @@ export async function runHook(
               )
             )
             // Terminate descendants too, with a SIGTERM grace period for cooperative hooks to clean up.
-            void signalProcessTree(child, 'SIGTERM')
+            const term = signalProcessTree(child, 'SIGTERM')
+            if (options.requireStoppedOnTimeout) {
+              stopped =
+                process.platform === 'win32'
+                  ? term
+                  : delay(SIGTERM_GRACE_MS).then(() => forceTerminateProcessTree(child))
+              return
+            }
             setTimeout(() => {
               void forceTerminateProcessTree(child)
             }, SIGTERM_GRACE_MS).unref?.()
           }, timeoutMs)
         }
       })
+      const drained = () => Promise.race([closed.promise, delay(1000, false, { ref: false })])
+      if (stopped && (!(await stopped) || !(await drained()))) {
+        throw new Error(UNCONFIRMED_STOP)
+      }
+      return outcome
     },
     // Writing the runner failed; runHook still reports a failed hook rather than rejecting.
     (error: unknown) => hookSpawnFailure(error, { hookName, cwd })

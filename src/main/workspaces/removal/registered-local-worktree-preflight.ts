@@ -112,6 +112,7 @@ export async function runRegisteredArchiveHook(args: {
   const markerOptions = { ...localOptions, recognizeAnnexLink: true }
   const accepted = args.checkoutGuard ?? (await captureAcceptedCheckoutGuard(path, markerOptions))
   const result = await runHook('archive', path, repo, undefined, localOptions, {
+    requireStoppedOnTimeout: args.allowFailure,
     identity: { worktreeId: args.worktreeId },
     hooks: args.hooks,
     projectStore: args.projectStore,

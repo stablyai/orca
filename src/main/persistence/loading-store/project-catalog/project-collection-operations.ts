@@ -70,6 +70,26 @@ export class ProjectCollectionOperations {
     return this.hosts().getRepos()
   }
 
+  getProjectOwner(repoId: string) {
+    const { projectHostSetups, projects } = this.runtime.state
+    const setupIndex = projectHostSetups.findIndex((row) => row.repoId === repoId)
+    const setup = projectHostSetups[setupIndex]
+    if (!setup) {
+      return undefined
+    }
+    const projectIndex = projects.findIndex((row) => row.id === setup.projectId)
+    const project = projects[projectIndex]
+    if (!project) {
+      return undefined
+    }
+    const isCurrent = () =>
+      this.runtime.state.projectHostSetups[setupIndex] === setup &&
+      this.runtime.state.projects[projectIndex] === project &&
+      setup.repoId === repoId &&
+      setup.projectId === project.id
+    return { setup, project, isCurrent }
+  }
+
   getProjects(): Project[] {
     return this.hosts().getProjects()
   }

@@ -26,6 +26,7 @@ type ArchiveHookFailure = {
   outcome: ArchiveHookOutcome
   /** Only ever set for `exited` — an absent code is not a zero code. */
   exitCode?: number
+  timedOut?: true
   output: string
 }
 
@@ -52,6 +53,9 @@ export class WorktreeArchiveHookFailedError extends Error {
 }
 
 function describeArchiveHookVerdict(failure: ArchiveHookFailure): string {
+  if (failure.timedOut) {
+    return 'timed out'
+  }
   return failure.outcome === 'exited'
     ? `exited ${failure.exitCode}`
     : 'outcome unverifiable (the hook never reported an exit)'
@@ -93,6 +97,7 @@ export type ArchiveHookRunResult = {
   output: string
   /** Omitted whenever no exit was observed, which classifies the failure as `unverifiable`. */
   exitCode?: number
+  timedOut?: true
 }
 
 export function classifyArchiveHookFailure(
@@ -103,6 +108,7 @@ export function classifyArchiveHookFailure(
     worktreePath,
     outcome: typeof result.exitCode === 'number' ? 'exited' : 'unverifiable',
     ...(typeof result.exitCode === 'number' ? { exitCode: result.exitCode } : {}),
+    ...(result.timedOut ? { timedOut: true } : {}),
     output: result.output
   }
 }

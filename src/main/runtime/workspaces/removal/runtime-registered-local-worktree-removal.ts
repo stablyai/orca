@@ -94,7 +94,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
   /** Refuses a checkout other than the one the person was shown. */
-  assertShown: () => Promise<void>
+  assertShown: (row: GitWorktreeInfo) => Promise<void>
   keepCompanionChanges?: boolean
   keepUncommittedChanges?: boolean
   deleteBranch: boolean
