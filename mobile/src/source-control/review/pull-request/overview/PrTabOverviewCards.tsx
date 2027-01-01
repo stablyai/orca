@@ -13,7 +13,7 @@ import {
 import type { PrGateRow, PrGateTone } from './pr-tab-gates'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { pullRequestFileTotal } from '../../../../../../src/shared/github/pull-requests/pull-request-file-total'
+import { pullRequestFileTotal } from '#shared/github/pull-requests/pull-request-file-total'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { pressedStyle, type } from '../../../../theme/mobile-theme'
 import type { PrSidebarData } from '../mobile-pr-sidebar-state'
