@@ -243,16 +243,9 @@ export function createConnectorCloud({
       webhookNotice: async (delivery) => webhooks.notice(delivery),
       prEvent: (delivery) => prWaker.handle(delivery.deliveryId, delivery.event),
       // A name for somebody of the team who has not answered: the team's list has it.
-      shareResolved: async (delivery) => {
-        const { botTeamEveryone, records } = runtime.parts.bots
-        if (botTeamEveryone?.offers(delivery) === true) {
-          return true
-        }
-        const resolved = await shares.resolveBotShareInvite(records, delivery, endDevices)
-        // Only now is it known whose address a View only one is.
-        await botTeamEveryone?.endLimited(delivery.botId)
-        return resolved
-      },
+      shareResolved: async (delivery) =>
+        runtime.parts.bots.botTeamEveryone?.offers(delivery) === true ||
+        (await shares.resolveBotShareInvite(runtime.parts.bots.records, delivery, endDevices)),
       shareAccept: async (delivery) => {
         await runtime.parts.bots.botTeamEveryone?.answered(delivery)
         return await shares.acceptBotShare(

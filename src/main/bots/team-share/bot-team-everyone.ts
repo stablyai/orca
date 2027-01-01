@@ -230,32 +230,21 @@ export class BotTeamEveryone {
     )
   }
 
-  /** Ends at once what the team gave somebody who is View only now; one that fails gives nothing either,
-   *  and the next read ends it. */
-  async endLimited(botId: string): Promise<void> {
-    const bot = this.deps.records.list().find((entry) => entry.id === botId)
-    if (bot) {
-      await this.dropLeftovers(bot)
-    }
-  }
-
   /** Ends the shares a team gave that it gives no more: they give nothing already, so one that fails
    *  or is cut short is ended by the next read. */
   private async dropLeftovers(bot: Bot): Promise<void> {
     const { shareRoles } = this.deps.records
-    const readable = shareRoles.readable()
+    if (!shareRoles.readable()) {
+      return
+    }
     for (const share of bot.shares ?? []) {
-      const limited = isLimitedTeamShare(bot, share)
-      // Which team gives what is not known then; that somebody is View only is.
-      if (!readable && !limited) {
-        continue
-      }
       const team = shareRoles.teamOf(bot.id)
       const given =
         share.kind === 'account' &&
         team?.people.some(({ accountId }) => accountId === share.accountId) &&
         share.shareId.startsWith(teamShareIdPrefix(team.key))
-      if (limited || (isTeamShareId(share.shareId) && !given)) {
+      // Ending a View only person's would end their View only devices too.
+      if (isTeamShareId(share.shareId) && !given && !isLimitedTeamShare(bot, share)) {
         await this.deps.endShare(bot.id, share.shareId).catch(warn)
       }
     }

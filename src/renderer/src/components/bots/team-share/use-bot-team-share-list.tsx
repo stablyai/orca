@@ -12,7 +12,6 @@ import { useBotHostHas } from '@/lib/bot-host-status'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BOTS_SHARE_VIEW_ONLY_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { BotSharePagePart, BotSharePageShows } from '#shared/bots/sharing/bot-share-page'
-import { botInvitedShares } from '#shared/bots/sharing/bot-view-only-shares'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
@@ -24,6 +23,7 @@ import {
   teamSharePersonName,
   teamSharePersonWaiting,
   type TeamShareAccess,
+  type TeamShareOtherAccess,
   type TeamShareOwner,
   type TeamSharePerson,
   type TeamShareSuggestion
@@ -64,7 +64,7 @@ export type BotTeamShareList = {
   /** Null where View only isn't offered: the agent's computer is too old for it, or shares no agents. */
   onAccessChange: ((access: TeamShareAccess) => void) | null
   /** The access the typed person already has instead of the picked one. */
-  otherAccess: TeamShareAccess | null
+  otherAccess: TeamShareOtherAccess | null
   /** What the owner added to the view-only page; null while nobody would open one. */
   page: ViewOnlyPageChoices | null
   /** Asks Give access for full access, then saves the picks; true once added, false (picks kept) if declined or failed. */
@@ -128,7 +128,7 @@ export function useBotTeamShareList(
   const failed = (error: unknown) => toast.error(botErrorMessage(error))
   const stagedKeys = new Set(staged.map((suggestion) => suggestion.key))
   const suggestions =
-    teamShareSuggestions(query, botInvitedShares(bot))?.filter(
+    teamShareSuggestions(query, bot, access)?.filter(
       (suggestion) => !stagedKeys.has(suggestion.key)
     ) ?? null
   const askGive = (names: readonly string[]): Promise<boolean> => {
@@ -190,6 +190,15 @@ export function useBotTeamShareList(
     }
     return saved
   }
+  const pickAccess = (next: TeamShareAccess): void => {
+    setAccess(next)
+    // The host adds nobody who has the other access: such a pick goes back to the field, which says why.
+    const refused = staged.filter(({ email }) => teamShareOtherAccess(email, bot, next) !== null)
+    if (refused[0]) {
+      setStaged(staged.filter((entry) => !refused.includes(entry)))
+      setQuery(refused[0].email)
+    }
+  }
   const showPart = async (part: BotSharePagePart, shown: boolean): Promise<void> => {
     setSavingPart(part)
     await setBotSharePagePart(bot, part, shown).catch(failed)
@@ -226,7 +235,7 @@ export function useBotTeamShareList(
     onUnstage: (suggestion) =>
       setStaged((current) => current.filter((entry) => entry.key !== suggestion.key)),
     access,
-    onAccessChange: viewOnlyOffered || access === 'view' ? setAccess : null,
+    onAccessChange: viewOnlyOffered || access === 'view' ? pickAccess : null,
     otherAccess: teamShareOtherAccess(query, bot, access),
     page:
       hostTakesViewOnly && (access === 'view' || people.some(({ viewOnly }) => viewOnly))

@@ -142,7 +142,7 @@ function Scene({
         beyondTeam={false}
         query={query}
         onQueryChange={setQuery}
-        suggestions={teamShareSuggestions(query, [])}
+        suggestions={teamShareSuggestions(query, {}, 'full')}
         staged={staged}
         onStage={(suggestion) => {
           setQuery('')

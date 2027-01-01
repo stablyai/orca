@@ -4329,7 +4329,7 @@
           "5366d13eec": "Arbeitsbereich gelöscht, Branch beibehalten",
           "2e17f825d4": "Worktree gelöscht, Branch beibehalten",
           "runtimeScopeForbiddenTitle": "Diese Verbindung bietet eingeschränkten (mobilen) Zugriff",
-          "runtimeScopeForbiddenDescription": "Arbeitsbereiche sind bei einer Kopplung mit mobilem Zugriff nicht verfügbar. Über den Browser-Zugriffslink unter Einstellungen → Laufzeitumgebungen → Diesen Orca-Server freigeben erneut verbinden.",
+          "runtimeScopeForbiddenDescription": "Bei mobilem Zugriff sind Arbeitsbereiche nicht verfügbar. Gehe auf dem Computer, auf dem Orca läuft, zu „Einstellungen → Remote-Hosts → Dieser Computer“ und erstelle einen Link. Verbinde dich hier über diesen Link erneut.",
           "a17f4d2e93": "Dieser Arbeitsbereich konnte nicht aktualisiert werden.",
           "preservedBranchCleanupHostAmbiguous": "Für „{{value0}}“ stehen mehrere Bereinigungen beibehaltener Branches aus; den Host angeben.",
           "metadata": {
@@ -26435,7 +26435,6 @@
       "noContext": "Es ist kein Sitzungskontext verfügbar, um in einer neuen Sitzung fortzufahren.",
       "agentDisabled": "{{agent}} ist in den Agenten-Einstellungen deaktiviert.",
       "agentUnavailable": "{{agent}} wurde auf dem Host dieses Arbeitsbereichs nicht erkannt.",
-      "sent": "Der Sitzungskontext wurde in einer neuen Sitzung an {{agent}} gesendet.",
       "deliveryFailed": "Die neue Sitzung mit {{agent}} wurde gestartet, aber ihr Kontext konnte nicht gesendet werden.",
       "deliveryUnconfirmed": "Orca konnte nicht bestätigen, dass {{agent}} den Sitzungskontext erhalten hat. Die neue Sitzung prüfen und den Kontext manuell einfügen, falls das Eingabefeld leer ist.",
       "copyPrompt": "Prompt kopieren",
@@ -26446,7 +26445,10 @@
       "modeLatestStatus": "Letzter Stand (empfohlen)",
       "modeFullTranscript": "Vollständiges Transkript",
       "modeFullCost": "Langsamer und verbraucht mehr von deinem Plan oder API-Guthaben.",
-      "startSessionSentence": "Sitzung starten"
+      "startSessionSentence": "Sitzung starten",
+      "sentShort": "Kontext an {{agent}} gesendet",
+      "openWorkspaceNamed": "{{workspace}} öffnen",
+      "openWorkspace": "Öffnen"
     },
     "status": {
       "bar": {
@@ -28433,6 +28435,11 @@
       "empty": "Keine Änderungen im Submodul",
       "loadFailed": "Submodul-Änderungen konnten nicht geladen werden"
     },
+    "detachedHead": {
+      "sidebarLabel": "Losgelöster HEAD @ {{head}}",
+      "label": "Losgelöster HEAD · {{head}}",
+      "tooltip": "Losgelöster HEAD bei {{head}}"
+    },
     "branchPicker": {
       "switch": "Branch wechseln: {{branch}}",
       "search": "Branches suchen",
@@ -29827,6 +29834,12 @@
     "attachments": {
       "updateRuntime": "Die entfernte Laufzeitumgebung aktualisieren, um Verknüpfungen des Arbeitsbereichs zu ändern",
       "updateRuntimeSafely": "Die entfernte Laufzeitumgebung aktualisieren, um Verknüpfungen des Arbeitsbereichs sicher zu ändern"
+    },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}} konnte nicht auf #{{number}} geprüft werden.",
+      "more": "{{count}} weitere",
+      "pickOne": "#{{number}} gibt es in {{repos}}. Wähle einen Eintrag aus.",
+      "pickFound": "Wähle den gefundenen Eintrag aus, um ihn zu verwenden."
     },
     "activity": {
       "active": "Aktiv",
@@ -35328,7 +35341,7 @@
       "deleteWorkerRunning": "In seinem Ordner läuft noch ein Worker, den er nicht gestartet hat. Stoppe ihn und lösche dann den Bot.",
       "deleteSharedWorkspace": "Ein anderer Bot nutzt den Arbeitsbereich dieses Bots, deshalb kann er nicht gelöscht werden.",
       "deleteTrashFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
-      "deleteRecycleBinFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteRecycleBinFailed": "Vielleicht hat ein Programm noch eine seiner Dateien geöffnet. Es wurde nichts gelöscht. Schließe es und versuche es dann noch einmal.",
       "deleteUnfinished": "Einer der Chats dieses Bots konnte nicht gelöscht werden. Lösche den Bot noch einmal, um es abzuschließen."
     },
     "templateSkills": {
@@ -35693,6 +35706,7 @@
       "viewOnlyNote": "Personen, die du mit „Nur ansehen“ hinzufügst, können eine Seite über {{name}} öffnen. Sie können nicht damit chatten, keine Dateien öffnen und deine Konten nicht verwenden.",
       "alreadyViewOnly": "Bereits mit „Nur ansehen“ auf der Liste. Entferne die Person zuerst, um vollen Zugriff zu geben.",
       "alreadyFull": "Bereits mit vollem Zugriff auf der Liste. Entferne die Person zuerst, um sie mit „Nur ansehen“ hinzuzufügen.",
+      "alreadyTeam": "Bereits über das Team mit dieser Person geteilt. Schalte „Alle im Team“ aus, um sie mit „Nur ansehen“ hinzuzufügen.",
       "page": {
         "title": "Was die Nur-Ansehen-Seite zusätzlich zeigt",
         "always": "Die Seite zeigt immer Name, Bild, Zweck, deinen Namen, ob der Agent pausiert ist und wie viele Einträge er hat.",
@@ -36908,6 +36922,15 @@
     "loading": "Wird geladen…",
     "choose": "Auswählen…",
     "automaticHelp": "Unterstützte CLIs zwischen Sitzungen aktualisieren",
+    "automaticDefaultHelp": "Aktualisiert Claude Code. Erneut auswählen, um weitere hinzuzufügen.",
+    "autoHelpLabel": "Über automatische Aktualisierungen der Agenten-CLIs",
+    "autoHelpTitle": "Was „Auto-Update“ umfasst",
+    "autoHelpScope": "Läuft zwischen Sitzungen unter macOS und Linux, auch auf gekoppelten Servern.",
+    "autoHelpDefaultLabel": "Standardmäßig",
+    "autoHelpDefaultBody": "Native Claude-Code-Installationen.",
+    "autoHelpExplicitLabel": "Nach Auswahl von „Auto-Update“",
+    "autoHelpExplicitBody": "Umfasst auch verifizierte Installationen von OpenCode 2, App-Bundles von Claude Code unter macOS sowie Codex, das auf Macs mit Apple Chip mit npm unter ~/.local installiert wurde.",
+    "autoHelpManualNote": "Andere CLIs, andere Installationen über Paketmanager und Installationen unter Windows werden manuell aktualisiert.",
     "automaticOnceChosen": "Wähle „{{mode}}“ in den Einstellungen erneut aus, um automatisch zu aktualisieren: {{clis}}",
     "veto": "Automatische Updates auf {{host}} nicht verfügbar",
     "saved": "Gespeichert",

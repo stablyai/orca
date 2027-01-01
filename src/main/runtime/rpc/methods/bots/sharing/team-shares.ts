@@ -119,8 +119,7 @@ async function emailInvites(
 }
 
 /** Invites these people on `list`. added: the invites made now, each emailed before the answer; people
- *  already on either list by hand are kept as they are. What somebody added as View only has through the
- *  team ends here. */
+ *  already on either list are kept as they are. */
 async function addPeople(
   context: RpcContext,
   { botId, emails }: { botId: string; emails: readonly string[] },
@@ -135,9 +134,6 @@ async function addPeople(
       return { shareId, addedAt: Date.now() }
     })
   )
-  if (list === 'viewOnlyShares') {
-    await context.runtime.parts.bots.botTeamEveryone?.endLimited(botId)
-  }
   const made = (saved[list] ?? []).filter((share) => minted.has(share.shareId))
   const { bot, emailed } = await emailInvites(context, saved, made)
   console.info('[bots] people added to the share list', {

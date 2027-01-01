@@ -16,7 +16,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BOT_SHARE_PAGE_PARTS, type BotSharePagePart } from '#shared/bots/sharing/bot-share-page'
 import { TONE } from '../access/bot-access-confirm'
-import type { TeamShareAccess } from './bot-team-share-people'
+import type { TeamShareAccess, TeamShareOtherAccess } from './bot-team-share-people'
 import { TeamShareRowsInset } from './BotTeamShareRows'
 import { teamShareWarning } from './team-share-warning'
 import type { BotTeamShareList, ViewOnlyPageChoices } from './use-bot-team-share-list'
@@ -103,8 +103,14 @@ export function TeamShareAccessIcon({ access }: { access: TeamShareAccess }): Re
   )
 }
 
-/** Why the typed person can't be added with the picked access: they have the other one. */
-export function teamShareOtherAccessText(t: Translate, other: TeamShareAccess): string {
+/** Why the typed person can't be added with the picked access: they have the other one, or the team's. */
+export function teamShareOtherAccessText(t: Translate, other: TeamShareOtherAccess): string {
+  if (other === 'team') {
+    return t(
+      'bots.teamShare.alreadyTeam',
+      'Already shared with them through the team. Turn off Everyone on the team to add them as View only.'
+    )
+  }
   return other === 'view'
     ? t(
         'bots.teamShare.alreadyViewOnly',

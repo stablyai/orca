@@ -1587,6 +1587,7 @@
     "bots.teamShare.addLabel",
     "bots.teamShare.addPlaceholderOrca",
     "bots.teamShare.alreadyFull",
+    "bots.teamShare.alreadyTeam",
     "bots.teamShare.alreadyViewOnly",
     "bots.teamShare.back",
     "bots.teamShare.cancel",

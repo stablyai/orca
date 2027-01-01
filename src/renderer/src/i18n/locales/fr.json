@@ -3830,7 +3830,7 @@
           "5366d13eec": "Espace de travail supprimé, branche conservée",
           "2e17f825d4": "Worktree supprimé, branche conservée",
           "runtimeScopeForbiddenTitle": "Cette connexion a un accès limité (mobile)",
-          "runtimeScopeForbiddenDescription": "Les espaces de travail sont indisponibles sur un appairage à périmètre mobile. Reconnectez-vous via le lien d'accès navigateur depuis Paramètres → Environnements d'exécution → Partager ce serveur Orca.",
+          "runtimeScopeForbiddenDescription": "Les espaces de travail ne sont pas disponibles avec un accès mobile. Sur l’ordinateur où Orca s’exécute, accédez à Paramètres → Hôtes distants → Cet ordinateur et créez un lien. Utilisez ce lien pour vous reconnecter ici.",
           "a17f4d2e93": "Impossible de mettre à jour cet espace de travail.",
           "preservedBranchCleanupHostAmbiguous": "Plusieurs nettoyages de branches conservées sont en attente pour « {{value0}} » ; précisez l'hôte.",
           "metadata": {
@@ -26186,7 +26186,6 @@
       "noContext": "Aucun contexte de session disponible pour continuer dans une nouvelle session.",
       "agentDisabled": "{{agent}} est désactivé dans les paramètres des Agents.",
       "agentUnavailable": "{{agent}} n'a pas été détecté sur cet hôte d'espace de travail.",
-      "sent": "Contexte de session envoyé à {{agent}} dans une nouvelle session.",
       "deliveryFailed": "La nouvelle session {{agent}} a démarré, mais son contexte n'a pas pu être envoyé.",
       "launchFailed": "Impossible de démarrer une nouvelle session {{agent}}.",
       "deliveryUnconfirmed": "Orca n'a pas pu confirmer que {{agent}} a reçu le contexte de la session. Vérifiez la nouvelle session et collez-le vous-même si sa saisie est vide.",
@@ -26197,7 +26196,10 @@
       "modeLatestStatus": "Dernier état (recommandé)",
       "modeFullTranscript": "Transcription complète",
       "modeFullCost": "Plus lent, et consomme davantage de votre forfait ou de vos crédits API.",
-      "startSessionSentence": "Démarrer la session"
+      "startSessionSentence": "Démarrer la session",
+      "sentShort": "Contexte envoyé à {{agent}}",
+      "openWorkspaceNamed": "Ouvrir {{workspace}}",
+      "openWorkspace": "Ouvrir"
     },
     "status": {
       "bar": {
@@ -28919,6 +28921,11 @@
       "empty": "Aucune modification dans le sous-module",
       "loadFailed": "Impossible de charger les modifications du sous-module"
     },
+    "detachedHead": {
+      "sidebarLabel": "HEAD détaché @ {{head}}",
+      "label": "HEAD détaché · {{head}}",
+      "tooltip": "HEAD détaché sur {{head}}"
+    },
     "branchPicker": {
       "switch": "Changer de branche : {{branch}}",
       "search": "Rechercher des branches",
@@ -30508,6 +30515,12 @@
     "attachments": {
       "updateRuntime": "Mettez à jour le runtime distant pour modifier les liens de l'espace de travail",
       "updateRuntimeSafely": "Mettez à jour le runtime distant pour modifier les liens de l'espace de travail en toute sécurité"
+    },
+    "githubNumberChoice": {
+      "unchecked": "Impossible de vérifier #{{number}} dans {{repos}}.",
+      "more": "{{count}} autres",
+      "pickOne": "#{{number}} existe dans {{repos}}. Choisissez-en un.",
+      "pickFound": "Choisissez le résultat trouvé pour l’utiliser."
     },
     "activity": {
       "active": "Actif",
@@ -35512,7 +35525,7 @@
       "deleteWorkerRunning": "Un worker qu'il n'a pas lancé tourne encore dans son dossier. Arrêtez-le, puis supprimez le bot.",
       "deleteSharedWorkspace": "Un autre bot utilise l'espace de travail de ce bot, il ne peut donc pas être supprimé.",
       "deleteTrashFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
-      "deleteRecycleBinFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
+      "deleteRecycleBinFailed": "Un programme a peut-être encore l'un de ses fichiers ouvert. Rien n'a été supprimé. Fermez-le, puis réessayez.",
       "deleteUnfinished": "Une des discussions de ce bot n'a pas pu être supprimée. Supprimez à nouveau le bot pour terminer."
     },
     "google": {
@@ -36495,6 +36508,7 @@
       "viewOnlyNote": "Les personnes ajoutées en lecture seule peuvent ouvrir une page sur {{name}}. Elles ne peuvent ni discuter avec lui, ni ouvrir ses fichiers, ni utiliser vos comptes.",
       "alreadyViewOnly": "Déjà dans la liste en lecture seule. Retirez d’abord cette personne pour lui donner un accès complet.",
       "alreadyFull": "Déjà dans la liste avec un accès complet. Retirez d’abord cette personne pour l’ajouter en lecture seule.",
+      "alreadyTeam": "Déjà partagé avec cette personne via l’équipe. Désactivez « Toute l’équipe » pour l’ajouter en lecture seule.",
       "page": {
         "title": "Ce que la page en lecture seule ajoute",
         "always": "La page affiche toujours le nom, l’image, la fonction, votre nom, si l’agent est en pause et le nombre d’éléments.",
@@ -37569,6 +37583,15 @@
     "loading": "Chargement…",
     "choose": "Choisir…",
     "automaticHelp": "Mettre à jour les CLI compatibles entre les sessions",
+    "automaticDefaultHelp": "Met à jour Claude Code. Sélectionnez à nouveau pour en ajouter d’autres.",
+    "autoHelpLabel": "À propos des mises à jour automatiques des CLI d’agents",
+    "autoHelpTitle": "Ce que couvre « Mise à jour auto »",
+    "autoHelpScope": "S’exécute entre les sessions sous macOS et Linux, y compris sur les serveurs appairés.",
+    "autoHelpDefaultLabel": "Par défaut",
+    "autoHelpDefaultBody": "Installations natives de Claude Code.",
+    "autoHelpExplicitLabel": "Après avoir sélectionné « Mise à jour auto »",
+    "autoHelpExplicitBody": "Inclut également les installations vérifiées d’OpenCode 2, les bundles d’application macOS de Claude Code, ainsi que Codex installé avec npm sous ~/.local sur les Mac avec puce Apple.",
+    "autoHelpManualNote": "Les autres CLI, les autres installations par gestionnaire de paquets et les installations sous Windows se mettent à jour manuellement.",
     "automaticOnceChosen": "Sélectionnez à nouveau « {{mode}} » dans les paramètres pour mettre à jour automatiquement : {{clis}}",
     "veto": "Mise à jour automatique indisponible sur {{host}}",
     "saved": "Enregistré",

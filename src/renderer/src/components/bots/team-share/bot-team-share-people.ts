@@ -9,7 +9,7 @@ import {
   normalizeShareEmail,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
-import type { BotShareLists } from '#shared/bots/sharing/bot-view-only-shares'
+import { botInvitedShares, type BotShareLists } from '#shared/bots/sharing/bot-view-only-shares'
 
 /** An Orca account's answer to the share: not yet, Accept, or Decline. */
 type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
@@ -124,7 +124,8 @@ function sharePeople(shares: readonly BotShare[] | undefined): TeamSharePerson[]
 /** What the Add field offers: an invite for a typed email not on the list yet, else no match. */
 export function teamShareSuggestions(
   query: string,
-  shares: readonly BotShare[] | undefined
+  bot: BotShareLists,
+  picked: TeamShareAccess
 ): TeamShareSuggestion[] | null {
   const email = normalizeShareEmail(query)
   if (email === '') {
@@ -133,22 +134,30 @@ export function teamShareSuggestions(
   if (!BotShareEmailSchema.safeParse(email).success) {
     return []
   }
-  // Who has it through the team can still be given full access, or only the page.
-  return (shares ?? []).some((share) => share.email === email && !isTeamShareId(share.shareId))
+  // Who has it through the team can still be given full access, but not only the page.
+  return botInvitedShares(bot).some(
+    (share) => share.email === email && (picked === 'view' || !isTeamShareId(share.shareId))
+  )
     ? []
     : [{ kind: 'invite', key: email, email }]
 }
 
-/** The access the typed person already has, when it isn't the one picked: changing it takes a removal. */
+/** What keeps the typed person from the picked access: the other one, or `team` for what the team gives. */
+export type TeamShareOtherAccess = TeamShareAccess | 'team'
+
+/** The access the typed person already has, when it rules out the one picked: it has to end first. */
 export function teamShareOtherAccess(
   query: string,
   bot: BotShareLists,
   picked: TeamShareAccess
-): TeamShareAccess | null {
+): TeamShareOtherAccess | null {
   const email = normalizeShareEmail(query)
   const other = picked === 'view' ? 'full' : 'view'
-  const theirs = other === 'full' ? bot.shares : bot.viewOnlyShares
-  return theirs?.some((share) => share.email === email && !isTeamShareId(share.shareId))
-    ? other
-    : null
+  const theirs = ((other === 'full' ? bot.shares : bot.viewOnlyShares) ?? []).filter(
+    (share) => share.email === email
+  )
+  if (theirs.length === 0) {
+    return null
+  }
+  return theirs.every((share) => isTeamShareId(share.shareId)) ? 'team' : other
 }

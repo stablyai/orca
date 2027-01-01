@@ -65,7 +65,8 @@ export function viewOnlyLimits(
   )
 }
 
-/** A share through the team of somebody a View only entry limits: it gives nothing, and is ended. */
+/** A share through the team of somebody a View only entry limits, as an older Orca can leave one: it
+ *  gives nothing. */
 export function isLimitedTeamShare(
   bot: Pick<BotShareLists, 'viewOnlyShares'> | undefined,
   share: BotShare
@@ -74,7 +75,7 @@ export function isLimitedTeamShare(
 }
 
 /** Invites on `list` for each email on neither list; throws BOT_SHARES_FULL past the cap both share. Who
- *  has the bot through the team alone can still be added as View only, which ends that. */
+ *  has the bot through the team is on `shares`, so never added as View only. */
 export function withBotInvitesOn(
   bot: BotShareLists,
   list: BotShareListName,
@@ -82,9 +83,7 @@ export function withBotInvitesOn(
   mint: () => { shareId: string; addedAt: number }
 ): BotShareListsEdit {
   const elsewhere = bot[otherList(list)] ?? []
-  const listed = new Set(
-    elsewhere.flatMap((share) => (isTeamShareId(share.shareId) ? [] : [share.email]))
-  )
+  const listed = new Set(elsewhere.map((share) => share.email))
   const next = withBotShareInvites(
     bot[list] ?? [],
     emails.filter((email) => !listed.has(normalizeShareEmail(email))),
@@ -96,8 +95,8 @@ export function withBotInvitesOn(
   return editOf(list, next)
 }
 
-/** `withBotShareResolved` on the list that holds the invite. An account already on the other list by hand
- *  keeps the access it has, and this invite goes. */
+/** `withBotShareResolved` on the list that holds the invite. An account already on the other list, by hand
+ *  or through the team, keeps the access it has, and this invite goes. */
 export function withBotShareListResolved(
   bot: BotShareLists,
   resolved: Parameters<typeof withBotShareResolved>[1]
@@ -112,10 +111,7 @@ export function withBotShareListResolved(
     (share) => share.kind === 'invite' && share.shareId === resolved.shareId
   )
   const elsewhere = bot[otherList(list)]?.some(
-    (share) =>
-      share.kind === 'account' &&
-      share.accountId === resolved.accountId &&
-      !isTeamShareId(share.shareId)
+    (share) => share.kind === 'account' && share.accountId === resolved.accountId
   )
   if (invite && elsewhere) {
     return editOf(

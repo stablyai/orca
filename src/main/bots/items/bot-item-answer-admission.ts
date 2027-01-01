@@ -27,7 +27,7 @@ export type BotItemAnswerDeps = {
   bot: (
     botId: string
   ) =>
-    | (Pick<Bot, 'paused' | 'members' | 'shares' | 'slack' | 'slackApps'> &
+    | (Pick<Bot, 'paused' | 'members' | 'shares' | 'viewOnlyShares' | 'slack' | 'slackApps'> &
         Partial<Pick<Bot, 'notifications'>>)
     | undefined
   linkOfChat: BotItemOriginRuntimeDeps['linkOfChat']

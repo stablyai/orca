@@ -17,8 +17,6 @@ import {
 import nacl from 'tweetnacl'
 import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { bindBotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-offer'
-import { BOT_TEAM_SHARES_METHODS } from '../../runtime/rpc/methods/bots/sharing/team-shares'
-import type { RpcContext } from '../../runtime/rpc/core'
 import { botShareDeviceGranted, shareDeviceGranted } from './bot-share-access'
 import {
   addByHand,
@@ -44,6 +42,19 @@ import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 
 withTeamSharingOn()
 withTeamFolder()
+
+/** Adds the address as View only, as the owner does. */
+const addViewOnly = (
+  host: ReturnType<ReturnType<typeof rig>['start']>,
+  name: string,
+  shareId: string
+) =>
+  host.records.update('scout', (bot: Bot) =>
+    withBotInvitesOn(bot, 'viewOnlyShares', [`${name}@acme.example`], () => ({
+      shareId,
+      addedAt: clock
+    }))
+  )
 
 describe('Everyone on the team', () => {
   it('offers the bot to the team, and gives it with the role of now to who accepts', async () => {
@@ -443,16 +454,10 @@ describe('Everyone on the team', () => {
     const r = rig()
     const host = r.start()
     r.state.answer = listOf(MAYA, member('ben', 'admin'), member('lea'))
-    const viewing = 'view-ben'
-    await host.records.update('scout', (bot: Bot) =>
-      withBotInvitesOn(bot, 'viewOnlyShares', ['ben@acme.example'], () => ({
-        shareId: viewing,
-        addedAt: clock
-      }))
-    )
+    await addViewOnly(host, 'ben', 'view-ben')
     await host.everyone.set('scout', SEEN, true)
     const ben = { botId: 'scout', accountId: 'acct-ben' }
-    const throughTeam = teamShareId(host.roles.teamOf('scout')!, ben.accountId)
+    const offer = () => teamShareId(host.roles.teamOf('scout')!, ben.accountId)
     // Whom Orca Cloud is told of, and what Ben has.
     const told = () =>
       withTeamOffers(r.state.bots, (id) => host.roles.offeringTeam(id))[0]!.shares!.map(
@@ -467,71 +472,86 @@ describe('Everyone on the team', () => {
     // Before the sign-in service says whose address it is, and after.
     expect(await host.answer('ben', 'accepted')).toBe(false)
     expect(standing()).toEqual(['none', false, ['Maya'], ['lea@acme.example']])
-    await resolve(host, 'ben', viewing)
+    await resolve(host, 'ben', 'view-ben')
     expect(await host.answer('ben', 'accepted')).toBe(false)
     expect([standing(), r.people()]).toEqual([['view', false, ['Maya'], ['lea@acme.example']], []])
 
-    // A share through the team already on the disk, as an older Orca leaves one.
+    const before = offer()
+    await removeByHand(host, 'view-ben')
+    expect([host.access('ben'), told()]).toEqual(['none', ['ben@acme.example', 'lea@acme.example']])
+    expect(offer()).not.toBe(before)
+    await host.answer('ben', 'accepted')
+    expect(host.access('ben')).toBe('full')
+  })
+
+  it('gives a View only person nothing for a share of the team an older Orca left beside it', async () => {
+    const r = rig()
+    const host = r.start()
+    r.state.answer = listOf(MAYA, member('ben', 'admin'))
+    await host.everyone.set('scout', SEEN, true)
+    const throughTeam = teamShareId(host.roles.teamOf('scout')!, 'acct-ben')
     await host.records.update('scout', () => ({
-      shares: [{ ...byHand('ben'), shareId: throughTeam, acceptedAt: clock }]
+      shares: [{ ...byHand('ben'), shareId: throughTeam, acceptedAt: clock }],
+      viewOnlyShares: [{ ...byHand('ben'), shareId: 'view-ben' }]
     }))
-    expect(standing()).toEqual(['view', false, ['Maya'], ['lea@acme.example']])
     const signsIn = (acceptedShareId: string) =>
-      botShareDeviceGranted(r.state.bots, { ...ben, scope: 'runtime', acceptedShareId })
-    expect([signsIn(throughTeam), signsIn(viewing)]).toEqual([false, true])
+      botShareDeviceGranted(r.state.bots, {
+        botId: 'scout',
+        accountId: 'acct-ben',
+        scope: 'runtime',
+        acceptedShareId
+      })
+    const standing = () => [
+      host.access('ben'),
+      host.roles.adminNames('scout', 'Maya'),
+      host.offered(),
+      signsIn(throughTeam),
+      signsIn('view-ben')
+    ]
+    const pageAlone = ['view', ['Maya'], [], false, true]
+    expect(standing()).toEqual(pageAlone)
     // Also while who is on the team can't be read.
     const saved = readFileSync(r.file, 'utf8')
     writeFileSync(r.file, '{"v":2}')
     expect(r.start().access('ben')).toBe('view')
     writeFileSync(r.file, saved)
-    await host.everyone.sync()
-    expect([r.people(), host.access('ben')]).toEqual([[], 'view'])
 
-    await removeByHand(host, viewing)
-    expect([host.access('ben'), told()]).toEqual(['none', ['ben@acme.example', 'lea@acme.example']])
-    expect(teamShareId(host.roles.teamOf('scout')!, ben.accountId)).not.toBe(throughTeam)
-    await host.answer('ben', 'accepted')
-    expect(host.access('ben')).toBe('full')
+    // Off the team: the read doesn't end the share, as that ends all their devices here.
+    r.later()
+    r.state.answer = listOf(MAYA)
+    await host.everyone.sync()
+    expect([standing(), r.people()]).toEqual([pageAlone, ['ben']])
   })
 
-  it('ends what the team gave somebody the owner adds as View only', async () => {
+  it('never makes somebody who has the bot through the team View only, until that is over', async () => {
     const r = rig()
     const host = r.start()
     r.state.answer = listOf(MAYA, member('ben', 'admin'), member('lea'))
     await host.everyone.set('scout', SEEN, true)
     await host.answer('ben', 'accepted')
     await host.answer('lea', 'accepted')
-    const addViewOnly = async (email: string) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the parts an Add uses.
-      const context = {
-        runtime: {
-          parts: {
-            bots: {
-              records: host.records,
-              botTeamEveryone: host.everyone,
-              getConnectorCloud: () => null
-            }
-          }
-        }
-      } as unknown as RpcContext
-      const add = BOT_TEAM_SHARES_METHODS.find(
-        (method) => method.name === 'bots.teamShares.addViewOnly'
-      )!
-      await add.handler({ botId: 'scout', emails: [email] }, context)
-      return r.state.bots[0]!.viewOnlyShares!.at(-1)!.shareId
-    }
-    const ben = await addViewOnly('ben@acme.example')
-    expect([host.access('ben'), r.people()]).toEqual(['none', ['lea']])
-    await resolve(host, 'ben', ben)
-    expect(host.access('ben')).toBe('view')
-
+    const viewing = () => r.state.bots[0]!.viewOnlyShares?.map((share) => share.shareId)
+    await addViewOnly(host, 'ben', 'view-ben')
+    expect(viewing()).toEqual([])
     // By an address only the sign-in service knows is hers.
-    const lea = await addViewOnly('home@acme.example')
-    expect(host.access('lea')).toBe('member')
-    await resolve(host, 'home', lea, 'acct-lea')
-    expect(host.access('lea')).toBe('view')
-    await host.everyone.endLimited('scout')
-    expect([r.people(), host.offered()]).toEqual([[], []])
+    await addViewOnly(host, 'home', 'view-lea')
+    expect(viewing()).toEqual(['view-lea'])
+    expect(await resolve(host, 'home', 'view-lea', 'acct-lea')).toEqual([])
+    expect([viewing(), r.people(), host.access('ben'), host.access('lea')]).toEqual([
+      [],
+      ['ben', 'lea'],
+      'full',
+      'member'
+    ])
+
+    await host.everyone.set('scout', SEEN, false)
+    await addViewOnly(host, 'ben', 'view-ben')
+    await resolve(host, 'ben', 'view-ben')
+    await host.everyone.set('scout', SEEN, true)
+    expect([host.access('ben'), host.offered().map((share) => share.email)]).toEqual([
+      'view',
+      ['lea@acme.example']
+    ])
   })
 
   it('7: keeps a decline, and asks again only under an id that is still the team’s', async () => {
