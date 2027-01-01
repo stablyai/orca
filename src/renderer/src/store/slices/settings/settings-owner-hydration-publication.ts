@@ -11,7 +11,9 @@ import { migrateLegacyBrowserUseOptOut } from '@/lib/browser/browser-use-setup-s
 const completedOwnerVisibilityDefaultsHydration = Promise.resolve()
 const ownerVisibilityDefaultsHydrationByStore = new WeakMap<AppStoreGet, Promise<void>>()
 let settingsPublicationGeneration = 0
+let publishedSettingsGeneration = 0
 let ownerSettingsHydrationGeneration = 0
+let invalidatedOwnerSettingsHydrationGeneration = 0
 let defaultHostChangeGeneration = 0
 let defaultHostWrite: Promise<void> = Promise.resolve()
 
@@ -76,17 +78,36 @@ export function trackDefaultHostWrite<T>(write: Promise<T>): Promise<T> {
   return write
 }
 
-export function createSettingsPublicationFence(invalidateOwnerHydration = false): () => boolean {
+export type SettingsPublicationFence = (options?: {
+  invalidateOwnerHydration?: boolean
+}) => boolean
+
+// Why: only an acknowledged publish supersedes older writes; a later failed write must not.
+export function createSettingsPublicationFence(
+  invalidateOwnerHydration = false
+): SettingsPublicationFence {
   const generation = ++settingsPublicationGeneration
-  if (invalidateOwnerHydration) {
-    ownerSettingsHydrationGeneration += 1
+  const ownerHydrationAtStart = invalidateOwnerHydration ? ownerSettingsHydrationGeneration : 0
+  return (options) => {
+    if (generation < publishedSettingsGeneration) {
+      return false
+    }
+    publishedSettingsGeneration = generation
+    if (
+      (options?.invalidateOwnerHydration ?? invalidateOwnerHydration) &&
+      ownerHydrationAtStart > invalidatedOwnerSettingsHydrationGeneration
+    ) {
+      invalidatedOwnerSettingsHydrationGeneration = ownerHydrationAtStart
+    }
+    return true
   }
-  return () => generation === settingsPublicationGeneration
 }
 
 export function createOwnerSettingsHydrationFence(): () => boolean {
   const generation = ++ownerSettingsHydrationGeneration
-  return () => generation === ownerSettingsHydrationGeneration
+  return () =>
+    generation === ownerSettingsHydrationGeneration &&
+    generation > invalidatedOwnerSettingsHydrationGeneration
 }
 
 export function registerPendingOwnerWorktreeVisibilityDefaultsHydration(

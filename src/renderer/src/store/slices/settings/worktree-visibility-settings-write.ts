@@ -12,6 +12,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { AppState, AppStoreSet } from '../../types'
+import type { SettingsPublicationFence } from './settings-owner-hydration-publication'
 
 function writeRuntimeWorktreeVisibilityDefaults(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
@@ -86,10 +87,10 @@ export async function persistVisibilityAwareSettings(args: {
   currentSettings: GlobalSettings | null
   supportedRuntimeEnvironmentId: string | null
   sourceDefaultsSupportedRuntimeEnvironmentId?: string | null
-  shouldPublish?: () => boolean
+  shouldPublish?: SettingsPublicationFence
   onAcknowledged?: (settings: GlobalSettings) => void
   set: (updater: (state: AppState) => Partial<AppState>) => void
-}): Promise<void> {
+}): Promise<boolean> {
   const {
     normalizedUpdates,
     currentSettings,
@@ -118,17 +119,16 @@ export async function persistVisibilityAwareSettings(args: {
     ) {
       throw new Error('Update this server to configure source defaults.')
     }
-    const localSettings =
-      Object.keys(localUpdates).length > 0
-        ? await writeLocalSettings(localUpdates)
-        : currentSettings
+    const writtenLocalSettings =
+      Object.keys(localUpdates).length > 0 ? await writeLocalSettings(localUpdates) : null
+    const localSettings = writtenLocalSettings ?? currentSettings
     let nextSettings = localSettings
     if (target.environmentId === supportedRuntimeEnvironmentId) {
       let result: RpcResultByMethod['settings.update']
       try {
         result = await writeRuntimeWorktreeVisibilityDefaults(target, worktreeVisibilityDefaults)
       } catch (error) {
-        if (localSettings && shouldPublish()) {
+        if (writtenLocalSettings && shouldPublish({ invalidateOwnerHydration: false })) {
           set((state) => {
             const defaults =
               state.worktreeVisibilityDefaultsByHost[
@@ -137,7 +137,10 @@ export async function persistVisibilityAwareSettings(args: {
             return {
               settings:
                 isStillFocused(state.settings) && defaults
-                  ? { ...localSettings, worktreeVisibilityDefaults: defaults }
+                  ? {
+                      ...keepUnchangedSettings(state.settings, writtenLocalSettings, localUpdates),
+                      worktreeVisibilityDefaults: defaults
+                    }
                   : state.settings
             }
           })
@@ -153,11 +156,20 @@ export async function persistVisibilityAwareSettings(args: {
       onAcknowledged?.(nextSettings)
     }
     if (!shouldPublish()) {
-      return
+      return false
     }
     set((state) => {
+      const baseSettings = writtenLocalSettings
+        ? keepUnchangedSettings(state.settings, writtenLocalSettings, localUpdates)
+        : state.settings
+      const publishedSettings = baseSettings
+        ? {
+            ...baseSettings,
+            worktreeVisibilityDefaults: nextSettings?.worktreeVisibilityDefaults
+          }
+        : nextSettings
       return {
-        settings: isStillFocused(state.settings) ? nextSettings : state.settings,
+        settings: isStillFocused(state.settings) ? publishedSettings : state.settings,
         worktreeVisibilityDefaultsByHost:
           target.environmentId === supportedRuntimeEnvironmentId &&
           nextSettings?.worktreeVisibilityDefaults
@@ -169,12 +181,12 @@ export async function persistVisibilityAwareSettings(args: {
             : state.worktreeVisibilityDefaultsByHost
       }
     })
-    return
+    return true
   }
   const nextSettings = await writeLocalSettings(normalizedUpdates)
   onAcknowledged?.(nextSettings)
   if (!shouldPublish()) {
-    return
+    return false
   }
   set((state) => ({
     settings: (() => {
@@ -211,4 +223,5 @@ export async function persistVisibilityAwareSettings(args: {
         }
       : {})
   }))
+  return true
 }
