@@ -20,7 +20,7 @@ import type { BrowserPageCreationPlacement } from '#shared/browser/client-hostin
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 
 /** Only a command run on the desktop's own computer may open a page on that computer's network. */
-export function assertOpensOnThisDevice(
+function assertOpensOnThisDevice(
   host: Pick<RuntimeBrowserCommandHost, 'getAvailableAuthoritativeWindowId'>,
   isPairedOrRemoteCaller: boolean
 ): void {
@@ -113,13 +113,19 @@ export async function resolveTabCreateWorkspace(
   if (!worktree) {
     return { onThisDevice: true, thisDeviceWslFolder }
   }
-  const { workspace, selector } = await resolveWorkspaceForThisDevice(host, worktree)
+  // Beside a folder, `worktree` is only the fallback: its stopped distro must not block the folder's.
+  const named = await resolveWorkspaceForThisDevice(host, worktree).catch((error: unknown) => {
+    if (thisDeviceWslFolder) {
+      return undefined
+    }
+    throw error
+  })
   // The window can close during the lookup; without one the page would open unseen.
   assertOpensOnThisDevice(host, isPairedOrRemoteCaller)
   return {
     onThisDevice: true,
-    worktree: workspace,
-    thisDeviceSelector: selector,
+    worktree: named?.workspace,
+    thisDeviceSelector: named?.selector,
     thisDeviceWslFolder
   }
 }

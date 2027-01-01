@@ -10,9 +10,9 @@ import {
 import type {
   ManagedSkillInstall,
   SkillInstallResult
-} from '../../../../../shared/skills/installation/skill-install-contract'
-import type { SkillBundleInstallResult } from '../../../../../shared/skills/installation/skill-bundle-install-contract'
-import type { SkillCloudPackageDetails } from '../../../../../shared/skills/sharing/skill-cloud-contract'
+} from '#shared/skills/installation/skill-install-contract'
+import type { SkillBundleInstallResult } from '#shared/skills/installation/skill-bundle-install-contract'
+import type { SkillCloudPackageDetails } from '#shared/skills/sharing/skill-cloud-contract'
 import type { skillInstallManagementCopy } from './skill-install-management-copy'
 import { skillInstallResultLabel } from './skill-install-result-label'
 import { SkillInstallMachineSelect } from './SkillInstallMachineSelect'
@@ -24,6 +24,7 @@ import { useTranslate } from '@/i18n/use-translate'
 type SkillInstallManagementDialogContentProps = {
   bundleResult: SkillBundleInstallResult | null
   busy: boolean
+  closingDisabled: boolean
   confirmRemove: boolean
   copy: ReturnType<typeof skillInstallManagementCopy>
   details: SkillCloudPackageDetails | null
@@ -32,6 +33,8 @@ type SkillInstallManagementDialogContentProps = {
   groups: SkillManagedInstallGroup[]
   installs: ManagedSkillInstall[]
   installActive: boolean
+  loading: boolean
+  machineSelectDisabled: boolean
   notice: string | null
   result: SkillInstallResult | null
   progressLabel: string | null
@@ -51,6 +54,7 @@ type SkillInstallManagementDialogContentProps = {
 export function SkillInstallManagementDialogContent({
   bundleResult,
   busy,
+  closingDisabled,
   confirmRemove,
   copy,
   details,
@@ -59,6 +63,8 @@ export function SkillInstallManagementDialogContent({
   groups,
   installs,
   installActive,
+  loading,
+  machineSelectDisabled,
   notice,
   progressLabel,
   result,
@@ -82,6 +88,12 @@ export function SkillInstallManagementDialogContent({
         .find((group) => group.key === selectedKey)
         ?.installs.some((install) => install.state === 'modified')
     )
+  const bundleIncomplete = bundleResult?.status === 'failed' || bundleResult?.status === 'partial'
+  const bundleSkillsInstalled = bundleResult?.skills.every((skill) =>
+    ['installed', 'updated', 'unchanged'].includes(skill.status)
+  )
+  const bundleStatus = bundleSkillsInstalled ? ('partial' as const) : ('failed' as const)
+  const statusResult = result ?? (bundleIncomplete ? { status: bundleStatus } : null)
 
   return (
     <DialogContent className="max-h-[calc(100vh-3rem)] overflow-x-hidden overflow-y-auto scrollbar-sleek sm:max-w-2xl [&>*]:min-w-0">
@@ -94,9 +106,13 @@ export function SkillInstallManagementDialogContent({
         onChange={onEnvironmentChange}
         localLabel={copy.localMachine}
         environments={runtimeEnvironments}
+        // Cancel and post-mutation reloads target the active machine, so keep it fixed while mutating.
+        disabled={machineSelectDisabled}
       />
-      {busy && installs.length === 0 ? <Loader2 className="mx-auto size-5 animate-spin" /> : null}
-      {!busy && installs.length === 0 ? (
+      {loading && installs.length === 0 ? (
+        <Loader2 className="mx-auto size-5 animate-spin" />
+      ) : null}
+      {!loading && !error && installs.length === 0 ? (
         <p className="rounded-md border border-border p-4 text-sm text-muted-foreground">
           {copy.noInstalls}
         </p>
@@ -111,6 +127,7 @@ export function SkillInstallManagementDialogContent({
               details={selectedKey === group.key ? details : null}
               versionId={selectedKey === group.key ? versionId : ''}
               busy={busy}
+              mutating={closingDisabled}
               confirmRemove={selectedKey === group.key && confirmRemove}
               installActive={selectedKey === group.key && installActive}
               editedWarning={selectedKey === group.key && destructiveConflict}
@@ -127,13 +144,13 @@ export function SkillInstallManagementDialogContent({
         </ul>
       ) : null}
       <SkillInstallManagementStatus
-        resultLabel={result ? skillInstallResultLabel(result, t) : null}
+        resultLabel={statusResult ? skillInstallResultLabel(statusResult, t) : null}
         progressLabel={progressLabel}
         error={error}
         notice={notice}
       />
       <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
+        <Button type="button" variant="ghost" onClick={onClose} disabled={closingDisabled}>
           {copy.close}
         </Button>
       </DialogFooter>

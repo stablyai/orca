@@ -1,7 +1,7 @@
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 
 // Far beyond any pasted command; keeps a block of mostly blank lines from stalling the gesture.
-export const CODE_CLIPBOARD_LINE_ENDING_MAX_LENGTH = 256 * 1024
+const CODE_CLIPBOARD_LINE_ENDING_MAX_LENGTH = 256 * 1024
 
 // ConPTY/conhost delivers a pasted bare LF as Ctrl+Enter, which PSReadLine binds to InsertLineAbove,
 // so LF-only commands paste in reverse order. CRLF is the Windows clipboard convention.

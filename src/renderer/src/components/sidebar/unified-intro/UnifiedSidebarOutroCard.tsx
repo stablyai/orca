@@ -24,6 +24,7 @@ export function UnifiedSidebarOutroCard(): React.JSX.Element {
   }, [held, focused])
   return (
     <IntroCardFrame
+      compact
       headingId={HEADING_ID}
       closeLabel={t('sidebar.unified.intro.close', 'Close')}
       onClose={closeOutro}
@@ -31,22 +32,22 @@ export function UnifiedSidebarOutroCard(): React.JSX.Element {
     >
       <div
         role="status"
-        className="px-[18px] py-4"
+        className="px-3.5 py-3"
         onPointerEnter={() => setHeld(true)}
         onPointerLeave={() => setHeld(false)}
       >
-        <h2 id={HEADING_ID} className="text-[16px] leading-snug font-semibold tracking-[-0.02em]">
+        <h2 id={HEADING_ID} className="text-sm leading-snug font-semibold">
           {on
             ? t('sidebar.unified.intro.backTitle', 'Switch back anytime')
-            : t('sidebar.unified.intro.laterTitle', 'Try it anytime')}
+            : t('sidebar.unified.intro.laterTitle', 'Try Threads view anytime')}
         </h2>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-(--notice-description)">
+        <p className="mt-0.5 text-xs leading-relaxed text-(--notice-description)">
           {t('sidebar.unified.intro.settingPath', 'Settings › Experimental › Unified sidebar')}
         </p>
-        <div className="mt-4 flex">
+        <div className="mt-2.5 flex">
           <Button
             variant="secondary"
-            size="sm-notice"
+            size="xs"
             onClick={() => {
               closeOutro()
               openUnifiedSidebarSetting()

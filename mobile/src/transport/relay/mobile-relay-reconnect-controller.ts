@@ -1,7 +1,7 @@
 import type { MobileRelayRpcSession } from './mobile-relay-rpc-session-contract'
-import { PairedE2EEAuthenticationError } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+import { PairedE2EEAuthenticationError } from '#shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import { RELAY_STABLE_CONNECTION_MS, RelayRetryDelays } from './mobile-relay-retry-delays'
-import { relayDirectorRetryAfterMs } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import { relayDirectorRetryAfterMs } from '#shared/remote-runtime/relay/client/relay-director-resolve'
 import {
   evaluateRelayRecoveryDeferral,
   isExplicitCredentialRejection,
@@ -21,7 +21,7 @@ import type { ConnectionState, ForegroundNudgeReason } from '../connection/conne
 
 type RelayCredentialLease = { expiresAt: number; version: number }
 
-export type RelayReconnectDependencies = RetryTimerDependencies & {
+type RelayReconnectDependencies = RetryTimerDependencies & {
   randomBytes: (length: number) => Uint8Array
 }
 
@@ -29,7 +29,12 @@ type RecoveryGate = 'external-signal' | 'fresh-credential'
 // evidence: an earlier refusal in the attempt, when the final error names no verdict, keeps that verdict standing.
 // spare: a speculative dial beside a still-live session (foreground hedge, lease rotation).
 // directorRefusal: a director 401 earlier in the attempt, which paces retries without reaching the screen.
-type DialOutcome = { evidence?: Error | null; spare?: boolean; directorRefusal?: Error }
+type DialOutcome = {
+  evidence?: Error | null
+  spare?: boolean
+  directorRefusal?: Error
+  earlierFailure?: Error
+}
 type RetainableRelaySession = Pick<MobileRelayRpcSession, 'getFailure' | 'notifyForeground'>
 
 export class RelayReconnectController {
@@ -51,7 +56,8 @@ export class RelayReconnectController {
   constructor(
     private readonly dependencies: RelayReconnectDependencies,
     private readonly onRetry: (resumeCooldown?: () => void) => void,
-    onRetryPaused: () => void = () => {}
+    onRetryPaused: () => void = () => {},
+    private readonly rotationPending: () => boolean = () => false
   ) {
     this.retryTimer = new RelayRetryTimer(dependencies, onRetryPaused)
     this.reprobe = new RelayGateReprobe(
@@ -260,8 +266,8 @@ export class RelayReconnectController {
     // A failed spare dial is no verdict on the live session beside it: it backs off on its own streak,
     // never ahead of Retry-After, and only refusals reach the session's gates.
     if (dial.spare && !nextGate) {
-      const spareAt =
-        now + this.delays.spareDialDelayMs(this.failureCount.noteSpareFailure(), error)
+      const streak = this.failureCount.noteSpareFailure(error, dial.earlierFailure)
+      const spareAt = now + this.delays.spareDialDelayMs(streak, error)
       this.nextAttemptAt = Math.max(this.nextAttemptAt, this.retryAfterUntil, spareAt)
       return
     }
@@ -303,8 +309,16 @@ export class RelayReconnectController {
     this.onRetry()
   }
 
+  resetHedgeFailures(): void {
+    // The old session can answer while its required lease replacement keeps failing.
+    if (!this.rotationPending()) {
+      this.failureCount.resetTransportFailures()
+    }
+  }
+
   reset(keepCredentialGate = false): void {
     this.failureCount.reset()
+    this.resetHedgeFailures()
     if (keepCredentialGate && this.recoveryGate === 'fresh-credential') {
       return
     }

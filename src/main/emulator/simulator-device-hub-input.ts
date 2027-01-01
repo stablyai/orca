@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { EmulatorError } from './emulator-errors'
-import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
+import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
 
 // dtuhidd sets this when it starts, for Device Hub or another CoreDevice client. The guest then disconnects the HID
 // services serve-sim uses: any it had not touched yet go dead, and clearing the flag alone does not bring them back.

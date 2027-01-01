@@ -6,8 +6,8 @@ import {
   type DiscordWait
 } from '@/lib/bot-discord-state'
 import { hostConnectorAccount } from '@/lib/signed-in-orca-account'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { ConnectorDiscordGuild } from '../../../../../shared/connector-bot-discord-contract'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorDiscordGuild } from '#shared/connector-bot-discord-contract'
 import { discordInstallBaseline } from './discord-setup-step'
 
 const NO_GUILDS: ReadonlySet<string> = new Set()

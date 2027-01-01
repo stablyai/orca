@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as WorktreeListingModule from '../../../git/worktrees/catalog/worktree-listing'
 import type * as WslUncAccessGateModule from '../../../wsl/filesystem/wsl-unc-access-gate'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 
 const { readTranslatedWorktreeGraph, createLocalAdminFingerprintVerifier } = vi.hoisted(() => ({
   readTranslatedWorktreeGraph: vi.fn(),

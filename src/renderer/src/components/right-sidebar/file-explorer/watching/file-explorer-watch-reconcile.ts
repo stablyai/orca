@@ -1,11 +1,11 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload, FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
 import type {
   DirCache,
   TreeNode,
   UseFileExplorerTreeResult
 } from '@/lib/files/explorer/file-explorer-types'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   createBatchStructure,
@@ -256,6 +256,48 @@ function scheduleDirectoryReads(
   }
 }
 
+function isKnownRegularFileUpdateChild(
+  evt: FsChangeEvent,
+  updatedChild: TreeNode | undefined
+): boolean {
+  return (
+    evt.kind === 'update' &&
+    evt.isDirectory !== true &&
+    updatedChild !== undefined &&
+    !updatedChild.isDirectory &&
+    updatedChild.isSymlink === false
+  )
+}
+
+export function omitKnownCachedRegularFileUpdates(
+  events: readonly FsChangeEvent[],
+  cache: Record<string, DirCache>,
+  worktreePath: string
+): FsChangeEvent[] {
+  let cachedDirPathIndex: ReadonlyMap<string, string> | undefined
+  const cachePathIndex = (): ReadonlyMap<string, string> =>
+    (cachedDirPathIndex ??= createCachedDirPathIndex(cache))
+  return events.filter((evt) => {
+    if (evt.kind !== 'update' || evt.isDirectory === true) {
+      return true
+    }
+    const normalizedPath = canonicalizeFileExplorerWatchPath(worktreePath, evt.absolutePath)
+    if (!normalizedPath) {
+      return true
+    }
+    const cachedParent = resolveCachedDirPath(
+      cache,
+      parentDirForWatchPath(normalizedPath),
+      worktreePath,
+      cachePathIndex
+    )
+    return (
+      !cachedParent ||
+      !isKnownRegularFileUpdateChild(evt, cachedDirectoryChild(cache, cachedParent, normalizedPath))
+    )
+  })
+}
+
 /** Applies a watch batch; returns what it purged so callers can hide it from a stale snapshot. */
 export function processFileExplorerFsPayload(
   args: ProcessFileExplorerFsPayloadArgs
@@ -307,13 +349,7 @@ export function processFileExplorerFsPayload(
       evt.kind === 'update' && cachedParent
         ? cachedDirectoryChild(cache, cachedParent, normalizedPath)
         : undefined
-    const knownFileUpdate =
-      evt.kind === 'update' &&
-      evt.isDirectory !== true &&
-      updatedChild !== undefined &&
-      !updatedChild.isDirectory &&
-      updatedChild.isSymlink === false
-    if (!knownFileUpdate && !fromLinkedFolder) {
+    if (!isKnownRegularFileUpdateChild(evt, updatedChild) && !fromLinkedFolder) {
       changed.add(normalizedPath)
     }
 

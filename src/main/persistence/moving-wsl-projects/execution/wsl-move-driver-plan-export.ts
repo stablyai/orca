@@ -117,7 +117,11 @@ function userFacingReasons(error: unknown): string[] {
     : []
 }
 
-type FailedCheck = { reasons: readonly string[]; error?: unknown }
+type FailedCheck = {
+  reasons: readonly string[]
+  blockedBy?: WslMoveManifestExport['blockedBy']
+  error?: unknown
+}
 
 /** Size limits belong to the whole move, and a stale plan is planned again: neither is one project's. */
 function isWholeMoveFailure(error: unknown): boolean {
@@ -129,11 +133,11 @@ function isWholeMoveFailure(error: unknown): boolean {
 }
 
 /** Checked before the pause: no terminal is put to sleep only to find the move too large. */
-function assertFitsOncePaused({ manifest }: WslMoveManifestExport): void {
-  assertWslMoveManifestFits(manifest, wslMovePauseGrowthBytes(manifest))
+function assertFitsOncePaused({ manifest }: WslMoveManifestExport, spareBytes = 0): void {
+  assertWslMoveManifestFits(manifest, wslMovePauseGrowthBytes(manifest) + spareBytes)
 }
 
-const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+export const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 export async function exportPlannedWslMove(
   deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'crossProjectRows' | 'readCatalog'>,
@@ -144,6 +148,8 @@ export async function exportPlannedWslMove(
     migrationId: string
     startedAt: Date
     request: WslMoveRequest
+    /** Kept free beside what the pause usually adds. */
+    spareBytes?: number
   }
 ): Promise<{ plan: WslMovePlan; exported: WslMoveManifestExport } | WslMoveRefusal> {
   const { host, migrationId, startedAt, request } = args
@@ -158,7 +164,7 @@ export async function exportPlannedWslMove(
         throw new WholeWslMoveBlockedError([...exported.blockers])
       }
       return exported.blockers.length > 0
-        ? { reasons: exported.blockers }
+        ? { reasons: exported.blockers, blockedBy: exported.blockedBy }
         : { exported, reasons: [] }
     } catch (error) {
       if (isWholeMoveFailure(error)) {
@@ -170,7 +176,7 @@ export async function exportPlannedWslMove(
   try {
     const whole = check(args.plan)
     if ('exported' in whole) {
-      assertFitsOncePaused(whole.exported)
+      assertFitsOncePaused(whole.exported, args.spareBytes)
       return { plan: args.plan, exported: whole.exported }
     }
     const picked = Boolean(request.repoIds || request.folderWorkspaceIds)
@@ -187,23 +193,19 @@ export async function exportPlannedWslMove(
     // Projects the user ticked are never quietly dropped: named, so they can be unticked.
     if (!exported || (picked && left.length > 0)) {
       return refusal('wsl_move_export_incomplete', {
+        exportReason: whole.blockedBy ?? 'projects_blocked',
         reasons: namedReasons(deps, left),
         ...(picked ? {} : { refused: plan.refused })
       })
     }
-    const { previewMoving } = request
-    const shownMoving = left.some(({ kind, id }) =>
-      (kind === 'repo' ? previewMoving?.repoIds : previewMoving?.folderWorkspaceIds)?.includes(id)
-    )
-    if (shownMoving) {
-      // Blocked since the preview: the user is shown it staying before anything moves.
-      return refusal('wsl_move_scope_changed')
-    }
-    assertFitsOncePaused(exported)
+    assertFitsOncePaused(exported, args.spareBytes)
     return { plan, exported }
   } catch (error) {
     if (error instanceof WholeWslMoveBlockedError) {
-      return refusal('wsl_move_export_incomplete', { reasons: error.reasons })
+      return refusal('wsl_move_export_incomplete', {
+        exportReason: 'scrollback_over_limit',
+        reasons: error.reasons
+      })
     }
     const tooLarge = manifestTooLargeRefusal(error)
     if (tooLarge) {
@@ -213,6 +215,31 @@ export async function exportPlannedWslMove(
       return refusal('wsl_move_scope_changed')
     }
     throw error
+  }
+}
+
+export function wslMovePlanRefs(plan: WslMovePlan): WslMoveRowRef[] {
+  return [
+    ...plan.repoIds.map((id) => ({ kind: 'repo' as const, id })),
+    ...plan.folderWorkspaceIds.map((id) => ({ kind: 'folder' as const, id }))
+  ]
+}
+
+/** `plan` for only these of its projects. */
+export function wslMovePlanOfProjects(
+  { plan, driveWorkspaces }: { plan: WslMovePlan; driveWorkspaces: WslMoveDriveWorkspaces },
+  refs: readonly WslMoveRowRef[]
+): WslMovePlan {
+  const ids = (kind: WslMoveRowRef['kind'], planned: readonly string[]): string[] => {
+    const wanted = new Set(refs.flatMap((ref) => (ref.kind === kind ? [ref.id] : [])))
+    return planned.filter((id) => wanted.has(id))
+  }
+  const repoIds = ids('repo', plan.repoIds)
+  return {
+    ...plan,
+    repoIds,
+    folderWorkspaceIds: ids('folder', plan.folderWorkspaceIds),
+    ...wslMovePlannedDriveWorkspaces(driveWorkspaces, repoIds)
   }
 }
 
@@ -271,26 +298,9 @@ async function withoutBlockedProjects(
   left: WslMoveScope['refused']
 }> {
   const rows = deps.crossProjectRows()
-  const groups = wslMoveProjectsMovingTogether(
-    [
-      ...plan.repoIds.map((id) => ({ kind: 'repo' as const, id })),
-      ...plan.folderWorkspaceIds.map((id) => ({ kind: 'folder' as const, id }))
-    ],
-    rows
-  )
-  const only = (refs: readonly { kind: 'repo' | 'folder'; id: string }[]): WslMovePlan => {
-    const ids = (kind: 'repo' | 'folder', planned: readonly string[]): string[] => {
-      const wanted = new Set(refs.flatMap((ref) => (ref.kind === kind ? [ref.id] : [])))
-      return planned.filter((id) => wanted.has(id))
-    }
-    const repoIds = ids('repo', plan.repoIds)
-    return {
-      ...plan,
-      repoIds,
-      folderWorkspaceIds: ids('folder', plan.folderWorkspaceIds),
-      ...wslMovePlannedDriveWorkspaces(driveWorkspaces, repoIds)
-    }
-  }
+  const groups = wslMoveProjectsMovingTogether(wslMovePlanRefs(plan), rows)
+  const only = (refs: readonly WslMoveRowRef[]): WslMovePlan =>
+    wslMovePlanOfProjects({ plan, driveWorkspaces }, refs)
   const { moving, exported, left } = await leaveOutBlockedWslMoveProjects(
     groups,
     whole,

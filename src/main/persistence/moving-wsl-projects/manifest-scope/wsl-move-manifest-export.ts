@@ -23,6 +23,7 @@ import {
   parseOrcadMigrationManifest
 } from '#shared/orcad-migration/orcad-migration-manifest-validation'
 import { withoutOrcadRetainedMarker } from '#shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
+import type { WslMoveExportReason } from '#shared/wsl-move/wsl-move-export-reason'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { Repo } from '#shared/repository/repo-types'
 import { computeOrcadMigrationManifestSha256 } from '../../../orcad/migration/orcad-migration-manifest-digest'
@@ -97,6 +98,8 @@ export type WslMoveManifestExport = {
   runHistory?: OrcadMigrationExportedBlob
   /** User-facing reasons for state the manifest cannot carry. Non-empty: the driver refuses. */
   blockers: string[]
+  /** With `blockers`, for telemetry. */
+  blockedBy?: WslMoveExportReason
   /** Unfinished runs whose automations move once they end: the move waits on them, never parks. */
   inFlightAutomationRunIds: string[]
   /** Native chats of the scope, whose records stay on this computer. */
@@ -123,7 +126,7 @@ export class WslMoveScopeChangedError extends Error {
 
 const UNSIGNED_DIGEST = '0'.repeat(64)
 
-export type WslMoveManifestExportStore = Pick<
+type WslMoveManifestExportStore = Pick<
   Store,
   'getRepos' | 'getSettings' | 'getFolderWorkspaces' | 'getProjectGroups'
 > &
@@ -203,6 +206,7 @@ export function exportWslMoveManifest(
     }
   )
   blockers.push(...inspection.blockedSessionItems, ...inspection.leftBehindItems)
+  const tabsBlocked = blockers.length > 0
   const inFlight = inspection.inFlightAutomations
   const counts = {
     ...inspection.blockedCounts,
@@ -296,6 +300,9 @@ export function exportWslMoveManifest(
     manifest,
     ...(runHistory ? { runHistory } : {}),
     blockers,
+    ...(blockers.length > 0
+      ? { blockedBy: tabsBlocked ? ('saved_tabs_blocked' as const) : ('unsupported_rows' as const) }
+      : {}),
     inFlightAutomationRunIds: inFlight.runIds,
     chatCount: wslMoveChatCount(inspection.payload.workspaceSession),
     workspaceIds: workspaceKeys,

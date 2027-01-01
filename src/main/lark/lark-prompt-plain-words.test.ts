@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { claudeApprovalItem } from '../claude/structured/journal/claude-structured-prompt-items'
 import { codexApprovalItem } from '../codex/structured/prompts/codex-structured-prompt-items'
 import { formatConnectorApprovalSummary } from '../external-conversations/external-conversation-approval-summary'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
 import { postLarkPromptCard } from './lark-prompt-delivery'
 import type { LarkRestClient } from './lark-rest-client'
 

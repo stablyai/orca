@@ -1,9 +1,10 @@
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorktreeHeadIdentity } from '../../../shared/worktree/types'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeHeadIdentity } from '#shared/worktree/types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
+import { resolveSelectedCheckoutCanonicalPath } from './project-realpath-identity'
 import * as obs from './repo-worktree-catalog-observation'
 export { onWorktreeCatalogHeadsPatched } from './repo-worktree-catalog-observation'
 import * as gen from './local-worktree-scan-generation'
@@ -27,6 +28,7 @@ type Entry = v.WorktreeCatalogPublication & {
 }
 
 const entries = new Map<string, Entry>()
+const liveEntryByRepoHost = new Map<string, Entry>()
 
 onWorktreeScanGenerationBump((repoPath) => invalidateWorktreeCatalogForRepoPath(repoPath))
 // Route-changing writes and WSL discovery answers retire obsolete owners even when no reader follows.
@@ -35,6 +37,10 @@ onWslDiscoveryChanged(() => retireObsoleteWorktreeCatalogs())
 gen.onLocalWorktreeScanGenerationForgotten((repoId) => forgetWorktreeCatalogForRepo(repoId))
 const entryByObservation = new WeakMap<obs.WorktreeCatalogObservation, Entry>()
 
+function repoHostKey(repoId: string, hostId: string): string {
+  return `${repoId}\0${hostId}`
+}
+
 /** Owner identity: repo, host and the project runtime that runs Git (distro, selected Git, repair state). */
 function entryKey(repoId: string, hostId: string, runtimeKey: string): string {
   return `${repoId}\0${hostId}\0${runtimeKey}`
@@ -42,6 +48,10 @@ function entryKey(repoId: string, hostId: string, runtimeKey: string): string {
 
 function retireEntry(key: string, entry: Entry): void {
   entries.delete(key)
+  const hostKey = repoHostKey(entry.repoId, entry.hostId)
+  if (liveEntryByRepoHost.get(hostKey) === entry) {
+    liveEntryByRepoHost.delete(hostKey)
+  }
   entry.retired = true
   entry.revision += 1
   entry.flight?.cancelDelay?.()
@@ -89,6 +99,7 @@ function resolveEntry(repo: Repo, runtimeKey: string): Entry {
       flight: null
     }
     entries.set(key, entry)
+    liveEntryByRepoHost.set(repoHostKey(repo.id, hostId), entry)
   }
   return entry
 }
@@ -134,6 +145,10 @@ function startFlight(
         generation: gen.getLocalWorktreeScanGeneration(entry.repoId),
         revision: entry.revision,
         normalizeRows: (worktrees) => preserveFolderUpgradeWorktreePath(repo, worktrees),
+        resolveSelectedCheckoutCanonicalPath: (worktrees) =>
+          isLive(entry)
+            ? resolveSelectedCheckoutCanonicalPath(repo, worktrees)
+            : Promise.resolve(undefined),
         onCompleted: (observation) => {
           const current = isCurrent(entry, observation)
           entry.nextFlightAt = current
@@ -268,6 +283,23 @@ export function peekWorktreeCatalogFailure(repo: Repo, runtimeKey: string) {
   const entry = entryForRepo(repo, runtimeKey)
   const failure = entry?.failure
   return entry && failure && isCurrent(entry, failure) ? failure : null
+}
+
+/** O(1) canonical path for a live route; stays warm across invalidations until retired. */
+export function peekSelectedCheckoutCanonicalPath(
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>
+): string | undefined {
+  const entry = liveEntryByRepoHost.get(repoHostKey(repo.id, getRepoExecutionHostId(repo)))
+  const observation = entry?.success
+  if (
+    !entry ||
+    !observation ||
+    !isLive(entry) ||
+    !areWorktreePathsEqual(entry.repoPath, repo.path)
+  ) {
+    return undefined
+  }
+  return observation.selectedCheckoutCanonicalPath
 }
 
 /** Destructive consumers recheck this after their own awaits, with the owner's own authority rules. */

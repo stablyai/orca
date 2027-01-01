@@ -2,15 +2,12 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { storedNameMatcher } from '../../../../shared/text/typed-name-normalization'
-import {
-  getRepoIdFromWorktreeId,
-  splitWorktreeIdForFilesystem
-} from '../../../../shared/worktree/id'
-import { worktreeMetaIdentityKey } from '../../../../shared/worktree/identity'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { storedNameMatcher } from '#shared/text/typed-name-normalization'
+import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
 import { isMissingGitBinaryError } from '../../../git/command-runner/process-capture/exec-error'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { peekWorktreeCatalogFailure } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
@@ -110,7 +107,7 @@ function selectorTargetsRepo(
 }
 
 /** Throw git_not_found when a selector misses only because a targeted local Git repo could not spawn Git. */
-export function throwIfMissingGitForSelector(
+function throwIfMissingGitForSelector(
   store: RuntimeStore | null | undefined,
   selector: string,
   requiredHostId?: ExecutionHostId,

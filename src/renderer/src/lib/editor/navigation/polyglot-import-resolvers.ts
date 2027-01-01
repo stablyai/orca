@@ -1,8 +1,12 @@
 import { normalizePosixUnderRoot } from './import-candidate-paths'
-import { normalizePythonImportText } from './import-path-resolver'
+import {
+  normalizePythonImportText,
+  PYTHON_DOTTED_NAME_PATTERN,
+  PYTHON_IDENTIFIER_PATTERN
+} from './import-path-resolver'
 import { extractJavaPackageName } from './package-sibling-resolver'
 
-export type PolyglotImportMatch = {
+type PolyglotImportMatch = {
   candidates: string[]
   importedName: string
   isModuleTarget?: boolean
@@ -14,12 +18,33 @@ export type PolyglotImportMatch = {
 const MAX_CANDIDATES = 64
 const MAX_CPP_INCLUDES = 16
 
-const PY_ABS_FROM_IMPORT =
-  /^[^\S\r\n]*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
+const PY_ABS_FROM_IMPORT = new RegExp(
+  String.raw`^[^\S\r\n]*from\s+(${PYTHON_DOTTED_NAME_PATTERN})\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))`,
+  'gmu'
+)
 const PY_ABS_IMPORT = /^[^\S\r\n]*import\s+([^\n#]{1,512})/gm
+const PY_ALIAS_PATTERN = new RegExp(
+  `^(${PYTHON_IDENTIFIER_PATTERN})\\s+as\\s+(${PYTHON_IDENTIFIER_PATTERN})$`,
+  'u'
+)
+const PY_DOTTED_ALIAS_PATTERN = new RegExp(
+  `^(${PYTHON_DOTTED_NAME_PATTERN})\\s+as\\s+(${PYTHON_IDENTIFIER_PATTERN})$`,
+  'u'
+)
+const PY_DOTTED_NAME = new RegExp(`^${PYTHON_DOTTED_NAME_PATTERN}$`, 'u')
 const JAVA_IMPORT =
   /^[^\S\r\n]*import\s+(static\s+)?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\.\*)?)\s*;/gm
 const CPP_LOCAL_INCLUDE = /^[^\S\r\n]*#\s*include\s*"([^"\n]{1,512})"/gm
+// Literals match before comments so comment markers inside them never hide a later `#include`; the lookbehind skips digit separators.
+const CPP_NON_CODE =
+  /\b(?:u8|[uUL])?R"([^\s()\\]{0,16})\([\s\S]*?(?:\)\1"|$)|"(?:\\[\s\S]|[^"\\\n])*"?|(?<!\b\d[\w.']{0,24})'(?:\\(?:\w{1,9}|[\s\S])|[^'\\\n]){1,4}'|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g
+const CPP_COMMENT_OR_RAW_STRING = /^(?:\/|(?:u8|[uUL])?R")/
+
+function blankCppCommentsAndRawStrings(sourceText: string): string {
+  return sourceText.replace(CPP_NON_CODE, (match) =>
+    CPP_COMMENT_OR_RAW_STRING.test(match) ? match.replace(/[^\n]+/g, ' ') : match
+  )
+}
 
 const CPP_SOURCE_EXTS = new Set(['.c', '.cc', '.cpp', '.cxx'])
 const CPP_HEADER_EXTS = new Set(['.h', '.hh', '.hpp', '.hxx'])
@@ -47,7 +72,8 @@ export function stripPythonTripleQuotedStrings(sourceText: string): string {
  * `importText` must already exclude docstrings (see `stripPythonTripleQuotedStrings`). */
 export function findPythonAbsoluteSymbolImport(
   importText: string,
-  symbolName: string
+  symbolName: string,
+  passive = false
 ): PolyglotImportMatch | null {
   if (!symbolName || !importText.includes(symbolName)) {
     return null
@@ -55,10 +81,13 @@ export function findPythonAbsoluteSymbolImport(
   const addModulePaths = (out: string[], dotted: string): void => {
     const seen = new Set<string>()
     const slashPath = dotted.replace(/\./g, '/')
-    pushUniqueCandidate(out, seen, `${slashPath}/__init__.py`)
-    pushUniqueCandidate(out, seen, `${slashPath}.py`)
-    pushUniqueCandidate(out, seen, `src/${slashPath}/__init__.py`)
-    pushUniqueCandidate(out, seen, `src/${slashPath}.py`)
+    // Prefer implementations across both roots. Plain hover keeps its four source probes.
+    for (const ext of passive ? ['py'] : ['py', 'pyi']) {
+      for (const base of [slashPath, `src/${slashPath}`]) {
+        pushUniqueCandidate(out, seen, `${base}/__init__.${ext}`)
+        pushUniqueCandidate(out, seen, `${base}.${ext}`)
+      }
+    }
   }
 
   const code = normalizePythonImportText(importText)
@@ -71,7 +100,7 @@ export function findPythonAbsoluteSymbolImport(
       if (!item || item === '*') {
         continue
       }
-      const alias = /^([A-Za-z_]\w*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)
+      const alias = PY_ALIAS_PATTERN.exec(item)
       const importedName = alias ? alias[1] : item
       const localName = alias ? alias[2] : item
       if (localName !== symbolName) {
@@ -88,9 +117,9 @@ export function findPythonAbsoluteSymbolImport(
   for (const match of code.matchAll(PY_ABS_IMPORT)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim()
-      const alias = /^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)
+      const alias = PY_DOTTED_ALIAS_PATTERN.exec(item)
       const dotted = alias ? alias[1] : item
-      if (!/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(dotted)) {
+      if (!PY_DOTTED_NAME.test(dotted)) {
         continue
       }
       // Unaliased `import a.b` binds `a` (the top-level package), whereas `import a.b as x` binds `x` to `a.b`.
@@ -295,7 +324,7 @@ export function findCppLocalSymbolCandidates(
   }
 
   // 1. Explicit local `#include "..."` headers first so they are never truncated by speculative companions.
-  const cleanText = sourceText.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+  const cleanText = blankCppCommentsAndRawStrings(sourceText)
   let includeCount = 0
   for (const match of cleanText.matchAll(CPP_LOCAL_INCLUDE)) {
     if (includeCount >= MAX_CPP_INCLUDES) {

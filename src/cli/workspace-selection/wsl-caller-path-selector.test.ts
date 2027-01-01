@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
+import { getBrowserWorktreeSelector } from './workspace-selector'
 import { BROWSER_TAB_HANDLERS } from '../browser/browser-tab'
 import { resolveCallerDistroPathSelector } from './wsl-caller-path-selector'
 
@@ -48,6 +49,33 @@ describe('resolveCallerDistroPathSelector from a WSL shell on a drive path', () 
   })
 })
 
+// Unset means the workspace on screen: `terminal send` or `click` would reach another project.
+it("never leaves a Windows shell's unmatched distro folder to the workspace on screen", async () => {
+  for (const name of [
+    'ORCA_WORKTREE_ID',
+    'ORCA_WORKSPACE_ID',
+    'ORCA_AGENT_SESSION_ID',
+    'ORCA_CLI_WSL_DISTRO'
+  ]) {
+    vi.stubEnv(name, '')
+  }
+  try {
+    const client = clientWith({ worktrees: ['C:\\on-screen'] })
+    const moved = '\\\\wsl.localhost\\Ubuntu\\home\\u\\moved'
+    await expect(getBrowserWorktreeSelector(new Map(), moved, client)).rejects.toThrow(
+      'Pass --worktree'
+    )
+    await expect(getBrowserWorktreeSelector(new Map(), 'D:\\other', client)).resolves.toBe(
+      undefined
+    )
+    // The floating terminal has no workspace: it keeps acting on the one on screen.
+    vi.stubEnv('ORCA_WORKTREE_ID', 'global-floating-terminal')
+    await expect(getBrowserWorktreeSelector(new Map(), moved, client)).resolves.toBe(undefined)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
 // Else a page for a moved project opens in the project of the terminal that ran the command.
 it('sends the unlisted distro folder along with the workspace of the terminal', async () => {
   vi.stubEnv('ORCA_WORKTREE_ID', 'x::C:\\work\\x')
@@ -80,7 +108,7 @@ it('sends the unlisted distro folder along with the workspace of the terminal', 
       return call.mock.lastCall
     }
     const moved = '\\\\wsl.localhost\\Ubuntu\\home\\u\\moved'
-    const params = (worktree: string, wslFolder?: string) => [
+    const params = (worktree: string | undefined, wslFolder?: string) => [
       'browser.tabCreate',
       expect.objectContaining({ worktree, placement: { kind: 'thisDevice', wslFolder } }),
       expect.anything()
@@ -88,6 +116,13 @@ it('sends the unlisted distro folder along with the workspace of the terminal', 
     expect(await sent(moved)).toEqual(params('id:x::C:\\work\\x', moved))
     expect(await sent(app)).toEqual(params(`id:y::${app}`))
     expect(await sent(moved, [['worktree', `id:y::${app}`]])).toEqual(params(`id:y::${app}`))
+    // A script outside Orca must not reach the workspace on screen; the floating terminal may.
+    vi.stubEnv('ORCA_WORKTREE_ID', '')
+    vi.stubEnv('ORCA_WORKSPACE_ID', '')
+    vi.stubEnv('ORCA_AGENT_SESSION_ID', '')
+    await expect(sent('C:\\tools')).rejects.toThrow('Pass --worktree')
+    vi.stubEnv('ORCA_WORKTREE_ID', 'global-floating-terminal')
+    expect(await sent('C:\\tools')).toEqual(params(undefined))
   } finally {
     vi.unstubAllEnvs()
     vi.restoreAllMocks()

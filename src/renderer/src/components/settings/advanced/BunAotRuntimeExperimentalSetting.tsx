@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { RotateCw } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { BunAotRuntimeStatus } from '../../../../../shared/runtime/bun-aot-runtime-contract'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { BunAotRuntimeStatus } from '#shared/runtime/bun-aot-runtime-contract'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
@@ -17,6 +17,9 @@ type Props = {
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
+/** A slow download must not hold back a restart the user asked for. */
+const RESTART_WAIT_MS = 60_000
+
 export function BunAotRuntimeExperimentalSetting({
   settings,
   updateSettings
@@ -29,6 +32,7 @@ export function BunAotRuntimeExperimentalSetting({
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogMode, setDialogMode] = useState<'enable' | 'disable'>('enable')
   const [relaunching, setRelaunching] = useState(false)
+  const installing = useRef<symbol | null>(null)
 
   useEffect(() => {
     if (!runtimeApi) {
@@ -46,6 +50,11 @@ export function BunAotRuntimeExperimentalSetting({
     const unsubscribe = runtimeApi.onProgress((next) => {
       if (active) {
         setStatus(next)
+        // A replacement core can report an interrupted download. Dismiss without cancelling,
+        // unless this window has already started a new one.
+        if (next.state === 'not-installed' && !next.killSwitched && !installing.current) {
+          setDialogOpen(false)
+        }
       }
     })
     return () => {
@@ -78,9 +87,22 @@ export function BunAotRuntimeExperimentalSetting({
   const startDownload = async (persistOptIn: boolean): Promise<void> => {
     setDialogMode('enable')
     setDialogOpen(true)
-    const next = await runtimeApi.install()
+    const attempt = Symbol('install')
+    installing.current = attempt
+    const next = await runtimeApi.install().catch(() => null)
+    const latest = installing.current === attempt
+    if (latest) {
+      installing.current = null
+    }
+    if (!next) {
+      return
+    }
     setStatus(next)
-    if (persistOptIn && next.state === 'ready' && !next.killSwitched) {
+    if (latest && next.state === 'not-installed' && !next.killSwitched) {
+      setDialogOpen(false)
+    }
+    // Turned off meanwhile: that choice is newer.
+    if (latest && persistOptIn && next.state === 'ready' && !next.killSwitched) {
       await updateSettings({
         experimentalBunAotRuntime: true,
         experimentalBunAotRuntimeOptOut: false
@@ -123,6 +145,7 @@ export function BunAotRuntimeExperimentalSetting({
       }
       return
     }
+    installing.current = null
     if (isBusy) {
       const cancelled = await runtimeApi.cancel()
       setStatus(cancelled)
@@ -138,6 +161,7 @@ export function BunAotRuntimeExperimentalSetting({
   }
 
   const handleEscapeHatchCancel = async (): Promise<void> => {
+    installing.current = null
     const next = await runtimeApi.cancel()
     setStatus(next)
     await updateSettings({
@@ -153,6 +177,13 @@ export function BunAotRuntimeExperimentalSetting({
     }
     setRelaunching(true)
     try {
+      if (effectiveEnabled) {
+        // Resolves once the terminal daemon's runtime is here too, so this restart applies all of it.
+        await Promise.race([
+          runtimeApi.install().catch(() => null),
+          new Promise((resolve) => setTimeout(resolve, RESTART_WAIT_MS))
+        ])
+      }
       await window.api.app.relaunch()
     } catch {
       setRelaunching(false)

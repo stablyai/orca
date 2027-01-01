@@ -9,8 +9,14 @@ import {
   removeBunDaemonRun,
   type BunDaemonRun
 } from './bun-daemon-run-record'
+import { SilentDaemonAnsweredError } from './silent-daemon'
 import { waitForTargetProcessExit } from './daemon-process-exit-probe'
 import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
+import {
+  DaemonConnectTimeoutError,
+  DaemonHelloTimeoutError
+} from '../protocol/daemon-connection-error'
+import { DaemonClient } from '../transport/client/daemon-client'
 
 /** A crashed daemon closes its socket a moment before its process is gone. */
 const EXIT_WAIT_MS = 1_000
@@ -48,6 +54,51 @@ export async function watchBunDaemonCrashes(
       return (await settleCrashes(runtimeDir)) || afterHang?.isThisVersion === true
     }
   }
+}
+
+/**
+ * Asks a daemon that just missed the app's own connection attempt once more, right before a Restart
+ * ends it. Resolves how to count the hang once the daemon is gone; null when there is nothing to count.
+ */
+export async function findHungBunDaemon(
+  runtimeDir: string,
+  socketPath: string,
+  tokenPath: string,
+  owner: DaemonPidOwner,
+  onlyIfSilent = false
+): Promise<(() => Promise<void>) | null> {
+  const onFailure = process.platform === 'darwin' ? getBunDaemonFailureHandler() : null
+  // Only Bun daemons keep a run file; the stop removes it.
+  const run =
+    onFailure &&
+    (await readBunDaemonRuns(runtimeDir)).find(
+      ({ launchNonce, pid }) => launchNonce === owner.launchNonce && pid === owner.pid
+    )
+  if (!run) {
+    return null
+  }
+  let isSilent = false
+  let answered = false
+  const client = new DaemonClient({
+    socketPath,
+    tokenPath,
+    assertControlIdentity: () => {
+      answered = true
+    }
+  })
+  try {
+    await client.ensureConnected()
+  } catch (error) {
+    isSilent =
+      !answered &&
+      (error instanceof DaemonHelloTimeoutError || error instanceof DaemonConnectTimeoutError)
+  } finally {
+    client.disconnect()
+  }
+  if (answered && onlyIfSilent) {
+    throw new SilentDaemonAnsweredError('Daemon cleanup aborted: the silent daemon answered')
+  }
+  return isSilent ? async () => void (await onFailure('hung', run.appVersion, true)) : null
 }
 
 /** True when this app version must stop using Bun for its daemon. */

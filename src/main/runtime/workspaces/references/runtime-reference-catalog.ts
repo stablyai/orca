@@ -196,7 +196,7 @@ function referenceWorkspacePaths(row: ReferenceWorkspace): string[] {
     : [row.path]
 }
 
-export function selectReferenceWorkspace(
+function selectReferenceWorkspace(
   workspaces: readonly ReferenceWorkspace[],
   selector: string,
   cwd?: string

@@ -29,7 +29,7 @@ export type BotScopeNeed =
   | { kind: 'chat' }
   | { kind: 'side-chat'; sessionId: string }
   | { kind: 'session'; row: BotScopeRow }
-  | { kind: 'connector' | 'access' | 'paired-ask' }
+  | { kind: 'connector' | 'access' | 'wish' | 'paired-ask' }
 type ChatRef = Pick<BotChatTreeChat, 'chatId' | 'origin' | 'title'>
 
 export const botWorkerChatMap = (chats: readonly BotChatTreeChat[]) =>

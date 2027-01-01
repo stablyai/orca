@@ -25,6 +25,7 @@ import type { TerminalEditorCloseQueueController } from './use-terminal-editor-c
 export type TerminalEditorCloseDialogActionsInput = Pick<
   TerminalEditorCloseQueueController,
   | 'queuedEditorCloseTabId'
+  | 'isQueuedPinConfirmed'
   | 'isWindowClosePrompt'
   | 'cancelNativeWindowClose'
   | 'advanceEditorCloseQueue'
@@ -65,6 +66,7 @@ export function useTerminalEditorCloseDialogActions(
   const {
     advanceEditorCloseQueue,
     queuedEditorCloseTabId,
+    isQueuedPinConfirmed,
     isWindowClosePrompt,
     cancelNativeWindowClose,
     closedReactionsRef,
@@ -96,11 +98,12 @@ export function useTerminalEditorCloseDialogActions(
 
     const keepsTab = isWindowClosePrompt(fileId)
     setSaveDialogFileId(null)
-    let notClosedReason: 'blocked-stale' | 'not-utf8' | 'not-saved' | null = null
+    let notClosedReason: 'blocked-stale' | 'not-utf8' | 'not-saved' | 'edited' | null = null
     const answered = new Promise<boolean>((resolve) => {
       const detail: EditorSaveAndCloseDetail = {
         fileId,
         tabId,
+        pinConfirmed: isQueuedPinConfirmed(fileId),
         onNotClosed: (reason) => {
           notClosedReason = reason
           resolve(false)
@@ -122,19 +125,24 @@ export function useTerminalEditorCloseDialogActions(
         releaseCloseDialogGuardAfterDebounce()
         return
       }
-      toast.error(
-        notClosedReason === 'blocked-stale'
-          ? translate('auto.components.editor.editor.save.stale.notice', EDITOR_STALE_SAVE_MESSAGE)
-          : notClosedReason === 'not-utf8'
+      if (notClosedReason !== 'edited') {
+        toast.error(
+          notClosedReason === 'blocked-stale'
             ? translate(
-                'auto.components.editor.editor.save.notUtf8.refused',
-                EDITOR_NOT_UTF8_SAVE_MESSAGE
+                'auto.components.editor.editor.save.stale.notice',
+                EDITOR_STALE_SAVE_MESSAGE
               )
-            : translate(
-                'auto.components.Terminal.a2a279b32a',
-                'Save timed out or failed. Fix errors before closing.'
-              )
-      )
+            : notClosedReason === 'not-utf8'
+              ? translate(
+                  'auto.components.editor.editor.save.notUtf8.refused',
+                  EDITOR_NOT_UTF8_SAVE_MESSAGE
+                )
+              : translate(
+                  'auto.components.Terminal.a2a279b32a',
+                  'Save timed out or failed. Fix errors before closing.'
+                )
+        )
+      }
       // The window close may have ended while the save ran.
       if (!keepsTab || windowCloseAfterDirtyRef.current) {
         setSaveDialogFileId(fileId)
@@ -150,6 +158,7 @@ export function useTerminalEditorCloseDialogActions(
   }, [
     advanceEditorCloseQueue,
     queuedEditorCloseTabId,
+    isQueuedPinConfirmed,
     isWindowClosePrompt,
     inFlightSaveFileIdRef,
     isClosingRef,
@@ -179,7 +188,7 @@ export function useTerminalEditorCloseDialogActions(
     const tab = tabId ? editorCloseTarget(state, tabId).tab : undefined
     if (tabId && (!tab || !editorTabNeedsSavePrompt(state, tab))) {
       if (tab) {
-        state.closeUnifiedTab(tab.id)
+        state.closeUnifiedTab(tab.id, { pinConfirmed: isQueuedPinConfirmed(fileId) })
       }
     } else {
       await discardEditorFileChangesAndClose(fileId, tabId)
@@ -190,6 +199,7 @@ export function useTerminalEditorCloseDialogActions(
   }, [
     advanceEditorCloseQueue,
     queuedEditorCloseTabId,
+    isQueuedPinConfirmed,
     isWindowClosePrompt,
     isClosingRef,
     releaseCloseDialogGuardAfterDebounce,
@@ -231,7 +241,8 @@ export function useTerminalEditorCloseDialogActions(
       if (onClosed) {
         closedReactionsRef.current.set(fileId, onClosed)
       }
-      queueEditorCloseRequests([customEvent.detail.tabId ?? fileId])
+      const { tabId, pinConfirmed } = customEvent.detail
+      queueEditorCloseRequests([tabId ?? fileId], pinConfirmed)
     }
     window.addEventListener(
       ORCA_EDITOR_REQUEST_FILE_CLOSE_EVENT,

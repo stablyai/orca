@@ -166,10 +166,10 @@ const rows = (
   })
 
 export const detailed = rows({}, 280)
-export const detailedNewLoader = defineFixture({
+export const detailedLoaderOff = defineFixture({
   ...detailed,
   store: {
-    settings: { ...getDefaultSettings('/home/test'), experimentalNewAgentLoader: true }
+    settings: { ...getDefaultSettings('/home/test'), experimentalNewAgentLoader: false }
   }
 })
 export const detailedNarrow = rows({}, 212)

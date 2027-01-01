@@ -1,14 +1,19 @@
-import { AGENT_SESSION_GOAL_CONTROL_COPY } from '../../../../shared/agent-session/view/agent-session-goal-control-copy'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { AGENT_SESSION_GOAL_CONTROL_COPY } from '#shared/agent-session/view/agent-session-goal-control-copy'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import type { CodexAppliedSettings } from './codex-structured-applied-settings'
 import { codexTurnRequestOptions } from './codex-structured-service-tier'
 
-/** Work that starts without turn/start must install the picked model and effort itself. */
+/** Work that starts without turn/start must install the picked model, effort and mode itself. */
 export async function installCodexRequestedSettings(
   session: CodexSession,
-  input: { fence: number; executionOptions?: AgentSessionExecutionOptions; signal?: AbortSignal },
+  input: {
+    fence: number
+    executionOptions?: AgentSessionExecutionOptions
+    interactionMode?: AgentSessionExecutionOptions['interactionMode']
+    signal?: AbortSignal
+  },
   timeoutMs: number | undefined,
   current: () => boolean,
   awaitEcho = true
@@ -34,7 +39,14 @@ export async function installCodexRequestedSettings(
     const installed = await session.appliedSettings?.install(
       session.connection,
       session.threadId,
-      requested,
+      {
+        ...(effort !== undefined ? { effort: undefined } : {}),
+        ...requested,
+        // Not recorded as applied here: a running turn keeps its mode, and the next one records its own.
+        ...(input.interactionMode && session.appliedSettings.interactionModeKnown
+          ? { interactionMode: input.interactionMode }
+          : {})
+      },
       timeoutMs,
       input.signal,
       () => {

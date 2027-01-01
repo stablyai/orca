@@ -39,19 +39,19 @@ async function toggle(frame: HTMLElement, expected: string): Promise<void> {
   }
 }
 
-export const off = defineFixture({ width: 760, render: () => <LiveSetting /> })
+export const onByDefault = defineFixture({ width: 760, render: () => <LiveSetting /> })
 
-export const switchedOn = defineFixture({
+export const switchedOff = defineFixture({
   width: 760,
   render: () => <LiveSetting />,
-  interact: (frame) => toggle(frame, '0 rings, 5 braille, 1 pulse')
+  interact: (frame) => toggle(frame, '6 rings, 0 braille, 0 pulse')
 })
 
-export const switchedOnAndOff = defineFixture({
+export const switchedOffAndOn = defineFixture({
   width: 760,
   render: () => <LiveSetting />,
   interact: async (frame) => {
-    await toggle(frame, '0 rings, 5 braille, 1 pulse')
     await toggle(frame, '6 rings, 0 braille, 0 pulse')
+    await toggle(frame, '0 rings, 5 braille, 1 pulse')
   }
 })

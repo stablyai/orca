@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -354,6 +354,17 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
         { stdio: 'ignore' }
       )
       await once(child, 'spawn')
+      if (process.platform === 'linux') {
+        // Linux can report spawn before the helper's command line is populated.
+        try {
+          await expect
+            .poll(() => readFile(`/proc/${child.pid}/cmdline`, 'utf8'))
+            .toContain('daemon-entry')
+        } catch (error) {
+          child.kill('SIGKILL')
+          throw error
+        }
+      }
       const run = startBunDaemonRun(runtimeDir, {
         launchNonce,
         pid: child.pid!,

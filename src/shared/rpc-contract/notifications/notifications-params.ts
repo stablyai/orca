@@ -121,8 +121,11 @@ export const NotificationSetThreadSnoozeParams = lazyZodSchema(() =>
 
 export type SetThreadSnoozeRequest = z.infer<typeof NotificationSetThreadSnoozeParams>
 
+/** A refusal names the choice that won and its age; older hosts name neither. */
+export type SetThreadSnoozeResult = { applied: boolean; revision?: number; ageMs?: number }
+
 export type NotificationRpcResults = {
-  'notifications.setThreadSnooze': { applied: boolean }
+  'notifications.setThreadSnooze': SetThreadSnoozeResult
 }
 
 export const NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS = 64
@@ -153,4 +156,6 @@ export type PushCoverageResult = {
   coveredTokenDigests: string[]
   /** A late mirror still queues its copy. Only the gateway can confirm the provider accepted it. */
   receipts?: { tokenDigest: string; receiptId: string }[]
+  /** False while any desktop is active on this host, so an idle mirror holds away-only phones too. */
+  desktopAway?: boolean
 }

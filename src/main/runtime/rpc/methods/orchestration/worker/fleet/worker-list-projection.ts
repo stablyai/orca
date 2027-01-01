@@ -2,8 +2,8 @@ import {
   ORCHESTRATION_FLEET_PAGE_MAX,
   projectOrchestrationFleet,
   type FleetDurableWorker
-} from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { resolveFleetWorkerOutcome } from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { resolveFleetWorkerOutcome } from '#shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
 import {
   liveWorkerTerminalAutoReleaseAt,
   type WorkerTerminalListState

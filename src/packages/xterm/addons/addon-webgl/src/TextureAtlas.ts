@@ -12,6 +12,7 @@ import { IBoundingBox, ICharAtlasConfig, IRasterizedGlyph, ITextureAtlas } from 
 import { NULL_COLOR, channels, color, rgba } from 'common/Color';
 import { FourKeyMap } from 'common/MultiKeyMap';
 import { IdleTaskQueue } from 'common/TaskQueue';
+import { KITTY_PLACEHOLDER } from 'common/KittyPlaceholder';
 import { IColor } from 'common/Types';
 import { AttributeData } from 'common/buffer/AttributeData';
 import { Attributes, DEFAULT_COLOR, DEFAULT_EXT, ExtFlags, FgFlags, UnderlineStyle } from 'common/buffer/Constants';
@@ -410,7 +411,8 @@ export class TextureAtlas implements ITextureAtlas {
     restrictToCellHeight: boolean,
     domContainer: HTMLElement | undefined
   ): IRasterizedGlyph {
-    if (fg & FgFlags.INVISIBLE) {
+    // Orca: Kitty image cells can render before the image addon hides them, and one image has thousands of distinct ones.
+    if (fg & FgFlags.INVISIBLE || (typeof key === 'string' ? key.codePointAt(0) : key) === KITTY_PLACEHOLDER) {
       // Preserve scratch width for later joined glyphs without saving canvas state or caching invisible colors.
       if (typeof key === 'string') {
         this._ensureCanvasWidth(key.length);
@@ -562,9 +564,12 @@ export class TextureAtlas implements ITextureAtlas {
 
     const bgRgba = this._resolveBackgroundRgba(bgColorMode, bgColor, inverse);
     const fgRgba = this._resolveForegroundRgba(fgColorMode, fgColor, inverse, bold);
-    // Dim cells only require half the contrast, otherwise they wouldn't be distinguishable from
-    // non-dim cells
-    const result = rgba.ensureContrastRatio(bgRgba, fgRgba, this._config.minimumContrastRatio / (dim ? 2 : 1));
+    // Orca: a see-through default background isn't what's behind the text, so its side can't be trusted.
+    const isBgOpaque = bgColorMode !== Attributes.CM_DEFAULT || (bgRgba & 0xFF) === 0xFF;
+    const ratio = this._config.minimumContrastRatio;
+    const result = dim && isBgOpaque
+      ? rgba.ensureDimContrastRatio(bgRgba, fgRgba, ratio)
+      : rgba.ensureContrastRatio(bgRgba, fgRgba, ratio / (dim ? 2 : 1));
 
     if (!result) {
       cache.setColor(bg, fg, null);
@@ -643,7 +648,9 @@ export class TextureAtlas implements ITextureAtlas {
       domContainer.append(this._tmpCanvas);
     }
 
-    const allowedWidth = this._ensureCanvasWidth(chars.length);
+    // Orca: Indic letters are drawn at their natural width, which can be wider than their cells.
+    const isIndic = STARTS_WITH_INDIC.test(chars);
+    let allowedWidth = this._ensureCanvasWidth(isIndic ? chars.length + 4 : chars.length);
     // Include line height when drawing glyphs
     const allowedHeight = Math.min(this._config.deviceCellHeight + TMP_CANVAS_GLYPH_PADDING * 4, this._textureSize);
     if (this._tmpCanvas.height < allowedHeight) {
@@ -678,7 +685,7 @@ export class TextureAtlas implements ITextureAtlas {
     // draw the background
     const backgroundColor = this._getBackgroundColor(bgColorMode, bgColor, inverse, dim);
     // The scratch canvas retains the widest joined run. Include the bounds scan's right padding.
-    const rasterWidth = Math.min(this._tmpCanvas.width, allowedWidth + TMP_CANVAS_GLYPH_PADDING * 2);
+    let rasterWidth = Math.min(this._tmpCanvas.width, allowedWidth + TMP_CANVAS_GLYPH_PADDING * 2);
     if (this._config.allowTransparency) {
       this._tmpCtx.clearRect(0, 0, rasterWidth, this._tmpCanvas.height);
     } else {
@@ -730,14 +737,23 @@ export class TextureAtlas implements ITextureAtlas {
     } else {
       chWidth = this._unicodeService.getStringCellWidth(codeOrChars);
     }
+    // Orca: GlyphRenderer.fitPhrase fits Indic text to their cells. Lines on the text follow its real width.
+    let advance: number | undefined;
+    if (isIndic) {
+      const metrics = this._tmpCtx.measureText(chars);
+      advance = metrics.width;
+      // Letters start on whole pixels, so lines must reach the next one to have no gaps.
+      chWidth = Math.ceil(advance) / this._config.deviceCellWidth;
+      // Read back only the cells the text covers.
+      const cells = Math.ceil(Math.max(advance, metrics.actualBoundingBoxRight) / this._config.deviceCellWidth);
+      allowedWidth = Math.min(allowedWidth, cells * this._config.deviceCellWidth + TMP_CANVAS_GLYPH_PADDING * 2);
+      rasterWidth = Math.min(rasterWidth, allowedWidth + TMP_CANVAS_GLYPH_PADDING * 2);
+    }
+    const lineEnd = padding + (advance === undefined ? this._config.deviceCharWidth * chWidth : Math.ceil(advance));
 
     // RTL text starts at its right edge, so letters wider than a cell would push the start of a
     // joined run out of its cells. Canvas squeezes the whole run to this width, keeping letters joined.
-    // Orca: Indic letters are often wider than their cells even alone, so single ones are squeezed too.
-    // A mark cut off from its letter has width 0 but fills a cell, and canvas draws nothing at maxWidth 0.
-    const maxTextWidth = STARTS_WITH_INDIC.test(chars)
-      ? Math.max(chWidth, 1) * this._config.deviceCellWidth
-      : chars.length > 1 && STARTS_WITH_RTL.test(chars) ? chWidth * this._config.deviceCellWidth : undefined;
+    const maxTextWidth = chars.length > 1 && STARTS_WITH_RTL.test(chars) ? chWidth * this._config.deviceCellWidth : undefined;
 
     // Draw underline
     if (underline) {
@@ -778,7 +794,7 @@ export class TextureAtlas implements ITextureAtlas {
         yTop = yTopDefault;
         yBot = yBotDefault;
         const xChLeft = xLeft + i * this._config.deviceCellWidth;
-        const xChRight = xLeft + (i + 1) * this._config.deviceCellWidth;
+        const xChRight = xLeft + Math.min(i + 1, chWidth) * this._config.deviceCellWidth;
         switch (this._workAttributeData.extended.underlineStyle) {
           case UnderlineStyle.DOUBLE:
             this._tmpCtx.moveTo(xChLeft, yTopDefault);
@@ -791,7 +807,7 @@ export class TextureAtlas implements ITextureAtlas {
             yBot = yTop + 3 * this._config.devicePixelRatio;
 
             const clipRegion = new Path2D();
-            clipRegion.rect(xChLeft, yTop, this._config.deviceCellWidth, yBot - yTop);
+            clipRegion.rect(xChLeft, yTop, xChRight - xChLeft, yBot - yTop);
             this._tmpCtx.clip(clipRegion);
 
             // Draw a zigzag pattern, this is derived from the SVG used in monaco for the same
@@ -824,6 +840,10 @@ export class TextureAtlas implements ITextureAtlas {
             wasFilled = true;
             break;
           case UnderlineStyle.DOTTED:
+            // Orca: the last cell of an Indic glyph can be narrower than one dot, so keep dots inside it.
+            const dottedClip = new Path2D();
+            dottedClip.rect(xChLeft, yTopDefault - lineWidth, xChRight - xChLeft, lineWidth * 2);
+            this._tmpCtx.clip(dottedClip);
             const offsetWidth = nextOffset === 0 ? 0 :
               (nextOffset >= lineWidth ? lineWidth * 2 - nextOffset : lineWidth - nextOffset);
               // a line and a gap.
@@ -905,7 +925,7 @@ export class TextureAtlas implements ITextureAtlas {
       this._tmpCtx.strokeStyle = this._tmpCtx.fillStyle;
       this._tmpCtx.beginPath();
       this._tmpCtx.moveTo(padding, padding + yOffset);
-      this._tmpCtx.lineTo(padding + this._config.deviceCharWidth * chWidth, padding + yOffset);
+      this._tmpCtx.lineTo(lineEnd, padding + yOffset);
       this._tmpCtx.stroke();
     }
 
@@ -941,7 +961,7 @@ export class TextureAtlas implements ITextureAtlas {
       this._tmpCtx.strokeStyle = this._tmpCtx.fillStyle;
       this._tmpCtx.beginPath();
       this._tmpCtx.moveTo(padding, padding + Math.floor(this._config.deviceCharHeight / 2) - yOffset);
-      this._tmpCtx.lineTo(padding + this._config.deviceCharWidth * chWidth, padding + Math.floor(this._config.deviceCharHeight / 2) - yOffset);
+      this._tmpCtx.lineTo(lineEnd, padding + Math.floor(this._config.deviceCharHeight / 2) - yOffset);
       this._tmpCtx.stroke();
     }
 
@@ -963,13 +983,18 @@ export class TextureAtlas implements ITextureAtlas {
     }
 
     const rasterizedGlyph = this._findGlyphBoundingBox(imageData, this._workBoundingBox, allowedWidth, restrictedPowerlineGlyph, customGlyph, padding);
+    rasterizedGlyph.advance = advance;
+
+    // Orca: fitPhrase draws glyphs between pixels, which blends in the column on either side of the
+    // glyph. Both stay empty, so neighbours and page edges don't show.
+    const paddedWidth = rasterizedGlyph.size.x + 2;
 
     // Find the best atlas row to use
     let activePage: AtlasPage;
     let activeRow: ICharAtlasActiveRow;
     while (true) {
-      if (rasterizedGlyph.size.x > this._textureSize) {
-        activePage = this._getOverflowPage(rasterizedGlyph.size.x, rasterizedGlyph.size.y);
+      if (paddedWidth > this._textureSize) {
+        activePage = this._getOverflowPage(paddedWidth, rasterizedGlyph.size.y);
         activeRow = activePage.currentRow;
         break;
       }
@@ -1037,7 +1062,7 @@ export class TextureAtlas implements ITextureAtlas {
               this._pages.length >= TextureAtlas.maxAtlasPages &&
               activeRow.y + rasterizedGlyph.size.y <= activePage.canvas.height &&
               activeRow.height >= rasterizedGlyph.size.y &&
-              activeRow.x + rasterizedGlyph.size.x <= activePage.canvas.width
+              activeRow.x + paddedWidth <= activePage.canvas.width
             ) {
               // activePage and activeRow is already valid
               wasPageAndRowFound = true;
@@ -1074,7 +1099,7 @@ export class TextureAtlas implements ITextureAtlas {
       }
 
       // Exit the loop if there is enough room in the row
-      if (activeRow.x + rasterizedGlyph.size.x <= activePage.canvas.width) {
+      if (activeRow.x + paddedWidth <= activePage.canvas.width) {
         break;
       }
 
@@ -1089,6 +1114,7 @@ export class TextureAtlas implements ITextureAtlas {
     }
 
     // Record texture position
+    activeRow.x++;
     rasterizedGlyph.texturePage = this._pages.indexOf(activePage);
     rasterizedGlyph.texturePosition.x = activeRow.x;
     rasterizedGlyph.texturePosition.y = activeRow.y;

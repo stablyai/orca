@@ -4,7 +4,7 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { mailTakerKey, sessionMailTaker } from '../../runtime/orchestration/db/messages/mail-taker'
@@ -100,19 +100,6 @@ function moveQuestionTakes(
     .run(mailTakerKey(sessionMailTaker(to)), ids, JSON.stringify(from))
 }
 
-/** One the old Chat was only pointed at, or whose card was cancelled there, is still to be handed to the
- *  new one. One still in a card waits for that card's own settlement, which knows if the agent took it. */
-function markUnheldUndelivered(db: OrchestrationDb, ids: string): void {
-  db.db
-    .prepare(
-      `UPDATE messages
-       SET delivered_at = NULL, pointer_pty_id = NULL, pointer_process_incarnation = NULL
-       WHERE id IN (SELECT value FROM json_each(?)) AND read = 0 AND pointer_enter_pending = 0
-         AND id NOT IN (SELECT message_id FROM structured_mail_sends)`
-    )
-    .run(ids)
-}
-
 function moveOpenRequests(
   db: OrchestrationDb,
   botId: string,
@@ -133,7 +120,8 @@ function moveOpenRequests(
     db.db
       .prepare('UPDATE messages SET to_handle = ? WHERE id IN (SELECT value FROM json_each(?))')
       .run(mailbox, ids)
-    markUnheldUndelivered(db, ids)
+    // One the old Chat was only pointed at, or whose card was cancelled there, goes to the new one.
+    db.inbox.markUnheldAsUndelivered(idsOf(rows))
     moveQuestionTakes(db, ids, from, to)
     const held = rows.some((row) => row.read === 0 && row.held === 1)
     return {
@@ -186,7 +174,7 @@ function settleMovedRequests(
       chats,
       stuck.flatMap((row) => text(row.id) ?? [])
     )
-    markUnheldUndelivered(db, ids)
+    db.inbox.markUnheldAsUndelivered(moved)
     return 'settled'
   })
 }

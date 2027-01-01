@@ -14,16 +14,16 @@ import { FilledBellIcon } from '@/components/sidebar/workspace-card/identity/wor
 import {
   buildExplicitEntriesByTabId,
   type TabPaneInputSources
-} from '../../../../shared/sidebar-list/sorting/smart-attention'
+} from '#shared/sidebar-list/sorting/smart-attention'
 import {
   isAgentStatusFresh,
   AGENT_STATUS_STALE_AFTER_MS
-} from '../../../../shared/agent-status/contracts/agent-status-freshness'
+} from '#shared/agent-status/contracts/agent-status-freshness'
 import { getLiveAgentStatusByWorktreeId } from '@/lib/workspace/activity/worktree-activity-state'
-import type { LiveAgentWorktreeStatus } from '../../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
+import type { LiveAgentWorktreeStatus } from '#shared/sidebar-list/feed-facts/workspace-activity-facts'
 import { getWorktreeStatus, getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { selectPaneForegroundAgentsForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-card-status-inputs'
-import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import {
   resolveRecentWorkspaceTabStatus,
   type RecentWorkspaceTabRow
@@ -35,11 +35,11 @@ import {
 } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
 
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import { useNow } from '@/lib/window-activity/use-now'
 
 /** Confines the app's hottest status subscriptions here so only the dots re-render on their churn. */

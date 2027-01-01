@@ -16,6 +16,7 @@ export default defineConfig({
           new URL('./src/test-support/mobile-agent-icon-assets-node.ts', import.meta.url)
         )
       },
+      { find: '#shared', replacement: fileURLToPath(new URL('../src/shared', import.meta.url)) },
       {
         find: 'expo-crypto',
         replacement: fileURLToPath(
