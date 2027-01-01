@@ -314,10 +314,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       await enqueueDiffCommentPersist(set, worktreeId, get, result)
     } catch (err) {
       console.error('Failed to persist diff comments:', err)
-      toast.error(
-        translate('auto.components.editor.diffCommentDeleteFailed', 'Failed to delete note.'),
-        { id: 'delete-note-failed' }
-      )
+      showClearNotesFailedToast()
     }
   },
 
