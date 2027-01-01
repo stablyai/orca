@@ -27,7 +27,6 @@ import { loadedBotGroups } from '../groups/bot-group-runtime-registry'
 import { settleRefusedGroupSwitch } from '../groups/bot-group-stopped-turn'
 import { noteBotGroupMemberReply } from '../groups/bot-group-latest'
 import { markGroupUnread } from '../groups/bot-group-unread'
-import { trackBotTurnFailure } from '../requests/bot-turn-failure-reports'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
 export function botTurnEnded(
@@ -197,12 +196,11 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
           console.warn('[bot-groups] could not settle a refused switch', error)
         )
       }
-      const report = import('../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
+      void import('../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
         .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))
         .catch((error: unknown) =>
           console.warn('[bots] could not settle a failed bot request', error)
         )
-      trackBotTurnFailure(failure.sessionId, report)
     },
     groupRoomOf: (sessionId) => botGroupRoomOfSession(runtime, sessionId),
     recentChats: notes.recentChats,

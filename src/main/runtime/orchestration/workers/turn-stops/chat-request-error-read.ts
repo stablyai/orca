@@ -23,7 +23,6 @@ import type {
   AgentJournalSnapshot,
   AgentJournalSubmission
 } from '#shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 /** Capture pending output before the first await. */
@@ -46,7 +45,7 @@ export async function readChatRequestFailure(request: StructuredAgentSessionRequ
   const snapshot = committed ? early : await read()
   if (snapshot?.sessionId !== request.sessionId) {
     const error = snapshot === undefined ? unrecordedChatRequestError(request) : null
-    return { error, submission: undefined, turnId: undefined, quotaStop: undefined }
+    return { error, submission: undefined, quotaStop: undefined }
   }
   const recorded = chatRequestError(snapshot, request)
   const submission = refusedSubmission(snapshot, request)
@@ -59,9 +58,6 @@ export async function readChatRequestFailure(request: StructuredAgentSessionRequ
         ? unrecordedChatRequestError(request)
         : (recorded ?? { ...unrecordedChatRequestError(request), detail: undefined }),
     ...(submission ? { submission } : {}),
-    // A chat's status names a turn by this id, not by its item's.
-    turnId: readAgentJournalTurn(snapshot.items.find(({ itemId }) => itemId === request.id)?.body)
-      ?.turnId,
     quotaStop: snapshot.quotaStop
   }
 }

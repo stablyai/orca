@@ -12,18 +12,12 @@ import { sessionMailTaker } from '../../db/messages/mail-taker'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { QuestionReconciler } from './question-reconciler'
 import type { QuestionPartyReads } from './question-party-facts'
-import { botQuestionNotices } from '../../../rpc/methods/orchestration/messaging/bot-question-notices'
-import { readBotLimitStop } from '../../../../bots/chats/bot-chat-limit-stop'
-import { trackBotTurnFailure } from '../../../../bots/requests/bot-turn-failure-reports'
-import { answersRequest } from '../../../rpc/methods/orchestration/messaging/bot-request-record'
-import {
-  botAnswerPayload,
-  settleBotRequestFailure
-} from '../../../rpc/methods/orchestration/messaging/bot-request-outcome'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
-import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
+import { chatHoldsAgentMail } from '../../../../bots/chats/bot-chat-mail-hold'
+import { botQuestionNotices } from '../../../rpc/methods/orchestration/messaging/bot-question-notices'
+import { answersRequest } from '../../../rpc/methods/orchestration/messaging/bot-request-record'
+import { botAnswerPayload } from '../../../rpc/methods/orchestration/messaging/bot-request-outcome'
 import {
   botRequestPayload,
   type BotRequestRecord
@@ -66,36 +60,6 @@ const FAILED: StructuredAgentSessionStatusState = {
   pendingPromptIds: []
 }
 
-type Plan = 'pending' | 'ambiguous' | 'ended' | 'switching' | 'unreadable'
-
-/** What Orca knows of `limited`, a chat stopped at its usage limit, while `plan` says how it goes on. */
-const limitedHost = (limited: string, plan: () => Plan) => ({
-  deps: {
-    store: {
-      listRecords: () => [],
-      getRecord: () => undefined,
-      listConversations: () => [],
-      getConversation: () => ({ location: { workspaceId: folderWorkspaceKey('home') } })
-    }
-  },
-  conversation: async (sessionId: string) => ({
-    journal: {
-      queuedMessages: { failureHolds: async () => sessionId === limited },
-      reads: { usageLimitCut: async () => ({ turnItemId: 'item-1' }) }
-    }
-  }),
-  usageLimitContinue: {
-    switchHoldsEnd: () => plan() === 'switching' && 'pending',
-    disposition: async () => {
-      const now = plan()
-      if (now === 'unreadable') {
-        throw new Error('database is locked')
-      }
-      return now === 'switching' ? 'ended' : now
-    }
-  }
-})
-
 class Harness {
   dir = mkdtempSync(path.join(tmpdir(), 'passed-on-question-'))
   file = path.join(this.dir, 'orchestration.db')
@@ -105,7 +69,6 @@ class Harness {
   running = new Set<string>()
   awaitingOwner = new Set<string>()
   failed = new Set<string>()
-  paused = false
   slowChatReads = new Set<string>()
   receiving = new Set<string>([HOME_SESSION, OTHER_SESSION, CHARLIE_SESSION])
   deletedBots = new Set<string>()
@@ -136,17 +99,11 @@ class Harness {
     return `run:${this.homeRunId}`
   }
 
-  runtime() {
+  private runtime() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botQuestionNotices and tellSender read only these runtime members on local run routing.
     return {
       parts: {
-        bots: {
-          records: {
-            list: () => [{ id: 'agent_bravo', folderWorkspaceId: 'home', paused: this.paused }]
-          },
-          lookAround: { botOfLook: () => 'agent_bravo' },
-          questionReconciler: this.reconciler
-        },
+        bots: { records: { list: () => [] } },
         records: { getLiveTerminalPaneKey: () => null },
         orchestration: { getOrchestrationDb: () => this.db },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
@@ -169,7 +126,7 @@ class Harness {
         return sessionId && this.receiving.has(sessionId) ? sessionId : null
       },
       chatHandingOver: () => false,
-      limitStop: (sessionId) => readBotLimitStop(this.runtime(), sessionId),
+      holdsMail: (sessionId) => chatHoldsAgentMail(this.runtime(), sessionId),
       terminal: () => null,
       terminalHandingOver: () => false,
       botDeleted: (botId) => this.deletedBots.has(botId)
@@ -313,10 +270,10 @@ class Harness {
     return admitted.message.id
   }
 
-  answerQuestionFromOther(questionId: string, body: string): void {
+  answerQuestion(questionId: string, body: string, from = OTHER_MAILBOX): void {
     const original = this.db.inbox.getMessageById(questionId)!
     this.db.messages.insertMessage({
-      from: OTHER_MAILBOX,
+      from,
       to: this.askerMailbox,
       subject: `Re: ${original.subject}`,
       body,
@@ -363,7 +320,7 @@ describe('question passed to another chat of the same agent', () => {
     harness.db.inbox.markAsRead([forwardId], sessionMailTaker(OTHER_SESSION))
     await harness.quiesce()
 
-    harness.answerQuestionFromOther(questionId, 'Reviewed and approved.')
+    harness.answerQuestion(questionId, 'Reviewed and approved.')
     harness.setRunning(OTHER_SESSION, false)
     await harness.quiesce()
 
@@ -461,28 +418,6 @@ describe('question whose taker asked another bot to answer it', () => {
     expect(harness.askerMessages()).toHaveLength(1)
   })
 
-  it('holds the question while Orca continues the other bot from its usage limit', async () => {
-    const { questionId } = await askCharlieAndEndHome('handoff')
-    let plan: Plan = 'pending'
-    const host = limitedHost(CHARLIE_SESSION, () => plan)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a limited chat's plan is read from only this.
-    setStructuredAgentSessionHost(host as never)
-    try {
-      harness.failed.add(CHARLIE_SESSION)
-      harness.setRunning(CHARLIE_SESSION, false)
-      await harness.quiesce()
-      expect(harness.askerMessages()).toEqual([])
-
-      plan = 'ended'
-      harness.reconciler.decideAll()
-      await harness.quiesce()
-      expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('unanswered')
-      expect(harness.askerMessages()).toHaveLength(1)
-    } finally {
-      setStructuredAgentSessionHost(null)
-    }
-  })
-
   it('stops holding once the taker heard that the other bot waits on its owner', async () => {
     const { childId } = await askCharlieAndEndHome()
 
@@ -554,85 +489,46 @@ describe('question whose taker asked another bot to answer it', () => {
   })
 })
 
-/** Home's turn ends on a usage limit; its item has another id than the turn, as saved chats do. */
-function limitedHome(plan: () => Plan) {
-  const turn = { kind: 'turn' as const, turnId: 'turn-1', state: 'completed', outcome: 'failure' }
-  const words = agentSessionFailureWords(
-    agentSessionFailureFact('usageLimitReached', { usageLimit: {} }),
-    { surface: 'row' }
-  )
-  const read = async () => ({
-    sessionId: HOME_SESSION,
-    submissions: [],
-    items: [
-      { itemId: 'item-1', body: turn },
-      {
-        itemId: 'error',
-        turnScope: { kind: 'turn', turnItemId: 'item-1' },
-        body: { kind: 'status', ...words }
-      }
-    ]
-  })
-  const limited = limitedHost(HOME_SESSION, plan)
-  const host = {
-    ...limited,
-    usageLimitContinue: { ...limited.usageLimitContinue, noticeAt: async () => undefined },
-    readUsageLimitContinue: async () => undefined,
-    journalReads: async () => ({
-      turnAttribution: async () => ({ messages: [] }),
-      turnContinuation: async () => null,
-      requestFailure: read
-    })
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a failed turn is settled from only these reads.
-  setStructuredAgentSessionHost(host as never)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-  return { sessionId: HOME_SESSION, kind: 'turn', id: 'item-1', outcome: 'failure', read } as never
-}
-
-it.each(['pending', 'switching', 'unreadable', 'paused', 'ended while read', 'ended', 'ambiguous'])(
-  'tells the asker nothing while Orca may continue the bot, then once why it ended: %s',
-  async (story) => {
+it.each([true, false])(
+  'tells the asker once that the bot hit its limit, also with mail queued, then passes the answer: time known %s',
+  async (timed) => {
     const harness = new Harness()
+    const resetsAt = Date.now() + 3_600_000
+    const host = {
+      deps: {
+        store: {
+          listRecords: () => [],
+          getRecord: () => undefined,
+          listConversations: () => [],
+          getConversation: () => undefined
+        }
+      },
+      conversation: async () => ({
+        journal: { queuedMessages: { failureHolds: async () => true } }
+      }),
+      readUsageLimitContinue: async () => (timed ? { state: 'scheduled', resetsAt } : undefined)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a limited chat is read from only these.
+    setStructuredAgentSessionHost(host as never)
     try {
       const questionId = harness.askQuestion()
-      const outcome = () => harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)
-      const told = () => harness.askerMessages().map(({ body }) => body)
       harness.setRunning(HOME_SESSION, true)
       harness.db.inbox.markAsRead([questionId], sessionMailTaker(HOME_SESSION))
-      const starts: Plan[] = ['switching', 'unreadable', 'ended', 'ambiguous']
-      let plan = starts.find((start) => start === story) ?? 'pending'
-      const end = () => {
-        harness.paused = story === 'paused'
-        plan = harness.paused ? plan : 'ended'
-        harness.reconciler.decideAll()
-      }
-      const failure = limitedHome(() => {
-        const now = plan
-        if (story === 'ended while read' && now === 'pending') {
-          end()
-        }
-        return now
-      })
-      const report = settleBotRequestFailure(harness.runtime(), failure)
-      trackBotTurnFailure(HOME_SESSION, report)
+      harness.askQuestion('Queued meanwhile')
       harness.failed.add(HOME_SESSION)
       harness.setRunning(HOME_SESSION, false)
-      await report
       await harness.quiesce()
+      harness.reconciler.decideAll()
+      await harness.quiesce()
+      const fact = 'Bravo hit its usage limit before answering.'
+      const told = timed
+        ? `${fact} Orca continues it at ${formatUsageLimitResetClock(resetsAt)}.`
+        : fact
+      expect(harness.askerMessages().map(({ body }) => body)).toEqual([told])
 
-      if (!/ended|ambiguous/.test(story)) {
-        expect([outcome(), told()]).toEqual([null, []])
-        // Later mail queues behind the limit, and would wait for a person once the plan ends.
-        harness.askQuestion('Queued meanwhile')
-        harness.restart()
-        await harness.quiesce()
-        expect([outcome(), told()]).toEqual([null, []])
-        end()
-        await harness.quiesce()
-      }
-      expect(outcome()).toBe('unanswered')
-      expect(told()).toEqual([expect.stringMatching(/hit its usage limit.*do it yourself/)])
+      harness.answerQuestion(questionId, 'Blue.', HOME_MAILBOX)
+      expect(harness.askerMessages().at(-1)).toMatchObject({ body: 'Blue.', reply_to: questionId })
+      expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('answered')
     } finally {
       setStructuredAgentSessionHost(null)
       harness.dispose()

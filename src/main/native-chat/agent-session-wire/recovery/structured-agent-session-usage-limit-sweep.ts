@@ -142,7 +142,6 @@ export async function runUsageLimitContinueSweep(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is send.UsageLimitContinueSendCut
   resetContinue?: NativeChatResetContinueTracker
   publishScheduled: () => Promise<void>
-  onTried?: (id: string) => void
 }): Promise<'moved' | 'stale' | undefined> {
   const { deps, holds, cold, attempts, restarts, candidates, scopedIds, resetContinue } = args
   const { activeCut, continuable, eligible, publishScheduled } = args
@@ -339,9 +338,7 @@ export async function runUsageLimitContinueSweep(args: {
     onDeferred: (entry, reason) =>
       entry.kind === 'continue' && resetContinue?.report(entry.id, reason),
     send: (id, _cut, entry) =>
-      entry.kind === 'mail'
-        ? entry.wake()
-        : (entry.send?.() ?? sendContinue(id, entry.cut)).finally(() => args.onTried?.(id))
+      entry.kind === 'mail' ? entry.wake() : (entry.send?.() ?? sendContinue(id, entry.cut))
   })
   resetContinue?.finishPass(scopedIds)
   return movedAny ? 'moved' : stale ? 'stale' : undefined

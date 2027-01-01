@@ -138,8 +138,7 @@ export class StructuredAgentSessionUsageLimitContinue {
           continuable: this.continuable,
           eligible: this.eligible,
           resetContinue: this.reset,
-          publishScheduled: this.publishScheduled,
-          onTried: this.switchSettled
+          publishScheduled: this.publishScheduled
         })
     })
     deps.accountSwitch?.bind({

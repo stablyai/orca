@@ -77,7 +77,7 @@ export async function settleBotRequestFailure(
   if (!bot) {
     return
   }
-  const { error, submission, turnId } = await readChatRequestFailure(failure)
+  const { error, submission } = await readChatRequestFailure(failure)
   // A refused send whose rows can't be read (its chat was replaced or is gone) proves nothing about
   // its requests: never tell their senders to take them over on that.
   if (failure.kind === 'refused-send' && (error === null || !submission)) {
@@ -86,11 +86,6 @@ export async function settleBotRequestFailure(
   const limited = failure.kind === 'turn' && error?.kind === 'usageLimitReached'
   const chat = new BotRequestChat(runtime, failure.sessionId)
   const { host, db } = chat
-  const words = await failureNamingHostCap(db, failure, error)
-  noteBotQuestionFailure(failure.sessionId, {
-    requestId: turnId ?? failure.id,
-    reason: words && redactFailure(words)
-  })
   const notice = limited
     ? await host?.usageLimitContinue
         ?.noticeAt(failure.sessionId, failure.id)
@@ -123,9 +118,10 @@ export async function settleBotRequestFailure(
   const text =
     typeof notice === 'number'
       ? `Usage limit reached. Orca continues at ${formatUsageLimitResetClock(notice)}.`
-      : words
+      : await failureNamingHostCap(db, failure, error)
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
   const reason = text ? redactFailure(text) : undefined
+  noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
   // A send never handed to the agent never reached it: the request is still open, and Orca hands it
   // over again on the chat's next turn that starts (or its Retry card does), so its sender hears
   // that, and is never told to take it over. The mail lane keeps a rejected send held and resends

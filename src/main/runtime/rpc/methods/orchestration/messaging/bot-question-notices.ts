@@ -12,11 +12,16 @@ import {
   BOT_REQUEST_DROP_REASONS,
   type BotRequestNoticeWhy
 } from '../../../../../bots/requests/bot-request-view'
-import { botTurnFailuresReported } from '../../../../../bots/requests/bot-turn-failure-reports'
+import {
+  chatHoldsAgentMail,
+  heldChatContinuesAt
+} from '../../../../../bots/chats/bot-chat-mail-hold'
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
 
 type FailureWords = {
   requestId: string
+  why: 'failed' | 'failed-continues'
   reason?: string
 }
 
@@ -46,7 +51,11 @@ type NoticeWords = {
   awaitsPerson?: boolean
 }
 
-async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<NoticeWords> {
+async function noticeWords(
+  runtime: OrcaRuntimeService,
+  taker: string,
+  readChat?: ChatStateReader
+): Promise<NoticeWords> {
   if (taker.startsWith('dropped:')) {
     const why = taker.slice('dropped:'.length)
     return { why: isDropReason(why) ? why : 'withdrawn' }
@@ -55,8 +64,6 @@ async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<N
     return { why: 'ended' }
   }
   const live = liveLineageSession(taker.slice('session:'.length))
-  // A chat reads as failed before its report knows why.
-  await botTurnFailuresReported(live)
   // A read that fails words the notice generically and never holds it.
   const state = await Promise.resolve()
     .then(() => readChat?.(live))
@@ -66,9 +73,17 @@ async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<N
   if (request?.outcome !== 'failure') {
     return { why: 'ended', awaitsPerson }
   }
+  if (await chatHoldsAgentMail(runtime, live)) {
+    const at = await heldChatContinuesAt(runtime, live)
+    const ahead = at !== undefined && at > Date.now()
+    const reason = ahead ? `Orca continues it at ${formatUsageLimitResetClock(at)}.` : undefined
+    return { why: 'usage-limit', reason, awaitsPerson }
+  }
+  // The failure report reads its words after the turn ends; until then the notice says it failed.
   const failure = failures.get(live)
-  const reason = failure?.requestId === request.id ? failure.reason : undefined
-  return { why: 'failed', reason, awaitsPerson }
+  return failure && failure.requestId === request.id
+    ? { why: failure.why, reason: failure.reason, awaitsPerson }
+    : { why: 'failed', awaitsPerson }
 }
 
 export async function botQuestionNotices(
@@ -82,7 +97,7 @@ export async function botQuestionNotices(
     runtime,
     messageIds.map((id) => db.inbox.getMessageById(id))
   )
-  const words = await noticeWords(taker, readChat)
+  const words = await noticeWords(runtime, taker, readChat)
   const outcome = taker.startsWith('dropped:') ? 'dropped' : 'unanswered'
   return ({ messageId }) => {
     const message = db.inbox.getMessageById(messageId)
