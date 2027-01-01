@@ -1,6 +1,7 @@
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { useAppStore } from '@/store/index'
+import { openLinkedHtmlPage } from '@/lib/browser/documents/open-linked-html-page'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
@@ -110,6 +111,19 @@ export function openResolvedMarkdownPreviewTarget(
       },
       { anchor }
     )
+    return
+  }
+
+  if (
+    !target.terminalArtifactGrantId &&
+    !target.externalSshTargetId &&
+    openLinkedHtmlPage({
+      filePath: target.targetAbsolutePath,
+      worktreeId: target.targetWorktreeId,
+      runtimeEnvironmentId: target.targetRuntimeEnvironmentId,
+      anchor
+    })
+  ) {
     return
   }
 
