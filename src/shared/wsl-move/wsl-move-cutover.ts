@@ -32,7 +32,7 @@ const WSL_MOVE_CUTOVER_VERSION = 1
  */
 const WSL_MOVE_MAPPED_DRIVE_CUTOVER_VERSION = 2
 
-/** In order; each crash point resumes from the last one written (design, section 4.4). */
+/** In order; each crash point resumes from the last one written. */
 export const WSL_MOVE_CUTOVER_PHASES = [
   'prepared',
   'source-fenced',

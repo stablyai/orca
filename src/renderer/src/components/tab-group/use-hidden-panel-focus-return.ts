@@ -5,7 +5,7 @@ import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 
-const LEFT_PANEL = `#${WORKSPACE_LIST_REGION_ID}`
+const LEFT_PANEL = `:is(#${WORKSPACE_LIST_REGION_ID}, [data-sidebar-resize-handle])`
 const RIGHT_PANEL = '[data-right-sidebar-open]'
 
 /** Hiding a side panel removes or clips the control that had focus; the front pane takes the keyboard. */
@@ -28,7 +28,7 @@ export function useHiddenPanelFocusReturn(): void {
       if (!panel) {
         return
       }
-      const openKey = panel.id === WORKSPACE_LIST_REGION_ID ? 'sidebarOpen' : 'rightSidebarOpen'
+      const openKey = panel.matches(RIGHT_PANEL) ? 'rightSidebarOpen' : 'sidebarOpen'
       requestAnimationFrame(() => {
         const current = useAppStore.getState()
         if (current[openKey] || !selectWorkspaceShown(current, activeWorktreeId)) {

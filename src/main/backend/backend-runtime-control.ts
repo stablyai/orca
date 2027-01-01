@@ -22,6 +22,7 @@ import {
   type BackendDocumentBinding
 } from '#shared/backend/backend-service-contract'
 import {
+  BACKEND_BROWSER_VIEWER,
   BACKEND_BROWSER_HOST,
   BACKEND_BROWSER_ROWS,
   BACKEND_RUNTIME_CALL_METHOD,
@@ -50,6 +51,7 @@ import type { BackendDocumentSenderLifecycle } from './backend-document-sender-l
 import { readBackendJiraImage } from './backend-jira-bridge'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
+import { receiveBrowserViewerMessage } from './backend-browser-screencast'
 import { answerBrowserHostQuestion } from './backend-browser-host'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import type { BackendTelemetryHost } from './backend-telemetry-host'
@@ -66,7 +68,7 @@ export function createBackendRuntimeControl(args: {
   documentLifecycle: BackendDocumentSenderLifecycle
   dispatcher: RpcDispatcher
   upkeep: { start: () => void }
-  updateBrowserRows: (params: unknown) => null
+  updateBrowserRows: (params: unknown) => Promise<null>
   browserHost?: RuntimeBrowserCommandHost
   backendTelemetry?: BackendTelemetryHost
 }): {
@@ -95,6 +97,9 @@ export function createBackendRuntimeControl(args: {
 
   return {
     async invokeControl(method, params, signal, binding, ports) {
+      if (method === BACKEND_BROWSER_VIEWER) {
+        return receiveBrowserViewerMessage(params)
+      }
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
       }
@@ -139,7 +144,9 @@ export function createBackendRuntimeControl(args: {
           const owner = binding && documentLifecycle.deviceSender(binding)
           if (
             !owner ||
-            (invoke.channel === 'speech:startDictation' && ports?.length !== 1) ||
+            ((invoke.channel === 'speech:startDictation' ||
+              invoke.channel === 'speech:replaceAudio') &&
+              ports?.length !== 1) ||
             invoke.channel === 'speech:feedAudio'
           ) {
             throw new Error('The document has ended.')
@@ -224,6 +231,7 @@ export function createBackendRuntimeControl(args: {
 function isDictationChannel(channel: string): boolean {
   return (
     channel === 'speech:startDictation' ||
+    channel === 'speech:replaceAudio' ||
     channel === 'speech:stopDictation' ||
     channel === 'speech:cancelDictation' ||
     channel === 'speech:feedAudio'
