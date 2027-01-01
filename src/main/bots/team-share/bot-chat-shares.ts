@@ -161,31 +161,36 @@ export async function setBotChatShare(
   const { botChatShares } = runtime.parts.orchestration.getOrchestrationDb()
   const before = botChatShares.listBotChatShares([chatId]).get(chatId) ?? NOT_SHARED
   const now = whoIsIn(runtime, bot, chatId, share)
+  const had = peopleOf(runtime, bot).filter((id) => chatSharedWith(before, id))
+  const lost = had.filter((id) => !now.people.includes(id))
   if (!isDeepStrictEqual(now.share, before)) {
     botChatShares.setBotChatShare(bot.id, chatId, now.share)
-    const had = peopleOf(runtime, bot).filter((id) => chatSharedWith(before, id))
-    runtime.parts.bots.chatSharesChanged({
-      botId: bot.id,
-      gained: now.others.filter((id) => !had.includes(id)),
-      lost: had.filter((id) => !now.people.includes(id))
-    })
+    const gained = now.others.filter((id) => !had.includes(id))
+    runtime.parts.bots.chatSharesChanged({ botId: bot.id, gained, lost })
   }
-  await withdrawMessagesOfOthers(runtime, bot.id, chatId, now.people)
+  const { shareRoles } = runtime.parts.bots.records
+  await withdrawMessagesOf(chatId, (accountId) => {
+    const person = { botId: bot.id, accountId }
+    const access = shareRoles.accessOf(person)
+    // An Admin sees every chat, so theirs stay. Nor does waiting for the team's next read take anything
+    // back: only losing this chat does.
+    const isOut =
+      shareRoles.roleOf(person) === 'member' &&
+      !now.people.includes(accountId) &&
+      (access !== 'paused' || lost.includes(accountId))
+    return access === 'none' || isOut
+  })
 }
 
-/** Takes back what waits in a chat from a teammate who isn't in it. An Admin sees every chat, so theirs
- *  stay, and the owner's own devices never carry the teammate's mark. */
-async function withdrawMessagesOfOthers(
-  runtime: OrcaRuntimeService,
-  botId: string,
+/** Takes back what waits in a chat from these teammates; the owner's own devices never carry their mark. */
+async function withdrawMessagesOf(
   chatId: string,
-  people: readonly string[]
+  isGone: (accountId: string) => boolean
 ): Promise<void> {
   const host = getStructuredAgentSessionHost()
   if (!host) {
     return
   }
-  const { shareRoles } = runtime.parts.bots.records
   const store = readAgentSessionRecordStore()
   const live = (store && lineageLiveSession(store, chatId)?.sessionId) ?? chatId
   await withdrawUnsettledQueuedMessages(host, live, {
@@ -193,8 +198,7 @@ async function withdrawMessagesOfOthers(
       typedBy?.by === 'device' &&
       typedBy.share === true &&
       typedBy.accountId !== undefined &&
-      !people.includes(typedBy.accountId) &&
-      shareRoles.accessOf({ botId, accountId: typedBy.accountId }) !== 'full'
+      isGone(typedBy.accountId)
   })
 }
 

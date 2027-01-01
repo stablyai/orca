@@ -3,10 +3,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { endChatSharesOfFormerTeammates } from './bot-chat-shares'
 import {
   matesComputer,
+  NOW,
   refusedAsMember,
   rig,
+  rolesOf,
   saveTeam,
   team,
   type Rig
@@ -216,6 +219,22 @@ it.each([
   expect(savedShares(r).map(({ sessionId }) => sessionId)).toEqual([O])
   await vi.waitFor(async () => expect(await waiting()).toEqual(['owner', OTHER.accountId]))
   expect(await shareAs(r, 'owner-desk', O, [accountId])).toMatchObject({ ok: false })
+})
+
+it('takes nothing back from people who only wait for their team to be read again', async () => {
+  const r = await rig()
+  await saveTeam(r, team('admin'))
+  await matesComputer(r)
+  // An Admin writes in any chat, so Mate's message waits in one shared with Other alone.
+  await shareAs(r, 'owner-desk', O, [OTHER.accountId])
+  const waiting = await messagesWaiting(r, O, [accountId])
+  const twoHours = 2 * 60 * 60 * 1000
+  await saveTeam(r, team('admin', NOW - twoHours))
+  expect(rolesOf(r).accessOf(TEAMMATE)).toBe('paused')
+  await endChatSharesOfFormerTeammates(r.runtime)
+  expect(await waiting()).toEqual([accountId])
+  await saveTeam(r, team(null))
+  await vi.waitFor(async () => expect(await waiting()).toEqual([]))
 })
 
 it('never lets a Member send the messages others have waiting by lifting a pause', async () => {
