@@ -3,6 +3,7 @@ import type * as ids from '../../../../shared/agent-session/journal/agent-sessio
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { nativeChatDecodedMessages } from '../../transcript-decoding/transcript-decoded-line'
 import { mayBeClaudeConversationRecord } from '../../transcript-decoding/transcript-line-decoders-claude'
+import { createMuseTranscriptImportDecoder } from '../../transcript-decoding/transcript-line-decoders-muse'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import {
@@ -80,6 +81,16 @@ export async function decodeJsonlReplacementItems(input: {
   let lineIndex = 0
   // A Claude file of metadata alone is one nothing was sent in; an undecodable turn still counts.
   let conversation = input.transcriptAgent !== 'claude'
+  const museDecoder =
+    input.transcriptAgent === 'muse'
+      ? createMuseTranscriptImportDecoder<ids.AgentJournalItemIdentity>(
+          MAX_LEGACY_IMPORT_RETAINED_BYTES,
+          (message, identity) => {
+            conversation = true
+            retained.push(toItem(message, identity))
+          }
+        )
+      : null
   try {
     const { consumedBytes } = await readLegacyImportTranscript(
       {
@@ -97,6 +108,22 @@ export async function decodeJsonlReplacementItems(input: {
         const currentLineIndex = lineIndex++
         if (collector) {
           collector.record(line, fallbackId, currentLineIndex)
+          return null
+        }
+        if (museDecoder) {
+          let lineIdentity: ids.AgentJournalItemIdentity | null = null
+          const { agent, sessionId } = input
+          museDecoder.decodeLine(line, fallbackId, (messageId, slot) => {
+            const base: ids.AgentJournalItemIdentity = input.decodedMessageIdentities
+              ? { provider: 'legacy', agent, sessionId, recordId: messageId }
+              : (lineIdentity ??= tracker.identify(line, currentLineIndex))
+            return slot > 0 && base.provider === 'legacy'
+              ? { ...base, recordId: `${base.recordId}#${slot}` }
+              : base
+          })
+          if ('reserve' in retained) {
+            retained.reserve(museDecoder.pendingBytes())
+          }
           return null
         }
         const messages = nativeChatDecodedMessages(
@@ -135,6 +162,12 @@ export async function decodeJsonlReplacementItems(input: {
           }
         : undefined
     )
+    if (museDecoder) {
+      museDecoder.flush()
+      if ('reserve' in retained) {
+        retained.reserve(0)
+      }
+    }
     // A file with no conversation adopts nothing, so it has no identity to prove.
     if (consumedBytes > 0 && conversation) {
       await source?.validate()

@@ -8,6 +8,10 @@ import {
   type NativeChatMessage
 } from '#shared/native-chat/native-chat-types'
 import { museOrderingMs } from '../../ai-vault/scanners/muse/muse-ordering-ms'
+import {
+  createMuseUserTurnTracker,
+  extractMuseRefillTexts
+} from '../../ai-vault/scanners/muse/muse-user-turn-tracker'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { arrayValue, asRecord } from '../../ai-vault/parsing/session-record-fields'
 import type { NativeChatDecodedLine } from './transcript-decoded-line'
@@ -19,6 +23,63 @@ export function decodeMuseTranscriptLine(line: string, fallbackId: string): Nati
     return decodeFrameChildren(outer.children, fallbackId)
   }
   return decodeRecord(outer, fallbackId)
+}
+
+/** Stateful per-import decoder that recovers skill turns lacking `runtime.user_intent.accepted`. */
+export function createMuseTranscriptImportDecoder<Identity>(
+  maxPendingBytes: number,
+  onMessage: (message: NativeChatMessage, identity: Identity) => void
+) {
+  type Meta = { id: string; timestamp: number | null; identity: Identity }
+  const tracker = createMuseUserTurnTracker<Meta>(maxPendingBytes, (text, meta) => {
+    const blocks: NativeChatBlock[] = [{ type: 'text', text }]
+    onMessage(
+      { id: meta.id, role: 'user', blocks, timestamp: meta.timestamp, source: 'transcript' },
+      meta.identity
+    )
+  })
+  return {
+    decodeLine(
+      line: string,
+      fallbackId: string,
+      resolveId: (id: string, slot: number) => Identity
+    ): void {
+      const outer = parseJsonObject(line)
+      let slot = 0
+      const visit = (record: Record<string, unknown> | null, recordFallbackId: string) => {
+        const payload = asRecord(record?.payload)
+        if (!record || !payload) {
+          return
+        }
+        const message = decodeRecord(record, recordFallbackId)
+        if (record.payload_type === 'runtime.user_intent.accepted' && message) {
+          tracker.acceptIntent(extractString(payload.intent_id))
+        } else if (payload.kind === 'run') {
+          const event = asRecord(payload.event)
+          const id = extractString(record.id) ?? recordFallbackId
+          const meta = () => ({
+            id,
+            timestamp: museOrderingMs(record.recorded_at),
+            identity: resolveId(id, slot++)
+          })
+          tracker.observeRunEvent(event?.kind, extractString(payload.run_id), event?.prompt, meta)
+        }
+        if (message) {
+          onMessage(message, resolveId(message.id, slot++))
+        }
+      }
+      if (outer && !asRecord(outer.payload) && Array.isArray(outer.children)) {
+        outer.children.forEach((child, index) => {
+          const raw = asRecord(child)?.record_json
+          visit(typeof raw === 'string' ? parseJsonObject(raw) : null, `${fallbackId}:${index}`)
+        })
+      } else {
+        visit(outer, fallbackId)
+      }
+    },
+    flush: () => tracker.flushAll(),
+    pendingBytes: () => tracker.pendingBytes()
+  }
 }
 
 // Frames never nest, so a child is decoded as a plain record.
@@ -82,10 +143,7 @@ function runEndBlocks(event: Record<string, unknown>): NativeChatBlock[] {
 }
 
 function textBlocks(value: unknown): NativeChatBlock[] {
-  return arrayValue(value).flatMap((block): NativeChatBlock[] => {
-    const text = asRecord(block)?.text
-    return typeof text === 'string' && text.trim() ? [{ type: 'text', text }] : []
-  })
+  return extractMuseRefillTexts(value).map((text) => ({ type: 'text', text }))
 }
 
 function toolCallBlock(value: unknown): NativeChatBlock[] {
