@@ -37624,6 +37624,7 @@
     "antigravityIdentifyUnreachable": "无法连接 Google 以识别 Antigravity 账户；未保存任何内容。",
     "antigravityKeychainUnanswered": "钥匙串未响应。请解锁后重试。",
     "antigravityKeychainDenied": "Orca 被拒绝访问钥匙串中 agy 的登录信息。系统提示时请允许访问，以便显示或切换账户。",
+    "antigravityKeychainShowDenied": "Orca 被拒绝访问钥匙串中 agy 的登录信息。系统提示时请允许访问，以便显示账户。",
     "antigravityMultipleSignInRequests": "Antigravity 发起了多个 Google 登录请求。",
     "orcaAccountCertificateFailed": "Orca 无法验证登录服务器的证书（{{code}}）。请检查网络或代理设置。",
     "orcaAccountOrgPolicyInvalid": "此设备的组织策略无效（{{error}}）。请联系你的 IT 管理员。",

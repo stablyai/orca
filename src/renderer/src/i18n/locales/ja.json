@@ -37596,6 +37596,7 @@
     "antigravityIdentifyUnreachable": "Antigravity アカウントを特定するために Google へ接続できませんでした。何も保存されていません。",
     "antigravityKeychainUnanswered": "キーチェーンから応答がありませんでした。ロックを解除してからもう一度お試しください。",
     "antigravityKeychainDenied": "キーチェーン内の agy のログイン情報への Orca のアクセスが拒否されました。アカウントを表示または切り替えるには、確認時にアクセスを許可してください。",
+    "antigravityKeychainShowDenied": "キーチェーン内の agy のログイン情報への Orca のアクセスが拒否されました。アカウントを表示するには、確認時にアクセスを許可してください。",
     "antigravityMultipleSignInRequests": "Antigravity が複数の Google サインインリクエストを開始しました。",
     "orcaAccountCertificateFailed": "Orca はサインインサーバーの証明書を検証できませんでした（{{code}}）。ネットワークまたはプロキシの設定を確認してください。",
     "orcaAccountOrgPolicyInvalid": "このデバイスの組織ポリシーが無効です（{{error}}）。IT 管理者に連絡してください。",

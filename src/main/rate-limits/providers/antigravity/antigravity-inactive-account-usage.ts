@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_CLI_LOGIN_ID } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
 import { recordAgyAccountResult as countAgy } from '../../../telemetry/agy-account-result'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
@@ -181,7 +182,7 @@ export async function fetchInactiveAntigravityAccountUsage(
   }
   if (
     runner.platform === 'darwin' &&
-    (!account.profile ||
+    ((!account.profile && account.id !== ANTIGRAVITY_CLI_LOGIN_ID) ||
       !hasReachedAppVersion(runner.verifiedVersion, savedAgyMinimum(runner.platform)))
   ) {
     return { kind: 'skipped' }

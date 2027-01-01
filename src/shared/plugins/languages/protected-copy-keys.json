@@ -2375,6 +2375,7 @@
     "gpuFallback.restartPrompt.title",
     "hostCopy.antigravityIdentifyUnreachable",
     "hostCopy.antigravityKeychainDenied",
+    "hostCopy.antigravityKeychainShowDenied",
     "hostCopy.antigravityKeychainUnanswered",
     "hostCopy.antigravityMultipleSignInRequests",
     "hostCopy.antigravitySigningInSelectLater",

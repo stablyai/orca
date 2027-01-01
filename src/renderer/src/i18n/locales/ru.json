@@ -39010,6 +39010,7 @@
     "antigravityIdentifyUnreachable": "Не удалось связаться с Google для определения учётной записи Antigravity; ничего не сохранено.",
     "antigravityKeychainUnanswered": "Связка ключей не ответила. Разблокируйте её и повторите попытку.",
     "antigravityKeychainDenied": "Orca отказано в доступе к данным входа agy в Связке ключей. Разрешите доступ при запросе, чтобы просматривать или переключать учётные записи.",
+    "antigravityKeychainShowDenied": "Orca отказано в доступе к данным входа agy в Связке ключей. Разрешите доступ при запросе, чтобы просматривать учётные записи.",
     "antigravityMultipleSignInRequests": "Antigravity запустил более одного запроса на вход в Google.",
     "orcaAccountCertificateFailed": "Orca не удалось проверить сертификат сервера входа ({{code}}). Проверьте настройки сети или прокси.",
     "orcaAccountOrgPolicyInvalid": "На этом устройстве задана недопустимая политика организации ({{error}}). Обратитесь к ИТ-администратору.",

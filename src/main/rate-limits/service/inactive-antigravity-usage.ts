@@ -40,6 +40,12 @@ export class InactiveAntigravityUsage {
     )
   }
 
+  readCliLogin(): Promise<void> {
+    return import('./service-inactive-antigravity').then(({ readCliLoginUsage }) =>
+      readCliLoginUsage(this.host())
+    )
+  }
+
   publishedReads(): InactiveAntigravityRead[] {
     const { accounts } = this.deps
     return publishedInactiveAntigravityReads(this.state.readStatus, accounts.target, accounts.list)

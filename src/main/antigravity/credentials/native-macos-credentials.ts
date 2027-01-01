@@ -1,3 +1,4 @@
+import { privateAntigravityAccountsEnabled } from '../accounts/agy-account-selection'
 import { recordAgyAccountResult as countAgy } from '../../telemetry/agy-account-result'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
@@ -61,6 +62,7 @@ async function runSecurity(
       input,
       timeoutMs,
       maxOutputBytes: 64 * 1024,
+      terminationBarrier: args.includes('-w') && privateAntigravityAccountsEnabled(),
       signal
     })
   } catch {
@@ -95,7 +97,11 @@ export class AntigravityKeychainAccessError extends HostCopyError {
     code: 'antigravityKeychainUnanswered' | 'antigravityKeychainDenied',
     readonly locked = false
   ) {
-    super(code)
+    super(
+      code === 'antigravityKeychainDenied' && privateAntigravityAccountsEnabled()
+        ? 'antigravityKeychainShowDenied'
+        : code
+    )
     countAgy(locked ? 'locked' : 'keychain')
   }
 }
