@@ -223,6 +223,10 @@ describe('Resume of a request its agent died in', () => {
       expect((await rig.submission(clientMessageId))?.handedOverAt).toBeDefined()
     )
     await die()
+    // The handover can still own the follow-up when the child exits.
+    await vi.waitUntil(async () => (await rig.submission(clientMessageId))?.resolvedAt != null, {
+      timeout: 10_000
+    })
     expect(await press()).toBe(true)
   })
 })
