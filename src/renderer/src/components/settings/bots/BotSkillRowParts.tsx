@@ -16,6 +16,11 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { BotSkillProjectView } from '#shared/bots/skills/bot-skill-projects'
 import { visibleWithOverflow } from '#shared/list-overflow'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import { useHostProjectsCatalog } from '../mcp-servers/use-mcp-host-workspaces'
 
 const SHOWN_SKILLS = 5
@@ -57,11 +62,12 @@ export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React
   const [all, setAll] = useState(false)
   const [query, setQuery] = useState('')
   const searchable = skills.length >= SHOWN_SKILLS * 2
-  const search = searchable ? query.trim().toLowerCase() : ''
+  const trimmed = searchable ? query.trim() : ''
+  const search = trimmed ? toComposedSearchQuery(foldSearchText(trimmed)) : null
   const matches = search
     ? skills.filter((skill) =>
-        [skill.name, skill.description, skill.label].some((part) =>
-          part?.toLowerCase().includes(search)
+        [skill.name, skill.description, skill.label].some(
+          (part) => part != null && includesComposedSearchText(foldSearchText(part), search)
         )
       )
     : skills
