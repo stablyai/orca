@@ -42,6 +42,7 @@ export function startPluginPageDrag(
   const span = new DOMRect(first.left, first.top, last.right - first.left, last.bottom - first.top)
   const listening = new AbortController()
   const { signal } = listening
+  const isDragPointer = ({ pointerId }: PointerEvent): boolean => pointerId === event.pointerId
   let dragging = false
   let move: PluginPageMove | null = null
 
@@ -91,18 +92,26 @@ export function startPluginPageDrag(
       release.abort()
       setTimeout(() => group.removeEventListener('click', swallow, { capture: true }), 0)
     }
-    window.addEventListener('pointerup', stop, { signal: release.signal })
-    window.addEventListener('pointercancel', stop, { signal: release.signal })
+    const stopOnRelease = (other: PointerEvent): void => {
+      if (isDragPointer(other)) {
+        stop()
+      }
+    }
+    window.addEventListener('pointerup', stopOnRelease, { signal: release.signal })
+    window.addEventListener('pointercancel', stopOnRelease, { signal: release.signal })
+    // A window that lost focus may never see the release.
+    window.addEventListener('blur', stop, { signal: release.signal })
   }
   window.addEventListener(
     'pointermove',
-    ({ clientX, clientY, pointerId }) => {
-      if (pointerId !== event.pointerId) {
+    (moved) => {
+      if (!isDragPointer(moved)) {
         return
       }
+      const { clientX, clientY } = moved
       if (!dragging && Math.hypot(clientX - startX, clientY - startY) > DRAG_START_PX) {
         dragging = true
-        icon.setPointerCapture(pointerId)
+        icon.setPointerCapture(event.pointerId)
         icon.setAttribute('data-dragging', '')
         swallowReleaseClick()
       }
@@ -114,15 +123,26 @@ export function startPluginPageDrag(
   )
   window.addEventListener(
     'pointerup',
-    ({ clientX, clientY }) => {
+    (released) => {
+      if (!isDragPointer(released)) {
+        return
+      }
       if (dragging) {
-        track(clientX, clientY)
+        track(released.clientX, released.clientY)
       }
       finish(true)
     },
     { signal }
   )
-  window.addEventListener('pointercancel', () => finish(false), { signal })
+  window.addEventListener(
+    'pointercancel',
+    (cancelled) => {
+      if (isDragPointer(cancelled)) {
+        finish(false)
+      }
+    },
+    { signal }
+  )
   window.addEventListener('blur', () => finish(false), { signal })
   window.addEventListener(
     'keydown',

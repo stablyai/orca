@@ -4,7 +4,33 @@ import type { UISlice } from './ui-slice-contract'
 import { rewindHistoryIndexPastView, viewOfHistoryEntry } from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
 import { appendAutomationsPageEntry } from './automations-page-history'
-import type { AppStoreGet, AppStoreSet } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+
+/** Views that leave no history entry, and where each closes to. */
+const CLOSES_TO = {
+  mobile: 'previousViewBeforeMobile',
+  activity: 'previousViewBeforeActivity',
+  space: 'previousViewBeforeSpace',
+  settings: 'previousViewBeforeSettings'
+} as const
+
+const leavesNoHistory = (view: AppState['activeView']): view is keyof typeof CLOSES_TO =>
+  Object.hasOwn(CLOSES_TO, view)
+
+/** The view without history that Plugins opened over, unless closing it would lead back to Plugins. */
+function pluginsOpenerWithoutHistory(state: AppState): AppState['activeView'] | null {
+  const opener = state.previousViewBeforePlugins
+  const passed = new Set<AppState['activeView']>()
+  let view: AppState['activeView'] = opener
+  while (leavesNoHistory(view)) {
+    if (passed.has(view)) {
+      return null
+    }
+    passed.add(view)
+    view = state[CLOSES_TO[view]]
+  }
+  return passed.size > 0 && view !== 'plugins' ? opener : null
+}
 
 export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
@@ -193,18 +219,16 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
     },
     closePluginsPage: () =>
       set((state) => {
+        const { worktreeNavHistory: history, worktreeNavHistoryIndex: cursor } = state
         const index = rewindHistoryIndexPastView(state, 'plugins')
-        // Back can replay a visit older than `previousViewBeforePlugins`, so the entry landed on decides.
-        if (index !== state.worktreeNavHistoryIndex) {
-          return {
-            activeView: viewOfHistoryEntry(state.worktreeNavHistory[index]),
-            worktreeNavHistoryIndex: index
-          }
+        // Back can replay a visit older than the recorded opener; then only history knows what was behind it.
+        const opener = cursor === history.length - 1 ? pluginsOpenerWithoutHistory(state) : null
+        const entry = history[index]
+        const landed = entry === undefined ? 'terminal' : viewOfHistoryEntry(entry)
+        return {
+          activeView: opener ?? (landed === 'plugins' ? 'terminal' : landed),
+          worktreeNavHistoryIndex: index
         }
-        const previous = state.previousViewBeforePlugins
-        // Mobile keeps no history; each page would otherwise close into the other forever.
-        const loops = previous === 'mobile' && state.previousViewBeforeMobile === 'plugins'
-        return { activeView: loops ? 'terminal' : previous }
       })
   }
 }

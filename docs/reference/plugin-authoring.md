@@ -638,9 +638,9 @@ Orca cannot capture a full page yet: a panel shot of one fails with `page_captur
 `dev watch --shot` turns itself off. To see one, open it and use `orca plugin shot --window`.
 
 These need the Orca desktop app, and all but a full page need a workspace showing; `orca serve`
-has no window and refuses them. A shot never changes the view, so while Orca shows Settings or another full page it fails
-with `no_workspace`. With `--environment`, the PNG (at most 5 MiB) comes back to the machine
-that ran the command.
+has no window and refuses them. A shot never changes the view, so while Orca shows Settings or
+another full page it fails with `no_workspace`. With `--environment`, the PNG (at most 5 MiB)
+comes back to the machine that ran the command.
 
 To keep a folder loaded without a terminal, use Settings instead:
 

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { selectPersistedActiveView } from '@/app-shell/startup/active-view-persist'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import type { AppState } from '@/store/types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { makeWorktree } from '../worktrees/worktree.test-fixture'
 import { leaveStartPage, openStartPage, showStartPage } from './start-page-state'
 import {
   setWorktreeNavViewActivator,
@@ -50,6 +52,50 @@ describe('leaving a plugin page', () => {
     })
     store.getState().closePluginsPage()
     expect(store.getState().activeView).toBe('terminal')
+  })
+
+  it('returns to Mobile when a page was opened over it, then to the workspace', () => {
+    const id = 'repo1::/tmp/wt'
+    const store = storeWith({
+      activeView: 'terminal',
+      worktreesByRepo: { repo1: [makeWorktree({ id, repoId: 'repo1' })] },
+      worktreeNavHistory: [id],
+      worktreeNavHistoryIndex: 0
+    })
+    store.getState().openMobilePage()
+    store.getState().recordViewVisit(page('a'))
+    store.setState({ activeView: 'plugins', previousViewBeforePlugins: 'mobile' })
+    store.getState().closePluginsPage()
+    expect(place(store.getState())).toEqual(['mobile', 0])
+    store.getState().closeMobilePage()
+    expect(place(store.getState())).toEqual(['terminal', 0])
+  })
+
+  it('ends at the workspace when nothing is behind the page', () => {
+    const store = storeWith({
+      worktreeNavHistory: [page('a'), 'tasks'],
+      worktreeNavHistoryIndex: 0,
+      previousViewBeforePlugins: 'tasks',
+      previousViewBeforeTasks: 'plugins'
+    })
+    store.getState().closePluginsPage()
+    expect(place(store.getState())).toEqual(['terminal', 0])
+  })
+
+  it('goes Back to a running page whose plugin is also listed as off', () => {
+    const store = storeWith({
+      activeView: 'tasks',
+      settings: {
+        ...getDefaultSettings('/home/sample'),
+        pluginSystemEnabled: true,
+        disabledPlugins: ['sample.a']
+      },
+      worktreeNavHistory: [page('a'), 'tasks'],
+      worktreeNavHistoryIndex: 1,
+      livePluginPages: [page('a').tabKey]
+    })
+    store.getState().goBackWorktree()
+    expect(place(store.getState())).toEqual(['plugins', 0])
   })
 
   it('goes Back past a page that can no longer open', () => {

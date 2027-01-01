@@ -14,11 +14,18 @@ import {
 } from './plugin-page-arrangement'
 import { focusPluginPageIcon, savePluginPageMove, setPluginPageHidden } from './plugin-pages'
 
-/** Alt+arrow along the list, in the direction it is drawn. Returns whether the key was one of these. */
+const leavesMore = (layout: PluginPageLayout, id: string, move: PluginPageMove | null): boolean =>
+  layout.more.includes(id) && move?.visible.includes(id) === true
+
+/**
+ * Alt+arrow along the list, in the direction it is drawn. Returns whether the key was one of these. A row in More
+ * handles its own, passing `closeMore`.
+ */
 export function movePluginPageByKey(
   event: React.KeyboardEvent,
   layout: PluginPageLayout,
-  vertical: boolean
+  vertical: boolean,
+  closeMore?: () => void
 ): boolean {
   const id =
     event.target instanceof HTMLElement
@@ -27,7 +34,11 @@ export function movePluginPageByKey(
   if (!id || !event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) {
     return false
   }
-  const upDown = vertical || layout.more.includes(id)
+  const inMore = layout.more.includes(id)
+  if (inMore && !closeMore) {
+    return false
+  }
+  const upDown = vertical || inMore
   const [back, forward] = upDown ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']
   if (event.key !== back && event.key !== forward) {
     return false
@@ -35,7 +46,11 @@ export function movePluginPageByKey(
   const delta = event.key === back ? -1 : 1
   event.preventDefault()
   event.stopPropagation()
-  if (savePluginPageMove(layout, id, stepPluginPage(layout, id, delta))) {
+  const move = stepPluginPage(layout, id, delta)
+  if (savePluginPageMove(layout, id, move)) {
+    if (leavesMore(layout, id, move)) {
+      closeMore?.()
+    }
     focusPluginPageIcon(id)
   }
   return true
@@ -62,10 +77,12 @@ export function PluginPageMenu({
   const outOfMore = movePluginPageOutOfMore(layout, tabKey)
   const earlier = stepPluginPage(layout, tabKey, -1)
   const later = stepPluginPage(layout, tabKey, 1)
-  const moveTo = (move: PluginPageMove | null, onMoved?: () => void) => (): void => {
+  const moveTo = (move: PluginPageMove | null) => (): void => {
     // Leaving More unmounts this menu before its close handler could restore focus.
     if (savePluginPageMove(layout, tabKey, move)) {
-      onMoved?.()
+      if (leavesMore(layout, tabKey, move)) {
+        onMovedOutOfMore?.()
+      }
       focusPluginPageIcon(tabKey)
     }
   }
@@ -93,7 +110,7 @@ export function PluginPageMenu({
         }}
       >
         {outOfMore ? (
-          <ContextMenuItem onSelect={moveTo(outOfMore, onMovedOutOfMore)}>
+          <ContextMenuItem onSelect={moveTo(outOfMore)}>
             {t('pluginPages.moveOutOfMore', 'Move out of More')}
           </ContextMenuItem>
         ) : null}
@@ -132,7 +149,11 @@ export function PluginPageMoreRow({
       vertical={vertical}
       onMovedOutOfMore={closeMore}
     >
-      <ContextMenuTrigger asChild data-plugin-page={tabKey}>
+      <ContextMenuTrigger
+        asChild
+        data-plugin-page={tabKey}
+        onKeyDown={(event) => movePluginPageByKey(event, layout, vertical, closeMore)}
+      >
         {children}
       </ContextMenuTrigger>
     </PluginPageMenu>

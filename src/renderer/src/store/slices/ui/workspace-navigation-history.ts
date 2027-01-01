@@ -213,10 +213,11 @@ export function isLiveEntry(
     )
   }
   if (typeof entry === 'object' && entry.kind === 'plugin-page') {
-    return (
-      !isPluginContentSwitchedOff(state.settings ?? undefined, entry.tabKey) &&
-      (state.livePluginPages?.includes(entry.tabKey) ?? true)
-    )
+    // The loaded list decides: a plugin a team requires runs even while it is in `disabledPlugins`.
+    return state.livePluginPages
+      ? state.settings?.pluginSystemEnabled !== false &&
+          state.livePluginPages.includes(entry.tabKey)
+      : !isPluginContentSwitchedOff(state.settings ?? undefined, entry.tabKey)
   }
   if (entry === 'skills') {
     return state.settings?.skillsPageAvailable === true
