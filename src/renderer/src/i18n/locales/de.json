@@ -25202,6 +25202,8 @@
       "explicitChatWindows": "Der Chat dieses Agenten ist unter Windows noch nicht verfügbar. Öffne ihn stattdessen in einem Terminal.",
       "fork": {
         "action": "Ab dieser Antwort abzweigen",
+        "lockedAction": "Chat abzweigen",
+        "lockedHint": "Oder zweige den Chat ab der letzten Antwort ab und sende deine Nachricht im neuen Chat.",
         "pending": "Chat wird abgezweigt…",
         "checking": "Es wird geprüft, ob dieser Chat abgezweigt werden kann…",
         "tooltip": "Ab dieser Antwort abzweigen. Der neue Chat enthält diese vollständige Antwort bis zum Ende des Durchgangs.",
@@ -35705,11 +35707,11 @@
       "teammate": "Teammitglied",
       "everyone": {
         "title": "Alle im Team",
-        "tooMany": "{{team}} hat zu viele Personen. Ein Bot kann mit bis zu {{max}} geteilt werden.",
+        "tooMany": "{{team}} hat zu viele Personen. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "paused": "Pausiert, weil Orca gerade nicht prüfen kann, wer zu {{team}} gehört.",
         "unreadable": "Orca kann gerade nicht lesen, wer {{agent}} über das Team hat.",
-        "leftOutOne": "1 Person in {{team}} hat {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} geteilt werden.",
-        "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} geteilt werden.",
+        "leftOutOne": "1 Person in {{team}} hat {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
+        "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen."
       },
       "member": "Mitglied"

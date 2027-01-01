@@ -314,6 +314,7 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
       return {
         id: child.id,
         ...(child.parentId ? { parentId: child.parentId } : {}),
+        ...(child.subagentId ? { subagentId: child.subagentId } : {}),
         segmentIds,
         startedAt,
         ...(endedAt !== undefined ? { endedAt } : {}),

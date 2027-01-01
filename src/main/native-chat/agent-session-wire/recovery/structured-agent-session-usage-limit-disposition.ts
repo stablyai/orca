@@ -156,7 +156,7 @@ export function waitingForManualContinue(
     cut.turnEndedAt &&
     cut.turnEndedAt <= floor &&
     (cut.resetFromSwitch || (cut.resetsAt ?? Infinity) > deps.now()) &&
-    holds.isSwitchedMove(id, cut)
+    holds.movesAccount(id, cut)
   )
 }
 

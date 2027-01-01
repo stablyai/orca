@@ -77,7 +77,8 @@ export async function runClaudeCommandProcess(
     (hostClaudeCommand === 'claude' || isWindowsOnlyAgentCommand(hostClaudeCommand)) &&
     options?.resolveBaseEnvironment
   ) {
-    const { recoverAccountCommand } = await import('../../providers/accounts/account-cli-command')
+    const { recoverAccountCommand, startFindsAccountCommand } =
+      await import('../../providers/accounts/account-cli-command')
     const recovered = await waitForPromiseWithSignal(
       recoverAccountCommand(
         'claude',
@@ -98,6 +99,24 @@ export async function runClaudeCommandProcess(
       chatBase = recovered.env
       if (chatBase?.PATH || chatBase?.Path) {
         networkKeys = [...SHELL_NETWORK_ENVIRONMENT_KEYS, 'PATH']
+      }
+    } else {
+      const { signal } = options
+      const startable = await waitForPromiseWithSignal(
+        startFindsAccountCommand('claude', hostClaudeCommand, signal),
+        signal
+      ).catch((error: unknown) => {
+        if (signal?.aborted) {
+          return false
+        }
+        throw error
+      })
+      if (options.signal?.aborted) {
+        throw new Error('Claude sign-in was cancelled.')
+      }
+      // Starting it anyway would only flash a console on Windows before failing.
+      if (!startable) {
+        throw claudeMissingError(hostClaudeCommand)
       }
     }
   }
@@ -202,11 +221,9 @@ export async function runClaudeCommandProcess(
       if (!terminationPending) {
         let failure = error
         if (isSpawnEnoent(error)) {
-          const windowsOnly = windowsOnlyCliMessage(spawnConfig.command, 'Claude')
-          if (windowsOnly) {
-            failure = withSignInReason(new Error(windowsOnly), 'cli_missing')
-          } else if (spawnConfig.command === 'claude') {
-            failure = new HostCopyError('claudeCliNotFound')
+          const { command } = spawnConfig
+          if (command === 'claude' || isWindowsOnlyAgentCommand(command)) {
+            failure = claudeMissingError(command)
           }
         }
         if (failure === error) {
@@ -296,6 +313,13 @@ export async function runClaudeCommandProcess(
       options?.signal?.addEventListener('abort', onAbort, { once: true })
     }
   })
+}
+
+function claudeMissingError(command: string): Error {
+  const windowsOnly = windowsOnlyCliMessage(command, 'Claude')
+  return windowsOnly
+    ? withSignInReason(new Error(windowsOnly), 'cli_missing')
+    : new HostCopyError('claudeCliNotFound')
 }
 
 type ClaudeSpawnConfig = {
