@@ -103,6 +103,11 @@ export default function ProjectBoardCard({
             )}
           </div>
         ) : null}
+        {row.content.assignees.length > 3 ? (
+          <span className="shrink-0 text-[10px] font-medium leading-4 text-muted-foreground">
+            +{row.content.assignees.length - 3}
+          </span>
+        ) : null}
       </div>
     </div>
   )
