@@ -311,6 +311,24 @@ describe('applyAntigravityQuotaLimitHit', () => {
     }
   })
 
+  it('never extends a confirmed reset with a concurrent fallback estimate', () => {
+    const estimate = {
+      group: 'gemini' as const,
+      window: 'session' as const,
+      explicitResetsAt: null,
+      fallbackResetsAt: NOW + 5 * HOUR,
+      at: NOW
+    }
+    const confirmed = { ...estimate, explicitResetsAt: NOW + 10 * MINUTE }
+    for (const hits of [
+      [estimate, confirmed],
+      [confirmed, estimate]
+    ]) {
+      const next = applyAntigravityQuotaLimitHits(null, hits)
+      expect(next?.session).toMatchObject({ usedPercent: 100, resetsAt: NOW + 10 * MINUTE })
+    }
+  })
+
   it('preserves weekly window on terminal Antigravity quota detection', () => {
     const limit = detectAntigravityTerminalUsageLimit(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: detectAntigravityTerminalUsageLimit reads only model, turnEndDisposition, and mainAgent.

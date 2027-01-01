@@ -154,7 +154,7 @@ export async function applyAntigravityAccountSelection(
   const outgoingAccountId =
     switched.previous !== undefined ? switched.outgoingAccountId : (verified.pendingFrom ?? null)
   const outgoingQuotaHits =
-    guard?.quotaHits?.length && outgoingAccountId === guard.source ? guard.quotaHits : undefined
+    guard && outgoingAccountId === guard.source ? guard.quotaHits : undefined
   // Clears stale active bars synchronously before background cache seed + fetch so terminal handling never waits on Keychain I/O.
   void (
     changed

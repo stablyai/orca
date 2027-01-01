@@ -95,7 +95,7 @@ export function isDefinitePrePublishFailure(error: unknown): boolean {
 export type AntigravitySelectionGuard = {
   source: string
   kind?: AntigravitySelectionKind
-  quotaHits?: readonly AntigravityOutgoingQuotaHit[]
+  quotaHits?: Promise<readonly AntigravityOutgoingQuotaHit[]>
   prepare: () => Promise<(() => void) | undefined>
 }
 export type AntigravityCredentialBackend = AntigravityUsageReadDeps['backend'] & {

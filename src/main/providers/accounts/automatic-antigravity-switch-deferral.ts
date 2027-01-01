@@ -5,6 +5,7 @@ import {
   type AntigravitySelectionKind
 } from '../../antigravity/credentials/native-account-selection-commit'
 import { AntigravityKeychainAccessError } from '../../antigravity/credentials/native-macos-credentials'
+import type { AntigravityOutgoingQuotaHit } from '../../antigravity/accounts/antigravity-quota-limit-usage'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
@@ -286,7 +287,8 @@ export async function saveLateAgyCooldowns(
     flushState: () => Promise<void>
     now: () => number
   },
-  scanned: Set<quotaCuts.QueuedCuts>
+  scanned: Set<quotaCuts.QueuedCuts>,
+  quotaHits: AntigravityOutgoingQuotaHit[]
 ): Promise<void> {
   const deadline = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
   while (scanned.size < waiting.size && deps.now() < deadline) {
@@ -298,7 +300,8 @@ export async function saveLateAgyCooldowns(
       home,
       settings,
       now,
-      scanned
+      scanned,
+      quotaHits
     )
     const hasCooldowns =
       Object.keys(cooldowns.explicit).length > 0 || Object.keys(cooldowns.guessed).length > 0

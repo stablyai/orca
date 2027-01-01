@@ -17,16 +17,16 @@ import {
   isDefinitePrePublishFailure
 } from '../../antigravity/credentials/native-account-selection-commit'
 import type { StoredAntigravityAccount } from '../../antigravity/accounts/native-account-store'
+import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
-import { isTerminal } from './automatic-antigravity-switch-deferral'
-import {
-  isProvenChargeCut,
-  type AutomaticAccountSwitchCut,
-  type AutomaticAccountSwitchResult,
-  type AutomaticAccountSwitchSkip,
-  type HostAutomaticAccountSwitchRequest
+import { isTerminal, saveLateAgyCooldowns } from './automatic-antigravity-switch-deferral'
+import type {
+  AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSkip,
+  HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 import {
   boundedSwitchAwait,
@@ -46,6 +46,7 @@ export function collectAgyGroupResets(
   resetAt: number,
   now: number,
   deps: {
+    home: AutomaticAccountSwitchCut['home']
     isCurrent: HostAutomaticAccountSwitchRequest['isCurrent']
     handled: ReadonlySet<string>
     reasons: readonly AutomaticAccountSwitchSkip[]
@@ -54,6 +55,7 @@ export function collectAgyGroupResets(
     candidateAccountId: string
   }
 ) {
+  const quotaHits: AntigravityOutgoingQuotaHit[] = []
   const handledHops = new Map([[cutId, deps.triggerHop]])
   const departed = new Set([cutId])
   const skipped = new Set(deps.reasons.map((r) => r.cut))
@@ -78,6 +80,12 @@ export function collectAgyGroupResets(
     if (eligible) {
       departed.add(otherId)
     }
+    if (departed.has(otherId) && sameAccountHome(other.home, deps.home)) {
+      const hit = quotaCuts.outgoingQuotaHit(other, otherGroup, now)
+      if (hit) {
+        quotaHits.push(hit)
+      }
+    }
     if (otherGroup === group) {
       if (otherReset > now) {
         resetAt = Math.max(resetAt, otherReset)
@@ -88,7 +96,7 @@ export function collectAgyGroupResets(
     }
   }
   const walkIds = [...departed]
-  return { resetAt, handledHops, walkIds }
+  return { resetAt, handledHops, walkIds, quotaHits }
 }
 
 // Keep a live service's overflow stops from rotating the durable FIFO on every sweep.
@@ -119,11 +127,11 @@ export async function recordAgySwitchOnlyStops(
   return saved
 }
 
-export function commitAgySwitchSelection(args: {
+export async function commitAgySwitchSelection(args: {
   trigger: AutomaticAccountSwitchCut
   cutId: string
   source: string
-  group: AgyQuotaGroup
+  quotaHits: AntigravityOutgoingQuotaHit[]
   candidate: { accountId: string; label: string }
   chosen: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential } | undefined
   resetAt: number
@@ -132,7 +140,6 @@ export function commitAgySwitchSelection(args: {
   eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[]
   reasons: readonly AutomaticAccountSwitchSkip[]
   onwardMeta: { label?: string; hop?: number } | undefined
-  scanned: Set<quotaCuts.QueuedCuts>
   waiting: Parameters<typeof quotaCuts.queuedAgyChanges>[0]
   homePath: string
   entryDeadlineAt: number
@@ -154,7 +161,10 @@ export function commitAgySwitchSelection(args: {
   const { entryDeadlineAt, current, service, commitAtCut, waiting } = args
   const { cut, home, onward } = trigger
   const hostTarget = { runtime: 'host' as const, wslDistro: null }
-  return commitAtCut(trigger, async () => {
+  const scanned = new Set<quotaCuts.QueuedCuts>()
+  // Only the background cache write waits for the last concurrent refusals.
+  const batch = Promise.withResolvers<readonly AntigravityOutgoingQuotaHit[]>()
+  const select = async () => {
     if (
       !current() ||
       (!onward && !cut.switchOnly && resetAt <= deps.now()) ||
@@ -173,45 +183,6 @@ export function commitAgySwitchSelection(args: {
       chosen &&
       isAgyCredentialSignedIn(chosen.parsed, at)
     let selectP: ReturnType<typeof applyAntigravityAccountSelection> | undefined
-    const seenHitIds = new Set<string>()
-    const quotaHits: AntigravityOutgoingQuotaHit[] = []
-    if (args.group !== 'all') {
-      const nowAt = deps.now()
-      const candidates = [trigger, ...args.eligibleCuts.map((e) => e.trigger)]
-      for (const candidateCut of candidates) {
-        const id = quotaCuts.agyCutId(candidateCut)
-        if (seenHitIds.has(id) || !args.handledHops.has(id)) {
-          continue
-        }
-        seenHitIds.add(id)
-        const quotaCut = agyQuotaCut(candidateCut)
-        const cutWindow = candidateCut.onward ? candidateCut.onward.window : candidateCut.cut.window
-        if (
-          !quotaCut ||
-          candidateCut.spentHost ||
-          !isProvenChargeCut(candidateCut) ||
-          cutWindow === 'credits'
-        ) {
-          continue
-        }
-        const explicitResetsAt =
-          typeof quotaCut.resetsAt === 'number' &&
-          Number.isFinite(quotaCut.resetsAt) &&
-          quotaCut.resetsAt > quotaCut.turnEndedAt
-            ? quotaCut.resetsAt
-            : null
-        if (explicitResetsAt === null && !cutWindow) {
-          continue
-        }
-        quotaHits.push({
-          group: args.group,
-          ...(cutWindow ? { window: cutWindow } : {}),
-          explicitResetsAt,
-          fallbackResetsAt: cutCooldownResetAt(quotaCut, nowAt),
-          at: Math.min(quotaCut.turnEndedAt, nowAt)
-        })
-      }
-    }
     try {
       selectP = applyAntigravityAccountSelection(
         deps.runtime,
@@ -220,7 +191,7 @@ export function commitAgySwitchSelection(args: {
         {
           source,
           kind: isTerminal({ trigger }) ? 'terminal' : 'chat',
-          ...(quotaHits.length > 0 ? { quotaHits } : {}),
+          quotaHits: batch.promise,
           prepare: async () => {
             const at = deps.now()
             beforeState = deps.settings()
@@ -242,7 +213,8 @@ export function commitAgySwitchSelection(args: {
               home,
               beforeState,
               at,
-              args.scanned
+              scanned,
+              args.quotaHits
             )
             recorded = nextManagedSwitchState(
               beforeState,
@@ -323,5 +295,18 @@ export function commitAgySwitchSelection(args: {
         settled && !committed && (!releaseWrite || definiteUnpublished)
       )
     }
-  })
+  }
+  try {
+    const outcome = await commitAtCut(trigger, select)
+    if (outcome) {
+      // Selection already committed, so its normal pane move must still run on a save failure.
+      await saveLateAgyCooldowns(waiting, source, home, deps, scanned, args.quotaHits).catch(
+        (err: unknown) =>
+          console.warn('[runtime] could not persist concurrent Antigravity quota resets', err)
+      )
+    }
+    return outcome
+  } finally {
+    batch.resolve(args.quotaHits)
+  }
 }

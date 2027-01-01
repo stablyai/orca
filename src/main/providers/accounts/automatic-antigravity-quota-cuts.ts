@@ -20,6 +20,7 @@ import {
 import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitRuntimeTarget } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StoredAntigravityAccount } from '../../antigravity/accounts/native-account-store'
+import type { AntigravityOutgoingQuotaHit } from '../../antigravity/accounts/antigravity-quota-limit-usage'
 import { storedAntigravityReading } from '../../antigravity/accounts/native-account-usage-schema'
 import {
   pickAutomaticSwitchSkipReason,
@@ -107,13 +108,44 @@ export function agyWalkBatch(ids: readonly string[], source: string, stop = fals
     .map((id) => formatHandledSwitchWalkEntry(id, [source], stop))
 }
 
+export function outgoingQuotaHit(
+  trigger: AutomaticAccountSwitchCut,
+  group: AgyQuotaGroup,
+  now: number
+): AntigravityOutgoingQuotaHit | undefined {
+  const cut = agyQuotaCut(trigger)
+  const window = trigger.onward ? trigger.onward.window : trigger.cut.window
+  if (
+    !cut ||
+    trigger.spentHost ||
+    !isProvenChargeCut(trigger) ||
+    group === 'all' ||
+    window === 'credits' ||
+    cut.turnEndedAt > now
+  ) {
+    return undefined
+  }
+  const resetsAt = cutCooldownResetAt(cut, now)
+  if ((!window && cut.resetsAt === undefined) || !Number.isFinite(resetsAt) || resetsAt <= now) {
+    return undefined
+  }
+  return {
+    group,
+    window,
+    explicitResetsAt: cut.resetsAt ?? null,
+    fallbackResetsAt: resetsAt,
+    at: cut.turnEndedAt
+  }
+}
+
 export function queuedAgyChanges(
   waiting: ReadonlySet<QueuedCuts>,
   source: string,
   home: AutomaticAccountSwitchCut['home'],
   settings: AccountSwitchSettings,
   now: number,
-  scanned: Set<QueuedCuts>
+  scanned: Set<QueuedCuts>,
+  quotaHits: AntigravityOutgoingQuotaHit[]
 ) {
   const walkUpdates: string[] = []
   const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
@@ -148,6 +180,10 @@ export function queuedAgyChanges(
       walkUpdates.push(cutId)
       if (!quotaCut || !payer || !isProvenChargeCut(trigger) || quotaCut.turnEndedAt > now) {
         continue
+      }
+      const hit = outgoingQuotaHit(trigger, group, now)
+      if (hit) {
+        quotaHits.push(hit)
       }
       codec.mergeCooldownUpdates(
         cooldowns,

@@ -429,6 +429,24 @@ async function saveAgyReading(
   await h.rateLimits?.syncAntigravityAccountsSnapshot()
 }
 
+it('keeps the weekly refusal queued behind a 5h switch and its explicit reset', async () => {
+  const h = await createAgyHarness({ withRateLimits: true })
+  await saveAgyReading(h, 'a', agyReading(NOW - HOUR, 98, 27, NOW + HOUR, NOW + DAY))
+  const short = await h.makeCut('session-refusal', 'a', MODEL, NOW + HOUR)
+  const weekly = await h.makeCut('weekly-refusal', 'a', MODEL, NOW + 2 * HOUR)
+  await Promise.all([
+    h.runSwitch([{ ...short, cut: { ...short.cut, window: 'session' } }]),
+    h.runSwitch([{ ...weekly, cut: { ...weekly.cut, window: 'weekly' } }])
+  ])
+  expect(h.vault().selectedAccountId).toBe('b')
+  await h.service.settled()
+  expect(h.vault().accounts.find((a) => a.id === 'a')?.usage?.[0]?.rateLimits).toMatchObject({
+    session: { usedPercent: 100, resetsAt: NOW + HOUR },
+    weekly: { usedPercent: 100, resetsAt: NOW + 2 * HOUR },
+    updatedAt: NOW - HOUR
+  })
+})
+
 it('continues once on A when a day-old reading after A refusal shows 0/64 with the same end', () =>
   continueOnA())
 

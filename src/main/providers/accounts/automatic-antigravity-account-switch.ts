@@ -30,7 +30,7 @@ import {
 import { prepareAgyOnwardCut } from './automatic-switch-onward-cuts'
 import { recordAgySourceCooldowns } from './automatic-switch-source-recording'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
-import { openAgyAttempt, saveLateAgyCooldowns } from './automatic-antigravity-switch-deferral'
+import { openAgyAttempt } from './automatic-antigravity-switch-deferral'
 import {
   collectAgyGroupResets,
   commitAgySwitchSelection,
@@ -235,6 +235,7 @@ export async function switchAntigravityAfterLimit(
         trigger.spentHost ? entryDeadlineAt : triggerResetAt,
         now,
         {
+          home,
           isCurrent: input.isCurrent,
           handled: readAutomaticAccountSwitchHandledCuts(settings, 'antigravity'),
           reasons,
@@ -243,13 +244,10 @@ export async function switchAntigravityAfterLimit(
           candidateAccountId: candidate.accountId
         }
       )
-      const scanned = new Set<quotaCuts.QueuedCuts>()
       const outcome = await commitAgySwitchSelection({
-        scanned,
         trigger,
         cutId,
         source,
-        group,
         candidate,
         chosen: snapshot.backups.find((b) => b.account.id === candidate.accountId),
         ...resets,
@@ -267,12 +265,6 @@ export async function switchAntigravityAfterLimit(
         onSettingsUpdated: (next) => (settings = next),
         deps
       })
-      if (outcome) {
-        // Selection already committed, so its normal pane move must still run on a save failure.
-        await saveLateAgyCooldowns(waiting, source, home, deps, scanned).catch((err: unknown) =>
-          console.warn('[runtime] could not persist concurrent Antigravity quota resets', err)
-        )
-      }
       return run.end(outcome, entry, reasons)
     }
     await saveStops()

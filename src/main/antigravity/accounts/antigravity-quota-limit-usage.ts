@@ -5,6 +5,7 @@ import type {
   RateLimitBucket,
   RateLimitWindow
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { deriveMostConstrainedWindow } from '../../rate-limits/rate-limit-bucket-summary'
 import type { AgyQuotaGroup } from './agy-quota-group'
 
 const SESSION_WINDOW_MINUTES = 300
@@ -42,21 +43,6 @@ function bucketBelongsToGroup(
   }
   const isGemini = /^gemini\b/i.test(bucket.group ?? bucket.name)
   return group === 'gemini' ? isGemini : !isGemini
-}
-
-function mostConstrained(buckets: readonly RateLimitBucket[]): RateLimitWindow | null {
-  if (buckets.length === 0) {
-    return null
-  }
-  const worst = buckets.reduce((best, bucket) =>
-    bucket.usedPercent > best.usedPercent ? bucket : best
-  )
-  return {
-    usedPercent: worst.usedPercent,
-    windowMinutes: worst.windowMinutes,
-    resetsAt: worst.resetsAt,
-    resetDescription: worst.resetDescription
-  }
 }
 
 function sameWindow(
@@ -118,14 +104,7 @@ function targetWindowForHit(hit: AntigravityOutgoingQuotaHit): number {
     : WEEKLY_WINDOW_MINUTES
 }
 
-/**
- * Projects a confirmed Antigravity quota refusal onto the displaced account's stored reading so
- * it reflects 100% on the exhausted window immediately rather than staying frozen at a stale
- * pre-limit snapshot (e.g. 98%) while inactive probes are deferred or skipped.
- *
- * Preserves `base.updatedAt` whenever a prior reading exists so untouched sibling pools never
- * appear freshly re-read and cannot clear active cooldowns on other quota groups.
- */
+// Keep the observation time so a refusal cannot clear a sibling pool's cooldown.
 export function applyAntigravityQuotaLimitHit(
   base: ProviderRateLimits | null,
   hit: AntigravityOutgoingQuotaHit
@@ -144,8 +123,7 @@ export function applyAntigravityQuotaLimitHit(
   const targetId =
     targetWindowMinutes === SESSION_WINDOW_MINUTES ? `${prefix}-5h` : `${prefix}-weekly`
 
-  // Strictly match the target window (5h vs weekly) so a 5h refusal never clobbers a weekly-only
-  // bucket with a nearby reset and joined refusals are order-independent even on an empty cache.
+  // A weekly reset can be just minutes from a 5h reset.
   const matchedIndex = groupIndices.find((index) => {
     const bucket = existingBuckets[index]
     return bucket.id === targetId || bucket.windowMinutes === targetWindowMinutes
@@ -154,19 +132,15 @@ export function applyAntigravityQuotaLimitHit(
   const nextBuckets = existingBuckets.map((bucket) => ({ ...bucket }))
   if (matchedIndex !== undefined) {
     const existing = nextBuckets[matchedIndex]
-    const baseReset =
+    const resetsAt =
       hit.explicitResetsAt ??
       (existing.resetsAt !== null && existing.resetsAt > hit.at
         ? existing.resetsAt
         : hit.fallbackResetsAt)
-    const resolvedReset =
-      existing.usedPercent >= 100 && existing.resetsAt !== null && existing.resetsAt > hit.at
-        ? Math.max(existing.resetsAt, baseReset)
-        : baseReset
     nextBuckets[matchedIndex] = {
       ...existing,
       usedPercent: 100,
-      resetsAt: resolvedReset
+      resetsAt
     }
   } else {
     const isSession = targetWindowMinutes === SESSION_WINDOW_MINUTES
@@ -186,10 +160,11 @@ export function applyAntigravityQuotaLimitHit(
 
   const summary = selectAntigravitySummaryBuckets(nextBuckets)
   const session =
-    mostConstrained(summary.filter((b) => b.windowMinutes === SESSION_WINDOW_MINUTES)) ??
-    (base?.status === 'ok' ? base.session : null)
+    deriveMostConstrainedWindow(
+      summary.filter((b) => b.windowMinutes === SESSION_WINDOW_MINUTES)
+    ) ?? (base?.status === 'ok' ? base.session : null)
   const weekly =
-    mostConstrained(summary.filter((b) => b.windowMinutes === WEEKLY_WINDOW_MINUTES)) ??
+    deriveMostConstrainedWindow(summary.filter((b) => b.windowMinutes === WEEKLY_WINDOW_MINUTES)) ??
     (base?.status === 'ok' ? base.weekly : null)
 
   return {
@@ -207,20 +182,30 @@ export function applyAntigravityQuotaLimitHit(
   }
 }
 
-/** Applies all quota refusals that are newer than `base` in order, returning null when none apply. */
+// As with cooldowns, a reported reset outranks every estimate for the same window.
 export function applyAntigravityQuotaLimitHits(
   base: ProviderRateLimits | null,
   hits: readonly AntigravityOutgoingQuotaHit[]
 ): ProviderRateLimits | null {
   const baseUpdatedAt = base?.status === 'ok' ? base.updatedAt : null
-  let current = base
-  let applied = false
+  const byWindow = new Map<string, AntigravityOutgoingQuotaHit>()
   for (const hit of hits) {
     if (baseUpdatedAt !== null && baseUpdatedAt >= hit.at) {
       continue
     }
-    current = applyAntigravityQuotaLimitHit(current, hit)
-    applied = true
+    const key = `${hit.group}:${targetWindowForHit(hit)}`
+    const previous = byWindow.get(key)
+    if (
+      !previous ||
+      (hit.explicitResetsAt ?? 0) > (previous.explicitResetsAt ?? 0) ||
+      (hit.explicitResetsAt === previous.explicitResetsAt && hit.at > previous.at)
+    ) {
+      byWindow.set(key, hit)
+    }
   }
-  return applied ? current : null
+  let projected: ProviderRateLimits | null = null
+  for (const hit of byWindow.values()) {
+    projected = applyAntigravityQuotaLimitHit(projected ?? base, hit)
+  }
+  return projected
 }

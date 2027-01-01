@@ -39,7 +39,7 @@ export type AntigravityFetchOptions = {
 }
 export type AntigravitySwitchOptions = {
   outgoingAccountId?: string | null
-  outgoingQuotaHits?: readonly AntigravityOutgoingQuotaHit[] | null
+  outgoingQuotaHits?: Promise<readonly AntigravityOutgoingQuotaHit[]>
   awaitFetch?: boolean
   skipFetch?: boolean
   origin?: AntigravityUsageRefreshOrigin
@@ -216,10 +216,11 @@ export async function seedAndReadAntigravitySwitchSnapshot(options: {
   target: RateLimitRuntimeTarget
   outgoingId: string | null
   previous: ProviderRateLimits | null
-  outgoingQuotaHits?: readonly AntigravityOutgoingQuotaHit[] | null
+  outgoingQuotaHits?: AntigravitySwitchOptions['outgoingQuotaHits']
   stillOwnsTarget: () => boolean
 }): Promise<AntigravityAccountUsage[] | null> {
-  const { recorder, target, outgoingId, previous, outgoingQuotaHits, stillOwnsTarget } = options
+  const { recorder, target, outgoingId, previous, stillOwnsTarget } = options
+  const outgoingQuotaHits = options.outgoingQuotaHits && (await options.outgoingQuotaHits)
   const matchingPrevious =
     outgoingId && previous?.status === 'ok' && previous.usageMetadata?.account?.id === outgoingId
       ? previous
