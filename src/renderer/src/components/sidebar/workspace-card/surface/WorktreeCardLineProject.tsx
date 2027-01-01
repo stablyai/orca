@@ -1,37 +1,47 @@
 import React from 'react'
 import { RepoMark } from '@/components/repo/RepoMark'
-import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import { findRepoOfWorktree } from '@/store/repos/repo-host-identity'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { TitleStatus } from './worktree-card-title-status'
+import {
+  useWorktreeLineProjectRepo,
+  WORKTREE_LINE_ICON_WORKING_CUTOUT,
+  WorktreeCardLineWorkingBadge,
+  worktreeLineMark,
+  worktreeLineWorkingPlacement
+} from './WorktreeCardLineWorkingBadge'
 
 type LineProps = { worktree: Worktree }
 
-function useLineProject(shown: boolean, worktree: Worktree): Repo | undefined {
-  return useAppStoreKeyWhen(
-    shown,
-    'repos',
-    (repos) => findRepoOfWorktree(repos, worktree),
-    undefined
-  )
-}
-
 /** A one-line card's project badge, when Bot options show it. */
-export function WorktreeCardLineProject({ worktree }: LineProps): React.JSX.Element | null {
-  const shown = useAppStoreKey('botSidebarView', (view) => view.workerDisplay.projectBadge)
-  const repo = useLineProject(shown, worktree)
+export function WorktreeCardLineProject({
+  worktree,
+  status = null
+}: LineProps & { status?: TitleStatus | null }): React.JSX.Element | null {
+  const display = useAppStoreKey('botSidebarView', (view) => view.workerDisplay)
+  const repo = useWorktreeLineProjectRepo(display.projectBadge, worktree)
   if (!repo) {
     return null
   }
-  // Hidden from screen readers: the hover card names the project.
+  const showWorking =
+    worktreeLineWorkingPlacement({
+      mark: worktreeLineMark(status),
+      statusShown: display.status,
+      hasProjectBadge: true,
+      hasAgentIcon: display.agentIcon
+    }) === 'project'
   return (
-    <span
-      aria-hidden="true"
-      data-worktree-card-line-project=""
-      data-window-marker-avatar=""
-      className="inline-flex shrink-0"
-    >
-      <RepoMark repo={repo} />
+    <span data-worktree-card-line-project="" className="relative inline-flex shrink-0">
+      {/* Hidden from screen readers: the hover card names the project; only the badge fades/masks. */}
+      <span
+        aria-hidden="true"
+        data-window-marker-avatar=""
+        className="inline-flex"
+        style={showWorking ? WORKTREE_LINE_ICON_WORKING_CUTOUT : undefined}
+      >
+        <RepoMark repo={repo} />
+      </span>
+      {showWorking ? <WorktreeCardLineWorkingBadge /> : null}
     </span>
   )
 }
@@ -39,7 +49,7 @@ export function WorktreeCardLineProject({ worktree }: LineProps): React.JSX.Elem
 /** The project's name under the card's title, when Bot options show it. */
 export function WorktreeCardLineProjectName({ worktree }: LineProps): React.JSX.Element | null {
   const display = useAppStoreKey('botSidebarView', (view) => view.workerDisplay)
-  const repo = useLineProject(display.projectName, worktree)
+  const repo = useWorktreeLineProjectRepo(display.projectName, worktree)
   if (!repo) {
     return null
   }

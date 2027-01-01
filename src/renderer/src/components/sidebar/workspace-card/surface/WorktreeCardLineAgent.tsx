@@ -6,6 +6,13 @@ import { AgentMarkIcon } from '../activity/AgentMarkIcon'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
 import type { TitleStatus } from './worktree-card-title-status'
+import {
+  useWorktreeLineProjectRepo,
+  WORKTREE_LINE_ICON_WORKING_CUTOUT,
+  WorktreeCardLineWorkingBadge,
+  worktreeLineMark,
+  worktreeLineWorkingPlacement
+} from './WorktreeCardLineWorkingBadge'
 
 function urgency({ kind, monitoring }: SlotAgentLine['signal']): number {
   if (kind === 'working') {
@@ -43,22 +50,38 @@ export function WorktreeCardLineAgent({
   card: WorktreeCardController
   status: TitleStatus
 }): React.JSX.Element | null {
-  const shown = useAppStoreKey('botSidebarView', (view) => view.workerDisplay.agentIcon)
-  if (!shown) {
+  const display = useAppStoreKey('botSidebarView', (view) => view.workerDisplay)
+  const hasProjectBadge = Boolean(
+    useWorktreeLineProjectRepo(display.agentIcon && display.projectBadge, card.worktree)
+  )
+  if (!display.agentIcon) {
     return null
   }
   const line = lineAgent(status.slotAgentSignals.lines)
   const agentType = line?.agent.agentType ?? card.worktree.createdWithAgent
   const label = agentType && formatAgentTypeLabel(agentType)
+  const showWorking =
+    worktreeLineWorkingPlacement({
+      mark: worktreeLineMark(status),
+      statusShown: display.status,
+      hasProjectBadge,
+      hasAgentIcon: Boolean(agentType)
+    }) === 'agent'
   return (
     <span
-      {...(label ? { role: 'img', 'aria-label': label, title: label } : { 'aria-hidden': true })}
       data-worktree-card-line-agent={agentType ? 'logo' : ''}
-      className="inline-flex size-3.5 shrink-0 items-center justify-center"
+      className="relative inline-flex size-3.5 shrink-0 items-center justify-center"
     >
-      {agentType ? (
-        <AgentMarkIcon agentType={agentType} active={line !== null && urgency(line.signal) > 0} />
-      ) : null}
+      <span
+        {...(label ? { role: 'img', 'aria-label': label, title: label } : { 'aria-hidden': true })}
+        className="inline-flex size-full items-center justify-center"
+        style={showWorking ? WORKTREE_LINE_ICON_WORKING_CUTOUT : undefined}
+      >
+        {agentType ? (
+          <AgentMarkIcon agentType={agentType} active={line !== null && urgency(line.signal) > 0} />
+        ) : null}
+      </span>
+      {showWorking ? <WorktreeCardLineWorkingBadge /> : null}
     </span>
   )
 }

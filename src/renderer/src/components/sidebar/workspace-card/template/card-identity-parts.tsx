@@ -145,6 +145,11 @@ function CardLineAgent({ card }: { card: Card }): React.JSX.Element | null {
   return status ? <WorktreeCardLineAgent card={card} status={status} /> : null
 }
 
+function CardLineProject({ card }: { card: Card }): React.JSX.Element | null {
+  const status = useWorktreeCardTitleStatus()
+  return <WorktreeCardLineProject worktree={card.worktree} status={status} />
+}
+
 function CardLineEnd({ card }: { card: Card }): React.JSX.Element | null {
   const status = useWorktreeCardTitleStatus()
   return status ? <WorktreeCardLineEnd card={card} status={status} /> : null
@@ -303,9 +308,7 @@ export const CARD_IDENTITY_PARTS = {
     </>
   )),
   LineAgent: part([], (_props, _children, card) => <CardLineAgent card={card} />),
-  LineProject: part([], (_props, _children, card) => (
-    <WorktreeCardLineProject worktree={card.worktree} />
-  )),
+  LineProject: part([], (_props, _children, card) => <CardLineProject card={card} />),
   LineProjectName: part([], (_props, _children, card) => (
     <WorktreeCardLineProjectName worktree={card.worktree} />
   )),
