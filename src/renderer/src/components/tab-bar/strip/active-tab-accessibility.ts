@@ -1,4 +1,5 @@
 import { createContext, use } from 'react'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -7,6 +8,7 @@ import {
   resolveWorktreeBranchLabel,
   resolveWorktreeDisplayName
 } from '@/lib/workspace/display/worktree-default-display-name'
+import { findIndexedProjectGroupOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
 import { useAppStoreFieldsWhen, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
@@ -50,9 +52,12 @@ export function useActiveTabWorkspace(worktreeId: string, groupId: string): stri
       if (!workspace) {
         return ''
       }
-      const repo = selectRepoByIdForActiveWorkspace(state, workspace.repoId)
+      const projectId = projectGroupIdFromRepoId(workspace.repoId)
+      const project = projectId
+        ? findIndexedProjectGroupOwner(state.projectGroups, projectId, workspace.hostId)?.name
+        : selectRepoByIdForActiveWorkspace(state, workspace.repoId)?.displayName
       const parts = [
-        repo?.displayName,
+        project,
         resolveWorktreeDisplayName(workspace),
         resolveWorktreeBranchLabel(workspace)
       ]
