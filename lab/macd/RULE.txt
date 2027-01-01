@@ -578,3 +578,12 @@ ENDS    Added before any run, asked for by the coordinator. Which ends of the Bu
           PRIVACY, judged: the signed Orca program, as its own launchd job without any grant, lists and reads the user's crash report folder; tccd logs no decision or prompt for
           com.stablyai.orca and no permission row changes. Control: the same for Desktop must show a decision. If either fails, the crash report field is left out.
           Can't be done on a CI Mac: real sleep, a reboot, a real logout (it would end the runner; a second user's domain with plain scripts stands in), pressure on a user's Mac.
+          Run 53149510657, macOS 15.8.3 (job 164585353977): both judged controls held. Left a file and was counted: KILL, HUP, QUIT, SEGV, ABRT, TRAP, bootout of a stopped service (killed after 5.0 s).
+          No file, not counted: TERM, INT, bootout (gone after 2.2 s). Didn't end: simulated pressure, stop/continue. Memory limit: macOS refused the call (errno 22), so nothing is known.
+          PRIVACY: its control FAILED. The Desktop was listed without any logged decision, so the clean result for the crash report folder proves nothing. Stays failed.
+          Script faults: the terminal count file was looked for in the wrong folder, and the second user's domain refused the stand-in jobs (error 5), so it showed nothing.
+ENDS 2  Added before its run, because of that control. Same signed app, its own launchd job, first undecided, then with full disk access, Desktop, Documents and Downloads denied in the CI Mac's list.
+          Judged, all needed or the crash report field is left out: in both states it lists the user's crash report folder and reads a report, and no decision, prompt or row comes of it.
+          Controls: the same program is refused (EPERM) the com.apple.TCC folder in both states, and the Desktop once denied. A control that isn't refused = nothing proven.
+          Recorded: what launchd and the crash report say when macOS kills a program over its signature, as against a force quit; the second user's domain once more.
+          On macOS 15 also the TERM and KILL rows once more, only to see the terminal count file (/tmp/.orca-daemon-<uid>/terminals) after the end.

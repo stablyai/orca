@@ -1,12 +1,8 @@
 // SCRATCH, CI only: which ends of the terminal service leave Bun's run file behind, and what macOS still knows about them (RULE.txt, ENDS).
-import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import {
-  privacyRows,
-  promptsSince
-} from '../../config/scripts/runtime-verification/macos-launchd-daemon/macos-privacy-states.mjs'
 import * as h from './hourly-app.mjs'
 import * as m from './mac-app.mjs'
 
@@ -15,7 +11,7 @@ const REPORTS = join(HOME, 'Library/Logs/DiagnosticReports')
 const lines = (text) => text.split('\n').filter(Boolean)
 const runFiles = () => lines(sh(`ls "${UD}/daemon" | grep '^bun-daemon-run-.*json$'`))
 const reports = () => lines(sh(`ls "${REPORTS}" 2>/dev/null`)).filter((n) => n.endsWith('.ips'))
-const ledger = (pid) => sh(`cat /private/tmp/*/terminals/${exact(pid)}.json 2>/dev/null`)
+const ledger = (pid) => sh(`cat /private/tmp/{.,}*/terminals/${exact(pid)}.json 2>/dev/null`)
 const appLog = () => readFileSync(join(LAB, 'app-log.txt'), 'utf8')
 const job = (label) =>
   sh(
@@ -119,86 +115,6 @@ async function row(runtime, name, appOpen = false) {
   return row
 }
 
-/** What ending a whole login domain sends, shown with plain scripts under a second user. */
-async function domainEnd() {
-  say('######## a second user domain is ended as a whole')
-  sh('sudo /usr/sbin/sysadminctl -addUser labtwo 2>&1')
-  const uid = Number(sh('id -u labtwo'))
-  if (!(uid > 500) || uid === process.getuid()) {
-    say('  no second user', uid)
-    return
-  }
-  const dir = sh('mktemp -d /private/tmp/lab-domain.XXXXXX')
-  sh(`chmod 777 ${dir}`)
-  for (const [name, onTerm] of [
-    ['polite', 'exit 0'],
-    ['deaf', ':']
-  ]) {
-    const program = `trap 'perl -MTime::HiRes=time -e "print time" > ${dir}/${name}.term; ${onTerm}' TERM; while :; do perl -MTime::HiRes=time -e "print time" > ${dir}/${name}.alive; sleep 0.1; done`
-    const plist = join(dir, `${name}.plist`)
-    const spec = {
-      Label: `lab.${name}`,
-      ProgramArguments: ['/bin/bash', '-c', program],
-      RunAtLoad: true
-    }
-    writeFileSync(plist, JSON.stringify(spec))
-    execFileSync('/usr/bin/plutil', ['-convert', 'xml1', plist])
-    say(
-      `  ${name}:`,
-      sh(
-        `sudo chown root:wheel ${plist}; sudo /bin/launchctl bootstrap user/${uid} ${plist} 2>&1; echo $?`
-      )
-    )
-  }
-  await delay(3000)
-  say('  alive files:', sh(`ls ${dir}`).replaceAll('\n', ' '))
-  const t = Date.now()
-  say(
-    '  bootout:',
-    sh(`sudo /bin/launchctl bootout user/${uid} 2>&1; echo $?`),
-    `${Date.now() - t} ms`
-  )
-  await delay(30_000)
-  say(
-    '  times:',
-    sh(`cd ${dir}; for f in *.term *.alive; do echo "$f $(cat $f)"; done; echo start ${t / 1000}`)
-  )
-}
-
-/** Orca's signed program as its own launchd job, as the app runs it: no one else's permissions help it. */
-async function askAsOrca(name, folder) {
-  const script = join(LAB, 'list.cjs')
-  const out = join(LAB, `list-${name}.json`)
-  const plist = join(LAB, `list-${name}.plist`)
-  writeFileSync(
-    script,
-    `const fs = require('fs'), t = Date.now(); let r
-try { const n = fs.readdirSync(process.argv[2]); const f = n.find((x) => /orca.*ips$/i.test(x)); r = { files: n.length, readable: f ? fs.readFileSync(process.argv[2] + '/' + f).length : null } } catch (e) { r = { error: e.code } }
-fs.writeFileSync(process.argv[3], JSON.stringify({ ...r, ms: Date.now() - t }))`
-  )
-  const spec = {
-    Label: `orca-lab-list-${name}`,
-    ProgramArguments: [m.EXE, script, folder, out],
-    EnvironmentVariables: { ELECTRON_RUN_AS_NODE: '1', HOME },
-    RunAtLoad: true
-  }
-  writeFileSync(plist, JSON.stringify(spec))
-  execFileSync('/usr/bin/plutil', ['-convert', 'xml1', plist])
-  const startedAt = new Date(Date.now() - 1_000)
-  execFileSync('/bin/launchctl', ['bootstrap', DOMAIN, plist])
-  await until(() => existsSync(out), 20_000)
-  await delay(8_000)
-  const answer = existsSync(out) ? readFileSync(out, 'utf8') : 'no answer, it waits'
-  const since = startedAt.toISOString().slice(0, 19).replace('T', ' ')
-  const asked = sh(
-    `TZ=UTC /usr/bin/log show --start '${since}+0000' --info --style compact --predicate 'process == "tccd"' 2>/dev/null | grep -i 'com.stablyai.orca' | grep -oE 'kTCCService[A-Za-z]+' | sort | uniq -c`
-  ).replaceAll(/\s*\n\s*/g, ', ')
-  const prompts = promptsSince(startedAt)
-  say('LIST', JSON.stringify({ name, answer, asked, prompts: prompts.slice(0, 600) }))
-  sh(`/bin/launchctl bootout ${DOMAIN}/${spec.Label}`)
-  return { answer, asked, prompts }
-}
-
 say(
   sh('sw_vers -productVersion'),
   sh('uname -m'),
@@ -214,32 +130,18 @@ const run = async (...args) => {
     verdict(false, `${args.join(' ')}: the row runs`, error.stack)
   }
 }
-for (const name of Object.keys(CASES)) {
+const few = (process.env.HANG_EXTRA ?? '0') !== '0' && process.env.HANG_EXTRA.split(',')
+for (const name of few || Object.keys(CASES)) {
   await run('bun', name)
 }
-await run('bun', 'kill', true)
-await run('bun', 'term', true)
-for (const name of ['term', 'kill', 'segv', 'abrt', 'memory']) {
-  await run('node', name)
+if (!few) {
+  await run('bun', 'kill', true)
+  await run('bun', 'term', true)
+  for (const name of ['term', 'kill', 'segv', 'abrt', 'memory']) {
+    await run('node', name)
+  }
 }
 await m.stopEverything()
-const rowsBefore = JSON.stringify(privacyRows())
-const own = await askAsOrca('reports', REPORTS)
-await askAsOrca('system-reports', '/Library/Logs/DiagnosticReports')
-const sameRows = JSON.stringify(privacyRows()) === rowsBefore
-const control = await askAsOrca('desktop', join(HOME, 'Desktop'))
-verdict(/"files"/.test(own.answer), 'Orca lists the crash report folder', own.answer)
-verdict(
-  own.asked === '' && own.prompts === '' && sameRows,
-  'and macOS decides, asks and records nothing',
-  own.asked
-)
-verdict(
-  control.asked !== '' || control.prompts !== '',
-  'control: for the Desktop folder macOS does decide',
-  control.asked
-)
-await domainEnd()
 const by = (tag) => rows.find((r) => r?.tag === tag)
 verdict(by('bun term')?.left === 0, 'control: an asked-for stop leaves no run file')
 verdict(

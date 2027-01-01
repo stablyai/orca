@@ -2,7 +2,7 @@
   "adhoc": "1.4.329",
   "helper_run": "",
   "check": [
-    { "os": "macos-15", "part": "ends" },
-    { "os": "macos-26", "part": "ends" }
+    { "os": "macos-15", "part": "ends-more ends", "extra": "term,kill" },
+    { "os": "macos-26", "part": "ends-more" }
   ]
 }
