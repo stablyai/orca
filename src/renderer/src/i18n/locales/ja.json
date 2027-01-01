@@ -20847,7 +20847,7 @@
           "namedWorkspaceGone": "{{name}} は利用できなくなりました",
           "workspaceGone": "ワークスペースは利用できなくなりました",
           "noWorkspaceLaunched": "ワークスペースは起動されていません",
-          "handledInTurn": "Bot の会話で回答済み"
+          "handledInTurn": "ボットの会話で回答済み"
         },
         "runWorkspaceDisplay": {
           "notLaunched": "未起動",
