@@ -162,8 +162,16 @@ async function getBranchConflictKindViaExec(
   if (inspected.remoteDescendantConflict) {
     return 'remote'
   }
-  const probed = await remote.probe?.catch(() => null)
-  return probed?.foundRef ? remoteConflict(branchName, probed.foundRef, remote.ancestorRefs) : null
+  if (!remote.probe) {
+    return null
+  }
+  let foundRef: string | null
+  try {
+    foundRef = (await remote.probe).foundRef
+  } catch {
+    return null
+  }
+  return foundRef === null ? null : remoteConflict(branchName, foundRef, remote.ancestorRefs)
 }
 
 /** Same policy as getBranchConflictKindViaExec, but a probe that could not decide is 'unknown', not free.

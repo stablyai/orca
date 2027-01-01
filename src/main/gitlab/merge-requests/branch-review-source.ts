@@ -28,6 +28,7 @@ type ReviewSourceArgs = {
 
 type SourceCandidate = { project: ProjectRef; alias?: CustomPortAlias; isFallback: boolean }
 type SourceProject = { project: ProjectRef; id: number }
+type SourceIdentity = Awaited<ReturnType<typeof readReviewProjectIdentity>>
 
 /** The project a remote URL names on the target's GitLab host; null when it is on another host. */
 async function findSourceCandidate(
@@ -77,10 +78,10 @@ async function findSourceCandidate(
 }
 
 /** Asks GitLab for the project; null when a custom SSH port leads to another forge. */
-async function readSourceProject(
+async function readSourceIdentity(
   args: ReviewSourceArgs,
   { project, alias }: SourceCandidate
-): Promise<SourceProject | null> {
+): Promise<SourceIdentity | null> {
   const identity = await readReviewProjectIdentity(
     args.repoPath,
     project,
@@ -97,7 +98,7 @@ async function readSourceProject(
     !alias ||
     (identity?.sshUrl && matchProjectSshUrl(identity.sshUrl, alias.host, alias.port) !== null)
   if (identity && onTargetHost) {
-    return { project: { ...project, path: identity.path }, id: identity.id }
+    return identity
   }
   if (alias && isUnresolvedSshHostAlias(alias.name)) {
     throw new Error('Review source alias is unresolved')
@@ -106,6 +107,8 @@ async function readSourceProject(
 }
 
 export async function resolveReviewSourceProject(args: ReviewSourceArgs): Promise<SourceProject> {
+  let source: SourceProject | undefined
+  const seen = new Set<string>()
   const candidates: SourceCandidate[] = []
   for (const url of args.urls) {
     const candidate = await findSourceCandidate(args, url)
@@ -115,8 +118,6 @@ export async function resolveReviewSourceProject(args: ReviewSourceArgs): Promis
   }
   // A push mirror behind a dotted alias can be on an account that glab cannot read.
   const preferred = candidates.filter(({ isFallback }) => !isFallback)
-  const seen = new Set<string>()
-  let source: SourceProject | undefined
   for (const candidate of preferred.length > 0 ? preferred : candidates) {
     const { project, alias } = candidate
     const key = [project.host, project.path, alias?.name, alias?.port].join('\0')
@@ -124,11 +125,14 @@ export async function resolveReviewSourceProject(args: ReviewSourceArgs): Promis
       continue
     }
     seen.add(key)
-    const found = await readSourceProject(args, candidate)
-    if (found && source && source.id !== found.id) {
+    const identity = await readSourceIdentity(args, candidate)
+    if (!identity) {
+      continue
+    }
+    if (source && source.id !== identity.id) {
       throw new Error('Review source has multiple projects')
     }
-    source ??= found ?? undefined
+    source ??= { project: { ...project, path: identity.path }, id: identity.id }
   }
   if (!source) {
     throw new Error('Review source is unavailable')
