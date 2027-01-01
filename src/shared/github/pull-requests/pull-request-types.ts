@@ -79,6 +79,8 @@ export type PRInfo = {
   headDivergedFromMergedPRAtOid?: string
   /** Target branch name for PR-created worktree compare-base repair. */
   baseRefName?: string
+  /** Phone only: the PR's own base, to show where it merges; never picks a compare or rebase base. */
+  mergeTargetRefName?: string
   /** PR branch name detects worktrees switching branches and stale durable links. */
   headRefName?: string
   baseSha?: string

@@ -1,5 +1,5 @@
 import { pressRules } from 'react-native-web/dist/modules/usePressEvents/PressResponder'
-import { lookAround, wasRead } from './sight.web'
+import { isCovered, lookAround, wasRead } from './sight.web'
 
 const CONTROL = 'a, button, [tabindex]'
 const TEXT_FIELD = 'input, textarea, [contenteditable="true"]'
@@ -37,6 +37,11 @@ export const pressLandedAt = (): number => landedAt ?? performance.now()
 
 const isTouchIgnored = (): boolean => ignored !== null
 
+/** For the terminal, which reads touches itself: when the last one landed. Never for one no button would have
+ *  counted, as on what a sheet covered until just then. */
+export const touchLandedAt = (): number =>
+  isTouchIgnored() ? -Infinity : (down?.at ?? performance.now())
+
 /** As a finger lifts: how to handle its press should the browser send no click for it. */
 export function pressWithoutClick(): ((press: () => void) => void) | null {
   const touch = down
@@ -45,7 +50,7 @@ export function pressWithoutClick(): ((press: () => void) => void) | null {
   }
   return (press) => {
     // Its click can have come by now and been ignored, or a sheet come over it.
-    if ((down === touch && isTouchIgnored()) || isUnread(touch.control, touch.at)) {
+    if ((down === touch && isTouchIgnored()) || isCovered(touch.control)) {
       return
     }
     landedAt = touch.at
@@ -212,10 +217,13 @@ export function startIgnoringRepeatTaps(): void {
       if (event.detail === 0 || down === null) {
         return
       }
-      // Under the finger it can have changed since, and beside a button the browser gives that button the tap.
+      // A press can make what it is on move, as Commit does when the keyboard goes. What else the click reaches
+      // came there since, or lies beside: the browser gives a button the taps that just miss it.
+      const elsewhere =
+        event.target instanceof Element && event.target.closest(CONTROL) !== down.control
       if (
         ignored === null &&
-        (isUnread(down.control, down.at) || isUnread(event.target, down.at))
+        (isCovered(down.control) || (elsewhere && isUnread(event.target, down.at)))
       ) {
         ignored = 'unread'
       }
