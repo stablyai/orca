@@ -11,7 +11,10 @@ import {
 } from 'lucide-react-native'
 import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
-import { MobileStateView } from '../../../../components/feedback/MobileStateView'
+import {
+  MobileLoadErrorState,
+  MobileStateView
+} from '../../../../components/feedback/MobileStateView'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -124,7 +127,8 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
       title={t('pullRequest.checksSection.title', 'Checks')}
       subtitle={data ? formatReviewNumber(data.provider ?? 'github', data.pr.number) : undefined}
       onBack={onBack}
-      trailing={
+      provider={tab.provider}
+      create={
         data && rerunnable ? (
           <NavBarButton
             icon={RotateCw}
@@ -137,6 +141,8 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
     >
       {!data ? (
         <NotReady tab={tab} />
+      ) : data.checksError ? (
+        <ChecksLoadError tab={tab} error={data.checksError} bottomInset={bottomInset} />
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: bottomInset + spacing.lg }}>
           <ChecksSummary
@@ -148,10 +154,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
             live={tab.polling}
             t={t}
           />
-          {data.checksError ? <Text style={styles.note}>{data.checksError}</Text> : null}
-          {data.checks.length === 0 && !data.checksError ? (
-            <EmptyChecks pr={data.pr} t={t} />
-          ) : null}
+          {data.checks.length === 0 ? <EmptyChecks pr={data.pr} t={t} /> : null}
           {[
             { label: t('pullRequest.screens.failing', 'Failing'), checks: failing },
             { label: t('pullRequest.checkStatus.cancelled', 'Cancelled'), checks: cancelled }
@@ -312,6 +315,25 @@ function foldedNames(checks: PRCheckDetail[], t: Translate): string {
     : shown.join(', ')
 }
 
+function ChecksLoadError({
+  tab,
+  error,
+  bottomInset
+}: Pick<ScreenProps, 'tab' | 'bottomInset'> & { error: string }) {
+  const t = useMobileTranslation()
+  // The tab keeps the error until checks arrive, so the wait is tracked here.
+  const [retrying, setRetrying] = useState(false)
+  const retry = () => {
+    setRetrying(true)
+    void tab.refetch({ includeDetails: true, refresh: true }).finally(() => setRetrying(false))
+  }
+  return retrying ? (
+    <MobileStateView loading title={t('common.loading', 'Loading…')} bottomInset={bottomInset} />
+  ) : (
+    <MobileLoadErrorState error={error} onRetry={retry} bottomInset={bottomInset} />
+  )
+}
+
 // A bar split by outcome, then the counts in words, so the state reads before any row.
 function ChecksSummary({
   failing,
@@ -443,7 +465,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   liveDot: { width: 6, height: 6, borderRadius: radii.pill, backgroundColor: colors.statusGreen },
   liveText: { ...type.meta, color: colors.textSecondary },
   notes: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, gap: spacing.sm },
-  note: { ...type.footnote, color: colors.statusRed, paddingHorizontal: spacing.lg },
   error: { ...type.footnote, color: colors.statusRed },
   // A fact about the host, not a failure.
   footnote: { ...type.footnote, color: colors.textMuted }

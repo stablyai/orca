@@ -275,6 +275,10 @@ export class BrowserManager {
     return this.parts.listedPages.getPopupPages()
   }
 
+  presentPopupPage(browserPageId: string): void {
+    this.parts.listedPages.presentPopupPage(browserPageId)
+  }
+
   closePopupPage(browserPageId: string): Promise<boolean> {
     return this.parts.listedPages.closePopupPage(browserPageId)
   }

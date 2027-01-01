@@ -86,7 +86,7 @@ export function findIndexedWorktreeOwnerForHost<T extends WorktreeOwnerRecord>(
     : (worktreesByRepo[entry.bucket]?.[entry.position] ?? null)
 }
 
-export type IndexedWorktreeOwnerResolution =
+type IndexedWorktreeOwnerResolution =
   | { kind: 'resolved'; owner: WorktreeOwnerRecord }
   | { kind: 'missing' }
   | { kind: 'ambiguous' }

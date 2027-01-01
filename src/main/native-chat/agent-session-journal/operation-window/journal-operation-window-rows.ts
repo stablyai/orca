@@ -4,7 +4,10 @@ import type {
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalOperationWindowAnchors } from './journal-domain-operation-window'
-import { JOURNAL_READER_REPLY_BYTE_LIMIT } from '../sql-reader/journal-sql-reader-reply-limit'
+import {
+  JOURNAL_READER_REPLY_BYTE_LIMIT,
+  WINDOW_LIMIT_FAILURE
+} from '../sql-reader/journal-sql-reader-reply-limit'
 import { shortenedJsonSql } from '../output/journal-stored-json-bounds'
 import { JournalWindowNotIndexed, type Send } from './journal-operation-window-sends'
 import { JOURNAL_STORED_JSON_BYTES_SQL } from '../output/journal-stored-output'
@@ -217,7 +220,7 @@ export function readOperationWindowItems(
   }
   if (total > JOURNAL_READER_REPLY_BYTE_LIMIT) {
     throw new Error(
-      `journal operation window (${total} bytes after cutting) exceeds ${JOURNAL_READER_REPLY_BYTE_LIMIT} bytes`
+      `${WINDOW_LIMIT_FAILURE} (${total} bytes after cutting) exceeds ${JOURNAL_READER_REPLY_BYTE_LIMIT} bytes`
     )
   }
   // A cut row whose bulk is not its output or patch comes back whole, within the total above.

@@ -10,7 +10,7 @@ import {
   parseOrcadReadinessOutput,
   type OrcadLaunchSpec,
   type OrcadReadinessParse
-} from './orcad-remote-launch'
+} from './launch/orcad-remote-launch'
 import {
   hasWindowsOrcadLaunchReport,
   readWindowsOrcadLaunchReport,
@@ -18,18 +18,18 @@ import {
   readWindowsOrcadSlotEntry,
   windowsOrcadLaunchCommand,
   windowsOrcadLaunchRuntimeCommand
-} from './orcad-remote-launch-windows'
+} from './launch/orcad-remote-launch-windows'
 import {
   ORCAD_READINESS_WAIT_MAX_SECONDS,
   orcadLaunchExitedDuringWait,
   orcadReadinessWaitCommand,
   parseOrcadReadinessWaitOutput
-} from './orcad-remote-readiness-wait'
+} from './launch/orcad-remote-readiness-wait'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { orcadLaunchBlockTracker } from '../activation/orcad-launch-blocked'
-import { readinessMatchesReusedIncumbent } from './orcad-reused-incumbent-readiness'
+import { readinessMatchesReusedIncumbent } from './launch/orcad-reused-incumbent-readiness'
 import { isRemoteTransportRefusal } from './remote-install-transport'
-import { prepareOrcadLaunchSshAuth } from './orcad-ssh-auth-sock'
+import { prepareOrcadLaunchSshAuth } from './launch/orcad-ssh-auth-sock'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   execCommand,
@@ -66,14 +66,17 @@ export async function execOrcadRemote(
   command: string,
   signal = target.signal,
   beforeDispatch?: () => void,
-  readOnly = false
+  readOnly = false,
+  holdFenceLock = !readOnly,
+  timeoutMs?: number
 ): Promise<string> {
   const fence = currentOrcadFence()
   const run = (line: string): Promise<string> =>
     execCommand(target.conn, line, {
       wrapCommand: target.host.commandDialect !== 'powershell',
       signal,
-      ...(readOnly ? { readOnly } : {})
+      ...(readOnly ? { readOnly } : {}),
+      ...(timeoutMs !== undefined ? { timeoutMs } : {})
     })
   try {
     if (!fence) {
@@ -82,7 +85,7 @@ export async function execOrcadRemote(
     }
     if (!isWindowsRemoteHost(target.host)) {
       beforeDispatch?.()
-      return await run(`${posixOrcadFenceGuard(fence)} ${command}`)
+      return await run(`${posixOrcadFenceGuard(fence, { lock: holdFenceLock })} ${command}`)
     }
     // Host ops check ownership internally; other commands need a preceding check.
     if (!command.includes(ORCAD_WINDOWS_FENCE_ARG) && target.remoteHome) {
@@ -101,6 +104,16 @@ export async function execOrcadRemote(
 /** For a command that changes nothing on the host (see `readOnly`). */
 export function readOrcadRemote(target: OrcadRemoteExecTarget, command: string): Promise<string> {
   return execOrcadRemote(target, command, target.signal, undefined, true)
+}
+
+/** Readiness waits change nothing on the host, so they check the fence token without taking fd 7. */
+export function runOrcadReadinessWait(
+  target: OrcadRemoteExecTarget,
+  remoteInstallDir: string,
+  waitSeconds: number
+): Promise<string> {
+  const command = orcadReadinessWaitCommand(target.host, remoteInstallDir, waitSeconds)
+  return execOrcadRemote(target, command, target.signal, undefined, false, false)
 }
 
 /** Only confirmed failures use fallback; unconfirmed failures and lost fences propagate. */
@@ -168,7 +181,9 @@ export async function launchOrcadAndAwaitReadiness(
     )
   } else {
     const launchDetach = target.conn.orcadLaunchDetach ?? 'nohup'
-    const authSock = await prepareOrcadLaunchSshAuth(target, spec.userDataDir)
+    const authSock = await prepareOrcadLaunchSshAuth(target, spec.userDataDir, (t, cmd, ms) =>
+      execOrcadRemote(t, cmd, t.signal, undefined, false, true, ms)
+    )
     const launchCommand = orcadLaunchCommand(
       target.host,
       spec,
@@ -219,10 +234,7 @@ export async function launchOrcadAndAwaitReadiness(
     )
     let output: string
     try {
-      output = await execOrcadRemote(
-        target,
-        orcadReadinessWaitCommand(target.host, spec.remoteInstallDir, waitSeconds)
-      )
+      output = await runOrcadReadinessWait(target, spec.remoteInstallDir, waitSeconds)
     } catch (error) {
       if (endsReadinessWait(error)) {
         throw error
