@@ -15,16 +15,21 @@ import { findHostStartedSetupTab } from '@/lib/workspace/creation/worktree-creat
 import { completeWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-completion'
 import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
 import { seedBackgroundWorktreeCreationTerminals } from '@/lib/workspace/creation/worktree-creation-background-mount'
+import { watchSeededAgentTerminalStart } from '@/lib/workspace/creation/worktree-creation-agent-terminal-start'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
 import { prepareCreatedWorktreeActivation } from '@/lib/workspace/creation/worktree-creation-initial-tabs'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { OwnershipWorktreeCreationLaunchPayload } from '#shared/window-ownership/window-ownership-contracts'
 
-type CreatedWorktreeLaunchOutcome = {
+export type CreatedWorktreeLaunchOutcome = {
   readonly ok: boolean
   readonly message?: string
   /** The launch confirmed the agent/session start (or had no agent to start) and closed the pending card. */
   readonly completed?: boolean
+  /** The agent this launch actually froze, after any pending-chat harness switch. */
+  readonly agent?: string | null
+  /** The agent is not confirmed running; offer the manual Hand to bot action instead. */
+  readonly handOverHint?: true
 }
 
 /**
@@ -131,8 +136,22 @@ export async function launchCreatedWorktreeInWindow(args: {
     }
   }
 
+  // On this machine the renderer seeds a terminal-tui agent's terminal when the host did not
+  // start it; hand over only after its pane reports a successful spawn. Remote hosts keep their
+  // own receipt path (the renderer never owns that first spawn).
+  const rendererAgentStart =
+    !structuredLaunch &&
+    agent &&
+    isTuiAgent(agent) &&
+    !backendSpawned &&
+    !result.hostPlannedStartup &&
+    (!creationHostId || creationHostId === 'local')
+      ? watchSeededAgentTerminalStart(worktree.id, agent)
+      : null
+
   let structuredLaunchAccepted = structuredLaunch
   let structuredLaunchStarted = true
+  let launchedAgent: string | null = preparedRequest.agent ?? null
   if (agentLaunchRoute === 'structured-native-chat' && agent) {
     let structuredSession: WorktreeCreationStructuredSessionResult | null = null
     try {
@@ -162,11 +181,12 @@ export async function launchCreatedWorktreeInWindow(args: {
       activation = structuredSession.activation
       primaryTabId = structuredSession.primaryTabId
       structuredLaunchStarted = structuredSession.started
+      launchedAgent = structuredSession.agent ?? launchedAgent
       if (structuredSession.cancelled || structuredSession.retainedInput) {
-        return { ok: true, completed: false }
+        return { ok: true, completed: false, agent: launchedAgent }
       }
       if (crossWindowHandoff && (!structuredSession.accepted || !structuredSession.started)) {
-        return { ok: false }
+        return { ok: false, agent: launchedAgent }
       }
     }
   }
@@ -190,7 +210,15 @@ export async function launchCreatedWorktreeInWindow(args: {
     ...(crossWindowHandoff ? { skipRemovePending: true } : {})
   })
   const hostPlannedUnconfirmed = result.hostPlannedStartup === true && !backendSpawned
-  return { ok: true, completed: structuredLaunchStarted && !hostPlannedUnconfirmed }
+  const agentSpawnConfirmed = rendererAgentStart === null ? true : await rendererAgentStart
+  return {
+    ok: true,
+    completed: structuredLaunchStarted && !hostPlannedUnconfirmed && agentSpawnConfirmed,
+    agent: launchedAgent,
+    ...(hostPlannedUnconfirmed || (rendererAgentStart !== null && !agentSpawnConfirmed)
+      ? { handOverHint: true as const }
+      : {})
+  }
 }
 
 /** Reconstruct the WorktreeCreationRequest shape from a cross-window payload and run the same launch flow. */

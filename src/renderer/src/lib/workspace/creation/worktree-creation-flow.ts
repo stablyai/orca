@@ -317,6 +317,7 @@ async function retryCreatedWorktreeChat(
     return
   }
   const launchAgent =
+    result.agent ??
     useAppStore.getState().pendingWorktreeCreations[creationId]?.chatLaunchPick?.agent ??
     request.agent
   const { completeWorktreeCreation } = await import('./worktree-creation-completion')

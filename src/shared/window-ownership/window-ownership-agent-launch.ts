@@ -146,6 +146,12 @@ export type OwnershipAgentLaunchResult =
       readonly ok: true
       readonly windowKey: string
       readonly alreadyHandled?: boolean
+      /** The agent the owner window's launch actually froze, when the launch reports one. */
+      readonly agent?: string
+      /** False when the launch could not confirm the agent started. */
+      readonly completed?: boolean
+      /** The agent is not confirmed running; offer the manual Hand to bot action instead. */
+      readonly handOverHint?: boolean
     }
   | {
       readonly ok: false
@@ -159,6 +165,9 @@ export type OwnershipAgentLaunchAck =
       readonly requestId: string
       readonly ok: true
       readonly alreadyHandled?: boolean
+      readonly agent?: string
+      readonly completed?: boolean
+      readonly handOverHint?: boolean
     }
   | {
       readonly requestId: string
@@ -233,7 +242,10 @@ export function parseOwnershipAgentLaunchAck(raw: unknown): OwnershipAgentLaunch
     return {
       requestId,
       ok: true,
-      ...(raw.alreadyHandled === true ? { alreadyHandled: true } : {})
+      ...(raw.alreadyHandled === true ? { alreadyHandled: true } : {}),
+      ...(typeof raw.agent === 'string' && raw.agent.length > 0 ? { agent: raw.agent } : {}),
+      ...(typeof raw.completed === 'boolean' ? { completed: raw.completed } : {}),
+      ...(raw.handOverHint === true ? { handOverHint: true } : {})
     }
   }
   const code = raw.code

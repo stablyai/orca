@@ -7,7 +7,8 @@ import { launchCreatedWorktreeInWindow } from './worktree-creation-flow-launch'
 const mocks = vi.hoisted(() => ({
   launchStructured: vi.fn(),
   complete: vi.fn(),
-  seedBackground: vi.fn()
+  seedBackground: vi.fn(),
+  watchAgentStart: vi.fn()
 }))
 
 vi.mock('@/lib/workspace/creation/worktree-creation-structured-session', () => ({
@@ -21,6 +22,9 @@ vi.mock('@/lib/workspace/creation/worktree-creation-background-mount', () => ({
 }))
 vi.mock('@/lib/workspace/creation/worktree-creation-host-agent-launch', () => ({
   windowStartupAfterCreate: () => ({ agent: 'claude', terminalOptions: {} })
+}))
+vi.mock('@/lib/workspace/creation/worktree-creation-agent-terminal-start', () => ({
+  watchSeededAgentTerminalStart: mocks.watchAgentStart
 }))
 
 const WT_ID = 'repo-1::/repo/feature'
@@ -44,6 +48,7 @@ afterEach(() => {
   mocks.launchStructured.mockReset()
   mocks.complete.mockReset().mockResolvedValue(undefined)
   mocks.seedBackground.mockReset().mockReturnValue(null)
+  mocks.watchAgentStart.mockReset().mockResolvedValue(true)
   vi.restoreAllMocks()
 })
 
@@ -57,7 +62,7 @@ describe('launchCreatedWorktreeInWindow hand-over gate', () => {
       result,
       shouldActivateOnCompletion: true
     })
-    expect(outcome).toEqual({ ok: true, completed: false })
+    expect(outcome).toEqual({ ok: true, completed: false, agent: 'claude' })
     expect(mocks.complete).toHaveBeenCalledTimes(1)
   })
 
@@ -75,7 +80,7 @@ describe('launchCreatedWorktreeInWindow hand-over gate', () => {
       result,
       shouldActivateOnCompletion: true
     })
-    expect(outcome).toEqual({ ok: true, completed: true })
+    expect(outcome).toEqual({ ok: true, completed: true, agent: 'claude' })
     expect(mocks.complete).toHaveBeenCalledTimes(1)
   })
 
@@ -93,7 +98,7 @@ describe('launchCreatedWorktreeInWindow hand-over gate', () => {
       result,
       shouldActivateOnCompletion: true
     })
-    expect(outcome).toEqual({ ok: true, completed: false })
+    expect(outcome).toEqual({ ok: true, completed: false, agent: 'claude' })
     expect(mocks.complete).toHaveBeenCalledTimes(1)
   })
 
@@ -104,7 +109,12 @@ describe('launchCreatedWorktreeInWindow hand-over gate', () => {
       result: { ...result, hostPlannedStartup: true },
       shouldActivateOnCompletion: false
     })
-    expect(outcome).toEqual({ ok: true, completed: false })
+    expect(outcome).toEqual({
+      ok: true,
+      completed: false,
+      agent: 'claude',
+      handOverHint: true
+    })
     expect(mocks.complete).toHaveBeenCalledTimes(1)
   })
 
@@ -119,6 +129,60 @@ describe('launchCreatedWorktreeInWindow hand-over gate', () => {
       },
       shouldActivateOnCompletion: false
     })
-    expect(outcome).toEqual({ ok: true, completed: true })
+    expect(outcome).toEqual({ ok: true, completed: true, agent: 'claude' })
+  })
+
+  it('uses the agent the structured launch froze, not the pre-wait pick', async () => {
+    mocks.launchStructured.mockResolvedValue({
+      accepted: true,
+      cancelled: false,
+      started: true,
+      agent: 'codex',
+      activation: false,
+      primaryTabId: null
+    })
+    const outcome = await launchCreatedWorktreeInWindow({
+      creationId: 'creation-6',
+      request,
+      result,
+      shouldActivateOnCompletion: true
+    })
+    expect(outcome).toEqual({ ok: true, completed: true, agent: 'codex' })
+  })
+
+  it('does not mark the terminal-tui launch complete until the seeded agent terminal spawns', async () => {
+    const spawned = Promise.withResolvers<boolean>()
+    mocks.watchAgentStart.mockReturnValue(spawned.promise)
+    const pending = launchCreatedWorktreeInWindow({
+      creationId: 'creation-7',
+      request: { ...request, agentLaunchRoute: 'terminal-tui' },
+      result,
+      shouldActivateOnCompletion: true
+    })
+    let settled = false
+    void pending.then(() => {
+      settled = true
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(settled).toBe(false)
+    spawned.resolve(true)
+    expect(await pending).toEqual({ ok: true, completed: true, agent: 'claude' })
+    expect(mocks.watchAgentStart).toHaveBeenCalledWith(WT_ID, 'claude')
+  })
+
+  it('skips completion and offers the hint when the seeded agent terminal never spawns', async () => {
+    mocks.watchAgentStart.mockResolvedValue(false)
+    const outcome = await launchCreatedWorktreeInWindow({
+      creationId: 'creation-8',
+      request: { ...request, agentLaunchRoute: 'terminal-tui' },
+      result,
+      shouldActivateOnCompletion: true
+    })
+    expect(outcome).toEqual({
+      ok: true,
+      completed: false,
+      agent: 'claude',
+      handOverHint: true
+    })
   })
 })
