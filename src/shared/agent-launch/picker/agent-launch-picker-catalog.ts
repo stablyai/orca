@@ -2,7 +2,9 @@ import { modelMenuOptions } from '../../agent-session/options/view/model-menu-op
 import { listedModelDescribing } from '../../agent-session/options/model-catalog/structured-agent-session-listed-model'
 import {
   discoveredModel,
-  structuredModelEfforts
+  structuredModelEfforts,
+  supportedEffortChoices,
+  supportedEffortDefault
 } from '../../agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { createClaudeCatalogOptions } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import type {
@@ -118,7 +120,11 @@ export function agentPickerEntryOptions(
     if (option.id !== 'effort') {
       return [option]
     }
-    const levels = surface === 'chat' ? structuredModelEfforts(live) : live.efforts
+    const levels = supportedEffortChoices(
+      entry.agent,
+      live.id,
+      surface === 'chat' ? structuredModelEfforts(live) : live.efforts
+    )
     if (!levels.length) {
       return !composer && live.effortsKnown === false ? [option] : []
     }
@@ -128,7 +134,8 @@ export function agentPickerEntryOptions(
         kind: {
           type: 'select' as const,
           choices: levels,
-          defaultValue: live.defaultEffort ?? ''
+          defaultValue:
+            supportedEffortDefault(entry.agent, live.id, levels, live.defaultEffort) ?? ''
         }
       }
     ]

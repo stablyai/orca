@@ -28,6 +28,26 @@ export function structuredModelEfforts(
     : efforts
 }
 
+export function supportedEffortChoices(
+  agent: string,
+  modelId: string,
+  choices: readonly AgentSessionOptionChoice[]
+): AgentSessionOptionChoice[] {
+  return choices.filter(
+    (choice) => !(agent === 'grok' && modelId === 'grok-4.7' && choice.value === 'low')
+  )
+}
+
+export function supportedEffortDefault(
+  agent: string,
+  modelId: string,
+  choices: readonly AgentSessionOptionChoice[],
+  preferred: string | undefined
+): string | undefined {
+  const supported = supportedEffortChoices(agent, modelId, choices)
+  return supported.some((choice) => choice.value === preferred) ? preferred : supported[0]?.value
+}
+
 const ULTRACODE_OPTION: CatalogOption = {
   id: 'ultracode',
   label: 'Ultracode',
@@ -40,9 +60,7 @@ function effortOption(
   model: AgentSessionOptionsResult['models'][number],
   agent: AgentType
 ): CatalogOption | null {
-  const levels = structuredModelEfforts(model).filter(
-    (choice) => !(agent === 'grok' && model.id === 'grok-4.7' && choice.value === 'low')
-  )
+  const levels = supportedEffortChoices(agent, model.id, structuredModelEfforts(model))
   // Pi menus are exact; other agents (OMP's recorded menus) still offer unconfirmed choices.
   if ((agent === 'pi' && model.effortsKnown === false) || levels.length === 0) {
     return null
@@ -54,8 +72,10 @@ function effortOption(
     kind: {
       type: 'select',
       choices: levels,
-      defaultValue: model.defaultEffort ?? levels[0]!.value,
-      ...(model.defaultEffort ? { defaultIsCliDefault: true as const } : {})
+      defaultValue: supportedEffortDefault(agent, model.id, levels, model.defaultEffort)!,
+      ...(model.defaultEffort && model.defaultEffort !== 'low'
+        ? { defaultIsCliDefault: true as const }
+        : {})
     },
     apply: { midSession: { kind: 'command', build: (value) => `/effort ${String(value)}` } }
   }

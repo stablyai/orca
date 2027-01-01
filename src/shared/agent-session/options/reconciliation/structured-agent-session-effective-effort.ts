@@ -3,6 +3,7 @@ import type { AgentSessionModelCatalogResult } from '../../agent-session-model-c
 import { agentSessionEffortLevels } from '../model-catalog/agent-session-effort-levels'
 import { listedModelDescribing } from '../model-catalog/structured-agent-session-listed-model'
 import { CURSOR_CHAT_EFFORT_IDS } from '../catalog-providers/agent-session-option-catalog-gemini-cursor'
+import { supportedEffortChoices } from '../model-catalog/structured-agent-session-discovered-model'
 
 export const PI_THINKING_LEVELS: readonly string[] = [
   'off',
@@ -50,14 +51,23 @@ export function savedEffectiveEffort(
       ? listedModelDescribing(inventory.models, listedModelIds, model)
       : undefined
   const levels = agentSessionEffortLevels(row)
+  const supported = levels
+    ? new Set(
+        supportedEffortChoices(
+          agent,
+          model ?? '',
+          [...levels].map((value) => ({ value, label: value }))
+        ).map((choice) => choice.value)
+      )
+    : undefined
   if (!effort || !levels) {
     return { effort }
   }
   const spelled = agent === 'cursor' ? CURSOR_CHAT_EFFORT_IDS.get(effort) : undefined
-  if (levels.has(effort) || (spelled !== undefined && levels.has(spelled))) {
+  if (supported?.has(effort) || (spelled !== undefined && supported?.has(spelled))) {
     return { effort }
   }
   const standIn = row?.defaultEffort
   // Models run 'none' (reasoning off) without listing it, so no default stands in for it.
-  return standIn && effort !== 'none' && levels.has(standIn) ? { standIn } : {}
+  return standIn && effort !== 'none' && supported?.has(standIn) ? { standIn } : {}
 }
