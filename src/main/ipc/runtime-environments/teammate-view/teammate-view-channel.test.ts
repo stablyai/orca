@@ -27,7 +27,12 @@ import {
 } from '../connectivity/runtime-environment-connectivity-handlers'
 import { invokeServerCall } from '../../../backend/backend-server-calls'
 import { installBackendServerCalls } from '../../runtime-client/backend-server-calls'
+import { installDesktopServerCalls } from '../../../runtime/environments/requests/desktop-server-calls'
 import { setTeammateViewHost } from '../../../runtime/environments/teammate-view/teammate-view-channel'
+import { setSharedHostsOwner } from '../../../bots/shared-with-me/runtime-environment-shared-hosts'
+import { SharedBotHeldUploads } from '../../../bots/shared-with-me/shared-bot-held-uploads'
+import { SharedBotHosts } from '../../../bots/shared-with-me/shared-bot-hosts'
+import { saveClipboardImageBufferInRuntime } from '../../../window/clipboard/clipboard-runtime-image-upload'
 import {
   registerRuntimeEnvironmentHandlers,
   registerRuntimeEnvironmentSubscriptionHandlers
@@ -108,6 +113,7 @@ afterEach(async () => {
   clearPairedTeammateViews()
   setTeammateViewHost(null)
   setRuntimeBrowserCommandsFactory(null)
+  installDesktopServerCalls(undefined)
   await settleTeammateRig()
 })
 
@@ -460,6 +466,109 @@ it('stores a file attached in a viewed chat through its window only', async () =
   await expect(upload(false)).rejects.toThrow('unknown_tab_list_person')
   core.close()
   await expect(upload(true)).rejects.toThrow()
+})
+
+it('routes shared-bot and non-local view pastes via backend with window checks', async () => {
+  const r = await rig()
+  const view = openView(r)
+  const root = mkdtempSync(join(tmpdir(), 'shared-bot-backend-attachments-'))
+  const sharedEnv = 'shared-bot-share-1'
+  const needWindow = 'Calling a paired server requires an Orca window.'
+  const heldUploads = new SharedBotHeldUploads()
+  const sharedService = new SharedBotHosts({
+    userDataPath: root,
+    account: () => null,
+    cloud: () => null,
+    publish: () => undefined
+  })
+  let sharedCalls = 0
+  setSharedHostsOwner({
+    refresh: () => sharedService.refresh(),
+    stop: () => sharedService.stop(),
+    ready: () => sharedService.ready(),
+    settled: () => sharedService.settled(),
+    phones: sharedService.phones,
+    endedAnswer: async () => null,
+    noteAnswer: () => undefined,
+    answerHere: async (environmentId, method, params) => {
+      if (environmentId !== sharedEnv) {
+        return null
+      }
+      sharedCalls += 1
+      return heldUploads.call(method, params, 'Owner')
+    }
+  })
+  const coreMethods: string[] = []
+  const channel = new MessageChannel()
+  const desktop = new BackendPortRpc(backendPort(channel.port1), 'desktop', async () => null)
+  const core: BackendPortRpc = new BackendPortRpc(
+    backendPort(channel.port2),
+    'core',
+    (_method, params, signal) => {
+      if (
+        typeof params === 'object' &&
+        params !== null &&
+        'method' in params &&
+        typeof params.method === 'string'
+      ) {
+        coreMethods.push(params.method)
+      }
+      return invokeServerCall(root, core, params, signal, 'core')
+    }
+  )
+  onTestFinished(() => {
+    sharedService.stop()
+    setSharedHostsOwner(null)
+    desktop.close()
+    core.close()
+  })
+  const call = desktop.call.bind(desktop)
+  installBackendServerCalls(
+    { callRuntimeControl: call, readRuntimeControl: call },
+    async () => null
+  )
+  const target = {
+    sessionId: randomUUID(),
+    expectedEnvironmentRuntimeId: sharedEnv,
+    pipelinedChunks: true,
+    streamedUpload: true
+  }
+  const bytes = Buffer.alloc(AGENT_SESSION_ATTACHMENT_CHUNK_BYTES + 7, 5)
+  const png = Buffer.from('png')
+  const uploadShared = (fromWindow: boolean) =>
+    uploadPasteToAgentSessionAttachments(target, sharedEnv, root, fromWindow, bytes, 'paste.txt')
+  const uploadView = (fromWindow: boolean) =>
+    uploadPasteToAgentSessionAttachments(target, view.selector, root, fromWindow, bytes, 'a.txt')
+  const uploadImg = (selector: string, fromWindow: boolean) =>
+    saveClipboardImageBufferInRuntime(root, selector, fromWindow, png)
+
+  const storedPath = await uploadShared(true)
+  const kept = heldUploads.read(storedPath)
+  expect(kept).not.toBeNull()
+  expect(Buffer.from(kept!.contentBase64, 'base64').equals(bytes)).toBe(true)
+  expect(coreMethods).toEqual([
+    'agentSessionAttachment.uploadStart',
+    'agentSessionAttachment.uploadAppend',
+    'agentSessionAttachment.uploadAppend',
+    'agentSessionAttachment.uploadCommit'
+  ])
+
+  await expect(uploadShared(false)).rejects.toThrow(needWindow)
+  await expect(uploadImg(sharedEnv, false)).rejects.toThrow(needWindow)
+  expect(sharedCalls).toBe(4)
+
+  // Non-local teammate view (paired server): window check still blocks non-window callers.
+  bindPairedTeammateView(view.K, 'paired-server-1')
+  await expect(uploadView(false)).rejects.toThrow('unknown_tab_list_person')
+  await expect(uploadImg(view.selector, false)).rejects.toThrow('unknown_tab_list_person')
+
+  core.close()
+  await expect(uploadShared(true)).rejects.toThrow()
+
+  // Direct mode preserves the same window trust boundary for non-local views and shared hosts.
+  installDesktopServerCalls(undefined)
+  await expect(uploadView(false)).rejects.toThrow('unknown_tab_list_person')
+  await expect(uploadImg(sharedEnv, false)).rejects.toThrow(needWindow)
 })
 
 it('still knows, on a bot with a team, who typed a message once they lost the bot', () => {

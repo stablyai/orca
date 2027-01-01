@@ -15,6 +15,6 @@ export type DesktopServerCalls = {
 // Only the backend desktop installs a client. Both the normal desktop and the core own their calls.
 export let desktopServerCalls: DesktopServerCalls | undefined
 
-export function installDesktopServerCalls(client: DesktopServerCalls): void {
+export function installDesktopServerCalls(client: DesktopServerCalls | undefined): void {
   desktopServerCalls = client
 }
