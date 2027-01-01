@@ -1,19 +1,16 @@
+import { botOfTypedName } from '#shared/bot-roster'
 import type { Bot } from '#shared/bot-types'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 
-/** A bot by id or name (any case), read from the roster alone: no bot's waits or items are built. */
+/** A bot by id or typed name, read from the roster alone: no bot's waits or items are built. */
 export function botNamed(
   runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
   selector: string
 ): Bot {
   runtime.parts.bots.records.assertEnabled()
-  const bots = runtime.parts.bots.records.list()
-  const key = selector.toLowerCase()
-  const bot =
-    bots.find((entry) => entry.id === selector) ??
-    bots.find((entry) => entry.name.toLowerCase() === key)
+  const bot = botOfTypedName(runtime.parts.bots.records.list(), selector)
   if (!bot) {
     throw new InvalidArgumentError(`No bot named ${selector}`)
   }

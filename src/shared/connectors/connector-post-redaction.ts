@@ -9,7 +9,9 @@ const PRIVATE_KEY =
 // `?name=` follows. Otherwise the URL runs to its last ASCII character, so no part of a broken key stays.
 const WEBHOOK_URL =
   /(?:https?(?::|%3[Aa])(?:\/|\\\/|%2[Ff])(?:\/|\\\/|%2[Ff])[A-Za-z0-9.-]+(?::\d+)?)?(?:\/|\\\/|%2[Ff])hooks(?:\/|\\\/|%2[Ff])wh_[A-Za-z0-9]{16}(?:\/|\\\/|%2[Ff])(?:orcawh_[\w-]{43}(?=[.,;:!]*(?![\uFF03\uFF06\uFF1F][\p{L}\p{N}_.-]+[=\uFF1D])\P{ASCII})|[^\s"\x27<>|()[\]{}\x60*]*(?=\p{ASCII})[^\s"\x27<>|()[\]{}\x60*.,;:!?])/gu
-const WEBHOOK_KEY = /orcawh_[\w-]+/g
+// As the cloud's: each character as written, Markdown-escaped, percent-encoded or JSON-escaped.
+const WEBHOOK_KEY =
+  /(?:o|(?:%|\\u00)6[Ff])(?:r|(?:%|\\u00)72)(?:c|(?:%|\\u00)63)(?:a|(?:%|\\u00)61)(?:w|(?:%|\\u00)77)(?:h|(?:%|\\u00)68)(?:_|\\_|(?:%|\\u00)5[Ff])(?:[\w-]|\\[_-]|(?:%|\\u00)(?:3\d|[46][1-9A-Fa-f]|[57][0-9Aa]|5[Ff]|2[Dd]))+/g
 // Taken out only with a digit in them, so worded placeholders and names stay. A GitLab token also
 // goes with mixed case alone, as in the log redactor: at 20 characters, some have no digit.
 const KEYS: readonly [RegExp, string][] = [
