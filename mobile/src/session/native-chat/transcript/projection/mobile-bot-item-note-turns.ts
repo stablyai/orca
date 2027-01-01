@@ -68,6 +68,20 @@ function waitingAsks(note: BotItemNoteView): { uid: string; questionId?: string 
   )
 }
 
+function matchableAsks(note: BotItemNoteView): BotTurnAskedQuestion[] {
+  const asked = new Map<string, string>()
+  for (const { uid, questionId } of nativeChatBotNoteAskedItems(note)) {
+    if (questionId === undefined) {
+      continue
+    }
+    const status = note.entries.findLast((entry) => entry.uid === uid)?.status
+    if (status !== 'done' && status !== 'canceled') {
+      asked.set(uid, questionId)
+    }
+  }
+  return [...asked].map(([uid, questionId]) => ({ uid, questionId }))
+}
+
 function noteHasWaitingAsk(note: BotItemNoteView): boolean {
   return waitingAsks(note).length > 0
 }
@@ -237,10 +251,7 @@ export function botTurnAskedQuestions(rows: readonly NativeChatMessage[]): BotTu
     if (!note || note.by !== 'bot') {
       continue
     }
-    for (const { uid, questionId } of waitingAsks(note)) {
-      if (questionId === undefined) {
-        continue
-      }
+    for (const { uid, questionId } of matchableAsks(note)) {
       const key = botTurnQuestionKey(uid, questionId)
       if (!seen.has(key)) {
         seen.add(key)
@@ -331,10 +342,8 @@ export function quietItemMailCompletions(
         uids.add(uid)
       }
     }
-    for (const { uid, questionId } of waitingAsks(note)) {
-      if (questionId !== undefined) {
-        askedQuestionByUid.set(uid, questionId)
-      }
+    for (const { uid, questionId } of matchableAsks(note)) {
+      askedQuestionByUid.set(uid, questionId)
     }
   }
   return completions ?? NO_COMPLETIONS

@@ -285,6 +285,43 @@ it('emits one quiet receipt only for done on the exact answered item in the same
   ).toEqual([['n_mixed', ['i1']]])
   expect(entriesOf(quietItemMailCompletions(rows, turnKeys, new Set(), answers))).toEqual([])
 
+  // Ask folded with a same-turn working note stays unmoved in orderBotTurnAsks, yet still matches its answer mail.
+  const foldedWorkingRows = [
+    msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
+    msg('a1', 'assistant', { blocks: [{ type: 'text', text: 'Please confirm.' }] }),
+    msg('n_work', 'system', { botItemNote: statusNote('w2', 'i1', 'needs_you', 'working') }),
+    itemMail('m1', ['e10']),
+    msg('n_done', 'system', { botItemNote: statusNote('w3', 'i1', 'working', 'done') }),
+    msg('q1', 'assistant', { blocks: [{ type: 'text', text: 'NO_REPLY' }] })
+  ]
+  const foldedWorkingKeys = ['u1', 'u1', 'u1', 'm1', 'm1', 'm1']
+  const foldedWorking = foldBotTurnNotes(foldedWorkingRows, foldedWorkingKeys)
+  expect(foldedWorking[0]!.botItemNote?.entries.map((e) => e.status)).toEqual([
+    'needs_you',
+    'needs_you',
+    'working'
+  ])
+  expect(orderBotTurnAsks(foldedWorking, foldedWorkingKeys).rows.map((r) => r.id)).toEqual([
+    'n_ask',
+    'a1',
+    'n_work',
+    'm1',
+    'n_done',
+    'q1'
+  ])
+  expect(botTurnAskedQuestions(foldedWorking)).toEqual([{ uid: 'i1', questionId: 'e_i1' }])
+  expect(
+    entriesOf(quietItemMailCompletions(foldedWorking, foldedWorkingKeys, new Set(['m1']), answers))
+  ).toEqual([['n_done', ['i1']]])
+  const foldedClosed = foldBotTurnNotes(
+    [
+      msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
+      msg('n_close', 'system', { botItemNote: statusNote('w2', 'i1', 'needs_you', 'done') })
+    ],
+    ['u1', 'u1']
+  )
+  expect(botTurnAskedQuestions(foldedClosed)).toEqual([])
+
   // Reply boundary splits note folding so a later done never merges before the wake-proof reset.
   const crossBoundary = [
     msg('n_ask', 'system', { botItemNote: askNote('w1', 'i1') }),
