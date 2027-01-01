@@ -1,4 +1,4 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { parseIpynb, type ParsedIpynb, type IpynbCellKind } from '@/lib/editor/notebook/ipynb-parse'
 import { editIpynbJson, type CellEdits } from './ipynb-json-edit'
 import { getIpynbCellKey } from './ipynb-source-drafts'
@@ -34,14 +34,6 @@ function rawCellIndex(notebook: ParsedIpynb, index: number): number {
     throw new Error('Notebook cell no longer exists')
   }
   return raw
-}
-
-export function updateIpynbCellSource(
-  content: NotebookSource,
-  index: number,
-  source: string
-): string {
-  return updateIpynbCellSources(content, [{ index, source }])
 }
 
 export function updateIpynbCellSources(
@@ -237,18 +229,6 @@ function storeRun({ outputs, executionCount }: RunUpdate) {
     ),
     execution_count: executionCount
   }
-}
-
-export function updateIpynbCellRun(
-  content: NotebookSource,
-  index: number,
-  outputs: Record<string, unknown>[],
-  executionCount: number | null
-): string {
-  const notebook = readNotebook(content)
-  const edits: CellEdits = []
-  edits[rawCellIndex(notebook, index)] = storeRun({ index, outputs, executionCount })
-  return editIpynbJson(notebook, edits)
 }
 
 export function updateIpynbCellRuns(content: NotebookSource, updates: RunUpdate[]): string {

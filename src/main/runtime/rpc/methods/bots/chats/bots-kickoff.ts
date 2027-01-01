@@ -23,6 +23,7 @@ function kickoffReads(runtime: RpcContext['runtime']) {
         await (
           await reads(id)
         ).operationWindow({
+          caller: 'bots-kickoff',
           afterSequence: 0,
           operationIds: sends,
           withoutToolOutput: true

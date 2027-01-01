@@ -21,7 +21,7 @@ import {
 } from './daemon-host-manifest'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export const DAEMON_HOST_MARKER_NAME = '.materialized.json'
+const DAEMON_HOST_MARKER_NAME = '.materialized.json'
 
 type DaemonHostBuildFile = { path: string; sha256: string }
 

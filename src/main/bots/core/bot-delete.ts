@@ -47,6 +47,8 @@ export async function deleteStoredBot(
   const store = requireBotStore(deps.getStore())
   const bot = await checkBotDelete(deps, params, includePending, unfinished)
   const folderPath = botHomeFolder(bot, deps.botsRoot())
+  // After the checks that refuse a delete; a failure leaves the bot, and its logins, to retry.
+  await deps.forgetLogins?.(botId)
   // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
   await deps.deleteBotAutomations(botId)
   // Before its workspace goes, so its group turns freeze and a room it anchored moves.

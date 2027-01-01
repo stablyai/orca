@@ -1,11 +1,11 @@
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorkspaceMetadataSet } from '../../../../../../shared/worktree/metadata/workspace-metadata-set'
-import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import { getWorkspaceReferenceIdentity } from '../../../../../../shared/workspace-attachments/workspace-reference-identity'
+} from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorkspaceMetadataSet } from '#shared/worktree/metadata/workspace-metadata-set'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceReferenceIdentity } from '#shared/workspace-attachments/workspace-reference-identity'
 import type { AppState } from '../../../types'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from './worktree-host-ownership'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
@@ -57,7 +57,9 @@ export function patchWorktreeMetadataSet(
   if (name && row.instanceId !== name.instanceId) {
     return { patch: null, applied: true }
   }
-  const rename = name && row.pendingFirstAgentMessageRename === true
+  // A later title (a "-2" suffix) replaces only the automatic one still shown.
+  const rename =
+    name && (row.pendingFirstAgentMessageRename === true || row.displayName === name.replaces)
   const seen = new Set<string>()
   let filled = false
   const linkedItems =

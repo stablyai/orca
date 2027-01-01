@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import type { AgentJournalFreeTextInput } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+import type { AgentJournalFreeTextInput } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import { useNativeChatViewMemory } from '../pane/ownership/native-chat-view-memory'
+import { ASYNC_FORM_PREFIX } from './native-chat-async-question-draft'
 import {
   readNativeChatQuestionAnswerDraft,
   writeNativeChatQuestionAnswerDraft,
@@ -15,7 +16,6 @@ import {
 
 // Answered or cancelled forms are never told they're done (a Cancel the host refuses keeps the card); keeping only
 // the newest few bounds them per chat.
-const QUESTION_FORMS = 'question-form:'
 const MAX_KEPT_QUESTION_FORMS = 4
 
 /** The card's step, picks and typed text, kept with its chat tab under the prompt's identity when it has one. */
@@ -32,8 +32,10 @@ export function useNativeChatQuestionForm({
   memoryKey?: string
   savedAnswer?: NativeChatQuestionAnswerDraftKey
 }) {
+  // Switching between blocking questions in a group must not evict an async answer.
+  const prefix = memoryKey?.startsWith('async-question:') ? ASYNC_FORM_PREFIX : 'question-form:'
   const memory = useNativeChatViewMemory<NativeChatQuestionForm>(
-    memoryKey === undefined ? undefined : `${QUESTION_FORMS}${memoryKey}`,
+    memoryKey === undefined ? undefined : `${prefix}${memoryKey}`,
     MAX_KEPT_QUESTION_FORMS
   )
   const [saved] = useState(
@@ -54,7 +56,12 @@ export function useNativeChatQuestionForm({
   const { write } = memory
   const save = useEffectEvent((form: NativeChatQuestionForm) => {
     write(form)
-    if (savedAnswer) {
+    // A card mounted again must not bring back an answer that already left for the message box.
+    const isUntouched =
+      saved !== undefined &&
+      form.otherText === saved.otherText &&
+      form.selections === saved.selections
+    if (savedAnswer && !(isUntouched && !readNativeChatQuestionAnswerDraft(savedAnswer))) {
       const isBlank =
         form.selections.every((picks) => picks.every((pick) => pick < 0)) &&
         form.otherText.every((text, qi) => text === (freeTextInputs?.[qi]?.initialValue ?? ''))

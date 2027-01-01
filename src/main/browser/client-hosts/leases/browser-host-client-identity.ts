@@ -8,7 +8,7 @@ import {
   writeFileDurableIfCurrent
 } from '../../../filesystem/durable-file-write'
 
-export const BROWSER_HOST_CLIENT_IDENTITY_FILE_NAME = 'browser-host-client-identity.json'
+const BROWSER_HOST_CLIENT_IDENTITY_FILE_NAME = 'browser-host-client-identity.json'
 
 const IDENTITY_STORE_VERSION = 1
 // Match the wire limit even when the stored value is corrupt.
@@ -17,7 +17,7 @@ const MAX_IDENTITY_FILE_BYTES = 4 * 1024
 
 type StoredIdentity = { kind: 'found'; id: string } | { kind: 'missing' | 'replace' | 'preserve' }
 
-export function browserHostClientIdentityPath(profileDirectory: string): string {
+function browserHostClientIdentityPath(profileDirectory: string): string {
   return join(profileDirectory, BROWSER_HOST_CLIENT_IDENTITY_FILE_NAME)
 }
 

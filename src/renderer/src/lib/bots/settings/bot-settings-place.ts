@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** One drill-in of the view; the root has none. */
 export type BotSettingsPage =

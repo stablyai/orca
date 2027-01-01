@@ -8,26 +8,24 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { offersUnifiedSidebar } from '#shared/settings/unified-sidebar-intro'
 
-export type LauncherOutro = 'tried' | 'later'
-
-/** `open` runs from Try it until its hint is answered or the launcher is left; `outro` is the card after an answer. */
+/** `open` runs from Try it until its hint is answered; `outro` is the card after an answer. */
 export const useLauncherIntro = create<{
   deferred: boolean
   saving: boolean
   open: boolean
-  outro: LauncherOutro | null
+  outro: boolean
 }>(() => ({
   deferred: false,
   saving: false,
   open: false,
-  outro: null
+  outro: false
 }))
 
 /** Other one-time prompts wait their turn. */
 export function useUnifiedIntroShowing(): boolean {
   const offered = useAppStoreKey('settings', offersUnifiedSidebar)
   const showing = useLauncherIntro(
-    (state) => (!state.deferred && offered) || state.saving || state.open || state.outro !== null
+    (state) => (!state.deferred && offered) || state.saving || state.open || state.outro
   )
   return isMainWindow() && showing
 }
@@ -41,7 +39,7 @@ export function openUnifiedSidebarSetting(): void {
   appStoreActions.openSettingsPage()
 }
 
-export const closeOutro = (): void => useLauncherIntro.setState({ outro: null })
+export const closeOutro = (): void => useLauncherIntro.setState({ outro: false })
 
 export function showIntroSaveError(): void {
   toast.error(
@@ -55,7 +53,7 @@ export function finishLauncherIntro(): void {
     return
   }
   const on = useAppStore.getState().settings?.experimentalUnifiedSidebar === true
-  useLauncherIntro.setState({ open: false, outro: on ? 'tried' : null })
+  useLauncherIntro.setState({ open: false, outro: on })
 }
 
 export async function showThreadsList(): Promise<void> {

@@ -47,7 +47,8 @@ export function acpChildRelayOpenWork(
       ...(translator.agentTurnCalls()?.ids() ?? [])
     ],
     wakeTasks: [...wakePinned],
-    subagents: translator.subagents.openIds
+    subagents: translator.subagents.openIds,
+    nonStoppableSubagents: translator.subagents.openNonStoppableIds
   })
   const droidUnknown =
     session.spec.agent === 'droid' &&

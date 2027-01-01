@@ -1,0 +1,169 @@
+name: Finish Hourly macOS Daemon JIT Runtime
+
+# Checks, packs and publishes the daemon that an hourly notarized with its app. Called once per chip by
+# publish-hourly-mac-daemon-jit-runtime.yml, so neither chip waits for the other. Holds no signing secrets.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      arch:
+        required: true
+        type: string
+      hourly_run_id:
+        required: true
+        type: string
+    secrets:
+      HOURLY_RELEASE_APP_ID:
+        required: true
+      HOURLY_RELEASE_APP_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    permissions:
+      actions: read
+    outputs:
+      found: ${{ steps.wait.outputs.found }}
+    steps:
+      - name: Wait for the hourly to notarize the daemon
+        id: wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.hourly_run_id }}
+          MAC_ARCH: ${{ inputs.arch }}
+        run: |
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          # All jobs of this repository share one hourly allowance of API calls, so ask rarely. No app job is done sooner.
+          sleep 720
+          for (( round = 1; SECONDS < 90 * 60; round++ )); do
+            pause=60 is_over=
+            if (( round % 5 == 0 )); then
+              # Read before the files, so a finished job cannot hide the one it uploaded last.
+              if finished="$(gh api "$run/jobs?per_page=100" --jq \
+                "[.jobs[] | select(.name == \"build-hourly-mac-arch ($MAC_ARCH)\" and .status == \"completed\")] | length")" &&
+                status="$(gh api "$run" --jq .status)"; then
+                [[ "$finished" != 1 && "$status" != completed ]] || is_over=1
+              else
+                pause=300
+              fi
+            fi
+            # Only an answer counts; a refused or failed call means asking again later.
+            if files="$(gh api "$run/artifacts?name=hourly-mac-daemon-notarized-$MAC_ARCH" --jq .total_count)"; then
+              if [[ "$files" == 1 ]]; then
+                echo "found=true" >>"$GITHUB_OUTPUT"
+                exit 0
+              fi
+              [[ -z "$is_over" ]] || break
+            else
+              pause=300
+            fi
+            sleep "$pause"
+          done
+          echo "::warning::The hourly notarized no daemon for $MAC_ARCH, so its Macs stay on Node."
+
+  # First run of the signed helper, on a machine that never held the signing secrets.
+  check:
+    needs: wait
+    if: needs.wait.outputs.found == 'true'
+    runs-on: ${{ inputs.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: hourly-mac-daemon-notarized-${{ inputs.arch }}
+          path: .build/notarized
+          run-id: ${{ inputs.hourly_run_id }}
+          github-token: ${{ github.token }}
+      - name: Check, open a terminal and pack
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir .build/unpacked
+          tar -xf .build/notarized/helper.tar -C .build/unpacked
+          bundle=".build/unpacked/Orca Agents.app"
+          codesign --verify --strict \
+            -R '=identifier "com.stablyai.orca" and anchor apple generic and certificate leaf[subject.OU] = "6CX3WHS9HZ" and notarized' \
+            "$bundle"
+          xcrun stapler validate "$bundle"
+          version="$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist")"
+          kind="$(plutil -extract OrcaAgentsRuntime raw "$bundle/Contents/Info.plist")"
+          if [[ "$version $kind" != "${TAG#v} bun-jit" ]]; then
+            echo "::error::This is the $kind daemon of $version, not the one of $TAG."
+            exit 1
+          fi
+          node config/scripts/desktop-build/build-mac-daemon-jit-asset.mjs check --bundle "$bundle"
+          node --input-type=module -e '
+            import { packDaemonJitAsset } from "./config/scripts/desktop-build/daemon-jit-release-asset.mjs"
+            packDaemonJitAsset(".build/notarized/helper.tar", ".build/asset")'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hourly-mac-daemon-checked-${{ inputs.arch }}
+          path: .build/asset/orca-daemon-runtime-darwin-${{ inputs.arch }}.zst*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  # Runs no repository code.
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: hourly-mac-daemon-checked-${{ inputs.arch }}
+      - name: Mint hourly repo token
+        id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.HOURLY_RELEASE_APP_ID }}
+          private-key: ${{ secrets.HOURLY_RELEASE_APP_PRIVATE_KEY }}
+          owner: stablyai
+          repositories: orca-hourly
+          permission-contents: write
+      - name: Add the runtime to the hourly
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          GH_REPO: stablyai/orca-hourly
+          TAG: ${{ inputs.tag }}
+          ASSET: orca-daemon-runtime-darwin-${{ inputs.arch }}.zst
+        run: |
+          set -euo pipefail
+          # The second checksum is for the unpacked file, which only the app sees.
+          head -n 1 "$ASSET.sha256" | sha256sum --check --strict
+          remote() {
+            gh release view "$TAG" --json assets | jq -r --arg name "$1" '.assets[] | select(.name == $name) | .digest'
+          }
+          existing="$(remote "$ASSET.sha256")"
+          if [[ -n "$existing" ]]; then
+            echo "::error::$TAG already has $ASSET. Delete both files by hand to rebuild."
+            exit 1
+          fi
+          # The app reads the checksum first, so a file without one is never used and is safe to replace.
+          gh release upload "$TAG" "$ASSET" --clobber
+          uploaded="$(remote "$ASSET")"
+          if [[ "$uploaded" != "sha256:$(sha256sum "$ASSET" | cut -d ' ' -f 1)" ]]; then
+            echo "::error::GitHub holds a different $ASSET ($uploaded)."
+            exit 1
+          fi
+          gh release upload "$TAG" "$ASSET.sha256"

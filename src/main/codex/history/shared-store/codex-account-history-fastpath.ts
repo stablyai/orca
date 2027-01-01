@@ -1,8 +1,8 @@
 import type { Dirent } from 'node:fs'
 import { realpath, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
   LINKED_MANAGED_HOME_MARKER,
   MANAGED_HOME_MARKER
@@ -127,7 +127,7 @@ export async function markHomeLinked(accountHome: string): Promise<boolean> {
   return (await lstatIfPresent(join(accountHome, LINKED_MANAGED_HOME_MARKER)))?.isFile() ?? false
 }
 
-export type CodexHistoryFastPathArgs = {
+type CodexHistoryFastPathArgs = {
   accountHome: string
   storeHome: string
   sqliteHome: string | null

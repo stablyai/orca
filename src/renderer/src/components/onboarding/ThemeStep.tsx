@@ -10,14 +10,14 @@ import { ThemeSlotControl, useThemeLooks } from './ThemeLookGallery'
 import { ThemeLookCarousel, openThemePluginDirectory } from './ThemeLookCarousel'
 import { ThemeModeControl } from './ThemeModeControl'
 import { themeLookSettingsUpdate } from './onboarding-theme-look-settings'
-import { terminalConfigImportSettingsUpdate } from '../../../../shared/terminal/appearance/terminal-config-import-preview'
-import type { TerminalConfigImportPreview } from '../../../../shared/terminal/appearance/terminal-config-import-preview'
+import { terminalConfigImportSettingsUpdate } from '#shared/terminal/appearance/terminal-config-import-preview'
+import type { TerminalConfigImportPreview } from '#shared/terminal/appearance/terminal-config-import-preview'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { appStoreActions } from '@/store/actions'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { DiscoveryStatusEmitted } from '../../../../shared/onboarding/onboarding-state-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { DiscoveryStatusEmitted } from '#shared/onboarding/onboarding-state-types'
 import type { ThemeLook, ThemeLookBase } from './onboarding-theme-looks'
 
 type ThemeStepProps = {
@@ -30,7 +30,7 @@ type ThemeStepProps = {
   onLookBaselineChange: (settings: GlobalSettings) => void
 }
 
-export function applyOnboardingThemeSelection(
+function applyOnboardingThemeSelection(
   id: GlobalSettings['theme'],
   onThemeChange: (theme: GlobalSettings['theme']) => void,
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>

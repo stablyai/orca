@@ -4,7 +4,7 @@ import { RPC_REQUEST_MIN_ACK_MS } from '../../../../transport/rpc/rpc-request-bu
 /** One tap's whole wait, connect included, shared by every page it reads. */
 export const OLDER_PAGE_BUDGET_MS = 15_000
 /** Bounds the pages one tap reads past pages that draw nothing. */
-export const OLDER_PAGES_PER_TAP = 8
+const OLDER_PAGES_PER_TAP = 8
 
 export type OlderPageStep = 'drew' | 'drew-nothing' | 'end' | 'failed' | 'unavailable'
 

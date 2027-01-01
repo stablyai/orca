@@ -11,7 +11,7 @@ type TeardownRouteSets = {
   close(error: Error): Promise<void>
 }
 
-export type BrowserClientHostCompositionTeardown = {
+type BrowserClientHostCompositionTeardown = {
   host: TeardownHost
   executor: TeardownExecutor
   routeSets: TeardownRouteSets

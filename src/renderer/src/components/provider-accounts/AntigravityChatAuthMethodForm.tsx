@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AntigravityChatApiKeyStatus } from '../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AntigravityChatApiKeyStatus } from '#shared/rpc-contract/accounts/antigravity-accounts-params'
 import {
   resolveAntigravityChatAuthConfig,
   type AntigravityChatAuthConfig
-} from '../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { errorMessage } from '#shared/errors/error-message'
 import { Button } from '../ui/button'
 import { antigravityChatAuthMethodLabel } from './AntigravityChatAuthMethodItems'
 import { AntigravityChatApiKeyField } from './AntigravityChatApiKeyField'

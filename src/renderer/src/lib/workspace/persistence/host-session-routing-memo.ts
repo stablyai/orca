@@ -13,13 +13,13 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { workspaceSessionPartitionHostId } from '../../../../../shared/workspace-session/workspace-session-partition-owner'
+} from '#shared/execution-host/execution-host'
+import { workspaceSessionPartitionHostId } from '#shared/workspace-session/workspace-session-partition-owner'
 import {
   parseWorkspaceKey,
   normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   catalogReattributedAwayFrom,
   indexWorktreeHostClaims
@@ -27,7 +27,7 @@ import {
 import {
   contestedPartitionHosts,
   pickPrimaryHostForClaims
-} from '../../../../../shared/workspace-session/workspace-session-contested-primary-host'
+} from '#shared/workspace-session/workspace-session-contested-primary-host'
 import { indexWorkspaceRuntimeHostOwnership } from '../ownership/workspace-runtime-host-ownership'
 import {
   tryUpdateRoutingIndexesIncrementally,

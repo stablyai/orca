@@ -12,6 +12,8 @@ export { blankIndentedMentions }
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
   remoteMembers?: readonly Pick<BotGroupRemoteMember, 'environmentId' | 'botId' | 'name'>[]
+  /** The room's host is older, so a draft shows who that host will reach. */
+  legacyMentionEnds?: boolean
 }
 type Named = Pick<Bot, 'id' | 'name'>
 
@@ -25,12 +27,31 @@ export type BotGroupMention = {
 }
 
 const EVERYONE = '@everyone'
-const MENTION_END = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
+// How a host without `bots.group-mention-punctuation.v1` ends a name.
+const LEGACY_MENTION_END = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
 // Full-width `，、：！？`, escaped: the orcad bundle must stay ASCII.
 const LEADING_GAP = /^[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]*$/u
 // CJK runs the next word, or full-width punctuation (`，、。：；！？）`), straight onto a name.
-const GLUED_END =
-  /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09]/u
+const CJK = String.raw`\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}`
+const GLUED = String.raw`[${CJK}\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09]`
+const GLUED_END = new RegExp(`^${GLUED}`, 'u')
+const DOTS = String.raw`[.\u2026]*`
+const NAME_STOP = String.raw`$|[\s,:;!?)\u2013\u2014]`
+const NAME_TAIL = `${DOTS}(?:${NAME_STOP}|[*_]+${DOTS}(?:${NAME_STOP}|${GLUED}))`
+const NAME_END = new RegExp(`^${NAME_TAIL}`, 'u')
+// A possessive addresses its bot only where the post opens; later it talks about the bot.
+const LEADING_NAME_END = new RegExp(String.raw`^(?:['\u2019][sS])?${NAME_TAIL}`, 'u')
+// `logs/**`, `arr[@x]`: a marker or bracket glued to code opens nothing.
+const NOT_CODE = String.raw`(?<![\p{L}\p{N}/)\]](?<![${CJK}]))`
+const BRACKETED = new RegExp(String.raw`(?<=${NOT_CODE}\[)@`, 'uy')
+const BRACKET_END = /^\](?!:)/u
+// Waking the whole room takes a plain end, or the same stars on both sides.
+const EVERYONE_STOP = String.raw`${DOTS}(?:$|[\s,:;!?)])`
+const EVERYONE_END = new RegExp(`^${EVERYONE_STOP}`, 'u')
+const STARRED_EVERYONE = new RegExp(
+  String.raw`(?<=${NOT_CODE}(?<!\*)(\*+))@everyone\1(?:${EVERYONE_STOP}|${GLUED})`,
+  'iuy'
+)
 // A reply's `@Name` ends wherever no word character follows, or at glued CJK as in messages.
 const REPLY_MENTION_END = /^(?![\p{L}\p{N}_])/u
 const QUOTED_ROOM_HISTORY = /<quoted_room_history>[\s\S]*?(?:<\/quoted_room_history>|(?![\s\S]))/gu
@@ -43,13 +64,18 @@ function putCandidate(list: string[] | undefined, id: string, reset: boolean): s
   return candidates
 }
 
+function matchesAt(pattern: RegExp, text: string, at: number): boolean {
+  pattern.lastIndex = at
+  return pattern.test(text)
+}
+
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
  *  or `none` with the unmatched `@word`. Send, draft and display all read mentions through this. */
 export function botGroupMentions(
   text: string,
   members: readonly Named[],
   everyone: readonly string[],
-  nameEnd = MENTION_END
+  nameEnd?: RegExp
 ): BotGroupMention[] {
   const mentions: BotGroupMention[] = []
   const foldedText = foldSearchText(text)
@@ -70,7 +96,9 @@ export function botGroupMentions(
     foldedStart = starts ? starts.indexOf(start, foldedStart) : start
     const rest = text.slice(start)
     const leading: boolean = leadingEnd !== null && LEADING_GAP.test(text.slice(leadingEnd, start))
-    // A separator (`nameEnd`) ends any name spelled here; a glued end only the longest (`@Sage봇x`).
+    const memberEnd = nameEnd ?? (leading ? LEADING_NAME_END : NAME_END)
+    const bracketed = !nameEnd && matchesAt(BRACKETED, text, start)
+    // A separator (`memberEnd`) ends any name spelled here; a glued end only the longest (`@Sage봇x`).
     let longestSpelled = 0
     let strongLength = -1
     let gluedLength = -1
@@ -85,7 +113,8 @@ export function botGroupMentions(
       longestSpelled = Math.max(longestSpelled, length)
       const after = rest.slice(1 + length)
       // A shorter separated name falls through but is shorter than `longestSpelled` too.
-      if (nameEnd.test(after) && length >= strongLength) {
+      const ended = memberEnd.test(after) || (bracketed && BRACKET_END.test(after))
+      if (ended && length >= strongLength) {
         strong = putCandidate(strong, bot.id, length > strongLength)
         strongLength = length
       } else if (length >= longestSpelled && GLUED_END.test(after)) {
@@ -97,7 +126,8 @@ export function botGroupMentions(
     const longest = gluedLength === longestSpelled ? gluedLength : strongLength
     const broadcast =
       /^@everyone/iu.test(rest) &&
-      (nameEnd.test(rest.slice(EVERYONE.length)) ||
+      ((nameEnd ?? EVERYONE_END).test(rest.slice(EVERYONE.length)) ||
+        (!nameEnd && matchesAt(STARRED_EVERYONE, text, start)) ||
         (EVERYONE.length - 1 >= longestSpelled && GLUED_END.test(rest.slice(EVERYONE.length))))
     // A member name spelled here (`Everyone Helper`) wins; one named exactly `Everyone` is ambiguous.
     const clash = broadcast && longest === EVERYONE.length - 1
@@ -132,7 +162,7 @@ export function remoteMemberKey(member: Pick<BotGroupRemoteMember, 'environmentI
   return `remote:${member.environmentId}:${member.botId}`
 }
 
-type RoomRoster = Pick<Room, 'members' | 'remoteMembers'>
+type RoomRoster = Pick<Room, 'members' | 'remoteMembers' | 'legacyMentionEnds'>
 
 /** The room's members as mentions name them: local bots by id, remote ones by their key. */
 function roomNamed(group: RoomRoster, bots: readonly Named[]): Named[] {
@@ -164,34 +194,34 @@ export function roomMentions(
     maskGroupMentionData(text, reply),
     roomNamed(group, bots),
     roomMemberIds(group),
-    nameEnd
+    nameEnd ?? (group.legacyMentionEnds ? LEGACY_MENTION_END : undefined)
   )
 }
 
 /** The other members a member's reply hands off to, each with where it is first named: every
  *  `@Name` outside quoted strings and quoted history, in order. `prose` already has its Markdown
- *  code and block quotes blanked in place. `@everyone` and an ambiguous name reach no one; the
- *  speaker never itself. */
+ *  code and block quotes blanked in place; a name in its `linkData` (ordered ranges) is not shown
+ *  and hands off to no one. `@everyone` and an ambiguous name reach no one; the
+ *  speaker never itself. A remote member is named, and speaks, by its key. */
 export function botGroupReplyMentions(
   prose: string,
   group: RoomRoster,
   bots: readonly Named[],
-  speakerId: string
+  speakerId: string,
+  linkData: readonly (readonly [start: number, end: number])[] = []
 ): { id: string; start: number }[] {
   const unquoted = prose.replace(QUOTED_ROOM_HISTORY, (span) => ' '.repeat(span.length))
   const named = new Map<string, number>()
-  // Names are matched against the whole room, so "@Sage Bot" never wakes a local "Sage"; but a
-  // hand-off wakes only this computer's members: a remote member is never asked by another bot.
-  const local = new Set(group.members.map((member) => member.botId))
+  let nextLink = 0
   for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, true)) {
+    while (nextLink < linkData.length && linkData[nextLink][1] <= mention.start) {
+      nextLink++
+    }
+    if (nextLink < linkData.length && linkData[nextLink][0] <= mention.start) {
+      continue
+    }
     const [id] = mention.ids
-    if (
-      mention.match === 'member' &&
-      id !== undefined &&
-      local.has(id) &&
-      id !== speakerId &&
-      !named.has(id)
-    ) {
+    if (mention.match === 'member' && id !== undefined && id !== speakerId && !named.has(id)) {
       named.set(id, mention.start)
     }
   }

@@ -53,7 +53,12 @@ function saveSettingsInMemory(failOnce: boolean): void {
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 350))
 
-const host = (saved: Partial<GlobalSettings>, presses: string[] = [], failOnce = false) =>
+const host = (
+  saved: Partial<GlobalSettings>,
+  presses: string[] = [],
+  failOnce = false,
+  after?: Partial<GlobalSettings>
+) =>
   defineFixture({
     width: 420,
     store: {
@@ -72,6 +77,10 @@ const host = (saved: Partial<GlobalSettings>, presses: string[] = [], failOnce =
           ?.click()
         await settle()
       }
+      if (after) {
+        await window.api.settings.set(after)
+        await settle()
+      }
     }
   })
 
@@ -83,6 +92,9 @@ export const seenSections = host(SEEN)
 export const newProfile = host({ sidebarSectionsIntro: 'new' })
 export const turnedOffBefore = host({ ...NEVER_SEEN, experimentalUnifiedSidebar: false })
 export const notNow = host(NEVER_SEEN, ['Not now'])
+export const turnedOnAfterNotNow = host(NEVER_SEEN, ['Not now'], false, {
+  experimentalUnifiedSidebar: true
+})
 export const triedIt = host(NEVER_SEEN, ['Try it'])
 export const showedThreads = host({ ...NEVER_SEEN, showProjectsSection: false }, [
   'Try it',

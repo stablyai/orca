@@ -298,7 +298,10 @@ it('projects accepted background removal without rescanning Git and holds mid-re
         runWorktreeChangeInvalidators(changedRepoId)
       }
       sendWorktreesChanged()
-    }
+    },
+    workspaceMetadataSet: () => {},
+    workspaceCleanupRunFinished: () => {},
+    codexHistorySizeChanged: () => {}
   })
 
   let acceptanceCheck: Promise<void> | undefined
@@ -354,18 +357,19 @@ it('projects accepted background removal without rescanning Git and holds mid-re
     options: {}
   } as unknown as WorktreeIpcContext
 
-  const accepted = await removeRegisteredLocalWorktree(
+  const accepted = await removeRegisteredLocalWorktree({
     context,
-    { worktreeId, force: true },
+    args: { worktreeId, force: true },
     repo,
-    repo.id,
-    listedWorktree,
-    'local',
-    undefined,
-    {},
-    false,
-    true
-  )
+    repoId: repo.id,
+    registeredWorktree: listedWorktree,
+    removalHostId: 'local',
+    removedMeta: undefined,
+    localWorktreeGitOptions: {},
+    hasLocalWorktreeGitOptions: false,
+    deleteBranch: true,
+    assertShown: async () => {}
+  })
   expect(acceptanceCheck).toBeDefined()
   await acceptanceCheck
   await settle()

@@ -5,6 +5,8 @@ import type {
   WslMoveMissingWorkspaceReason,
   WslMovePauseReason
 } from '#shared/wsl-move/wsl-move-pause-reason'
+import type { WslMoveTerminalStopCause } from '#shared/wsl-move/wsl-move-terminal-stop-cause'
+import type { WslMoveLiveTerminalKind } from '#shared/wsl-move/wsl-move-live-terminal'
 import type { WslMoveExitProof, WslMoveExitProofScope } from './wsl-move-exit-proof'
 import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { errorMessage } from '#shared/errors/error-message'
@@ -21,7 +23,7 @@ import {
   type WslMoveGateInputs
 } from './wsl-move-terminal-gate'
 
-export type WslMoveQuiesceScope = {
+type WslMoveQuiesceScope = {
   workspaceIds: readonly string[]
   workspaceKeys: ReadonlySet<string>
   /** Capture daemon session and distro before Sleep. */
@@ -32,6 +34,10 @@ export type WslMoveSleepResult = {
   failedWorktreeIds: string[]
   pauseReason?: WslMovePauseReason
   missingWorkspaceReason?: WslMoveMissingWorkspaceReason
+  /** With `terminal_stop`, for telemetry. */
+  terminalStopCause?: WslMoveTerminalStopCause
+  /** Of the terminals still running there, for the user only. */
+  terminalNames?: string[]
   /** Chats paused though nothing proved their agent gone, for telemetry's count. */
   unprovenChatIds?: string[]
 }
@@ -44,6 +50,9 @@ export type WslMoveQuiesceDeps = {
     workspaceIds: readonly string[],
     pausedIds: readonly string[]
   ) => Promise<WslMoveSleepResult>
+  /** How many terminals of the workspace ended only after a Sleep was given up, for telemetry. */
+  lateSleepEnds?: (workspaceId: string) => number
+  listPanes: () => readonly WslMoveRestoreHintPane[]
   /** Include degraded-mode PTYs absent from daemon censuses. */
   livePtyIds: (workspaceIds: readonly string[]) => readonly string[]
   /** The name the user knows a terminal by; null for one in no saved tab. */
@@ -113,8 +122,9 @@ async function chatsBlockingWslMovePause(
   return wslMoveChatBlockers((await gateInputs()).chats)
 }
 
-export type WslMoveQuiesceRefusalReason =
+type WslMoveQuiesceRefusalReason =
   | 'terminals-blocked'
+  | 'terminals-changed'
   | 'quiesce-in-progress'
   | 'fence-failed'
   | 'renderer-unavailable'
@@ -141,6 +151,8 @@ export type WslMoveQuiesceResult =
       pauseReason?: WslMovePauseReason
       missingWorkspaceReason?: WslMoveMissingWorkspaceReason
       liveSessionIds?: string[]
+      liveTerminal?: WslMoveLiveTerminalKind
+      terminalStopCause?: WslMoveTerminalStopCause
       terminalNames?: string[]
       windowTitle?: string
       otherDaemon?: WslMoveOtherDaemon
@@ -218,6 +230,11 @@ async function quiesceUnderLock(
     if (fencedGate.verdict === 'blocked') {
       return refuse({ reason: 'terminals-blocked', blockers: fencedGate.blockers })
     }
+    // A tab opened or restarted since the first Sleep: the move holds no history for it.
+    const paused = new Set(scope.panes.map(({ sessionId }) => decodeSavedLocalPtyId(sessionId)))
+    if (deps.listPanes().some(({ sessionId }) => !paused.has(decodeSavedLocalPtyId(sessionId)))) {
+      return refuse({ reason: 'terminals-changed' })
+    }
   } catch (error) {
     return refuse({ reason: 'quiesce-failed', detail: errorMessage(error) })
   }
@@ -264,7 +281,12 @@ async function proveAndRecord(
     const terminalNames = [
       ...new Set(live.flatMap((id) => deps.terminalName?.(decodeSavedLocalPtyId(id)) ?? []))
     ]
-    return refuse({ reason: 'terminals-live', liveSessionIds: [...live], terminalNames })
+    return refuse({
+      reason: 'terminals-live',
+      liveSessionIds: [...live],
+      liveTerminal: 'moved_recorded',
+      terminalNames
+    })
   }
   const distro = fenced.manifest.source.distro
   const mappedDrives = fenced.mappedDrives ?? []
@@ -285,6 +307,7 @@ async function proveAndRecord(
     return refuse({
       reason: 'terminals-live',
       liveSessionIds: proof.sessionIds,
+      liveTerminal: proof.liveTerminal,
       terminalNames: proof.terminalNames
     })
   }

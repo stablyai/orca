@@ -7,14 +7,14 @@ import type { TidyUpChat } from './bot-memory-tidy-up'
 /** The home files a Tidy-up run reads and writes; the pilot marker is found by `statFile`. */
 export type TidyUpFiles = Pick<
   BotHomeFilesystem,
-  'readText' | 'writeText' | 'replaceText' | 'makeDirectory' | 'statFile'
+  'readText' | 'writeText' | 'replaceText' | 'makeDirectory' | 'statFile' | 'fileMissing'
 >
 
 /** A bot's Tidy-up runs on ops only while this file is in its home (the pilot). */
 export const TIDY_UP_OPS_PILOT_FILE = '.orca-memory-pilot'
 /** Lines past this many that aren't facts (headings aside) keep a bot on whole-file Tidy-up: the
  *  snapshot would leave them out of every op and every limit. */
-export const TIDY_UP_OPS_MAX_PROSE_LINES = 5
+const TIDY_UP_OPS_MAX_PROSE_LINES = 5
 
 export function memoryFitsOps(memory: string): boolean {
   const facts = new Set(parseBotMemoryFacts(memory).map(({ line }) => line))

@@ -12,14 +12,14 @@ import {
   selectRuntimeAwareSshStatus
 } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
-import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   isRuntimeOwnedSshTargetId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getOrcadSshDeployment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+} from '#shared/execution-host/execution-host'
+import { getOrcadSshDeployment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 
 /**
@@ -28,7 +28,7 @@ import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/
  * `unverifiable`: the owning remote runtime is unreachable or has not published its SSH
  * state, so this client cannot see the target — not evidence that it is down.
  */
-export type WorktreeHostConnectionPhase =
+type WorktreeHostConnectionPhase =
   | 'local'
   | 'connecting'
   | 'connected'
@@ -152,7 +152,7 @@ export function selectWorktreeHostConnectionPhase(
  * The SSH connection this client's browser route dials. A recipe VM's target publishes no SSH
  * state, but its server's tunnel runs over that same connection, so the server's state stands in.
  */
-export function resolveBrowserRouteHostConnection(
+function resolveBrowserRouteHostConnection(
   state: AppState,
   statuses: RuntimeStatuses,
   worktreeId: string | null,

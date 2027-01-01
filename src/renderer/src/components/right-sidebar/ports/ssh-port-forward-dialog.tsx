@@ -1,4 +1,4 @@
-import React, { useId, useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -8,8 +8,10 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { Input } from '@/components/ui/input'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
@@ -50,6 +52,9 @@ export function SshPortForwardDialog({
   onClose: () => void
 }): React.JSX.Element {
   const isOpen = state.mode !== 'closed'
+  // No DialogTrigger: Radix only refocuses that, so closing would drop the keyboard on the page.
+  const returnFocus = useDialogFocusReturn(isOpen)
+  const [unsaved, setUnsaved] = useState(false)
 
   const initialRemotePort =
     state.mode === 'edit'
@@ -88,7 +93,13 @@ export function SshPortForwardDialog({
         }
       }}
     >
-      <DialogContent size="form" scrollable className="grid-rows-[auto_minmax(4rem,1fr)_auto]">
+      <DialogContent
+        size="form"
+        scrollable
+        className="grid-rows-[auto_minmax(4rem,1fr)_auto]"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved)}
+        onCloseAutoFocus={returnFocus}
+      >
         {state.mode !== 'closed' && (
           <PortForwardForm
             key={
@@ -104,6 +115,7 @@ export function SshPortForwardDialog({
             initialLabel={initialLabel}
             owner={state.owner}
             onClose={onClose}
+            onUnsavedChange={setUnsaved}
           />
         )}
       </DialogContent>
@@ -119,7 +131,8 @@ function PortForwardForm({
   initialRemoteHost,
   initialLabel,
   owner,
-  onClose
+  onClose,
+  onUnsavedChange
 }: {
   mode: 'add' | 'edit'
   editId?: string
@@ -129,12 +142,22 @@ function PortForwardForm({
   initialLabel: string
   owner: PortForwardOwner
   onClose: () => void
+  onUnsavedChange: (unsaved: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [remotePort, setRemotePort] = useState(initialRemotePort)
   const [localPort, setLocalPort] = useState(initialLocalPort)
   const [remoteHost, setRemoteHost] = useState(initialRemoteHost)
   const [label, setLabel] = useState(initialLabel)
+  const unsaved =
+    remotePort !== initialRemotePort ||
+    localPort !== initialLocalPort ||
+    remoteHost !== initialRemoteHost ||
+    label !== initialLabel
+  useEffect(() => {
+    onUnsavedChange(unsaved)
+    return () => onUnsavedChange(false)
+  }, [unsaved, onUnsavedChange])
   const remoteInput = useRef<HTMLInputElement>(null)
   const localInput = useRef<HTMLInputElement>(null)
   const errorId = useId()
@@ -187,7 +210,7 @@ function PortForwardForm({
     try {
       const change = {
         localPort: lPort,
-        remoteHost: remoteHost || 'localhost',
+        remoteHost: remoteHost.trim() || 'localhost',
         remotePort: rPort,
         label: label || undefined
       }

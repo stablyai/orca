@@ -50,7 +50,11 @@ export function MobileSessionTabRenameModal({
   })
 
   return (
-    <BottomDrawer visible={renameTarget != null} onClose={() => setRenameTarget(null)}>
+    <BottomDrawer
+      visible={renameTarget != null}
+      dismissible={!sheet.dirty}
+      onClose={() => setRenameTarget(null)}
+    >
       <TextInputSheetContent
         title={
           chat
@@ -62,6 +66,7 @@ export function MobileSessionTabRenameModal({
             ? t('session.sheets.chatName', 'Chat name')
             : t('session.sheets.terminalName', 'Terminal name')
         }
+        kind="name"
         {...sheet.sheetProps}
         allowEmpty={!chat}
         onSubmit={(title) => void sheet.submit(title)}

@@ -3,7 +3,7 @@ import {
   TERMINAL_CTRL_BACKSPACE_INPUT,
   TERMINAL_KITTY_ALT_ENTER_INPUT,
   TERMINAL_KITTY_SHIFT_ENTER_INPUT
-} from '../../../../src/shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
+} from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 import { SPECIAL_KEY_LABELS } from './terminal-key-definitions'
 
 export type TerminalAccessoryKey = {

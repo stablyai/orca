@@ -1,4 +1,4 @@
-import { createMermaidRendererStore } from '../../../../src/shared/document-preview/mermaid-diagram'
+import { createMermaidRendererStore } from '#shared/document-preview/mermaid-diagram'
 
 // Full pele is one module (the shell caps the page's asset count); it and the sanitizer load with the
 // page's first diagram, so pages without diagrams evaluate neither; KaTeX only for math labels.

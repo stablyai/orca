@@ -7,7 +7,7 @@
 import type { WslHostsAutoMove } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
 import { releaseAssetPolicyChannelForAppVersion } from '../../remote-policies/release-asset-policy-live-update'
 
-export const WSL_MOVE_AUTO_MOVE_QA_ENV = 'ORCA_QA_WSL_AUTO_MOVE_STAGE2'
+const WSL_MOVE_AUTO_MOVE_QA_ENV = 'ORCA_QA_WSL_AUTO_MOVE_STAGE2'
 
 /** `on`, `off`, or a percent 0–100; null when unset, unreadable, or not allowed on this build. */
 export function wslMoveAutoMoveQaOverride(

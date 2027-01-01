@@ -8,7 +8,7 @@ const EFFORT_REFUSAL = "unknown option '--effort'"
 const SESSION_PERSISTENCE_REFUSAL = "unknown option '--no-session-persistence'"
 
 /** Built-in tools text generation may call: prompts carry their context, but saved templates may name repo files to read. */
-export const CLAUDE_TEXT_GENERATION_TOOLS: readonly string[] = ['Read', 'Grep', 'Glob']
+const CLAUDE_TEXT_GENERATION_TOOLS: readonly string[] = ['Read', 'Grep', 'Glob']
 
 // Every built-in tool name in CLIs 1.0.69-2.0.42, which need the legacy syntax; fixed, since they no longer change.
 const LEGACY_CLAUDE_BUILTIN_TOOLS = [
@@ -125,7 +125,7 @@ export async function runClaudeBackgroundAttempts<T>(input: {
   return input.run(false)
 }
 
-export type ClaudeGenerationAttempt = {
+type ClaudeGenerationAttempt = {
   strictMcp: boolean
   legacyToolPolicy: boolean
   omitEffort: boolean

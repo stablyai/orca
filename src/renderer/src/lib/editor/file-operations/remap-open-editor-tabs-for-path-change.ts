@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { basename } from '@/lib/path'
 import {
   isOpenFileOnMoveOwner,
@@ -20,9 +20,9 @@ import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathSeparators,
   relativePathInsideRoot
-} from '../../../../../shared/file-access/cross-platform-path'
-import { markdownPreviewFileId } from '../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+} from '#shared/file-access/cross-platform-path'
+import { markdownPreviewFileId } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
 // Share flavor-aware containment so Windows/UNC/WSL case/separator variants retarget instead of stranding tabs on renamed paths.

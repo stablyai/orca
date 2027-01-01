@@ -1,11 +1,11 @@
 import { withSpan } from '../../../../observability/tracer'
-import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   CloseLifecycleTab,
   CloseTab,
   WorktreeTabSelector
-} from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+} from '#shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { assertProjectedSessionTabVisible } from './session-tab-browser-placement-projection'
 import { assertAgentSessionTabDestructiveMutationSupported } from './session-tab-agent-status-projection'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
@@ -85,6 +85,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
               reason: 'user',
               // Only explicit reasons prove confirmation; legacy reasonless closes do not.
               ...(params.force && params.reason !== undefined ? { force: true } : {}),
+              ...(params.pinConfirmed && params.reason !== undefined ? { pinConfirmed: true } : {}),
               ...(params.terminal ? { expectedTerminalHandle: params.terminal } : {}),
               ...(tabTarget.clientNavigationId
                 ? { clientNavigationId: tabTarget.clientNavigationId }

@@ -1,3 +1,19 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { readCodexLoginKey } from '../../../codex/app-server/codex-launch-login'
+import {
+  isCodexSessionAuthSwitched,
+  noteCodexSessionAuthFailure,
+  noteCodexSessionTurnSucceeded,
+  retireCodexAuthForHome
+} from '../../../codex/structured/launch/codex-auth-retirement'
+import { beginChildResetUpdate } from '../options/structured-agent-session-launch-reset'
+import { retainedStructuredAgentSessionWork } from '../delivery/structured-agent-session-outgrown-retirement'
+import {
+  usageLimitContinueMessageId,
+  usageLimitContinueTag
+} from './structured-agent-session-usage-limit-chain'
 import { describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalMessageItem,
@@ -43,7 +59,7 @@ function usageLimitedSession(
       reads: {
         outgrownChild: async () => ({
           signedOut: options.signedOut ?? false,
-          usageLimited: options.usageLimited ?? true,
+          limitedTurn: options.usageLimited === false ? undefined : { turnItemId: 'limited' },
           nextMessage: options.nextMessage ?? null,
           newestTurnCompletedAt: undefined
         })
@@ -60,6 +76,9 @@ function usageLimitedSession(
 async function retire(
   session: Session,
   race: {
+    scheduled?: boolean
+    switchingOn?: boolean
+    toolsChanged?: boolean
     duringWorkRead?: () => void
     childWorkOpensBeforeStop?: boolean
     nonAgentChildWorkOpensBeforeStop?: boolean
@@ -70,7 +89,7 @@ async function retire(
     providerHoldsDispatch?: boolean
     launchAccountKey?: string
     launchAuthRetired?: boolean
-    launchAuthSwitched?: boolean
+    launchAuthSwitched?: boolean | (() => Promise<boolean>)
     accountSwitch?: boolean
     next?: AgentJournalSubmission
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
@@ -101,14 +120,29 @@ async function retire(
     actionablePrompt: false,
     newestTurnCompletedAt: undefined
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies only the switch checks and replaces the journal read below.
+  const source = {
+    deps: {
+      adapter: { usageLimitWork: () => ({ schedule: true, command: false }) },
+      usageLimitAutoContinue: { isAutomaticAccountSwitchingOn: () => race.switchingOn ?? true },
+      store: { getRecord: () => ({ provider: 'antigravity' }) }
+    },
+    sessions: new Map(),
+    childWorkOpen: () => false,
+    readChildWork: () => []
+  } as unknown as Parameters<typeof retainedStructuredAgentSessionWork>[0]
   await retireOutgrownStructuredAgentSessionChild('s1', session, {
+    provider: 'antigravity',
+    launchToolsChanged: async () => race.toolsChanged === true,
     work: {
+      ...(race.scheduled
+        ? retainedStructuredAgentSessionWork(source, 's1')
+        : { childWorkOpen: () => childWorkOpen }),
       currentWork: async () => {
         race.duringWorkRead?.()
         return workAnswer
       },
       childWork: () => childWork,
-      childWorkOpen: () => childWorkOpen,
       ...(race.nonAgentChildWorkOpen !== undefined ||
       race.nonAgentChildWorkOpensBeforeStop !== undefined
         ? { nonAgentChildWorkOpen: () => nonAgentChildWorkOpen }
@@ -126,7 +160,12 @@ async function retire(
       ? { launchAuthRetired: () => race.launchAuthRetired! }
       : {}),
     ...(race.launchAuthSwitched !== undefined
-      ? { launchAuthSwitched: () => race.launchAuthSwitched! }
+      ? {
+          launchAuthSwitched:
+            typeof race.launchAuthSwitched === 'function'
+              ? race.launchAuthSwitched
+              : () => race.launchAuthSwitched === true
+        }
       : {}),
     ...(race.accountSwitch
       ? {
@@ -201,4 +240,94 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
       })
     ).toBe(false)
   })
+})
+
+it('keeps the current Antigravity login for its reset continue but replaces a switched login', async () => {
+  const next = {
+    ...MAIL_NOTICE_SUBMISSION,
+    origin: 'host' as const,
+    clientMessageId: usageLimitContinueMessageId(
+      1000,
+      usageLimitContinueTag({ turnItemId: 'limited' }),
+      '0123456789abcdef'
+    )
+  }
+  const { session } = usageLimitedSession({ accountKey: 'a' })
+  const scheduled = { scheduled: true, launchAccountKey: 'b' }
+  expect(await retire(session, { ...scheduled, accountSwitch: true })).toBe(false)
+  expect(await retire(session, { ...scheduled, next })).toBe(false)
+  expect(await retire(session, { ...scheduled, next, switchingOn: false })).toBe(false)
+  const person = { ...MAIL_NOTICE_SUBMISSION, origin: 'client' as const }
+  expect(await retire(session, { ...scheduled, next: person, launchAccountKey: 'a' })).toBe(true)
+  const healthy = usageLimitedSession({ usageLimited: false, accountKey: 'a' })
+  expect(await retire(healthy.session, { ...scheduled, next: person })).toBe(true)
+  expect(await retire(session, { next, launchAccountKey: 'a' })).toBe(false)
+  expect(await retire(session, { next, launchAccountKey: 'a', toolsChanged: true })).toBe(true)
+  expect(await retire(session, { next, launchAccountKey: 'b' })).toBe(true)
+  expect(await retire(session, { next, launchAccountKey: 'a', launchAuthSwitched: true })).toBe(
+    true
+  )
+  beginChildResetUpdate(session.child, {}, ['model'], false)
+  expect(await retire(session, { next, launchAccountKey: 'a' })).toBe(true)
+})
+
+it('ends a signed-out Codex chat over its background command only while its server still fails and the home has another account', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'codex-switched-login-'))
+  const signIn = (accountId: string, accessToken: string) =>
+    writeFile(
+      join(home, 'auth.json'),
+      JSON.stringify({ tokens: { access_token: accessToken, account_id: accountId } })
+    )
+  try {
+    await signIn('acct-a', 'token-1')
+    const launched = await readCodexLoginKey(home)
+    const codexSession = (launchLogin: string | null) => ({
+      ended: false,
+      codexHome: home,
+      auth: { epoch: 0 },
+      connection: {
+        pid: 1,
+        closed: false,
+        request: async () => undefined,
+        notify: () => {},
+        respond: () => true,
+        respondWithError: () => {},
+        close: async () => true,
+        launchLogin: Promise.resolve(launchLogin)
+      }
+    })
+    const ends = (chat: ReturnType<typeof codexSession>, origin: 'client' | 'host' = 'client') =>
+      retire(usageLimitedSession({ usageLimited: false, signedOut: true }).session, {
+        next: { ...MAIL_NOTICE_SUBMISSION, origin },
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
+        launchAuthSwitched: () => isCodexSessionAuthSwitched(chat)
+      })
+
+    const chat = codexSession(launched)
+    const sibling = { ...codexSession(launched), connection: chat.connection }
+    const unknownLogin = codexSession(null)
+    noteCodexSessionAuthFailure(chat)
+    noteCodexSessionAuthFailure(unknownLogin)
+
+    await signIn('acct-a', 'token-2')
+    expect(await ends(chat)).toBe(false)
+    await writeFile(join(home, 'auth.json'), '{')
+    expect(await ends(chat)).toBe(false)
+    await signIn('acct-b', 'token-3')
+    expect(await ends(unknownLogin)).toBe(false)
+    expect(await ends(codexSession(launched))).toBe(false)
+    expect(await ends(chat, 'host')).toBe(false)
+    expect(await ends(chat)).toBe(true)
+
+    noteCodexSessionTurnSucceeded(chat)
+    expect(await ends(chat)).toBe(false)
+    noteCodexSessionAuthFailure(chat)
+    expect(await ends(chat)).toBe(true)
+    noteCodexSessionTurnSucceeded(sibling)
+    expect(await ends(chat)).toBe(false)
+  } finally {
+    retireCodexAuthForHome(home)
+    await rm(home, { recursive: true, force: true })
+  }
 })

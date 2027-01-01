@@ -1,53 +1,16 @@
 import { ipcMain, nativeTheme, type BrowserWindow } from 'electron'
-import { isMacosTahoeOrNewer } from '../desktop-integration/macos-tahoe-release'
 import {
   titleBarOverlayOptions,
   type TitleBarOverlayColors
 } from '../presentation/window-title-bar-overlay'
 
-const activeRepaintJiggles = new WeakSet<BrowserWindow>()
 export function forceRepaint(window: BrowserWindow): void {
   // Timers/focus callbacks can run after WebContents dies but before BrowserWindow closes; guard both.
   if (window.isDestroyed() || window.webContents.isDestroyed()) {
     return
   }
+  // Native shell sizing uses height: 100%, so invalidate without mutating window bounds on any macOS release.
   window.webContents.invalidate()
-  // macOS 26 scene-backed frame writes deadlock; avoid device-emulation wake traps too. Native shell sizing no longer needs dvh reflow.
-  if (isMacosTahoeOrNewer()) {
-    return
-  }
-  if (window.isMaximized() || window.isFullScreen() || activeRepaintJiggles.has(window)) {
-    return
-  }
-  activeRepaintJiggles.add(window)
-  // AppKit show/restore dispatch cannot safely mutate its own scene; nudge in a fresh turn.
-  setTimeout(() => {
-    if (window.isDestroyed()) {
-      activeRepaintJiggles.delete(window)
-      return
-    }
-    const [width, height] = window.getSize()
-    // Clear the WeakSet even on native failure or this window can never repaint again.
-    try {
-      window.setSize(width + 1, height)
-    } catch {
-      activeRepaintJiggles.delete(window)
-      return
-    }
-    setTimeout(() => {
-      try {
-        if (!window.isDestroyed()) {
-          const [currentWidth, currentHeight] = window.getSize()
-          // Concurrent user resize owns the final bounds; never restore over it.
-          if (currentWidth === width + 1 && currentHeight === height) {
-            window.setSize(width, height)
-          }
-        }
-      } finally {
-        activeRepaintJiggles.delete(window)
-      }
-    }, 32)
-  }, 0)
 }
 
 export function installMacosVisibilityRepaint(window: BrowserWindow): void {
@@ -84,11 +47,8 @@ export function installMacosVisibilityRepaint(window: BrowserWindow): void {
 
   window.on('restore', repaintAfterVisibilityTransition)
   window.on('show', repaintAfterVisibilityTransition)
-  // Occlusion uncover may emit only focus; invalidate without resizing terminals on Cmd+Tab.
   window.on('focus', () => {
-    if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
-      window.webContents.invalidate()
-    }
+    forceRepaint(window)
   })
   window.on('closed', () => {
     clearDelayedRepaint()

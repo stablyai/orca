@@ -1,10 +1,11 @@
-import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
+import type { BotOpenRequest } from '#shared/window-ownership/bot-open-request'
 import type {
   WindowOwnershipSnapshot,
   WindowWorkspaceRef
-} from '../../../shared/window-ownership/window-claims'
-import type { PreloadWindowKind } from '../../../shared/window-ownership/window-identity-arguments'
+} from '#shared/window-ownership/window-claims'
+import type { PreloadWindowKind } from '#shared/window-ownership/window-identity-arguments'
 import type {
+  CrossWindowNotesSendTarget,
   OtherWindowTabOverview,
   OwnershipAgentLaunchAck,
   OwnershipAgentLaunchRequest,
@@ -13,19 +14,26 @@ import type {
   OwnershipHeldInputSettledNotice,
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
+  OwnershipNotesSendTargetsQuery,
+  OwnershipNotesSendTargetsReply,
   OwnershipReleaseRequest,
   OwnershipReleaseResponse,
+  OwnershipSendNotesSettledNotice,
+  OwnershipSendNotesToAgentInput,
+  OwnershipSendNotesToAgentReply,
+  OwnershipSendNotesToAgentRequest,
+  OwnershipSendNotesToAgentResult,
   TabSpotQuestion,
   TabWorkspaceSpot,
   WindowDropTab,
   WindowDropHighlightRequest,
   WindowDropHighlight
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 
 import type {
   FloatingRowEvent,
   FloatingRowMessage
-} from '../../../shared/window-ownership/floating-drag-row-contract'
+} from '#shared/window-ownership/floating-drag-row-contract'
 
 export type WindowOwnershipApi = {
   readonly windowKey: string
@@ -47,14 +55,23 @@ export type WindowOwnershipApi = {
     readonly onEvent: (callback: (event: FloatingRowEvent) => void) => () => void
   }
   onDropHighlightChanged?: (callback: (state: WindowDropHighlight | null) => void) => () => void
-  listOtherWindowTabs?: () => Promise<readonly OtherWindowTabOverview[]>
+  /** Tabs of split workspaces in other windows, and of the `alsoIn` workspaces they show whole. */
+  listOtherWindowTabs?: (
+    alsoIn?: readonly WindowWorkspaceRef[]
+  ) => Promise<readonly OtherWindowTabOverview[]>
   onChanged: (callback: (snapshot: WindowOwnershipSnapshot) => void) => () => void
   onMoved: (callback: (notice: OwnershipMovedNotice) => void) => () => void
   onMoveFailed: (callback: (notice: OwnershipMoveFailedNotice) => void) => () => void
   onCreatedElsewhere: (callback: (notice: OwnershipCreatedElsewhereNotice) => void) => () => void
   select: (
     workspace: WindowWorkspaceRef,
-    options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
+    options?: {
+      focus?: boolean
+      tabId?: string
+      portUrl?: string
+      revealFolderPath?: string
+      providesInitialSurface?: boolean
+    }
   ) => Promise<{ ok: boolean }>
   openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
   onBotOpen?: (callback: (request: BotOpenRequest) => void) => () => void
@@ -63,6 +80,21 @@ export type WindowOwnershipApi = {
   launchAgent: (request: OwnershipAgentLaunchRequest) => Promise<OwnershipAgentLaunchResult>
   onLaunchAgent: (callback: (request: OwnershipAgentLaunchRequest) => void) => () => void
   replyLaunchAgentResult: (ack: OwnershipAgentLaunchAck) => void
+  listNotesSendTargets?: (
+    workspace: WindowWorkspaceRef
+  ) => Promise<readonly CrossWindowNotesSendTarget[]>
+  onNotesSendTargetsRequest?: (
+    callback: (query: OwnershipNotesSendTargetsQuery) => void
+  ) => () => void
+  replyNotesSendTargets?: (reply: OwnershipNotesSendTargetsReply) => void
+  sendNotesToAgent?: (
+    request: OwnershipSendNotesToAgentInput
+  ) => Promise<OwnershipSendNotesToAgentResult>
+  onSendNotesToAgentRequest?: (
+    callback: (request: OwnershipSendNotesToAgentRequest) => void
+  ) => () => void
+  replySendNotesToAgent?: (reply: OwnershipSendNotesToAgentReply) => void
+  onSendNotesSettled?: (callback: (notice: OwnershipSendNotesSettledNotice) => void) => () => void
   onRelease: (callback: (request: OwnershipReleaseRequest) => void) => () => void
   onReleaseAborted: (callback: (payload: { transferId: string }) => void) => () => void
   onHeldInputSettled?: (callback: (notice: OwnershipHeldInputSettledNotice) => void) => () => void

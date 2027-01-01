@@ -22,7 +22,7 @@ import { diffJsonValues } from '#shared/workspace-layout/layout-cache-oracle-dif
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from './layout-cache-oracle-gate'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import type { ProjectedPartition } from './projected-layout-partition'
 import { workspaceFromPartitionLoad } from './workspace-layout-partition-reload'
 
@@ -46,7 +46,7 @@ export type WorkspaceBrowserHydration = {
   readonly browserPagesByWorkspace?: Record<string, PersistedBrowserPage[]>
 }
 
-export function readPartitionBrowserHydration(
+function readPartitionBrowserHydration(
   loaded: LoadedWorkspaceLayoutRead | null | undefined,
   key: string,
   session?: WorkspaceSessionState | null
@@ -205,7 +205,7 @@ export function addDirtyPartition(
   return new Set([...(dirty ?? []), hostId])
 }
 
-export function watchWorkspaceLayoutStore(
+function watchWorkspaceLayoutStore(
   store: Pick<
     RuntimeStore,
     'onWorkspaceSessionWritten' | 'onWorkspaceSessionOperationEnded' | 'onStateWritten'
@@ -268,7 +268,7 @@ export function createStreamFailureLogger(): (what: string, error: unknown) => v
   }
 }
 
-export type LayoutReplyFrameSeqCandidate = {
+type LayoutReplyFrameSeqCandidate = {
   readonly frameSeq?: unknown
 }
 

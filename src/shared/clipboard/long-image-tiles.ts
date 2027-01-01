@@ -1,11 +1,11 @@
 import type { ClipboardImageDimensions } from './clipboard-image'
 
 /** A tall screenshot above this height:width ratio loses its text when scaled to one long edge. */
-export const LONG_IMAGE_TILE_ASPECT_RATIO = 3
+const LONG_IMAGE_TILE_ASPECT_RATIO = 3
 /** Tiles may not shrink below this width, or their text stops being legible. */
-export const LONG_IMAGE_TILE_MIN_WIDTH_PX = 700
+const LONG_IMAGE_TILE_MIN_WIDTH_PX = 700
 /** Lines cut at a tile seam still read once, because neighbours repeat this much of the image. */
-export const LONG_IMAGE_TILE_OVERLAP_PX = 100
+const LONG_IMAGE_TILE_OVERLAP_PX = 100
 
 export type LongImageTile = ClipboardImageDimensions & {
   /** Top-left corner in the source image. */

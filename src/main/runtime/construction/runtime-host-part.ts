@@ -12,6 +12,7 @@ import {
 } from '../../bots/team-share/teammate-view-caller'
 import { collectMemorySnapshot } from '../../memory/collector'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
+import { checkOpenCodeTerminals } from '../../pty/opencode-terminal-profile'
 import { RuntimeAccountController } from '../agent-session/environment/runtime-account-controller'
 import { recoverStructuredSessionQuestions } from '../agent-session/lifecycle/structured-session-question-recovery'
 import {
@@ -29,6 +30,7 @@ import {
   MACHINE_NAME_PUBLISH_WAIT_MS,
   RuntimeMachineName
 } from '../hosts/platform-probe/runtime-machine-name'
+import { settleTerminalServiceStart } from '../workspaces/removal/terminal-service-start'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { RuntimeInputs } from '../parts/runtime-inputs'
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
@@ -46,8 +48,19 @@ export class RuntimeHostPart implements RuntimeHost {
   readonly inputs: RuntimeInputs
   readonly store: RuntimeStore | null
   readonly agentSessionClaimSigner: AgentSessionClaimSigner
-  readonly accounts = new RuntimeAccountController((change) =>
-    this.deps.usageLimits().onClaudeAccountSelected(change)
+  readonly accounts = new RuntimeAccountController(
+    (change) => this.deps.usageLimits().onClaudeAccountSelected(change),
+    async (accountId) => {
+      await settleTerminalServiceStart({ parts: { ptyHost: this.deps.ptyHost() } })
+      await checkOpenCodeTerminals(this.getLocalProvider(), accountId, (id) => {
+        const { leaves, windowTabs } = this.deps.records()
+        const leaf = Array.from(leaves.values()).find((entry) => entry.ptyId === id)
+        return (
+          leaf &&
+          (leaf.paneTitle || windowTabs.get(leaf.tabId)?.title || leaf.title || leaf.lastOscTitle)
+        )
+      })
+    }
   )
   readonly machineName = new RuntimeMachineName(() => this.store?.getSettings?.().machineName)
   botShareDevices: BotShareDevices | null = null

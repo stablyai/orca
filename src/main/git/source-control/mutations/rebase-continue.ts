@@ -5,10 +5,10 @@ import type {
   ContinueRebaseRequest,
   ContinueRebaseResult,
   RebaseStopToken
-} from '../../../../shared/git/status/git-status-types'
-import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
-import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
-import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
+} from '#shared/git/status/git-status-types'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
+import { runWithGitWorktreeOperationLock } from '#shared/git/worktrees/git-worktree-operation-lock'
 import {
   type GitRuntimeOptions,
   gitOptionsForWorktree
@@ -22,6 +22,10 @@ import { resolveGitDir } from '../resolve-git-dir'
 import { readRebaseDirIdentity } from './operation-run-identity'
 import { AUTOSTASH_REAPPLY_CONFLICT, detectConflictOperation } from './git-conflict-operation'
 import { takeOrcaRebaseProvenance } from './orca-rebase-provenance'
+import {
+  hasUnstagedConflictResolutions,
+  UNSTAGED_CONFLICT_RESOLUTIONS
+} from './unstaged-conflict-resolutions'
 import { joinGitOutput, readGitErrorOutput } from './git-command-output'
 import { keepRebaseCommentLines, readKeepMessageConfig } from './prepared-commit-message'
 
@@ -101,6 +105,10 @@ async function continueRebaseUnlocked(
   const before = await readRebaseStopToken(worktreePath, options)
   if (!expected || !sameStop(expected, before)) {
     return { outcome: 'stale', stop: before, branch }
+  }
+  // Git itself refuses unstaged changes here, but not a kept file that Unstage left untracked.
+  if (await hasUnstagedConflictResolutions(worktreePath, options)) {
+    return { outcome: 'failed', message: UNSTAGED_CONFLICT_RESOLUTIONS, stop: before, branch }
   }
   const gitDir = await resolveGitDir(worktreePath, options)
   const execution = gitOptionsForWorktree(worktreePath, options)
