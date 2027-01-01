@@ -14,6 +14,16 @@ export function stripUnsafeDisplayCharacters(value: string): string {
   return value.replace(UNSAFE_DISPLAY_CHARACTERS, '')
 }
 
+/** The characters that can reorder or hide text, as JSON writes them. */
+export function escapeUnsafeDisplayCharacters(value: string): string {
+  return value.replace(UNSAFE_DISPLAY_CHARACTERS, (character) =>
+    character
+      .split('')
+      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`)
+      .join('')
+  )
+}
+
 // \s omits U+0085 (NEL), which would otherwise be stripped as a control and join words.
 const LINE_SPACE_RUNS = /[\s\u0085]+/g
 

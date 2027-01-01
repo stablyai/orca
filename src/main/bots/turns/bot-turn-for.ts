@@ -61,12 +61,14 @@ export async function runningTurnOf(
  *  it goes on with and the workers whose report woke it. */
 export function peopleTurnIsFor(turn: BotActingTurn): BotRequestAsker[] {
   const from = turn.goesOn ?? turn
+  const { joinedWork = [] } = turn
   if (from.reportFor) {
-    return from.reportFor
+    return distinctAskers([...from.reportFor, ...joinedWork])
   }
   const { people, notOwner } = from.isFor ?? { people: turn.askers }
   return distinctAskers([
     ...people,
+    ...joinedWork,
     // Woken by mail of nobody's worker, it reads back to the newest message, which the mail may have
     // nothing to do with: everyone it acts for counts.
     ...(from.readBack ? [...from.askers, ...turn.askers] : []),

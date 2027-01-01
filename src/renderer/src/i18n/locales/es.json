@@ -2873,7 +2873,6 @@
       "cba0fafda5": "La página activa sigue abierta. Vuelve a intentarlo con la lista o cambia de vista.",
       "1468601e7b": "La lista de espacios de trabajo tuvo un error.",
       "bdc71dddc9": "El espacio de trabajo activo sigue abierto. Vuelve a intentarlo con la lista o cambia de vista.",
-      "c1cf0b0e4a": "Contraer panel",
       "8504ddf267": "La aplicación sigue ejecutándose. Vuelve a intentar cargar el espacio de trabajo o usa el menú para informar los detalles del fallo.",
       "df1d56bf87": "La vista del espacio de trabajo tuvo un error.",
       "9e0b441a91": "Alternar barra lateral derecha",
@@ -6173,7 +6172,6 @@
             "inputClosedRestart": "Reiniciar"
           },
           "TerminalPane": {
-            "ac112e9036": "Quitar título",
             "f984ab2a30": "Quitar título del panel: {{value0}}",
             "cc5a2dc706": "Editar título del panel: {{value0}}",
             "7dbbfcbecc": "Título del panel"
@@ -14336,6 +14334,7 @@
           "pathGroup": "Cómo se conecta el teléfono a este equipo",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "El teléfono puede usar datos móviles o cualquier red Wi‑Fi. El inicio de sesión solo es necesario para Relay.",
+          "signedInDescription": "El teléfono puede usar datos móviles o cualquier red Wi‑Fi.",
           "relayUnavailable": "Orca Relay no está disponible en esta compilación. Usa LAN.",
           "signInAgain": "Iniciar sesión nuevamente",
           "localTitle": "LAN",
@@ -14375,9 +14374,6 @@
           "howToUseDescription": "Haz clic para copiar un prompt para un worktree vinculado con la habilidad de Linear instalada.",
           "manageConnectionHint": "Revisa los espacios de trabajo de Linear conectados y las claves de API en",
           "manageConnectionLink": "Integraciones"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay está en fase beta."
         },
         "EditorFontFamilySetting": {
           "description": "Se aplica a editores, diferencias y código Markdown. Déjalo vacío para usar la fuente del terminal.",
@@ -18330,8 +18326,8 @@
           "b622eba64d": "Atrás",
           "65b3f2e8bc": "Generando…",
           "27735e5f4e": "QR de emparejamiento",
-          "010dddcf27": "Copiar código de emparejamiento",
-          "4c1df4eba7": "¿No puedes escanear?",
+          "010dddcf27": "Copiar código",
+          "pasteOnPhone": "En Orca Mobile, toca «Pegar código».",
           "85067b9e06": "Actualizar interfaces de red",
           "dfd2aa9d5d": "Red",
           "3960f5c339": "Paso 2 de 2",
@@ -18358,13 +18354,12 @@
           "d0b52871ce": "Tus teléfonos están emparejados.",
           "051978a785": "Tu teléfono está emparejado.",
           "pairingQrError": "Este código de emparejamiento no se pudo representar como código QR. Cópialo en Orca Mobile.",
-          "directAddressDisclosure": "Conexión local",
           "directAddressHint": "Elige una conexión cercana más rápida por Wi-Fi o Tailscale. Relay sigue funcionando cuando estás fuera.",
           "pairingCodeReady": "Código de emparejamiento listo",
           "noRelayCode": "No hay código de emparejamiento disponible",
           "noPairingCode": "No hay código de emparejamiento disponible",
           "qrSignInRequired": "Inicia sesión para crear un código de emparejamiento de Relay",
-          "qrRenderFailed": "No se pudo generar el código QR; copia el código de abajo",
+          "qrRenderFailed": "No se pudo generar el código QR. Copia el código de emparejamiento.",
           "qrGeneratePrompt": "Genera un código de emparejamiento para continuar",
           "pairThisMac": "Empareja este Mac.",
           "pairThisPc": "Empareja este PC.",
@@ -30929,6 +30924,8 @@
       "tabReopenClosed": "Reabrir pestaña cerrada",
       "tabMoveLeft": "Mover pestaña activa a la izquierda",
       "tabMoveRight": "Mover pestaña activa a la derecha",
+      "tabFocusNextPane": "Enfocar el panel siguiente (todos los tipos)",
+      "tabFocusPreviousPane": "Enfocar el panel anterior (todos los tipos)",
       "tabNextSameType": "Pestaña siguiente (mismo tipo)",
       "tabPreviousSameType": "Pestaña anterior (mismo tipo)",
       "tabNextAllTypes": "Pestaña siguiente (todos los tipos)",
@@ -31019,7 +31016,9 @@
       "pageSearch": "Buscar en esta página",
       "editorNavigateBack": "Navegar hacia atrás",
       "editorNavigateForward": "Navegar hacia adelante",
-      "editorGoToSymbolInWorkspace": "Ir al símbolo en el espacio de trabajo"
+      "editorGoToSymbolInWorkspace": "Ir al símbolo en el espacio de trabajo",
+      "chatMoveEarlier": "Mover el chat antes del panel anterior",
+      "chatMoveLater": "Mover el chat después del panel siguiente"
     },
     "group": {
       "global": "Global",
@@ -31372,7 +31371,11 @@
         "hostRestarted": "El host se reinició durante la subida del archivo adjunto.",
         "overLimit": "'{{fileName}}' ocupa {{fileSize}} y supera el límite de {{limit}} para archivos adjuntos del chat"
       }
-    }
+    },
+    "moveLeft": "Mover el chat a la izquierda",
+    "moveRight": "Mover el chat a la derecha",
+    "moveUp": "Mover el chat hacia arriba",
+    "moveDown": "Mover el chat hacia abajo"
   },
   "runtime": {
     "health": {
@@ -34258,6 +34261,7 @@
       "markUnread": "Marcar como no leído",
       "delete": "Eliminar bot",
       "runsOn": "Se ejecuta en {{host}}",
+      "noLongerShared": "Ya no está compartido",
       "disconnected": "Desconectado",
       "hostFull": "Límite de conexiones alcanzado",
       "idle": "Inactivo",
@@ -36926,7 +36930,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
-      "unshared": "Este agente ya no está compartido."
+      "unshared": "Este agente ya no está compartido.",
+      "ownerLeft": "{{owner}} ya no está en {{team}}, así que {{bot}} ya no está compartido.",
+      "removeEnded": "Quitar {{bot}}"
     },
     "windowMenu": {
       "busy": "El bot ya se está moviendo entre ventanas.",
@@ -37296,7 +37302,8 @@
     "member": {
       "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
       "adminOnly": "Solo un administrador puede hacer esto.",
-      "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo."
+      "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo.",
+      "teamOwnerLeft": "{{owner}} ya no está en {{team}}, así que no puedes usar {{bot}} en este momento."
     },
     "delete": {
       "chats": "Esto elimina para siempre a {{name}} y todos sus chats.",

@@ -2818,7 +2818,6 @@
       "cba0fafda5": "活动页面保持打开状态，重试列表或切换视图",
       "1468601e7b": "工作区列表出现错误",
       "bdc71dddc9": "活动工作区保持打开状态，重试列表或切换视图",
-      "c1cf0b0e4a": "折叠窗格",
       "8504ddf267": "应用仍在运行，请重试工作区界面，或通过菜单报告崩溃详情",
       "df1d56bf87": "工作区界面遇到错误",
       "9e0b441a91": "切换右侧边栏",
@@ -6072,7 +6071,6 @@
             "inputClosedRestart": "重新启动"
           },
           "TerminalPane": {
-            "ac112e9036": "删除标题",
             "f984ab2a30": "删除窗格标题：{{value0}}",
             "cc5a2dc706": "编辑窗格标题：{{value0}}",
             "7dbbfcbecc": "窗格标题"
@@ -14115,6 +14113,7 @@
           "pathGroup": "手机访问此电脑的方式",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "手机可通过蜂窝网络或任意 Wi‑Fi 连接，仅 Relay 需要登录",
+          "signedInDescription": "手机可通过蜂窝网络或任意 Wi‑Fi 连接",
           "relayUnavailable": "此版本不支持 Orca Relay，请使用局域网",
           "signInAgain": "重新登录",
           "localTitle": "局域网",
@@ -14154,9 +14153,6 @@
           "howToUseDescription": "点击可复制提示词，用于已安装 Linear 技能的关联工作树。",
           "manageConnectionHint": "可在此查看已连接的 Linear 工作区和 API 密钥：",
           "manageConnectionLink": "集成"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay 目前处于测试阶段"
         },
         "EditorFontFamilySetting": {
           "description": "适用于编辑器、差异视图和 Markdown 代码。留空以使用终端字体。",
@@ -18045,7 +18041,7 @@
           "65b3f2e8bc": "生成…",
           "27735e5f4e": "配对二维码",
           "010dddcf27": "复制配对码",
-          "4c1df4eba7": "无法扫描？",
+          "pasteOnPhone": "在 Orca Mobile 中轻点“粘贴配对码”。",
           "85067b9e06": "刷新网络接口",
           "dfd2aa9d5d": "网络",
           "3960f5c339": "第 2 步(共 2 步)",
@@ -18072,12 +18068,11 @@
           "d0b52871ce": "你的手机已配对",
           "051978a785": "你的手机已配对",
           "pairingQrError": "无法将此配对码呈现为二维码，请改为将其复制到 Orca Mobile",
-          "directAddressDisclosure": "本地连接",
           "directAddressHint": "选择更快的附近 Wi-Fi 或 Tailscale 连接。外出时仍可使用 Relay。",
           "noRelayCode": "没有可用的配对码",
           "noPairingCode": "没有可用的配对码",
           "qrSignInRequired": "登录以创建 Relay 配对码",
-          "qrRenderFailed": "无法渲染二维码 — 请复制下方代码",
+          "qrRenderFailed": "无法渲染二维码，请改为复制配对码",
           "qrGeneratePrompt": "生成配对码以继续",
           "pairingCodeReady": "配对码已就绪",
           "pairThisMac": "配对此 Mac",
@@ -30408,7 +30403,11 @@
         "hostRestarted": "上传附件期间主机已重新启动。",
         "overLimit": "“{{fileName}}”大小为 {{fileSize}}，超过了 {{limit}} 的聊天附件上限"
       }
-    }
+    },
+    "moveLeft": "将聊天移到左侧",
+    "moveRight": "将聊天移到右侧",
+    "moveUp": "将聊天移到上方",
+    "moveDown": "将聊天移到下方"
   },
   "quitAndStopAllSessions": {
     "title": "完全退出",
@@ -30444,6 +30443,8 @@
       "tabReopenClosed": "重新打开已关闭的标签页",
       "tabMoveLeft": "将活动标签页左移",
       "tabMoveRight": "将活动标签页右移",
+      "tabFocusNextPane": "聚焦下一个窗格（所有类型）",
+      "tabFocusPreviousPane": "聚焦上一个窗格（所有类型）",
       "tabNextSameType": "下一个标签页（同类型）",
       "tabPreviousSameType": "上一个标签页（同类型）",
       "tabNextAllTypes": "下一个标签页（所有类型）",
@@ -30534,7 +30535,9 @@
       "pageSearch": "在此页面中搜索",
       "editorNavigateBack": "后退导航",
       "editorNavigateForward": "前进导航",
-      "editorGoToSymbolInWorkspace": "转到工作区中的符号"
+      "editorGoToSymbolInWorkspace": "转到工作区中的符号",
+      "chatMoveEarlier": "将聊天移到上一个窗格之前",
+      "chatMoveLater": "将聊天移到下一个窗格之后"
     },
     "group": {
       "global": "全局",
@@ -33148,6 +33151,7 @@
       "hostFull": "已达到连接上限",
       "connecting": "正在连接…",
       "runsOn": "在 {{host}} 上运行",
+      "noLongerShared": "已停止共享",
       "deleteTitle": "要删除 {{name}} 吗？",
       "deleteDescription": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",
@@ -36164,7 +36168,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的电脑处于离线状态",
-      "unshared": "此智能体已停止共享。"
+      "unshared": "此智能体已停止共享。",
+      "ownerLeft": "{{owner}} 已不在 {{team}} 团队中，因此 {{bot}} 已停止共享。",
+      "removeEnded": "移除 {{bot}}"
     },
     "windowMenu": {
       "busy": "bot 正在窗口间移动。",
@@ -36522,7 +36528,8 @@
     "member": {
       "askAdmin": "只有管理员可以执行此操作。请联系{{names}}。",
       "adminOnly": "只有管理员可以执行此操作。",
-      "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。"
+      "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。",
+      "teamOwnerLeft": "{{owner}} 已不在 {{team}} 团队中，因此你目前无法使用 {{bot}}。"
     },
     "delete": {
       "chats": "这将永久删除 {{name}} 及其所有聊天",

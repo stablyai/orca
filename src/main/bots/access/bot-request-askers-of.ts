@@ -18,14 +18,16 @@ import {
 /** The turn's askers, and someone Orca can't name when a paired device it can't place as the owner or
  *  a teammate typed in the turn, so the receiving bot never reads the request as the owner's. */
 export function requestAskersOf(
-  turn: Pick<BotActingTurn, 'askers' | 'typedByUnnamed' | 'goesOn' | 'reportFor'>
+  turn: Pick<BotActingTurn, 'askers' | 'typedByUnnamed' | 'goesOn' | 'reportFor' | 'joined'>
 ): BotRequestAsker[] {
-  const { goesOn } = turn
+  const { goesOn, joined = [] } = turn
   const { reportFor } = goesOn ?? turn
   if (reportFor) {
-    return reportFor
+    return distinctAskers([...reportFor, ...joined])
   }
-  const askers = goesOn ? distinctAskers([...turn.askers, ...requestAskersOf(goesOn)]) : turn.askers
+  const askers = goesOn
+    ? distinctAskers([...turn.askers, ...requestAskersOf(goesOn), ...joined])
+    : turn.askers
   return turn.typedByUnnamed === true ? distinctAskers([...askers, { kind: 'unknown' }]) : askers
 }
 

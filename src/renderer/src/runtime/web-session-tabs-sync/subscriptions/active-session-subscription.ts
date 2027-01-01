@@ -214,6 +214,7 @@ export function installActiveSessionTabsSubscription({
     return settle
   }
 
+  const streamed = { environmentId, worktreeId: activeWorktreeId }
   const parking = installWindowVisibilitySubscriptionParking([
     holdWhileRelayedHostAsleep(environmentId, {
       subscribe: (isCurrent, { ended }) =>
@@ -238,10 +239,9 @@ export function installActiveSessionTabsSubscription({
                 console.warn('[web-session-tabs-sync] subscription failed:', response.error.message)
                 ended()
                 if (streamEvents.isSessionTabsAccessRefusal(response.error)) {
-                  streamEvents.noteSessionTabsStreamRefused({
-                    environmentId,
-                    worktreeId: activeWorktreeId
-                  })
+                  streamEvents.noteSessionTabsStreamRefused(streamed)
+                } else {
+                  streamEvents.noteSessionTabsStreamFailed(streamed)
                 }
                 return
               }
@@ -285,6 +285,7 @@ export function installActiveSessionTabsSubscription({
             onError: (error) => {
               if (isCurrent()) {
                 console.warn('[web-session-tabs-sync] subscription error:', error.message)
+                streamEvents.noteSessionTabsStreamFailed(streamed)
               }
             },
             onClose: () => {
@@ -294,7 +295,10 @@ export function installActiveSessionTabsSubscription({
             }
           }
         ),
-      onSubscribeError: streamEvents.warnSessionTabsSubscribeFailed,
+      onSubscribeError: (error) => {
+        streamEvents.warnSessionTabsSubscribeFailed(error)
+        streamEvents.noteSessionTabsStreamFailed(streamed)
+      },
       onUnsubscribeError: streamEvents.warnSessionTabsUnsubscribeFailed
     })
   ])

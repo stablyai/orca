@@ -1,6 +1,6 @@
 // A teammate's own list in their agent's Home is never first read empty: before any of their calls
 // reads or writes a tab list, their Home Chat is opened into it, selected, as `bots.chat.open` makes it.
-import { botHomeOpenable } from '#shared/bots/chats/bot-home-of'
+import { botHome, botHomeOpenable, botHomeStartedAt } from '#shared/bots/chats/bot-home-of'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { tabListOfPty } from '../../runtime/session-tabs/person/person-workspace-target'
@@ -27,7 +27,8 @@ export async function teammateHomeFirstSettled(runtime?: OrcaRuntimeService): Pr
   }
 }
 
-/** Resolves once the teammate's own list has held a tab, opening their Home into it if it never has.
+/** Resolves once the teammate's own list has held a tab, opening their Home into it if it never has,
+ *  or if they never had a Home: then its tabs are what someone else opened while viewing it.
  *  Never rejects: a Home that fails or is slow to open leaves the list unpublished for this call. */
 export function teammateHomeFirst(
   runtime: OrcaRuntimeService,
@@ -42,7 +43,9 @@ export function teammateHomeFirst(
     worktreeId: folderWorkspaceKey(agent.folderWorkspaceId),
     holder: teammateTabListKey(teammate)
   })
-  if (runtime.parts.tabs.teammateWorkspaceFrames.hasHeldTabs(list)) {
+  const frames = runtime.parts.tabs.teammateWorkspaceFrames
+  const neverHadHome = botHome(agent, of) === null && botHomeStartedAt(agent, of) === undefined
+  if (frames.hasHeldTabs(list) && !neverHadHome) {
     return Promise.resolve()
   }
   const share = agent.shares?.find(
@@ -57,8 +60,8 @@ export function teammateHomeFirst(
       .then(() => runtime.parts.bots.records.assertEnabled())
       .then(() =>
         runtimeBotChats(runtime).withChat(teammate.botId, of, async (sessionId) => {
-          // A reveal of theirs may have filed a tab meanwhile; theirs then stands.
-          if (!runtime.parts.tabs.teammateWorkspaceFrames.hasHeldTabs(list)) {
+          // A tab filed meanwhile stands, unless this is their first Home: a viewer may have filed it.
+          if (neverHadHome || !frames.hasHeldTabs(list)) {
             await showBotSessionTab(runtime.parts.chats, agent, sessionId)
           }
         })
