@@ -102,7 +102,7 @@ export function wslHostFailureDetails(error: unknown): {
   const failed = sshFailureChain(error).find(isWslStartFailure)
   return {
     ...wslHostHangOf(error),
-    ...(failed ? { wslError: readWslErrorCode(`${failed.message}\n${failed.stdout}`) } : {})
+    ...(failed ? { wslError: readWslErrorCode(failed.stdout) } : {})
   }
 }
 
