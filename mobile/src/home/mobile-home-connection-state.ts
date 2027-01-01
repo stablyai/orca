@@ -2,7 +2,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
 
-export type MobileHomeClientEntry = {
+type MobileHomeClientEntry = {
   hostId: string
   client: RpcClient
   state: ConnectionState

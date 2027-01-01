@@ -37,6 +37,7 @@ import type { JournalSqlDatabase } from '../../agent-session-journal/database/jo
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { DeferredStructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import type { JournalStopSettle } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
+import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
 import type { QueuedMessageOwed } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type * as Provider from '../providers/structured-agent-session-adapter'
@@ -277,7 +278,12 @@ export type StructuredAgentSessionHostDeps = {
     /** True when a chat belongs to a scheduled automation run already replaced by a newer run. */
     isSupersededRun?: SupersededRunCheck
   }
-  assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  /** Asked before a waiting message runs; throws for one that may not. */
+  assertQueuedMessageAllowed?: (
+    sessionId: string,
+    messageId: string,
+    typedBy: AgentJournalTypedBy | undefined
+  ) => void
   /** The chat is a paused bot's own: it starts no turn, and its queue waits. `founding`: not saved yet. */
   chatPaused?: (sessionId: string, founding?: AgentSessionConversationView) => boolean
   /** Settles once this start has carried on what the last run cut; groups go on from there. */

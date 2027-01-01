@@ -71,7 +71,6 @@ export function followSectionFiles(
     return snapshotEntries
   }
   const snapshotPaths = new Set(snapshotEntries.map((entry) => entry.path))
-  const livePaths = new Set(liveEntries.map((entry) => entry.path))
   const pendingByPath = new Map<string, GitStatusEntry>()
   for (const entry of isOwnStatus ? liveEntries : []) {
     // The Changes section also lists untracked files. Conflicts have their own section.
@@ -92,7 +91,7 @@ export function followSectionFiles(
         index < lastFixedIndex ||
         !isOwnStatus ||
         !isStatusComplete ||
-        livePaths.has(entry.path)
+        pendingByPath.has(entry.path)
     )
     .map(({ entry, isUnsaved }) => {
       const live = pendingByPath.get(entry.path)
