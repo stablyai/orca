@@ -1,4 +1,5 @@
 // Destination directory containment verification and orphan pruning for bot skill copies.
+import type { BigIntStats } from 'node:fs'
 import { lstat, realpath, rm, rmdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BOT_OWN_SKILLS_FOLDER } from '#shared/bots/sharing/bot-package'
@@ -18,6 +19,11 @@ import { invalidateVerifiedTreeCache, readSkillTreeDigestFast } from './bot-skil
 import { inspectPathState, normalizeSkillEntryKey, sameSkillPath } from './bot-skill-copy-tree'
 
 export type DirIdentity = { dev: bigint; ino: bigint }
+
+/** Names a real folder, so a later check notices another one put in its place. */
+export function dirIdentityOf(stat: BigIntStats | null): DirIdentity | null {
+  return stat?.isDirectory() && !stat.isSymbolicLink() ? { dev: stat.dev, ino: stat.ino } : null
+}
 
 export async function verifyRealAgentSkillsDir(
   home: string,
@@ -143,9 +149,7 @@ async function sourceSkillAbsence(
       : 'present'
 }
 
-/** Removes tracked managed copies whose source skill is confirmed absent from `skills/`. Retains
- *  tracking on unreadable parents, locked folders, or failed deletes/restores so later launches retry. */
-export async function pruneOrphanedSkillCopies(args: {
+type PruneArgs = {
   home: string
   realHome: string
   agentSkillsDir: string
@@ -154,7 +158,11 @@ export async function pruneOrphanedSkillCopies(args: {
   onlyKeys?: ReadonlySet<string>
   platform: NodeJS.Platform
   onIncomplete?: () => void
-}): Promise<boolean> {
+}
+
+/** Removes tracked managed copies whose source skill is confirmed absent from `skills/`. Retains
+ *  tracking on unreadable parents, locked folders, or failed deletes/restores so later launches retry. */
+export async function pruneOrphanedSkillCopies(args: PruneArgs): Promise<boolean> {
   const { home, realHome, agentSkillsDir, recorded, activeKeys, onlyKeys, platform } = args
   const { onIncomplete } = args
   const isCandidate = (entry: string, record: ManagedSkillCopyEntry) => {
@@ -164,7 +172,6 @@ export async function pruneOrphanedSkillCopies(args: {
   if (![...recorded.entries()].some(([entry, record]) => isCandidate(entry, record))) {
     return false
   }
-  let changed = false
   const parentState = await inspectPathState(join(home, '.agents', 'skills'))
   if (parentState.state === 'unreadable') {
     onIncomplete?.()
@@ -178,11 +185,40 @@ export async function pruneOrphanedSkillCopies(args: {
     agentsDirState === 'real'
       ? await lstat(agentSkillsDir, { bigint: true }).catch(() => null)
       : null
-  const parentIdentity: DirIdentity | null =
-    parentStat?.isDirectory() && !parentStat.isSymbolicLink()
-      ? { dev: parentStat.dev, ino: parentStat.ino }
-      : null
+  const parentIdentity = dirIdentityOf(parentStat)
+  const { claimed, droppedRecords } = await claimOrphanedCopies(args, isCandidate, {
+    state: parentState.state,
+    agentsDirState,
+    identity: parentIdentity
+  })
+  if (!parentIdentity || claimed.length === 0) {
+    return droppedRecords
+  }
+  let changed = droppedRecords
+  for (const candidate of claimed) {
+    const result = await removeOrphanedCopy(args, parentIdentity, candidate)
+    changed ||= result === 'changed'
+    if (result === 'parent-replaced') {
+      break
+    }
+  }
+  return changed
+}
+
+/** Finds copies whose skill is gone and that are still as Orca left them, and saves their backup names.
+ *  Stops tracking copies that are gone or that somebody changed. */
+async function claimOrphanedCopies(
+  args: PruneArgs,
+  isCandidate: (entry: string, record: ManagedSkillCopyEntry) => boolean,
+  parent: {
+    state: 'present' | 'missing'
+    agentsDirState: Awaited<ReturnType<typeof realFolderUnderRoot>>
+    identity: DirIdentity | null
+  }
+): Promise<{ claimed: readonly PruneCandidate[]; droppedRecords: boolean }> {
+  const { home, realHome, agentSkillsDir, recorded, platform, onIncomplete } = args
   const candidates: PruneCandidate[] = []
+  let droppedRecords = false
   for (const [entry, record] of recorded.entries()) {
     if (!isCandidate(entry, record)) {
       continue
@@ -194,16 +230,16 @@ export async function pruneOrphanedSkillCopies(args: {
       }
       continue
     }
-    if (!parentIdentity) {
-      if (parentState.state === 'missing') {
+    if (!parent.identity) {
+      if (parent.state === 'missing') {
         recorded.delete(entry)
-        changed = true
-      } else if (agentsDirState !== 'other') {
+        droppedRecords = true
+      } else if (parent.agentsDirState !== 'other') {
         onIncomplete?.()
       }
       continue
     }
-    if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
+    if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parent.identity))) {
       onIncomplete?.()
       break
     }
@@ -214,7 +250,7 @@ export async function pruneOrphanedSkillCopies(args: {
       continue
     }
     if (destState.state === 'missing') {
-      changed = dropManagedCopyTracking(recorded, entry, record) || changed
+      droppedRecords = dropManagedCopyTracking(recorded, entry, record) || droppedRecords
       continue
     }
     if (await isRealContainedDir(dest, destState.stat, platform)) {
@@ -237,11 +273,18 @@ export async function pruneOrphanedSkillCopies(args: {
         continue
       }
     }
-    changed = dropManagedCopyTracking(recorded, entry, record) || changed
+    droppedRecords = dropManagedCopyTracking(recorded, entry, record) || droppedRecords
   }
-  if (!parentIdentity || candidates.length === 0) {
-    return changed
-  }
+  // Saved here, so nothing runs between the last check and the write.
+  const saved = candidates.length > 0 && (await recordPruneBackups(args, candidates))
+  return { claimed: saved ? candidates : [], droppedRecords }
+}
+
+/** Saves the backup names before any folder moves, so a crash midway can be recovered. */
+async function recordPruneBackups(
+  { home, realHome, recorded, onIncomplete }: PruneArgs,
+  candidates: readonly PruneCandidate[]
+): Promise<boolean> {
   const writeAhead = new Map(recorded)
   for (const { entry, record, backupName } of candidates) {
     writeAhead.set(entry, { ...record, pendingBackup: backupName })
@@ -251,64 +294,68 @@ export async function pruneOrphanedSkillCopies(args: {
   } catch (error) {
     console.warn('[bots] skill copy manifest could not record prune backup', error)
     onIncomplete?.()
-    return changed
+    return false
   }
   candidates.forEach(({ entry }) => recorded.set(entry, writeAhead.get(entry)!))
-  for (const { entry, record, dest, backupName } of candidates) {
+  return true
+}
+
+/** Moves one copy aside, checks it again there, then deletes it, or puts it back if it changed. */
+async function removeOrphanedCopy(
+  args: PruneArgs,
+  parentIdentity: DirIdentity,
+  { entry, record, dest, backupName }: PruneCandidate
+): Promise<'changed' | 'unchanged' | 'parent-replaced'> {
+  const { home, realHome, agentSkillsDir, recorded, platform, onIncomplete } = args
+  if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
+    onIncomplete?.()
+    return 'parent-replaced'
+  }
+  const trash = join(agentSkillsDir, backupName)
+  try {
+    await renameWithWindowsRetry(dest, trash)
+  } catch {
+    recorded.set(entry, record)
+    onIncomplete?.()
+    return 'changed'
+  }
+  const displaced = await verifyPristineSkillTree(trash, record)
+  if (displaced === 'pristine') {
     if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
       onIncomplete?.()
-      break
+      return 'parent-replaced'
     }
-    const trash = join(agentSkillsDir, backupName)
     try {
-      await renameWithWindowsRetry(dest, trash)
-    } catch {
-      recorded.set(entry, record)
-      changed = true
-      onIncomplete?.()
-      continue
-    }
-    const displaced = await verifyPristineSkillTree(trash, record)
-    if (displaced === 'pristine') {
-      if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
-        onIncomplete?.()
-        break
-      }
-      try {
-        await rm(trash, { recursive: true, force: true })
-        invalidateVerifiedTreeCache(dest, platform)
-        dropManagedCopyTracking(recorded, entry, record)
-        changed = true
-      } catch {
-        // `trash` was already proven pristine before `rm` started; never restore a half-deleted tree.
-        invalidateVerifiedTreeCache(dest, platform)
-        recorded.set(entry, {
-          digest: record.digest,
-          cleanupBackups: mergeCleanupBackups(record.cleanupBackups, {
-            name: backupName,
-            status: 'retiring'
-          })
-        })
-        changed = true
-        onIncomplete?.()
-      }
-    } else {
-      const restored = await renameWithWindowsRetry(trash, dest)
-        .then(() => true)
-        .catch(() => false)
-      if (!restored) {
-        onIncomplete?.()
-        continue
-      }
+      await rm(trash, { recursive: true, force: true })
       invalidateVerifiedTreeCache(dest, platform)
-      if (displaced === 'unreadable') {
-        recorded.set(entry, record)
-        onIncomplete?.()
-      } else {
-        dropManagedCopyTracking(recorded, entry, record)
-      }
-      changed = true
+      dropManagedCopyTracking(recorded, entry, record)
+    } catch {
+      // `trash` was already proven pristine before `rm` started; never restore a half-deleted tree.
+      invalidateVerifiedTreeCache(dest, platform)
+      recorded.set(entry, {
+        digest: record.digest,
+        cleanupBackups: mergeCleanupBackups(record.cleanupBackups, {
+          name: backupName,
+          status: 'retiring'
+        })
+      })
+      onIncomplete?.()
+    }
+  } else {
+    const restored = await renameWithWindowsRetry(trash, dest)
+      .then(() => true)
+      .catch(() => false)
+    if (!restored) {
+      onIncomplete?.()
+      return 'unchanged'
+    }
+    invalidateVerifiedTreeCache(dest, platform)
+    if (displaced === 'unreadable') {
+      recorded.set(entry, record)
+      onIncomplete?.()
+    } else {
+      dropManagedCopyTracking(recorded, entry, record)
     }
   }
-  return changed
+  return 'changed'
 }
