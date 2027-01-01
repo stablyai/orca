@@ -2,8 +2,9 @@
 export const CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE = 'bots.ownName'
 
 /** Under whose name a bot works in a service. `bot`: its own, as no account is connected; `canSignIn`:
- *  signing in on its computer would change that. `stopped`: that account's sign-in no longer works. */
+ *  signing in on its computer would change that. `stopped`: that account's sign-in no longer works.
+ *  `connected`: an account given to this bot, not the one signed in on its computer. */
 export type ConnectorWorksAs =
-  | { kind: 'account'; name: string }
+  | { kind: 'account'; name: string; connected?: true }
   | { kind: 'stopped'; name: string }
   | { kind: 'bot'; canSignIn: boolean }
