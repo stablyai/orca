@@ -48,6 +48,16 @@ const SCOPE: AgentSessionExecutionLocation = {
 // Late cards outlive a rig, and every rig's turn has the same number.
 const ownThread = (name: string) => ({ ...THREAD, externalId: `T0DEMO:C0DEMO:${name}:U0DEMO` })
 
+function endsLate(externalId: string, promptId: string, turnId: number, turn: object) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: expectCard reads only readTurn and turnId.
+  const end = { news: { readTurn: async () => turn }, ended: { turnId } } as unknown as Parameters<
+    typeof expectCard
+  >[0]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: expectCard reads only the conversation and bot.
+  const link = { ...THREAD, externalId, bot: {} } as ExternalConversationLink
+  return expectCard(end, link, promptId).readTurn()
+}
+
 type TurnCompletionEvent = {
   type: 'completion'
   completion: {
@@ -581,17 +591,11 @@ describe('non-blocking async question state rule', () => {
 
   // The cloud refuses a reply for good when it is quiet and still has words, even empty ones.
   it('sends an answer that was only its question as quiet, without words', async () => {
-    const readTurn = async () => ({
-      stamps: [{ account: 'ada', deliveryId: 'd1', conversation: THREAD }],
+    const stamps = [{ account: 'ada', deliveryId: 'd1', conversation: THREAD }]
+    await endsLate(THREAD.externalId, 'ask-1', 1, {
+      stamps,
       withoutAsyncQuestions: () => ({ turnProse: '', turnBotProse: '' })
     })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: expectCard reads only readTurn and turnId.
-    const end = { news: { readTurn }, ended: { turnId: 1 } } as unknown as Parameters<
-      typeof expectCard
-    >[0]
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: expectCard reads only the conversation and bot.
-    const link = { ...THREAD, bot: {} } as ExternalConversationLink
-    await expectCard(end, link, 'ask-1').readTurn()
     cardShown('ask-1')
     const reply = { kind: 'reply' as const, conversation: THREAD, deliveryIds: ['d1'] }
     const sent = withoutShownCard({
@@ -631,14 +635,7 @@ describe('non-blocking async question state rule', () => {
       const words = end?.kind === 'turn-ended' ? end.lastAssistantMessage : undefined
       expect(Buffer.byteLength(words ?? '')).toBeGreaterThan(30_000)
       expect(Buffer.byteLength(words ?? '')).toBeLessThanOrEqual(32 * 1024)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: expectCard reads only readTurn and turnId.
-      const later = { news: { readTurn: async () => ({}) }, ended: { turnId: 9 } } as unknown
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-      expectCard(
-        later as Parameters<typeof expectCard>[0],
-        { ...ownThread('long') } as ExternalConversationLink,
-        'ask-next'
-      )
+      await endsLate(ownThread('long').externalId, 'ask-next', 9, {})
       expect(JSON.stringify(queue.next(1)?.batch[0])).toBe(first)
     } finally {
       queue.clear()
