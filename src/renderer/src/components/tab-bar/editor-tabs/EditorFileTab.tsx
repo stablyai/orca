@@ -131,22 +131,23 @@ export default function EditorFileTab({
     setIsRenaming(true)
   }
 
-  const commitRename = (): void => {
+  /** Returns whether a rename started. */
+  const commitRename = (): boolean => {
     if (renameCancelledRef.current) {
       setIsRenaming(false)
-      return
+      return false
     }
     const input = renameInputRef.current
     if (!input) {
       setIsRenaming(false)
-      return
+      return false
     }
     const newName = renamedFileName(input.value, basename(file.filePath))
     // Consume Enter’s trailing blur so one action cannot rename twice against the old path.
     renameCancelledRef.current = true
     setIsRenaming(false)
     if (!newName) {
-      return
+      return false
     }
     const worktreePath = getUntitledFileRoot(file, worktree?.path ?? null)
     void renameFileOnDisk({
@@ -157,6 +158,7 @@ export default function EditorFileTab({
       // Why: a file opened outside every project may be renamed to any path, wherever it lives.
       documentScoped: editorTabDocumentFolderAccess(useAppStore.getState(), file) !== undefined
     })
+    return true
   }
 
   const setRenameInputElement = useCallback(
@@ -294,8 +296,10 @@ export default function EditorFileTab({
               if (e.key === 'Enter') {
                 e.preventDefault()
                 e.stopPropagation()
-                commitRename()
-                restoreEditorFocus()
+                // Typing into the old editor during a rename can be lost when it remounts.
+                if (!commitRename()) {
+                  restoreEditorFocus()
+                }
               } else if (e.key === 'Escape') {
                 e.preventDefault()
                 e.stopPropagation()
