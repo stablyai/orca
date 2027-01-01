@@ -31954,6 +31954,7 @@
         "hostUpdate": "primero hay que actualizar el host",
         "attemptsExhausted": "no se completó después de varios intentos"
       },
+      "openAtLastTry": "En el último intento, estas terminales estaban abiertas en las carpetas de los proyectos: {{names}}. Cierra las que sigan abiertas y vuelve a intentarlo.",
       "finishPending": "Un traslado anterior al host {{distro}} ya terminó allí. Orca lo termina aquí cuando se reinicie, o ahora con «Verificar de nuevo».",
       "pathConflict": "El traslado de proyectos al host {{distro}} está en pausa: en el host, {{path}} ya corresponde a otro proyecto. Quita uno de ellos y luego selecciona «Verificar de nuevo».",
       "pathConflictUnnamed": "El traslado de proyectos al host {{distro}} está en pausa: en el host, la carpeta de uno de los proyectos ya corresponde a otro proyecto. Quita uno de ellos y luego selecciona «Verificar de nuevo».",
@@ -38866,6 +38867,16 @@
     "statusRefreshFailed": "No se pudo actualizar el estado",
     "writePermissionDenied": "No tienes permiso para modificar esta solicitud de revisión ({{review}}).",
     "writeUnreachable": "No se puede conectar con {{host}}.",
-    "writeFailureDetails": "Detalles"
+    "writeFailureDetails": "Detalles",
+    "branchNotCheckedOut": "No se ha hecho checkout de esta rama aquí.",
+    "convertToDraft": "Convertir en borrador",
+    "fixChecks": "Arreglar checks",
+    "inMergeQueue": "En la cola de fusión",
+    "leaveQueue": "Salir de la cola",
+    "moreConflictingFiles": "+{{count}} más",
+    "queued": "En cola",
+    "readyForReview": "Pasar a revisión",
+    "resolveComments": "Resolver comentarios",
+    "resolveConflicts": "Resolver conflictos"
   }
 }
