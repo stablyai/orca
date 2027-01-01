@@ -15,7 +15,6 @@ import {
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
-import { writeJournalDomainQueueReopenMark } from '../queued-messages/journal-domain-queue-reopen-mark'
 import {
   queuedByPersonInOrca,
   type QueuedMessageRow
@@ -59,6 +58,7 @@ export function returnRejectedRetry(
 ): QueuedMessageRow | null {
   const { admission, submission } = attempt
   if (
+    admission.origin !== 'client' ||
     admission.familyId === null ||
     admission.batchMessageIds ||
     !isQueuedAgentJournalSubmission(submission)
@@ -70,8 +70,20 @@ export function returnRejectedRetry(
     prior?.card.state !== 'dispatched' ||
     prior.card.consumedAs !== submission.clientMessageId ||
     !queuedByPersonInOrca(prior.card) ||
-    prior.card.body.command ||
-    (admission.origin === 'host' && prior.card.deliveryMode === 'steer')
+    prior.card.body.command
+  ) {
+    return null
+  }
+  // A family alone also matches the first delivery of an ordinary queued message.
+  const family = admission.familyId
+  if (
+    readJournalDomainSubmissionAttempt(db, target, family, false)?.submission
+      .keptAsQueuedMessageId !== family &&
+    db
+      .prepare(`SELECT dispatch_state FROM journal_submission_attempts
+        WHERE session_id=? AND epoch=? AND current=1 AND admission_family_id=? AND attempt_sequence<?
+        ORDER BY attempt_sequence DESC,attempt_index DESC,ordinal DESC LIMIT 1`)
+      .get(target.sessionId, target.epoch, family, attempt.sequence)?.dispatch_state !== 'rejected'
   ) {
     return null
   }
@@ -176,17 +188,6 @@ export function applyJournalDomainLifecycleDispatches(
       const card = returnRejectedCard(db, target, dispatch, position, input.keepFailedStart)
       if (card) {
         const sequence = result.cursor.sequence + 1
-        // The same personal hold as a lost conversation: only Resume or a person's send lifts it.
-        if (
-          queuedByPersonInOrca(card) &&
-          db
-            .prepare(`SELECT 1 FROM journal_queue_cards INDEXED BY journal_queue_order
-              WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='waiting'
-              AND position>? LIMIT 1`)
-            .get(target.sessionId, target.epoch, card.position)
-        ) {
-          writeJournalDomainQueueReopenMark(db, target, sequence, sequence, 'lost-conversation')
-        }
         appendJournalSqlEvent(
           db,
           target,

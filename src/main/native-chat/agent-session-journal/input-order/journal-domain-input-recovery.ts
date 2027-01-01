@@ -247,23 +247,7 @@ function holdUnsent(
           body = null
         }
       }
-      // A restart can interrupt an explicit retry before its rejection commits. Keep its original
-      // Send requirement, while a first interrupted queue delivery still waits for Resume.
-      const family = adm.familyId
-      const retry =
-        !stopped &&
-        family !== null &&
-        adm.origin === 'client' &&
-        isQueuedAgentJournalSubmission(submission) &&
-        (readJournalDomainSubmissionAttempt(db, target, family, false)?.submission
-          .keptAsQueuedMessageId === family ||
-          db
-            .prepare(`SELECT dispatch_state FROM journal_submission_attempts
-            WHERE session_id=? AND epoch=? AND current=1 AND admission_family_id=? AND attempt_sequence<?
-            ORDER BY attempt_sequence DESC,attempt_index DESC,ordinal DESC LIMIT 1`)
-            .get(target.sessionId, target.epoch, family, attemptSequence)?.dispatch_state ===
-            'rejected')
-      let card = retry ? returnRejectedRetry(db, target, attempt, rejection) : null
+      let card = stopped ? null : returnRejectedRetry(db, target, attempt, rejection)
       if (body && !existingCard) {
         const hasTargetOpts = Object.keys(submission.targetSelection?.options ?? {}).length > 0
         const h = attempt.admission.providerHandle
