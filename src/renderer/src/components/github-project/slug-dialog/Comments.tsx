@@ -61,8 +61,8 @@ export function CommentsList({
               const confirmed = await confirm({
                 title: t('common.delete', 'Delete'),
                 description: t(
-                  'auto.components.github.project.slug.dialog.Comments.deleteConfirmDescription',
-                  'This will permanently remove the comment from GitHub.'
+                  'auto.components.skills.SkillDelete.confirmPermanent',
+                  'This cannot be undone.'
                 ),
                 confirmLabel: t('common.delete', 'Delete'),
                 confirmVariant: 'destructive'
