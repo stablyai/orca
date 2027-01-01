@@ -3,7 +3,7 @@ import { usePublishedPendingBots } from '../needs-you/bot-needs-you-published'
 import { useShallow } from '@/store/shallow'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { BotSidebarSelectionEntry } from './ordering/use-bot-sidebar-selection'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotFolders } from '../folders/bot-folder-storage'
 import {
   canHidePoppedOut,
@@ -26,6 +26,7 @@ import {
   useBotSidebarArrangement,
   type BotHomeWorkerInput
 } from './ordering/use-bot-sidebar-arrangement'
+import { selectShownBotSidebarView, SHOWN_BOT_VIEW_FIELDS } from './shown-bot-sidebar-view'
 import { useBotPreviewFacts } from './rows/BotCollapsedPreview'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
@@ -74,7 +75,11 @@ export function useBotSidebarList(
   )
   const sortBy = useAppStoreKey('botSidebarView', (s) => s.sortBy)
   const manual = sortBy === 'manual'
-  const hideSleeping = useAppStoreKey('botSidebarView', (s) => s.hideSleepingBots) && !tabScoped
+  const hideSleeping =
+    useAppStoreFields(
+      SHOWN_BOT_VIEW_FIELDS,
+      (s) => selectShownBotSidebarView(s).hideSleepingBots
+    ) && !tabScoped
   const pending = usePublishedPendingBots(hideSleeping)
   const pins = useBotPins(foldersEnabled)
   const pinKeys = askSet(pins.keys)

@@ -187,7 +187,8 @@ function ownerInputs(
   const botsEnabled = selectBotsListed(state)
   const hideBotCreatedWorkspaces =
     state.hideBotCreatedWorkspaces !== false || !selectProjectsListed(state)
-  const hidePausedBots = state.botSidebarView?.hidePausedBots === true
+  const hidePausedBots =
+    !state.sleepingBotsRevealed && state.botSidebarView?.hidePausedBots === true
   const hideShared = state.botSidebarView?.hideSharedBots === true
   const hidePoppedOut = state.botSidebarView?.hidePoppedOutBots === true && canHidePoppedOut()
   const visibleHostIds = state.botsVisibleHostIds ?? null

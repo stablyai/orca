@@ -32,6 +32,7 @@ import {
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
 import { botSmartSortSources } from '../sidebar/ordering/bot-smart-sort-sources'
+import { selectShownBotSidebarView } from '../sidebar/shown-bot-sidebar-view'
 import { findBotForWindowClaim, findBotHomeForHost } from './use-current-window-bot'
 import {
   selectBotStoreInstallationId,
@@ -201,7 +202,7 @@ export function computeBotWindowUnmountedRows(
         )
       : undefined
 
-    const shownWorkers = state.botSidebarView.hideSleepingWorkers
+    const shownWorkers = selectShownBotSidebarView(state).hideSleepingWorkers
       ? ordered.filter(
           (worktree) =>
             worktree === activeLine ||

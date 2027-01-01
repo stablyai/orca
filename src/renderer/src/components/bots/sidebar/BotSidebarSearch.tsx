@@ -23,6 +23,7 @@ import {
 } from './rows/BotSearchResultRow'
 import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
+import { selectShownBotSidebarView, SHOWN_BOT_VIEW_FIELDS } from './shown-bot-sidebar-view'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import type { BotSidebarSearchState } from './use-bot-sidebar-search'
 
@@ -191,15 +192,15 @@ function BotSidebarSearchPanel({
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const requestedPurposes = useRef(false)
-  const hidePaused = useAppStoreKey(
-    'botSidebarView',
-    (botSidebarView) => botSidebarView.hidePausedBots
+  const hidePaused = useAppStoreFields(
+    SHOWN_BOT_VIEW_FIELDS,
+    (s) => selectShownBotSidebarView(s).hidePausedBots
   )
   const otherFilters = useAppStoreFields(
-    ['botSidebarView', 'botsVisibleHostIds'],
+    [...SHOWN_BOT_VIEW_FIELDS, 'botsVisibleHostIds'],
     (s) =>
       s.botsVisibleHostIds !== null ||
-      s.botSidebarView.hideSleepingBots ||
+      selectShownBotSidebarView(s).hideSleepingBots ||
       s.botSidebarView.hidePoppedOutBots ||
       s.botSidebarView.hideSharedBots
   )

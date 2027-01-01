@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
-import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
+  useAppStoreKey
+} from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import {
@@ -20,6 +24,7 @@ import {
   workerStampsFor,
   useLiveWorkspaceStatuses
 } from '../../work/use-bot-worker-statuses'
+import { selectShownBotSidebarView, SHOWN_BOT_VIEW_FIELDS } from '../shown-bot-sidebar-view'
 import { useBotsWorkersElsewhere } from '../../work/use-bot-workers-elsewhere'
 import { useAllBotOthersWorkPaneKeys, useBotsStatusWorkers } from '@/lib/bot-own-work'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
@@ -242,7 +247,7 @@ export function useBotSidebarArrangement(
   options?: { readonly ignoreFilters?: boolean; readonly pinned?: ReadonlySet<string> }
 ): Entry[] {
   const ignoreFilters = options?.ignoreFilters === true
-  const view = useAppStoreKey('botSidebarView')
+  const view = useAppStoreFields(SHOWN_BOT_VIEW_FIELDS, useShallow(selectShownBotSidebarView))
   // Read so a share coming or going re-arranges the list.
   const anyShared = useSharedBotHosts().length > 0
   const visibleHostIds = useAppStoreKey('botsVisibleHostIds')

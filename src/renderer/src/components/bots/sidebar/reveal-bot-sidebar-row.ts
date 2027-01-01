@@ -9,6 +9,7 @@ import {
   selectBotsListed,
   sidebarSectionVisibility
 } from '@/components/sidebar/sidebar-section-visibility'
+import { selectShownBotSidebarView } from './shown-bot-sidebar-view'
 import { botSidebarVirtualScrollers } from './rows/bot-sidebar-virtual-scroll'
 import { botSidebarHostShown } from '#shared/bots/sidebar/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -148,7 +149,7 @@ export function setBotSidebarSearchHasQuery(hasQuery: boolean): void {
  */
 export function canRevealBotSidebarEntry(entry: RevealableEntry, sidebarKey: string): boolean {
   const state = useAppStore.getState()
-  const hidesPaused = state.botSidebarView.hidePausedBots && !isBotPin(sidebarKey)
+  const hidesPaused = selectShownBotSidebarView(state).hidePausedBots && !isBotPin(sidebarKey)
   return (
     state.sidebarOpen &&
     !botsFolded(state) &&

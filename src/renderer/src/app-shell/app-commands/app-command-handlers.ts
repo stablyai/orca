@@ -155,6 +155,7 @@ export function createAppCommandHandlers(
         claim('sidebar.sleepingWorkspaces.toggle', () => {
           const store = useAppStore.getState()
           const nextShowSleeping = !store.showSleepingWorkspaces
+          store.setSleepingBotsRevealed(nextShowSleeping)
           setShowSleepingWorkspacesKeepingActiveRow(nextShowSleeping)
           if (nextShowSleeping) {
             store.setSidebarOpen(true)
