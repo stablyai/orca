@@ -29,12 +29,18 @@ import type { RuntimeListingHostScope } from '../../execution-host/runtime-listi
 import type { GitWorktreeInfo, Worktree } from '../types'
 import type { WorktreeStatus } from '../row-display/worktree-status-rollup'
 
+export type RuntimeWorktreeAgentKind = 'worker' | 'reviewer' | 'chat'
+
 export type RuntimeWorktreeAgentRow = {
   paneKey: string
   /** What `worker-start --terminal` takes for this agent: its terminal handle, or a chat's session address. Old hosts omit it. */
   address?: string
   /** The host's Orca id for this agent's conversation (a chat's /clear root); old hosts omit it. */
   orcaSessionId?: string
+  /** The orchestration dispatch this agent is working, when matched. Old hosts omit it. */
+  dispatchId?: string
+  /** Whether the row is a worker, an explicitly marked reviewer, or a chat. Old hosts omit it. */
+  kind?: RuntimeWorktreeAgentKind
   parentPaneKey: string | null
   /** Nesting from a past assignment: this row's news is still yours, and the parent's title stands. */
   restoredParent?: true
