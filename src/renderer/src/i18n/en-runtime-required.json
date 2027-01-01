@@ -4499,6 +4499,12 @@
       "forHours_other": "{{count}} hours"
     }
   },
+  "ui": {
+    "secretValue": {
+      "lines_one": "{{count}} line, hidden",
+      "lines_other": "{{count}} lines, hidden"
+    }
+  },
   "updates": {
     "failure": {
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",

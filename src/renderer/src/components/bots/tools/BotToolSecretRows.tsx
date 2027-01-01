@@ -5,6 +5,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identif
 import { Eye, EyeOff, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { SecretValueField } from '@/components/ui/secret-value-field'
 import { cn } from '@/lib/class-names'
 import { hasSavedValue, type SecretDraft } from '#shared/bots/tools/bot-tool-draft'
 
@@ -79,11 +80,10 @@ export function BotToolSecretRows({
               placeholder={t('settings.bots.tools.details.keyPlaceholder', 'Name')}
             />
             <div className="flex min-w-0 flex-1 items-center gap-1">
-              <Input
-                variant="code"
-                data-secret-value=""
+              <SecretValueField
                 className={cn('min-w-0 flex-1', dense && 'h-7')}
-                type={isRevealed ? 'text' : 'password'}
+                shown={isRevealed}
+                lines={kind === 'variable'}
                 autoComplete="new-password"
                 aria-label={
                   kind === 'header'
@@ -97,7 +97,7 @@ export function BotToolSecretRows({
                 value={row.value}
                 maxLength={4096}
                 aria-invalid={row.key !== '' && !saved && row.value === ''}
-                onChange={(event) => update(index, { value: event.target.value })}
+                onValueChange={(value) => update(index, { value })}
                 placeholder={
                   saved && dense
                     ? SAVED_DOTS

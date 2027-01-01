@@ -37072,6 +37072,11 @@
     "monthCalendar": {
       "previous": "Previous month",
       "next": "Next month"
+    },
+    "secretValue": {
+      "lines_one": "{{count}} line, hidden",
+      "lines_other": "{{count}} lines, hidden",
+      "replace": "Replace value"
     }
   },
   "appRail": {
