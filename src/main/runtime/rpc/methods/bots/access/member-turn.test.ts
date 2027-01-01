@@ -148,6 +148,8 @@ beforeEach(async () => {
     'bots.madeUpLater',
     'google.disconnect',
     'linear.connect',
+    'mcpServers.add',
+    'mcpServers.remove',
     'orcaAccount.signOut',
     'bots.chats.close',
     'google.gmail.search',
@@ -201,6 +203,8 @@ it('refuses what changes the bot in a Member’s turn, a method nobody decided o
     'bots.madeUpLater',
     'google.disconnect',
     'linear.connect',
+    'mcpServers.add',
+    'mcpServers.remove',
     'orcaAccount.signOut'
   ]) {
     expect(await run(method), method).toEqual(REFUSED)

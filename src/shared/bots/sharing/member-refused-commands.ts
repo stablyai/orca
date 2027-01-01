@@ -11,6 +11,7 @@ const ACCOUNTS_AND_SETTINGS = [
   /^accounts\.(?!(list|listData|antigravityList|subscribe|unsubscribe|\w+Status)$)/,
   /^(bitbucket|jira|linear)\.(connect|disconnect|select\w+)$/,
   /^google\.(bot\.set|client\.\w+|default\.set|disconnect|finishSignIn|signIn\.\w+)$/,
+  /^mcpServers\.(add|remove)$/,
   /^orcaAccount\.(selectOrg|signIn\.\w+|signOut)$/,
   /^settings\.(mutate|update)/,
   /^skills\.(?!(discover|getInstallProgress|listManagedInstalls|plan\w+|preview\w+)$)/,
