@@ -24,6 +24,7 @@ function listedWorkspaceIds(
     | 'detectedWorktreesByRepo'
     | 'folderWorkspaces'
     | 'restoredRuntimeHostIdByWorkspaceSessionKey'
+    | 'tabsByWorktree'
   >
 ): ReadonlySet<string> {
   return new Set([
@@ -32,7 +33,11 @@ function listedWorkspaceIds(
       worktrees.map(({ id }) => id)
     ),
     ...selectFolderWorkspaces(state).map(({ id }) => folderWorkspaceKey(id)),
-    ...Object.keys(state.restoredRuntimeHostIdByWorkspaceSessionKey).map((key) => {
+    // Removal also clears workspaces known only from a saved session or open tabs.
+    ...[
+      ...Object.keys(state.restoredRuntimeHostIdByWorkspaceSessionKey),
+      ...Object.keys(state.tabsByWorktree)
+    ].map((key) => {
       const scope = parseWorkspaceKey(key)
       return scope?.type === 'worktree' ? scope.worktreeId : key
     })
@@ -57,7 +62,8 @@ export function useLostCommitMessagesLabel(hostId: ExecutionHostId | null): stri
       'worktreesByRepo',
       'detectedWorktreesByRepo',
       'folderWorkspaces',
-      'restoredRuntimeHostIdByWorkspaceSessionKey'
+      'restoredRuntimeHostIdByWorkspaceSessionKey',
+      'tabsByWorktree'
     ],
     (s) =>
       recomputeOn([draftVersion], () =>
