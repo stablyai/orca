@@ -81,7 +81,10 @@ function restoreLooseLines(root: Element, takesBlock: boolean): void {
         return
       }
       lines.push(node)
-    } else if (node.textContent?.trim()) {
+    } else if (
+      node.textContent?.trim() ||
+      (node instanceof Element && (node.matches('img') || hasContent(node)))
+    ) {
       return
     }
   }
