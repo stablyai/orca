@@ -38,14 +38,9 @@ import type {
 
 type Agent = AgentPickerEntry['agent']
 
-// A search can mount after the popover has taken focus. It can also be built again while it has the
-// focus, once the host has answered, which leaves the focus on the page's body.
+// A custom host's search can mount after the popover has taken focus.
 function focusLoadedSearch(input: HTMLInputElement | null) {
-  const active = input?.ownerDocument.activeElement
-  if (
-    input &&
-    (active === input.ownerDocument.body || active === input.closest('[role="dialog"]'))
-  ) {
+  if (input && input.closest('[role="dialog"]') === input.ownerDocument.activeElement) {
     input.focus({ preventScroll: true })
   }
 }
