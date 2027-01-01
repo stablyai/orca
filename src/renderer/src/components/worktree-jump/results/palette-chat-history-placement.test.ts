@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest'
+import type { ExtraPaletteItem } from '../worktree-jump-palette-model'
+import { createChatHistoryPaint, placeChatHistory } from './palette-chat-history-placement'
+
+const exactRank = {
+  destination: 1,
+  recovery: 0,
+  wordMatch: 0,
+  coverage: 0,
+  containerOnlyTokenCount: 0,
+  recoveryTokenCount: 0,
+  strength: 0,
+  placement: 0
+}
+const chat = (id: string): ExtraPaletteItem => ({
+  id,
+  type: 'extra',
+  sourceId: 'chat-history',
+  result: {
+    id,
+    title: id,
+    titleRanges: [],
+    rank: id === 'exact' ? exactRank : null,
+    qualityClass: id === 'exact' ? 'exact-visible' : 'fuzzy-evidence',
+    lastActiveAt: null,
+    order: 0,
+    onSelect: () => {}
+  }
+})
+/** Paints `first` for one search, then lists `next` for the same search. */
+const arrive = (first: string[], next: string[], slotIsBelowSelection: boolean) => {
+  const paint = createChatHistoryPaint()
+  const search = {}
+  const place = (ids: string[]) =>
+    placeChatHistory(
+      { search, paint, items: ids.map(chat), count: ids.length, expanded: 0 },
+      { sections: 2, bestQualityRank: 2 }
+    )
+  paint.record({ ...place(first), search, expanded: 0, slotIsBelowSelection })
+  const late = place(next)
+  return { ...late, rows: [late.slot, late.end].map((part) => part.visible.map((row) => row.id)) }
+}
+
+// Enter opens the selected row, so a name arriving between looking and pressing must not move it.
+describe('names that arrive after the list was painted', () => {
+  it('go to the end of the list when the selection is below the chats', () => {
+    const late = arrive(['a'], ['a', 'b'], false)
+    expect(late.rows).toEqual([['a'], ['b']])
+    expect(late.slot.overflowCount).toBe(0)
+  })
+
+  it('never move a section, whatever was painted first', () => {
+    expect(arrive(['exact'], ['exact'], true)).toMatchObject({
+      slot: { leads: true },
+      leadingPreview: 3,
+      hasExactName: true
+    })
+    const afterNone = arrive([], ['exact'], true)
+    expect(afterNone.rows).toEqual([['exact'], []])
+    expect(afterNone).toMatchObject({ slot: { leads: false }, leadingPreview: 6 })
+    expect(arrive(['weak'], ['weak', 'exact'], true)).toMatchObject({
+      slot: { leads: false },
+      hasExactName: false
+    })
+  })
+
+  it('leave a full section and its "See more" row as they are', () => {
+    const late = arrive(['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd', 'e'], false)
+    expect(late.rows).toEqual([['a', 'b', 'c'], []])
+    expect(late.slot.overflowCount).toBe(2)
+  })
+})

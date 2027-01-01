@@ -1,13 +1,16 @@
-// Git's credential helper in a bot's chat whose computer has no gh sign-in. The person's own helpers
-// answer first, so a git that works today goes on as it is; only then does the Orca app's sign-in.
+// Git's credential helper in a bot's chat that doesn't work with the computer's own gh. An account
+// connected to the bot is the only one it uses. Otherwise the person's own helpers answer first, so a
+// git that works today goes on as it is; only then does the Orca app's sign-in.
 import { runProcess } from '@orca/process-host'
 import { readFileSync } from 'node:fs'
+import type { BotGitHubSignIn } from '#shared/bots/connectors/bot-github-sign-in'
 import { BOT_GIT_PARAMETERS } from '#shared/bots/connectors/bot-github-stand-in-env'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AskSignIn } from './bot-gh'
 import { repositoryNamed } from './gh-command'
 
-// What GitHub takes as the user name beside an app's sign-in.
-const APP_USER_NAME = 'x-access-token'
+// What GitHub takes as the user name beside a token.
+const TOKEN_USER_NAME = 'x-access-token'
 
 export async function runBotGitCredential(operation: string, ask: AskSignIn): Promise<void> {
   const request = readFileSync(0, 'utf8')
@@ -19,10 +22,29 @@ export async function runBotGitCredential(operation: string, ask: AskSignIn): Pr
   )
   if (operation !== 'get') {
     const store = operation === 'store'
-    // The app's is kept nowhere. A refused one may still be the person's own, under the same name.
-    if (!store || fields.get('username') !== APP_USER_NAME) {
+    // Orca's is kept nowhere. A refused one may still be the person's own, under the same name.
+    const isOrcas = fields.get('username') === TOKEN_USER_NAME
+    // A connected account's goes to no other helper, not even to be forgotten.
+    if (!isOrcas || (!store && !usesOnlyConnected(await ask(null)))) {
       await personsGit(store ? 'approve' : 'reject', request)
     }
+    return
+  }
+  // Without a repository only a connected account answers, and the app isn't asked for anything.
+  const connected = await ask(null).catch(
+    // Git would go on to ask elsewhere, and push as somebody else.
+    (error: unknown): BotGitHubSignIn => ({
+      as: 'nobody',
+      never: true,
+      message: errorMessage(error)
+    })
+  )
+  if (connected.as === 'account') {
+    answer(connected.token)
+    return
+  }
+  if (usesOnlyConnected(connected)) {
+    refuse(connected.message)
     return
   }
   const own = await personsGit('fill', request)
@@ -36,16 +58,40 @@ export async function runBotGitCredential(operation: string, ask: AskSignIn): Pr
   }
   const signIn = await ask(target.repository)
   if (signIn.as === 'app') {
-    if (await changesWorkflows()) {
+    // Git asks in the same words for a fetch and a push, so this says it before both.
+    const later = `After an owner of ${target.repository.split('/')[0]} allows it on GitHub, try again in a minute.`
+    if (signIn.code === 'none') {
+      refuse(`orca-bots can't read or change code in ${target.repository} yet. ${later}`)
+      return
+    }
+    if (signIn.code === 'read') {
+      process.stderr.write(
+        `orca-bots can only read code in ${target.repository}, so a push won't work yet. ${later}\n`
+      )
+    } else if (await changesWorkflows()) {
       process.stderr.write(
         "If GitHub refuses this push: orca-bots can't change files in .github/workflows. A person has to push that change.\n"
       )
     }
-    process.stdout.write(`username=${APP_USER_NAME}\npassword=${signIn.token}\n`)
+    answer(signIn.token)
   } else if (signIn.as === 'nobody') {
-    process.stderr.write(`${signIn.message}\n`)
-    process.stdout.write('quit=1\n')
+    refuse(signIn.message)
   }
+}
+
+function usesOnlyConnected(
+  signIn: BotGitHubSignIn
+): signIn is Exclude<BotGitHubSignIn, { as: 'computer' | 'app' }> {
+  return signIn.as === 'account' || (signIn.as === 'nobody' && signIn.never === true)
+}
+
+function answer(token: string): void {
+  process.stdout.write(`username=${TOKEN_USER_NAME}\npassword=${token}\n`)
+}
+
+function refuse(message: string): void {
+  process.stderr.write(`${message}\n`)
+  process.stdout.write('quit=1\n')
 }
 
 async function personsGit(
