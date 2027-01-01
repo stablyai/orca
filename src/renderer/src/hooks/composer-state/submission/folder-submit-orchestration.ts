@@ -51,6 +51,13 @@ function folderPrompt(
     : { note }
 }
 
+// Outside the hook: the React compiler skips a component that throws inside `try`.
+function assertSetupUnchanged(changed: boolean): void {
+  if (changed) {
+    throw setupChangedError()
+  }
+}
+
 export function useFolderSubmitOrchestration(
   groups: Pick<
     ComposerGroups,
@@ -140,9 +147,7 @@ export function useFolderSubmitOrchestration(
             return
           }
           groupSetup.commitHooks(inspected)
-          if (groupSetup.isSetupChanged(inspected.hookSettings)) {
-            throw setupChangedError()
-          }
+          assertSetupUnchanged(groupSetup.isSetupChanged(inspected.hookSettings))
           const inspectedGroup = { ...selectedProjectGroup, hookSettings: inspected.hookSettings }
           const setup = deriveWorkspaceSetupState(
             inspectedGroup,
