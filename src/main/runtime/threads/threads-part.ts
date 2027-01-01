@@ -385,12 +385,15 @@ export class ThreadsPart implements Threads {
   sync(request: ThreadsSyncRequest): ThreadsSyncResult {
     // Also clears the threads of chats that an older Orca deleted.
     this.dropDeletedChats()
-    // And of terminal conversations a chat took over, whose terminal rows older Orcas kept.
-    this.dropAdoptedTerminals()
-    const result = syncWithDesktop(request, this.store, this.deps, (pane) => this.keepLook(pane))
-    // A desktop can report its old terminal row in the same sync that brings the chat that took it over.
-    this.dropAdoptedTerminals()
-    return result
+    // And of terminal conversations a chat took over, whose terminal rows older Orcas kept; the callback
+    // also covers a desktop reporting its old terminal row in the same sync that brings the chat.
+    return syncWithDesktop(
+      request,
+      this.store,
+      this.deps,
+      (pane) => this.keepLook(pane),
+      () => this.dropAdoptedTerminals()
+    )
   }
 
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult> {

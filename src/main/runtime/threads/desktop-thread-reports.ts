@@ -267,7 +267,8 @@ export function syncWithDesktop(
   { revision, report }: ThreadsSyncRequest,
   store: ThreadRecordStore,
   { agents, bots }: Pick<ThreadsDeps, 'agents' | 'bots'>,
-  keepLook: (pane: string) => void
+  keepLook: (pane: string) => void,
+  afterReport?: () => void
 ): ThreadsSyncResult {
   if (report) {
     const rows = new Map(
@@ -285,6 +286,8 @@ export function syncWithDesktop(
       })
     )
   }
+  // The response must describe the store after any cleanup that the reports called for.
+  afterReport?.()
   const now = Date.now()
   const threads = threadsForDesktops(store, now)
   const floor = store.floor()
