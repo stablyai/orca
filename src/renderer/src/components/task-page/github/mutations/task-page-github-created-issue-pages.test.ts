@@ -231,13 +231,16 @@ describe('materializeTaskPageItemList with a created issue', () => {
     const created = workItem(45, '2026-01-06T00:00:00Z')
     registerCreated(created)
     const nextPages = pruneTaskPagePagesAfterCreatedRelease(
-      [[created, workItem(20, '2026-01-01T00:00:00Z')], [workItem(40, '2026-01-02T00:00:00Z')]],
+      [
+        [created, workItem(20, '2026-01-01T00:00:00Z')],
+        [created, workItem(40, '2026-01-02T00:00:00Z')]
+      ],
       new Set([taskPageGitHubItemKey('repo-1', 'issue:45')]),
       1
     )
     expect(nextPages[0]?.map((row) => row.id)).toEqual(['issue:20'])
-    // The fetched page keeps its authoritative row.
-    expect(nextPages[1]?.map((row) => row.id)).toEqual(['issue:40'])
+    // The fetched page keeps its authoritative row: only the stale copies are pruned.
+    expect(nextPages[1]?.map((row) => row.id)).toEqual(['issue:45', 'issue:40'])
   })
 
   it('logs the decision reason when search adoption releases a created row', () => {
