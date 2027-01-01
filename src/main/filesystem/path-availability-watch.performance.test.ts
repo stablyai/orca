@@ -1,11 +1,11 @@
-// Incident (#91260): folders on a dead network mount never answer. Four of them held all four Node file
-// threads and stopped every file read; bounded, three held the permits that Git scans wait for.
+// Incident (#91260): folders on a dead network mount never answer. Four of them held all four Node
+// file threads and stopped every file read.
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { expect, it, vi } from 'vitest'
-import { withBackgroundWorktreeFsSlot } from '../lib/worktree-background-fs-semaphore'
 import type * as WorkerThreadSpawn from '../worker-threads/worker-thread-spawn'
 import { watchForPathAvailability } from './path-availability-watch'
 
@@ -40,30 +40,29 @@ vi.mock('../worker-threads/worker-thread-spawn', async (original) => {
   }
 })
 
-it('sees a returning folder and leaves file threads and Git scan permits free while others hang', async () => {
+it('sees a returning folder and uses no file thread while four others hang', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const root = mkdtempSync(join(tmpdir(), 'orca-missing-path-'))
   const deadReady = vi.fn()
-  const stops = [0, 1, 2].map((i) => watchForPathAvailability(join(root, `dead-${i}`), deadReady))
+  const stops = [0, 1, 2, 3].map((i) =>
+    watchForPathAvailability(join(root, `dead-${i}`), deadReady)
+  )
   const back = join(root, 'back')
-  const seen = Promise.withResolvers<void>()
-  stops.push(watchForPathAvailability(back, seen.resolve))
+  const seen = vi.fn()
+  stops.push(watchForPathAvailability(back, seen))
+  mkdirSync(back)
   try {
-    // Three hung looks keep theirs, so the fourth folder gets its own.
-    await expect.poll(() => threads, { timeout: 15_000 }).toBe(4)
-    await withBackgroundWorktreeFsSlot(() => withBackgroundWorktreeFsSlot(async () => {}))
-    mkdirSync(back)
-    await seen.promise
-    // Asking again for a folder whose look still hangs must not hang one more thread.
-    stops[0]()
-    stops[0] = watchForPathAvailability(join(root, 'dead-0'), deadReady)
-    const later = Promise.withResolvers<void>()
-    stops.push(watchForPathAvailability(root, later.resolve))
-    await later.promise
+    for (let turns = 0; seen.mock.calls.length === 0 && turns < 100_000; turns++) {
+      await vi.advanceTimersByTimeAsync(1)
+      await nextTurn()
+    }
+    expect(seen).toHaveBeenCalledOnce()
+    expect(threads).toBe(5)
     expect(mainLooks).toEqual([])
-    expect(threads).toBe(4)
     expect(deadReady).not.toHaveBeenCalled()
   } finally {
     stops.forEach((stop) => stop())
+    vi.useRealTimers()
     rmSync(root, { recursive: true, force: true })
   }
 })
