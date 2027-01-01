@@ -32,6 +32,7 @@ import {
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
 import { notifyEditorFileCacheStale } from '@/lib/editor/autosave/editor-autosave'
 import { EXTERNAL_CHANGE_BANNER_FILE_ATTR } from './reload-from-disk/editor-reload-from-disk-feedback'
+import { reloadEditorFileThroughWatcherPath } from './reload-from-disk/editor-reload-tab-state'
 
 // External writes preserve unsaved drafts and mark a conflict; expose recovery before a later save can overwrite the newer disk content.
 
@@ -54,6 +55,10 @@ export function reloadTabContentFromDisk(
     state.markFileDirty(tab.id, false)
     state.setExternalMutation(tab.id, null)
     reloadContent(tab)
+  }
+  if ((state.groupsByWorktree[file.worktreeId]?.length ?? 0) > 1) {
+    // Other panes hold their own copy, and skip a tab they last rendered as unsaved: tell them after that render.
+    setTimeout(() => reloadEditorFileThroughWatcherPath(file))
   }
   if (discardedDraft === undefined) {
     return
