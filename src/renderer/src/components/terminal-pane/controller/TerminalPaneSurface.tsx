@@ -284,6 +284,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
             onOpenChange={contextMenu.setOpen}
             onRestoreTerminalFocus={contextMenu.onRestoreTerminalFocus}
             menuPoint={contextMenu.point}
+            inlineImage={contextMenuIsChatView ? null : contextMenu.inlineImage}
             menuOpenedAtRef={contextMenu.menuOpenedAtRef}
             paneActions={
               contextMenu.menuPaneId === null ? undefined : paneEndActions(contextMenu.menuPaneId)

@@ -6,6 +6,12 @@
 import { Terminal, ITerminalAddon, IEvent } from '@xterm/xterm';
 
 declare module '@xterm/addon-image' {
+  /** Orca: a captured tile that remains readable only while its original raster survives. */
+  export interface IImageCellCapture {
+    hasImageAt(x: number, y: number): boolean;
+    readImageAt(x: number, y: number): HTMLCanvasElement | undefined;
+  }
+
   export interface IImageAddonOptions {
     /**
      * Enable size reports in windowOptions:
@@ -125,6 +131,9 @@ declare module '@xterm/addon-image' {
      * Get original image canvas at buffer position.
      */
     public getImageAtBufferCell(x: number, y: number): HTMLCanvasElement | undefined;
+
+    /** Capture a live raster identity. Older addon builds may not provide this Orca extension. */
+    public captureImageAtBufferCell?(x: number, y: number): IImageCellCapture | undefined;
 
     /**
      * Extract single tile canvas at buffer position.

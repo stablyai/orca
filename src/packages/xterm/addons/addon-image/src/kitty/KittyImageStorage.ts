@@ -8,7 +8,7 @@ import { IDisposable } from '@xterm/xterm';
 import { CellData } from 'common/buffer/CellData';
 import { FgFlags } from 'common/buffer/Constants';
 import { ImageRenderer } from '../ImageRenderer';
-import { ImageStorage } from '../ImageStorage';
+import { ImageStorage, type IVirtualImageTile } from '../ImageStorage';
 import { Attributes, ITerminalExt, ImageLayer, IAddImageOpts } from '../Types';
 import { decodePlaceholderLocation, IKittyImageData, IPlaceholderLocation, IVirtualPlacement, PLACEHOLDER_CHAR } from './KittyGraphicsTypes';
 
@@ -82,6 +82,7 @@ export class KittyImageStorage implements IDisposable {
     };
     this._storage.onImageDeleted = this._wrappedOnImageDeleted;
     this._storage.onRenderLine = this._renderPlaceholderLine;
+    this._storage.onResolveVirtualTile = this._resolveVirtualTile;
     this._storage.onCollectVisibleImages = this._collectVisiblePlaceholders;
   }
 
@@ -124,6 +125,9 @@ export class KittyImageStorage implements IDisposable {
     }
     if (this._storage.onRenderLine === this._renderPlaceholderLine) {
       this._storage.onRenderLine = undefined;
+    }
+    if (this._storage.onResolveVirtualTile === this._resolveVirtualTile) {
+      this._storage.onResolveVirtualTile = undefined;
     }
     if (this._storage.onCollectVisibleImages === this._collectVisiblePlaceholders) {
       this._storage.onCollectVisibleImages = undefined;
@@ -320,7 +324,34 @@ export class KittyImageStorage implements IDisposable {
   }
 
   private readonly _renderPlaceholderLine = (line: IBufferLine, row: number, cols: number): void => {
-    this._visitPlaceholderRuns(line, cols, (cell, startCol, count) => this._drawPlaceholderRun(cell, startCol, count, row));
+    this._visitPlaceholderRuns(line, cols, (cell, col, count) => {
+      const run = this._resolvePlaceholderRun(cell, count);
+      if (run) {
+        const { spec, placement, gridRow, gridCol, tiles } = run;
+        this._renderer.drawCellImage(spec, placement.cols, placement.rows, gridRow, gridCol, tiles, col, row);
+      }
+      return false;
+    });
+  };
+
+  private readonly _resolveVirtualTile = (line: IBufferLine, col: number, row: number, cols: number): IVirtualImageTile | undefined => {
+    // Physical tiles take precedence; only inspect Unicode placeholders on the capture path.
+    if (!this._placeholderCell(line, col)) return undefined;
+    let tile: IVirtualImageTile | undefined;
+    this._visitPlaceholderRuns(line, cols, (cell, startCol, count) => {
+      const offset = col - startCol;
+      if (offset < 0 || offset >= count) return false;
+      const run = this._resolvePlaceholderRun(cell, count);
+      if (run && offset < run.tiles) {
+        const { spec, placement, gridRow } = run;
+        const gridCol = run.gridCol + offset;
+        if (this._renderer.canDrawCellImage(spec, placement.cols, placement.rows, gridRow, gridCol, col, row)) {
+          tile = { imageId: placement.storageId, tileId: gridCol, tileRow: gridRow };
+        }
+      }
+      return true;
+    });
+    return tile;
   };
 
   private readonly _collectVisiblePlaceholders = (line: IBufferLine, cols: number, ids: Set<number>): void => {
@@ -331,7 +362,7 @@ export class KittyImageStorage implements IDisposable {
   };
 
   // Omitted diacritics inherit only from a consecutive matching placeholder.
-  private _visitPlaceholderRuns(line: IBufferLine, cols: number, visit: (cell: IPlaceholderCell, startCol: number, count: number) => void): void {
+  private _visitPlaceholderRuns(line: IBufferLine, cols: number, visit: (cell: IPlaceholderCell, col: number, count: number) => boolean | void): void {
     if (this._screen.virtual.size === 0) {
       return;
     }
@@ -350,8 +381,8 @@ export class KittyImageStorage implements IDisposable {
         cell.location.column = previous.location.column + 1;
         cell.location.highByte = Math.max(previous.location.highByte, 1);
       } else {
-        if (runLength > 0 && previous !== undefined) {
-          visit(previous, col - runLength, runLength);
+        if (runLength > 0 && previous !== undefined && visit(previous, col - runLength, runLength) === true) {
+          return;
         }
         runLength = 0;
         if (cell !== undefined) {
@@ -403,7 +434,7 @@ export class KittyImageStorage implements IDisposable {
     return this._virtualPlacementFor(imageId, cell.placementId);
   }
 
-  private _drawPlaceholderRun(cell: IPlaceholderCell, startCol: number, count: number, row: number): void {
+  private _resolvePlaceholderRun(cell: IPlaceholderCell, count: number) {
     const placement = this._placementForRun(cell);
     const spec = placement && this._storage.getImageSpec(placement.storageId);
     // `column` is 1-based and holds the last cell of the run.
@@ -417,6 +448,6 @@ export class KittyImageStorage implements IDisposable {
     if (tiles <= 0) {
       return;
     }
-    this._renderer.drawCellImage(spec, placement.cols, placement.rows, gridRow, gridCol, tiles, startCol, row);
+    return { spec, placement, gridRow, gridCol, tiles };
   }
 }
