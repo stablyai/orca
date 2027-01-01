@@ -152,12 +152,12 @@ it('uses the row chevron to expand the existing inline chat tree below the BotRo
   const view = render(
     <BotSidebarEntry bot={bot} home={home} isActive={false} onOpen={() => {}} />
   )
-  expect(screen.queryByTestId('bot-sidebar-chat-list')).toBeNull()
+  expect(document.querySelector('[data-bot-sidebar-chat-list]')).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Expand bot' }))
   expect(harness.toggleCollapsedGroup).toHaveBeenCalledTimes(1)
 
   view.rerender(<BotSidebarEntry bot={bot} home={home} isActive={false} onOpen={() => {}} />)
-  expect(screen.getByTestId('bot-sidebar-chat-list')).toBeTruthy()
+  expect(document.querySelector('[data-bot-sidebar-chat-list]')).toBeTruthy()
   expect(folderWorkspaceKey(bot.folderWorkspaceId)).toBe('folder:folder-entry-bot')
 })
