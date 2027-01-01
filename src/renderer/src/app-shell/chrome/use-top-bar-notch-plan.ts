@@ -15,6 +15,30 @@ function readCurrentZoomFactor(): number {
   return 1.2 ** level
 }
 
+function collectObservedElements(node: HTMLElement): {
+  resizeTargets: Set<Element>
+  ancestors: Set<Element>
+} {
+  const resizeTargets = new Set<Element>([node])
+  const ancestors = new Set<Element>()
+  let current: Element | null = node
+  while (current) {
+    ancestors.add(current)
+    let sibling = current.previousElementSibling
+    while (sibling) {
+      resizeTargets.add(sibling)
+      sibling = sibling.previousElementSibling
+    }
+    const parent: Element | null = current.parentElement
+    if (!parent || parent === document.documentElement) {
+      break
+    }
+    resizeTargets.add(parent)
+    current = parent
+  }
+  return { resizeTargets, ancestors }
+}
+
 /**
  * Computes a notch-avoidance layout plan for a top-edge bar.
  * When no notch cutout is active (default / non-notch / native fullscreen), attaches zero observers.
@@ -46,13 +70,59 @@ export function useTopBarNotchPlan(
       )
       setPlan((prev) => (topBarNotchPlansEqual(prev, next) ? prev : next))
     }
+
+    const resizeObserver = new ResizeObserver(measure)
+    let observedAncestors = new Set<Element>()
+    const mutationObserver = new MutationObserver((records) => {
+      if (records.some((record) => record.type === 'childList')) {
+        syncObservers()
+      }
+      measure()
+    })
+
+    const syncObservers = (): void => {
+      resizeObserver.disconnect()
+      mutationObserver.disconnect()
+      const { resizeTargets, ancestors } = collectObservedElements(node)
+      observedAncestors = ancestors
+      for (const target of resizeTargets) {
+        resizeObserver.observe(target)
+      }
+      // Watch ancestors and preceding siblings for position-only style/class/childList shifts without polling.
+      for (const target of ancestors) {
+        mutationObserver.observe(target, {
+          attributes: true,
+          attributeFilter: ['style', 'class', 'hidden'],
+          childList: target !== node
+        })
+      }
+      for (const target of resizeTargets) {
+        if (!ancestors.has(target)) {
+          mutationObserver.observe(target, {
+            attributes: true,
+            attributeFilter: ['style', 'class', 'hidden']
+          })
+        }
+      }
+    }
+
+    const onTransitionOrAnimationEnd = (event: Event): void => {
+      if (event.target instanceof Element && observedAncestors.has(event.target)) {
+        measure()
+      }
+    }
+
+    syncObservers()
     measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
     window.addEventListener('resize', measure)
+    document.addEventListener('transitionend', onTransitionOrAnimationEnd, true)
+    document.addEventListener('animationend', onTransitionOrAnimationEnd, true)
     return () => {
-      observer.disconnect()
+      resizeObserver.disconnect()
+      mutationObserver.disconnect()
       window.removeEventListener('resize', measure)
+      document.removeEventListener('transitionend', onTransitionOrAnimationEnd, true)
+      document.removeEventListener('animationend', onTransitionOrAnimationEnd, true)
     }
   }, [active, notchCutout, rowRef])
 

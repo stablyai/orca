@@ -248,4 +248,60 @@ describe('mac-notch-fullscreen', () => {
     expect(win.isFullScreen()).toBe(true)
     win.destroy()
   })
+
+  it('coalesces duplicate topology probes across windows and ignores stale out-of-order results', async () => {
+    let probeCalls = 0
+    const pending: ((raw: string | null) => void)[] = []
+    const notchedJson = JSON.stringify([
+      { id: 1, x: 0, w: 1470, h: 956, top: 32, lx: 0, lw: 645.5, rx: 824.5, rw: 645.5 }
+    ])
+    setMacNotchProbeExecutorForTests(async () => {
+      probeCalls += 1
+      return new Promise((resolve) => pending.push(resolve))
+    })
+
+    const w1 = createFakeWindow(NOTCH_DISPLAY.bounds)
+    const w2 = createFakeWindow(NOTCH_DISPLAY.bounds)
+    const e1 = enterMacNotchFullScreen(w1 as never)
+    const e2 = enterMacNotchFullScreen(w2 as never)
+    expect(probeCalls).toBe(1)
+    pending.shift()?.(notchedJson)
+    await Promise.all([e1, e2])
+
+    probeCalls = 0
+    mockScreen.getAllDisplays = vi.fn(() => [EXTERNAL_DISPLAY])
+    mockScreen.emit('display-removed')
+    expect(probeCalls).toBe(1)
+    const resolveStale = pending.shift()
+
+    mockScreen.getAllDisplays = vi.fn(() => [NOTCH_DISPLAY, EXTERNAL_DISPLAY])
+    mockScreen.emit('display-added')
+    expect(probeCalls).toBe(2)
+    const resolveLatest = pending.shift()
+
+    resolveLatest?.(
+      JSON.stringify([
+        { id: 1, x: 0, w: 1470, h: 956, top: 32, lx: 0, lw: 645.5, rx: 824.5, rw: 645.5 },
+        { id: 2, x: 1470, w: 1920, h: 1080, top: 0, lx: 0, lw: 0, rx: 0, rw: 0 }
+      ])
+    )
+    await new Promise((r) => setTimeout(r, 20))
+    expect(w1.isSimpleFullScreen()).toBe(true)
+    expect(w2.isSimpleFullScreen()).toBe(true)
+
+    // Stale pre-add snapshot missing display 1 must be ignored.
+    resolveStale?.(
+      JSON.stringify([{ id: 2, x: 1470, w: 1920, h: 1080, top: 0, lx: 0, lw: 0, rx: 0, rw: 0 }])
+    )
+    await new Promise((r) => setTimeout(r, 20))
+    expect(w1.isSimpleFullScreen()).toBe(true)
+    expect(w1.isFullScreen()).toBe(false)
+    expect(w2.isSimpleFullScreen()).toBe(true)
+    expect(w2.isFullScreen()).toBe(false)
+    expect(getWindowNotchCutout(w1 as never)).toEqual({ left: 641.5, width: 187, height: 32 })
+    expect(getWindowNotchCutout(w2 as never)).toEqual({ left: 641.5, width: 187, height: 32 })
+
+    w1.destroy()
+    w2.destroy()
+  })
 })

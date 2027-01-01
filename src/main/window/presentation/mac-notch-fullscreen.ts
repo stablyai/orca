@@ -51,9 +51,21 @@ const trackedWindows = new Map<BrowserWindow, TrackedNotchWindow>()
 const lifecycleListeners = new WeakMap<BrowserWindow, Set<SimpleFullScreenListener>>()
 const pendingEnterGenerations = new WeakMap<BrowserWindow, number>()
 
+type DisplayNotchQueryResult = {
+  revision: number
+  cutouts: Map<number, WindowNotchCutout | null> | null
+}
+
+type InFlightNotchQuery = {
+  revision: number
+  signature: string
+  promise: Promise<DisplayNotchQueryResult>
+}
+
 let cachedDisplaySignature: string | null = null
 let cachedCutoutsByDisplay: Map<number, WindowNotchCutout | null> | null = null
-let inFlightQuery: Promise<Map<number, WindowNotchCutout | null> | null> | null = null
+let inFlightQuery: InFlightNotchQuery | null = null
+let topologyRevision = 0
 let screenListenersInstalled = false
 let settingEnabled = false
 
@@ -85,6 +97,7 @@ export function setMacNotchProbeExecutorForTests(executor: NotchProbeExecutor | 
 }
 
 export function invalidateMacNotchCache(): void {
+  topologyRevision += 1
   cachedDisplaySignature = null
   cachedCutoutsByDisplay = null
   inFlightQuery = null
@@ -105,44 +118,43 @@ function getDisplaySignature(): string {
   }
 }
 
-async function queryDisplayNotchCutouts(
-  forceRefresh = false
-): Promise<Map<number, WindowNotchCutout | null> | null> {
+function queryDisplayNotchCutouts(): Promise<DisplayNotchQueryResult> {
+  const revision = topologyRevision
   const signature = getDisplaySignature()
   if (
-    !forceRefresh &&
     cachedDisplaySignature !== null &&
     cachedDisplaySignature === signature &&
     cachedCutoutsByDisplay !== null
   ) {
-    return cachedCutoutsByDisplay
+    return Promise.resolve({ revision, cutouts: cachedCutoutsByDisplay })
   }
-  if (!forceRefresh && inFlightQuery) {
-    return inFlightQuery
+  if (
+    inFlightQuery &&
+    inFlightQuery.revision === revision &&
+    inFlightQuery.signature === signature
+  ) {
+    return inFlightQuery.promise
   }
-  const request = (async () => {
+  const entry: InFlightNotchQuery = {
+    revision,
+    signature,
+    promise: Promise.resolve({ revision, cutouts: null })
+  }
+  entry.promise = (async (): Promise<DisplayNotchQueryResult> => {
     const raw = await notchProbeExecutor()
-    if (!raw) {
-      return null
-    }
-    const parsed = parseMacDisplayNotchGeometry(raw)
-    if (!parsed) {
-      return null
-    }
-    if (getDisplaySignature() === signature) {
+    const parsed = raw ? parseMacDisplayNotchGeometry(raw) : null
+    if (parsed && revision === topologyRevision && getDisplaySignature() === signature) {
       cachedDisplaySignature = signature
       cachedCutoutsByDisplay = parsed
     }
-    return parsed
-  })()
-  inFlightQuery = request
-  try {
-    return await request
-  } finally {
-    if (inFlightQuery === request) {
+    return { revision, cutouts: parsed }
+  })().finally(() => {
+    if (inFlightQuery === entry) {
       inFlightQuery = null
     }
-  }
+  })
+  inFlightQuery = entry
+  return entry.promise
 }
 
 function readWindowDisplay(window: BrowserWindow): Display | null {
@@ -280,7 +292,11 @@ function boundsEqual(a: Electron.Rectangle, b: Electron.Rectangle): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 }
 
-async function refreshTrackedWindow(window: BrowserWindow, forceRefresh: boolean): Promise<void> {
+async function refreshTrackedWindow(
+  window: BrowserWindow,
+  forceFitBounds: boolean,
+  probe?: Promise<DisplayNotchQueryResult>
+): Promise<void> {
   const tracked = trackedWindows.get(window)
   if (!tracked || window.isDestroyed()) {
     untrackWindow(window)
@@ -291,25 +307,31 @@ async function refreshTrackedWindow(window: BrowserWindow, forceRefresh: boolean
     sendToWindow(window, 'window:notch-cutout-changed', null)
     return
   }
-  const cutouts = await queryDisplayNotchCutouts(forceRefresh)
-  if (!trackedWindows.has(window) || window.isDestroyed() || !isMacSimpleFullScreen(window)) {
+  const result = await (probe ?? queryDisplayNotchCutouts())
+  // Ignore superseded probes so an older topology snapshot cannot override a newer one or trigger fallback.
+  if (
+    result.revision !== topologyRevision ||
+    !trackedWindows.has(window) ||
+    window.isDestroyed() ||
+    !isMacSimpleFullScreen(window)
+  ) {
     return
   }
   const display = readWindowDisplay(window)
-  if (!cutouts || !display || !cutouts.has(display.id)) {
+  if (!result.cutouts || !display || !result.cutouts.has(display.id)) {
     fallbackToNativeFullScreen(window, 'display notch geometry unavailable after display change')
     return
   }
   const currentBounds = window.getBounds()
   const targetBounds =
-    !boundsEqual(currentBounds, display.bounds) && forceRefresh ? display.bounds : currentBounds
+    !boundsEqual(currentBounds, display.bounds) && forceFitBounds ? display.bounds : currentBounds
   if (targetBounds !== currentBounds) {
     window.setBounds(targetBounds)
   }
   const cutout = resolveNotchCutoutForWindow(
     display.bounds,
     targetBounds,
-    cutouts.get(display.id) ?? null
+    result.cutouts.get(display.id) ?? null
   )
   tracked.displayId = display.id
   setWindowNotchCutout(window, cutout)
@@ -317,8 +339,12 @@ async function refreshTrackedWindow(window: BrowserWindow, forceRefresh: boolean
 
 function handleDisplayTopologyChange(): void {
   invalidateMacNotchCache()
+  if (trackedWindows.size === 0) {
+    return
+  }
+  const probe = queryDisplayNotchCutouts()
   for (const window of Array.from(trackedWindows.keys())) {
-    void refreshTrackedWindow(window, true)
+    void refreshTrackedWindow(window, true, probe)
   }
 }
 
@@ -386,7 +412,7 @@ export async function enterMacNotchFullScreen(
   const generation = (pendingEnterGenerations.get(window) ?? 0) + 1
   pendingEnterGenerations.set(window, generation)
 
-  const cutouts = await queryDisplayNotchCutouts(false)
+  let result = await queryDisplayNotchCutouts()
   if (
     pendingEnterGenerations.get(window) !== generation ||
     window.isDestroyed() ||
@@ -395,18 +421,32 @@ export async function enterMacNotchFullScreen(
   ) {
     return 'skipped'
   }
+  if (result.revision !== topologyRevision) {
+    result = await queryDisplayNotchCutouts()
+    if (
+      pendingEnterGenerations.get(window) !== generation ||
+      window.isDestroyed() ||
+      window.isFullScreen() ||
+      !settingEnabled
+    ) {
+      return 'skipped'
+    }
+    if (result.revision !== topologyRevision) {
+      return 'skipped'
+    }
+  }
 
   const display = readWindowDisplay(window)
-  if (!cutouts || !display || !cutouts.has(display.id)) {
+  if (!result.cutouts || !display || !result.cutouts.has(display.id)) {
     return fallbackToNativeFullScreen(window, 'display notch geometry unavailable')
   }
 
   const cutout = resolveNotchCutoutForWindow(
     display.bounds,
     display.bounds,
-    cutouts.get(display.id) ?? null
+    result.cutouts.get(display.id) ?? null
   )
-  // Publish the cutout before resizing so tabs never paint behind the notch on the first frame.
+  // Queue cutout before requesting simple fullscreen (async IPC does not guarantee paint before resize).
   sendToWindow(window, 'window:notch-cutout-changed', cutout)
 
   try {
@@ -427,7 +467,7 @@ export async function enterMacNotchFullScreen(
   const liveCutout = resolveNotchCutoutForWindow(
     liveDisplay.bounds,
     window.getBounds(),
-    cutouts.get(liveDisplay.id) ?? null
+    result.cutouts.get(liveDisplay.id) ?? null
   )
   trackWindow(window, liveDisplay.id, liveCutout)
   if (!notchCutoutsEqual(cutout, liveCutout)) {
