@@ -152,6 +152,7 @@
     },
     "loadingActivity": "Aktivität wird geladen…",
     "loadingBots": "Bots werden geladen…",
+    "loadingThreads": "Threads werden geladen…",
     "startupWorktreeRefresh": {
       "loading": "Arbeitsbereiche werden geladen…"
     },

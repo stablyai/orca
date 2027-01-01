@@ -48,6 +48,10 @@ function csvAmount(cell: string): {
   if (/^-?\d+(?:\.\d+)?$/.test(cell)) {
     return { text: cell, unit: '' }
   }
+  // Scientific notation bypasses AMOUNT. Normalize both signs before decimal separator detection.
+  if (/[eE][-+−－]?\d+$/.test(cell)) {
+    return { text: cell.replace(/[−－]/g, '-'), unit: '' }
+  }
   const [match, open, sign, before = '', innerOpen, innerSign, digits, after = '', close] =
     AMOUNT.exec(cell) ?? []
   const signs = [open, sign, innerOpen, innerSign].filter(Boolean)
