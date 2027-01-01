@@ -242,18 +242,16 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     isOpen,
     entryRequest: modalPaths.entryRequest,
     selectedHostId: hostSelection.selectedHostId,
-    showRefusal: windowsDrive.showRefusal,
     setCloneUrl: changeCloneUrl
   })
   // Apply dropped paths after host reset so the switch cannot erase them.
-  const { browseWslHost, prefilledServerPath, clearPrefilledServerPath } = useAddRepoWslHostPaths({
+  const { prefilledServerPath, clearPrefilledServerPath } = useAddRepoWslHostPaths({
     isOpen,
     droppedHostPath: wslHostOffer.hostPath,
     selectedHostId: hostSelection.selectedHostId,
     setServerPath,
     addServerPath: (path) => void handleAddServerPath('git', path),
-    setStep,
-    onWindowsDriveRefusal: windowsDrive.showRefusal
+    setStep
   })
 
   // Clone and create need a host; each clears its own stale error first.
@@ -379,8 +377,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
             browseRuntime: () => {
               clearPrefilledServerPath()
               setStep('server-path')
-            },
-            browseWslHost
+            }
           })
         }
         onOpenCloneStep={openHostStep('clone', setCloneError)}
