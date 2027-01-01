@@ -15,6 +15,8 @@ export type RpcCallRecord = {
   /** The desktop installation a paired device's socket declared, when it declared one. */
   clientInstanceId?: string
   desktopBridgeRequester?: ActiveRpcDesktopBridgeRequester
+  /** A plugin's own host call, not an agent's CLI: it acts for the person who installed the mod. */
+  plugin?: true
 }
 
 // Lets code far below a handler tell an agent's CLI call from a person's relayed input.
@@ -60,7 +62,8 @@ export function runWithActiveRpcCaller<T>(
   claimedAgentSessionId?: string,
   clientInstanceId?: string,
   mobileFiles = false,
-  desktopBridgeRequester?: ActiveRpcDesktopBridgeRequester
+  desktopBridgeRequester?: ActiveRpcDesktopBridgeRequester,
+  pluginCall = false
 ): T {
   // Only this host's CLI can name a chat here; as in the handoff card, other callers act for a person.
   const agentSessionId =
@@ -73,10 +76,16 @@ export function runWithActiveRpcCaller<T>(
       agentSessionId,
       mobileFiles,
       ...(clientInstanceId ? { clientInstanceId } : {}),
-      ...(desktopBridgeRequester ? { desktopBridgeRequester } : {})
+      ...(desktopBridgeRequester ? { desktopBridgeRequester } : {}),
+      ...(pluginCall ? { plugin: true as const } : {})
     },
     run
   )
+}
+
+/** A plugin's host call, whose local-cli caller identity is automation but never an agent. */
+export function isPluginRpcCall(): boolean {
+  return activeCall.getStore()?.plugin === true
 }
 
 /** The caller of the RPC handler this code runs under; undefined outside any handler. */

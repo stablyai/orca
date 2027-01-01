@@ -1,5 +1,5 @@
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
-import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
+import { getActiveRpcCaller, isPluginRpcCall } from '../../../runtime/rpc/callers/active-call'
 
 // Spans an agent's thinking between steps; a finished, failed or disconnected agent clears within it.
 export const AGENT_PAGE_ACTIVITY_IDLE_MS = 20_000
@@ -9,9 +9,9 @@ export type BrowserPagePicker = 'agent' | 'person'
 /** The tab a person last selected in one workspace. */
 export type PersonPick = { pageId: string; at: number }
 
-/** An agent's CLI picks for the agent; a person's window, phone or relayed input picks for the person. */
+/** An agent's CLI picks for the agent; a person's window, phone, relayed input or plugin picks for the person. */
 export function activeRpcBrowserPagePicker(): BrowserPagePicker {
-  return isAgentRpcCaller(getActiveRpcCaller()) ? 'agent' : 'person'
+  return isAgentRpcCaller(getActiveRpcCaller()) && !isPluginRpcCall() ? 'agent' : 'person'
 }
 
 /** A person's pick never pulls an agent off the page it is driving; it waits until that page goes idle (#36108). */

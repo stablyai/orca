@@ -80,7 +80,11 @@ export class AgentBrowserTabs {
       const [tabId, wcId] = liveEntries[switchedIndex]
       const owningWorktreeId = worktreeId ?? this.host.browserManager.getWorktreeIdForTab(tabId)
       // Page-only switches must also update the owning workspace for later scoped commands.
-      this.pointAgentAt(wcId, owningWorktreeId ?? undefined)
+      if (activeRpcBrowserPagePicker() === 'agent') {
+        this.pointAgentAt(wcId, owningWorktreeId ?? undefined)
+      } else {
+        this.selectForPerson(wcId, owningWorktreeId ?? undefined)
+      }
       this.host.tabsChanged(owningWorktreeId ?? undefined)
       return { switched: switchedIndex, browserPageId: tabId }
     })

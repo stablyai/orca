@@ -197,6 +197,8 @@ function summarizeParams(method: string, params: unknown): string {
         .join(',')}`
     case 'automation.delete':
       return `automation=${String(record.automationId)}`
+    case 'browser.open':
+      return `workspace=${String(record.workspaceId)} origin=${urlOrigin(record.url)} split=${String(record.split ?? 'none')} focus=${record.focus === true}`
     case 'notifications.show': {
       const title = typeof record.title === 'string' ? record.title : ''
       return `titleChars=${title.length}`
@@ -214,6 +216,18 @@ function summarizeParams(method: string, params: unknown): string {
 
 function textLength(value: unknown): number {
   return typeof value === 'string' ? value.length : 0
+}
+
+/** The audit log names a page's site, never its path or query, which can hold private data. */
+function urlOrigin(value: unknown): string {
+  if (typeof value !== 'string') {
+    return ''
+  }
+  try {
+    return new URL(value).origin
+  } catch {
+    return ''
+  }
 }
 
 /** The minor a call relies on: the method's, or a newer param's it passes. Why: a param added after
