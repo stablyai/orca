@@ -3,6 +3,9 @@ export const ORCA_RENDERER_SHUTDOWN_CHECKPOINT_FAILED_EVENT =
   'orca:renderer-shutdown-checkpoint-failed'
 export const ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT =
   'orca:renderer-shutdown-checkpoint-aborted'
+/** Takes the checkpoint again; when that fails, the earlier one stands. */
+export const ORCA_RENDERER_SHUTDOWN_CHECKPOINT_RENEW_EVENT =
+  'orca:renderer-shutdown-checkpoint-renew'
 /** Main-initiated reloads have no renderer caller to report a failed checkpoint. */
 export const ORCA_NATIVE_UNLOAD_FAILED_EVENT = 'orca:native-unload-failed'
 

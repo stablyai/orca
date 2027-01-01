@@ -49,7 +49,7 @@ export type NativeChatReplyTarget = {
 }
 
 /** Scopes remembered at once; older targets are dropped first. */
-export const NATIVE_CHAT_REPLY_TARGETS_MAX = 30
+const NATIVE_CHAT_REPLY_TARGETS_MAX = 30
 
 const targets = new Map<string, NativeChatReplyTarget>()
 const listeners = new Map<string, Set<() => void>>()

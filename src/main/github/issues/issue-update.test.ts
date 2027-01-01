@@ -138,6 +138,13 @@ describe('saving a description others edited meanwhile', () => {
       saved: '- [ ] Linux\n  - passed\n- [x] Mac\n  - passed\n- [ ] Windows'
     },
     {
+      name: 'keeps an item they inserted between two boxes we ticked',
+      base: '- [ ] Linux\n- [ ] macOS',
+      theirs: '- [ ] Linux\n- [ ] Windows\n- [ ] macOS',
+      mine: '- [x] Linux\n- [x] macOS',
+      saved: '- [x] Linux\n- [ ] Windows\n- [x] macOS'
+    },
+    {
       name: 'keeps both boxes they ticked when we add a line between them',
       base: '- [ ] A\n- [ ] B\nC',
       theirs: '- [x] A\n- [x] B2\nC',

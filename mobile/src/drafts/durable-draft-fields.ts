@@ -26,6 +26,13 @@ type Slot = {
 // The page's copy of each row, so a form that closes and reopens shows its text without a read.
 const slots = new Map<string, Slot>()
 
+type SavedListener = (unchanged?: boolean) => void
+const landed = new Map<string, SavedListener>()
+
+/** Calls `listener` whenever the row's text has landed in the store, or was there already. */
+export const onDurableDraftFieldsSaved = (key: string, listener: SavedListener) =>
+  void landed.set(key, listener)
+
 function notify(slot: Slot): void {
   for (const listener of slot.listeners) {
     listener()
@@ -43,7 +50,8 @@ function slotFor(key: string, hostId?: string): Slot {
     overCap: Infinity,
     listeners: new Set(),
     row: durableDraftRow(key, {
-      backend: () => (hostId ? hostDraftBackend(hostId, key) : pageDraftRowBackend(key)),
+      backend: () => (hostId ? hostDraftBackend(key) : pageDraftRowBackend(key)),
+      saved: (unchanged) => landed.get(key)?.(unchanged),
       // Text too big for the store stays in memory and removes the row, so an older, smaller draft can't come back.
       snapshot: () => {
         if (Object.keys(slot.fields).length === 0) {
@@ -72,6 +80,16 @@ function slotFor(key: string, hostId?: string): Slot {
           return
         }
         slot.fields = { ...Object.fromEntries(restored), ...slot.fields }
+        notify(slot)
+      },
+      adopt: (saved, before) => {
+        const theirs = savedFieldsSchema.safeParse(saved).data ?? {}
+        const was = savedFieldsSchema.safeParse(before).data ?? {}
+        const live = slot.fields
+        slot.fields = Object.fromEntries([
+          ...Object.entries(theirs).filter(([name]) => live[name] === was[name]),
+          ...Object.entries(live).filter(([name, text]) => text !== was[name])
+        ])
         notify(slot)
       }
     })
@@ -164,6 +182,20 @@ export function updateDurableDraftField(
   slot.row.save(next ? 'deferred' : 'immediate')
 }
 
+/** Reads the row once per page; a read the store dropped is retried by the next form that opens the row. */
+export function subscribeDurableDraftFields(
+  key: string,
+  onChange: () => void,
+  hostId?: string
+): () => void {
+  const slot = openSlot(key, hostId)
+  slot.listeners.add(onChange)
+  void slot.row.load()
+  return () => {
+    slot.listeners.delete(onChange)
+  }
+}
+
 /**
  * One typed field kept in a draft row: it survives the form closing and the page being killed, and
  * comes back only into a field still empty. A null key (nothing to type into) holds nothing.
@@ -174,18 +206,7 @@ export function useDurableDraftField(
   hostId?: string
 ): readonly [string, (update: SetStateAction<string>) => void] {
   const subscribe = useCallback(
-    (onChange: () => void) => {
-      if (!key) {
-        return () => {}
-      }
-      const slot = openSlot(key, hostId)
-      slot.listeners.add(onChange)
-      // Read once per page; a read the store dropped is retried by the next form that opens the row.
-      void slot.row.load()
-      return () => {
-        slot.listeners.delete(onChange)
-      }
-    },
+    (onChange: () => void) => (key ? subscribeDurableDraftFields(key, onChange, hostId) : () => {}),
     [key, hostId]
   )
   const read = () => (key ? (slots.get(key)?.fields[field] ?? '') : '')

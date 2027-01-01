@@ -40,6 +40,14 @@ it('joins a wrapped path from each of its rows, on its own cells only', () => {
   expect(pathsOnRow(table, 2)).toEqual([[joinedPath, 3, 11]])
 })
 
+it('keeps both readings of a wrapped file URI that ends in an ideographic full stop', () => {
+  const wrapped = bufferOf(['│ file:///demo/re │ x │', '│ port.md。        │ y │'])
+  expect(pathsOnRow(wrapped, 1).map(([path]) => path)).toEqual([
+    '/demo/report.md',
+    '/demo/report.md。'
+  ])
+})
+
 it('keeps a listed folder and the file below it apart', () => {
   const listing = bufferOf(['│ src/components/ │ UI parts │', '│ README.md       │ Overview │'])
   expect(pathsOnRow(listing, 1)).toEqual([])

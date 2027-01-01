@@ -273,6 +273,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The live agent takes another send now though earlier ones are still unread: it reads every
    *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
   takesSendNow?(sessionId: string): boolean
+  /** The running turn only waits for input, so agent mail may end it though `steeringMode` queues. */
+  takesMailNow?(sessionId: string): boolean
   /** Model-step queue boundary while background work keeps a prompt open, or while the provider
    *  runs turns of its own back to back: `'drain'` drains queued follow-ups now; `'hold'` keeps
    *  later mail behind boundary-eligible follow-ups until it settles. */
@@ -290,6 +292,10 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number,
     owesWork: () => Promise<boolean>
   ): Promise<boolean | 'pending'> | boolean
+  /** A start now would run a newer CLI than the live child's; yes while neither can be told apart. */
+  newerCliInstalled?(sessionId: string): Promise<boolean>
+  /** An update of this chat's CLI was verified, so `newerCliInstalled` must read again. */
+  noteCliUpdated?(sessionId: string): void
   /** Captures only this input's pending answer/output in the supplied live acquisition. */
   capturePendingOutput?(input: {
     sessionId: string
@@ -340,6 +346,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number
     acquisitionGeneration: string | null
   }): StructuredMessageSteeringInputs
+  /** Live helper-agent background command state for in-turn model-wait holds. */
+  helperBackgroundCommand?(sessionId: string): { running: boolean; endedAt?: number } | undefined
   /** Synchronous capability projection; never acquires inventory or changes saved intent. */
   projectOptions?(
     sessionId: string,

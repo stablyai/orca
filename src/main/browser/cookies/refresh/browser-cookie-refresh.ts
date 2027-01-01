@@ -58,7 +58,7 @@ const EMPTY_SOURCE_CODES = new Set([
   'allCookiesExpired'
 ])
 
-export type CookieRefreshPlan = Awaited<ReturnType<typeof buildPlan>>
+type CookieRefreshPlan = Awaited<ReturnType<typeof buildPlan>>
 
 async function buildPlan(
   browser: DetectedBrowser,

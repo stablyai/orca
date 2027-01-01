@@ -245,7 +245,8 @@ export function useWorktreeGitStatusObservation(
   useGitStatusWindowPresence(
     statusSchedulerRef,
     canFetchActiveWorktreeGitStatus,
-    activeStatusPollScope
+    activeStatusPollScope,
+    activePushTarget
   )
 
   useRefreshOnHostContact(activeExecutionHostId, statusSchedulerRef, canApplyScheduledStatusRef)

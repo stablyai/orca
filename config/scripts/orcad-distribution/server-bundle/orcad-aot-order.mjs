@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
+import { BUN_AOT_COMPILE_RUNNER } from '../../desktop-build/bun-aot-compile.mjs'
 import {
   mergePortableAotOrderFiles,
   supportsBunAotOrder
@@ -74,7 +75,6 @@ export function resolveOrcadAotOrderConfig({ argv, root, bunExecutable, enableAo
   return {
     recordOrder,
     orderFilePath,
-    bunOrderArgPath: DEFAULT_ORCAD_AOT_ORDER_RELATIVE_PATH,
     useAotOrder
   }
 }
@@ -186,7 +186,7 @@ async function recordServeOrder({
 export async function recordOrcadAotOrderProfile({
   bunExecutable,
   root,
-  baseBunArgs,
+  bunBuildConfig,
   orderFilePath,
   rootPackageVersion
 }) {
@@ -206,8 +206,17 @@ export async function recordOrcadAotOrderProfile({
   try {
     const env = createPrivateEnv(isolatedCwd)
     mkdirSync(orderOutDir, { recursive: true })
-    const compileArgs = [...baseBunArgs, '--aot-record-order', '--outfile', stageBinPath]
-    const compile = spawn(bunExecutable, compileArgs, { cwd: root, stdio: 'inherit', signal })
+    const compile = spawn(bunExecutable, [BUN_AOT_COMPILE_RUNNER], {
+      cwd: root,
+      stdio: ['pipe', 'inherit', 'inherit'],
+      signal
+    })
+    compile.stdin.end(
+      JSON.stringify({
+        ...bunBuildConfig,
+        compile: { ...bunBuildConfig.compile, outfile: stageBinPath, aotRecordOrder: true }
+      })
+    )
     const status = await new Promise((resolveStatus) => {
       compile.once('exit', (code, killedBy) => resolveStatus(code ?? killedBy))
       // An interrupt also reports an error; only a compiler that never started has no exit.
