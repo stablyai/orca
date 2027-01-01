@@ -492,7 +492,8 @@
         "failed": "Could not save the new sidebar. Try again.",
         "laterTitle": "Try Threads view anytime"
       }
-    }
+    },
+    "agentElsewhere": "in {{workspace}}"
   },
   "app": {
     "saving": {
@@ -25322,6 +25323,8 @@
       "creationChatNotOpened": "Your worktree is ready, but the chat could not open. Retry to open it with your message.",
       "fork": {
         "action": "Fork from this response",
+        "lockedAction": "Fork chat",
+        "lockedHint": "Or fork from the last reply and send your message in the new chat.",
         "pending": "Forking this chat…",
         "checking": "Checking whether this chat can fork…",
         "tooltip": "Fork from this response. The new chat includes this whole response, up to the end of its turn.",
@@ -29382,6 +29385,8 @@
         "ownerSilent": "The device that started this sign-in stopped answering.",
         "superseded": "An account change on this host stopped the sign-in. Start it again.",
         "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Orca on the server, then try again.",
+        "addUnsupported": "This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.",
+        "reauthUnsupported": "This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.",
         "failed": "Sign-in failed. Try again."
       }
     },
@@ -35682,7 +35687,7 @@
       "deleteWorkerRunning": "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
       "deleteSharedWorkspace": "Another bot uses this bot's workspace, so it can't be deleted.",
       "deleteTrashFailed": "Couldn't move its files to the Trash, so nothing was deleted.",
-      "deleteRecycleBinFailed": "Couldn't move its files to the Recycle Bin, so nothing was deleted.",
+      "deleteRecycleBinFailed": "A program may still have one of its files open, so nothing was deleted. Close it, then try again.",
       "deleteUnfinished": "One of this bot's chats couldn't be deleted. Delete the bot again to finish."
     },
     "templateSkills": {
@@ -36562,7 +36567,8 @@
         "title": "Update {{name}} in Teams",
         "how": "Teams still shows the old name. Your Teams admin updates it with this file.",
         "message": "Please update the assistant {{name}} in the Teams admin center: open it under Manage apps, choose Upload file, and pick the attached file.",
-        "addAgain": "After the update, remove {{name}} from each team and add it again. Otherwise it may stop seeing earlier messages in threads."
+        "addAgain": "After the update, remove {{name}} from each team and add it again. Otherwise it may stop seeing earlier messages in threads.",
+        "files": "To send {{name}} files in a direct message, an admin updates it in Teams first, then each person presses “Update now” in their chat with it."
       },
       "unreadable": {
         "team": "{{name}} can’t read earlier messages in {{team}}. A team owner can fix it: remove {{name}} from the team and add it again.",
@@ -37968,7 +37974,7 @@
     "messageContact": "Message {{name}}",
     "contactAway": "{{name}} can't chat right now.",
     "notSaid": "Couldn't reach {{name}}. Try again.",
-    "keptAsDraft": "This didn't go through, so Orca kept it as a draft.",
+    "keptAsDraft": "This didn't go through. Your draft is saved.",
     "openTerminal": "Open terminal",
     "openAgent": "Open {{agent}}",
     "createWorkspace": "Create workspace",

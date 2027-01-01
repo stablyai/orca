@@ -30,6 +30,7 @@ import {
   historyOwnershipKeys,
   ownershipKey
 } from '../agent-session-wire/host/structured-provider-session-ownership'
+import { dropOffers } from '../../bots/connectors/bot-offered-files'
 import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -239,6 +240,9 @@ function settleDeletedChat(
   records: readonly AgentSessionRecord[]
 ): void {
   runtime.parts.threads.dropDeletedChats()
+  void dropOffers((offer) => records.some(({ sessionId }) => sessionId === offer.sessionId)).catch(
+    () => undefined
+  )
   for (const record of records) {
     runtime.parts.events.mobileNotifications.reconcileStructuredQuestionAttention(
       record.location,

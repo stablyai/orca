@@ -5,8 +5,10 @@ import {
 import {
   consumeShutdownCheckpointFailureReason,
   ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,
-  ORCA_RENDERER_SHUTDOWN_CHECKPOINT_FAILED_EVENT
+  ORCA_RENDERER_SHUTDOWN_CHECKPOINT_FAILED_EVENT,
+  ORCA_RENDERER_SHUTDOWN_CHECKPOINT_RENEW_EVENT
 } from './renderer-shutdown-events'
+import { withTimeoutResult } from '../../concurrency/promise-timeout-fallback'
 import type { UpdateStatus } from '../../updater/update-status-types'
 
 type AppRestartPrepOptions = {
@@ -89,6 +91,18 @@ export async function prepareRendererForAppRestart(
     )
     throw error
   }
+}
+
+const RENEWAL_STEP_TIMEOUT_MS = 5_000
+
+/** Saves a window prepared for a restart that then had to wait. It stays prepared, whatever fails or hangs here. */
+export async function renewRendererRestartCheckpoint(
+  eventTarget: EventTarget,
+  awaitCheckpoint: () => Promise<void>
+): Promise<void> {
+  await withTimeoutResult(requestEditorHotExitBackup(eventTarget), RENEWAL_STEP_TIMEOUT_MS)
+  eventTarget.dispatchEvent(new Event(ORCA_RENDERER_SHUTDOWN_CHECKPOINT_RENEW_EVENT))
+  await withTimeoutResult(awaitCheckpoint(), RENEWAL_STEP_TIMEOUT_MS)
 }
 
 export type UpdaterQuitAbortRelay = {

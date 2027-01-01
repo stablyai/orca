@@ -351,6 +351,11 @@
       "empty": "Nenhuma alteração no submódulo",
       "loadFailed": "Não foi possível carregar as alterações do submódulo"
     },
+    "detachedHead": {
+      "sidebarLabel": "HEAD desanexado @ {{head}}",
+      "label": "HEAD desanexado · {{head}}",
+      "tooltip": "HEAD desanexado em {{head}}"
+    },
     "branchPicker": {
       "switch": "Trocar de branch: {{branch}}",
       "search": "Pesquisar branches",
@@ -1084,7 +1089,8 @@
         "failed": "Não foi possível salvar a nova barra lateral. Tente novamente.",
         "laterTitle": "Experimente Threads quando quiser"
       }
-    }
+    },
+    "agentElsewhere": "em {{workspace}}"
   },
   "tray": {
     "openOrca": "Abrir Orca",
@@ -27807,7 +27813,10 @@
       "modeLatestStatus": "Status mais recente (recomendado)",
       "modeFullTranscript": "Transcrição completa",
       "modeFullCost": "Mais lento e consome mais do seu plano ou créditos de API.",
-      "startSessionSentence": "Iniciar sessão"
+      "startSessionSentence": "Iniciar sessão",
+      "sentShort": "Contexto enviado para {{agent}}",
+      "openWorkspaceNamed": "Abrir {{workspace}}",
+      "openWorkspace": "Abrir"
     },
     "status": {
       "bar": {
@@ -29855,6 +29864,8 @@
         "ownerSilent": "O dispositivo que iniciou este login parou de responder.",
         "superseded": "Uma alteração de conta neste host interrompeu o login. Inicie novamente.",
         "noPrompt": "O comando de login do servidor não mostrou um link de login em um minuto. Atualize o Orca no servidor e tente novamente.",
+        "addUnsupported": "Este servidor executa uma versão antiga do Orca que não permite adicionar contas a partir daqui. Atualize o Orca nesse servidor ou execute `orca account add` em um terminal nele.",
+        "reauthUnsupported": "Este servidor executa uma versão antiga do Orca que não permite autenticar contas novamente a partir daqui. Atualize o Orca nesse servidor, ou remova a conta e adicione-a novamente.",
         "failed": "Falha no login. Tente novamente."
       }
     },
@@ -35677,7 +35688,7 @@
       "deleteWorkerRunning": "Um worker que ele não iniciou ainda está em execução na pasta dele. Pare-o e depois exclua o bot.",
       "deleteSharedWorkspace": "Outro bot usa o espaço de trabalho deste bot, então ele não pode ser excluído.",
       "deleteTrashFailed": "Não foi possível mover os arquivos dele para a Lixeira, então nada foi excluído.",
-      "deleteRecycleBinFailed": "Não foi possível mover os arquivos dele para a Lixeira, então nada foi excluído.",
+      "deleteRecycleBinFailed": "Talvez um programa ainda esteja com um dos arquivos dele aberto, então nada foi excluído. Feche-o e tente novamente.",
       "deleteUnfinished": "Não foi possível excluir um dos chats deste bot. Exclua o bot de novo para concluir."
     },
     "google": {
@@ -37177,7 +37188,8 @@
         "title": "Atualizar {{name}} no Teams",
         "how": "O Teams ainda mostra o nome antigo. Seu administrador do Teams o atualiza com este arquivo.",
         "message": "Atualize o assistente {{name}} no centro de administração do Teams: abra-o em Gerenciar aplicativos, escolha Carregar arquivo e selecione o arquivo anexado.",
-        "addAgain": "Depois da atualização, remova {{name}} de cada equipe e adicione de novo. Caso contrário, ele pode deixar de ver mensagens anteriores nas conversas."
+        "addAgain": "Depois da atualização, remova {{name}} de cada equipe e adicione de novo. Caso contrário, ele pode deixar de ver mensagens anteriores nas conversas.",
+        "files": "Para enviar arquivos a {{name}} em uma mensagem direta, primeiro um administrador o atualiza no Teams e depois cada pessoa clica em “Atualizar agora” no chat com ele."
       },
       "unreadable": {
         "team": "{{name}} não consegue ler mensagens anteriores em {{team}}. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo.",
@@ -37209,6 +37221,43 @@
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
       "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+    },
+    "wish": {
+      "you": "você",
+      "about": "{{what}}, a pedido de {{name}}",
+      "working": "{{name}} está trabalhando nisso",
+      "saving": "O Orca ainda não sabe se isso foi salvo",
+      "approvedBy": "Aprovado por {{name}}",
+      "declinedBy": "Recusado por {{name}}",
+      "both": "Ambos, {{bot}} combina os dois",
+      "unchangedLines": "Mostrar {{count}} linhas inalteradas",
+      "soul": "Alma",
+      "memory": "Memória",
+      "listConflict": "Conflito em {{file}}: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "Fazer esta alteração?",
+      "askChange": "Alterar esta linha?",
+      "askRemember": "Lembrar disso?",
+      "askForget": "Esquecer isso?",
+      "askAdd": "Adicionar esta linha?",
+      "askRemove": "Remover esta linha?",
+      "somebody": "alguém",
+      "approve": "Aprovar",
+      "decline": "Recusar",
+      "wantedBy": "Solicitado por {{name}}",
+      "there": "Isto já está salvo.",
+      "close": "Fechar",
+      "unread": "Não é possível ler {{file}} agora.",
+      "lineGone": "Esta linha foi alterada ou removida desde então.",
+      "askGone": "O que deve acontecer?",
+      "todayFor": "{{file}} hoje, aprovado para {{name}}",
+      "conflict": "A sugestão de {{name}} entra em conflito com a alteração mais recente de {{other}}.",
+      "original": "Linha original",
+      "askConflict": "Qual deve ficar?",
+      "theirs": "Versão de {{name}}",
+      "wordsGo": "O trecho “{{words}}” de {{name}} será removido.",
+      "today": "Linha de hoje",
+      "declines": "O pedido de {{name}} é recusado."
     }
   },
   "speechModelUpdate": {
@@ -37549,6 +37598,15 @@
     "loading": "Carregando…",
     "choose": "Escolher…",
     "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
+    "automaticDefaultHelp": "Atualiza o Claude Code. Selecione novamente para adicionar mais.",
+    "autoHelpLabel": "Sobre as atualizações automáticas das CLIs de agentes",
+    "autoHelpTitle": "O que a “Atualização automática” abrange",
+    "autoHelpScope": "É executada entre sessões no macOS e no Linux, inclusive em servidores pareados.",
+    "autoHelpDefaultLabel": "Por padrão",
+    "autoHelpDefaultBody": "Instalações nativas do Claude Code.",
+    "autoHelpExplicitLabel": "Depois de selecionar “Atualização automática”",
+    "autoHelpExplicitBody": "Também inclui instalações verificadas do OpenCode 2, pacotes de app do Claude Code no macOS, bem como o Codex instalado com npm em ~/.local em Macs com Apple Silicon.",
+    "autoHelpManualNote": "Outras CLIs, outras instalações por gerenciador de pacotes e instalações no Windows são atualizadas manualmente.",
     "automaticOnceChosen": "Selecione “{{mode}}” novamente em Configurações para atualizar automaticamente: {{clis}}",
     "veto": "Atualização automática indisponível em {{host}}",
     "saved": "Salvo",

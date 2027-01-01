@@ -25101,7 +25101,10 @@
       "modeLatestStatus": "最新の状況（推奨）",
       "modeFullTranscript": "完全なトランスクリプト",
       "modeFullCost": "時間がかかり、プランや API クレジットを多く消費します。",
-      "startSessionSentence": "セッションを開始"
+      "startSessionSentence": "セッションを開始",
+      "sentShort": "{{agent}} にコンテキストを送信しました",
+      "openWorkspaceNamed": "{{workspace}} を開く",
+      "openWorkspace": "開く"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -27747,7 +27750,8 @@
         "failed": "新しいサイドバーを保存できませんでした。もう一度お試しください。",
         "laterTitle": "いつでもスレッドビューへ"
       }
-    }
+    },
+    "agentElsewhere": "{{workspace}} 内"
   },
   "editor": {
     "recoveredText": {
@@ -28386,6 +28390,11 @@
       "empty": "サブモジュールに変更はありません",
       "loadFailed": "サブモジュールの変更を読み込めませんでした"
     },
+    "detachedHead": {
+      "sidebarLabel": "分離 HEAD @ {{head}}",
+      "label": "分離 HEAD · {{head}}",
+      "tooltip": "{{head}} にある分離 HEAD"
+    },
     "branchPicker": {
       "switch": "ブランチを切り替え: {{branch}}",
       "search": "ブランチを検索",
@@ -29009,6 +29018,8 @@
         "ownerSilent": "このサインインを開始したデバイスが応答しなくなりました。",
         "superseded": "このホスト上でアカウントが変更されたため、サインインが中止されました。やり直してください。",
         "noPrompt": "サーバーのログインコマンドが1分以内にサインインリンクを表示しませんでした。サーバーの Orca を更新してから、もう一度お試しください。",
+        "addUnsupported": "このサーバーの Orca は古いバージョンのため、ここからアカウントを追加できません。サーバーの Orca を更新するか、サーバーのターミナルで `orca account add` を実行してください。",
+        "reauthUnsupported": "このサーバーの Orca は古いバージョンのため、ここからアカウントを再認証できません。サーバーの Orca を更新するか、アカウントを削除してもう一度追加してください。",
         "failed": "サインインに失敗しました。もう一度お試しください。"
       }
     },
@@ -35515,7 +35526,7 @@
       "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。停止してからボットを削除してください。",
       "deleteSharedWorkspace": "別のボットがこのボットのワークスペースを使用しているため、削除できません。",
       "deleteTrashFailed": "ファイルをゴミ箱に移動できなかったため、何も削除されていません。",
-      "deleteRecycleBinFailed": "ファイルをごみ箱に移動できなかったため、何も削除されていません。",
+      "deleteRecycleBinFailed": "ファイルのいずれかを別のプログラムがまだ開いている可能性があるため、何も削除されていません。そのプログラムを閉じてから、もう一度お試しください。",
       "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "templateSkills": {
@@ -36637,7 +36648,8 @@
         "title": "Teams で {{name}} を更新",
         "how": "Teams にはまだ古い名前が表示されています。Teams 管理者がこのファイルで更新します。",
         "message": "Teams 管理センターでアシスタント {{name}} を更新してください。「アプリを管理」で開き、「ファイルのアップロード」を選んで、添付のファイルを指定してください。",
-        "addAgain": "更新後、各チームから {{name}} を削除して、もう一度追加してください。そうしないと、スレッドの以前のメッセージが見えなくなることがあります。"
+        "addAgain": "更新後、各チームから {{name}} を削除して、もう一度追加してください。そうしないと、スレッドの以前のメッセージが見えなくなることがあります。",
+        "files": "ダイレクトメッセージで {{name}} にファイルを送るには、まず管理者が Teams で更新し、その後それぞれの人が自分のチャットで「今すぐ更新」を押します。"
       },
       "unreadable": {
         "team": "{{name}} は {{team}} の以前のメッセージを読めません。チームの所有者が {{name}} をチームから削除して、もう一度追加すると直ります。",
@@ -36668,6 +36680,43 @@
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
       "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+    },
+    "wish": {
+      "you": "あなた",
+      "about": "{{what}}（{{name}} の依頼）",
+      "working": "{{name}} が作業中",
+      "saving": "保存されたかどうか、Orca ではまだ確認できません",
+      "approvedBy": "{{name}} が承認しました",
+      "declinedBy": "{{name}} が拒否しました",
+      "both": "両方（{{bot}} が 1 つにまとめます）",
+      "unchangedLines": "変更のない {{count}} 行を表示",
+      "soul": "ソウル",
+      "memory": "メモリー",
+      "listConflict": "{{file}} の競合: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "この変更を行いますか？",
+      "askChange": "この行を変更しますか？",
+      "askRemember": "これを記憶しますか？",
+      "askForget": "これを忘れますか？",
+      "askAdd": "この行を追加しますか？",
+      "askRemove": "この行を削除しますか？",
+      "somebody": "誰か",
+      "approve": "承認",
+      "decline": "拒否",
+      "wantedBy": "{{name}} の希望",
+      "there": "これはすでに保存済みです。",
+      "close": "閉じる",
+      "unread": "現在 {{file}} を読み取れません。",
+      "lineGone": "この行はその後変更されたか、削除されました。",
+      "askGone": "どうしますか？",
+      "todayFor": "現在の {{file}}（{{name}} の希望を承認済み）",
+      "conflict": "{{name}} の提案は、{{other}} がその後行った変更と競合しています。",
+      "original": "元の行",
+      "askConflict": "どちらを残しますか？",
+      "theirs": "{{name}} のバージョン",
+      "wordsGo": "{{name}} の「{{words}}」はなくなります。",
+      "today": "現在の行",
+      "declines": "{{name}} の要望は拒否されます。"
     }
   },
   "speechModelUpdate": {
@@ -36838,6 +36887,15 @@
     "loading": "読み込み中…",
     "choose": "選択…",
     "automaticHelp": "セッションの合間に対応する CLI を更新",
+    "automaticDefaultHelp": "Claude Code を更新します。さらに追加するには、もう一度選択してください。",
+    "autoHelpLabel": "Agent CLI の自動更新について",
+    "autoHelpTitle": "「自動更新」の対象",
+    "autoHelpScope": "ペアリング済みのサーバーを含め、macOS と Linux でセッションの合間に実行されます。",
+    "autoHelpDefaultLabel": "デフォルト",
+    "autoHelpDefaultBody": "ネイティブインストールの Claude Code。",
+    "autoHelpExplicitLabel": "「自動更新」を選択した後",
+    "autoHelpExplicitBody": "検証済みの OpenCode 2 のインストール、macOS の Claude Code アプリバンドル、Apple シリコン搭載 Mac で npm を使って ~/.local にインストールした Codex も対象です。",
+    "autoHelpManualNote": "その他の CLI、パッケージマネージャーによるその他のインストール、Windows 上のインストールは手動で更新してください。",
     "automaticOnceChosen": "自動的に更新するには、設定で「{{mode}}」をもう一度選択してください: {{clis}}",
     "veto": "{{host}} では自動更新を利用できません",
     "saved": "保存済み",

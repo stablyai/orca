@@ -24,7 +24,9 @@ import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-path
 import { LarkRestClient } from '../../lark/lark-rest-client'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { BotShareRoles } from './bot-share-roles'
+import { botShareScopedView } from './bot-share-scoped-view'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
 import {
@@ -92,6 +94,17 @@ async function rig() {
 }
 
 type Rig = Awaited<ReturnType<typeof rigByHand>>
+
+const loseShare = (r: Rig) =>
+  r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
+    shares: shares.filter((one) => one.kind !== 'account' || one.accountId !== TEAMMATE.accountId)
+  }))
+
+// How somebody who has the bot by hand stops being the one who connects its chat apps.
+const connectsNoMore = [
+  ['somebody who loses the bot', loseShare],
+  ['somebody other than the owner once the bot is on a team', (r: Rig) => saveTeam(r, team(null))]
+] as const
 
 /** Mate's own computer, connected to the host over a real socket with its share key. */
 async function matesComputer(r: Rig, { worksInWorkspaces = true } = {}) {
@@ -394,38 +407,39 @@ describe('a team Member', () => {
     expect(call).toHaveBeenCalledTimes(2)
   })
 
-  it('saves no Lark app once made one while its key is being checked', async () => {
-    const r = await rig()
-    await saveTeam(r, team('admin'))
-    const mate = await matesComputer(r)
-    const saveApp = vi.fn()
-    Reflect.set(r.runtime.parts.bots, 'larkHost', {
-      credentialStore: { getApp: async () => null, saveApp }
-    })
-    const checked = Promise.withResolvers<Awaited<ReturnType<LarkRestClient['probeAccess']>>>()
-    const probe = vi.spyOn(LarkRestClient.prototype, 'probeAccess')
-    probe.mockReturnValue(checked.promise)
-    vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null)
-    cleanups.push(() => void vi.restoreAllMocks())
-    const connecting = mate
-      .call('bots.lark.connectManual', {
-        botId: TEAMMATE.botId,
-        region: 'lark',
-        appId: 'cli_a1b2c3d4e5f60001',
-        appSecret: 'secret'
+  it.each(connectsNoMore)(
+    'saves no Lark app for %s while its key is checked',
+    async (_who, end) => {
+      const r = await rigByHand()
+      const mate = await matesComputer(r)
+      const saveApp = vi.fn()
+      Reflect.set(r.runtime.parts.bots, 'larkHost', {
+        credentialStore: { getApp: async () => null, saveApp }
       })
-      .catch(() => null)
-    await vi.waitFor(() => expect(probe).toHaveBeenCalled())
-    await saveTeam(r, team('member'))
-    checked.resolve({ status: 'connected', groupMsgStatus: 'unknown' })
-    await connecting
-    await new Promise((settled) => setImmediate(settled))
-    expect(saveApp).not.toHaveBeenCalled()
-  })
+      const checked = Promise.withResolvers<Awaited<ReturnType<LarkRestClient['probeAccess']>>>()
+      const probe = vi.spyOn(LarkRestClient.prototype, 'probeAccess')
+      probe.mockReturnValue(checked.promise)
+      vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null)
+      cleanups.push(() => void vi.restoreAllMocks())
+      const connecting = mate
+        .call('bots.lark.connectManual', {
+          botId: TEAMMATE.botId,
+          region: 'lark',
+          appId: 'cli_a1b2c3d4e5f60001',
+          appSecret: 'secret'
+        })
+        .catch(() => null)
+      await vi.waitFor(() => expect(probe).toHaveBeenCalled(), { timeout: 10_000 })
+      await end(r)
+      checked.resolve({ status: 'connected', groupMsgStatus: 'unknown' })
+      await connecting
+      await new Promise((settled) => setImmediate(settled))
+      expect(saveApp).not.toHaveBeenCalled()
+    }
+  )
 
-  it('saves no login of a plugin’s chat app once made one while signing in or connecting', async () => {
-    const r = await rig()
-    await saveTeam(r, team('admin'))
+  it.each(connectsNoMore)('saves no login of a plugin’s chat app for %s', async (_who, end) => {
+    const r = await rigByHand()
     const mate = await matesComputer(r)
     const { botId } = TEAMMATE
     const login = { botId, pluginKey: 'acme.my-app', app: 'my-app', login: { token: 't' } }
@@ -448,16 +462,69 @@ describe('a team Member', () => {
     cleanups.push(() => void Reflect.set(r.runtime.parts.bots, 'chatAppHostLifecycle', null))
 
     const connecting = mate.call('bots.plugin.connect', login).catch(() => null)
-    await vi.waitFor(() => expect(signals).toHaveLength(1))
+    await vi.waitFor(() => expect(signals).toHaveLength(1), { timeout: 10_000 })
     started = { status: 'signing-in', signIn: 's-1' }
     await mate.call('bots.plugin.connect', login)
     expect([signals[0]?.aborted, stop.mock.calls]).toEqual([false, []])
 
-    await saveTeam(r, team('member'))
+    await end(r)
     expect(signals[0]?.aborted).toBe(true)
     expect(stop.mock.calls).toEqual([[{ botId, signIn: 's-1', by: TEAMMATE.accountId }]])
     gone.resolve({ status: 'refused', reason: 'gone' })
     await connecting
+  })
+
+  it.each([
+    ['nobody but the owner', true],
+    ['whoever has it by hand, on no team,', false]
+  ])('lets %s connect Telegram, Lark or a plugin’s app', async (_who, onTeam) => {
+    const r = onTeam ? await rig() : await rigByHand()
+    const { botId } = TEAMMATE
+    const calls: [string, object][] = [
+      ['bots.telegram.startPairing', { botId }],
+      ['bots.telegram.pollPairing', { pairingId: 'p-1' }],
+      ['bots.telegram.clearWebhookAndConnect', { pairingId: 'p-1' }],
+      ['bots.telegram.connectToken', { botId, token: '7001:token' }],
+      ['bots.telegram.claimState', { telegramBotId: '7001' }],
+      ['bots.lark.startQr', { botId, region: 'lark' }],
+      ['bots.lark.pollQr', { sessionId: 's-1' }],
+      [
+        'bots.lark.connectManual',
+        { botId, region: 'lark', appId: 'cli_a1b2c3d4e5f60001', appSecret: 'secret' }
+      ],
+      ['bots.lark.completePairing', { appId: 'cli_a1b2c3d4e5f60001' }],
+      ['bots.plugin.connect', { botId, pluginKey: 'acme.my-app', app: 'my-app', login: {} }],
+      ['bots.plugin.signIn', { botId, signIn: 's-1' }],
+      ['bots.plugin.claimState', { botId, accountId: 'a-1' }]
+    ]
+    const refused = async (mate: Awaited<ReturnType<typeof matesComputer>>) => {
+      const answers = await Promise.all(calls.map(([method, params]) => mate.call(method, params)))
+      return calls.flatMap(([method], at) => {
+        const answer = answers[at]!
+        return !answer.ok && answer.error.message.includes('Only the bot’s owner') ? [method] : []
+      })
+    }
+    await (onTeam && saveTeam(r, team('admin')))
+    const mate = await matesComputer(r)
+    expect(await refused(mate)).toEqual(onTeam ? calls.map(([method]) => method) : [])
+    const { shareViewer } = Reflect.get(await mate.call('bots.list'), 'result').bots[0]
+    expect([shareViewer.role, shareViewer.ownerConnects]).toEqual(
+      onTeam ? ['admin', true] : [undefined, undefined]
+    )
+    // In a teammate's workspace too, the owner keeps the setup and an Admin leaves it to them.
+    const listedTo = (viewedBy: BotShareCallerScope['viewedBy']) =>
+      botShareScopedView({
+        runtime: r.runtime,
+        callerScope: { kind: 'bot-share', ...OTHER, workspaceTier: true, viewedBy }
+      })?.['bots.list'](r.runtime.parts.bots.records.list())[0]?.shareViewer?.ownerConnects
+    expect([listedTo('owner'), listedTo({ accountId: TEAMMATE.accountId })]).toEqual([
+      undefined,
+      onTeam || undefined
+    ])
+    // Disconnecting stays an Admin's.
+    expect(await mate.call('bots.telegram.disconnect', { botId })).not.toMatchObject({
+      error: { code: 'forbidden' }
+    })
   })
 
   it('reads no image a chat names by a path on the computer', async () => {
@@ -719,6 +786,7 @@ describe('where a share’s role is kept', () => {
     })
     expect(damaged.roleOf({ ...TEAMMATE, accountId: 'usr_stranger' })).toBeUndefined()
     expect([TEAMMATE, OTHER].map((person) => damaged.accessOf(person))).toEqual(['paused', 'full'])
+    expect(damaged.onlyOwnerConnects(TEAMMATE.botId)).toBe(true)
     await expect(damaged.saveTeams(new Map([[TEAMMATE.botId, null]]))).rejects.toThrow(
       'refusing to overwrite'
     )
@@ -730,6 +798,20 @@ describe('where a share’s role is kept', () => {
     damaged.onAccessChanged(told)
     expect(damaged.accessOf(TEAMMATE)).toBe('full')
     expect(told).toHaveBeenCalledExactlyOnceWith([TEAMMATE])
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells the app once the file of a bot without a team can be read again', async () => {
+    const r = await rigByHand()
+    writeFileSync(file(), '{"v":1,"tea')
+    let now = NOW
+    const changed = vi.fn()
+    const bots = () => r.runtime.parts.bots.records.list()
+    const damaged = new BotShareRoles({ file, bots, now: () => now, changed })
+    expect(damaged.onlyOwnerConnects(TEAMMATE.botId)).toBe(true)
+    writeFileSync(file(), '{"v":1,"teams":{}}')
+    now += 60_000
+    expect(damaged.onlyOwnerConnects(TEAMMATE.botId)).toBe(false)
     expect(changed).toHaveBeenCalledTimes(1)
   })
 

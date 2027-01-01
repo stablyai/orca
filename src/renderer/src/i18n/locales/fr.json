@@ -26196,7 +26196,10 @@
       "modeLatestStatus": "Dernier état (recommandé)",
       "modeFullTranscript": "Transcription complète",
       "modeFullCost": "Plus lent, et consomme davantage de votre forfait ou de vos crédits API.",
-      "startSessionSentence": "Démarrer la session"
+      "startSessionSentence": "Démarrer la session",
+      "sentShort": "Contexte envoyé à {{agent}}",
+      "openWorkspaceNamed": "Ouvrir {{workspace}}",
+      "openWorkspace": "Ouvrir"
     },
     "status": {
       "bar": {
@@ -28478,7 +28481,8 @@
         "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez.",
         "laterTitle": "Essayez la vue Fils à tout moment"
       }
-    }
+    },
+    "agentElsewhere": "dans {{workspace}}"
   },
   "editor": {
     "recoveredText": {
@@ -28917,6 +28921,11 @@
       "loading": "Chargement des modifications du sous-module…",
       "empty": "Aucune modification dans le sous-module",
       "loadFailed": "Impossible de charger les modifications du sous-module"
+    },
+    "detachedHead": {
+      "sidebarLabel": "HEAD détaché @ {{head}}",
+      "label": "HEAD détaché · {{head}}",
+      "tooltip": "HEAD détaché sur {{head}}"
     },
     "branchPicker": {
       "switch": "Changer de branche : {{branch}}",
@@ -29568,6 +29577,8 @@
         "ownerSilent": "L’appareil à l’origine de cette connexion ne répond plus.",
         "superseded": "Un changement de compte sur cet hôte a interrompu la connexion. Relancez-la.",
         "noPrompt": "La commande de connexion du serveur n’a affiché aucun lien de connexion en une minute. Mettez à jour Orca sur le serveur, puis réessayez.",
+        "addUnsupported": "Ce serveur utilise une ancienne version d’Orca qui ne permet pas d’ajouter des comptes depuis ici. Mettez Orca à jour sur ce serveur, ou exécutez-y `orca account add` dans un terminal.",
+        "reauthUnsupported": "Ce serveur utilise une ancienne version d’Orca qui ne permet pas de réauthentifier des comptes depuis ici. Mettez Orca à jour sur ce serveur, ou supprimez le compte et ajoutez-le à nouveau.",
         "failed": "Échec de la connexion. Réessayez."
       }
     },
@@ -35517,7 +35528,7 @@
       "deleteWorkerRunning": "Un worker qu'il n'a pas lancé tourne encore dans son dossier. Arrêtez-le, puis supprimez le bot.",
       "deleteSharedWorkspace": "Un autre bot utilise l'espace de travail de ce bot, il ne peut donc pas être supprimé.",
       "deleteTrashFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
-      "deleteRecycleBinFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
+      "deleteRecycleBinFailed": "Un programme a peut-être encore l'un de ses fichiers ouvert. Rien n'a été supprimé. Fermez-le, puis réessayez.",
       "deleteUnfinished": "Une des discussions de ce bot n'a pas pu être supprimée. Supprimez à nouveau le bot pour terminer."
     },
     "google": {
@@ -37270,7 +37281,8 @@
         "title": "Mettre à jour {{name}} dans Teams",
         "how": "Teams affiche encore l’ancien nom. Votre administrateur Teams le met à jour avec ce fichier.",
         "message": "Merci de mettre à jour l’assistant {{name}} dans le centre d’administration Teams : ouvrez-le sous Gérer les applications, choisissez Charger un fichier, puis le fichier joint.",
-        "addAgain": "Après la mise à jour, retirez {{name}} de chaque équipe et ajoutez-le de nouveau. Sinon, il pourrait ne plus voir les messages précédents des fils."
+        "addAgain": "Après la mise à jour, retirez {{name}} de chaque équipe et ajoutez-le de nouveau. Sinon, il pourrait ne plus voir les messages précédents des fils.",
+        "files": "Pour envoyer des fichiers à {{name}} en message direct, un administrateur le met d’abord à jour dans Teams, puis chaque personne clique sur « Mettre à jour maintenant » dans sa conversation avec lui."
       },
       "unreadable": {
         "team": "{{name}} ne peut pas lire les messages précédents dans {{team}}. Un propriétaire de l’équipe peut y remédier : retirer {{name}} de l’équipe et l’ajouter de nouveau.",
@@ -37302,6 +37314,43 @@
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
       "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+    },
+    "wish": {
+      "you": "vous",
+      "about": "{{what}}, demandé par {{name}}",
+      "working": "{{name}} y travaille",
+      "saving": "Orca ne peut pas encore dire si cela a été enregistré",
+      "approvedBy": "Approuvé par {{name}}",
+      "declinedBy": "Refusé par {{name}}",
+      "both": "Les deux, {{bot}} les combine",
+      "unchangedLines": "Afficher {{count}} lignes inchangées",
+      "soul": "Âme",
+      "memory": "Mémoire",
+      "listConflict": "{{file}} en conflit : {{title}}",
+      "list": "{{file}} : {{title}}",
+      "askSeveral": "Effectuer cette modification ?",
+      "askChange": "Modifier cette ligne ?",
+      "askRemember": "Retenir ceci ?",
+      "askForget": "Oublier ceci ?",
+      "askAdd": "Ajouter cette ligne ?",
+      "askRemove": "Supprimer cette ligne ?",
+      "somebody": "quelqu’un",
+      "approve": "Approuver",
+      "decline": "Refuser",
+      "wantedBy": "Demandé par {{name}}",
+      "there": "C’est déjà enregistré.",
+      "close": "Fermer",
+      "unread": "Impossible de lire {{file}} pour le moment.",
+      "lineGone": "Cette ligne a été modifiée ou supprimée depuis.",
+      "askGone": "Que faut-il faire ?",
+      "todayFor": "{{file}} aujourd’hui, approuvé pour {{name}}",
+      "conflict": "La suggestion de {{name}} est en conflit avec la modification plus récente de {{other}}.",
+      "original": "Ligne d’origine",
+      "askConflict": "Laquelle faut-il garder ?",
+      "theirs": "Version de {{name}}",
+      "wordsGo": "« {{words}} » de {{name}} disparaît.",
+      "today": "Ligne actuelle",
+      "declines": "Le souhait de {{name}} est refusé."
     }
   },
   "plugins": {
@@ -37533,6 +37582,15 @@
     "loading": "Chargement…",
     "choose": "Choisir…",
     "automaticHelp": "Mettre à jour les CLI compatibles entre les sessions",
+    "automaticDefaultHelp": "Met à jour Claude Code. Sélectionnez à nouveau pour en ajouter d’autres.",
+    "autoHelpLabel": "À propos des mises à jour automatiques des CLI d’agents",
+    "autoHelpTitle": "Ce que couvre « Mise à jour auto »",
+    "autoHelpScope": "S’exécute entre les sessions sous macOS et Linux, y compris sur les serveurs appairés.",
+    "autoHelpDefaultLabel": "Par défaut",
+    "autoHelpDefaultBody": "Installations natives de Claude Code.",
+    "autoHelpExplicitLabel": "Après avoir sélectionné « Mise à jour auto »",
+    "autoHelpExplicitBody": "Inclut également les installations vérifiées d’OpenCode 2, les bundles d’application macOS de Claude Code, ainsi que Codex installé avec npm sous ~/.local sur les Mac avec puce Apple.",
+    "autoHelpManualNote": "Les autres CLI, les autres installations par gestionnaire de paquets et les installations sous Windows se mettent à jour manuellement.",
     "automaticOnceChosen": "Sélectionnez à nouveau « {{mode}} » dans les paramètres pour mettre à jour automatiquement : {{clis}}",
     "veto": "Mise à jour automatique indisponible sur {{host}}",
     "saved": "Enregistré",

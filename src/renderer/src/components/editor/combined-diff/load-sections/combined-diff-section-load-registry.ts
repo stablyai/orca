@@ -33,6 +33,34 @@ export type CombinedDiffSectionLoadRegistry = {
   supersededLoadIndicesRef: React.RefObject<Set<number>>
 }
 
+export type SectionLoadState = Pick<
+  CombinedDiffSectionLoadRegistry,
+  | 'deferredLoadRequestsRef'
+  | 'loadedIndicesRef'
+  | 'pendingIndexOidReloadsRef'
+  | 'reloadTimersRef'
+  | 'sectionLoadTokensRef'
+  | 'supersededLoadIndicesRef'
+>
+
+/** Forgets what was loaded or requested for rows that now show another file. A read still
+ *  running for such a row is discarded when it settles, and the row is then read again. */
+export function resetSectionLoadState(
+  registry: SectionLoadState,
+  indices: readonly number[]
+): void {
+  const tokens = registry.sectionLoadTokensRef.current
+  for (const index of indices) {
+    registry.loadedIndicesRef.current.delete(index)
+    registry.deferredLoadRequestsRef.current.delete(index)
+    registry.pendingIndexOidReloadsRef.current.delete(index)
+    registry.supersededLoadIndicesRef.current.delete(index)
+    window.clearTimeout(registry.reloadTimersRef.current.get(index))
+    registry.reloadTimersRef.current.delete(index)
+    tokens.set(index, (tokens.get(index) ?? 0) + 1)
+  }
+}
+
 export function useCombinedDiffSectionLoadRegistry(
   sections: DiffSection[]
 ): CombinedDiffSectionLoadRegistry {

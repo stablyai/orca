@@ -57,6 +57,14 @@ export const teamsAddAgainNote = (name: string): string =>
     { name }
   )
 
+/** Who does what before the bot takes files, for the owner and in the message to the admin. */
+export const teamsFilesUpdateNote = (name: string): string =>
+  translate(
+    'bots.teams.update.files',
+    'To send {{name}} files in a direct message, an admin updates it in Teams first, then each person presses “Update now” in their chat with it.',
+    { name }
+  )
+
 /** Whether a sign-in ended for a reason signing in again can't help with. */
 export const isTeamsHostError = (code: string, hostName: string | null): boolean =>
   code === BOT_SLACK_DESKTOP_ERRORS.failed || knownTeamsError(code, hostName) !== null

@@ -122,6 +122,7 @@ function opened(more: Partial<ConstructorParameters<typeof BotWishes>[0]> = {}):
     },
     memory,
     changed: () => {},
+    onTeam: (botId) => shareRoles.teamOf(botId) !== undefined,
     ownerName: () => 'Maya Lind',
     reaches: async () => reach.kind === 'reachable',
     tell: (wish, bot) => tellBotWish(runtime(), wish, bot),
@@ -574,6 +575,20 @@ describe('a wish for the soul or memory', () => {
     reach.kind = 'reachable'
     await wishes.tellOwed()
     expect(sent).toHaveLength(1)
+  })
+
+  it.each([true, false])('tells a chat of somebody gone only without a team: %s', async (left) => {
+    const people = [{ ...LEA_IN_SLACK[0]!, source: 'github' as const }]
+    reach.kind = 'unavailable'
+    await press(await ask({ people }), false)
+    await wishes.tellOwed()
+    BOT.shares = shares.filter(({ accountId }) => accountId !== LEA)
+    if (left) {
+      await shareRoles.saveTeams(new Map([[BOT.id, null]]))
+    }
+    reach.kind = 'reachable'
+    await wishes.tellOwed()
+    expect(sent).toHaveLength(left ? 1 : 0)
   })
 
   describe('asked for by the bot itself', () => {

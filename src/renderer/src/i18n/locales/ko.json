@@ -25103,7 +25103,10 @@
       "modeLatestStatus": "최신 상태(권장)",
       "modeFullTranscript": "전체 기록",
       "modeFullCost": "더 느리고 요금제나 API 크레딧을 더 많이 사용합니다.",
-      "startSessionSentence": "세션 시작"
+      "startSessionSentence": "세션 시작",
+      "sentShort": "{{agent}}에 컨텍스트를 보냈습니다",
+      "openWorkspaceNamed": "{{workspace}} 열기",
+      "openWorkspace": "열기"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -27759,7 +27762,8 @@
         "failed": "새 사이드바를 저장하지 못했습니다. 다시 시도하세요.",
         "laterTitle": "언제든지 스레드 보기를 사용해 보세요"
       }
-    }
+    },
+    "agentElsewhere": "{{workspace}}에서"
   },
   "editor": {
     "recoveredText": {
@@ -28398,6 +28402,11 @@
       "empty": "하위 모듈에 변경 사항 없음",
       "loadFailed": "하위 모듈 변경 사항을 불러오지 못했습니다"
     },
+    "detachedHead": {
+      "sidebarLabel": "분리된 HEAD @ {{head}}",
+      "label": "분리된 HEAD · {{head}}",
+      "tooltip": "{{head}}에 있는 분리된 HEAD"
+    },
     "branchPicker": {
       "switch": "브랜치 전환: {{branch}}",
       "search": "브랜치 검색",
@@ -29016,6 +29025,8 @@
         "ownerSilent": "이 로그인을 시작한 기기가 더 이상 응답하지 않습니다.",
         "superseded": "이 호스트에서 계정이 변경되어 로그인이 중단되었습니다. 다시 시작하세요.",
         "noPrompt": "서버의 로그인 명령이 1분 안에 로그인 링크를 표시하지 않았습니다. 서버의 Orca를 업데이트한 후 다시 시도하세요.",
+        "addUnsupported": "이 서버에서 이전 버전의 Orca가 실행 중이어서 여기에서 계정을 추가할 수 없습니다. 서버의 Orca를 업데이트하거나 서버의 터미널에서 `orca account add`를 실행하세요.",
+        "reauthUnsupported": "이 서버에서 이전 버전의 Orca가 실행 중이어서 여기에서 계정을 다시 인증할 수 없습니다. 서버의 Orca를 업데이트하거나 계정을 삭제한 후 다시 추가하세요.",
         "failed": "로그인하지 못했습니다. 다시 시도하세요."
       }
     },
@@ -35474,7 +35485,7 @@
       "deleteWorkerRunning": "이 봇이 시작하지 않은 워커가 아직 폴더에서 실행 중입니다. 중지한 다음 봇을 삭제하세요.",
       "deleteSharedWorkspace": "다른 봇이 이 봇의 워크스페이스를 사용하고 있어 삭제할 수 없습니다.",
       "deleteTrashFailed": "파일을 휴지통으로 이동하지 못해 아무것도 삭제되지 않았습니다.",
-      "deleteRecycleBinFailed": "파일을 휴지통으로 이동하지 못해 아무것도 삭제되지 않았습니다.",
+      "deleteRecycleBinFailed": "다른 프로그램에서 파일을 아직 열어 둔 것일 수 있어 아무것도 삭제되지 않았습니다. 프로그램을 닫은 후 다시 시도하세요.",
       "deleteUnfinished": "이 봇의 채팅 하나를 삭제하지 못했습니다. 봇을 다시 삭제하면 마무리됩니다."
     },
     "templateSkills": {
@@ -36597,7 +36608,8 @@
         "title": "Teams에서 {{name}} 업데이트",
         "how": "Teams에 아직 이전 이름이 표시됩니다. Teams 관리자가 이 파일로 업데이트합니다.",
         "message": "Teams 관리 센터에서 어시스턴트 {{name}}을(를) 업데이트해 주세요. 앱 관리에서 열고 파일 업로드를 선택한 다음 첨부된 파일을 고르세요.",
-        "addAgain": "업데이트한 뒤 각 팀에서 {{name}}을(를) 제거하고 다시 추가하세요. 그러지 않으면 스레드의 이전 메시지를 보지 못할 수 있습니다."
+        "addAgain": "업데이트한 뒤 각 팀에서 {{name}}을(를) 제거하고 다시 추가하세요. 그러지 않으면 스레드의 이전 메시지를 보지 못할 수 있습니다.",
+        "files": "다이렉트 메시지로 {{name}}에게 파일을 보내려면 먼저 관리자가 Teams에서 업데이트하고, 그다음 각자 자신의 채팅에서 ‘지금 업데이트’를 눌러야 합니다."
       },
       "unreadable": {
         "team": "{{name}}이(가) {{team}}의 이전 메시지를 읽을 수 없습니다. 팀 소유자가 {{name}}을(를) 팀에서 제거하고 다시 추가하면 해결됩니다.",
@@ -36628,6 +36640,43 @@
       "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
       "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다.",
       "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
+    },
+    "wish": {
+      "you": "나",
+      "about": "{{what}}, {{name}} 님이 요청",
+      "working": "{{name}}이(가) 작업 중",
+      "saving": "저장되었는지 Orca가 아직 확인할 수 없음",
+      "approvedBy": "승인자: {{name}}",
+      "declinedBy": "거절자: {{name}}",
+      "both": "둘 다, {{bot}}이(가) 하나로 합침",
+      "unchangedLines": "변경되지 않은 {{count}}줄 표시",
+      "soul": "소울",
+      "memory": "메모리",
+      "listConflict": "{{file}} 충돌: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "이렇게 변경할까요?",
+      "askChange": "이 줄을 변경할까요?",
+      "askRemember": "이 내용을 기억할까요?",
+      "askForget": "이 내용을 잊을까요?",
+      "askAdd": "이 줄을 추가할까요?",
+      "askRemove": "이 줄을 제거할까요?",
+      "somebody": "누군가",
+      "approve": "승인",
+      "decline": "거절",
+      "wantedBy": "{{name}}의 요청",
+      "there": "이미 저장된 내용입니다.",
+      "close": "닫기",
+      "unread": "지금은 {{file}}을(를) 읽을 수 없습니다.",
+      "lineGone": "이 줄은 그 이후 변경되었거나 제거되었습니다.",
+      "askGone": "어떻게 할까요?",
+      "todayFor": "현재 {{file}} ({{name}}의 요청이 승인됨)",
+      "conflict": "{{name}}의 제안이 {{other}}의 이후 변경 사항과 충돌합니다.",
+      "original": "원본 줄",
+      "askConflict": "어느 쪽을 유지할까요?",
+      "theirs": "{{name}}의 버전",
+      "wordsGo": "{{name}}의 “{{words}}” 문구가 사라집니다.",
+      "today": "현재 문구",
+      "declines": "{{name}}의 요청이 거절됩니다."
     }
   },
   "plugins": {
@@ -36867,6 +36916,15 @@
     "loading": "불러오는 중…",
     "choose": "선택…",
     "automaticHelp": "세션 사이에 지원되는 CLI 업데이트",
+    "automaticDefaultHelp": "Claude Code를 업데이트합니다. 더 추가하려면 다시 선택하세요.",
+    "autoHelpLabel": "에이전트 CLI 자동 업데이트 정보",
+    "autoHelpTitle": "‘자동 업데이트’ 적용 범위",
+    "autoHelpScope": "페어링된 서버를 포함해 macOS와 Linux에서 세션 사이에 실행됩니다.",
+    "autoHelpDefaultLabel": "기본값",
+    "autoHelpDefaultBody": "네이티브 Claude Code 설치본.",
+    "autoHelpExplicitLabel": "‘자동 업데이트’를 선택한 후",
+    "autoHelpExplicitBody": "검증된 OpenCode 2 설치, macOS의 Claude Code 앱 번들, Apple Silicon Mac에서 npm으로 ~/.local에 설치한 Codex도 포함됩니다.",
+    "autoHelpManualNote": "다른 CLI, 패키지 관리자를 통한 다른 설치, Windows에서의 설치는 수동으로 업데이트해야 합니다.",
     "automaticOnceChosen": "자동으로 업데이트하려면 설정에서 ‘{{mode}}’를 다시 선택하세요: {{clis}}",
     "veto": "{{host}}에서 자동 업데이트를 사용할 수 없습니다",
     "saved": "저장됨",
