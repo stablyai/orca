@@ -105,17 +105,27 @@ function holdUpdateInput(requestId: string): void {
   if (body) {
     const previous = body.inert
     body.inert = true
-    // Focus leaves an inert body only with the next frame; keys until then would still be typed.
-    const focused = document.activeElement
-    if (focused && 'blur' in focused && typeof focused.blur === 'function') {
-      focused.blur()
-    }
     updateInputHold = {
       requestId,
       release: () => {
         body.inert = previous
       }
     }
+  }
+}
+
+const TYPING_EVENTS = ['keydown', 'keypress', 'beforeinput', 'paste', 'cut', 'drop'] as const
+
+/** Unlike `inert`, leaves the focus alone: fields that save on blur would save half-typed text. */
+function holdTyping(requestId: string): void {
+  const drop = (event: Event): void => {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  TYPING_EVENTS.forEach((type) => window.addEventListener(type, drop, true))
+  updateInputHold = {
+    requestId,
+    release: () => TYPING_EVENTS.forEach((type) => window.removeEventListener(type, drop, true))
   }
 }
 
@@ -141,7 +151,7 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
   // Acknowledge before preparing so main can tell a frozen renderer from a slow save.
   ipcRenderer.send('app:native-unload-received', requestId)
   if (purpose === 'renewal') {
-    holdUpdateInput(requestId)
+    holdTyping(requestId)
     void renewRendererRestartCheckpoint(window, awaitBeforeUnloadCheckpoint).then(() => {
       ipcRenderer.send('app:native-unload-prepared', { requestId, ok: true })
     })
