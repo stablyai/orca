@@ -107,6 +107,21 @@ function compareExactly(a: string, b: string): number {
   return x === y ? 0 : x < y ? -left.sign : left.sign
 }
 
+// RTL number formats add direction marks around signs and units. Never join digits across a mark.
+function amountInput(text: string): string {
+  if (!/[\u061c\u200e\u200f]/.test(text)) {
+    return text.trim()
+  }
+  return text.replace(/[\s\u061c\u200e\u200f]+/g, (gap: string, start: number) => {
+    const before = text[start - 1]
+    const after = text[start + gap.length]
+    if (before === undefined || after === undefined) {
+      return ''
+    }
+    return /\d/.test(before) && /\d/.test(after) ? gap : gap.replace(/[\u061c\u200e\u200f]/g, '')
+  })
+}
+
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
 // Other cells with digits (versions, dates) keep the whole column in collation order.
 function compareNumericColumn(
@@ -115,7 +130,7 @@ function compareNumericColumn(
   delimiter?: string
 ): ((a: number, b: number) => number) | null {
   const units = new Set<string>()
-  const amounts = texts.map((text, index) => csvAmount(index === 0 ? '' : text.trim()))
+  const amounts = texts.map((text, index) => csvAmount(index === 0 ? '' : amountInput(text)))
   const written = amounts.map(({ text }) => text)
   // One cell that is a number only with a decimal comma (`1,25`) settles how the column is written.
   const parsed: ReturnType<typeof csvNumber>[] = []
@@ -137,7 +152,7 @@ function compareNumericColumn(
     !decimalComma &&
     amounts.some(
       ({ bracketed, unit }, index) =>
-        bracketed || (unit && !FORMATTED_NUMBER.test(texts[index]!.trim()))
+        bracketed || (unit && !FORMATTED_NUMBER.test(amountInput(texts[index]!)))
     ) &&
     written.some((cell) => /^-?[1-9]\d{0,2}\.\d{3}$/.test(cell)) &&
     !amounts.some(
