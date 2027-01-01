@@ -142,7 +142,7 @@ class BotGitHub {
     if (!this.deps.onTeam(bot.id)) {
       return false
     }
-    if (this.isUnheard() && !gitHubIsHandledOutside()) {
+    if (this.isUnheard()) {
       await (this.firstAnswer ??= this.hearFirst())
       return this.isOn() || this.isUnheard()
     }
@@ -150,8 +150,8 @@ class BotGitHub {
   }
 
   private async hearFirst(): Promise<void> {
-    const until = Date.now() + FIRST_ANSWER_WAIT_MS
-    while (this.isUnheard() && Date.now() < until) {
+    const until = performance.now() + FIRST_ANSWER_WAIT_MS
+    while (this.isUnheard() && performance.now() < until) {
       await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS))
     }
   }

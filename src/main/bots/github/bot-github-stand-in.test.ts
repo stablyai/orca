@@ -205,7 +205,7 @@ it("asks with the person's own SSH settings file where an alias leads", async ()
 it("never starts a team's bot with its person's sign-in before the cloud has answered", async () => {
   const home = await mkdtemp(join(tmpdir(), 'bot-git-unheard-'))
   installFakeAppEnvironment({ getPath: () => home })
-  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] })
   const host = (answer: { features: Set<string> | null }, team = ['scout']) => {
     const parts = {
       records: {
@@ -244,6 +244,19 @@ it("never starts a team's bot with its person's sign-in before the cloud has ans
     expect(await start(none, 'own', 0)).toHaveBeenCalledWith({})
     expect(await host({ features: null }, []).mayChangeChats()).toBe(false)
 
+    // A worker on another computer waits also where this one's sign-in is handled outside; a chat here doesn't.
+    vi.stubEnv('ORCA_GITHUB_SIGN_IN', 'external')
+    const outside = host({ features: null })
+    expect(await start(outside, 'scout', 0)).toHaveBeenCalledWith({})
+    const elsewhere = vi.fn()
+    void outside.isNeverItsPerson({ id: 'scout' }).then(elsewhere)
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(0))
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(elsewhere).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(elsewhere).toHaveBeenCalledWith(true)
+    vi.unstubAllEnvs()
+
     for (const [features, env] of [
       [
         [CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE],
@@ -259,6 +272,7 @@ it("never starts a team's bot with its person's sign-in before the cloud has ans
       expect(late).toHaveBeenCalledWith(env)
     }
   } finally {
+    vi.unstubAllEnvs()
     vi.useRealTimers()
     await rm(home, { recursive: true, force: true })
   }
