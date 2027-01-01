@@ -81,8 +81,11 @@ function exactInteger(_key: string, value: unknown, context?: { source?: string 
   if (/^-?\d+$/.test(source)) {
     return source
   }
-  // A finite value also bounds the expansion to 309 digits.
-  return Number.isFinite(value) ? (wholeNumberDigits(source) ?? value) : value
+  // JSON would send infinity as null, which Sheets skips.
+  if (!Number.isFinite(value)) {
+    invalid('A number in --values is out of range. Quote it to send it as text.')
+  }
+  return wholeNumberDigits(source) ?? value
 }
 
 async function values(flags: Flags, cwd: string): Promise<unknown[][]> {
@@ -90,7 +93,10 @@ async function values(flags: Flags, cwd: string): Promise<unknown[][]> {
   const parsed: unknown = (() => {
     try {
       return JSON.parse(text, exactInteger)
-    } catch {
+    } catch (error) {
+      if (error instanceof RuntimeClientError) {
+        throw error
+      }
       return invalid('--values must be JSON: an array of rows, e.g. [["Ada",42]].')
     }
   })()
