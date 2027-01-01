@@ -87,6 +87,7 @@ export class BotWishes {
     return this.asked(async () =>
       this.ofBot(botId)
         .filter(({ file, decided }) => file === 'soul' && decided?.how === 'yes')
+        .map((wish) => this.named(wish))
         .map(({ id, edits, title, askedBy, decided }) => ({
           id,
           at: decided!.at,
@@ -367,7 +368,7 @@ export class BotWishes {
       )
       return botAccountDisplayName(share) ?? []
     })
-    return wish.askedBy ? wish : { ...wish, askedBy: [...new Set(names)].join(', ') || null }
+    return { ...wish, askedBy: [...new Set([wish.askedBy ?? [], names].flat())].join(', ') || null }
   }
 
   /** None once the bot is gone, even if its wishes could not be deleted. */
@@ -398,19 +399,22 @@ export class BotWishes {
 
 const MAX_CHANGED_LINES = 256
 const linesOf = (text = ''): string[] => text.split(/\r?\n/)
+const without = (lines: string[], kept: string[]): string[] => {
+  const all = new Set(kept)
+  return lines.filter((line) => !all.has(line))
+}
 
 /** What a yes really changed: some of what a request names may have been there already. Past the bound,
- *  all that it names. */
+ *  all that it names but the lines it keeps. */
 function changedLines(edits: StoredWish['edits'], text?: { before: string; after: string }) {
   const hunks = diffArrays(linesOf(text?.before), linesOf(text?.after), {
     maxEditLength: MAX_CHANGED_LINES
   })
-  const named = { added: edits.map(({ next }) => next), removed: edits.map(({ old }) => old) }
+  const old = edits.flatMap((edit) => linesOf(edit.old))
+  const next = edits.flatMap((edit) => linesOf(edit.next))
+  const named = { added: without(next, old), removed: without(old, next) }
   const of = (kind: 'added' | 'removed') =>
-    (
-      hunks?.flatMap((hunk) => (hunk[kind] ? hunk.value : [])) ??
-      named[kind].flatMap((lines) => linesOf(lines))
-    )
+    (hunks?.flatMap((hunk) => (hunk[kind] ? hunk.value : [])) ?? named[kind])
       .filter((line) => line.trim())
       .map((line) => ({ line, after: null }))
   return { added: of('added'), removed: of('removed') }

@@ -316,13 +316,11 @@ describe('a wish for the soul or memory', () => {
   })
 
   it('names the lines of a request whose change is too long to compare', async () => {
-    const block = (word: string) => [
-      'Kept.',
-      ...Array.from({ length: 200 }, (_, at) => `${word} ${at}.`)
-    ]
+    const block = (word: string) => Array.from({ length: 200 }, (_, at) => `${word} ${at}.`)
     const [old, next] = [block('Old'), block('New')]
-    writeFileSync(soul(), old.join('\n'))
-    await press(await ask({ edits: [{ old: old.join('\n'), next: next.join('\n') }] }))
+    const whole = (all: string[]) => ['Kept.', ...all].join('\n')
+    writeFileSync(soul(), whole(old))
+    await press(await ask({ edits: [{ old: whole(old), next: whole(next) }] }))
     const lines = (all: string[]) => all.map((line) => ({ line }))
     expect(await call(null, 'soulHistory')).toMatchObject({
       rows: [{ change: { removed: lines(old), added: lines(next) } }]
@@ -403,7 +401,7 @@ describe('a wish for the soul or memory', () => {
 
   it('puts an approved conflict in the place of the newer line alone, never of one nobody approved', async () => {
     const newer = { old: FRIDAY.old, next: 'Never deploy at night.' }
-    const first = await ask({ id: 'w2', edits: [newer], askedBy: 'Rosa Klein' })
+    const first = await ask({ id: 'w2', edits: [newer], askedBy: 'Rosa Klein', people: [] })
     const id = await ask()
     const { mark } = await show(id)
     vi.setSystemTime(NOW + 1)
@@ -615,6 +613,13 @@ describe('a wish for the soul or memory', () => {
       expect(await call(null, 'list')).toMatchObject([{ askedBy: mail }])
       await press(id)
       await vi.waitFor(() => expect(sent).toHaveLength(1))
+      // Beside somebody with a name, and in the soul's History.
+      const both = Object(await change([person(LEA, { name: mail }), person('Tom')]))
+      expect(await show(both.id)).toMatchObject({ askedBy: `Tom, ${mail}` })
+      await press(both.id)
+      await vi.waitFor(() => expect(sent).toHaveLength(2))
+      const approved = { approved: { askedBy: `Tom, ${mail}` } }
+      expect(await call(null, 'soulHistory')).toMatchObject({ rows: [{ by: approved }] })
       const kept = [sent, await memory.history(BOT.id), store.all(), text(memoryFile())]
       expect(JSON.stringify(kept)).not.toContain(mail)
     })

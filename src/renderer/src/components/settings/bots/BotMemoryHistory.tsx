@@ -41,11 +41,13 @@ const ROW_ICONS: Record<BotMemoryHistoryKind, React.JSX.Element> = {
 
 function Row({
   row,
+  soul,
   open,
   onToggle,
   onUndo
 }: {
   row: BotMemoryHistoryView
+  soul: boolean
   open: boolean
   onToggle: () => void
   onUndo: () => void
@@ -90,7 +92,7 @@ function Row({
       </button>
       {open ? (
         <div className="mt-2.5 ml-6.5 space-y-2">
-          <BotChangedLines rows={botMemoryHistoryRows(row.change)} />
+          <BotChangedLines rows={botMemoryHistoryRows(row.change, soul)} />
           {row.undoable ? (
             <div className="flex justify-end">
               <Button type="button" size="xs" variant="ghost" onClick={onUndo}>
@@ -126,18 +128,36 @@ export function BotMemoryHistory({
   // Days are named as of the load.
   const [loaded, setLoaded] = useState<{ rows: BotMemoryHistoryView[]; now: Date } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
   // An Undo writes a row even when the file it reads back is byte for byte the same.
-  const [undone, setUndone] = useState(0)
+  const [again, setAgain] = useState(0)
 
   useEffect(() => {
     let current = true
-    load()
-      .then((rows) => current && setLoaded({ rows, now: new Date() }))
-      .catch((error: unknown) => current && toast.error(botErrorMessage(error)))
+    load().then(
+      (rows) => {
+        if (current) {
+          setLoaded({ rows, now: new Date() })
+          setFailed(null)
+        }
+      },
+      (error: unknown) => {
+        if (current) {
+          setFailed(botErrorMessage(error))
+        }
+      }
+    )
     return () => {
       current = false
     }
-  }, [load, version, undone])
+  }, [load, version, again])
+
+  const shown = loaded !== null
+  useEffect(() => {
+    if (shown && failed !== null) {
+      toast.error(failed)
+    }
+  }, [shown, failed])
 
   const undoRow = async (id: string): Promise<void> => {
     try {
@@ -152,10 +172,20 @@ export function BotMemoryHistory({
     } catch (error) {
       toast.error(botErrorMessage(error))
     }
-    setUndone((count) => count + 1)
+    setAgain((count) => count + 1)
     await onChanged()
   }
 
+  if (loaded === null && failed !== null) {
+    return (
+      <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
+        {failed}
+        <Button variant="ghost" size="xs" onClick={() => setAgain((count) => count + 1)}>
+          {t('settings.bots.retry', 'Retry')}
+        </Button>
+      </div>
+    )
+  }
   if (loaded === null) {
     return null
   }
@@ -193,6 +223,7 @@ export function BotMemoryHistory({
             <Row
               key={row.id}
               row={row}
+              soul={soul}
               open={open === row.id}
               onToggle={() => setOpen(open === row.id ? null : row.id)}
               onUndo={() => void undoRow(row.id)}

@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import { toast } from 'sonner'
 import { openBotHome } from '@/lib/bot-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '#shared/bot-types'
@@ -24,8 +25,14 @@ export function WishNeedRow({ bot, wish }: { bot: Bot; wish: BotWish }): React.J
         label: t('bots.needs.open', 'Open'),
         onOpen: () => {
           // A group's panel has no page for another bot's wish.
-          if (inGroup) {
-            void openBotHome(bot)
+          if (inGroup && !openBotHome(bot)) {
+            toast.error(
+              t(
+                'bots.accessRequest.failed',
+                'Couldn’t open this request. Check your connection, then try again.'
+              )
+            )
+            return
           }
           openBotItem(bot, botWishKey(wish.id))
         }
