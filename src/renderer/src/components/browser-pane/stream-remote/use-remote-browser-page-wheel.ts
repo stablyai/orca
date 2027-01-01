@@ -28,15 +28,13 @@ function heading(axis: number, cross: number): number {
 
 /** One spot, one direction: the host may apply such wheels in any order. */
 function isSameScroll(a: PendingRemoteBrowserWheel, b: PendingRemoteBrowserWheel): boolean {
-  const x = heading(a.dx, a.dy) * heading(b.dx, b.dy)
-  const y = heading(a.dy, a.dx) * heading(b.dy, b.dx)
   return (
     a.pageId === b.pageId &&
     a.operationToken.generation === b.operationToken.generation &&
     a.point.x === b.point.x &&
     a.point.y === b.point.y &&
-    Math.min(x, y) >= 0 &&
-    Math.max(x, y) > 0
+    heading(a.dx, a.dy) === heading(b.dx, b.dy) &&
+    heading(a.dy, a.dx) === heading(b.dy, b.dx)
   )
 }
 
