@@ -1,3 +1,4 @@
+import { installWslOrcadAccountShim } from '../startup/wsl-startup/wsl-orcad-account-env-wiring'
 import { reconcileRetainedCodexPanes } from '../startup/pty-startup/desktop-terminal-restore'
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import {
@@ -35,6 +36,7 @@ export async function startDesktopAccounts(
   if (!accountLaunch) {
     return { accountLaunch, desktopTerminal }
   }
+  installWslOrcadAccountShim(store, accountLaunch)
   await desktop.start(accountLaunch.codexRuntimeHome)
   onStarted(accountLaunch.codexRuntimeHome)
   return { accountLaunch, desktopTerminal: { ...desktopTerminal, ...desktop.pty } }

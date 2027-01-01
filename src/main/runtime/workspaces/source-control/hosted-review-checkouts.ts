@@ -20,14 +20,15 @@ export async function getHostedReviewCreationOptions(
   repo: Repo,
   options: HostedReviewExecutionOptions = {}
 ): Promise<HostedReviewExecutionOptions> {
+  const creation = { ...options, projectPath: repo.path }
   if (getRepoSshConnectionId(repo)) {
     // This computer may hold an unrelated orca.yaml at the same path (#10451).
-    return options
+    return creation
   }
   const { getInteractiveSharedLinkPaths } =
     await import('../../../git/worktrees/content-paths/worktree-shared-directories')
   const paths = await getInteractiveSharedLinkPaths(repo, 'review')
-  return paths.length ? { ...options, sharedLinks: { repoPath: repo.path, paths } } : options
+  return paths.length ? { ...creation, sharedLinks: { repoPath: repo.path, paths } } : creation
 }
 
 /** The checkout a hosted review reads, and how git and gh run in it. */

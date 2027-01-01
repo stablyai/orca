@@ -274,7 +274,7 @@ export function createRepoAddActions(
             resolveDismissedOnboardingFolderAgentLaunch,
             revealOnboardingFolderWithAgentLaunch
           } = await import('@/store/onboarding/onboarding-folder-agent-launch')
-          // Why: adding the first folder from Landing skips onboarding's completeRepo hook; carry the default agent into the first terminal here.
+          // Why: adding the first folder from Landing skips onboarding, which would start the default agent; carry it into the first terminal here.
           const launch = await resolveDismissedOnboardingFolderAgentLaunch({
             worktreeId: folderWorktree.id,
             store: get(),

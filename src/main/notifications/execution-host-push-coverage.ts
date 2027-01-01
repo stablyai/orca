@@ -19,7 +19,8 @@ const PushCoverageResponseSchema = lazyZodSchema(() => {
       receipts: z
         .array(z.object({ tokenDigest: digest, receiptId: z.string().uuid() }))
         .max(NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS)
-        .optional()
+        .optional(),
+      desktopAway: z.boolean().optional()
     })
   })
 })
@@ -54,7 +55,8 @@ export const executionHostPushCoverage: ExecutionHostPushCoverage = {
       digests: new Set(response.data.result.coveredTokenDigests),
       receipts: new Map(
         response.data.result.receipts?.map(({ tokenDigest, receiptId }) => [tokenDigest, receiptId])
-      )
+      ),
+      desktopAway: response.data.result.desktopAway
     }
   }
 }

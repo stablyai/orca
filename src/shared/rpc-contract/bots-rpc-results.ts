@@ -1,3 +1,4 @@
+import type { BotWish, BotWishAsked, BotWishPage } from '../bots/wishes/bot-wish'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionCancelResult,
@@ -21,6 +22,7 @@ import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { BotItemShown } from '../bots/items/bot-item-question-view'
 import type { BotItemsListRead } from '../bots/items/bot-item-schema'
 import type { BotItem, BotItemEvent, BotItemStatus } from '../bots/items/bot-items'
+import type { BotDeleted, BotDeletePlan } from '../bots/deletion/bot-delete-plan'
 import type { BotAskRow } from '../bots/needs-you/bot-ask-row'
 import type { BotActivityRead } from '../bots/work/bot-activity-schema'
 import type { BotWorkListResult } from '../bots/work/bot-work-list'
@@ -37,6 +39,7 @@ import type { BotShareCandidateSummary, BotSharePartFile } from '../bots/sharing
 import type { BotSharePicks } from '../bots/sharing/bot-share-picks'
 import type { BotShareReview } from '../bots/sharing/bot-share-received'
 import type { BotOwnedShare, BotSharePublished } from '../bots/sharing/bot-share-status'
+import type { BotTeamEveryoneView } from '../bots/sharing/bot-team-everyone'
 import type { BotRowLineChat } from '../bots/sidebar/bot-row-line'
 import type { BotOwnSkillsView, BotSkillProjectView } from '../bots/skills/bot-skill-projects'
 import type { BotMemoryHistoryView } from '../bots/soul-memory/bot-memory-history'
@@ -115,6 +118,8 @@ type BotItemWriteAnswer = {
   otherBotOwner?: BotItem['owner']
   advice?: { codes: string[]; tip: string }
   slackQuestion?: string
+  /** Absent from older hosts. */
+  waits?: string
   intro?: string
 }
 
@@ -135,6 +140,12 @@ export type BotRpcResults = {
   'bots.access.decide': BotSlackResult<undefined>
   'bots.access.list': BotSlackResult<ConnectorAccessRequest[]>
   'bots.access.redeem': BotAccessRedeemOutcome
+  'bots.wishes.list': BotWish[]
+  'bots.wishes.show': BotWishPage
+  'bots.wishes.soulHistory': { rows: BotMemoryHistoryView[] }
+  'bots.wishes.decide': Record<string, never>
+  'bots.wishes.say': Record<string, never>
+  'bots.wishes.ask': BotWishAsked
   'bots.activity': { activity: BotActivityRead }
   'bots.agentChoices': BotAgentChoicesAnswer
   'bots.asks': { bot: string; asks: BotAskRow[] }
@@ -186,7 +197,8 @@ export type BotRpcResults = {
   'bots.connectors': BotConnectorsView
   'bots.create': { bot: Bot }
   'bots.createOffer': { offered: boolean; message: string }
-  'bots.delete': { deleted: boolean }
+  'bots.delete': BotDeleted
+  'bots.deletePlan': BotDeletePlan
   'bots.discord.state': BotSlackResult<ConnectorDiscordState>
   'bots.googleSetup.answer': BotGoogleSetupAnswer
   'bots.googleSetup.importHostKey': BotGoogleSetupAnswer &
@@ -274,6 +286,7 @@ export type BotRpcResults = {
   'bots.suggestions.start': { ask: string }
   'bots.takeOver': { sessionId: string }
   'bots.teamShares.add': { bot: Bot }
+  'bots.teamShares.everyone': { everyone: BotTeamEveryoneView | null }
   'bots.teamShares.remove': { bot: Bot }
   'bots.teamShares.resend': { bot: Bot; emailed: boolean }
   'bots.tidyUp.get': { tidyUp: BotTidyUpView }

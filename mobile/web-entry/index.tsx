@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import type { QueryClient } from '@tanstack/react-query'
 import { ExpoRoot } from 'expo-router'
 import {
+  applyOneGround,
   applyMobileColorScheme,
   getMobileColorScheme,
   getMobilePalette,
@@ -84,6 +85,7 @@ import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-oc
 import { startKeepingArrowKeysInTextFields } from '../src/platform/keyboard/text-field-arrow-keys.web'
 import { startOpeningWhatWasPressed } from '../src/platform/pressed-target.web'
 import { startIgnoringRepeatTaps } from '../src/platform/repeat-tap.web'
+import { startTappingBesideGlides } from '../src/platform/tap-beside-glide.web'
 import { applyPageTextScale } from '../src/platform/web-document/page-text-scale'
 import { startAnsweringStatusBarTaps } from '../src/platform/status-bar/status-bar-tap.web'
 // Select the page-client provider explicitly; the builder aliases extensionless screen imports to this same web module.
@@ -246,7 +248,9 @@ bootstrapShellPage({
         : null
     )
     const deviceStore = createPageDeviceStore(client)
-    publishPageDeviceStore(deviceStore)
+    if (computers === null) {
+      publishPageDeviceStore(deviceStore)
+    }
     // A shell that skipped the catalog chunks has the page read its catalog from the desktop; before the first load.
     if (session.grants.native.includes(BRIDGE_HOST_CATALOGS_GRANT)) {
       startPageLocaleCatalogs({ client, store: deviceStore })
@@ -318,6 +322,7 @@ bootstrapShellPage({
     startBlurringOnKeyboardClose()
     startKeepingArrowKeysInTextFields()
     startAnsweringStatusBarTaps()
+    startTappingBesideGlides()
     // First, so a tap it ignores is not handed to what was pressed.
     startIgnoringRepeatTaps()
     startOpeningWhatWasPressed()
@@ -357,7 +362,11 @@ bootstrapShellPage({
     // Activation settles to English on failure and preloads settle either way, so the page always mounts.
     void Promise.all([settleLatest(() => uiLocaleActivation), bootRoutes])
       .then(() => awaitFirstPaintRestore(firstPaintRestore))
-      .then(() =>
+      .then(() => {
+        // Only an iPhone Duo has a direction pad's room beside its page.
+        if (client.getShellSession()?.pageGeometry.directionPadAvailable) {
+          applyOneGround()
+        }
         createRoot(container).render(
           // Catch outside ExpoRoot so route-resolution/import failures cannot bypass the page boundary.
           <PageFaultBoundary
@@ -373,7 +382,7 @@ bootstrapShellPage({
             />
           </PageFaultBoundary>
         )
-      )
+      })
   },
   refuseUnroutedShell: () => {
     void activatePageUiLocale(shellClient?.getShellSession()?.uiLocale ?? null).then(() => {

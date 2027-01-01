@@ -10,7 +10,7 @@ export function writeRollingFileBackup(sourcePath: string, backupPath: string): 
   stageRollingFileBackup(sourcePath, backupPath).commit()
 }
 
-export type StagedRollingFileBackup = {
+type StagedRollingFileBackup = {
   /** Replaces the previous backup with the staged copy. */
   commit: () => void
   /** Drops the staged copy and keeps the previous backup. */

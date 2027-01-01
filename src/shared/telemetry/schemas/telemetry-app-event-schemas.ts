@@ -357,6 +357,15 @@ export const agentErrorSchema = lazyZodSchema(() =>
     .strict()
 )
 
+export const terminalAccountRefusedSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent: z.enum(['opencode', 'opencode2', 'devin', 'muse']),
+      reason: z.enum(['removed', 'unreadable'])
+    })
+    .strict()
+)
+
 export const TERMINAL_AGENT_WAKE_RESULTS = ['resumed', 'shell_agent_ended', 'shell_other'] as const
 export type TerminalAgentWakeResult = (typeof TERMINAL_AGENT_WAKE_RESULTS)[number]
 

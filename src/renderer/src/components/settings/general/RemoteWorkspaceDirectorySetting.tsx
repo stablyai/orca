@@ -63,12 +63,21 @@ export function RemoteWorkspaceDirectorySetting({
   const draftValueRef = useRef(confirmedValue)
   const skipNextBlurCommitRef = useRef(false)
   const editedRef = useRef(false)
+  const environmentId =
+    hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
+  const ownerRef = useRef(environmentId)
 
   useEffect(() => {
+    const ownerChanged = ownerRef.current !== environmentId
+    ownerRef.current = environmentId
+    // A slow save must not overwrite text typed while its response is in flight.
+    if (!ownerChanged && editedRef.current) {
+      return
+    }
     setDraftValue(confirmedValue)
     draftValueRef.current = confirmedValue
     editedRef.current = false
-  }, [confirmedValue])
+  }, [confirmedValue, environmentId])
 
   const setDraft = (next: string): void => {
     draftValueRef.current = next

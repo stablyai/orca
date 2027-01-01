@@ -50,6 +50,7 @@ import {
 } from './use-mobile-pr-tab'
 import { usePrTabMenuGroups } from './actions/use-pr-tab-menu'
 import { openExternalLink as openMobilePrUrl } from '../../../platform/external-links/external-link'
+import { OutsideNavRail } from '../../../layout/nav-rail-scope'
 import { NavBarButton, NavBarButtonGroup } from '../../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../../components/nav-bar/PullDownMenu'
 import { useBackClaim } from '../../../navigation/use-back-claim'
@@ -403,7 +404,9 @@ export function MobilePRSidebar({ onRetry, bottomInset = 0, ...input }: SidebarP
   return (
     <View style={styles.container}>
       {screen ? (
-        <PrTabScreenView screen={screen} tab={tab} onBack={close} bottomInset={bottomInset} />
+        <OutsideNavRail>
+          <PrTabScreenView screen={screen} tab={tab} onBack={close} bottomInset={bottomInset} />
+        </OutsideNavRail>
       ) : (
         <>
           <View style={styles.dockBar}>

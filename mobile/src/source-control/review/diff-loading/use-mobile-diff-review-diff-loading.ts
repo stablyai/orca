@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { hashKey, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import {
+  hashKey,
+  useQueryClient,
+  type QueryClient,
+  type UseQueryResult
+} from '@tanstack/react-query'
+import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -10,7 +16,12 @@ import {
 } from './mobile-diff-review-loaders'
 import { shouldIgnoreTrimWhitespace } from '#shared/source-control/diff/diff-whitespace'
 import { useMobileSourceControlSettings } from '../../settings/mobile-source-control-settings'
-import { defineHostQuery, prefetchHostQuery, useHostQuery } from '../../../query/host-query'
+import {
+  defineHostQuery,
+  prefetchHostQuery,
+  readHostQueryLive,
+  useHostQuery
+} from '../../../query/host-query'
 import { hostQueryAskedBefore } from '../../../query/host-query-ask-order'
 import { hostQueryKey, type HostQueryTarget } from '../../../query/host-query-key'
 import { noteUserOpen, takeUserOpen } from '../../../query/user-open-intent'
@@ -145,7 +156,10 @@ type DiffLoadingInput = {
 }
 
 // Seen files reopen from the document's cache; a loaded diff stays through transport blips.
-export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewDiffState {
+export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): {
+  diffState: ReviewDiffState
+  readLatestDiff: () => Promise<ReviewDiffState>
+} {
   const t = useMobileTranslation()
   const { hostId, client, connState, target, currentItem, filteredQueue, currentIndex } = input
   const { review, statusReadAt } = input
@@ -282,10 +296,31 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
     setLastShown(diff.data)
   }
 
-  if (!currentItem || !diffInput) {
-    return { kind: 'idle' }
+  const diffState =
+    currentItem && diffInput
+      ? shownDiffState(currentItem.key, diff, lastShown, connected, t)
+      : IDLE_DIFF
+  return {
+    diffState,
+    // Edits to the files send no event, so a note asks for its file again before it takes a line number.
+    readLatestDiff: async () =>
+      movesWithStatus && client?.getState() === 'connected'
+        ? readHostQueryLive(queryClient, worktreeDiffQuery, { hostId, client }, target, diffInput, {
+            replace: true
+          })
+        : diffState
   }
-  const itemKey = currentItem.key
+}
+
+const IDLE_DIFF: ReviewDiffState = { kind: 'idle' }
+
+function shownDiffState(
+  itemKey: string,
+  diff: Pick<UseQueryResult<ReviewDiffState>, 'data' | 'error' | 'isFetching'>,
+  lastShown: ReviewDiffState | null,
+  connected: boolean,
+  t: Translate
+): ReviewDiffState {
   // Older lines stand in only while the new read is out or the desktop is away, never for a failed one.
   const failed = connected && diff.error !== null && !diff.isFetching
   const shown =
@@ -321,6 +356,7 @@ const NO_DIFF: MobileReviewDiffInput = {
   filePath: '',
   oldPath: null,
   deleted: false,
+  changedSinceStaged: false,
   contentId: null,
   baseRef: null,
   baseOid: null,

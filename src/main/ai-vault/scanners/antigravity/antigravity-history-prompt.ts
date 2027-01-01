@@ -6,7 +6,7 @@ import { orderingTimestampMs, timestampMs } from '../../parsing/session-record-t
 
 const HISTORY_MATCH_WINDOW_MS = 2_000
 
-export type AntigravityHistoryEntry = {
+type AntigravityHistoryEntry = {
   timestampMs: number
   workspace: string
 }

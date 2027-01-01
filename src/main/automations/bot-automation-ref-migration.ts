@@ -13,7 +13,7 @@ import { resolvedResultPlace, sameBotPlaces, shownName } from './bot-automation-
 
 type Row = Pick<Automation, 'id' | 'on' | 'bot'>
 
-export type BotPlaceMigrationHost = {
+type BotPlaceMigrationHost = {
   list(): Row[]
   /** Writes only while the automation's rules and bot target are still `unchangedSince`. */
   update(

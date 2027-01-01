@@ -55,6 +55,7 @@ export type EditorConfigParams = {
   runtimeEnvironmentId?: string | null
   isMac: boolean
   richMarkdownSpellcheckEnabled: boolean
+  pageTitleMode: boolean
   /** The document owner's transport, for image reads. */
   runtimeTarget: RuntimeClientTarget | null
   activateMarkdownLink: ActivateMarkdownLink

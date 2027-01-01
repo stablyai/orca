@@ -6,10 +6,10 @@ import { updateHiddenRendererPtyClaim } from './hidden-transition'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   setRendererPtyDeliveryInterest
-} from './pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import { FakeWindow } from './pty-window-holder-test-harness'
-import { PTY_RENDERER_IN_FLIGHT_HIGH_WATER_CHARS } from './constants'
-import { invalidatePendingPtyDrainPolicy } from './visibility-state'
+import { PTY_RENDERER_IN_FLIGHT_HIGH_WATER_CHARS } from '../../../pty/delivery/constants'
+import { invalidatePendingPtyDrainPolicy } from '../../../pty/delivery/visibility-state'
 
 const PTY_ID = 'pty-query-owner'
 const QUERIES = '\x1b[c\x1b[6n'

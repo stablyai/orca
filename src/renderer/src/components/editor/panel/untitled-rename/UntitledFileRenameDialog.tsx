@@ -23,6 +23,7 @@ type UntitledFileRenameDialogProps = {
   currentName: string
   worktreePath: string
   externalError?: string | null
+  onClearExternalError?: () => void
   disableBrowse?: boolean
   onClose: () => void
   onConfirm: (newRelativePath: string) => void
@@ -33,6 +34,7 @@ export function UntitledFileRenameDialog({
   currentName,
   worktreePath,
   externalError,
+  onClearExternalError,
   disableBrowse = false,
   onClose,
   onConfirm
@@ -49,6 +51,10 @@ export function UntitledFileRenameDialog({
   const mountedRef = useMountedRef()
 
   const displayError = externalError ?? error
+  const clearError = useCallback(() => {
+    setError(null)
+    onClearExternalError?.()
+  }, [onClearExternalError])
   const browseLabel = disableBrowse
     ? t(
         'auto.components.editor.UntitledFileRenameDialog.5e7f0d8a80',
@@ -104,8 +110,8 @@ export function UntitledFileRenameDialog({
       return
     }
     setDir(picked)
-    setError(null)
-  }, [dir, mountedRef, worktreePath])
+    clearError()
+  }, [clearError, dir, mountedRef, worktreePath])
 
   const handleSubmit = useCallback(() => {
     const typedName = name.trim()
@@ -203,7 +209,7 @@ export function UntitledFileRenameDialog({
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value)
-                  setError(null)
+                  clearError()
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -236,7 +242,7 @@ export function UntitledFileRenameDialog({
                 value={dir}
                 onChange={(e) => {
                   setDir(e.target.value)
-                  setError(null)
+                  clearError()
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
