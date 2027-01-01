@@ -21,16 +21,19 @@ export function useSharedAgentViews(pairedHostId: string): readonly SharedBotHos
 }
 
 /** Why the agent is no longer shared, where its computer knows. */
-export function useSharedAgentOwnerLeft(environmentId: string): BotOwnerLeft | undefined {
+export function useSharedAgentOwnerLeft(
+  pairedHostId: string,
+  environmentId: string
+): BotOwnerLeft | undefined {
   const [ended, setEnded] = useState<readonly SharedBotPhoneEnded[]>([])
   useEffect(
     () =>
       watchPhoneSharedAgents(
         phoneSharedAgents(),
-        () => phoneSharedAgents().endedAgents(),
+        () => phoneSharedAgents().endedAgents(pairedHostId),
         setEnded
       ),
-    []
+    [pairedHostId]
   )
   return ended.find((agent) => agent.environmentId === environmentId)?.ownerLeft
 }

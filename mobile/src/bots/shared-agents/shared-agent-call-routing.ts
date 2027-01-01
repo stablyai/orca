@@ -112,7 +112,7 @@ export function routeSharedAgentCalls(
           () => ({
             hosts: agents.views(pairedHostId),
             requests: agents.requests(pairedHostId),
-            ended: agents.endedAgents()
+            ended: agents.endedAgents(pairedHostId)
           }),
           onData
         )

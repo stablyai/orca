@@ -135,7 +135,7 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
       await vi.advanceTimersByTimeAsync(SLOW_DIAL_MS)
       expect(service.views()).toEqual([])
       // Closing its links on a stop plans no read.
-      mine = [share('b')]
+      mine = [{ ...share('b'), botId: share(one.id).botId }]
       await service.refresh()
       service.stop()
       expect(vi.getTimerCount()).toBe(0)
@@ -196,7 +196,11 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
     })
     expect(service.views().map((view) => view.ownerLeft)).toEqual(one.told ? [ownerLeft] : [])
     expect(service.phones.phoneShares().ended?.length ?? 0).toBe(one.told ? 1 : 0)
-    service.removeEnded(environmentId)
+    // Shared again by mail and ended once more: the old reason isn't told for it.
+    mine = [{ ...share('b'), botId: share(one.id).botId }]
+    await service.refresh()
+    mine = []
+    await service.refresh()
     expect(service.views()).toEqual([])
     service.stop()
   })

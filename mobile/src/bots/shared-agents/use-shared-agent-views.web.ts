@@ -40,7 +40,10 @@ export function useSharedAgentViews(_pairedHostId: string): readonly SharedBotHo
 }
 
 /** Why the agent is no longer shared, where the phone knows. */
-export function useSharedAgentOwnerLeft(environmentId: string): BotOwnerLeft | undefined {
+export function useSharedAgentOwnerLeft(
+  _pairedHostId: string,
+  environmentId: string
+): BotOwnerLeft | undefined {
   return useSharedAgentsWatch()?.ended?.find((agent) => agent.environmentId === environmentId)
     ?.ownerLeft
 }

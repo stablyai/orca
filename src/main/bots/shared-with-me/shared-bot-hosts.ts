@@ -94,7 +94,7 @@ export class SharedBotHosts {
       account: () => deps.account(),
       origin: () => deps.connectorOrigin?.() ?? null,
       requests: () => this.state().requests ?? [],
-      ended: () => this.ownersLeft.views(this.listed()),
+      ended: () => this.ownersLeft.views(),
       answer: (shareId, accept) => (accept ? this.accept(shareId) : this.decline(shareId))
     })
     this.pace = new SharedBotReadPace({
@@ -162,7 +162,7 @@ export class SharedBotHosts {
         ...sharedBotReachView(entry, shares?.get(entry.shareId), this.linkFor(entry), this),
         ...this.ownersLeft.leaving(entry.environmentId)
       })),
-      ...this.ownersLeft.views(listed)
+      ...this.ownersLeft.views()
     ]
   }
 
@@ -311,6 +311,7 @@ export class SharedBotHosts {
           this.ownersLeft.shareEnded(entry, this.currentShares()?.get(entry.shareId))
         )
     }
+    this.ownersLeft.sharedAgain(shares)
     this.shares = this.offerWaits.applyMine(this.shares, shares)
     this.sharesAccount = account
     const { store, held, closeLink } = this

@@ -64,8 +64,8 @@ export class PhoneSharedAgents {
   // Listed by a computer but with no key here yet (its host wasn't reached): shown, not callable.
   private readonly awaitingKey = new Map<string, readonly SharedBotPhoneShare[]>()
   private readonly requestsOf = new Map<string, readonly SharedBotPhoneRequest[]>()
-  // Why the agents a computer named as ended are gone, for this run of the app.
-  private readonly ended = new Map<string, BotOwnerLeft>()
+  // The ended agents each computer last named with a reason.
+  private readonly ended = new Map<string, readonly SharedBotPhoneEnded[]>()
   // The agents whose host refuses calls for now because their owner left the team.
   private readonly leaving = new Map<string, BotOwnerLeft>()
   private readonly sharingOfferedByHost = new Map<string, boolean>()
@@ -127,9 +127,7 @@ export class PhoneSharedAgents {
     if (read.kind === 'refused' || list) {
       this.sharingOfferedByHost.set(pairedHostId, read.kind === 'ok')
       this.requestsOf.set(pairedHostId, list?.requests ?? [])
-      for (const { environmentId, ownerLeft } of list?.ended ?? []) {
-        this.ended.set(environmentId, ownerLeft)
-      }
+      this.ended.set(pairedHostId, list?.ended ?? [])
       const listed = new Set((list?.shares ?? []).map((share) => share.shareId))
       for (const entry of this.store.list()) {
         if (entry.pairedHostId === pairedHostId && !listed.has(entry.shareId)) {
@@ -175,9 +173,15 @@ export class PhoneSharedAgents {
     return this.sharingOfferedByHost.get(pairedHostId) === true
   }
 
-  /** The agents no longer shared whose reason is known. */
-  endedAgents(): SharedBotPhoneEnded[] {
-    return [...this.ended].map(([environmentId, ownerLeft]) => ({ environmentId, ownerLeft }))
+  /** The computer's agents that are no longer shared, where it knows why. */
+  endedAgents(pairedHostId: string): readonly SharedBotPhoneEnded[] {
+    return this.ended.get(pairedHostId) ?? []
+  }
+
+  private endedReason(entry: PhoneSharedAgent): BotOwnerLeft | undefined {
+    return this.endedAgents(entry.pairedHostId).find(
+      ({ environmentId }) => environmentId === entry.environmentId
+    )?.ownerLeft
   }
 
   /** The shares offered to the computer's account that wait for Accept or Decline. */
@@ -223,7 +227,7 @@ export class PhoneSharedAgents {
   ): Promise<RpcResponse> {
     const link = await this.reach(entry)
     if (link !== 'live' && !(await this.stillShared(entry))) {
-      return sharedAgentUnshared(method, this.ended.get(entry.environmentId))
+      return sharedAgentUnshared(method, this.endedReason(entry))
     }
     // Answered on the phone: a new chat's placeholder, or a send held (or refused) for the host.
     const here =
@@ -284,7 +288,7 @@ export class PhoneSharedAgents {
       if (!shared) {
         onData({
           type: 'error',
-          message: sharedAgentUnsharedText(this.ended.get(entry.environmentId))
+          message: sharedAgentUnsharedText(this.endedReason(entry))
         })
         return
       }

@@ -76,11 +76,18 @@ export class SharedBotOwnersLeft {
     }
   }
 
-  /** The ended agents still shown, but for one that is shared again. */
-  views(listed: readonly SharedBotHostEntry[]): EndedView[] {
-    return [...this.ended.values()].filter(
-      ({ botId }) => !listed.some((entry) => entry.botId === botId)
-    )
+  /** An agent shared again is over its earlier end: should it end again, that has its own reason. */
+  sharedAgain(shares: readonly Pick<MineShare, 'botId'>[]): void {
+    for (const [environmentId, { botId }] of this.ended) {
+      if (shares.some((share) => share.botId === botId)) {
+        this.ended.delete(environmentId)
+      }
+    }
+  }
+
+  /** The ended agents still shown. */
+  views(): EndedView[] {
+    return [...this.ended.values()]
   }
 
   reasonOf(environmentId: string): BotOwnerLeft | undefined {

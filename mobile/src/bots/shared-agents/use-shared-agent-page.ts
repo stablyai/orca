@@ -33,7 +33,7 @@ export type SharedAgentPage =
 
 export function useSharedAgentPage(hostId: string, environmentId: string): SharedAgentPage {
   const views = useSharedAgentViews(hostId)
-  const ownerLeft = useSharedAgentOwnerLeft(environmentId)
+  const ownerLeft = useSharedAgentOwnerLeft(hostId, environmentId)
   const view = views?.find((entry) => entry.environmentId === environmentId)
   const [last, setLast] = useState<SharedBotHostView | null>(null)
   useEffect(() => {
