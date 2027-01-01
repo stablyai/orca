@@ -8,14 +8,13 @@ import {
   type NativeChatMessage
 } from '#shared/native-chat/native-chat-types'
 import { museOrderingMs } from '../../ai-vault/scanners/muse/muse-ordering-ms'
-import {
-  createMuseUserTurnTracker,
-  extractMuseRefillTexts
-} from '../../ai-vault/scanners/muse/muse-user-turn-tracker'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { arrayValue, asRecord } from '../../ai-vault/parsing/session-record-fields'
-import type { NativeChatDecodedLine } from './transcript-decoded-line'
+import { nativeChatDecodedMessages, type NativeChatDecodedLine } from './transcript-decoded-line'
 import { extractString } from '#shared/text/trimmed-string'
+
+// Muse 1.5.5 prepends `[Image #N] ` to started.prompt for image skill turns; 1.4.25 appends it.
+const MUSE_SLASH_PROMPT = /^(?:\[Image #\d+\]\s+)*\/\S/
 
 export function decodeMuseTranscriptLine(line: string, fallbackId: string): NativeChatDecodedLine {
   const outer = parseJsonObject(line)
@@ -25,60 +24,64 @@ export function decodeMuseTranscriptLine(line: string, fallbackId: string): Nati
   return decodeRecord(outer, fallbackId)
 }
 
-/** Stateful per-import decoder that recovers skill turns lacking `runtime.user_intent.accepted`. */
+/** Per-import decoder that keeps skill turns lacking `runtime.user_intent.accepted`. */
 export function createMuseTranscriptImportDecoder<Identity>(
-  maxPendingBytes: number,
-  onMessage: (message: NativeChatMessage, identity: Identity) => void
+  emit: (message: NativeChatMessage, identity: Identity) => void
 ) {
-  type Meta = { id: string; timestamp: number | null; identity: Identity }
-  const tracker = createMuseUserTurnTracker<Meta>(maxPendingBytes, (text, meta) => {
-    const blocks: NativeChatBlock[] = [{ type: 'text', text }]
-    onMessage(
-      { id: meta.id, role: 'user', blocks, timestamp: meta.timestamp, source: 'transcript' },
-      meta.identity
-    )
-  })
+  let lastIntentId: string | null = null
+  let waiting: { runId: string; message: NativeChatMessage; identity: Identity } | null = null
+  const release = (text?: string) => {
+    if (waiting) {
+      const { message, identity } = waiting
+      waiting = null
+      emit(text ? { ...message, blocks: [{ type: 'text', text }] } : message, identity)
+    }
+  }
   return {
     decodeLine(
       line: string,
       fallbackId: string,
-      resolveId: (id: string, slot: number) => Identity
+      identify: (message: NativeChatMessage, position: number) => Identity
     ): void {
       const outer = parseJsonObject(line)
-      let slot = 0
-      const visit = (record: Record<string, unknown> | null, recordFallbackId: string) => {
-        const payload = asRecord(record?.payload)
-        if (!record || !payload) {
-          return
+      const payload = asRecord(outer?.payload)
+      const messages = nativeChatDecodedMessages(
+        outer && !payload && Array.isArray(outer.children)
+          ? decodeFrameChildren(outer.children, fallbackId)
+          : decodeRecord(outer, fallbackId)
+      )
+      if (messages.length > 0) {
+        release()
+        if (payload && outer?.payload_type === 'runtime.user_intent.accepted') {
+          lastIntentId = extractString(payload.intent_id)
         }
-        const message = decodeRecord(record, recordFallbackId)
-        if (record.payload_type === 'runtime.user_intent.accepted' && message) {
-          tracker.acceptIntent(extractString(payload.intent_id))
-        } else if (payload.kind === 'run') {
-          const event = asRecord(payload.event)
-          const id = extractString(record.id) ?? recordFallbackId
-          const meta = () => ({
-            id,
-            timestamp: museOrderingMs(record.recorded_at),
-            identity: resolveId(id, slot++)
-          })
-          tracker.observeRunEvent(event?.kind, extractString(payload.run_id), event?.prompt, meta)
+        messages.forEach((message, position) => emit(message, identify(message, position)))
+      } else if (payload?.kind === 'run') {
+        const event = asRecord(payload.event)
+        const runId = extractString(payload.run_id)
+        const prompt = typeof event?.prompt === 'string' ? event.prompt : null
+        if (event?.kind === 'started') {
+          release()
+          if (runId && runId !== lastIntentId && prompt && MUSE_SLASH_PROMPT.test(prompt)) {
+            const message: NativeChatMessage = {
+              id: extractString(outer?.id) ?? fallbackId,
+              role: 'user',
+              blocks: [{ type: 'text', text: prompt }],
+              timestamp: museOrderingMs(outer?.recorded_at),
+              source: 'transcript'
+            }
+            waiting = { runId, message, identity: identify(message, 0) }
+          }
+        } else if (waiting && runId === waiting.runId) {
+          const display =
+            event?.kind === 'user_prompt_display' && prompt?.trim() ? prompt : undefined
+          if (display || event?.kind === 'terminal') {
+            release(display)
+          }
         }
-        if (message) {
-          onMessage(message, resolveId(message.id, slot++))
-        }
-      }
-      if (outer && !asRecord(outer.payload) && Array.isArray(outer.children)) {
-        outer.children.forEach((child, index) => {
-          const raw = asRecord(child)?.record_json
-          visit(typeof raw === 'string' ? parseJsonObject(raw) : null, `${fallbackId}:${index}`)
-        })
-      } else {
-        visit(outer, fallbackId)
       }
     },
-    flush: () => tracker.flushAll(),
-    pendingBytes: () => tracker.pendingBytes()
+    flush: () => release()
   }
 }
 
@@ -143,7 +146,10 @@ function runEndBlocks(event: Record<string, unknown>): NativeChatBlock[] {
 }
 
 function textBlocks(value: unknown): NativeChatBlock[] {
-  return extractMuseRefillTexts(value).map((text) => ({ type: 'text', text }))
+  return arrayValue(value).flatMap((block): NativeChatBlock[] => {
+    const text = asRecord(block)?.text
+    return typeof text === 'string' && text.trim() ? [{ type: 'text', text }] : []
+  })
 }
 
 function toolCallBlock(value: unknown): NativeChatBlock[] {

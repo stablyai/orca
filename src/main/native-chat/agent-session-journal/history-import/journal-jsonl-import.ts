@@ -81,14 +81,10 @@ export async function decodeJsonlReplacementItems(input: {
   let lineIndex = 0
   // A Claude file of metadata alone is one nothing was sent in; an undecodable turn still counts.
   let conversation = input.transcriptAgent !== 'claude'
-  const museDecoder =
+  const muse =
     input.transcriptAgent === 'muse'
-      ? createMuseTranscriptImportDecoder<ids.AgentJournalItemIdentity>(
-          MAX_LEGACY_IMPORT_RETAINED_BYTES,
-          (message, identity) => {
-            conversation = true
-            retained.push(toItem(message, identity))
-          }
+      ? createMuseTranscriptImportDecoder<ids.AgentJournalItemIdentity>((msg, id) =>
+          retained.push(toItem(msg, id))
         )
       : null
   try {
@@ -110,27 +106,7 @@ export async function decodeJsonlReplacementItems(input: {
           collector.record(line, fallbackId, currentLineIndex)
           return null
         }
-        if (museDecoder) {
-          let lineIdentity: ids.AgentJournalItemIdentity | null = null
-          const { agent, sessionId } = input
-          museDecoder.decodeLine(line, fallbackId, (messageId, slot) => {
-            const base: ids.AgentJournalItemIdentity = input.decodedMessageIdentities
-              ? { provider: 'legacy', agent, sessionId, recordId: messageId }
-              : (lineIdentity ??= tracker.identify(line, currentLineIndex))
-            return slot > 0 && base.provider === 'legacy'
-              ? { ...base, recordId: `${base.recordId}#${slot}` }
-              : base
-          })
-          if ('reserve' in retained) {
-            retained.reserve(museDecoder.pendingBytes())
-          }
-          return null
-        }
-        const messages = nativeChatDecodedMessages(
-          TRANSCRIPT_DECODERS[input.transcriptAgent](line, fallbackId)
-        )
-        conversation ||= messages.length > 0 || mayBeClaudeConversationRecord(line)
-        messages.forEach((message, position) => {
+        const identify = (message: NativeChatMessage, position: number) => {
           const identity =
             recordId || input.decodedMessageIdentities
               ? {
@@ -141,14 +117,20 @@ export async function decodeJsonlReplacementItems(input: {
                 }
               : tracker.identify(line, currentLineIndex)
           // Messages of one line share its identity, so later ones need distinct record ids.
-          retained.push(
-            toItem(
-              message,
-              position > 0 && identity.provider === 'legacy'
-                ? { ...identity, recordId: `${identity.recordId}#${position}` }
-                : identity
-            )
-          )
+          return position > 0 && identity.provider === 'legacy'
+            ? { ...identity, recordId: `${identity.recordId}#${position}` }
+            : identity
+        }
+        if (muse) {
+          muse.decodeLine(line, fallbackId, identify)
+          return null
+        }
+        const messages = nativeChatDecodedMessages(
+          TRANSCRIPT_DECODERS[input.transcriptAgent](line, fallbackId)
+        )
+        conversation ||= messages.length > 0 || mayBeClaudeConversationRecord(line)
+        messages.forEach((message, position) => {
+          retained.push(toItem(message, identify(message, position)))
         })
         if (input.transcriptAgent === 'omp') {
           observeOmpForkTip(forkTip, line, tracker.identify(line, currentLineIndex))
@@ -162,12 +144,7 @@ export async function decodeJsonlReplacementItems(input: {
           }
         : undefined
     )
-    if (museDecoder) {
-      museDecoder.flush()
-      if ('reserve' in retained) {
-        retained.reserve(0)
-      }
-    }
+    muse?.flush()
     // A file with no conversation adopts nothing, so it has no identity to prove.
     if (consumedBytes > 0 && conversation) {
       await source?.validate()

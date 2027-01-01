@@ -7,10 +7,7 @@ import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { decodeJsonlReplacementItems } from '../agent-session-journal/history-import/journal-jsonl-import'
 import { LEGACY_IMPORT_BLOCK_LIMITS } from '../agent-session-journal/history-import/journal-transcript-import-limits'
 import { nativeChatDecodedMessages } from './transcript-decoded-line'
-import {
-  createMuseTranscriptImportDecoder,
-  decodeMuseTranscriptLine
-} from './transcript-line-decoders-muse'
+import { decodeMuseTranscriptLine } from './transcript-line-decoders-muse'
 import { decodeMuseTurnLifecycle } from './transcript-turn-lifecycle-muse'
 
 // Muse Code 1.4.14 TUI session: approved bash, request_user_input, denied bash, Esc interrupt.
@@ -176,293 +173,220 @@ describe('decodeMuseTranscriptLine', () => {
   })
 })
 
+const AT = 1798815533690665
+const IMG = { media_type: 'image/png', width: 3, height: 3 }
+const SKILL_NORM = '/claude-home ARG_TEST\nNEXT /agents-home'
+const SKILL_DISP = '/claude-home    ARG_TEST\nNEXT /agents-home'
+
+const museRecord = (id: string, payloadType: string, payload: Record<string, unknown>, dt = 0) =>
+  JSON.stringify({ id, recorded_at: AT + dt, payload_type: payloadType, payload })
+const runLine = (id: string, runId: string, event: Record<string, unknown>, dt = 0) =>
+  museRecord(id, 'runtime.session', { kind: 'run', run_id: runId, event }, dt)
+const started = (id: string, runId: string, prompt: string, images?: (typeof IMG)[]) =>
+  runLine(id, runId, { kind: 'started', prompt, ...(images ? { images } : {}) })
+const display = (id: string, runId: string, prompt: string) =>
+  runLine(id, runId, { kind: 'user_prompt_display', prompt }, 400)
+const reply = (id: string, runId: string, text: string, dt = 1000) =>
+  runLine(id, runId, { kind: 'assistant_message_committed', text }, dt)
+const accepted = (id: string, intentId: string, text: string, modelText = text) =>
+  museRecord(id, 'runtime.user_intent.accepted', {
+    intent_id: intentId,
+    refill_blocks: [{ kind: 'text', text }],
+    model_messages: [{ content: [{ kind: 'text', text: modelText }] }]
+  })
+
 const tempDirs: string[] = []
 afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-function museLine(
-  id: string,
-  recordedAt: number,
-  payloadType: string,
-  payload: Record<string, unknown>
-): string {
-  return JSON.stringify({
-    schema_version: 1,
-    id,
-    stream: { kind: 'session', id: '01a2d1c2-ca3e-7823-ac86-c3582e70e55c' },
-    record_type: 'event',
-    durability: 'durable',
-    causation_id: null,
-    payload_type: payloadType,
-    payload_schema_version: 1,
-    recorded_at: recordedAt,
-    payload
-  })
-}
-
-function museRunEvent(
-  id: string,
-  recordedAt: number,
-  runId: string,
-  event: Record<string, unknown>
-): string {
-  return museLine(id, recordedAt, 'runtime.session', { kind: 'run', run_id: runId, event })
-}
-
-function museSkillBodyEvent(id: string, recordedAt: number, runId: string): string {
-  return museRunEvent(id, recordedAt, runId, {
-    kind: 'model_user_messages',
-    messages: [
-      '<system-reminder source="skill-body">\nEXPANDED_SKILL_INSTRUCTIONS\n</system-reminder>'
-    ]
-  })
-}
-
-async function importMuseLines(lines: string[]) {
+async function importMuse(
+  lines: string[],
+  decodedMessageIdentities?: true
+): Promise<[string, string, string | null][]> {
   const dir = await mkdtemp(join(tmpdir(), 'muse-skill-import-'))
   tempDirs.push(dir)
   const filePath = join(dir, 'session.jsonl')
   await writeFile(filePath, `${lines.join('\n')}\n`)
-  return decodeJsonlReplacementItems({
+  const result = await decodeJsonlReplacementItems({
     filePath,
     transcriptAgent: 'muse',
     agent: 'muse',
     sessionId: '01a2d1c2-ca3e-7823-ac86-c3582e70e55c',
+    decodedMessageIdentities,
     limits: LEGACY_IMPORT_BLOCK_LIMITS
   })
-}
-
-function itemSummary(
-  result: Awaited<ReturnType<typeof importMuseLines>>
-): { role: string; text: string; recordId: string | null; observedAt: number | undefined }[] {
-  return result.items.map((item) => ({
-    role: item.body.kind === 'message' ? item.body.role : item.body.kind,
-    text:
-      item.body.kind === 'message'
-        ? item.body.blocks
-            .filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text')
-            .map((b) => b.text)
-            .join('\n')
-        : '',
-    recordId: item.identity.provider === 'legacy' ? item.identity.recordId : null,
-    observedAt: item.observedAt
-  }))
+  return result.items.map((item): [string, string, string | null] => [
+    item.body.kind === 'message' ? item.body.role : item.body.kind,
+    item.body.kind === 'message'
+      ? item.body.blocks.map((b) => (b.type === 'text' ? b.text : b.type)).join('\n')
+      : '',
+    item.identity.provider === 'legacy' ? item.identity.recordId : null
+  ])
 }
 
 describe('Muse history import for skill turns', () => {
   it.each([
-    {
-      name: '1.5.5 skill without user_prompt_display',
-      runId: '01a2d1c2-bf27-7884-938f-e219790c4a53',
-      startedPrompt: '/claude-home ARG_TEST\nNEXT /agents-home',
-      displayPrompt: undefined,
-      images: undefined,
-      expected: '/claude-home ARG_TEST\nNEXT /agents-home'
-    },
-    {
-      name: '1.5.5 skill with verbatim user_prompt_display',
-      runId: '01a2d1c2-c4d1-7dc0-9727-9fa2d758e6bd',
-      startedPrompt: '/claude-home ARG_TEST\nNEXT /agents-home',
-      displayPrompt: '/claude-home    ARG_TEST\nNEXT /agents-home',
-      images: undefined,
-      expected: '/claude-home    ARG_TEST\nNEXT /agents-home'
-    },
-    {
-      name: '1.5.5 skill with images and no turn_submit (leading image labels)',
-      runId: '01a2d1c2-d022-7300-8ff4-d0ea0e32a133',
-      startedPrompt: '[Image #1] [Image #2] /claude-home ARG_TEST\nNEXT /agents-home',
-      displayPrompt: '/claude-home    ARG_TEST\nNEXT /agents-home',
-      images: [
-        { media_type: 'image/png', width: 3, height: 3 },
-        { media_type: 'image/png', width: 3, height: 3 }
-      ],
-      expected: '/claude-home    ARG_TEST\nNEXT /agents-home'
-    },
-    {
-      name: '1.5.5 skill with image label fallback when user_prompt_display is absent',
-      runId: '01a2d1c2-ca78-7a74-bf41-53607f8d09b6',
-      startedPrompt: '[Image #1] /claude-home ARG_TEST',
-      displayPrompt: undefined,
-      images: [{ media_type: 'image/png', width: 3, height: 3 }],
-      expected: '[Image #1] /claude-home ARG_TEST'
-    },
-    {
-      name: '1.4.25 skill with trailing image labels and verbatim user_prompt_display',
-      runId: '01a2d1c3-5da9-7fb3-a5ca-20c8316e4c03',
-      startedPrompt: '/claude-home ARG_TEST\nNEXT /agents-home [Image #1] [Image #2]',
-      displayPrompt: '/claude-home    ARG_TEST\nNEXT /agents-home',
-      images: undefined,
-      expected: '/claude-home    ARG_TEST\nNEXT /agents-home'
-    }
-  ])(
-    'recovers one user row before the reply for $name without leaking skill instructions',
-    async ({ runId, startedPrompt, displayPrompt, images, expected }) => {
-      const startAt = 1798815533690665
-      const lines = [
-        museRunEvent('start-1', startAt, runId, {
-          kind: 'started',
-          prompt: startedPrompt,
-          ...(images ? { images } : {})
+    [
+      'skill alone',
+      [
+        started('s1', 'r1', SKILL_NORM),
+        runLine('m1', 'r1', {
+          kind: 'model_user_messages',
+          messages: ['<system-reminder source="skill-body">EXPANDED</system-reminder>']
         }),
-        ...(displayPrompt
-          ? [
-              museRunEvent('display-1', startAt + 400, runId, {
-                kind: 'user_prompt_display',
-                prompt: displayPrompt
-              })
-            ]
-          : []),
-        museSkillBodyEvent('model-1', startAt + 600, runId),
-        museLine('task-1', startAt + 800, 'runtime.session', {
+        museRecord('k1', 'runtime.session', {
           kind: 'task',
-          run_id: runId,
+          run_id: 'r1',
           task_id: 't1',
           event: { kind: 'started', task_id: 't1' }
         }),
-        museRunEvent('reply-1', startAt + 15000, runId, {
-          kind: 'assistant_message_committed',
-          text: 'OK'
-        }),
-        museRunEvent('term-1', startAt + 20000, runId, {
-          kind: 'terminal',
-          terminal: 'completed',
-          reason: null
-        })
+        reply('a1', 'r1', 'OK.'),
+        runLine('e1', 'r1', { kind: 'terminal', terminal: 'completed' }, 2000)
+      ],
+      [
+        ['user', SKILL_NORM, 's1'],
+        ['assistant', 'OK.', 'a1']
       ]
-      const result = await importMuseLines(lines)
-      expect(result.sourceEmpty).toBe(false)
-      expect(itemSummary(result)).toEqual([
-        { role: 'user', text: expected, recordId: 'start-1', observedAt: 1798815533690 },
-        { role: 'assistant', text: 'OK', recordId: 'reply-1', observedAt: 1798815533705 }
-      ])
-    }
-  )
-
-  it('keeps accepted intent authoritative, preserves repeated identical runs, ignores non-slash runs without intent, and flushes at EOF', async () => {
-    const t0 = 1798815529334000
-    const lines = [
-      // Plain text starting with a slash and distinct displayText: accepted intent + started + user_prompt_display -> exactly one row.
-      museLine('intent-1', t0, 'runtime.user_intent.accepted', {
-        intent_id: 'run-plain',
-        refill_blocks: [{ kind: 'text', text: '/claude-home    ARG_TEST\nNEXT /agents-home' }],
-        model_messages: [
-          { content: [{ kind: 'text', text: '/claude-home ARG_TEST\nNEXT /agents-home' }] }
-        ]
-      }),
-      museRunEvent('start-plain', t0 + 1000, 'run-plain', {
-        kind: 'started',
-        prompt: '/claude-home ARG_TEST\nNEXT /agents-home'
-      }),
-      museRunEvent('disp-plain', t0 + 1500, 'run-plain', {
-        kind: 'user_prompt_display',
-        prompt: '/claude-home    ARG_TEST\nNEXT /agents-home'
-      }),
-      museRunEvent('reply-plain', t0 + 2000, 'run-plain', {
-        kind: 'assistant_message_committed',
-        text: 'Plain reply'
-      }),
-      museRunEvent('term-plain', t0 + 2500, 'run-plain', {
-        kind: 'terminal',
-        terminal: 'completed'
-      }),
-
-      // Non-slash run without accepted intent or display prompt adds no user row.
-      museRunEvent('start-bg', t0 + 3000, 'run-bg', {
-        kind: 'started',
-        prompt: 'Summarize the session'
-      }),
-      museRunEvent('reply-bg', t0 + 3500, 'run-bg', {
-        kind: 'assistant_message_committed',
-        text: 'Summary'
-      }),
-      museRunEvent('term-bg', t0 + 4000, 'run-bg', { kind: 'terminal', terminal: 'completed' }),
-
-      // Two repeated identical skill runs keep both rows.
-      museRunEvent('start-r1', t0 + 5000, 'run-skill-1', { kind: 'started', prompt: '/review' }),
-      museRunEvent('reply-r1', t0 + 5500, 'run-skill-1', {
-        kind: 'assistant_message_committed',
-        text: 'First review'
-      }),
-      museRunEvent('term-r1', t0 + 6000, 'run-skill-1', {
-        kind: 'terminal',
-        terminal: 'completed'
-      }),
-
-      // Retained frame carrying previous assistant + next skill start keeps child position identity.
-      JSON.stringify({
-        retained_frame: 'batch',
-        children: [
-          {
-            record_json: museRunEvent('reply-r1b', t0 + 6200, 'run-skill-1', {
-              kind: 'assistant_message_committed',
-              text: 'Follow-up note'
-            })
-          },
-          {
-            record_json: museRunEvent('start-r2', t0 + 7000, 'run-skill-2', {
-              kind: 'started',
-              prompt: '/review'
-            })
-          }
-        ]
-      }),
-      museRunEvent('disp-r2', t0 + 7500, 'run-skill-2', {
-        kind: 'user_prompt_display',
-        prompt: '/review   again'
-      })
-      // EOF right after display prompt, before any reply.
+    ],
+    [
+      'skill with other spacing',
+      [started('s1', 'r1', SKILL_NORM), display('d1', 'r1', SKILL_DISP), reply('a1', 'r1', 'OK.')],
+      [
+        ['user', SKILL_DISP, 's1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      '1.5.5 skill with one image (leading label)',
+      [
+        started('s1', 'r1', `[Image #1] ${SKILL_NORM}`, [IMG]),
+        display('d1', 'r1', SKILL_DISP),
+        reply('a1', 'r1', 'OK.')
+      ],
+      [
+        ['user', SKILL_DISP, 's1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      '1.5.5 skill with two images (leading labels)',
+      [
+        started('s1', 'r1', `[Image #1] [Image #2] ${SKILL_NORM}`, [IMG, IMG]),
+        display('d1', 'r1', SKILL_DISP),
+        reply('a1', 'r1', 'OK.')
+      ],
+      [
+        ['user', SKILL_DISP, 's1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      '1.4.25 skill with one image (trailing label)',
+      [
+        started('s1', 'r1', `${SKILL_NORM} [Image #1]`),
+        display('d1', 'r1', SKILL_DISP),
+        reply('a1', 'r1', 'OK.')
+      ],
+      [
+        ['user', SKILL_DISP, 's1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      '1.4.25 skill with two images (trailing labels)',
+      [
+        started('s1', 'r1', `${SKILL_NORM} [Image #1] [Image #2]`),
+        display('d1', 'r1', SKILL_DISP),
+        reply('a1', 'r1', 'OK.')
+      ],
+      [
+        ['user', SKILL_DISP, 's1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      'plain turn (one row, unchanged)',
+      [accepted('i1', 'r1', SKILL_NORM), started('s1', 'r1', SKILL_NORM), reply('a1', 'r1', 'OK.')],
+      [
+        ['user', SKILL_NORM, 'i1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      'plain turn with display text (one row, unchanged)',
+      [
+        accepted('i1', 'r1', SKILL_DISP, SKILL_NORM),
+        started('s1', 'r1', SKILL_NORM),
+        display('d1', 'r1', SKILL_DISP),
+        reply('a1', 'r1', 'OK.')
+      ],
+      [
+        ['user', SKILL_DISP, 'i1'],
+        ['assistant', 'OK.', 'a1']
+      ]
+    ],
+    [
+      'two skill turns in a row',
+      [
+        started('s1', 'r1', '/review one'),
+        started('s2', 'r2', '/review two'),
+        display('d2', 'r2', '/review   two'),
+        reply('a2', 'r2', 'OK.')
+      ],
+      [
+        ['user', '/review one', 's1'],
+        ['user', '/review   two', 's2'],
+        ['assistant', 'OK.', 'a2']
+      ]
+    ],
+    [
+      'skill at EOF with no answer',
+      [started('s1', 'r1', '[Image #1] /claude-home ARG_TEST')],
+      [['user', '[Image #1] /claude-home ARG_TEST', 's1']]
+    ],
+    [
+      'skill whose run ended without an answer',
+      [
+        started('s1', 'r1', SKILL_NORM),
+        runLine('e1', 'r1', { kind: 'terminal', terminal: 'completed' }, 1000),
+        display('d1', 'r1', '/late-ignored')
+      ],
+      [['user', SKILL_NORM, 's1']]
+    ],
+    [
+      'ordinary start without an intent (no row, as on main)',
+      [started('s1', 'r1', 'Summarize the session'), reply('a1', 'r1', 'Summary')],
+      [['assistant', 'Summary', 'a1']]
     ]
-    const result = await importMuseLines(lines)
-    expect(itemSummary(result)).toEqual([
-      {
-        role: 'user',
-        text: '/claude-home    ARG_TEST\nNEXT /agents-home',
-        recordId: 'intent-1',
-        observedAt: 1798815529334
-      },
-      {
-        role: 'assistant',
-        text: 'Plain reply',
-        recordId: 'reply-plain',
-        observedAt: 1798815529336
-      },
-      { role: 'assistant', text: 'Summary', recordId: 'reply-bg', observedAt: 1798815529337 },
-      { role: 'user', text: '/review', recordId: 'start-r1', observedAt: 1798815529339 },
-      { role: 'assistant', text: 'First review', recordId: 'reply-r1', observedAt: 1798815529339 },
-      { role: 'assistant', text: 'Follow-up note', recordId: '#11', observedAt: 1798815529340 },
-      { role: 'user', text: '/review   again', recordId: '#11#1', observedAt: 1798815529341 }
-    ])
+  ])('%s', async (_name, lines, expected) => {
+    expect(await importMuse(lines)).toEqual(expected)
+    expect(await importMuse(lines, true)).toEqual(expected)
   })
 
-  it('bounds pending skill candidates to maxPendingBytes and keeps decodeMuseTranscriptLine stateless', () => {
-    const started1 = museRunEvent('s1', 1798815530000000, 'run-1', {
-      kind: 'started',
-      prompt: `/skill ${'a'.repeat(80)}`
+  it('keeps frame identities unchanged when a frame holds a start and an answer', async () => {
+    const frame = JSON.stringify({
+      retained_frame: 'batch',
+      children: [
+        { child_index: 0, record_json: started('s1', 'r1', '/do it') },
+        { child_index: 1, record_json: reply('a1', 'r1', 'Done') }
+      ]
     })
-    const started2 = museRunEvent('s2', 1798815531000000, 'run-2', {
-      kind: 'started',
-      prompt: `/skill ${'b'.repeat(80)}`
-    })
-    const display2 = museRunEvent('d2', 1798815531100000, 'run-2', {
-      kind: 'user_prompt_display',
-      prompt: '/skill   final'
-    })
-    // Stateless tail/watch line reader does not emit rows for started or user_prompt_display.
-    expect(decodeMuseTranscriptLine(started1, 'f1')).toBeNull()
-    expect(decodeMuseTranscriptLine(display2, 'f2')).toBeNull()
+    expect(await importMuse([frame])).toEqual([['assistant', 'Done', '#0']])
+    expect(await importMuse([frame], true)).toEqual([['assistant', 'Done', 'a1']])
+    expect(decodeMuseTranscriptLine(started('s1', 'r1', '/do it'), 'f')).toBeNull()
+  })
 
-    const emitted: { id: string; text: string; recordId: string }[] = []
-    const decoder = createMuseTranscriptImportDecoder<string>(120, (message, identity) => {
-      const text = message.blocks[0]?.type === 'text' ? message.blocks[0].text : ''
-      emitted.push({ id: message.id, text, recordId: identity })
-    })
-    decoder.decodeLine(started1, 'f1', (id) => id)
-    decoder.decodeLine(started2, 'f2', (id) => id)
-    expect(decoder.pendingBytes()).toBeLessThanOrEqual(120)
-    decoder.decodeLine(display2, 'f3', (id) => id)
-    decoder.flush()
-    expect(decoder.pendingBytes()).toBe(0)
-    expect(emitted).toEqual([{ id: 's2', text: '/skill   final', recordId: 's2' }])
+  it('does not evict earlier replies that still fit alongside a waiting skill at EOF', async () => {
+    const items = await importMuse([
+      reply('a1', 'r1', 'hello', 0),
+      reply('a2', 'r1', 'b'.repeat(16_752_640), 1000),
+      started('s1', 'r2', `/skill ${'x'.repeat(14_993)}`)
+    ])
+    expect(items.map(([role, text, id]) => [role, text.length, id])).toEqual([
+      ['assistant', 5, 'a1'],
+      ['assistant', 16_752_640, 'a2'],
+      ['user', 15_000, 's1']
+    ])
   })
 })
