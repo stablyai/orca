@@ -3,6 +3,7 @@ import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
 } from '../agent-launch/permissions/agent-chat-permission-mode'
+import { matchCustomAgents } from '../agent-launch/custom-agent-selector-match'
 import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { foldLatinAccents } from '../text/latin-accent-folding'
@@ -341,14 +342,11 @@ export function parseCustomAcpEnvText(input: string): {
 
 export function resolveCustomAcpAgentSelector(
   entries: readonly CustomAcpAgentConfig[],
-  selector: string
+  selector: string,
+  foldNames = true
 ): { ok: true; entry: CustomAcpAgentConfig } | { ok: false; error: string; ambiguous?: true } {
   const trimmed = selector.trim()
-  const exact = entries.filter((entry) => entry.id === trimmed)
-  const matches =
-    exact.length > 0
-      ? exact
-      : entries.filter((entry) => entry.name.trim().toLowerCase() === trimmed.toLowerCase())
+  const matches = matchCustomAgents(entries, trimmed, foldNames)
   const [first] = matches
   if (!first) {
     return {

@@ -114,7 +114,7 @@ function getTabLayoutSignature(
     t,
     terminalDisambiguation
   )
-  if (item.type === 'terminal') {
+  if (item.type === 'terminal' || item.type === 'agent-session') {
     return `${item.type}:${item.id}:${item.isPinned}:${isExpanded}:${Boolean(item.data.color)}:${label}`
   }
   if (item.type === 'browser') {

@@ -25,6 +25,15 @@ export function useNativeChatStoppedCutTurn(
   useNativeChatShownCutTurn(stopped ? foldedCutTurnKey : undefined, showCutTurn)
 }
 
+/** Whether every opened turn is loaded, so `cutTurnKey` cannot be one of them and may stay folded. */
+export function nativeChatCutTurnMayFold(
+  cutTurnKey: string | undefined,
+  turnKeys: readonly (string | undefined)[],
+  expandedTurnKeys: ReadonlySet<string>
+): boolean {
+  return cutTurnKey !== undefined && [...expandedTurnKeys].every((key) => turnKeys.includes(key))
+}
+
 /** `cutTurnKey` while one older page may still reach its start. Its rows show instead once that page lands short
  *  of it or loading stopped, and when a turn the reader opened is not loaded: it may be this one. */
 export function useNativeChatFoldedCutTurn(
@@ -51,10 +60,9 @@ export function useNativeChatFoldedCutTurn(
     setSeen({ key: cutTurnKey, oldest: oldestSequence })
   }
   const folds =
-    cutTurnKey !== undefined &&
     cutTurnKey !== shownKey &&
     (seen.key !== cutTurnKey || oldestSequence >= seen.oldest) &&
-    [...expandedTurnKeys].every((key) => turnKeys.includes(key))
+    nativeChatCutTurnMayFold(cutTurnKey, turnKeys, expandedTurnKeys)
   // An unreachable host reports no older rows, which draws the turn without naming it.
   const unnamedKey = !hasOlder && oldestSequence === seen.oldest ? seen.key : undefined
   useNativeChatShownCutTurn(folds ? undefined : (cutTurnKey ?? unnamedKey), showCutTurn)

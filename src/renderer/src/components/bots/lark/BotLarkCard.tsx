@@ -19,6 +19,7 @@ import { copyConnectorDiagnostics } from '../connectors/bot-connector-diagnostic
 import { BotConnectorSection } from '../connectors/bot-connector-people'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
+import { OwnerConnectsGate } from '../connectors/OwnerConnectsGate'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { botErrorMessage } from '../core/bot-presentation'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
@@ -186,7 +187,7 @@ export function BotLarkCard(p: {
 
   const adminCopyLabel = t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')
   const checkAgainLabel = t('bots.lark.setup.checkAgain', 'Check again')
-  const updateCredsBtn = (
+  const updateCredsBtn = bot.shareViewer?.ownerConnects ? null : (
     <Button size="xs" variant="outline" onClick={() => setUpdatingCredentials(true)}>
       {t('bots.lark.connection.updateCredentials', 'Update credentials')}
     </Button>
@@ -422,12 +423,19 @@ export function BotLarkCard(p: {
     >
       {updatingCredentials ? (
         <Suspense fallback={null}>
-          <BotLarkSetupDialog
+          <OwnerConnectsGate
             bot={bot}
-            replaceApp={{ appId: app.appId, region: app.region }}
-            open
-            onOpenChange={setUpdatingCredentials}
-          />
+            connector={LARK}
+            service={service}
+            onClose={() => setUpdatingCredentials(false)}
+          >
+            <BotLarkSetupDialog
+              bot={bot}
+              replaceApp={{ appId: app.appId, region: app.region }}
+              open
+              onOpenChange={setUpdatingCredentials}
+            />
+          </OwnerConnectsGate>
         </Suspense>
       ) : null}
     </BotConnectorRow>

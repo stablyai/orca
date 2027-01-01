@@ -19,6 +19,7 @@ import { cn } from '@/lib/class-names'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type { Worktree } from '#shared/worktree/types'
 import {
@@ -47,11 +48,11 @@ function isStatusFilter(value: string): value is AutomationRunsStatusFilter {
   return Object.hasOwn(STATUS_LABELS, value)
 }
 
-function SummaryCard({ label, value }: { label: string; value: number }): React.JSX.Element {
+function SummaryCard({ label, value }: { label: string; value: number | null }): React.JSX.Element {
   return (
     <div className="rounded-lg border border-border/60 bg-card px-3 py-2.5 text-card-foreground">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="mt-1 text-lg font-medium tabular-nums">{value}</div>
+      <div className="mt-1 text-lg font-medium tabular-nums">{value ?? '—'}</div>
     </div>
   )
 }
@@ -115,6 +116,18 @@ export function AutomationRunsDashboard({
   const visibleFailures = failures.filter(
     (failure) => hostKeys.length === 0 || hostKeys.includes(getAutomationRunsHostKey(failure.row))
   )
+  const scopedRows = rows.filter(
+    (row) => hostKeys.length === 0 || hostKeys.includes(getAutomationRunsHostKey(row))
+  )
+  const failedRowKeys = new Set(visibleFailures.map((failure) => failure.row.key))
+  // Why: with every history read failed, zeros and "No runs yet" would assert facts nobody checked.
+  const historyUnavailable =
+    !loading &&
+    scopedRows.length > 0 &&
+    hostEntries.length === 0 &&
+    scopedRows.every((row) => failedRowKeys.has(row.key))
+  // A refresh starts from nothing, so its zeros are unchecked too.
+  const countsUnknown = historyUnavailable || (loading && entries.length === 0)
   const activeFilterCount = (status === 'all' ? 0 : 1) + (hostKeys.length > 0 ? 1 : 0)
 
   const toggleHost = (host: { key: string; label: string }): void => {
@@ -220,12 +233,20 @@ export function AutomationRunsDashboard({
                     'auto.components.automations.AutomationRunsDashboard.searchLabel',
                     'Search runs'
                   )}
+                  data-escape-clears-value={query !== '' ? 'true' : undefined}
                   data-automations-page-search=""
                   data-rail-page-focus-target=""
                   density="compact"
                   surface="background"
                   inset="leadingIcon"
                   adornment={query === '' ? 'shortcut' : 'none'}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || query === '' || isImeOwnedKeyboardEvent(event)) {
+                      return
+                    }
+                    event.preventDefault()
+                    onFilterChange((current) => ({ ...current, query: '' }))
+                  }}
                 />
               </div>
             </RailPageSearch>
@@ -242,25 +263,25 @@ export function AutomationRunsDashboard({
               'auto.components.automations.AutomationRunsDashboard.successful24h',
               'Successful · 24h'
             )}
-            value={counts.successful24h}
+            value={countsUnknown ? null : counts.successful24h}
           />
           <SummaryCard
             label={t(
               'auto.components.automations.AutomationRunsDashboard.failed24h',
               'Failed · 24h'
             )}
-            value={counts.failed24h}
+            value={countsUnknown ? null : counts.failed24h}
           />
           <SummaryCard
             label={t(
               'auto.components.automations.AutomationRunsDashboard.successful7d',
               'Successful · 7d'
             )}
-            value={counts.successful7d}
+            value={countsUnknown ? null : counts.successful7d}
           />
           <SummaryCard
             label={t('auto.components.automations.AutomationRunsDashboard.failed7d', 'Failed · 7d')}
-            value={counts.failed7d}
+            value={countsUnknown ? null : counts.failed7d}
           />
         </div>
 
@@ -289,6 +310,7 @@ export function AutomationRunsDashboard({
           entries={visibleEntries}
           scrollLeftRef={tableScrollLeftRef}
           hasLoadedRuns={entries.length > 0}
+          historyUnavailable={historyUnavailable}
           loading={loading}
           hasMore={hasMore}
           onLoadMore={onLoadMore}

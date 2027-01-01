@@ -1,4 +1,5 @@
 import { DOMParser, type ParseOptions, type Schema, type Slice } from '@tiptap/pm/model'
+import { restorePastedCodeLines } from './rich-markdown-pasted-code-lines'
 
 const TITLE = /^(?:h[1-6]|th)$/
 
@@ -147,6 +148,7 @@ class PastedHtmlParser extends DOMParser {
       dropPageStyles(dom)
       addGoogleDocsCheckboxes(dom)
       markTasks(dom)
+      restorePastedCodeLines(dom, options?.context)
     }
     // Whitespace is kept for the editor's own copies, where a "\n" is a soft break.
     return options?.preserveWhitespace
