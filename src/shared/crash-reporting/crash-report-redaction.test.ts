@@ -558,9 +558,11 @@ it('keeps prose after a path that ends at CJK punctuation, but no file name, pro
     ['打开 ~/a.png，password: demo-not-real x', '打开 [redacted-path] x'],
     ['密码：x)/Users/ada/app，点击)demo-x1', '密码=[redacted]'],
     ['密码：/Users/ada/app，密123 x', '密码=[redacted] x'],
-    ['密码：： /Users/ada/app，密123 x', '密码=[redacted] x'],
+    ['password：demo= /Users/ada/app，密123 x', 'password=[redacted] x'],
     ['/tmp/a，密码：token /Users/ada/app，密123 x', '[redacted-path] [redacted-path] x'],
     ['密码是/Users/ada/app，密123 x', '密码是[redacted-path] x'],
+    ['password is /Users/ada/app，密123 x', 'password is [redacted-path] x'],
+    ['/tmp/a，密码是./demo，密123 x', '[redacted-path] x'],
     [
       '密码：demo 打开 /Users/ada/app，点击后卡死',
       '密码=[redacted] 打开 [redacted-path]，点击后卡死'

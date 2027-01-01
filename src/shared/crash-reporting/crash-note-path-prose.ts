@@ -5,7 +5,6 @@ import {
   redactPath,
   sanitizeCrashReportString
 } from './crash-report-redaction'
-import { SECRET_KEY } from './secret-patterns'
 
 const REDACTED = /(=?\[redacted[a-z-]*\])/
 
@@ -25,9 +24,9 @@ const PROFILES_FOLDER_END =
 const ESCAPED_SEPARATOR = /%(?:25)*(?:2f|5c)|\\(?:u\{?0*|x)(?:2f|5c)/i
 // The shortest token the secret rules know has 15 characters. They miss one glued to a word.
 const TOKEN_LENGTH_RUN = /[\w+-]{15}/
-// The main list has no ja or ko word for API key.
+// The English words have no prefix part as in SECRET_KEY: here it would rescan a long name from every letter.
 const SECRET_WORD = new RegExp(
-  String.raw`${CJK_SECRET_WORD}|api ?(?:\u30ad\u30fc|\ud0a4)|${SECRET_KEY}`,
+  String.raw`${CJK_SECRET_WORD}|api ?(?:\u30ad\u30fc|\ud0a4)|token|secret|pass(?:word|phrase)|(?:api|account|access|private)[ _-]?key|authorization`,
   'i'
 )
 // The zh, ja or ko word for "is" or "set to".
@@ -37,11 +36,15 @@ const SECRET_STATEMENT = new RegExp(
   String.raw`(?:${SECRET_WORD.source})[${CLOSING_BRACKETS}${CLOSING_QUOTES}]?${CJK_IS}.`,
   'i'
 )
-const WRAPPERS = String.raw`[\s"'\x60\\${OPENERS}${CLOSING_BRACKETS}${CLOSING_QUOTES}]*(?:${AUTH_SCHEME}\s+)?`
-// A labeled password that looks like a path with a mark in it. An earlier path may have taken the label.
-const PATH_AS_SECRET = new RegExp(
-  String.raw`(?:${SECRET_WORD.source}|authorization)["'\x60\\${CLOSING_BRACKETS}${CLOSING_QUOTES}]*\s*(?:[:=\uff1a\uff1d]${WRAPPERS}(?:(?!${CJK_VALUE_END})\S)*|${CJK_IS}${WRAPPERS})(?:file:|(?<![a-z0-9])[a-z]:[\\/]|(?<![a-z0-9.])[/~]|[\\%])(?:\S|(?<=[\\/]users[\\/][^\\/\r\n]*) )*?[${SENTENCE_MARKS}${CLOSING_BRACKETS}]`,
-  'i'
+const QUOTES = String.raw`"'\x60\\${CLOSING_BRACKETS}${CLOSING_QUOTES}`
+const BEFORE_VALUE = String.raw`[\s:=\uff1a\uff1d${OPENERS}${QUOTES}]*`
+const VALUE_START = String.raw`${BEFORE_VALUE}(?:${AUTH_SCHEME}\s${BEFORE_VALUE})*`
+// After a word for "is", only what starts like a path counts as a value.
+const SECRET_LABEL = String.raw`(?:${SECRET_WORD.source})[${QUOTES}]*\s*(?:(?=[:=\uff1a\uff1d])|(?:${CJK_IS}|is\s)(?=${VALUE_START}(?:file:|[a-z]:)?[\\/~%]))`
+// Each match takes its value along, so no part of a long note is scanned again for every label before it.
+const LABELED_VALUE = new RegExp(
+  String.raw`${SECRET_LABEL}${VALUE_START}(?:(?!${CJK_VALUE_END}|${SECRET_LABEL})\S)*`,
+  'gi'
 )
 // A short number after the ja or ko word for token is a usage count, as in the main rules.
 const TOKEN_COUNT = new RegExp(
@@ -51,13 +54,12 @@ const TOKEN_COUNT = new RegExp(
 // Or through a later path that an earlier rule already replaced.
 const THROUGH_LAST_EXTENSION = /^.*(?:\.(?:\d*[a-z]|[^\0-\x7f])|\[redacted-path\])/i
 
-/** Also finds a password written without a colon: a secret word with an ASCII letter or digit after it, or
- *  with a word for "is" right after it. A bracket or quote may end `before` right after the secret word. */
+/** Also finds a password written without a colon: a secret word with an ASCII letter or digit after it. A
+ *  bracket or quote may end `before` right after the secret word. */
 function mayHoldSecret(before: string, prose: string): boolean {
   const throughLastAscii = /^.*[a-z0-9]/i.exec(prose)?.[0] ?? ''
   return (
     TOKEN_LENGTH_RUN.test(prose) ||
-    SECRET_STATEMENT.test(before + prose) ||
     (throughLastAscii !== '' && SECRET_WORD.test(before + throughLastAscii.slice(0, -1)))
   )
 }
@@ -73,6 +75,7 @@ function gluedProseStart(path: string, next: string): number {
     // A replaced secret may have taken the folders before a profile name.
     /^["'`]|\\ |\.\.[\\/]|\[redacted-(?!path)/.test(path) ||
     ESCAPED_SEPARATOR.test(path) ||
+    SECRET_STATEMENT.test(path) ||
     PROFILES_FOLDER_END.test(path.slice(0, nameStart))
   ) {
     return -1
@@ -142,7 +145,8 @@ function showsOnlyProseMore(text: string, strict: string, keptProse: string[]): 
  */
 export function sanitizeCrashReportNotes(notes: string): string {
   const strict = sanitizeCrashReportString(notes, Infinity)
-  if (PATH_AS_SECRET.test(notes)) {
+  // A password can look like a path, and an earlier path can hide its label from the secret rules.
+  if (Array.from(notes.matchAll(LABELED_VALUE)).some(([match]) => /[\\/~%]/.test(match))) {
     return strict
   }
   const keptProse = new Set<string>()
