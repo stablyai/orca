@@ -12,8 +12,7 @@ export function useNativeChatHistoryRetention({
   root,
   sourceKey,
   isVisible = true,
-  catchUp = null,
-  initialHistoryAutoLoad = true
+  catchUp = null
 }: {
   root: React.RefObject<HTMLElement | null>
   sourceKey: string
@@ -111,9 +110,7 @@ export function useNativeChatHistoryRetention({
     autoLoadCatchUp: askedSource === sourceKey ? null : catchUp,
     browsing,
     reading: selecting || browsing,
-    autoLoadHistory:
-      history.sourceKey === sourceKey && history.mode !== 'initial'
-        ? history.mode === 'browsing'
-        : initialHistoryAutoLoad
+    // Cold opens stay in bounded short-page fill mode until the reader detaches from the end.
+    autoLoadHistory: browsing
   }
 }

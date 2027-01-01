@@ -83,6 +83,9 @@ function streamVisibleMessages(
     )
   }
   for (const raw of rows) {
+    if (ctx.args.isCancelled?.()) {
+      return
+    }
     const record = asRecord(raw)
     updateOrcaJournalPrefixHash(hasher, record)
     const decoded = ctx.decodeRow(record)
@@ -104,8 +107,12 @@ function visibleSession(ctx: CaptureContext): AiVaultSession | null {
     projection: ctx.projection,
     fullFirstUserPrompt: false,
     accumulator,
-    decodeRow: ctx.decodeRow
+    decodeRow: ctx.decodeRow,
+    isCancelled: args.isCancelled
   })
+  if (args.isCancelled?.()) {
+    return null
+  }
   const finalized = finalizeSession(accumulator, args.platform)
   return finalized && { ...finalized, resumeCommand: '' }
 }
@@ -118,9 +125,10 @@ function captureOrcaJournalSessionInSnapshot(
   const visible = readOrcaJournalVisibleMessages(db, {
     orcaSessionId: args.orcaSessionId,
     folderWorkspacePathsById: args.folderWorkspacePathsById,
-    taskFolderRootsByWorkspaceId: args.taskFolderRootsByWorkspaceId
+    taskFolderRootsByWorkspaceId: args.taskFolderRootsByWorkspaceId,
+    isCancelled: args.isCancelled
   })
-  if (!visible) {
+  if (!visible || args.isCancelled?.()) {
     return EMPTY_OUTCOME
   }
   const { header, contextFloor } = visible
@@ -138,9 +146,15 @@ function captureOrcaJournalSessionInSnapshot(
   const resume = args.resume
   // The hash covers epoch and /clear floor, so a fork or new /clear mismatches and replaces every visible message.
   const verifiedPrefix = resume ? verifyOrcaJournalPrefixHash({ ...ctx, resume }) : null
+  if (args.isCancelled?.()) {
+    return EMPTY_OUTCOME
+  }
   const afterSequence = verifiedPrefix && resume ? resume.afterSequence : null
   const hasher = verifiedPrefix ?? createOrcaJournalPrefixHasher(header.epoch, contextFloor)
   streamVisibleMessages(ctx, hasher, afterSequence)
+  if (args.isCancelled?.()) {
+    return EMPTY_OUTCOME
+  }
   const session = visibleSession(ctx)
   if (!session) {
     return EMPTY_OUTCOME
@@ -156,7 +170,7 @@ function captureOrcaJournalSessionInSnapshot(
 export function captureOrcaJournalSqliteSession(
   args: OrcaJournalCaptureArgs
 ): OrcaJournalCaptureValue {
-  if (!existsSync(args.dbPath)) {
+  if (args.isCancelled?.() || !existsSync(args.dbPath)) {
     return { ...EMPTY_OUTCOME, messages: [] }
   }
   const { result, messages } = captureWithTextBudget('Orca journal', (sink) =>
