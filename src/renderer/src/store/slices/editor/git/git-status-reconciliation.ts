@@ -1,5 +1,3 @@
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { DEFAULT_GIT_STATUS_LIMIT } from '#shared/git/status/git-status-limit'
 import { translate } from '@/i18n/i18n'
 import type {
   GitConflictKind,
@@ -145,54 +143,11 @@ export function areUpstreamStatusesEqual(
   )
 }
 
-// View all keeps its original paths through staging and commits. Extend that list only
-// for the matching Source Control section, never for a conflict or whole-revision snapshot.
-function appendSectionPaths(
-  file: OpenFile,
-  entries: GitStatusEntry[],
-  host: ExecutionHostId
-): OpenFile {
-  const snapshot = file.uncommittedEntriesSnapshot
-  const area = file.combinedAreaFilter
-  const owner =
-    file.operationProvenance?.generation.route.executionHostId ?? file.sourceControlOwnerHostId
-  if (
-    owner !== host ||
-    (area !== 'unstaged' && area !== 'staged') ||
-    !snapshot?.length ||
-    snapshot.some((entry) => entry.conflictStatus)
-  ) {
-    return file
-  }
-  // A long-lived tab should not grow with every commit. Honor larger status reads.
-  const limit = Math.max(DEFAULT_GIT_STATUS_LIMIT, entries.length)
-  const seen = new Set(snapshot.map((entry) => entry.path))
-  const additions: GitStatusEntry[] = []
-  for (const entry of entries) {
-    if (seen.size >= limit) {
-      break
-    }
-    // The Changes section also lists untracked files. Conflicts have their own section.
-    if (
-      (entry.area === area || (area === 'unstaged' && entry.area === 'untracked')) &&
-      !entry.conflictStatus &&
-      !seen.has(entry.path)
-    ) {
-      seen.add(entry.path)
-      additions.push(entry)
-    }
-  }
-  return additions.length
-    ? { ...file, uncommittedEntriesSnapshot: [...snapshot, ...additions] }
-    : file
-}
-
 export function reconcileOpenFilesForStatus(
   openFiles: OpenFile[],
   worktreeId: string,
   nextEntries: GitStatusEntry[],
-  statusIsComplete: boolean,
-  changedStatusHost: ExecutionHostId | null
+  statusIsComplete: boolean
 ): OpenFile[] {
   let entriesByPath: Map<string, GitStatusEntry> | undefined
   let stagedEntriesByPath: Map<string, GitStatusEntry> | undefined
@@ -210,11 +165,6 @@ export function reconcileOpenFilesForStatus(
       file.mode === 'git-graph'
     ) {
       return [file]
-    }
-
-    if (changedStatusHost && file.mode === 'diff' && file.diffSource === 'combined-uncommitted') {
-      file = appendSectionPaths(file, nextEntries, changedStatusHost)
-      changed ||= file !== originalFile
     }
 
     if (file.mode === 'diff' && file.diffSource === 'staged') {

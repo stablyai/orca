@@ -60,7 +60,7 @@ const reviewFile = makeOpenFile({
 function publishStatus(entries: GitStatusEntry[]): void {
   useAppStore
     .getState()
-    .setGitStatus(reviewFile.worktreeId, { entries, conflictOperation: 'unknown' })
+    .setGitStatus(reviewFile.worktreeId, { entries, conflictOperation: 'unknown' }, 'local')
 }
 
 async function openReview(file = reviewFile) {
@@ -75,7 +75,12 @@ async function openReview(file = reviewFile) {
     const [generation, setGeneration] = useState(0)
     const gitStatusEntries = useAppStore((state) => state.gitStatusByWorktree[file.worktreeId])
     const [viewSeed] = useState(() =>
-      readCombinedDiffViewSeed(file.id, file.worktreeId, succession)
+      readCombinedDiffViewSeed(
+        file.id,
+        file.worktreeId,
+        succession,
+        file.uncommittedEntriesSnapshot
+      )
     )
     const [viewSeedConsumed, setViewSeedConsumed] = useState(viewSeed.unsavedEntries.length === 0)
     const markViewSeedConsumed = useCallback(() => setViewSeedConsumed(true), [])
@@ -125,6 +130,7 @@ async function openReview(file = reviewFile) {
       combinedGitStatusSignature: '',
       entryCount: entrySet.entries.length,
       entrySignature: entrySet.entrySignature,
+      listSnapshot: file.uncommittedEntriesSnapshot,
       loadedIndicesRef: registry.loadedIndicesRef,
       memoryLeaseRef,
       scrollContainerRef: { current: null },
@@ -132,7 +138,7 @@ async function openReview(file = reviewFile) {
       sections,
       viewStateKey: file.id
     })
-    return { sections, setSections, loadSection, requestSectionReload }
+    return { generation, sections, setSections, loadSection, requestSectionReload }
   })
   await waitFor(() =>
     expect(view.result.current.sections).toMatchObject([
@@ -325,4 +331,39 @@ it('keeps the review of a file committed after its tab was reopened and before i
     originalContent: 'base\n',
     modifiedContent: 'on disk\n'
   })
+})
+
+// Data loss: a committed file has no diff left to read, so a rebuilt list would empty its review.
+it('keeps a committed review while a new file is created, staged and committed', async () => {
+  const changesFile = {
+    ...reviewFile,
+    combinedAreaFilter: 'unstaged',
+    sourceControlOwnerHostId: 'local' as const
+  }
+  const { result } = await openReview(changesFile)
+  const gitDiff = vi.fn(async () => ({ ...savedDiff, originalContent: 'on disk\n' }))
+  vi.stubGlobal('api', { git: { diff: gitDiff } })
+  const created: GitStatusEntry = {
+    path: 'new.ts',
+    status: 'untracked',
+    area: 'untracked',
+    added: 1,
+    removed: 0
+  }
+  const [editedSection, otherSection] = result.current.sections
+  const { generation } = result.current
+
+  await act(async () => publishStatus([other, created]))
+  await waitFor(() => expect(result.current.sections[2]).toMatchObject({ loading: false }))
+  await act(async () => publishStatus([other, { ...created, status: 'added', area: 'staged' }]))
+  await waitFor(() =>
+    expect(result.current.sections[2]).toMatchObject({ area: 'staged', loading: false })
+  )
+  await act(async () => publishStatus([other]))
+
+  expect(result.current.sections).toHaveLength(3)
+  expect(result.current.sections[0]).toBe(editedSection)
+  expect(result.current.sections[1]).toBe(otherSection)
+  expect(result.current.generation).toBe(generation)
+  expect(gitDiff).toHaveBeenCalledTimes(2)
 })

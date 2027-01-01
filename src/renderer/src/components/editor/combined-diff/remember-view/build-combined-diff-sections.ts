@@ -5,6 +5,7 @@ import {
   shouldLoadCombinedDiffOnDemand
 } from '../load-sections/combined-diff-on-demand-load'
 import {
+  createCombinedDiffSectionIndexMap,
   getCombinedDiffFileTreeSectionKey,
   type CombinedDiffFileTreeEntry,
   type CombinedDiffFileTreeMode
@@ -14,24 +15,47 @@ import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 import { combinedDiffViewPreferences } from './combined-diff-view-memory'
 
-// Only an exact prefix keeps every row index valid. A loaded section can be the last
-// copy of a reviewed diff after a commit. Keep it and the reads still in flight.
-export function extendSnapshotSections(
+/** The list after a Git change. Only a row whose key or metadata changed loads again; a loaded
+ *  section can be the last copy of a reviewed diff after a commit. */
+export function reconcileSnapshotSections(
   { entries, treeMode, hasUncommittedEntriesSnapshot }: CombinedDiffEntrySet,
-  sections: readonly DiffSection[]
-): DiffSection[] | null {
-  if (
-    !hasUncommittedEntriesSnapshot ||
-    treeMode !== 'uncommitted' ||
-    !sections.length ||
-    entries.length <= sections.length ||
-    !sections.every((section, index) =>
-      combinedDiffSectionMatchesEntryMetadata(section, entries[index], treeMode)
-    )
-  ) {
+  previousSections: readonly DiffSection[]
+): { sections: DiffSection[]; previousIndices: number[] } | null {
+  if (!hasUncommittedEntriesSnapshot || treeMode !== 'uncommitted' || !previousSections.length) {
     return null
   }
-  return buildCombinedDiffSections({ entries, treeMode, previousSections: [], retained: sections })
+  const indexByKey = createCombinedDiffSectionIndexMap(previousSections)
+  const retained = new Map<string, DiffSection>()
+  for (const entry of entries) {
+    const index = indexByKey.get(getCombinedDiffFileTreeSectionKey(treeMode, entry))
+    const section = index === undefined ? undefined : previousSections[index]
+    if (
+      section &&
+      !hasUnsavedEdit(section) &&
+      combinedDiffSectionMatchesEntryMetadata(section, entry, treeMode)
+    ) {
+      retained.set(section.key, section)
+    }
+  }
+  const collapsedByPath = new Map(previousSections.map(({ path, collapsed }) => [path, collapsed]))
+  const isKept = (section: DiffSection): boolean =>
+    retained.has(section.key) || hasUnsavedEdit(section)
+  const sections = buildCombinedDiffSections({
+    entries,
+    previousSections,
+    retained,
+    treeMode
+  }).map((section) =>
+    isKept(section)
+      ? section
+      : { ...section, collapsed: collapsedByPath.get(section.path) ?? section.collapsed }
+  )
+  return {
+    sections,
+    previousIndices: sections.map((section) =>
+      isKept(section) ? (indexByKey.get(section.key) ?? -1) : -1
+    )
+  }
 }
 
 /** Sections that load from disk again, except `previousSections` with unsaved edits, which have no other copy. */
@@ -45,7 +69,7 @@ export function buildCombinedDiffSections({
   entries: readonly CombinedDiffFileTreeEntry[]
   previousSections: readonly DiffSection[]
   restoringView?: boolean
-  retained?: readonly DiffSection[]
+  retained?: ReadonlyMap<string, DiffSection>
   treeMode: CombinedDiffFileTreeMode
 }): DiffSection[] {
   const unsavedSections = new Map(
@@ -53,12 +77,12 @@ export function buildCombinedDiffSections({
   )
   // Count evidence belongs to each independent pass; all mode must not treat compare success as proof uncommitted rows were counted.
   const countedPasses = collectCountedCombinedDiffPasses(entries)
-  const sections = entries.map<DiffSection>((entry, index) => {
-    const existing = retained?.[index]
+  const sections = entries.map<DiffSection>((entry) => {
+    const key = getCombinedDiffFileTreeSectionKey(treeMode, entry)
+    const existing = retained?.get(key)
     if (existing) {
       return existing
     }
-    const key = getCombinedDiffFileTreeSectionKey(treeMode, entry)
     const metadata = {
       key,
       path: entry.path,

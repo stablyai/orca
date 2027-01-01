@@ -1,4 +1,5 @@
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 import {
@@ -9,12 +10,14 @@ import {
 
 export type { CombinedDiffViewSuccession }
 
-type CachedCombinedDiffViewState = {
+export type CachedCombinedDiffViewState = {
   entrySignature: string
   gitStatusSignature: string
   sections: DiffSection[]
   sectionHeights: Record<number, number>
   loadedIndices: number[]
+  /** The list the tab was opened with; its rows are continued only for that same list. */
+  listSnapshot?: readonly GitStatusEntry[]
   /** A section reloads from disk, so a remount rebuilds the view and keeps only its unsaved sections. */
   requiresReload?: true
 }

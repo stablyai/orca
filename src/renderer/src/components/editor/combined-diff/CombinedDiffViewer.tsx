@@ -95,7 +95,12 @@ export default function CombinedDiffViewer({
   const succession = buildCombinedDiffViewTabSuccession(file.id, viewStateScopeId)
   // One read seeds both hooks from the same remembered view.
   const [viewSeed] = useState(() =>
-    readCombinedDiffViewSeed(viewStateKey, file.worktreeId, succession)
+    readCombinedDiffViewSeed(
+      viewStateKey,
+      file.worktreeId,
+      succession,
+      file.uncommittedEntriesSnapshot
+    )
   )
   const [viewSeedConsumed, setViewSeedConsumed] = useState(false)
   const markViewSeedConsumed = useCallback(() => setViewSeedConsumed(true), [])
@@ -264,6 +269,7 @@ export default function CombinedDiffViewer({
     combinedGitStatusSignature,
     entryCount: entrySet.entries.length,
     entrySignature: entrySet.entrySignature,
+    listSnapshot: file.uncommittedEntriesSnapshot,
     loadedIndicesRef: registry.loadedIndicesRef,
     memoryLeaseRef: restore.memoryLeaseRef,
     scrollContainerRef,
