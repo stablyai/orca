@@ -25,7 +25,11 @@ export async function admitTranscriptPath(root: string, candidate: string) {
   return canonicalRoot &&
     canonicalCandidate &&
     (await isDescendantOrEqualAsync(canonicalCandidate, canonicalRoot))
-    ? { path: canonicalCandidate, relativePath: relative(canonicalRoot, canonicalCandidate) }
+    ? {
+        root: canonicalRoot,
+        path: canonicalCandidate,
+        relativePath: relative(canonicalRoot, canonicalCandidate)
+      }
     : null
 }
 

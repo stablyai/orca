@@ -16,6 +16,7 @@ import {
   NATIVE_CHAT_PAGE,
   nativeChatHeldRowCount,
   nativeChatHistoryCursor,
+  nativeChatTranscriptTip,
   nativeChatLiveTailJoinsBase,
   nextNativeChatLimit,
   type NativeChatOlderPageResult
@@ -101,14 +102,26 @@ export function useNativeChatOlderHistory({
       transcriptEpochRef.current === requestEpoch
 
     // Grows the whole window from EOF; repairs live-tail gaps and serves routes without row cursors.
-    const reread = (): Promise<NativeChatOlderPageResult> =>
-      transport
-        .readSession(agent, sessionId, nextLimit, transcriptPath ?? undefined, USER_PAGING)
+    const reread = (): Promise<NativeChatOlderPageResult> => {
+      const base = heldRef.current.phase === 'ready' ? heldRef.current.messages[0] : undefined
+      const pinned = base ?? liveTailRef.current.list[0]
+      return transport
+        .readSession(agent, sessionId, nextLimit, transcriptPath ?? undefined, {
+          ...USER_PAGING,
+          beforeSource: pinned?.transcriptSource
+        })
         .then((result): NativeChatOlderPageResult => {
           if (!isCurrent()) {
             return 'superseded'
           }
           if (!result || 'error' in result) {
+            return 'failed'
+          }
+          // A route that cannot pin may answer from another file, whose rows cannot join the live tail.
+          if (
+            pinned &&
+            nativeChatTranscriptTip(result.messages[0]) !== nativeChatTranscriptTip(pinned)
+          ) {
             return 'failed'
           }
           limitRef.current = nextLimit
@@ -127,13 +140,18 @@ export function useNativeChatOlderHistory({
           setHasMore(more)
           return result.messages.length > 0 ? 'applied' : more ? 'unchanged' : 'exhausted'
         })
+    }
 
     // Reads one page strictly before the oldest held row, so cost stays flat with depth.
-    const readPageBefore = (before: number): Promise<NativeChatOlderPageResult> =>
+    const readPageBefore = (
+      before: number,
+      beforeSource?: string
+    ): Promise<NativeChatOlderPageResult> =>
       transport
         .readSession(agent, sessionId, NATIVE_CHAT_PAGE, transcriptPath ?? undefined, {
           ...USER_PAGING,
-          beforeOffset: before
+          beforeOffset: before,
+          beforeSource
         })
         .then((result): Promise<NativeChatOlderPageResult> | NativeChatOlderPageResult => {
           if (!isCurrent()) {
@@ -145,7 +163,8 @@ export function useNativeChatOlderHistory({
           const held = heldRef.current
           if (
             held.phase !== 'ready' ||
-            nativeChatHistoryCursor(agent, held.messages[0]) !== before
+            nativeChatHistoryCursor(agent, held.messages[0]) !== before ||
+            held.messages[0]?.transcriptSource !== beforeSource
           ) {
             return 'superseded'
           }
@@ -165,15 +184,18 @@ export function useNativeChatOlderHistory({
         })
 
     const heldAtRequest = heldRef.current
+    const oldest = heldAtRequest.phase === 'ready' ? heldAtRequest.messages[0] : undefined
     const cursor =
       transport.pagesByCursor &&
       heldAtRequest.phase === 'ready' &&
       nativeChatLiveTailJoinsBase(agent, heldAtRequest.messages, liveTailRef.current.list)
-        ? nativeChatHistoryCursor(agent, heldAtRequest.messages[0])
+        ? nativeChatHistoryCursor(agent, oldest)
         : undefined
 
     setLoadingEarlier(true)
-    const promise = (cursor === undefined ? reread() : readPageBefore(cursor))
+    const promise = (
+      cursor === undefined ? reread() : readPageBefore(cursor, oldest?.transcriptSource)
+    )
       // Keep loaded history when pagination rejects.
       .catch((): NativeChatOlderPageResult => 'failed')
       .finally(() => {

@@ -30,10 +30,14 @@ export const NativeChatSession = lazyZodSchema(() =>
     capabilities: z
       .object({
         transcriptPending: z.literal(1).optional(),
-        transcriptSourceOrder: z.literal(1).optional()
+        transcriptSourceOrder: z.literal(1).optional(),
+        // The client echoes `transcriptSource` with every Codex cursor, so its reads may span files.
+        transcriptContinuation: z.literal(1).optional()
       })
       .optional(),
-    beforeOffset: z.number().int().nonnegative().optional(),
+    // Negative for rows from the files a Codex continuation took over from.
+    beforeOffset: z.number().int().optional(),
+    beforeSource: z.string().min(1).max(64).optional(),
     // The newest row the client holds; a value this host can't read means no resume, not a failed subscribe.
     resumeAfter: z
       .object({
