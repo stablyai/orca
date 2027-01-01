@@ -140,7 +140,7 @@ export function useAddAccount(
       <span data-cancel-sign-in="">
         <AccountRowActionButton
           className="size-8"
-          icon={<X />}
+          icon={<X className="size-4" />}
           label={t('accounts.antigravity.chatCancelSignIn', 'Cancel sign-in')}
           onClick={cancel}
         />
