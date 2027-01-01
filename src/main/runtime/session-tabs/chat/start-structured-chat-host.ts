@@ -116,11 +116,8 @@ function sessionEventDeps(
     firstWorkRenameRuntime: host.service,
     structuredAgentStatusSinkFn: host.inputs.structuredAgentStatusSink,
     botAttentionDeliveryDeps: () => bots.botAttentionDeliveryDeps(),
-    // Gives installed bots' older background chats their rows once the chat host is up.
+    // Runs with no bots too: until the backfill is recorded, no chat counts as closed.
     backfillBotBackgroundChats: async () => {
-      if (bots.wiredBots().length === 0) {
-        return
-      }
       const { backfillInstalledBotBackgroundChats } =
         await import('../../../bots/runs/bot-background-chat-backfill')
       await backfillInstalledBotBackgroundChats(() => bots.wiredBots())

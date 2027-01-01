@@ -11,7 +11,8 @@ const CJK = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul
 // CJK text has no space before the #, nor after its number: `修复#12的问题` is past it. After any
 // other word the # is part of it, as in `C#`.
 const TYPED_SOURCE = new RegExp(String.raw`(?:^|\s|${CJK}(?!#\d+${CJK}))#([^\s#]{0,80})$`, 'u')
-const SOURCE_TOKEN = /^(?:[#!]\d+|[A-Z][A-Z\d]*-\d+)(?=\s|$)/
+// A prompt that starts with `!` is a shell command to some agents, so a merge request is `MR !12`.
+const SOURCE_TOKEN = /^(?:(?:#|MR !)\d+|[A-Z][A-Z\d]*-\d+)(?=\s|$)/
 
 type LinkedWorkItemIdentifiers = {
   linearIdentifier?: string | null

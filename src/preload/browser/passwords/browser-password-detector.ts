@@ -102,11 +102,18 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     typedTimer = setTimeout(flushTyped, TYPED_DEBOUNCE_MS)
   }
 
+  let awaitingInitialForms = reportsPageForms
   const submits = createBrowserPasswordSubmitTracker({
     port,
     scanner,
     captureOf,
     flushTyped,
+    onNavigate: () => {
+      // The rejected login form can leave again before the first debounced scan.
+      if (awaitingInitialForms) {
+        snapshotPageForms()
+      }
+    },
     prepareScan: () => discoverAddedShadowRoots()
   })
   const focus = createBrowserPasswordFocusTracker({
@@ -122,6 +129,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     if (!reportsPageForms) {
       return
     }
+    awaitingInitialForms = false
     const payload: BrowserPasswordGuestPageForms = {
       forms: scanner.hasAnyInput() ? scanner.scan().map(scanner.summaryOf) : []
     }
@@ -198,17 +206,21 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
       return
     }
     muted = true
+    let filled: HTMLInputElement | null = null
     try {
       const result = applyBrowserPasswordFill(payload, {
         scanner,
         resolveField: fieldTokens.resolve,
-        recordFilledValue: (input, value) => trackedValues.set(input, value)
+        recordFilledValue: (input, value) => {
+          trackedValues.set(input, value)
+          filled = input
+        }
       })
       port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.fillResult, result)
     } finally {
       muted = false
     }
-    focus.clear()
+    focus.onFilled(filled)
   }
 
   const onFocusIn = (event: Event): void => {
@@ -227,6 +239,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
   document.addEventListener('submit', submits.onSubmit, true)
   document.addEventListener('keydown', submits.onKeyDown, true)
   document.addEventListener('click', submits.onClick, true)
+  document.addEventListener('click', focus.onClick, true)
   document.addEventListener('focusin', onFocusIn, true)
   document.addEventListener('focusout', focus.onFocusOut, true)
   window.addEventListener(
