@@ -2,6 +2,11 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import {
+  type EditorTabViewStateOwner,
+  EditorViewStateCache,
+  setWithLRU
+} from '@/lib/editor/view-state/editor-view-state-cache'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
   useViewerPendingFocus,
@@ -15,6 +20,7 @@ import type { CsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferen
 const ROW_HEIGHT = 28
 // Keep the scroll surface below Chromium's layout extent limit.
 const SCROLL_WINDOW_ROWS = 500_000
+const csvScrollCache = new EditorViewStateCache<{ top: number; left: number }>()
 
 function isCsvCellInViewport(
   grid: HTMLDivElement | null,
@@ -49,7 +55,9 @@ export function CsvGrid({
   interaction,
   columnWidths,
   onColumnWidthsChange,
-  focusPane = null
+  focusPane = null,
+  scrollCacheKey,
+  viewStateOwner
 }: {
   header: string[]
   rowCount: number
@@ -62,6 +70,8 @@ export function CsvGrid({
   columnWidths?: CsvColumnWidths
   onColumnWidthsChange?: (widths: CsvColumnWidths) => void
   focusPane?: ViewerFocusPane | null
+  scrollCacheKey?: string
+  viewStateOwner?: EditorTabViewStateOwner
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -73,6 +83,7 @@ export function CsvGrid({
   const pendingEditScroll = useRef<CsvCellPosition | null>(null)
   const focusGrid = useCallback(() => gridRef.current?.focus({ preventScroll: true }), [])
   useViewerPendingFocus(focusPane, gridRef)
+  const [savedScroll] = useState(() => scrollCacheKey && csvScrollCache.get(scrollCacheKey))
   const [requestedWindowStart, setWindowStart] = useState(0)
   const windowStart = Math.min(
     requestedWindowStart,
@@ -96,6 +107,7 @@ export function CsvGrid({
     count: Math.min(SCROLL_WINDOW_ROWS, Math.max(0, rowCount - windowStart)),
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
+    initialOffset: savedScroll ? savedScroll.top : 0,
     overscan: 12,
     paddingStart: ROW_HEIGHT,
     scrollPaddingStart: ROW_HEIGHT,
@@ -106,6 +118,7 @@ export function CsvGrid({
     count: columnCount,
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) => widthOverrides[index] ?? widths[index] ?? 80,
+    initialOffset: savedScroll ? savedScroll.left : 0,
     paddingStart: rowNumberWidth,
     scrollPaddingStart: rowNumberWidth,
     overscan: 2,
@@ -278,6 +291,10 @@ export function CsvGrid({
         data-testid="csv-scroll"
         className="relative min-h-0 flex-1 overflow-auto scrollbar-editor font-mono text-xs"
         onScroll={(event) => {
+          if (scrollCacheKey) {
+            const { scrollTop: top, scrollLeft: left } = event.currentTarget
+            setWithLRU(csvScrollCache, scrollCacheKey, { top, left }, undefined, viewStateOwner)
+          }
           if (!interaction?.editing) {
             return
           }
