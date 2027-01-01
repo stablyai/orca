@@ -127,7 +127,7 @@ export async function persistProvisionedEphemeralVmRuntime(
       recipeResult: start.result
     })
   } catch (error) {
-    if (args.recipe.checkoutMode) {
+    if (args.recipe.checkoutMode || args.recipe.beforeSuspend) {
       const cleaned = await cleanupFailedEphemeralVmStart(args, {
         context: start.context,
         recipeResult: start.result,

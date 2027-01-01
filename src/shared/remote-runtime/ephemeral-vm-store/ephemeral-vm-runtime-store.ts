@@ -10,6 +10,7 @@ import {
 } from '../ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { notifyEphemeralVmRuntimesChanged } from './ephemeral-vm-runtime-store-events'
 import {
+  canPersistEphemeralVmRuntimeFeatures,
   featureEntryFromRuntime,
   featureIdentity,
   readEphemeralVmRuntimeFeatureStore,
@@ -286,16 +287,16 @@ function writeEphemeralVmRuntimeStore(
     } finally {
       notifyEphemeralVmRuntimesChanged()
     }
-    if (!features.writable && requiredFeatures.length > 0) {
+    if (!canPersistEphemeralVmRuntimeFeatures(features, requiredFeatures)) {
       throw new EphemeralVmRuntimeStoreError(
         'runtime_error',
         'Could not preserve ephemeral VM runtime compatibility metadata.'
       )
     }
-    if (features.writable && !runtimeFeatureListsEqual(features.features, preparedFeatures)) {
+    if (!runtimeFeatureListsEqual(features.features, preparedFeatures)) {
       writeEphemeralVmRuntimeFeatureStore(userDataPath, features, preparedFeatures)
     }
-    if (features.writable && !runtimeFeatureListsEqual(preparedFeatures, requiredFeatures)) {
+    if (!runtimeFeatureListsEqual(preparedFeatures, requiredFeatures)) {
       try {
         writeEphemeralVmRuntimeFeatureStore(userDataPath, features, requiredFeatures)
       } catch {

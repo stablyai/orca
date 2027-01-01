@@ -14426,6 +14426,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "생성",
+          "beforeSuspend": "일시 중지 전",
           "suspend": "일시 중지",
           "resume": "재개",
           "destroy": "삭제",

@@ -14,8 +14,10 @@ import {
   listEphemeralVmRuntimes,
   upsertEphemeralVmRuntime
 } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { Store } from '../../../persistence/loading-store/store'
+import { resolveRuntimeRecipeContextAsync } from '../../../ephemeral-vm/runtime-recipe-context'
 import { beforeSuspendEphemeralVmWorkspace } from '../../../ephemeral-vm/workspace-before-suspend'
 import {
   clearRuntimeEnvironmentContactLoss,
@@ -385,6 +387,65 @@ describe('workspace sleep pre-stop active work and recipe preflight guards', () 
     expect(deps.suspendVm).not.toHaveBeenCalled()
     expect(events).toContain('env:terminal.sleep')
   })
+
+  it('rechecks local active Chat after remote probes settle so a turn started during the remote wait blocks sleep', async () => {
+    let localChatActive = false
+    const { events, target, deps } = createHarness(
+      {
+        hasActiveLocalChat: async () => localChatActive,
+        callEnvironment: () => async (method) => {
+          events.push(`env:${method}`)
+          if (method === 'session.tabs.list') {
+            localChatActive = true
+            return { tabs: [] }
+          }
+          return { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true }
+        }
+      },
+      {
+        terminalHost: { kind: 'environment', environmentId: 'vm-env-1' },
+        chatHosts: [{ kind: 'self' }, { kind: 'environment', environmentId: 'vm-env-1' }]
+      }
+    )
+
+    const outcome = await sleepWorkspace(deps, target, true, batchGate(), () => false)
+
+    expect(outcome.failureCode).toBe('sleepActiveChat')
+    expect(events).toEqual(['env:session.tabs.list'])
+    expect(deps.sleepOwnTerminals).not.toHaveBeenCalled()
+    expect(deps.stopOwnChats).not.toHaveBeenCalled()
+    expect(deps.suspendVm).not.toHaveBeenCalled()
+  })
+
+  it('rechecks local unsaved edits after remote probes settle so edits made during the remote wait block sleep', async () => {
+    let unsaved = false
+    const { events, target, deps } = createHarness(
+      {
+        hasUnsavedEdits: () => unsaved,
+        hasActiveLocalChat: async () => false,
+        callEnvironment: () => async (method) => {
+          events.push(`env:${method}`)
+          if (method === 'session.tabs.list') {
+            unsaved = true
+            return { tabs: [] }
+          }
+          return { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true }
+        }
+      },
+      {
+        terminalHost: { kind: 'environment', environmentId: 'vm-env-1' },
+        chatHosts: [{ kind: 'self' }, { kind: 'environment', environmentId: 'vm-env-1' }]
+      }
+    )
+
+    const outcome = await sleepWorkspace(deps, target, true, batchGate(), () => false)
+
+    expect(outcome.failureCode).toBe('sleepUnsavedEdits')
+    expect(events).toEqual(['env:session.tabs.list'])
+    expect(deps.sleepOwnTerminals).not.toHaveBeenCalled()
+    expect(deps.stopOwnChats).not.toHaveBeenCalled()
+    expect(deps.suspendVm).not.toHaveBeenCalled()
+  })
 })
 
 describe('beforeSuspendEphemeralVmWorkspace runtime integration and trust boundaries', () => {
@@ -519,6 +580,46 @@ describe('beforeSuspendEphemeralVmWorkspace runtime integration and trust bounda
       errorCode: 'beforeSuspendRefused',
       error: 'Before-suspend check refused sleep: Refused by repo hook'
     })
+  })
+
+  it('strips unapproved beforeSuspend for legacy runtimes without a recipe snapshot, and allows it once approved', async () => {
+    const repoPath = makeTempDir('orca-vm-legacy-trust-')
+    writeFileSync(
+      join(repoPath, 'orca.yaml'),
+      [
+        'environmentRecipes:',
+        '  - id: potato',
+        '    name: Good Potato',
+        '    create: ./create.sh',
+        '    beforeSuspend: ./before-suspend.sh',
+        '    suspend: ./suspend.sh',
+        '    resume: ./resume.sh'
+      ].join('\n')
+    )
+    const legacyRuntime: EphemeralVmRuntimeRecord = {
+      id: 'vm-legacy-1',
+      recipeId: 'potato',
+      repoId: 'repo-1',
+      repoPath,
+      workspaceId: WS,
+      status: 'running',
+      cleanupStatus: 'not_started',
+      createdAt: 1,
+      updatedAt: 1
+    }
+
+    const untrustedContext = await resolveRuntimeRecipeContextAsync(
+      createRepoStore(repoPath, false),
+      legacyRuntime
+    )
+    expect(untrustedContext.recipe.beforeSuspend).toBeUndefined()
+    expect(untrustedContext.recipe.suspend).toBe('./suspend.sh')
+
+    const trustedContext = await resolveRuntimeRecipeContextAsync(
+      createRepoStore(repoPath, true),
+      legacyRuntime
+    )
+    expect(trustedContext.recipe.beforeSuspend).toBe('./before-suspend.sh')
   })
 
   it('skips beforeSuspend when the VM host has already lost contact', async () => {

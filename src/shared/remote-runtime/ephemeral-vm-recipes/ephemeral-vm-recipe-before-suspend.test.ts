@@ -2,15 +2,23 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { removeTempDirs } from '../../testing/remove-temp-dirs.test-support'
 import type { OrcaVmRecipe } from '../../workspace-setup/orca-yaml-hook-types'
 import { parseOrcaYaml } from '../../workspace-setup/orca-yaml'
 import { getVmRecipeTrustContent } from '../../workspace-setup/hooks/orca-hook-vm-recipe-config'
 import {
+  getEphemeralVmRuntimeBeforeSuspendStorePath,
+  getEphemeralVmRuntimeFeatureStorePath,
+  parseEphemeralVmRuntimeFeatureStoreJson
+} from '../ephemeral-vm-store/ephemeral-vm-runtime-feature-store'
+import {
   getEphemeralVmRuntimeStorePath,
   listEphemeralVmRuntimes,
+  removeEphemeralVmRuntime,
   upsertEphemeralVmRuntime
 } from '../ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { listEphemeralVmRuntimesAsync } from '../ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import { doctorEphemeralVmRecipe } from './ephemeral-vm-recipe-doctor'
 import {
   getEphemeralVmRecipeTimeoutSeconds,
@@ -149,7 +157,7 @@ environmentRecipes:
     )
   })
 
-  it('persists beforeSuspend through the feature store while keeping the primary runtime store rollback-safe', () => {
+  it('persists beforeSuspend in a rollback-safe sidecar without breaking strict checkout feature entries', async () => {
     const userDataPath = makeTempDir('orca-vm-store-')
     upsertEphemeralVmRuntime(userDataPath, {
       id: 'vm-rollback-1',
@@ -158,6 +166,7 @@ environmentRecipes:
         id: 'potato',
         name: 'Good Potato',
         create: './create.sh',
+        checkoutMode: 'provisioned-root',
         beforeSuspend: './before-suspend.sh',
         suspend: './suspend.sh',
         resume: './resume.sh',
@@ -168,7 +177,8 @@ environmentRecipes:
       createdAt: 1_000,
       updatedAt: 1_000,
       recipeResult: {
-        schemaVersion: 1,
+        schemaVersion: 2,
+        checkoutMode: 'provisioned-root',
         connection: {
           type: 'ssh',
           projectRoot: '/workspace/potato',
@@ -179,9 +189,64 @@ environmentRecipes:
 
     const rawPrimary = readFileSync(getEphemeralVmRuntimeStorePath(userDataPath), 'utf8')
     expect(rawPrimary).not.toContain('beforeSuspend')
-    expect(listEphemeralVmRuntimes(userDataPath)[0]?.recipe?.beforeSuspend).toBe(
-      './before-suspend.sh'
+
+    // Merge-base rollback reader schema: strict checkout-only feature entries must parse cleanly.
+    const MergeBaseFeatureEntrySchema = z
+      .object({
+        id: z.string().min(1),
+        recipeId: z.string().min(1),
+        createdAt: z.number().finite(),
+        recipeCheckoutMode: z.enum(['orca-worktree', 'provisioned-root']).optional(),
+        resultCheckoutMode: z.literal('provisioned-root').optional()
+      })
+      .strict()
+    const rawCheckoutFeatures = readFileSync(
+      getEphemeralVmRuntimeFeatureStorePath(userDataPath),
+      'utf8'
     )
+    expect(rawCheckoutFeatures).not.toContain('recipeBeforeSuspend')
+    expect(rawCheckoutFeatures).not.toContain('beforeSuspend')
+    const parsedCheckoutStore = JSON.parse(rawCheckoutFeatures)
+    expect(parsedCheckoutStore.records).toHaveLength(1)
+    expect(MergeBaseFeatureEntrySchema.parse(parsedCheckoutStore.records[0])).toEqual({
+      id: 'vm-rollback-1',
+      recipeId: 'potato',
+      createdAt: 1_000,
+      recipeCheckoutMode: 'provisioned-root',
+      resultCheckoutMode: 'provisioned-root'
+    })
+    expect(parseEphemeralVmRuntimeFeatureStoreJson(rawCheckoutFeatures)).toHaveLength(1)
+
+    // Current sync and async readers restore both checkoutMode and beforeSuspend.
+    const syncLoaded = listEphemeralVmRuntimes(userDataPath)[0]
+    expect(syncLoaded?.recipe?.checkoutMode).toBe('provisioned-root')
+    expect(syncLoaded?.recipe?.beforeSuspend).toBe('./before-suspend.sh')
+    const asyncLoaded = (await listEphemeralVmRuntimesAsync(userDataPath))[0]
+    expect(asyncLoaded?.recipe?.checkoutMode).toBe('provisioned-root')
+    expect(asyncLoaded?.recipe?.beforeSuspend).toBe('./before-suspend.sh')
+
+    // Dedicated beforeSuspend sidecar stores only beforeSuspend metadata and prunes on removal.
+    const beforeSuspendPath = getEphemeralVmRuntimeBeforeSuspendStorePath(userDataPath)
+    expect(JSON.parse(readFileSync(beforeSuspendPath, 'utf8'))).toEqual({
+      version: 1,
+      records: [
+        {
+          id: 'vm-rollback-1',
+          recipeId: 'potato',
+          createdAt: 1_000,
+          recipeBeforeSuspend: './before-suspend.sh'
+        }
+      ]
+    })
+
+    // Removing the runtime prunes its beforeSuspend record cleanly.
+    removeEphemeralVmRuntime(userDataPath, 'vm-rollback-1')
+    expect(JSON.parse(readFileSync(beforeSuspendPath, 'utf8'))).toEqual({
+      version: 1,
+      records: []
+    })
+    expect(listEphemeralVmRuntimes(userDataPath)).toEqual([])
+    expect(await listEphemeralVmRuntimesAsync(userDataPath)).toEqual([])
   })
 })
 
@@ -263,6 +328,55 @@ describe('runEphemeralVmRecipeBeforeSuspend execution', () => {
       skipped: false,
       errorCode: 'beforeSuspendRefused',
       error: 'Before-suspend check refused sleep: Foreground pytest still active'
+    })
+  })
+
+  it('allows sleep on exit 0 with empty stdout', async () => {
+    const repoPath = makeTempDir()
+    const command = writeNodeScriptCommand(repoPath, 'empty-allow.mjs', '')
+    const result = await runEphemeralVmRecipeBeforeSuspend({
+      recipe: { id: 'potato', name: 'Potato', create: './create.sh', beforeSuspend: command },
+      repoPath,
+      context: { recipeId: 'potato', instanceId: 'vm-42', repoPath }
+    })
+    expect(result).toMatchObject({ ok: true, skipped: false, exitCode: 0 })
+  })
+
+  it('refuses sleep on exit 0 when structured JSON exceeds nesting limits', async () => {
+    const repoPath = makeTempDir()
+    const command = writeNodeScriptCommand(
+      repoPath,
+      'deep-refuse.mjs',
+      'process.stdout.write(`{"allow":false,"details":${"[".repeat(32)}${"]".repeat(32)}}`)'
+    )
+    const result = await runEphemeralVmRecipeBeforeSuspend({
+      recipe: { id: 'potato', name: 'Potato', create: './create.sh', beforeSuspend: command },
+      repoPath,
+      context: { recipeId: 'potato', instanceId: 'vm-42', repoPath }
+    })
+    expect(result).toMatchObject({
+      ok: false,
+      skipped: false,
+      errorCode: 'beforeSuspendRefused'
+    })
+  })
+
+  it('refuses sleep on exit 0 when stdout is malformed JSON object text', async () => {
+    const repoPath = makeTempDir()
+    const command = writeNodeScriptCommand(
+      repoPath,
+      'bad-json.mjs',
+      'process.stdout.write("{bad json}")'
+    )
+    const result = await runEphemeralVmRecipeBeforeSuspend({
+      recipe: { id: 'potato', name: 'Potato', create: './create.sh', beforeSuspend: command },
+      repoPath,
+      context: { recipeId: 'potato', instanceId: 'vm-42', repoPath }
+    })
+    expect(result).toMatchObject({
+      ok: false,
+      skipped: false,
+      errorCode: 'beforeSuspendRefused'
     })
   })
 

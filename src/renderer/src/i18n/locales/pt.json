@@ -12334,6 +12334,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Criar",
+          "beforeSuspend": "Antes de suspender",
           "suspend": "Suspender",
           "resume": "Retomar",
           "destroy": "Destruir",

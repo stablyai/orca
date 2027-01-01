@@ -16302,6 +16302,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Создать",
+          "beforeSuspend": "Перед приостановкой",
           "suspend": "Приостановить",
           "resume": "Продолжить",
           "destroy": "Уничтожить",

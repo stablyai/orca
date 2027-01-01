@@ -14424,6 +14424,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "作成",
+          "beforeSuspend": "一時停止前",
           "suspend": "一時停止",
           "resume": "再開",
           "destroy": "破棄",

@@ -14426,6 +14426,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "创建",
+          "beforeSuspend": "挂起前",
           "suspend": "挂起",
           "resume": "恢复",
           "destroy": "销毁",

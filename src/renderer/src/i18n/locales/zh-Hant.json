@@ -15755,6 +15755,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "建立",
+          "beforeSuspend": "暫停前",
           "suspend": "暫停",
           "resume": "恢復",
           "destroy": "銷毀",

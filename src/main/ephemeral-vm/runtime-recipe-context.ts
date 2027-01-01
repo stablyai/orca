@@ -88,17 +88,24 @@ export async function resolveRuntimeRecipeContextAsync(
   )
   // A repo recipe shadowing a plugin with the same id must not impose its settings on the saved commands.
   const sameCreate = repoRecipe !== undefined && repoRecipe.create === runtime.recipe?.create
-  const adoptedBeforeSuspend =
-    sameCreate &&
-    !runtime.recipe?.beforeSuspend &&
-    repoRecipe.beforeSuspend &&
+  const repoApproved =
+    repoRecipe?.beforeSuspend !== undefined &&
     isRepoVmRecipeApproved(store, repo.repo.id, repoHooks)
+  const adoptedBeforeSuspend =
+    sameCreate && !runtime.recipe?.beforeSuspend && repoRecipe.beforeSuspend && repoApproved
       ? { beforeSuspend: repoRecipe.beforeSuspend }
       : {}
   const fromRepo = sameCreate
     ? { ...currentRecipeOptions(repoRecipe), ...adoptedBeforeSuspend }
     : {}
-  const recipe = runtime.recipe ? { ...runtime.recipe, ...fromRepo } : repoRecipe
+  // Legacy records without a recipe snapshot must not execute an unapproved beforeSuspend hook from orca.yaml.
+  const legacyRepoRecipe =
+    !runtime.recipe && repoRecipe
+      ? repoRecipe.beforeSuspend && !repoApproved
+        ? (({ beforeSuspend: _beforeSuspend, ...rest }) => rest)(repoRecipe)
+        : repoRecipe
+      : undefined
+  const recipe = runtime.recipe ? { ...runtime.recipe, ...fromRepo } : legacyRepoRecipe
   if (!recipe) {
     throw new EphemeralVmFailureError(
       ephemeralVmFailure('recipeNotFound', { recipeId: runtime.recipeId })

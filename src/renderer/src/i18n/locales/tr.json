@@ -15761,6 +15761,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Oluştur",
+          "beforeSuspend": "Askıya almadan önce",
           "suspend": "Askıya al",
           "resume": "Devam ettir",
           "destroy": "Yok et",

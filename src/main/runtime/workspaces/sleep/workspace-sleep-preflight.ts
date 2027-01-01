@@ -82,7 +82,7 @@ async function inspectEnvironmentActiveWork(
   }
 }
 
-async function checkActiveWork(
+async function checkLocalActiveWork(
   deps: WorkspaceSleepPreflightDeps,
   target: WorkspaceSleepTarget
 ): Promise<EphemeralVmFailure | null> {
@@ -96,6 +96,17 @@ async function checkActiveWork(
     (await deps.hasActiveLocalChat(target.worktreeId))
   ) {
     return ephemeralVmFailure('sleepActiveChat')
+  }
+  return null
+}
+
+async function checkActiveWork(
+  deps: WorkspaceSleepPreflightDeps,
+  target: WorkspaceSleepTarget
+): Promise<EphemeralVmFailure | null> {
+  const localFailure = await checkLocalActiveWork(deps, target)
+  if (localFailure) {
+    return localFailure
   }
   const environmentIds = [
     ...new Set(
@@ -113,6 +124,11 @@ async function checkActiveWork(
     }
     if (results.some((entry) => entry.hasActiveChat)) {
       return ephemeralVmFailure('sleepActiveChat')
+    }
+    // Recheck local state after remote probes settle so turns or edits started in flight block sleep.
+    const postRemoteLocalFailure = await checkLocalActiveWork(deps, target)
+    if (postRemoteLocalFailure) {
+      return postRemoteLocalFailure
     }
   }
   return null
@@ -139,17 +155,16 @@ export async function runWorkspaceSleepPreStopChecks(
       ...pickEphemeralVmFailureCode(preflight)
     }
   }
-  if (preflight.skipped) {
-    return { ok: true }
-  }
   if (reopened()) {
     return { ok: false, reopened: true }
   }
   if (deps.isWorkspaceGone?.(target.worktreeId)) {
     return { ok: false, error: WORKSPACE_DELETED_ERROR }
   }
-  // Re-check after awaiting the recipe hook so newly started Chat turns or edits are never killed.
-  const postPreflightFailure = await checkActiveWork(deps, target)
+  // Re-check after awaiting preflight (or its skip lookup) so newly started turns or edits are never killed.
+  const postPreflightFailure = preflight.skipped
+    ? await checkLocalActiveWork(deps, target)
+    : await checkActiveWork(deps, target)
   if (postPreflightFailure) {
     return { ok: false, ...postPreflightFailure }
   }

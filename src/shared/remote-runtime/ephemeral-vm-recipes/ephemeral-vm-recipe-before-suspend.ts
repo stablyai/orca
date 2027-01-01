@@ -48,37 +48,62 @@ type StructuredBeforeSuspendReply = {
   reason?: string
 }
 
-function parseStructuredBeforeSuspendReply(stdout: string): StructuredBeforeSuspendReply | null {
+type ParsedBeforeSuspendReply =
+  | { kind: 'none' }
+  | { kind: 'reply'; reply: StructuredBeforeSuspendReply }
+  | { kind: 'invalid'; reason: string }
+
+function parseStructuredBeforeSuspendReply(stdout: string): ParsedBeforeSuspendReply {
   const trimmed = stdout.trim()
-  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) {
-    return null
+  if (!trimmed.startsWith('{')) {
+    return { kind: 'none' }
   }
   try {
     assertJsonTextStructureWithinLimits(trimmed, BEFORE_SUSPEND_JSON_STRUCTURE_LIMITS)
-    const parsed: unknown = JSON.parse(trimmed)
-    if (!isPlainRecord(parsed)) {
-      return null
-    }
-    const allow =
-      typeof parsed.allow === 'boolean'
-        ? parsed.allow
-        : typeof parsed.ok === 'boolean'
-          ? parsed.ok
-          : undefined
-    const reason =
-      typeof parsed.reason === 'string' && parsed.reason.trim()
-        ? parsed.reason
-        : typeof parsed.message === 'string' && parsed.message.trim()
-          ? parsed.message
-          : typeof parsed.error === 'string' && parsed.error.trim()
-            ? parsed.error
-            : undefined
+  } catch {
     return {
+      kind: 'invalid',
+      reason: 'Structured beforeSuspend output exceeded JSON structure limits.'
+    }
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(trimmed)
+  } catch {
+    return { kind: 'invalid', reason: 'Malformed structured beforeSuspend JSON output.' }
+  }
+  if (!isPlainRecord(parsed)) {
+    return { kind: 'invalid', reason: 'Malformed structured beforeSuspend JSON output.' }
+  }
+  if (
+    ('allow' in parsed && typeof parsed.allow !== 'boolean') ||
+    ('ok' in parsed && typeof parsed.ok !== 'boolean')
+  ) {
+    return {
+      kind: 'invalid',
+      reason: 'Structured beforeSuspend output must use a boolean allow field.'
+    }
+  }
+  const allow =
+    typeof parsed.allow === 'boolean'
+      ? parsed.allow
+      : typeof parsed.ok === 'boolean'
+        ? parsed.ok
+        : undefined
+  const reason =
+    typeof parsed.reason === 'string' && parsed.reason.trim()
+      ? parsed.reason
+      : typeof parsed.message === 'string' && parsed.message.trim()
+        ? parsed.message
+        : typeof parsed.error === 'string' && parsed.error.trim()
+          ? parsed.error
+          : undefined
+  return {
+    kind: 'reply',
+    reply: {
       ...(allow !== undefined ? { allow } : {}),
       ...(reason !== undefined ? { reason } : {})
     }
-  } catch {
-    return null
   }
 }
 
@@ -100,17 +125,21 @@ function evaluateBeforeSuspendFailure(
   }
   const structured = parseStructuredBeforeSuspendReply(result.stdout)
   if (result.exitCode === 0) {
-    if (structured?.allow !== false) {
+    if (structured.kind === 'invalid') {
+      return ephemeralVmFailure('beforeSuspendRefused', { reason: structured.reason })
+    }
+    if (structured.kind !== 'reply' || structured.reply.allow !== false) {
       return null
     }
-    const reason = sanitizeBeforeSuspendReason(structured.reason ?? '')
+    const reason = sanitizeBeforeSuspendReason(structured.reply.reason ?? '')
     return reason
       ? ephemeralVmFailure('beforeSuspendRefused', { reason })
       : ephemeralVmFailure('beforeSuspendRefused', {
           reason: 'Active work reported by recipe preflight.'
         })
   }
-  const rawReason = structured?.reason ?? (result.stderr.trim() || result.stdout.trim())
+  const structuredReason = structured.kind === 'reply' ? structured.reply.reason : undefined
+  const rawReason = structuredReason ?? (result.stderr.trim() || result.stdout.trim())
   const reason = sanitizeBeforeSuspendReason(rawReason)
   if (reason) {
     return ephemeralVmFailure('beforeSuspendRefused', { reason })
