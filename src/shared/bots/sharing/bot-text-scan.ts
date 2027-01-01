@@ -13,8 +13,8 @@ const SECRET_LINE = new RegExp(
   String.raw`\b(${SECRET_WORD})\b.*?(:|=|\bis\b)\s*\S|\bbearer\s+\S`,
   'i'
 )
-// Orca's own zh, zh-Hant, ja and ko words for password, passphrase, key and token.
-const CJK_SECRET_WORD = String.raw`(?:\u5bc6[\u7801\u78bc\u94a5\u9470]|\u91d1\u9470|\u53e3\u4ee4|\u4ee4\u724c|\u6b0a\u6756|\u30d1\u30b9\u30ef\u30fc\u30c9|\ube44\ubc00\ubc88\ud638)`
+// Orca's own zh, zh-Hant, ja and ko words for password, passphrase, token and API key.
+const CJK_SECRET_WORD = String.raw`(?:\u5bc6[\u7801\u78bc\u94a5\u9470]|\u91d1\u9470|\u53e3\u4ee4|\u4ee4\u724c|\u6b0a\u6756|\u30d1\u30b9(?:\u30ef\u30fc\u30c9|\u30d5\u30ec\u30fc\u30ba)|\u30c8\u30fc\u30af\u30f3|\ube44\ubc00\ubc88\ud638|\uc554\ud638(?:\s?\ubb38\uad6c)?|\ud1a0\ud070|api ?(?:\u30ad\u30fc|\ud0a4))`
 // Only closing marks may sit between: these words also open ordinary titles ("password error: ...").
 const LABEL_END = String.raw`[\s*"'\x60\\\p{Pe}\p{Pf}]*`
 // Chinese and Japanese "is". With no colon, only an ASCII value counts: "the password is required" stays.
@@ -25,6 +25,12 @@ const CJK_SECRET_LINE = new RegExp(
     String.raw`\b(?:${SECRET_WORD})\b${LABEL_END}(?:${CJK_IS})?[\uff1a\uff1d]`
   ].join('|'),
   'iu'
+)
+// A short number after the ja or ko word for token is a usage count, not a credential. Read on the raw
+// line: wordsOf would split "1200-demo" and make it look like one.
+const CJK_TOKEN_COUNT = new RegExp(
+  String.raw`(?:\u30c8\u30fc\u30af\u30f3|\ud1a0\ud070)${LABEL_END}(?:${CJK_IS}(?:[:=\uff1a\uff1d]\s*)?|[:=\uff1a\uff1d]\s*)(?:\d{1,5}|\d{1,3}(?:,\d{3})+)(?=[,;\uff0c\u3002\uff1b\u3001\uff01\uff1f\u2026\uff08\uff09\u201d\u2019\u300d\u300f]?(?:[\s\u3040-\u9fff\uac00-\ud7a3]|$))`,
+  'gu'
 )
 // Shapes keys have even where no word names them, shorter than the shared list's: a share is only held back.
 const SECRET_SHAPE =
@@ -53,14 +59,17 @@ function splitAcronyms(words: string): string {
   return words.replace(/([A-Z])(?=[A-Z][a-z]{2})/g, '$1 ')
 }
 
-function labelsSecret(words: string): boolean {
-  return SECRET_LINE.test(words) || CJK_SECRET_LINE.test(words)
+function matchesAsWords(pattern: RegExp, line: string): boolean {
+  const words = wordsOf(line)
+  const acronymWords = splitAcronyms(words)
+  return pattern.test(words) || (acronymWords !== words && pattern.test(acronymWords))
 }
 
 function namesSecret(line: string): boolean {
-  const words = wordsOf(line)
-  const acronymWords = splitAcronyms(words)
-  return labelsSecret(words) || (acronymWords !== words && labelsSecret(acronymWords))
+  return (
+    matchesAsWords(SECRET_LINE, line) ||
+    matchesAsWords(CJK_SECRET_LINE, line.replace(CJK_TOKEN_COUNT, ''))
+  )
 }
 
 function hasKeyShape(line: string): boolean {
