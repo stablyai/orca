@@ -55,6 +55,7 @@ export type TerminalShortcutAction =
   | { type: 'setTitle' }
   | { type: 'clearPaneTitle' }
   | { type: 'copySessionId' }
+  | { type: 'insertAgentShellCommand' }
   | { type: 'closeActivePane' }
   | { type: 'splitActivePane'; direction: 'vertical' | 'horizontal' }
   | { type: 'scrollViewport'; position: 'top' | 'bottom' }
@@ -75,7 +76,8 @@ const HELD_ACTION_BINDINGS: readonly ActionBinding[] = [
   ['terminal.switchInputSource', { type: 'switchInputSource' }],
   ['terminal.selectAll', { type: 'selectAll' }],
   ['terminal.copySelection', { type: 'copySelection' }],
-  ['terminal.copySessionId', { type: 'copySessionId' }]
+  ['terminal.copySessionId', { type: 'copySessionId' }],
+  ['terminal.insertAgentShellCommand', { type: 'insertAgentShellCommand' }]
 ]
 
 const FOCUS_PANE_BINDINGS: readonly ActionBinding[] = [

@@ -26476,6 +26476,7 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copySessionId": "Copy Session ID",
+        "insertAgentShellCommand": "Insert Agent ! Command",
         "copySessionIdSuccess": "Session ID copied",
         "copySessionIdError": "Unable to copy session ID",
         "copySessionIdUnavailable": "No session ID to copy",
@@ -26490,6 +26491,10 @@
       },
       "paste": {
         "clipboardUnpastable": "Couldn't paste the copied file. Try dragging it into the terminal."
+      },
+      "agentShellCommandInsert": {
+        "none": "No agent ! command to insert",
+        "failed": "Couldn't insert the agent ! command"
       },
       "draftRestored": "Unsent draft restored in chat",
       "draftChanged": "The pane or draft changed. Reopen the menu to try again.",
@@ -30934,6 +30939,7 @@
       "chatIncreaseEffort": "Increase reasoning effort",
       "chatDecreaseEffort": "Decrease reasoning effort",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
+      "terminalInsertAgentShellCommand": "Insert agent ! command",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",
       "terminalSplitRight": "Split pane right",
