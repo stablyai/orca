@@ -10,6 +10,10 @@ export function takeRailPageListFocusLoss(): boolean {
   return lost
 }
 
+export function recordRailPageListFocusLoss(): void {
+  listFocusLostToRailPage = true
+}
+
 /**
  * When a rail page hides the list (zero width, inert), focus inside it has nowhere to go. Record that for the shell's
  * focus recovery and release it now, rather than leave it on a node the user can no longer see or reach.
@@ -22,7 +26,7 @@ export function useRailPageListFocusRelease(hiddenByRailPage: boolean): void {
     const shell = document.getElementById(WORKSPACE_LIST_REGION_ID)
     const active = document.activeElement
     if (shell && active instanceof HTMLElement && shell.contains(active)) {
-      listFocusLostToRailPage = true
+      recordRailPageListFocusLoss()
       active.blur()
     }
   }, [hiddenByRailPage])

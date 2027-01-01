@@ -172,7 +172,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   const unsentComments =
     screenState.kind === 'ready' ? getUnsentMobileDiffComments(screenState.comments) : []
 
-  const diffState = useMobileDiffReviewDiffLoading({
+  const { diffState, readLatestDiff } = useMobileDiffReviewDiffLoading({
     hostId,
     client,
     connState,
@@ -243,6 +243,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     branch: review?.status.branch,
     currentItem,
     readUnstagedDiffContentId,
+    readLatestDiff,
     queue,
     filteredQueue,
     currentIndex,
@@ -310,9 +311,13 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     lineSelection,
     selectLines,
     clearLines,
-    commentOnLines: () =>
-      picked &&
-      interactions.openNewNoteSheet({ kind: 'range', picked, noteId: newMobileDiffCommentId() }),
+    commentOnLines: () => {
+      if (picked) {
+        interactions.openNewNoteSheet({ kind: 'range', picked, noteId: newMobileDiffCommentId() })
+        // So the sheet shows early where the lines are now; Send reads again and says what failed.
+        void readLatestDiff().catch(() => {})
+      }
+    },
     filter,
     filteredQueue,
     queue,
