@@ -32,7 +32,9 @@ export function NativeChatCompactionRow({
       aria-label={sizes ? `${label} · ${sizes}` : label}
       title={detail}
       className={cn(
-        'flex items-center justify-center py-3 text-sm',
+        'flex items-center justify-center text-sm',
+        // Running, one line as tall as the Thinking line or command that takes its place, so the page never drops.
+        state === 'running' ? 'min-h-6 py-0.5 leading-relaxed' : 'py-3',
         failed ? 'text-destructive' : 'text-chat-foreground-faint'
       )}
     >
@@ -43,7 +45,9 @@ export function NativeChatCompactionRow({
           state === 'running' && 'shimmer shimmer-steps-30 motion-reduce:animate-none'
         )}
       >
-        <span className="inline-block max-w-full">
+        <span
+          className={cn('inline-block max-w-full', state === 'running' && 'truncate align-bottom')}
+        >
           <Icon aria-hidden className="me-1.5 inline size-3.5 align-[-0.125em]" />
           {label}
           {sizes ? '\u00a0·' : null}

@@ -70,6 +70,8 @@ export function NativeChatAssistantMessageRow({
   const { prose, hasImages } = content
   const toolRun = toolRunProps(props, content, run)
   const isSystem = message.role === 'system'
+  const standsForLiveLine =
+    message.role === 'assistant' && props.standsForLiveLine === true && !toolRun
   const isNarration = isNativeChatNarration(message)
   const isAgentProse = isNativeChatAgentProse(message)
   // The same words slot construction chooses the turn's action holder by; Copy needs them.
@@ -130,7 +132,12 @@ export function NativeChatAssistantMessageRow({
           savedRevision={message.journalRevision}
           content={shownWords}
           variant="document"
-          className="text-sm"
+          className={cn(
+            'text-sm',
+            // As tall as the Thinking line (`leading-relaxed`) it took the place of, until that line is back below it.
+            standsForLiveLine &&
+              'group-not-has-[>[data-native-chat-activity-line]]/transcript:min-h-[max(--spacing(6),calc(1.625em+--spacing(1)))]'
+          )}
           renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
           linkifyFilePaths
           {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
@@ -151,6 +158,8 @@ export function NativeChatAssistantMessageRow({
           <NativeChatToolRun {...toolRun} />
         </NativeChatGalleryMessageContext>
       ) : null}
+      {/* Joins the prose's end margin as a command's `mt-2` does, so Thinking stands where a command will. */}
+      {standsForLiveLine ? <div aria-hidden className="-mb-2 mt-2" /> : null}
       {showControls ? (
         <NativeChatAgentControls
           markdown={quiet.quiet ? nativeChatNothingToReportLabel(t) : words}

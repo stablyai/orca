@@ -8,7 +8,6 @@ import type {
 import {
   NativeChatLiveSweep,
   NativeChatRunClock,
-  useNativeChatPauseInRun,
   type NativeChatLiveStep
 } from '../../conversation/turns/NativeChatLiveClock'
 import { NativeChatToolRunCallCounts } from './NativeChatToolRunCallCounts'
@@ -25,10 +24,9 @@ type LiveRunLine = {
  *  each move or swap it. */
 export function useNativeChatLiveRunLine(
   work: readonly NativeChatBlock[],
-  { live, open, step }: { live: boolean; open: boolean; step: NativeChatLiveStep | undefined }
+  { live, step }: { live: boolean; step: NativeChatLiveStep | undefined }
 ): LiveRunLine | undefined {
   const shown = useNativeChatShownCall(work, live)
-  useNativeChatPauseInRun(shown === undefined ? null : open ? 'opened' : 'collapsed')
   // The live step follows the newest call, so the named one keeps the start it had when it was newest.
   const [started, setStarted] = useState<{ key: string; at: number }>()
   const stepStartedAt = shown?.running && step?.call === shown.call ? step.startedAt : null
@@ -39,13 +37,11 @@ export function useNativeChatLiveRunLine(
     return undefined
   }
   const { call, key, running } = shown
-  const pause = !running && step?.pause && work.includes(step.pause.call) ? step.pause : undefined
   return {
     call,
     named: describeLiveToolCall(call),
     callStartedAt: running ? (started?.key === key ? started.at : stepStartedAt) : null,
-    // Opened, the pause's thoughts can be read, on the line below.
-    pause: open && pause?.thoughtId !== undefined ? undefined : pause
+    pause: !running && step?.pause && work.includes(step.pause.call) ? step.pause : undefined
   }
 }
 

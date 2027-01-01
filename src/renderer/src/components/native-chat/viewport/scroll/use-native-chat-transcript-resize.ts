@@ -48,11 +48,9 @@ export function useNativeChatTranscriptResize({
       if (frame !== undefined) {
         cancelAnimationFrame(frame)
         frame = undefined
-        element.removeAttribute('data-native-chat-following-growth')
       }
     }
     const start = () => {
-      element.setAttribute('data-native-chat-following-growth', '')
       let lastTime = performance.now()
       let velocity = 0
       let rounding = 0

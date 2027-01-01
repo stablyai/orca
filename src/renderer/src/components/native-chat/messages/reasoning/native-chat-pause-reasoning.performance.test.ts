@@ -6,8 +6,16 @@ import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { nativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
-import { nativeChatPauseReasoning } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
+import {
+  nativeChatPauseReasoning,
+  nativeChatReasoningDisclosureKey
+} from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { useNativeChatTranscriptTail } from '../../conversation/slots/native-chat-transcript-tail-row'
+import { NativeChatToolRun } from '../../tools/runs/NativeChatToolRun'
+import {
+  NativeChatDisclosureContext,
+  type NativeChatDisclosureStore
+} from '../disclosure/native-chat-disclosure-store'
 import { NativeChatReplyRevealsContext } from '../../markdown/native-chat-reply-reveals'
 import { useNativeChatPacedText } from '../../markdown/use-native-chat-paced-text'
 import { NativeChatTurnActivityLine } from './NativeChatTurnActivityLine'
@@ -178,6 +186,41 @@ it.each([
     heldReply: held ? rows.length - 1 : -1,
     waitingFor: held && !under ? 'Claude' : null
   })
+})
+
+it.each([10, 100])('reads no thought of %i settled groups when something else opens', (count) => {
+  const listeners = new Set<() => void>()
+  let thoughtReads = 0
+  const store: NativeChatDisclosureStore = {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    read: (key) => {
+      thoughtReads += key.startsWith(nativeChatReasoningDisclosureKey('')) ? 1 : 0
+      return undefined
+    },
+    write: () => {},
+    toolRunMeasurements: new Map(),
+    reasoningScroll: new Map()
+  }
+  const runs = Array.from({ length: count }, (_, index) =>
+    createElement(NativeChatToolRun, {
+      key: index,
+      blocks: [
+        { type: 'tool-call', name: 'Bash', input: { command: 'ls' }, callId: `${index}` },
+        { type: 'tool-result', output: 'ok', callId: `${index}` }
+      ],
+      expandSignal: false,
+      activeTurnIsWorking: false,
+      disclosureId: `run-${index}`
+    })
+  )
+  render(createElement(NativeChatDisclosureContext.Provider, { value: store }, runs))
+  expect(listeners.size).toBe(count)
+  thoughtReads = 0
+  listeners.forEach((notify) => notify())
+  expect(thoughtReads).toBe(0)
 })
 
 // A one-word reply's wait once outlived it, and drew the settled or longer reply again for nothing.

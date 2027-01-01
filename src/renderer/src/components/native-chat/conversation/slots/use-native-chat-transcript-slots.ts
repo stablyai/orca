@@ -7,7 +7,6 @@ import { useContext, useDeferredValue, useMemo, useState } from 'react'
 import type { AgentSessionTurnRetryActivity } from '#shared/agent-session/agent-session-wire'
 import { nativeChatPauseReasoning } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
-  NATIVE_CHAT_LIVE_LINE_SPACE,
   nativeChatLiveLine,
   type NativeChatLiveLine
 } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
@@ -262,25 +261,33 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
   })
   const pauseDraws =
     tailRow === 'activity' && !input.turnEnded && !stopping && !heldUp && !waitingFor
+  // The run's own header draws its pause, and opened, its thoughts.
+  const inRun = liveTail.kind === 'quiet' && liveTail.inRun === true
   const pauseThoughtId = newest === undefined ? undefined : structureRows[newest]!.id
   const liveStep = useMemo(
     () => ({
       ...seenStep,
       pause:
-        pauseDraws && seenStep.pause ? { ...seenStep.pause, thoughtId: pauseThoughtId } : undefined
+        pauseDraws && inRun && seenStep.pause
+          ? { ...seenStep.pause, thoughtId: pauseThoughtId }
+          : undefined
     }),
-    [seenStep, pauseDraws, pauseThoughtId]
+    [seenStep, pauseDraws, inRun, pauseThoughtId]
   )
   const { shownPauses, startedAt } = liveStep
   // A retry started the clock over, so what ended before it stands as a pause of its own.
   const pause = useMemo(() => {
     const sharesClock = ({ id, state }: NativeChatMessage): boolean =>
       state === 'running' || (shownPauses.get(id)?.startedAt ?? startedAt) === startedAt
-    return liveTail.kind === 'quiet'
+    return liveTail.kind === 'quiet' && !inRun
       ? liveTail.thoughts.filter((index) => sharesClock(structureRows[index]!))
       : NO_THOUGHTS
-  }, [liveTail, shownPauses, startedAt, structureRows])
-  const draws = tailRow === 'activity' && !nativeChatLiveLineYields({ ...line, thinking }, liveTail)
+  }, [liveTail, inRun, shownPauses, startedAt, structureRows])
+  const draws =
+    tailRow === 'activity' &&
+    // Too early to draw the pause, or its run draws it.
+    !(pauseDraws && (inRun || liveStep.endedCallSeconds !== undefined)) &&
+    !nativeChatLiveLineYields({ ...line, thinking }, liveTail)
   // Their words can grow between saves; nothing else of the transcript is read here.
   const thoughtRows = pause.length > 0 ? messages : NO_ROWS
   const [turnWatch] = useState(createNativeChatTurnWatch)
@@ -290,7 +297,6 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
         ? null
         : nativeChatLiveLine({
             draws,
-            space: liveStep.endedCallSeconds !== undefined,
             thinking,
             stopping,
             activityText,
@@ -306,7 +312,6 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
       waitingFor,
       delivering,
       draws,
-      liveStep.endedCallSeconds,
       pause,
       startedAt,
       stopping,
@@ -314,9 +319,10 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
       thoughtRows
     ]
   )
-  // An ended turn's bar says how it ended, so its line goes at once; one that fades out takes it along.
-  const held = input.turnEnded ? turnWatch.read() : null
-  const liveLine = input.turnEnded ? null : stepLine
+  // An ended turn keeps the line it ended under until it folds or fades, so nothing drops before that.
+  const ended = input.turnEnded && tailRow === 'activity' ? turnWatch.read() : null
+  const endedLine = ended?.key === liveTurnKey ? (ended?.line ?? null) : null
+  const liveLine = input.turnEnded ? endedLine : stepLine
   const liveThoughtIds = useShallow(
     (shown: NativeChatLiveLine | null) => shown?.reasoning?.rowIds ?? NO_THOUGHT_IDS
   )(liveLine)
@@ -392,7 +398,7 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys, foldedTurnOf, owesLineSpace } = useMemo(
+  const { slots, forkPoint, quietTurnKeys, foldedTurnOf } = useMemo(
     () => streamedTranscript(buildInput, structureRows, messages),
     [streamedTranscript, buildInput, structureRows, messages]
   )
@@ -409,13 +415,11 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     partialTurnKey,
     foldedCutTurnKey
   })
-  const keepsLineSpace = tailRow === 'activity' && owesLineSpace
-  const standing = stepLine ?? (keepsLineSpace ? NATIVE_CHAT_LIVE_LINE_SPACE : null)
-  const lastLine = !input.turnEnded ? standing : held && held.key === liveTurnKey ? held.line : null
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
     liveTurnKey,
-    liveLine: lastLine,
+    liveLine,
+    turnEnded: input.turnEnded,
     watch: turnWatch,
     working: isWorking || lifecycleWorking,
     leaving: leavingTurns,
@@ -426,7 +430,6 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     foldedTurnOf,
     forkPoint,
     liveLine,
-    keepsLineSpace,
     liveStep,
     botChat,
     unfoldedForFind,
