@@ -11,6 +11,40 @@ export function BotGroupPeerRequestLine({
 }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
+  if (message.orchestrationStep) {
+    const step = message.orchestrationStep
+    const label =
+      step.role === 'synthesize'
+        ? t(
+            'bots.groups.orchestration.stepSynthesize',
+            'Final synthesis · Stage {{current}}/{{total}}',
+            {
+              current: step.stageIndex + 1,
+              total: step.stageCount
+            }
+          )
+        : step.parallelCount && step.parallelCount > 1
+          ? t(
+              'bots.groups.orchestration.stepParallel',
+              'Stage {{current}}/{{total}} · {{title}} ({{count}} parallel)',
+              {
+                current: step.stageIndex + 1,
+                total: step.stageCount,
+                title: step.stageTitle,
+                count: step.parallelCount
+              }
+            )
+          : t('bots.groups.orchestration.stepSerial', 'Stage {{current}}/{{total}} · {{title}}', {
+              current: step.stageIndex + 1,
+              total: step.stageCount,
+              title: step.stageTitle
+            })
+    return (
+      <p data-group-peer-request className="text-center text-xs text-chat-foreground-faint">
+        {label}
+      </p>
+    )
+  }
   const line = botGroupPeerLine(message)
   if (!line) {
     return null

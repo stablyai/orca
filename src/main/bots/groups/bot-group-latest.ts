@@ -22,7 +22,12 @@ import {
   type ReplyOwnerVerified
 } from './bot-group-write-retry'
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
-import { settleContinuedGroupTurns } from './bot-group-continued-turns'
+import { rootOf } from './bot-group-mail-root'
+import { advanceGroupOrchestration, isOrchestratedGroupTurn } from './bot-group-orchestration'
+import {
+  settleContinuedGroupTurns,
+  type SettledContinuedGroupTurn
+} from './bot-group-continued-turns'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { saveGroupTurnEnd } from './bot-group-late-answer'
 import { noteLostGroupEnds } from './bot-group-lost-ends'
@@ -264,9 +269,15 @@ async function saveEnd(
   const nextReply = finished?.text ?? null
   let changed = false
   let saved: BotGroupMessage | undefined
+  const continuedOrchestrated: SettledContinuedGroupTurn[] = []
   groups.store.transaction(() => {
     changed =
-      settleContinuedGroupTurns(groups, snapshot, ended.itemId, sessionId, takesOver) || changed
+      settleContinuedGroupTurns(groups, snapshot, ended.itemId, sessionId, takesOver, (entry) => {
+        const entryRoot = groups.store.message(rootOf(entry.message).rootRequestId)
+        if (isOrchestratedGroupTurn(entryRoot, entry.message, entry.turn)) {
+          continuedOrchestrated.push(entry)
+        }
+      }) || changed
     const source = groups.store.operationMessage(operationId)
     const currentTurn = source?.turns.find((candidate) => candidate.operationId === operationId)
     if (!source || !currentTurn || !endsHere) {
@@ -298,6 +309,31 @@ async function saveEnd(
     groups.changed(groupId)
   }
   const holder = saved
+  const holderIsOrchestrated = Boolean(
+    holder &&
+    isOrchestratedGroupTurn(groups.store.message(rootOf(holder).rootRequestId), holder, turn)
+  )
+  if (holderIsOrchestrated || continuedOrchestrated.length > 0) {
+    return async () => {
+      for (const entry of continuedOrchestrated) {
+        const entryOutcome = entry.outcome ?? (entry.reply ? 'success' : 'error')
+        await advanceGroupOrchestration(
+          groups,
+          entry.message.id,
+          entry.turn,
+          entryOutcome,
+          entry.reply,
+          isCurrent
+        )
+      }
+      if (holder && holderIsOrchestrated) {
+        const outcome = ended.outcome ?? (finished ? 'success' : 'error')
+        await advanceGroupOrchestration(groups, holder.id, turn, outcome, finished, isCurrent)
+      } else if (finished && holder) {
+        await handOffGroupMentions(groups, holder, turn, finished, isCurrent)
+      }
+    }
+  }
   return finished && holder
     ? () => handOffGroupMentions(groups, holder, turn, finished, isCurrent)
     : undefined

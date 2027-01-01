@@ -9,7 +9,7 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
 import { backendRoleMessages } from '#shared/backend/backend-service-constants'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import { countActiveLocalOrchestrationBots, type BotGroup } from '#shared/bots/groups/bot-group'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   botGroupDraftAudience,
@@ -26,6 +26,7 @@ import { useNativeChatHostOutageNotice } from '../../native-chat/host-access/use
 import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { BotAvatar } from '../avatars/BotAvatar'
+import { BotGroupOrchestrationPicker } from './BotGroupOrchestrationPicker'
 import { BotGroupReplyPicker } from './BotGroupReplyPicker'
 
 /** The room as its host reads a post's mentions. */
@@ -83,6 +84,18 @@ export function useBotGroupComposerRoom(
     const draft = sentDraft(readNativeChatDraftCache(draftScope))
     return group && draft !== null ? botGroupSingleRecipient(draft, group, localBots) : null
   })
+  // Orchestration controls apply only when the current draft targets two or more active local bots.
+  const showOrchestrationPicker = useSyncExternalStore(subscribeDraft, () => {
+    const draft = sentDraft(readNativeChatDraftCache(draftScope))
+    if (!group || draft === null) {
+      return false
+    }
+    const audience = botGroupDraftAudience(draft, group, localBots)
+    return (
+      audience !== 'invalid' &&
+      countActiveLocalOrchestrationBots(group, localBots, audience.ids) >= 2
+    )
+  })
   // This computer's members, then bots on paired computers as the room saved them.
   const memberBots = useMemo(
     () => [
@@ -113,13 +126,23 @@ export function useBotGroupComposerRoom(
             return formatBotGroupAudience(audience, group, localBots, t)
           },
           render: (label, focusComposer) => (
-            <BotGroupReplyPicker
-              group={group}
-              bots={localBots}
-              label={label}
-              onChange={changeGroup}
-              focusComposer={focusComposer}
-            />
+            <div className="flex min-w-0 items-center gap-0.5">
+              <BotGroupReplyPicker
+                group={group}
+                bots={localBots}
+                label={label}
+                onChange={changeGroup}
+                focusComposer={focusComposer}
+              />
+              {showOrchestrationPicker ? (
+                <BotGroupOrchestrationPicker
+                  group={group}
+                  bots={localBots}
+                  onChange={changeGroup}
+                  focusComposer={focusComposer}
+                />
+              ) : null}
+            </div>
           )
         },
         mentions: [
@@ -136,7 +159,7 @@ export function useBotGroupComposerRoom(
         placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot'),
         holdsContextUsage: true
       },
-    [changeGroup, group, localBots, memberBots, sentDraft, t]
+    [changeGroup, group, localBots, memberBots, sentDraft, showOrchestrationPicker, t]
   )
   return { room, composerGroup: group, mentionNames, recipientId, localBots }
 }

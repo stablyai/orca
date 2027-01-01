@@ -17,6 +17,7 @@ import {
   botGroupOwnerMessageBlocks,
   botGroupRoom,
   findBotGroupRoom,
+  isOrchestrationRunActive,
   type BotGroupMessage
 } from '../../../../../shared/bots/groups/bot-group'
 import { requestNativeChatMessageReveal } from '../../native-chat/composer/reply/native-chat-reply-context'
@@ -129,7 +130,8 @@ export function BotGroupChat({
   const chosen = chosenId ? sessions.get(chosenId) : undefined
   const composerRef = useRef<NativeChatComposerHandle>(null)
   const working =
-    group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false
+    (group?.members.some((member) => sessions.get(member.sessionId)?.isWorking) ?? false) ||
+    messages.some((message) => isOrchestrationRunActive(message.orchestration))
   const [rows] = useState(() => new BotGroupTranscriptRows())
   const ownerRows = useMemo(
     () =>
@@ -219,11 +221,16 @@ export function BotGroupChat({
     [onLinkClick, surface.requestLinkActions, surface.rootRef, openQuestion]
   )
   const stop = useCallback(
-    (botId?: string) => {
+    (botId?: string, messageId?: string) => {
       if (!group) {
         return
       }
-      void callBotRpc(group, 'bots.groups.stop', { groupId: group.id, botId, threadId })
+      void callBotRpc(group, 'bots.groups.stop', {
+        groupId: group.id,
+        botId,
+        threadId,
+        ...(messageId ? { messageId } : {})
+      })
         .then(({ results }) => {
           for (const result of results) {
             if (!result.ok) {
@@ -239,6 +246,7 @@ export function BotGroupChat({
     [group, threadId]
   )
   const stopAll = useCallback(() => stop(), [stop])
+  const stopOrchestration = useCallback((messageId: string) => stop(undefined, messageId), [stop])
   const reply = useCallback(
     (botId: string) => {
       if (!group) {
@@ -372,6 +380,7 @@ export function BotGroupChat({
                       roomRows={rows}
                       sessions={sessions}
                       onStop={stop}
+                      onStopOrchestration={stopOrchestration}
                       onReply={reply}
                       revealRef={revealRow}
                       scrollMessageToTop={scrollMessageToTop}

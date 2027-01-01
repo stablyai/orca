@@ -7,6 +7,7 @@ import {
   type BotGroup,
   type BotGroupCreate,
   type BotGroupMember,
+  type BotGroupTurn,
   type BotGroupUpdate
 } from '../../../shared/bots/groups/bot-group'
 import { frozenBotGroupTurnItems } from './bot-group-frozen-turn-items'
@@ -55,6 +56,12 @@ export async function createBotGroup(
   let home: Awaited<ReturnType<BotController['createGroupHome']>> | null = null
   try {
     home = await groups.runtime.parts.bots.records.createGroupHome(input.name, bots[0].agent)
+    if (
+      input.orchestration?.coordinatorBotId &&
+      !bots.some((bot) => bot.id === input.orchestration?.coordinatorBotId)
+    ) {
+      throw new BotFailureError('groupReplierGone')
+    }
     const group: BotGroup = {
       id,
       name: input.name,
@@ -64,6 +71,7 @@ export async function createBotGroup(
       members,
       ...(remoteMembers.length > 0 ? { remoteMembers } : {}),
       replyMode: { kind: 'bot', botId: bots[0].id },
+      ...(input.orchestration ? { orchestration: input.orchestration } : {}),
       createdAt: Date.now()
     }
     groups.store.put(group)
@@ -121,6 +129,14 @@ export async function updateBotGroup(
         // A remote member answers when mentioned or in "all"; the default stays on this computer.
         throw new BotFailureError('groupReplierGone')
       }
+      const orchestration = input.orchestration ?? previous.orchestration
+      if (
+        orchestration?.coordinatorBotId &&
+        input.orchestration?.coordinatorBotId &&
+        !bots.some((bot) => bot.id === orchestration.coordinatorBotId)
+      ) {
+        throw new BotFailureError('groupReplierGone')
+      }
       const next: BotGroup = {
         ...previous,
         name: input.name ?? previous.name,
@@ -132,7 +148,8 @@ export async function updateBotGroup(
             members: roster(thread.members, joining[index + 1] ?? [])
           }))
         }),
-        replyMode
+        replyMode,
+        ...(orchestration ? { orchestration } : {})
       }
       return await retireMembers(groups, next, permissions)
     } catch (error) {
@@ -218,14 +235,20 @@ async function retireMembers(
   joined?: NewBotGroupSeatPermissions
 ): Promise<BotGroup> {
   const previous = groups.store.get(next.id)
-  const { replyMode } = next
+  const { replyMode, orchestration } = next
+  const nextOrchestration =
+    orchestration?.coordinatorBotId &&
+    !next.members.some((member) => member.botId === orchestration.coordinatorBotId)
+      ? (({ coordinatorBotId: _gone, ...rest }) => rest)(orchestration)
+      : orchestration
   const group: BotGroup = {
     ...withFormerSessions(previous, next),
     revision: previous.revision + 1,
     replyMode:
       replyMode.kind === 'bot' && !next.members.some((member) => member.botId === replyMode.botId)
         ? { kind: 'mentions' }
-        : replyMode
+        : replyMode,
+    ...(nextOrchestration ? { orchestration: nextOrchestration } : {})
   }
   const kept = new Set(
     botGroupRoomMembers(group)
@@ -255,12 +278,18 @@ async function retireMembers(
       frozen.set(operationId, { ...continuation, items: frozenBotGroupTurnItems(items) })
     }
   }
+  const unsettledRetired: { messageId: string; turn: BotGroupTurn }[] = []
   groups.store.transaction(() => {
     groups.store.put(group)
     for (const message of groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)) {
       const retired = message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId))
       if (retired.length === 0) {
         continue
+      }
+      for (const turn of retired) {
+        if (!turn.revoked && turn.reply === undefined && turn.error === undefined) {
+          unsettledRetired.push({ messageId: message.id, turn })
+        }
       }
       // A retired turn is owed nothing more, so its pending send goes with it.
       groups.store.delivered(retired.map((turn) => turn.operationId))
@@ -279,6 +308,15 @@ async function retireMembers(
   })
   joined?.save()
   publishMembershipRevocation(leaving)
+  for (const item of unsettledRetired) {
+    void groups.settleOrchestratedTurnFailure(
+      item.messageId,
+      item.turn,
+      new BotFailureError('groupBotUnavailable'),
+      groups.ownsDatabase,
+      'memberRemoved'
+    )
+  }
   await closeSessions(groups, leaving)
   groups.changed()
   return group

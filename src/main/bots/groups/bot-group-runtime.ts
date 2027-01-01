@@ -6,8 +6,10 @@ import type {
 import type {
   BotGroup,
   BotGroupCreate,
+  BotGroupOrchestrationReasonCode,
   BotGroupRenameThread,
   BotGroupSend,
+  BotGroupTurn,
   BotGroupUpdate
 } from '../../../shared/bots/groups/bot-group'
 import type {
@@ -59,6 +61,7 @@ import {
 } from './bot-group-peer-requests'
 import { groupAnswerTurn, saveGroupPeerAnswer, type GroupAnswerTurn } from './bot-group-peer-answer'
 import { noteGroupTurnMailed } from './bot-group-mention-handoffs'
+import { settleOrchestratedTurnFailure } from './bot-group-orchestration'
 import type { GroupTurnOperation } from './bot-group-turn-operation'
 import { botGroupRoomChat } from './bot-group-automation-run'
 import { nameBotGroupMemberChats } from './bot-group-member-chat-names'
@@ -283,8 +286,8 @@ export class BotGroupRuntime {
   }
   turnRows = (params: z.infer<typeof BotGroupTurnRows>, signal?: AbortSignal) =>
     readBotGroupTurnRows(this, params.groupId, params.operationId, params.threadId, signal)
-  stop = (groupId: string, botId?: string, threadId?: string) =>
-    stopBotGroup(this, groupId, botId, threadId)
+  stop = (groupId: string, botId?: string, threadId?: string, messageId?: string) =>
+    stopBotGroup(this, groupId, botId, threadId, messageId)
   /** Replay the reserved operation id so a crash after admission never duplicates the turn. */
   resumePending(isCurrent: () => boolean): void {
     if (!isCurrent() || !this.runtime.parts.bots.records.enabled()) {
@@ -307,6 +310,13 @@ export class BotGroupRuntime {
     assertGroupQueuedMessageAllowed(this, sessionId, operationId)
   settleWithdrawnTurns = (sessionId: string, operationIds: readonly string[]) =>
     settleWithdrawnGroupTurns(this, sessionId, operationIds)
+  settleOrchestratedTurnFailure = (
+    messageId: string,
+    turn: Pick<BotGroupTurn, 'operationId' | 'botId' | 'botName'>,
+    error: unknown,
+    isCurrent?: () => boolean,
+    reasonCode?: BotGroupOrchestrationReasonCode
+  ) => settleOrchestratedTurnFailure(this, messageId, turn, error, isCurrent, reasonCode)
   peerScope = (
     sessionId: string,
     targetBotId: string,

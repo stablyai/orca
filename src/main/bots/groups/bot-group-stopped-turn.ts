@@ -71,6 +71,17 @@ export function assertGroupQueuedMessageAllowed(
     if (!isGroupTurnReadFailure(error)) {
       recordTurnError(groups, found.message.id, operationId, error)
       groups.changed(found.message.groupId)
+      const reasonCode =
+        error instanceof BotFailureError && error.data.botFailure.code === 'groupBotUnavailable'
+          ? 'botUnavailable'
+          : undefined
+      void groups.settleOrchestratedTurnFailure(
+        found.message.id,
+        found.turn,
+        error,
+        undefined,
+        reasonCode
+      )
     }
     throw error
   }
@@ -82,10 +93,22 @@ export async function settleWithdrawnGroupTurns(
   sessionId: string,
   operationIds: readonly string[]
 ): Promise<void> {
+  const settled = new Map<string, { messageId: string; turn: BotGroupTurn; error: unknown }>()
   await retryBotGroupWrite(groups, () => {
     for (const operationId of operationIds) {
       const found = groupOperationTurn(groups, sessionId, operationId)
-      if (found && found.turn.error === undefined) {
+      if (!found) {
+        continue
+      }
+      const turnError = found.turn.error ?? new BotFailureError('groupTurnInactive')
+      if (!settled.has(operationId)) {
+        settled.set(operationId, {
+          messageId: found.message.id,
+          turn: found.turn,
+          error: turnError
+        })
+      }
+      if (found.turn.error === undefined) {
         recordTurnError(
           groups,
           found.message.id,
@@ -96,6 +119,9 @@ export async function settleWithdrawnGroupTurns(
       }
     }
   })
+  for (const item of settled.values()) {
+    void groups.settleOrchestratedTurnFailure(item.messageId, item.turn, item.error)
+  }
 }
 
 /** A refused agent switch: the room keeps the reason, and no card stays, as no room can send one again. */
@@ -118,6 +144,7 @@ export async function settleRefusedGroupSwitch(
     recordTurnError(groups, found.message.id, operationId, refused?.reason)
     groups.changed(found.message.groupId)
   })
+  void groups.settleOrchestratedTurnFailure(found.message.id, found.turn, refused?.reason)
   const { journal } = await (
     await requireStructuredHost(groups.runtime)
   ).conversation(failure.sessionId)
