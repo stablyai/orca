@@ -3729,6 +3729,7 @@
         "importedOne": "1 değişken eklendi",
         "importedMany": "{{count}} değişken eklendi",
         "invalidNameShort": "A–Z, 0–9 ve _ kullanın",
+        "invalidNameMixedCase": "A–Z, a–z, 0–9 ve _ kullanın",
         "duplicateName": "{{key}} zaten mevcut",
         "removedToast": "{{key}} kaldırıldı",
         "title": "Ortam değişkenleri",

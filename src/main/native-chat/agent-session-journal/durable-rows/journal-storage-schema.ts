@@ -138,7 +138,8 @@ export const storedMessageBody = lazyZodSchema(() => {
         z.object({
           by: z.literal('agent'),
           deviceId: z.string().optional(),
-          own: z.boolean().optional()
+          own: z.boolean().optional(),
+          share: z.literal(true).optional()
         })
       ])
       .optional(),
