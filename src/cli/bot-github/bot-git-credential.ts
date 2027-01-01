@@ -58,7 +58,17 @@ export async function runBotGitCredential(operation: string, ask: AskSignIn): Pr
   }
   const signIn = await ask(target.repository)
   if (signIn.as === 'app') {
-    if (await changesWorkflows()) {
+    // Git asks in the same words for a fetch and a push, so this says it before both.
+    const later = `After an owner of ${target.repository.split('/')[0]} allows it on GitHub, try again in a minute.`
+    if (signIn.code === 'none') {
+      refuse(`orca-bots can't read or change code in ${target.repository} yet. ${later}`)
+      return
+    }
+    if (signIn.code === 'read') {
+      process.stderr.write(
+        `orca-bots can only read code in ${target.repository}, so a push won't work yet. ${later}\n`
+      )
+    } else if (await changesWorkflows()) {
       process.stderr.write(
         "If GitHub refuses this push: orca-bots can't change files in .github/workflows. A person has to push that change.\n"
       )
