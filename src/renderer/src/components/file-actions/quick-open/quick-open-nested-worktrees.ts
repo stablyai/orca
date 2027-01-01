@@ -1,7 +1,7 @@
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
+import type { Worktree } from '#shared/worktree/types'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 
-export function isNestedWorktreePath(parentPath: string, childPath: string): boolean {
+function isNestedWorktreePath(parentPath: string, childPath: string): boolean {
   const windowsPath = isWindowsAbsolutePathLike(parentPath)
   const parent = parentPath.replace(/[\\/]+$/, '').replace(/\\/g, '/')
   const child = childPath.replace(/\\/g, '/')

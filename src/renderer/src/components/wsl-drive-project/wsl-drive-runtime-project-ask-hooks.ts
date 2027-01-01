@@ -3,8 +3,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/execution-host/execution-host'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { getProjectRuntimeSessionSummary } from '../settings/repository/runtime/repository-runtime-session-summary'
 
 /** The distro's WSL host, whose clone flow is the WSL choice for a Windows-drive project. */

@@ -3,8 +3,10 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import {
   folderWorkspaceToWorktree,
-  getFolderWorkspaceHostIdentity
+  getFolderWorkspaceHostIdentity,
+  getFolderWorkspaceWorktreeHostId
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
@@ -99,6 +101,8 @@ export function getFolderWorkspaceRevealGroupKeys(
     defaultHostId?: ExecutionHostId
     hostScopedGroups?: boolean
     executionHostId?: ExecutionHostId
+    /** Only the Unified sidebar lists threads without a project. */
+    unifiedSidebar?: boolean
   }
 ): string[] {
   const folderWorkspace = findFolderWorkspaceByKey(
@@ -108,6 +112,9 @@ export function getFolderWorkspaceRevealGroupKeys(
   )
   if (!folderWorkspace) {
     return []
+  }
+  if (options?.unifiedSidebar && isThreadHomeRequestOrGroup(folderWorkspace.projectGroupId)) {
+    return [`host:${getFolderWorkspaceWorktreeHostId(folderWorkspace)}`]
   }
 
   const groupsById = new Map(

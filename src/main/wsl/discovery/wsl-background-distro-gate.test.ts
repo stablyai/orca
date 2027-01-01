@@ -1,12 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as DistroCatalog from './distro-catalog'
 import {
+  deferUntilWslDistroRunning,
   isWslDistroRunningForBackgroundWork,
   readWslDistroRunningState,
   noteWslDistroMayHaveStopped,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
+import { signalWslDistroLaunched } from './wsl-distro-launch-signal'
+import { forwardWslDistroStarts, receiveWslDistroStart } from './wsl-distro-start-relay'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
+import { noteActiveWslUserActLaunched } from './wsl-user-act-scope'
 import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
 
 const wsl = vi.hoisted(
@@ -143,6 +147,113 @@ describe('a list naming a distro right after a link into it died', () => {
     return answer
   }
 
+  it('keeps work deferred when termination interrupts a command without a stop note', async () => {
+    wsl.listed = ['Unnoticed']
+    let repairs = 0
+    const cancel = deferUntilWslDistroRunning('Unnoticed', 'repair', () => repairs++)
+    const dispose = forwardWslDistroStarts(receiveWslDistroStart)
+    try {
+      await expect(
+        runAsWslUserAct('Unnoticed', async () => {
+          throw new Error('terminated')
+        })
+      ).rejects.toThrow('terminated')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(repairs).toBe(0)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await isWslDistroRunningForBackgroundWork('Unnoticed')
+      expect(repairs).toBe(1)
+    } finally {
+      dispose()
+      cancel()
+    }
+  })
+
+  it('tells the peer once about a start whose runner already signalled inside the act', async () => {
+    const starts: string[] = []
+    const dispose = forwardWslDistroStarts((distro, kind) => starts.push(`${kind} ${distro}`))
+    try {
+      await runAsWslUserAct('RunnerStart', async () => {
+        noteActiveWslUserActLaunched('RunnerStart', { signaled: true })
+        signalWslDistroLaunched('RunnerStart')
+      })
+      expect(starts.filter((start) => start.startsWith('launch'))).toEqual(['launch RunnerStart'])
+    } finally {
+      dispose()
+    }
+  })
+
+  it('withholds a start interrupted by termination until a settled list proves a restart', async () => {
+    const starts: string[] = []
+    const dispose = forwardWslDistroStarts((distro, kind) => {
+      if (kind === 'running') {
+        starts.push(distro)
+      }
+    })
+    try {
+      await actAcrossDeath('Interrupted', -200, 500, 'throws')
+      expect(starts).toEqual([])
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(starts).toEqual(['Interrupted'])
+    } finally {
+      dispose()
+    }
+  })
+
+  it('tells the peer again about a run begun after a stop or a user launch, and only once', async () => {
+    const starts: string[] = []
+    const dispose = forwardWslDistroStarts((distro, kind) => {
+      if (kind === 'running') {
+        starts.push(distro)
+      }
+    })
+    const settledList = async () => {
+      await vi.advanceTimersByTimeAsync(6_000)
+      await readWslDistroRunningState('Rerun', { startedAfter: performance.now() })
+    }
+    try {
+      wsl.listed = ['Rerun']
+      receiveWslDistroStart('Rerun', 'running')
+      await settledList()
+      expect(starts).toEqual([])
+
+      noteWslDistroMayHaveStopped('Rerun')
+      await settledList()
+      await settledList()
+      expect(starts).toEqual(['Rerun'])
+
+      await runAsWslUserAct('Rerun', async () => {})
+      await settledList()
+      await settledList()
+      expect(starts).toEqual(['Rerun', 'Rerun'])
+    } finally {
+      dispose()
+    }
+  })
+
+  it('looks again for a peer start missing from the list that follows a failed one, and tells of a launch since', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    wsl.listed = []
+    wsl.failures = [new Error('list failed')]
+    let repairs = 0
+    const starts: string[] = []
+    const cancel = deferUntilWslDistroRunning('LateListed', 'repair', () => repairs++)
+    const dispose = forwardWslDistroStarts((distro, kind) => starts.push(`${kind} ${distro}`))
+    try {
+      receiveWslDistroStart('LateListed', 'running')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(repairs).toBe(0)
+      wsl.listed = ['LateListed']
+      await runAsWslUserAct('LateListed', async () => {})
+      await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS)
+      expect(repairs).toBe(1)
+      expect(starts).toEqual(['launch LateListed', 'running LateListed'])
+    } finally {
+      dispose()
+      cancel()
+    }
+  })
+
   it('lets no user act begun before the death, nor one that failed, lift its window', async () => {
     // In flight during `wsl -t`, settled 0.5 s after the death, while WSL still lists the distro.
     expect((await actAcrossDeath('ActInFlight', -200, 500, 'succeeds'))()).toBeUndefined()
@@ -167,6 +278,18 @@ describe('a list naming a distro right after a link into it died', () => {
     wsl.listed = []
     await vi.advanceTimersByTimeAsync(4_000)
     expect(answer()).toBe(false)
+  })
+
+  // Nothing reports a stop from outside Orca; the old list would let a usage read boot the distro.
+  it('asks WSL again long after an earlier stop instead of trusting the old list', async () => {
+    wsl.listed = ['StoppedOutside']
+    noteWslDistroMayHaveStopped('StoppedOutside')
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(await isWslDistroRunningForBackgroundWork('StoppedOutside')).toBe(true)
+
+    wsl.listed = []
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await isWslDistroRunningForBackgroundWork('StoppedOutside')).toBe(false)
   })
 
   // A refused read holds back every terminal and file of the distro for the whole backoff.

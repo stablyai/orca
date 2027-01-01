@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util'
+import { parse as parseToml } from 'smol-toml'
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   createTomlLineScanState,
   getTomlTableHeader,
@@ -14,10 +17,35 @@ export function tableStructuredKey(table: string, key: string): string {
   return `${table}.${key}`
 }
 
+/** Skips an update that would break a loadable file or change more than its own setting. */
 export function upsertPromotedSettingsInContent(
   content: string,
   updates: Map<string, string>
 ): string {
+  const result = applyPromotedSettings(content, updates)
+  const others = result === content ? null : parseOtherSettings(content, updates)
+  if (others === null || isDeepStrictEqual(parseOtherSettings(result, updates), others)) {
+    return result
+  }
+  const single = [...updates].map((update) => new Map([update]))
+  return single.length === 1 ? content : single.reduce(upsertPromotedSettingsInContent, content)
+}
+
+/** The parsed file with the updated settings blanked, or null when it does not load. */
+function parseOtherSettings(content: string, updates: Map<string, string>): object | null {
+  try {
+    const config: Record<string, unknown> = parseToml(content)
+    for (const key of updates.keys()) {
+      const [name = '', child] = key.split('.')
+      config[name] = child ? { ...Object(config[name]), [child]: null } : null
+    }
+    return config
+  } catch {
+    return null
+  }
+}
+
+function applyPromotedSettings(content: string, updates: Map<string, string>): string {
   const topLevelUpdates = new Map<string, string>()
   const tableUpdates = new Map<string, Map<string, string>>()
   for (const [structuredKey, raw] of updates) {
@@ -38,11 +66,9 @@ export function upsertPromotedSettingsInContent(
   return result
 }
 
-export function upsertTopLevelSettingsInContent(
-  content: string,
-  updates: Map<string, string>
-): string {
-  const lines = content.split('\n')
+function upsertTopLevelSettingsInContent(content: string, updates: Map<string, string>): string {
+  const { bom, text } = splitByteOrderMark(content)
+  const lines = text.split('\n')
   let state = createTomlLineScanState()
   let preambleEnd = lines.length
   let inPreamble = true
@@ -78,7 +104,7 @@ export function upsertTopLevelSettingsInContent(
   }
 
   // Preserve CRLF on inserted lines to avoid mixed endings in Windows configs.
-  const usesCrlf = content.includes('\r\n')
+  const usesCrlf = text.includes('\r\n')
   const insertions: string[] = []
   for (const [key, raw] of updates) {
     // A root scalar cannot coexist with a table of the same name.
@@ -103,7 +129,7 @@ export function upsertTopLevelSettingsInContent(
     }
     lines.splice(insertAt, 0, ...insertions)
   }
-  return joinPreservingTrailingNewline(lines, usesCrlf)
+  return `${bom}${joinPreservingTrailingNewline(lines, usesCrlf)}`
 }
 
 type TablePlacementScan = {
@@ -123,9 +149,10 @@ export function upsertTableSettingsInContent(
   table: string,
   updates: Map<string, string>
 ): string {
-  const lines = content.split('\n')
+  const { bom, text } = splitByteOrderMark(content)
+  const lines = text.split('\n')
   const scan = scanTablePlacement(lines, table, updates)
-  const usesCrlf = content.includes('\r\n')
+  const usesCrlf = text.includes('\r\n')
   const bareBodyInserts: string[] = []
   const dottedPreambleInserts: string[] = []
   const newTableKeys: string[] = []
@@ -173,7 +200,7 @@ export function upsertTableSettingsInContent(
       ...dottedPreambleInserts.map((line) => withCrLine(line, usesCrlf))
     )
   }
-  return joinPreservingTrailingNewline(lines, usesCrlf)
+  return `${bom}${joinPreservingTrailingNewline(lines, usesCrlf)}`
 }
 
 function scanTablePlacement(

@@ -1,5 +1,9 @@
+import {
+  antigravityTranscriptReferencePrompt,
+  isAntigravityReferenceSession
+} from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { getAiVaultResumeWorkspaceWslDistro } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { canResumeAiVaultSessionOnTarget } from '../../../../../shared/ai-vault/resume/ai-vault-resume-target'
@@ -16,6 +20,12 @@ import {
 } from '@/lib/agent-session/resume/history/ai-vault-session-drag'
 import { buildAiVaultPreparedDropStartup } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { getAiVaultAgentProviderSession } from '../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
+import {
+  historySessionToStart,
+  type HistorySession
+} from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
+import { aiVaultResumeUsesOldFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
 import { launchAiVaultSessionInNewTab } from '@/lib/agent-session/resume/history/launch-ai-vault-session'
 import { prepareAiVaultTerminalResumeRequest } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
@@ -89,6 +99,7 @@ export default function AiVaultSessionDropLayer({
   worktreeId: string
   enabled: boolean
 }): React.JSX.Element {
+  const confirm = useContext(ConfirmationDialogContext)
   const [isDragActive, setIsDragActive] = useState(false)
   const [target, setTarget] = useState<PaneDropTarget | null>(null)
   const layerRef = useRef<HTMLDivElement>(null)
@@ -232,25 +243,42 @@ export default function AiVaultSessionDropLayer({
         )
         return true
       }
-      const preparation = prepareAiVaultTerminalResumeRequest({
+      const request = {
         agent: payload.agent,
         sessionId: payload.sessionId,
         filePath: payload.sessionFilePath,
         executionHostId: payload.sessionExecutionHostId,
         codexHome: payload.codexHome ?? null
-      })
-      void preparation
-        .then((result) => {
-          const startup = result.useRealCodexHome
-            ? payload.realHomeStartup
-            : result.substituteCodexHome || result.installedAgentCommand
-              ? buildAiVaultPreparedDropStartup({
-                  state: useAppStore.getState(),
-                  payload,
-                  prepared: result,
-                  worktreeId
-                })
-              : payload
+      }
+      const row: HistorySession = {
+        ...request,
+        cwd: payload.sessionCwd ?? null,
+        ...payload.chatFolder
+      }
+      void historySessionToStart(row, confirm)
+        .then(
+          async (session) =>
+            session && { session, result: await prepareAiVaultTerminalResumeRequest(request) }
+        )
+        .then((allowed) => {
+          if (!allowed) {
+            return
+          }
+          const { session, result } = allowed
+          const movedTo = aiVaultResumeUsesOldFolder(session) ? undefined : session.movedTo
+          const cwd = movedTo?.cwd ?? payload.sessionCwd
+          const startup =
+            result.useRealCodexHome && !movedTo
+              ? payload.realHomeStartup
+              : movedTo || result.substituteCodexHome || result.installedAgentCommand
+                ? buildAiVaultPreparedDropStartup({
+                    state: useAppStore.getState(),
+                    payload,
+                    prepared: result,
+                    movedTo,
+                    worktreeId
+                  })
+                : payload
           if (!startup) {
             // Refuse old payloads that cannot repin the startup command; silently using another account’s home is unsafe.
             throw new Error(
@@ -274,11 +302,17 @@ export default function AiVaultSessionDropLayer({
             agent: payload.agent,
             worktreeId,
             command: startup.command,
-            ...(payload.sessionCwd ? { cwd: payload.sessionCwd } : {}),
+            ...(cwd ? { cwd } : {}),
             ...(startup.env ? { env: startup.env } : {}),
             ...(startup.envToDelete ? { envToDelete: startup.envToDelete } : {}),
             ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
             ...(providerSession ? { providerSession } : {}),
+            ...(isAntigravityReferenceSession({
+              agent: payload.agent,
+              filePath: payload.sessionFilePath
+            }) && payload.sessionFilePath
+              ? { prompt: antigravityTranscriptReferencePrompt(payload.sessionFilePath) }
+              : {}),
             ...(payload.sessionTitle
               ? { aiVaultTitle: { title: payload.sessionTitle, kind: payload.sessionTitleKind } }
               : {}),
@@ -311,7 +345,7 @@ export default function AiVaultSessionDropLayer({
         })
       return true
     },
-    [clearDragState, target, updateTarget, worktreeId]
+    [clearDragState, confirm, target, updateTarget, worktreeId]
   )
 
   useEffect(() => {

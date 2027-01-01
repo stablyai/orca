@@ -1,18 +1,20 @@
 import {
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
   type AgentSessionFailureRowWords
-} from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { claudeText } from './claude-structured-item-translation'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+} from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentSessionCliTooOld } from '#shared/agent-session/failures/agent-session-failure-details'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { claudeRecord, claudeText } from './claude-structured-item-translation'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import {
+  CLAUDE_NO_SUBSCRIPTION_ERROR,
   GENERIC_ASSISTANT_AUTH_TEXT,
   claudeAssistantText,
   claudeAuthFailureKind,
@@ -21,7 +23,15 @@ import {
   isClaudeApiErrorResult,
   isFirstPartySignInApiError
 } from './claude-auth-error-classification'
-import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import {
+  savedModelLabel,
+  withoutWindowSuffix
+} from '#shared/agent-session/options/model-catalog/model-id-label'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import type { AgentCliOwner } from '../../../agent-cli-update/agent-cli-own-install'
+import { isAddedClaudeModel } from '../../model-catalog/claude-published-models'
+import { track } from '../../../telemetry/client'
+import { HEALTH_SAMPLE_RATE } from '../../../telemetry/event-sampling'
 import { claudeGatewayModelUnavailableFrame } from './claude-gateway-model-unavailable'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
@@ -49,6 +59,11 @@ export function claudeAuthRetryStatus(
   return message.error_status === 401 && attempt >= CLAUDE_BLIND_AUTH_RETRY_ATTEMPT ? 401 : null
 }
 
+/** Claude's answer for a model that needs a newer Claude Code; older ones label it `unknown`.
+ *  Only as the whole answer's start: the same words can be quoted in another refusal. */
+const CLI_TOO_OLD =
+  /^\s*(?:API Error: 400 )?Claude Code \S+ does not support this model; version (\d+\.\d+\.\d+) or newer is required\b/
+
 type ClaudeFailureRow = AgentSessionFailureRowWords & { kind: 'status'; tone: 'error' }
 
 /** Associates the assistant's typed error with its duplicate result, never with error text. */
@@ -67,13 +82,16 @@ export class ClaudeAssistantFailures {
     identity: AgentJournalItemIdentity
     kind: 'notSignedIn' | 'providerResponseFailed'
     text: string
+    noSubscription: boolean
   } | null = null
   private readonly confirmedSignInRows = new WeakSet<object>()
   private initExternalAuth = false
+  private initModel: string | null = null
   constructor(
     private readonly account?: () => AgentSessionAccountKind | undefined,
     private readonly model?: () => string | undefined,
-    private readonly externalAuth?: () => boolean
+    private readonly externalAuth?: () => boolean,
+    private readonly runningCli?: () => { owner: AgentCliOwner; version: string | null }
   ) {}
 
   private isExternalAuth(): boolean {
@@ -87,6 +105,7 @@ export class ClaudeAssistantFailures {
   /** Record external API-key sources reported on live root system/init. */
   observe(message: Record<string, unknown>): void {
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
+      this.initModel = claudeText(message.model)
       const apiKeySource = claudeText(message.apiKeySource)
       this.initExternalAuth =
         apiKeySource === 'ANTHROPIC_API_KEY' || apiKeySource === 'apiKeyHelper'
@@ -126,7 +145,10 @@ export class ClaudeAssistantFailures {
   noteRootWritten(
     turnId: string | null,
     identity: AgentJournalItemIdentity,
-    row: { kind: string; failure?: { kind?: string; detail?: { text?: string } } }
+    row: {
+      kind: string
+      failure?: { kind?: string; detail?: { text?: string }; noSubscription?: boolean }
+    }
   ): void {
     const kind = row.kind === 'status' ? row.failure?.kind : undefined
     if (
@@ -134,7 +156,13 @@ export class ClaudeAssistantFailures {
       (kind === 'notSignedIn' || kind === 'providerResponseFailed') &&
       !this.confirmedSignInRows.has(row)
     ) {
-      this.rootAuthFailure = { turnId, identity, kind, text: row.failure?.detail?.text ?? '' }
+      this.rootAuthFailure = {
+        turnId,
+        identity,
+        kind,
+        text: row.failure?.detail?.text ?? '',
+        noSubscription: row.failure?.noSubscription === true
+      }
     } else if (this.rootAuthFailure?.turnId === turnId) {
       this.rootAuthFailure = null
     }
@@ -179,7 +207,9 @@ export class ClaudeAssistantFailures {
     ) {
       return {
         identity: written.identity,
-        row: this.failureRow(nextKind, providerDiagnostic(resultText, 'person'))
+        row: this.failureRow(nextKind, providerDiagnostic(resultText, 'person'), {
+          noSubscription: written.noSubscription
+        })
       }
     }
     return null
@@ -214,12 +244,35 @@ export class ClaudeAssistantFailures {
       const providerFrame = claudeGatewayModelUnavailableFrame(message)
       if (message.error === 'model_not_found' || providerFrame) {
         const model = this.model?.()
+        if (
+          model &&
+          !providerFrame &&
+          !this.isExternalAuth() &&
+          isAddedClaudeModel(model, this.runningCli?.().version ?? null)
+        ) {
+          track('claude_added_model_refused', { sample_rate: HEALTH_SAMPLE_RATE })
+        }
         const row = this.failureRow(
           'modelUnavailable',
           providerDiagnostic(model ? savedModelLabel('claude', model) : 'this model', 'log')
         )
         return providerFrame ? { ...row, providerFrame } : row
       }
+      // The text last: every ordinary reply passes here.
+      const minVersion =
+        (message.error === 'invalid_request' || message.error === 'unknown') &&
+        (claudeMessageHttpStatus(message, '') ?? 400) === 400 &&
+        claudeRecord(message.message)?.model === '<synthetic>'
+          ? CLI_TOO_OLD.exec(claudeAssistantText(message))?.[1]
+          : undefined
+      const tooOld = minVersion ? this.cliTooOld(minVersion) : null
+      if (tooOld) {
+        return tooOld
+      }
+    }
+    if (message.error === CLAUDE_NO_SUBSCRIPTION_ERROR && !this.isExternalAuth()) {
+      const detail = providerDiagnostic(claudeAssistantText(message), 'person')
+      return this.failureRow('providerResponseFailed', detail, { noSubscription: true })
     }
     if (message.error !== 'authentication_failed') {
       return null
@@ -299,15 +352,41 @@ export class ClaudeAssistantFailures {
       : claudeAuthFailureKind(message, text, this.isExternalAuth())
   }
 
+  private cliTooOld(minVersion: string): ClaudeFailureRow | null {
+    const cli = this.runningCli?.()
+    const own = cli?.owner === 'own'
+    // A gateway can hide the real version; an update would not help then.
+    if (own && cli.version && compareAppVersions(cli.version, minVersion) >= 0) {
+      return null
+    }
+    // Claude's own name for the model it ran: a pick can be an alias such as `opus`.
+    const model = this.initModel ?? this.model?.()
+    return this.failureRow('modelUnavailable', undefined, {
+      cliTooOld: {
+        model: model ? savedModelLabel('claude', withoutWindowSuffix(model)) : 'this model',
+        ...(own ? { agent: 'claude' as const, minVersion } : {})
+      }
+    })
+  }
+
   private failureRow(
     kind: 'modelUnavailable' | 'notSignedIn' | 'providerResponseFailed',
-    detail: ReturnType<typeof providerDiagnostic>
+    detail: ReturnType<typeof providerDiagnostic>,
+    {
+      cliTooOld,
+      noSubscription
+    }: { cliTooOld?: AgentSessionCliTooOld; noSubscription?: boolean } = {}
   ): ClaudeFailureRow {
     const fact = agentSessionFailureFact(kind, {
       account: this.account?.(),
       detail,
       // Claude's model_not_found, or the gateway's own refusal, gives this kind.
-      ...(kind === 'modelUnavailable' ? { modelConfirmedGone: true as const } : {})
+      ...(cliTooOld
+        ? { cliTooOld }
+        : kind === 'modelUnavailable'
+          ? { modelConfirmedGone: true as const }
+          : {}),
+      ...(noSubscription ? { noSubscription: true as const } : {})
     })
     const context = { agentName: 'Claude', provider: 'claude', surface: 'row' } as const
     return { kind: 'status', tone: 'error', ...agentSessionFailureWords(fact, context) }

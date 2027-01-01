@@ -1,13 +1,13 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { ListEnd, Trash2 } from 'lucide-react'
-import { Collapse } from '@/components/ui/collapse'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { useAppStore } from '@/store/index'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { captureNativeChatStagedInput } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { QueuedMessageImageCount } from '@/components/native-chat/queue/NativeChatQueuedMessageImageCount'
 import { nativeChatImageLabelCopy } from '@/components/native-chat/media/images/native-chat-image-label'
-import { queuedMessageCardLine } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageCardLine } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   QUEUED_ROW_REVEAL,
   QueuedMessageRowTool,
@@ -53,18 +53,11 @@ export function PendingCreationQueuedMessages({
     }).release()
     onRemoved?.()
   }
-  const hasMessages = Boolean(messages?.length)
-  // Latch non-empty messages so deleting the last queued row glides closed smoothly.
-  const [lastMessages, setLastMessages] = useState(messages)
-  if (hasMessages && messages !== lastMessages) {
-    setLastMessages(messages)
-  }
-  const visibleMessages = hasMessages ? messages : lastMessages
   return (
     // Mounted before its first row, so that row is announced.
     <div aria-live="polite" className="shrink-0">
-      <Collapse open={hasMessages}>
-        {visibleMessages?.length ? (
+      <CollapsePresence value={messages?.length ? messages : null}>
+        {(shown) => (
           <div className="bg-chat-pane px-3 pt-2 sm:px-4">
             <div className="mx-auto w-full max-w-(--chat-content-max-width) rounded-lg border border-border bg-muted/50 text-xs text-muted-foreground shadow-xs">
               <div className="flex h-8 items-center px-3 font-medium text-foreground">
@@ -74,7 +67,7 @@ export function PendingCreationQueuedMessages({
                 aria-label={t('components.native-chat.queuedMessages.listLabel', 'Queued messages')}
                 className="scrollbar-sleek max-h-40 overflow-y-auto px-1.5 pb-1.5"
               >
-                {visibleMessages.map((message) => {
+                {shown.map((message) => {
                   const images = message.attachments?.map(({ path }) => ({
                     type: 'image-ref' as const,
                     path
@@ -128,8 +121,8 @@ export function PendingCreationQueuedMessages({
               </ul>
             </div>
           </div>
-        ) : null}
-      </Collapse>
+        )}
+      </CollapsePresence>
     </div>
   )
 }

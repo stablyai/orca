@@ -1,6 +1,6 @@
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { replaceTabBuckets } from '@/store/record-transitions/keyed-record-transitions'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 /**
  * Stable view of the unified tab map for the activity pipeline.

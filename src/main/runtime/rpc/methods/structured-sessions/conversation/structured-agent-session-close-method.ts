@@ -1,6 +1,6 @@
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
-import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { OptionsParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
   requireStructuredCapability,
   requireStructuredCleanupHost
@@ -12,6 +12,7 @@ import {
   captureStructuredSessionSurface,
   retireCapturedStructuredSessionSurface
 } from '../../../../agent-session/lifecycle/structured-agent-session-close'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
   // Close only provider/in-memory state, preserving record/journal for future attachment.
@@ -20,10 +21,10 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
   share: 'not-shared',
   callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: OptionsParams,
-  handler: async (params, ctx) => {
+  handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.close']> => {
     requireStructuredCapability(ctx)
     // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
-    const keepRunning = runsForBot(ctx.runtime.bots, params.sessionId)
+    const keepRunning = runsForBot(ctx.runtime.parts.bots.records, params.sessionId)
     // Record close before requiring host so even failed closes fence racing creates.
     if (!keepRunning) {
       noteStructuredAgentSessionClose(

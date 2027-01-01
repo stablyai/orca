@@ -8,7 +8,7 @@ import { getRuntimeDefaultCreateProjectParent } from './runtime-create-project-p
 const LOCAL_GIT_AVAILABILITY_TIMEOUT_MS = 1500
 const RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS = 3000
 
-export type CreateRuntimeParentStatus = 'idle' | 'checking' | 'failed'
+type CreateRuntimeParentStatus = 'idle' | 'checking' | 'failed'
 
 type AutoFilledCreateParent = {
   parent: string

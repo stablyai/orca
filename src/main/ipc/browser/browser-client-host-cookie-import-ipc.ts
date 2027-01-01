@@ -49,6 +49,7 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
       args: ClientHostCookieImportTargetArgs & {
         browserFamily: string
         browserProfile?: string
+        sourceMachine?: 'client' | 'remote'
         sites?: unknown
       }
     ): Promise<BrowserCookieImportResult | null> => {
@@ -66,6 +67,7 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
         ...clientHostCookieImportTarget(args),
         browserFamily: args.browserFamily,
         browserProfile: args.browserProfile,
+        sourceMachine: args.sourceMachine,
         ...(sites.sites ? { cookieImportOptions: { sites: sites.sites } } : {})
       })
     }

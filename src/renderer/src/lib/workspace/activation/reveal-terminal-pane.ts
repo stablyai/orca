@@ -11,20 +11,24 @@ import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected
 import { useAppStore } from '@/store/index'
 import { resolveDrawnTerminalTab } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { followFrameDrawnTargetWhenDrawn } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-workspace-follow'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { waitForShownTerminalPane } from './shown-terminal-pane'
 import {
   isStructuredAgentSessionHostTabId,
   structuredAgentSessionHostTabId
 } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
-import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+import type { TerminalPaneRevealTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+
+type RevealOptions = Pick<WorkspaceRevealOptions, 'showWorkspaceList'> & {
+  skipOwnerActivation?: boolean
+}
 
 type TerminalPaneRevealStart = 'refused' | 'sent-to-owner-window' | 'started-here'
 
 /** Reveal through the workspace dispatcher on local/SSH/server/floating owners. Bare setActiveWorktree skips terminal view, sleeping resume and surface seeding, leaving parked SSH workspaces empty (#16731). Return false for unknown workspaces. */
 export function revealTerminalPane(
   target: TerminalPaneRevealTarget,
-  options?: Pick<WorkspaceRevealOptions, 'showWorkspaceList'>
+  options?: RevealOptions
 ): boolean {
   return startTerminalPaneReveal(target, options) !== 'refused'
 }
@@ -39,7 +43,7 @@ export async function revealTerminalPaneUntilShown(
 
 function startTerminalPaneReveal(
   target: TerminalPaneRevealTarget,
-  options?: Pick<WorkspaceRevealOptions, 'showWorkspaceList'>
+  options?: RevealOptions
 ): TerminalPaneRevealStart {
   // Why: a null hint would key SSH/runtime workspaces as local; resolve it like setActiveWorktree.
   const hostId =
@@ -52,8 +56,9 @@ function startTerminalPaneReveal(
   ) {
     return 'sent-to-owner-window'
   }
+  const { skipOwnerActivation, ...reveal } = options ?? {}
   const activated = activateAndRevealWorkspace(target.worktreeId, {
-    ...options,
+    ...reveal,
     ...(target.executionHostId ? { executionHostId: target.executionHostId } : {})
   })
   if (activated === false) {
@@ -65,7 +70,9 @@ function startTerminalPaneReveal(
       flashFocusedPane: true,
       collapseExpandedPane: true
     })
-    activateTerminalTabOnOwner(target.worktreeId, target.tabId, target.leafId)
+    if (!skipOwnerActivation) {
+      activateTerminalTabOnOwner(target.worktreeId, target.tabId, target.leafId)
+    }
   }
   const state = useAppStore.getState()
   const host = parseExecutionHostId(hostId)

@@ -1,18 +1,21 @@
-import { joinHostBrowsePath } from '../../../../../shared/file-access/host-browse-paths'
-import { useCallback, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react'
+import { joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
+import { useCallback, useRef, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react'
 import {
   decideEnterAction,
   decideEscAction,
   filterEntries,
+  isUnfinishedUncShare,
   parsePathInput,
+  typedBrowsePath,
   type DirEntry
 } from './remote-file-browser-entry-actions'
 import { stepRemoteFileBrowserHighlight } from './remote-file-browser-highlight'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import type { FetchListing } from './use-remote-file-browser-listing'
 import type { PreviewState } from './remote-file-browser-path-preview-resolver'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 
-export type RemoteFileBrowserFilterKeyCommandsArgs = {
+type RemoteFileBrowserFilterKeyCommandsArgs = {
   loading: boolean
   filter: string
   setFilter: Dispatch<SetStateAction<string>>
@@ -23,9 +26,11 @@ export type RemoteFileBrowserFilterKeyCommandsArgs = {
   listParentPath: string
   preview: PreviewState | null
   previewMatchesInput: (raw: string) => boolean
+  resolvePathInput: (raw: string) => Promise<void>
   discardPreview: () => void
   resolvedPath: string
   pathFlavor: FilesystemPathFlavor
+  fetchListing: FetchListing
   navigate: (dirPath: string) => void
   navigateInto: (name: string) => void
   navigateUp: () => void
@@ -45,9 +50,11 @@ export function useRemoteFileBrowserFilterKeyCommands({
   listParentPath,
   preview,
   previewMatchesInput,
+  resolvePathInput,
   discardPreview,
   resolvedPath,
   pathFlavor,
+  fetchListing,
   navigate,
   navigateInto,
   navigateUp,
@@ -55,8 +62,50 @@ export function useRemoteFileBrowserFilterKeyCommands({
   clearFileHint,
   onCancel
 }: RemoteFileBrowserFilterKeyCommandsArgs): (e: KeyboardEvent<HTMLInputElement>) => void {
+  // The newest key press; an Enter still waiting on the host is dropped by the next one.
+  const keyPressRef = useRef(0)
+
+  const openTypedPath = useCallback(
+    async (input: HTMLInputElement) => {
+      const keyPress = keyPressRef.current
+      const raw = input.value
+      const path = typedBrowsePath(raw, loading ? null : resolvedPath, pathFlavor)
+      if (!path) {
+        return
+      }
+      if (pathFlavor === 'win32' && isUnfinishedUncShare(raw)) {
+        // Typing alone never lists a bare share, so its progress and errors show from here.
+        await resolvePathInput(raw)
+        if (!previewMatchesInput(raw)) {
+          return
+        }
+      }
+      try {
+        await fetchListing(path)
+      } catch {
+        // Not a folder as typed; the preview lists what is there or says why not.
+        return
+      }
+      if (keyPressRef.current === keyPress && input.isConnected && input.value === raw) {
+        navigate(path)
+      }
+    },
+    [
+      fetchListing,
+      loading,
+      navigate,
+      pathFlavor,
+      previewMatchesInput,
+      resolvePathInput,
+      resolvedPath
+    ]
+  )
+
   return useCallback(
     (e: KeyboardEvent<HTMLInputElement>) => {
+      if (!e.repeat) {
+        keyPressRef.current += 1
+      }
       const modified = e.shiftKey || e.metaKey || e.ctrlKey || e.altKey
       if (
         (e.key === 'ArrowDown' || e.key === 'ArrowUp') &&
@@ -75,7 +124,14 @@ export function useRemoteFileBrowserFilterKeyCommands({
         const pathPending =
           parsePathInput(filter, pathFlavor).mode === 'path' &&
           (!preview || !previewMatchesInput(filter))
-        if (preview?.error || preview?.loading || pathPending) {
+        if (preview?.loading || pathPending) {
+          e.preventDefault()
+          if (!e.repeat && !isImeOwnedKeyboardEvent(e)) {
+            void openTypedPath(e.currentTarget)
+          }
+          return
+        }
+        if (preview?.error) {
           e.preventDefault()
           return
         }
@@ -153,6 +209,7 @@ export function useRemoteFileBrowserFilterKeyCommands({
       listParentPath,
       preview,
       previewMatchesInput,
+      openTypedPath,
       navigate,
       navigateInto,
       navigateUp,

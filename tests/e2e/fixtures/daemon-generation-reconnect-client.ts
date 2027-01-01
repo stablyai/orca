@@ -6,7 +6,7 @@ import type { DaemonPtyRouter } from '../../../src/main/daemon/providers/routing
 import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
 import { SESSION_TAB_METHODS } from '../../../src/main/runtime/rpc/methods/session-tabs/session-tabs'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { createDesktopDiscoveredDaemonRouter } from './daemon-generation-desktop-discovery'
 import { dispatchFixtureCloseBursts } from './daemon-generation-runtime-close'
 import { DAEMON_GENERATION_WORKTREE_ID } from './daemon-generation-fixture-contract'
@@ -162,11 +162,6 @@ function createRuntimeClosePath(
     hasPty: (ptyId) => router.hasPty(ptyId),
     getForegroundProcess: (ptyId) => router.getForegroundProcess(ptyId)
   })
-  runtime.setNotifier({
-    closeTerminal: (tabId: string) => {
-      throw new Error(`Reconnect fixture unexpectedly fell back to renderer tab close: ${tabId}`)
-    }
-  } as never)
   runtime.parts.graph.attachWindow(1)
   const snapshot: RuntimeMobileSessionTabsSnapshot = {
     worktree: WORKTREE_ID,

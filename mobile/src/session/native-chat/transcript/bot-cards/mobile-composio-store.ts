@@ -6,7 +6,7 @@ import { AppState } from 'react-native'
 import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { composioConnectionsRead, composioStatusRead } from './mobile-composio-operations'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type MobileComposio = {
   status: { key: string; added: boolean } | null

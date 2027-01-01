@@ -6,7 +6,7 @@ export const AGENT_SESSION_PHONE_DELETE_RUNTIME_CAPABILITY =
 
 /** `workers`: the chat is a worker an orchestration still waits on; `group`: a group room member's
  *  chat, which the room still uses; `home`: a managed agent's live Home Chat. */
-export type OrcaChatDeleteRefusal = 'workers' | 'group' | 'home' | 'not-found' | 'unavailable'
+type OrcaChatDeleteRefusal = 'workers' | 'group' | 'home' | 'not-found' | 'unavailable'
 
 export type ChatDeleteSettings = {
   /** Why: a deleted chat never comes back; keep this skip separate from other deletions. */

@@ -1,7 +1,11 @@
 import type { ConnectConfig } from 'ssh2'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
-import type { SkippedIdentityFiles } from './ssh-auth-resolution'
+import {
+  LOCKED_IDENTITY_FILE_PROBLEM,
+  readHeldBackUnencryptedKeys,
+  type SkippedIdentityFiles
+} from './ssh-auth-resolution'
 import type { SshCredentialKind } from '../connection/ssh-connection-callbacks'
 import { buildConnectConfig } from '../connection/ssh-connect-config'
 import type { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
@@ -19,13 +23,16 @@ import {
 import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
 import {
+  configurePrivateKeyAuthentication,
   didDeferKeyboardInteractive,
+  didHostAcceptFirstFactor,
   didHostListAuthMethods,
   didHostListOnlyGssapi,
   didHostListPassword,
   didHostRefusePassword,
   didOfferKeyboardInteractive,
   doesHostStillListKeyboardInteractive,
+  doesHostStillListPublicKey,
   getPassphrasePrivateKeyPath,
   mayHostAcceptPasswordOrChallenge
 } from './ssh-private-key-authentication'
@@ -54,6 +61,7 @@ export type Ssh2CredentialFallbackHost = {
   /** The host refused the cached password, so its next password question goes to the user. */
   markCachedPasswordRefused: () => void
   isKeyboardInteractiveCancelled: () => boolean
+  isLastQuestionDeclined: () => boolean
   isCurrentAttempt: () => boolean
   connect: (config: ConnectConfig) => Promise<void>
   respawnProxy: (config: ConnectConfig, proxy: EffectiveProxy) => void
@@ -293,6 +301,37 @@ async function connectOrRejectGssapiOnlyHost(
   return false
 }
 
+/** True once connected with an unencrypted key the agent dial held back; false leaves the sign-in where it was. */
+async function connectWithHeldBackKeys(
+  host: Ssh2CredentialFallbackHost,
+  { config, resolved, effectiveProxy }: FailedSsh2Attempt,
+  authError: Error
+): Promise<boolean> {
+  if (
+    !config.agent ||
+    !config.privateKey ||
+    !isAgentFallbackError(authError) ||
+    !doesHostStillListPublicKey(config) ||
+    didHostAcceptFirstFactor(config)
+  ) {
+    return false
+  }
+  const keys = await readHeldBackUnencryptedKeys(host.target, resolved)
+  if (!host.isCurrentAttempt()) {
+    throw createCancelledConnectAttemptError()
+  }
+  if (keys.length === 0) {
+    return false
+  }
+  const keyConfig = buildKeylessConfig(host, resolved)
+  keyConfig.tryKeyboard = false
+  // The agent is here for forwarding only; its sign-in already failed.
+  keyConfig.agent = config.agent
+  keyConfig.agentForward = config.agentForward
+  configurePrivateKeyAuthentication(keyConfig, keys, undefined, { offerAgent: false })
+  return !(await connectOrContinue(host, keyConfig, effectiveProxy))
+}
+
 /** Walks the transport and credential fallbacks after the first ssh2 attempt fails; resolves once one connects. */
 export async function recoverFailedSsh2Attempt(
   err: unknown,
@@ -395,6 +434,10 @@ export async function recoverFailedSsh2Attempt(
     }
   }
 
+  if (await connectWithHeldBackKeys(host, attempt, authError)) {
+    return
+  }
+
   if (!host.hasCredentialPrompter()) {
     host.killProxyIfCurrent()
     throw authError
@@ -429,7 +472,7 @@ export async function recoverFailedSsh2Attempt(
     )
   if (isPassphraseError(authError)) {
     if (passphraseKeyPath) {
-      skippedIdentityFiles?.set(passphraseKeyPath, 'it could not be unlocked')
+      skippedIdentityFiles?.set(passphraseKeyPath, LOCKED_IDENTITY_FILE_PROBLEM)
     }
     passwordConfig = buildKeylessConfig(host, resolved)
     // The locked key failed before ssh2 dialled, or an unavailable agent aborted before the host's
@@ -445,8 +488,11 @@ export async function recoverFailedSsh2Attempt(
       if (!keylessError) {
         return
       }
-      // The host's challenge asked for the password and refused it, so that is the failure to report.
-      if (host.cachedPassword()) {
+      // Report a refused password, or why the host could not be reached after a declined passphrase.
+      if (
+        host.cachedPassword() ||
+        (host.isLastQuestionDeclined() && !isAgentFallbackError(keylessError))
+      ) {
         authError = keylessError
       }
     }

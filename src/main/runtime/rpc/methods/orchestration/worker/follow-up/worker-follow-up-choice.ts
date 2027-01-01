@@ -2,6 +2,7 @@
  *  conversation once closed, or a fresh agent of the same kind. Effect-free except closing a pane Orca owns
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
+import { customAcpLaunchSpecFor } from '../../../../../../acp/launch/custom-acp-launch-registry'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
@@ -74,7 +75,7 @@ export async function chooseWorkerFollowUpPlacement(
   const structured = !!found && isStructuredWorkerHandle(found.terminal_handle)
   const chat = chatAssigneeSessionId(found?.terminal_handle)
   if ((structured || chat) && !getStructuredAgentSessionHost()) {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
   assertWorkerFollowUpUnclaimed(db, latest.id)
   // A tab that appears during lookup may belong to the user; only a previously open tab can be reused.
@@ -117,7 +118,9 @@ export async function chooseWorkerFollowUpPlacement(
     return {
       delivery: 'reopened',
       worktreeId,
-      ...(isTuiAgent(chatAgent) ? { agent: chatAgent } : {}),
+      ...(chatAgent && (isTuiAgent(chatAgent) || customAcpLaunchSpecFor(chatAgent))
+        ? { agent: chatAgent }
+        : {}),
       ...(released(resource) || resource.ownership_state !== 'owned'
         ? { reopen: () => reopenWorkerChat(runtime, db, handle, !released(resource)) }
         : { retainedChat })
@@ -279,7 +282,7 @@ export async function userTabHoldingSession(
       row.agentType === session.agent &&
       !row.structuredHost &&
       agentProviderSessionsEqual(session.agent, row.providerSession, session.providerSession)
-        ? runtime.getTerminalHandleForPaneKey(row.paneKey)
+        ? runtime.parts.records.getTerminalHandleForPaneKey(row.paneKey)
         : null
     if (handle && (await runtime.parts.agents.isTerminalRunningAgent(handle))) {
       return handle

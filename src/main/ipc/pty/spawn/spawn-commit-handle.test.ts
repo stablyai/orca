@@ -95,14 +95,14 @@ async function sleepingWorker() {
   const rows: AgentStatusIpcPayload[] = []
   const { runtime } = await createRuntime(db, { getAgentStatusSnapshotForPane: () => rows })
   await driveToLiveIdle(runtime)
-  const handle = runtime.getTerminalHandleForPaneKey(PANE_KEY)!
+  const handle = runtime.parts.records.getTerminalHandleForPaneKey(PANE_KEY)!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slept-pane paths read only paneKey, receivedAt and paneSleep.
   rows.push({
     paneKey: PANE_KEY,
     receivedAt: 1,
     paneSleep: { ptyId: WORKER_PTY_ID }
   } as AgentStatusIpcPayload)
-  const settleStop = runtime.intentionalPtyStops.mark(
+  const settleStop = runtime.parts.records.intentionalPtyStops.mark(
     WORKER_PTY_ID,
     'reversible',
     'mailbox-incarnation'
@@ -221,8 +221,9 @@ function commit(
       stablePaneOwner: null,
       provisionalPtySize: undefined,
       isDaemonHostSpawn: false,
-      codexResumeHomeSelected: false,
       selectedCodexHomePath: null,
+      codexLaunchAccount: null,
+      spawnOptions: {},
       codexSelectionTarget: { runtime: 'host' },
       codexHomeLaunchStartedAt: undefined,
       codexHomeLaunchStartedSequence: undefined,

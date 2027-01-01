@@ -16,7 +16,7 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import type { StructuredMailSourceHold } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-mail-sources'
 import type { JournalMailObservation } from '../../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
-import { ORCHESTRATION_MAIL_RECONCILIATION_TIMEOUT_MS } from '../../../../../../shared/orchestration/orchestration-timing-budgets'
+import { ORCHESTRATION_MAIL_RECONCILIATION_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
 
 const UNKNOWN_MAIL: JournalMailObservation = {
   epoch: '',
@@ -187,7 +187,7 @@ export class CheckMailReconciliation {
                   attempt,
                   observations[index] ?? UNKNOWN_MAIL,
                   () =>
-                    this.runtime.structuredSessionMail.owed(
+                    this.runtime.parts.mail.structuredSessionMail.owed(
                       attempt.session_id,
                       {
                         kind: 'agent',
@@ -218,7 +218,7 @@ export class CheckMailReconciliation {
         this.assertCurrent(args.revalidate)
         const taken = args.commit ? args.commit(take) : take()
         new Set(args.selected.map((message) => message.to_handle)).forEach((mailbox) =>
-          this.runtime.mailReadFrom(mailbox)
+          this.runtime.parts.mail.mailReadFrom(mailbox)
         )
         return taken
       } catch (error) {
@@ -233,6 +233,8 @@ export class CheckMailReconciliation {
 
   async takeDirect<T>(args: {
     selected: MessageRow[]
+    /** All the caller's mail that `selected` was taken from. */
+    waiting: readonly MessageRow[]
     revalidate: () => void
     respond: (messages: MessageRow[]) => T
     record?: (response: T) => void
@@ -245,6 +247,9 @@ export class CheckMailReconciliation {
           messages.map((message) => message.id),
           this.taker
         )
+        if (messages.length > 0) {
+          this.db.inbox.markUnheldAsUndelivered(args.waiting.map((message) => message.id))
+        }
         const response = args.respond(messages)
         args.record?.(response)
         return response
@@ -352,8 +357,8 @@ export class CheckMailReconciliation {
         mailboxDeliveries.getOutstandingMailboxDelivery(mailboxHandle)?.id === id
       ) {
         mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(mailboxHandle)
-        this.runtime.withdrawStaleChatMail([mailboxHandle])
-        this.runtime.deliverPendingMessagesForHandle(mailboxHandle)
+        this.runtime.parts.mail.withdrawStaleChatMail([mailboxHandle])
+        this.runtime.parts.mail.deliverPendingMessagesForHandle(mailboxHandle)
       }
     }
   }

@@ -2,11 +2,11 @@ import type {
   AiVaultListResult,
   AiVaultSubagentListResult,
   AiVaultFirstUserPromptResult as ReadAiVaultFirstUserPromptResult
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   AiVaultSessionTitleRequest,
   AiVaultSessionTitlesResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
 
 import {
@@ -23,8 +23,8 @@ import type {
   AiVaultServiceSubagentRequest
 } from './session-scanner-service-protocol'
 import { join } from 'node:path'
-import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { isWslUncPath, parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { ANTIGRAVITY_HISTORY_ROOTS } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { isWslUncPath, parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { needsWslHostResolution } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
 import type { LocalAiVaultScanProgressHandle } from '../scan-lifecycle/ai-vault-local-scan-progress'
@@ -137,7 +137,13 @@ export function listAiVaultSubagentSessionsInBackground(
 export async function readAiVaultFirstUserPromptInBackground(
   request: ReadAiVaultFirstUserPromptArgs
 ): Promise<ReadAiVaultFirstUserPromptResult> {
-  if (process.platform === 'win32' && isWslUncPath(request.filePath)) {
+  // Codex and Claude first prompts don't use the WSL SQLite readers.
+  if (
+    process.platform === 'win32' &&
+    request.agent !== 'codex' &&
+    request.agent !== 'claude' &&
+    isWslUncPath(request.filePath)
+  ) {
     const { localAiVaultScanRoots } = await import('../discovery/ai-vault-scan-roots')
     const roots = await localAiVaultScanRoots()
     request = { ...request, wslOpenCodeReaders: roots.wslOpenCodeReaders ?? [] }

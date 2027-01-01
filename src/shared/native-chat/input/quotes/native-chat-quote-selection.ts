@@ -249,12 +249,18 @@ export function readNativeChatQuotableSelection(
     return text === '' ? null : { text, range }
   }
   const clamped = clampRangeTo(range, source)
-  const clampedEdges = selectedTextEdges(clamped)
-  const text = serializeVisibleRangeText(clamped, source, {
-    listMarkers: selectedTextEntersListItem(clampedEdges),
-    codeFences: selectedTextTouchesCodeBlock(clampedEdges)
-  }).trim()
+  const text = nativeChatRangeText(clamped, source)
   return text === '' ? null : { text, range: clamped }
+}
+
+/** The part of `range` inside `root` as a quote reads it, with list markers and code fences. */
+export function nativeChatRangeText(range: Range, root: Element): string {
+  const clamped = clampRangeTo(range, root)
+  const edges = selectedTextEdges(clamped)
+  return serializeVisibleRangeText(clamped, root, {
+    listMarkers: selectedTextEntersListItem(edges),
+    codeFences: selectedTextTouchesCodeBlock(edges)
+  }).trim()
 }
 
 /** Clamping a selection that ends in or crosses another reply would drop reply text the user selected. */

@@ -5,7 +5,8 @@ import type {
   WslMoveBlocker,
   WslMoveBlockerKind,
   WslMoveBlockingChat
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { wslMovePanesToClose } from './wsl-move-blocking-pane'
 
 export function wslMoveBlockerTitle(
   { kind, ids: { length: n }, chats }: WslMoveBlocker,
@@ -93,11 +94,37 @@ function wslMoveChatBlockerTitle(
     : t('wslMove.blocker.chatWorking', 'A chat is working or waiting for an answer')
 }
 
+/** Waiting helps only while no terminal is one that Orca can never check. */
+function unverifiableHint(blocker: WslMoveBlocker, t: Translate): string {
+  const toClose = wslMovePanesToClose(blocker).length
+  // Resource Manager also lists other projects' terminals, so the text names whose to end.
+  const hasNoTab = Object.values(blocker.causes ?? {}).includes('no_pane')
+  const hints = [
+    ...(toClose === 1
+      ? [t('wslMove.blockerHint.closeTerminal', 'Close this terminal, then check again.')]
+      : toClose > 1
+        ? [t('wslMove.blockerHint.closeTerminals', 'Close these terminals, then check again.')]
+        : []),
+    ...(hasNoTab
+      ? [
+          t(
+            'wslMove.blockerHint.endTerminalsNoTab',
+            'Open Resource Manager in the status bar and end the terminals of these projects that have no tab, then check again.'
+          )
+        ]
+      : [])
+  ]
+  return hints.length > 0
+    ? hints.join(' ')
+    : t(
+        'wslMove.blockerHint.unverifiable',
+        'Wait a moment, then check again. Nothing is stopped to make the move happen.'
+      )
+}
+
 /** What the user can do about a blocker kind, given the actions main offers for it. */
-export function wslMoveBlockerHint(
-  { kind, chats }: WslMoveBlocker,
-  t: Translate = translate
-): string {
+export function wslMoveBlockerHint(blocker: WslMoveBlocker, t: Translate = translate): string {
+  const { kind, ids, chats, causes } = blocker
   if (chats && kind === 'agent-working') {
     return t(
       'wslMove.blockerHint.chatWorking',
@@ -111,6 +138,12 @@ export function wslMoveBlockerHint(
         'Let it finish, or stop it in its terminal, then check again.'
       )
     case 'process-running':
+      if (ids.every((id) => causes?.[id] === 'opencode_service')) {
+        return t(
+          'wslMove.blockerHint.openCodeService',
+          "OpenCode is still running in the background. Run `opencode service stop` in this terminal to stop it. This also stops OpenCode's work in other terminals."
+        )
+      }
       return t(
         'wslMove.blockerHint.processRunning',
         'Stop the program (for example a dev server or editor), then check again.'
@@ -121,10 +154,7 @@ export function wslMoveBlockerHint(
         'Exit the agent in its terminal, then check again.'
       )
     case 'unverifiable':
-      return t(
-        'wslMove.blockerHint.unverifiable',
-        'Wait a moment, then check again. Nothing is stopped to make the move happen.'
-      )
+      return unverifiableHint(blocker, t)
     case 'automation-running':
     case 'dispatch-running':
       return t('wslMove.blockerHint.wait', 'Wait for it to finish, then check again.')

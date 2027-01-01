@@ -2,13 +2,26 @@ import type { AgentType } from '../../../../../../shared/agent-status/contracts/
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
-import { useNativeChatViewState } from '../../pane/ownership/native-chat-view-memory'
-import { translate } from '@/i18n/i18n'
+import {
+  useNativeChatViewGuard,
+  useNativeChatViewState
+} from '../../pane/ownership/native-chat-view-memory'
+import {
+  captureNativeChatStagedInput,
+  forgetRemovedNativeChatStagedFiles,
+  hasNativeChatStagedFiles,
+  hasRestoredNativeChatDraftPaths
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import { nativeChatNoticeFromError } from '../controls/native-chat-composer-notice'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
+import { nativeChatTextWithAttachmentPaths } from '#shared/native-chat/attachments/native-chat-text-with-attachment-paths'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatStructuredComposerSend } from './use-native-chat-structured-composer-send'
 import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
+import { showOrcaAwayNow } from '@/runtime/orca-away/orca-away-status'
 import { nativeChatImagesHoldSend } from '../../attachments/chips/native-chat-image-reattach'
 import {
   clearNativeChatComposerDraftIfUnchanged,
@@ -16,6 +29,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   isBareStructuredAgentSessionGoalCommand,
+  isStructuredAgentSessionGoalSetCommand,
   isStructuredAgentSessionHostCommand
 } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import {
@@ -45,6 +59,72 @@ export type NativeChatComposerGoalMode = {
   interceptPick: <TItem extends NativeChatPickerItem>(
     pick: (item: TItem) => void
   ) => (item: TItem) => void
+}
+
+async function submitHostThreadGoal(args: {
+  draftScopeKey: string
+  submitted: ReturnType<typeof readNativeChatComposerDraft>
+  objective: string
+  imageAttachments: readonly NativeChatComposerImageAttachment[]
+  structuredTransport: NativeChatStructuredComposerTransport
+  threadGoal: NonNullable<NativeChatStructuredComposerTransport['threadGoal']>
+  hasStaged: boolean
+  setPendingGoal: (pending: boolean) => void
+  setEntered: (entered: boolean) => void
+  setCaret: (caret: number) => void
+}): Promise<void> {
+  const {
+    draftScopeKey,
+    submitted,
+    objective,
+    imageAttachments,
+    structuredTransport,
+    threadGoal,
+    hasStaged,
+    setPendingGoal,
+    setEntered,
+    setCaret
+  } = args
+  structuredTransport.onSubmitted?.()
+  const isCurrent = structuredTransport.capturePresentation()
+  const input = { text: objective, attachments: imageAttachments }
+  const staged = hasStaged ? captureNativeChatStagedInput(draftScopeKey, input) : undefined
+  setPendingGoal(true)
+  try {
+    const { text, attachments } = staged ? await staged.prepare(input, structuredTransport) : input
+    const goalObjective = nativeChatTextWithAttachmentPaths(text, attachments, ' ').trim()
+    if (goalObjective === '') {
+      return
+    }
+    const outcome = await threadGoal.setObjective(goalObjective)
+    // Goals stay off until the agent's config changes, so the kept draft goes out as a message next.
+    if (outcome === 'goalsDisabled') {
+      setEntered(false)
+    }
+    if (outcome !== 'accepted') {
+      return
+    }
+    if (!clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)) {
+      return
+    }
+    forgetRemovedNativeChatStagedFiles(currentDraftScope(draftScopeKey))
+    setEntered(false)
+    if (isCurrent()) {
+      structuredTransport.onError(null)
+      setCaret(0)
+    }
+  } catch (error) {
+    if (isCurrent()) {
+      const notice = nativeChatNoticeFromError(
+        error,
+        agentSessionWriteNoticeText(['notDoneCommand'])
+      )
+      structuredTransport.onError(notice.text, { errorText: notice.errorText })
+    }
+  } finally {
+    staged?.release()
+    setPendingGoal(false)
+  }
 }
 
 /** Reuse goal entry for host controls and native commands, preserving each submission path. */
@@ -152,11 +232,12 @@ export function useNativeChatComposerSubmit(args: {
     ]
   )
 
+  const [, setPendingGoal, readPendingGoal] = useNativeChatViewGuard('goal-submit', false)
   // Native goals keep the ordinary sender's paste admission and clearing; host goals clear only an unchanged draft.
   const setGoal = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       const submitted = readNativeChatComposerDraft(draftScopeKey)
-      // A host goal is one line; a provider /goal is sent as a message, so its notes keep their own lines.
+      // A host goal keeps its notes inline; a provider /goal is sent as a message, so its notes keep their own lines.
       const objective = structuredAgentSessionGoalObjective(
         threadGoal || mayHoldAgentReferences(draft)
           ? serializeNativeChatAgentReferences(
@@ -167,20 +248,14 @@ export function useNativeChatComposerSubmit(args: {
             )
           : draft
       )
-      if (!structuredTransport || objective === '') {
-        return
-      }
-      if (imageAttachments.length > 0) {
-        structuredTransport.onError(
-          translate(
-            'components.native-chat.goal.attachmentsUnsupported',
-            'Remove attachments before setting a goal.'
-          )
-        )
+      if (
+        !structuredTransport ||
+        (objective === '' && (!threadGoal || imageAttachments.length === 0))
+      ) {
         return
       }
       if (!threadGoal) {
-        void sendStructured(`/goal ${objective}`, [], intent).then((accepted) => {
+        void sendStructured(`/goal ${objective}`, imageAttachments, intent).then((accepted) => {
           // Goal entry belongs to the draft, not the view: clear it even if the view was released meanwhile.
           if (accepted && readNativeChatComposerDraft(draftScopeKey).text === '') {
             setEntered(false)
@@ -188,33 +263,46 @@ export function useNativeChatComposerSubmit(args: {
         })
         return
       }
-      structuredTransport.onSubmitted?.()
-      const isCurrent = structuredTransport.capturePresentation()
-      void threadGoal.setObjective(objective).then((outcome) => {
-        // Goals stay off until the agent's config changes, so the kept draft goes out as a message next.
-        if (outcome === 'goalsDisabled') {
-          setEntered(false)
-        }
-        if (outcome !== 'accepted') {
-          return
-        }
-        if (!clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)) {
-          return
-        }
-        setEntered(false)
-        if (isCurrent()) {
-          structuredTransport.onError(null)
-          setCaret(0)
-        }
+      if (structuredTransport.sendBlockedReason !== undefined) {
+        structuredTransport.onError(structuredTransport.sendBlockedReason)
+        return
+      }
+      const hasStaged =
+        hasNativeChatStagedFiles(draftScopeKey) ||
+        (structuredTransport.runtimeEnvironmentId !== null &&
+          hasRestoredNativeChatDraftPaths(draftScopeKey))
+      if (structuredTransport.sessionPending && (imageAttachments.length > 0 || hasStaged)) {
+        structuredTransport.onError(
+          structuredTransport.sessionPendingNotice ??
+            agentSessionWriteNoticeText(['notDoneCommand'])
+        )
+        return
+      }
+      if (readPendingGoal()) {
+        return
+      }
+      void submitHostThreadGoal({
+        draftScopeKey,
+        submitted,
+        objective,
+        imageAttachments,
+        structuredTransport,
+        threadGoal,
+        hasStaged,
+        setPendingGoal,
+        setEntered,
+        setCaret
       })
     },
     [
       draft,
       draftScopeKey,
-      imageAttachments.length,
+      imageAttachments,
+      readPendingGoal,
       sendStructured,
       setCaret,
       setEntered,
+      setPendingGoal,
       structuredTransport,
       threadGoal
     ]
@@ -223,7 +311,11 @@ export function useNativeChatComposerSubmit(args: {
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       // Even /btw must see the pending chips before deciding whether the draft is text-only.
-      if (preparingDrop || orcaCommands?.consume(draft)) {
+      if (preparingDrop) {
+        return
+      }
+      const away = (draft.trim() !== '' || imageAttachments.length > 0) && showOrcaAwayNow()
+      if (away ? orcaCommands?.matchesDraft(draft) : orcaCommands?.consume(draft)) {
         return
       }
       if (held) {
@@ -247,7 +339,7 @@ export function useNativeChatComposerSubmit(args: {
         setDraft('')
         setCaret(0)
         setEntered(true)
-      } else if (active) {
+      } else if (active || (threadGoal && isStructuredAgentSessionGoalSetCommand(draft))) {
         if (!disabled) {
           setGoal(intent)
         }

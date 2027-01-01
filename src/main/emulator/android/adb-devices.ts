@@ -1,4 +1,4 @@
-export type AndroidAdbDeviceState =
+type AndroidAdbDeviceState =
   | 'device'
   | 'offline'
   | 'unauthorized'
@@ -101,7 +101,7 @@ export function adbConnectionKey(device: AndroidAdbDevice): string {
 
 export const adbDevicesArgs: readonly string[] = ['devices', '-l']
 
-export function adbShellArgs(serial: string, command: readonly string[]): string[] {
+function adbShellArgs(serial: string, command: readonly string[]): string[] {
   return ['-s', serial, 'shell', ...command]
 }
 

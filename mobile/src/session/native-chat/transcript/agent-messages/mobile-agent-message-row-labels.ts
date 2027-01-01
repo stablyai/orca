@@ -1,7 +1,7 @@
 import {
   agentMessageHeadingNamesRecipient,
   type AgentMessageHeading
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 /** The full lead read before the name: the row's spoken label, and the merged-entry word when

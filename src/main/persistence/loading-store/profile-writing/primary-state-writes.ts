@@ -1,5 +1,5 @@
 import { noteRequestWrite } from '../../request-write-scope'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
 import type {
   PrimaryStateWriteOperationsContext,
@@ -13,6 +13,7 @@ import type {
   RunDurableMutationFn
 } from '../store-runtime-state'
 import {
+  assertAuthorityWritableForWriteBehind,
   enqueueBatchableDurableMutation,
   executeWriteBehindMutation,
   scheduleWriteBehindTimer,
@@ -31,7 +32,8 @@ import { ProfileWriteQueue } from './profile-write-queue'
 
 export { MAX_DURABLE_MUTATION_BATCH_APPLY_MS, MAX_DURABLE_MUTATION_BATCH_SIZE }
 
-export type EnqueueWriteOptions = {
+type EnqueueWriteOptions = {
+  background?: boolean
   fullCheckpoint?: boolean
   skipIfClean?: boolean
   signal?: AbortSignal
@@ -39,6 +41,9 @@ export type EnqueueWriteOptions = {
 
 export class PrimaryStateWriteOperations {
   private readonly context: PrimaryStateWriteOperationsContext
+  /** See WriteSchedulingOperations.saveUserChangesAtOnce. */
+  savesUserChangesAtOnce = false
+  private scheduledSave: Promise<void> | undefined
 
   constructor(
     runtime: PrimaryStateWriteOperationsRuntime,
@@ -72,6 +77,33 @@ export class PrimaryStateWriteOperations {
       throw new Error('Cannot flush active-view persistence during profile maintenance')
     }
     activeViewPreference.flushOrThrow()
+  }
+
+  /** A miss must still enqueue synchronously, before any later mutation. */
+  tryReadDuringBackgroundSnapshot<T>(read: () => T | undefined): Promise<T> | undefined {
+    const { queue, runtime } = this.context
+    const { admission, profileStateAuthority } = runtime
+    if (
+      !queue.onlyBackgroundSnapshotsPending ||
+      admission.isClosed ||
+      admission.quitPending ||
+      admission.mutationPhase ||
+      !profileStateAuthority?.asynchronous
+    ) {
+      return undefined
+    }
+    let value: T | undefined
+    try {
+      assertAuthorityWritableForWriteBehind(profileStateAuthority)
+      value = read()
+    } catch {
+      return undefined
+    }
+    if (value === undefined) {
+      return undefined
+    }
+    notifyWorkspaceSessionOperationEnded(runtime, [])
+    return Promise.resolve(value)
   }
 
   /** Use persist:false for expected refusal; thrown mutations freeze saving to protect partial state. */
@@ -139,9 +171,20 @@ export class PrimaryStateWriteOperations {
     }
   }
 
-  /** The save a timer asked for: skipped when nothing is unsaved, retried when it fails. */
+  /** After a failed save, only its backoff or a later timer may try again. */
+  get maySaveAtOnce(): boolean {
+    return this.savesUserChangesAtOnce && !this.context.runtime.changes.lastSaveFailed
+  }
+
+  /** The save a timer or a person's change asked for: skipped when nothing is unsaved, retried when it fails. */
   flushScheduled(): void {
-    void this.enqueueWrite({ skipIfClean: true }).catch((error) => {
+    const save = this.enqueueWrite({ skipIfClean: true, background: true })
+    // A save it joined already has someone to retry it.
+    if (save === this.scheduledSave) {
+      return
+    }
+    this.scheduledSave = save
+    void save.catch((error) => {
       if (shouldRetryFailedWriteBehind(this.context, error)) {
         this.scheduleWriteBehind(true)
       }
@@ -159,9 +202,17 @@ export class PrimaryStateWriteOperations {
     const { signal } = options
     const wholeSessions = options.fullCheckpoint === true
     const joinable =
-      runtime.profileStateAuthority?.asynchronous === true && !options.fullCheckpoint && !signal
+      (runtime.profileStateAuthority?.asynchronous === true || this.savesUserChangesAtOnce) &&
+      !options.fullCheckpoint &&
+      !signal
     const completion = queue.enqueueSnapshot(
-      { joinable, skipIfClean: options.skipIfClean === true, allDomains: wholeSessions },
+      {
+        background: options.background === true,
+        joinable,
+        joinsAnyWaiting: options.background === true && this.savesUserChangesAtOnce,
+        skipIfClean: options.skipIfClean === true,
+        allDomains: wholeSessions
+      },
       async (capture) => {
         if (joinable) {
           await capture.pendingSnapshotFileWork

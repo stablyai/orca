@@ -1,20 +1,21 @@
 import { StringDecoder } from 'node:string_decoder'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
-import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
-import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
+import { generationArgumentText } from '#shared/source-control/ai/generation/generation-argument'
+import { textGenerationFailure } from '#shared/text-generation/text-generation-failure-copy'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { prepareWslPrompt, stageLocalPromptFiles } from '../prompts/source-control-prompt-files'
 import { producePromptRecords } from '../prompts/source-control-prompt-producer'
 import { argumentBudgetFailure } from './source-control-command-line-budget'
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { WindowsCmdLineBreakError } from '@orca/process-host/windows-command-line'
-import { WindowsCommandLineBudgetError } from '../../../shared/shell/launch/windows-command-line-budget'
+import { WindowsCommandLineBudgetError } from '#shared/shell/launch/windows-command-line-budget'
 import {
   agentHostFailure,
   finalizeFromAgentOutput,
   userFacingUnsafeWindowsBatchArgs
 } from '../failures/source-control-agent-failure'
+import { logLocalGeneratorFailure } from '../failures/text-generation-log-fields'
 import {
   clearLocalGenerationCancelToken,
   localGenerationLaneKey,
@@ -47,8 +48,8 @@ export function runLocalSourceControlPlan(
       if (promptDirectory) {
         const directory = promptDirectory
         promptDirectory = undefined
-        void removeTree(directory).catch((error: unknown) => {
-          console.error('[commit-message] Failed to remove generation prompt:', error)
+        void removeTree(directory).catch(() => {
+          console.error('[commit-message] Failed to remove generation prompt')
         })
       }
       resolve()
@@ -109,7 +110,7 @@ export function runLocalSourceControlPlan(
         })
         return
       }
-      console.error('[commit-message] Failed to spawn local generator:', error)
+      logLocalGeneratorFailure('[commit-message] Failed to spawn local generator:', operation)
       resolve({ success: false, ...couldNotStart })
       return
     }
@@ -134,8 +135,8 @@ export function runLocalSourceControlPlan(
       !settled && !terminal && !stop.signal.aborted && Date.now() < deadline
     const startTermination = (): void => {
       stop.abort()
-      terminationComplete ??= killSourceControlAgentProcess(child).catch((error: unknown) => {
-        console.error('[commit-message] Local generator termination failed:', error)
+      terminationComplete ??= killSourceControlAgentProcess(child).catch(() => {
+        console.error('[commit-message] Local generator termination failed')
       })
     }
     const markClosedAfterTermination = (): void => {
@@ -214,7 +215,7 @@ export function runLocalSourceControlPlan(
         })
         return
       }
-      console.error('[commit-message] Local generator failed after spawn:', error)
+      logLocalGeneratorFailure('[commit-message] Local generator failed after spawn:', operation)
       finalize({ success: false, ...textGenerationFailure('agentFailedToStart', labelValue) })
     }
     const onClose = (code: number | null): void => {
@@ -245,8 +246,12 @@ export function runLocalSourceControlPlan(
           outputFormat: plan.outputFormat,
           operation
         })
-      } catch (error) {
-        console.error('[commit-message] Failed to parse local generator output:', error)
+      } catch {
+        // A parse error can quote the output it failed on.
+        logLocalGeneratorFailure(
+          '[commit-message] Failed to parse local generator output:',
+          operation
+        )
         outputResult = {
           success: false,
           ...textGenerationFailure('agentReportedError', labelValue)

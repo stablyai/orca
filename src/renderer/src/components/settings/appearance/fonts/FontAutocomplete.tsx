@@ -67,6 +67,7 @@ export function FontAutocomplete({
   const [isFilteringQuery, setIsFilteringQuery] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const listViewportRef = useRef<HTMLDivElement | null>(null)
   const lastCommittedValueRef = useRef(value)
   const previewFontFamilyRef = useRef(onPreviewFontFamily)
   const listboxId = useId()
@@ -150,14 +151,19 @@ export function FontAutocomplete({
     setPrevHighlightedValue(value)
     if (!open || visibleSuggestions.length === 0) {
       setHighlightedIndex(-1)
-    } else if (commitMode === 'blur' && !query.trim()) {
-      // Why: an empty blur-mode draft has no pick yet, so Enter commits the draft rather than the saved font.
+    } else if (!query.trim()) {
+      // Why: an empty draft has no pick yet, so Enter must not commit the first suggestion.
       // Opening alone keeps the index: closing resets it to -1, so only an arrow key that opened the menu set one.
       if (visibleSuggestions !== prevVisibleSuggestions || value !== prevHighlightedValue) {
         setHighlightedIndex(-1)
       }
     } else {
-      const selectedIndex = visibleSuggestions.indexOf(value)
+      // Why: in blur mode `value` is still the saved font, so an exact typed name must win the highlight.
+      const exactMatchIndex = isFilteringQuery
+        ? visibleSuggestions.findIndex((font) => font.trim().toLowerCase() === normalizedQuery)
+        : -1
+      const selectedIndex =
+        exactMatchIndex >= 0 ? exactMatchIndex : visibleSuggestions.indexOf(value)
       setHighlightedIndex(Math.max(selectedIndex, 0))
     }
   }
@@ -226,6 +232,10 @@ export function FontAutocomplete({
                 requestSuggestions()
                 setQuery(next)
                 setIsFilteringQuery(true)
+                if (!next.trim()) {
+                  // Nothing is highlighted now, so the list would stay wherever the old pick was.
+                  listViewportRef.current?.scrollTo({ top: 0 })
+                }
                 if (commitMode === 'change') {
                   onChange(next)
                 }
@@ -289,6 +299,9 @@ export function FontAutocomplete({
                 } else if (e.key === 'Enter' && commitMode === 'blur') {
                   e.preventDefault()
                   void commitValue(query)
+                } else if (e.key === 'Enter' && open && !query.trim()) {
+                  e.preventDefault()
+                  handleOpenChange(false)
                 }
               }}
               placeholder={placeholder}
@@ -374,6 +387,7 @@ export function FontAutocomplete({
           <ScrollArea
             className={renderedSuggestions.length > 8 ? 'h-64' : undefined}
             style={popoverAvailableHeightStyle}
+            viewportRef={listViewportRef}
             viewportProps={{ style: popoverAvailableHeightStyle }}
           >
             <div id={listboxId} role="listbox" className="p-1">

@@ -95,9 +95,11 @@ class PREventListener {
       }
       current.coveredFrom = attachedAt + ATTACH_MS
       for (;;) {
-        if (await this.nextEvent(current, subscription, signal)) {
+        const hadEvent = await this.nextEvent(current, subscription, signal)
+        // Each replacement stream misses events while attaching, whether the previous one saw an event or timed out.
+        current.coveredFrom = Date.now() + ATTACH_MS
+        if (hadEvent) {
           // The read waits for the next stream, so a change between the two streams is not missed.
-          current.coveredFrom = Date.now() + ATTACH_MS
           void sleep(ATTACH_MS, signal).then(
             () => this.hooks.changed(current.key),
             () => {}

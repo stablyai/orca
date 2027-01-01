@@ -1,15 +1,15 @@
-import { isNativeChatLocalResolver } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
+import { isNativeChatLocalResolver } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type {
   AgentJournalRenderItem,
   AgentJournalResolution
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionAttachResult,
   AgentSessionHistoryPage,
   AgentSessionHistoryResult,
   AgentSessionMutationResult,
   AgentSessionSubscribeEvent
-} from '../../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import {
   BOUNDED_FRAME_CONTENT_BUDGET_BYTES,
   HISTORY_PAGE_CONTENT_BUDGET_BYTES,
@@ -31,7 +31,9 @@ function resolverDevice(
   if (resolvedBy === caller || (local && isNativeChatLocalResolver(caller))) {
     return { kind: 'current' }
   }
-  const name = local ? ctx.runtime.readMachineName() : ctx.runtime.pairedDeviceName(resolvedBy)
+  const name = local
+    ? ctx.runtime.parts.host.readMachineName()
+    : ctx.runtime.parts.host.pairedDeviceName(resolvedBy)
   return name?.trim() ? { kind: 'named', name } : undefined
 }
 

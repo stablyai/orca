@@ -5,9 +5,9 @@ import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
   ClaudeSignInRequest
-} from '../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './claude-account-folder'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { isClaudeFolderLoginForAccount } from '../selection/observed-claude-managed-login'
 import { claudeGlobalConfigCandidates } from '../../claude/configuration/claude-folder-trust-file'

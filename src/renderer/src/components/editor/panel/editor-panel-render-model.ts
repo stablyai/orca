@@ -1,8 +1,8 @@
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { canPreviewLanguage } from '@/lib/browser/documents/file-preview'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { canPreviewLanguage, isServerTemplateFilePath } from '@/lib/browser/documents/file-preview'
 import type { useAppStore } from '@/store/index'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
-import type { MarkdownDefaultViewMode } from '../../../../../shared/editor/markdown/markdown-default-view-mode'
+import type { MarkdownDefaultViewMode } from '#shared/editor/markdown/markdown-default-view-mode'
 import {
   canOpenMarkdownPreview,
   getEditorToggleModes
@@ -31,7 +31,7 @@ import type {
   ActivePluginCustomEditor,
   CustomEditorViewChoice
 } from '@/store/plugins/file-editors/plugin-custom-editors'
-import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '../../../../../shared/editor/notebooks/notebook-size-limits'
+import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '#shared/editor/notebooks/notebook-size-limits'
 
 type StoreState = ReturnType<typeof useAppStore.getState>
 
@@ -294,6 +294,7 @@ export function getEditorPanelRenderModel({
     canOpenPreview:
       canOpenWorkspaceFileBrowser &&
       canPreviewLanguage(viewerLanguage) &&
+      !isServerTemplateFilePath(activeFile.filePath) &&
       (activeFile.mode === 'edit' || (isSingleDiff && openFileState.canOpen)),
     mdViewMode,
     hasViewModeToggle,

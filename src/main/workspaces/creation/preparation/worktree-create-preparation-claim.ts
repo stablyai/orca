@@ -51,7 +51,7 @@ export function allocatePreparationLocation(
   }
 }
 
-export type PreparationSelectionMissReason = Extract<
+type PreparationSelectionMissReason = Extract<
   PreparedCheckoutMissReason,
   | 'none_armed'
   | 'repo_mismatch'
@@ -60,7 +60,7 @@ export type PreparationSelectionMissReason = Extract<
   | 'wsl_distro_mismatch'
 >
 
-export type PreparationCandidate = {
+type PreparationCandidate = {
   repoPathKey: string
   workspaceRootKey: string
   wslDistro: string
@@ -71,7 +71,7 @@ export type PreparationCandidate = {
   createdAt: number
 }
 
-export type PreparationRequest = {
+type PreparationRequest = {
   repoPathKey: string
   workspaceRootKey: string
   wslDistro: string
@@ -97,7 +97,7 @@ export function preparationEntryKey(
   return `${repoPathKey}\0${workspaceRootKey}\0${canonicalBase}\0${wslDistro}`
 }
 
-export type PreparationSelection<T> =
+type PreparationSelection<T> =
   /** Reuse this canonical base when re-arming to avoid a second ref probe. */
   | { kind: 'exact'; candidate: T; canonicalBase: string }
   | { kind: 'retarget'; candidate: T; canonicalBase: string }

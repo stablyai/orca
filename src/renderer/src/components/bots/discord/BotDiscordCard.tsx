@@ -7,20 +7,22 @@ import {
 } from '@/components/settings/bots/bot-settings-computers'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { setBotConnection, updateBot, useBots } from '@/lib/bot-catalog'
+import { readBots, setBotConnection, updateBot, useBots } from '@/lib/bot-catalog'
+import { isSameBot } from '@/lib/bot-hosts'
 import { botDiscordCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotDiscord, useBotDiscord } from '@/lib/bot-discord-state'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import {
   botDiscordServers,
-  botMemberSource,
+  botMemberKey,
+  discordMembersOf,
   type Bot,
   type BotDiscordServer
-} from '../../../../../shared/bot-types'
+} from '#shared/bot-types'
 import {
   BOT_DISCORD_GUILD_IN_USE,
   discordGuildDefaultBot
-} from '../../../../../shared/connector-bot-discord-contract'
+} from '#shared/connector-bot-discord-contract'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
@@ -52,13 +54,13 @@ export const notifyDiscordKeptOnOtherComputer = (server: string): void => {
   )
 }
 
-export async function removeDiscordServerFromBot(args: {
+async function removeDiscordServerFromBot(args: {
   bot: Bot
   accountBots: readonly Bot[]
   guildId: string
   saveBot: (
     bot: Bot,
-    u: { discordServers: BotDiscordServer[]; members: Bot['members'] }
+    u: { discordServers: BotDiscordServer[]; removeMembers: ReturnType<typeof botMemberKey>[] }
   ) => Promise<unknown>
   disconnectGuild: (guildId: string) => Promise<{ ok: true } | { ok: false; error: string }>
   refresh: () => Promise<unknown>
@@ -66,9 +68,8 @@ export async function removeDiscordServerFromBot(args: {
   const { bot, accountBots, guildId, saveBot, disconnectGuild, refresh } = args
   await saveBot(bot, {
     discordServers: botDiscordServers(bot).filter((e) => e.guildId !== guildId),
-    members: bot.members.filter(
-      (m) => botMemberSource(m) !== 'discord' || m.workspaceId !== guildId
-    )
+    // Only who leaves: the whole list would let back in people taken off elsewhere meanwhile.
+    removeMembers: discordMembersOf(bot.members, guildId).map(botMemberKey)
   })
   if (otherRecordUsesGuild(bot, accountBots, guildId)) {
     return { disconnected: false, keptOnOtherComputer: false, error: null }
@@ -132,7 +133,7 @@ export function BotDiscordCard(p: {
         : keepConnected
           ? t(
               'bots.discord.connection.removeSharedNote',
-              'People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Your account stays connected in {{server}}; disconnect it in Settings › Discord if no other computer uses it.',
+              'People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Your account stays connected in {{server}}; disconnect it in Settings › Bots › Discord if no other computer uses it.',
               vars
             )
           : t(
@@ -153,7 +154,7 @@ export function BotDiscordCard(p: {
         return
       }
       const res = await removeDiscordServerFromBot({
-        bot,
+        bot: readBots().find((entry) => isSameBot(entry, bot)) ?? bot,
         accountBots,
         guildId: server.guildId,
         saveBot: updateBot,
@@ -167,7 +168,7 @@ export function BotDiscordCard(p: {
         toast.error(
           t(
             'bots.discord.connection.disconnectRetryHint',
-            '{{error}} You can retry disconnecting {{server}} in Settings › Discord.',
+            '{{error}} You can retry disconnecting {{server}} in Settings › Bots › Discord.',
             { error, server: place }
           )
         )

@@ -79,7 +79,7 @@ export async function acceptStopTarget(ctx: AgentSessionTurnContext): Promise<Ac
 }
 
 /** Atomically commit withdrawals, event and receipt; null turnId means the turn could not be read. */
-export async function acceptChatStop(
+async function acceptChatStop(
   ctx: AgentSessionTurnContext,
   input: Omit<JournalStopAcceptanceInput, 'liveTurnId'>
 ): Promise<Accepted<{ turnId: string | null; withdrawn?: string[] }>> {

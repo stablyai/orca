@@ -14,22 +14,19 @@ import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-backgrou
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   AUTOMATIONS_CHANGED_EVENT,
   automationsChangedWindowDetail
 } from '@/components/automations/events/automations-changed-window-event'
-import type { Bot } from '../../../../../shared/bot-types'
-import type {
-  BotChangeKind,
-  BotChangeScope
-} from '../../../../../shared/bots/core/bot-change-scope'
+import type { Bot } from '#shared/bot-types'
+import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import type { BotHostRead } from './bot-host-read-store'
 import {
   onBotDocumentVisibilityChange,
   onBotSystemResumed,
   onBotWindowFocus
-} from '../core/bot-visibility-listener'
+} from '@/lib/bot-visibility-listener'
 
 export {
   createBotHostRead,
@@ -37,8 +34,8 @@ export {
   type BotHostReadState,
   type BotReadSettled
 } from './bot-host-read-store'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** The changes the store sees first: a read of none of them (items) re-reads on its host's notices only. */
@@ -202,7 +199,7 @@ export function useBotHostRead<T, S = T>(
       if (environmentId) {
         noteRelayedHostCatchUp(environmentId)
       }
-      read.request({ hostId, id: botId })
+      read.request({ hostId, id: botId }, 'poll')
     }
   }, [read, botId, hostId])
   usePairedActivityRefresh(rereadHeld && (bot?.handedPairedWorkspaces?.length ?? 0) > 0, refresh)
@@ -214,7 +211,7 @@ export function watchBotHostRead<T>(
   read: BotHostRead<T>,
   ref: BotRef,
   observedKinds: readonly BotChangeKind[] = read.kinds,
-  revalidateOnReturnMs?: number
+  revalidateOnReturn?: number | 'failed'
 ): () => void {
   const { id: botId, hostId } = ref
   const entryKey = botRefKey(ref)
@@ -226,7 +223,9 @@ export function watchBotHostRead<T>(
       read.noteMissed(ref, parts)
     }
   }
-  const watchReturn = hostId !== LOCAL_EXECUTION_HOST_ID && revalidateOnReturnMs !== undefined
+  const watchReturn =
+    revalidateOnReturn === 'failed' ||
+    (hostId !== LOCAL_EXECUTION_HOST_ID && revalidateOnReturn !== undefined)
   const onReturn = (): void => {
     if (document.visibilityState !== 'visible') {
       return
@@ -237,7 +236,10 @@ export function watchBotHostRead<T>(
       (watchReturn &&
         readBotHostState(hostId) === 'live' &&
         !read.reading(entryKey) &&
-        (read.refreshFailed(entryKey) || age < 0 || age >= revalidateOnReturnMs))
+        (read.refreshFailed(entryKey) ||
+          (revalidateOnReturn === 'failed'
+            ? read.state(entryKey) === 'failed'
+            : age < 0 || age >= revalidateOnReturn)))
     ) {
       read.request(ref, 'background')
     }

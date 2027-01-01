@@ -1,6 +1,6 @@
 import { parseTomlSingleLineStringValue } from './config-toml-line-scan'
 
-export type ParsedTomlKeyPath = {
+type ParsedTomlKeyPath = {
   segments: string[]
   end: number
 }
@@ -30,7 +30,7 @@ export function parseTomlTableHeaderPath(header: string): ParsedTomlTableHeaderP
   if (!parsed || parsed.end !== source.length) {
     return null
   }
-  return { ...parsed, isArray }
+  return { segments: parsed.segments, end: parsed.end, isArray }
 }
 
 export function parseTomlKeyPath(source: string, offset = 0): ParsedTomlKeyPath | null {

@@ -12,6 +12,10 @@ import {
   getProjectGroupSubtreeIds,
   normalizeProjectGroupName
 } from '../../../shared/project/groups/project-groups'
+import {
+  applyHookSettingsChange,
+  hasHookSettingsChange
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { getNextRootProjectOrder } from '../../../shared/sidebar-list/sections/root-project-order'
 import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
 import {
@@ -25,7 +29,7 @@ import { assertWslMoveProjectGroupsDeletable } from '../moving-wsl-projects/quie
 import { migrateFolderWorkspaceToWorktreeMeta } from '../loading-store/profile-loading/folder-workspace-to-worktree-migration'
 
 export type ProjectGroupMutationOperations = {
-  state: PersistedState
+  runtime: { readonly state: PersistedState }
   scheduleSave: (domains: ProfileSaveDomains) => void
   removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId: string) => void
   pruneMobileClientTabSelections: (matchesWorktreeId: (worktreeId: string) => boolean) => void
@@ -40,7 +44,7 @@ export class ProjectGroupPersistenceOperations {
   constructor(private readonly operations: ProjectGroupMutationOperations) {}
 
   private get state(): PersistedState {
-    return this.operations.state
+    return this.operations.runtime.state
   }
 
   private scheduleSave(domains: ProfileSaveDomains): void {
@@ -181,6 +185,9 @@ export class ProjectGroupPersistenceOperations {
     }
     if (updates.hookSettings !== undefined) {
       group.hookSettings = updates.hookSettings
+    }
+    if (!hasHookSettingsChange(group.hookSettings, updates)) {
+      group.hookSettings = applyHookSettingsChange(group.hookSettings, updates)
     }
     group.updatedAt = Date.now()
   }
