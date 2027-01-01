@@ -31,6 +31,9 @@ type RemoteBots = NonNullable<z.infer<typeof BotGroupCreate>['remoteBots']>
 /** Asks whose mail is being handed to their computer now, by request id. */
 const sending = new Set<string>()
 
+/** By group: a post whose words wait for the chat host to start is not overtaken by a later one. */
+const preparingWords = new Map<string, Promise<void>>()
+
 /** Whether this ask's mail is being handed over now; one stored as sending that is not may or may
  *  not have reached its computer. */
 export function isRemoteAskInFlight(requestId: string): boolean {
@@ -200,6 +203,19 @@ export async function deliverRemoteAsks(
   try {
     const group = groups.store.get(message.groupId)
     const machine = groups.runtime.parts.host.readMachineName()
+    const ensureHost = () =>
+      groups.runtime.parts.chatHost.ensureStructuredAgentSessionHost({ refuseDuringShutdown: true })
+    const words = await runKeyedSerializedOperation(preparingWords, message.groupId, async () => ({
+      summary: await remoteQuestionSummary(message, ensureHost),
+      questions: new Map(
+        await Promise.all(
+          asks.map(
+            async ({ requestId }) =>
+              [requestId, await questions?.get(requestId)?.write(ensureHost)] as const
+          )
+        )
+      )
+    }))
     await Promise.all(
       [...Map.groupBy(asks, (ask) => ask.environmentId)].map(
         async ([environmentId, computerAsks]) => {
@@ -224,12 +240,11 @@ export async function deliverRemoteAsks(
           try {
             for (const ask of computerAsks) {
               try {
-                const question = questions?.get(ask.requestId)
                 const copies = await copyFilesToRemoteChat(
                   groups.runtime,
                   server,
                   ask.chatSessionId,
-                  question?.files ?? []
+                  questions?.get(ask.requestId)?.files ?? []
                 )
                 // Stopped while its computer was reached or its files were copied.
                 if (storedAsk(groups, message.id, ask.requestId)?.stopped) {
@@ -242,8 +257,8 @@ export async function deliverRemoteAsks(
                   chat: ask.chatSessionId,
                   homeOnceClosed: true,
                   senderLabel: `${group.name} on ${machine}`,
-                  subject: `In ${group.name}: ${remoteQuestionSummary(message)}`,
-                  body: question?.body(copies),
+                  subject: `In ${group.name}: ${words.summary}`,
+                  body: words.questions.get(ask.requestId)?.(copies),
                   type: 'question',
                   sender: { name: group.name, computer: machine }
                 })

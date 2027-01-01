@@ -13,6 +13,7 @@ import { retryBotToolCheck } from '@/lib/bots/settings/bot-tools-revision'
 import type { Bot } from '#shared/bot-types'
 import type { BotOwnTool, BotToolProblem } from '#shared/bot-tools'
 import type { WebhookCallRow, WebhookSummary } from '#shared/rpc-contract/webhooks-params'
+import type { ConnectorWorksAs } from '#shared/connectors/connector-works-as'
 import { mascotAvatar } from '#shared/bot-avatar'
 import { errorMessage } from '#shared/errors/error-message'
 import { BotConnectorsSection } from '../../settings/bots/BotConnectorsSection'
@@ -105,6 +106,8 @@ export type StubOptions = {
   host?: 'paste' | 'finishing' | 'old-host'
   /** A Google setup run the host still has open for every bot. */
   googleSetupRunning?: boolean
+  /** Whose name the first bot works under in Linear. */
+  linearWorksAs?: ConnectorWorksAs
   /** gh is signed out on the host the bot runs on. */
   ghSignedOut?: boolean
   /** The bot's hooks and the calls each one lists; none by default. */
@@ -170,7 +173,10 @@ export function stub(options: StubOptions): void {
                 defaultBotId: null
               }
             ]
-          : []
+          : [],
+        ...(options.linearWorksAs
+          ? { worksAs: [{ botId: base.id, workspaceId: 'org-globex', as: options.linearWorksAs }] }
+          : {})
       }
     }),
     members: notAnswered,

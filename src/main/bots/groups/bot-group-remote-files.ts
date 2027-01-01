@@ -37,8 +37,11 @@ export function splitFileReferences(text: string): (string | FileReference)[] {
   return [...parts, text.slice(last)].filter((part) => part !== '')
 }
 
-/** Copies each file into `sessionId`'s chat on `server`: the path there, by the path here. One that
- *  can't be read or taken is left out, so the question still goes. Each entry of `files` lists the
+/** The path there of each file that exists here, by its path here; null for one that wasn't copied. */
+export type RemoteFileCopies = ReadonlyMap<string, string | null>
+
+/** Copies each file into `sessionId`'s chat on `server`. One that can't
+ *  be read or taken doesn't keep the question back. Each entry of `files` lists the
  *  paths a reference may mean; the first that exists is the file. */
 export async function copyFilesToRemoteChat(
   runtime: {
@@ -47,8 +50,8 @@ export async function copyFilesToRemoteChat(
   server: OrchestrationWorkerServer,
   sessionId: string,
   files: readonly (readonly string[])[]
-): Promise<Map<string, string>> {
-  const copies = new Map<string, string>()
+): Promise<RemoteFileCopies> {
+  const copies = new Map<string, string | null>()
   const call = (method: string, params: unknown) =>
     runtime.parts.orchestration.callOrchestrationWorkerServer(
       server.environmentId,
@@ -65,6 +68,7 @@ export async function copyFilesToRemoteChat(
         continue
       }
       const { path, info } = found
+      copies.set(path, null)
       if (!info.isFile() || info.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
         continue
       }

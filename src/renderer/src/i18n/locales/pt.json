@@ -5146,7 +5146,6 @@
       "cba0fafda5": "A página ativa permanece aberta. Tente novamente na lista ou alterne de visualização.",
       "1468601e7b": "A lista de espaços de trabalho encontrou um erro.",
       "bdc71dddc9": "O espaço de trabalho ativo permanece aberto. Tente novamente na lista ou alterne de visualização.",
-      "c1cf0b0e4a": "Recolher painel",
       "8504ddf267": "O aplicativo continua em execução. Tente novamente a visualização ou use o menu para relatar os detalhes da falha.",
       "df1d56bf87": "A visualização do espaço de trabalho encontrou um erro.",
       "9e0b441a91": "Alternar barra lateral direita",
@@ -6404,6 +6403,7 @@
           "registerForWindowsShell": "Registre {{path}} para usar o Orca pelo Prompt de Comando ou PowerShell.",
           "devLauncherOnly": "O modo de desenvolvimento usa um launcher gerado apenas para validação.",
           "differentLauncher": "{{path}} aponta para outro launcher.",
+          "failedUpdateCopy": "O Orca está em execução a partir de uma pasta temporária deixada por uma atualização que falhou. Reinstale o Orca para usar a CLI em outros terminais.",
           "launcherMissing": "O launcher da CLI incluído está ausente nesta versão do Orca.",
           "noWslDistro": "Nenhuma distribuição WSL está disponível.",
           "notOrcaLauncherScript": "{{path}} existe, mas não é um script inicializador do Orca.",
@@ -11485,6 +11485,7 @@
           "pathGroup": "Como o celular alcança este computador",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "O celular pode estar na rede celular ou em qualquer Wi-Fi. Login necessário somente para o Relay.",
+          "signedInDescription": "O celular pode estar na rede celular ou em qualquer Wi-Fi.",
           "relayUnavailable": "O Orca Relay não está disponível nesta versão. Use a LAN.",
           "signIn": "Entrar para o Relay",
           "signInAgain": "Entrar novamente",
@@ -12607,9 +12608,6 @@
           "envNamesMore": "{{names}} +{{count}} mais",
           "envExposedAllowlist": "Os scripts são executados neste computador e recebem estas credenciais de passEnv: {{names}}.",
           "envExposedAll": "Os scripts são executados neste computador com todo o seu ambiente, incluindo {{names}}. Defina passEnv na receita para passar apenas o necessário."
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "O Orca Relay está em beta."
         },
         "shortcutDefinitionCatalog": {
           "missionControlConflict": "Bloqueado pelo Mission Control. Remapeie aqui ou altere nos Ajustes do Sistema.",
@@ -21108,7 +21106,6 @@
             "terminalNotFoundBody": "O Orca reconectará quando ele voltar. Reconecte para tentar agora."
           },
           "TerminalPane": {
-            "ac112e9036": "Remover título",
             "f984ab2a30": "Remover título do painel: {{value0}}",
             "cc5a2dc706": "Editar título do painel: {{value0}}",
             "7dbbfcbecc": "Título do painel"
@@ -21316,7 +21313,7 @@
           "65b3f2e8bc": "Gerando…",
           "27735e5f4e": "QR de Pareamento",
           "010dddcf27": "Copiar código de pareamento",
-          "4c1df4eba7": "Não consegue escanear?",
+          "pasteOnPhone": "No Orca Mobile, toque em “Colar código”.",
           "85067b9e06": "Atualizar interfaces de rede",
           "dfd2aa9d5d": "Rede",
           "3960f5c339": "Etapa 2 de 2",
@@ -21346,13 +21343,12 @@
           "noRelayCode": "Nenhum código de pareamento disponível",
           "noPairingCode": "Nenhum código de pareamento disponível",
           "qrSignInRequired": "Entre para criar um código de pareamento do Relay",
-          "qrRenderFailed": "O QR não pôde ser renderizado — copie o código abaixo",
+          "qrRenderFailed": "O QR não pôde ser renderizado. Copie o código de pareamento.",
           "qrGeneratePrompt": "Gere um código de pareamento para continuar",
           "pairingCodeReady": "Código de pareamento pronto",
           "pairThisMac": "Pareie este Mac.",
           "pairThisPc": "Pareie este PC.",
           "pairThisComputer": "Pareie este computador.",
-          "directAddressDisclosure": "Conexão local",
           "directAddressHint": "Escolha uma conexão próxima mais rápida por Wi-Fi ou Tailscale. O Relay ainda funciona quando você está longe.",
           "androidHelp": {
             "guide": "Guia de instalação"
@@ -26485,6 +26481,8 @@
       "explicitChatWindows": "O chat deste agente ainda não está disponível no Windows. Abra-o em um terminal.",
       "fork": {
         "action": "Criar ramificação a partir desta resposta",
+        "lockedAction": "Ramificar chat",
+        "lockedHint": "Ou ramifique a partir da última resposta e envie sua mensagem no novo chat.",
         "hostUnsupported": "Este host executa uma versão antiga do Orca. Atualize o Orca no host e tente novamente.",
         "pending": "Criando ramificação deste chat…",
         "checking": "Verificando se este chat pode ser ramificado…",
@@ -29864,6 +29862,8 @@
         "ownerSilent": "O dispositivo que iniciou este login parou de responder.",
         "superseded": "Uma alteração de conta neste host interrompeu o login. Inicie novamente.",
         "noPrompt": "O comando de login do servidor não mostrou um link de login em um minuto. Atualize o Orca no servidor e tente novamente.",
+        "addUnsupported": "Este servidor executa uma versão antiga do Orca que não permite adicionar contas a partir daqui. Atualize o Orca nesse servidor ou execute `orca account add` em um terminal nele.",
+        "reauthUnsupported": "Este servidor executa uma versão antiga do Orca que não permite autenticar contas novamente a partir daqui. Atualize o Orca nesse servidor, ou remova a conta e adicione-a novamente.",
         "failed": "Falha no login. Tente novamente."
       }
     },
@@ -30941,6 +30941,8 @@
       "tabReopenClosed": "Reabrir aba fechada",
       "tabMoveLeft": "Mover aba ativa para a esquerda",
       "tabMoveRight": "Mover aba ativa para a direita",
+      "tabFocusNextPane": "Focar o próximo painel (todos os tipos)",
+      "tabFocusPreviousPane": "Focar o painel anterior (todos os tipos)",
       "tabNextSameType": "Próxima aba (mesmo tipo)",
       "tabPreviousSameType": "Aba anterior (mesmo tipo)",
       "tabNextAllTypes": "Próxima aba (todos os tipos)",
@@ -31031,7 +31033,9 @@
       "botItemBack": "Voltar aos itens",
       "editorNavigateBack": "Navegar para trás",
       "editorNavigateForward": "Navegar para frente",
-      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho"
+      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho",
+      "chatMoveEarlier": "Mover chat para antes do painel anterior",
+      "chatMoveLater": "Mover chat para depois do próximo painel"
     },
     "group": {
       "global": "Global",
@@ -31268,7 +31272,11 @@
         "hostRestarted": "O host reiniciou durante o envio do anexo.",
         "overLimit": "'{{fileName}}' tem {{fileSize}} e excede o limite de {{limit}} para anexos no chat"
       }
-    }
+    },
+    "moveLeft": "Mover chat para a esquerda",
+    "moveRight": "Mover chat para a direita",
+    "moveUp": "Mover chat para cima",
+    "moveDown": "Mover chat para baixo"
   },
   "wslRuntimeRetired": {
     "hint": "Para executar agentes no WSL, adicione o projeto no host WSL dele.",
@@ -33928,6 +33936,7 @@
     },
     "row": {
       "runsOn": "Em execução em {{host}}",
+      "noLongerShared": "Não está mais compartilhado",
       "disconnected": "Desconectado",
       "hostFull": "Limite de conexões atingido",
       "idle": "Inativo",
@@ -34499,7 +34508,10 @@
       "reachTelegram": "Publicar no Telegram como {{name}}",
       "reachLark": "Publicar no Feishu / Lark como {{name}}",
       "reachChatApp": "Publicar neste app de chat como {{name}}",
-      "reachTeams": "Publicar no Microsoft Teams como {{name}}"
+      "reachTeams": "Publicar no Microsoft Teams como {{name}}",
+      "controlBriefOwnName": "Eles podem fazer {{name}} trabalhar no {{service}}, com o próprio nome dele.",
+      "controlBriefIfAddedOwnName": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no {{service}}, com o próprio nome dele.",
+      "reachOwnName": "Trabalhar no {{service}} como {{name}}"
     },
     "automations": {
       "failed": "Falhou",
@@ -36037,6 +36049,14 @@
         "title": "Sair de {{workspace}}?",
         "one": "{{bots}} responde lá agora. Ele para até você entrar neste workspace de novo.",
         "many": "{{bots}} respondem lá agora. Eles param até você entrar neste workspace de novo."
+      },
+      "worksAs": {
+        "account": "Trabalha como {{name}}, seu login do Linear neste computador.",
+        "accountOnHost": "Trabalha como {{name}}, seu login do Linear em {{host}}.",
+        "stopped": "O login de {{name}} parou de funcionar. {{bot}} não trabalha no Linear até que ele seja reconectado.",
+        "bot": "Trabalha como {{bot}} (via Orca).",
+        "stoppedConnect": "O login de {{name}} parou de funcionar. {{bot}} não trabalha no Linear até que ele seja reconectado. <action>Conectar novamente</action>",
+        "botSignIn": "Trabalha como {{bot}} (via Orca). <action>Entre no Linear</action> para que ele trabalhe como você."
       }
     },
     "whoCanAsk": {
@@ -36203,6 +36223,7 @@
       "reconnecting": "Reconectando…",
       "credentialsUnreadable": "Não foi possível ler as credenciais",
       "credentialsUnreadableOwner": "Não foi possível ler as credenciais salvas em {{host}}. O proprietário precisa configurar novamente nesse computador.",
+      "ownerConnects": "Só o proprietário deste bot pode conectar este app.",
       "failedToStart": "Falha ao iniciar"
     },
     "lookSteps": {
@@ -36400,6 +36421,10 @@
       },
       "teammate": "Colega de equipe",
       "everyone": {
+        "offTitle": "Desativar o acesso de todos da equipe {{team}}?",
+        "offTitleUnnamed": "Desativar o acesso de todos da sua equipe?",
+        "offBody": "Eles perdem o acesso a {{agent}}. Os espaços de trabalho deles no seu computador são fechados, e as automações criadas para eles são pausadas. Os chats deles permanecem. As pessoas que você adicionou manualmente mantêm o acesso.",
+        "offConfirm": "Desativar",
         "title": "Todos da equipe",
         "tooMany": "{{team}} tem pessoas demais. Um bot pode ser compartilhado com até {{max}}.",
         "paused": "Em pausa, porque o Orca não consegue verificar agora quem está em {{team}}.",
@@ -36552,7 +36577,11 @@
       "viewing": "Visualizando o espaço de trabalho de {{name}}",
       "back": "Voltar",
       "backTip": "Voltar (Esc)",
-      "title": "Pessoas"
+      "title": "Pessoas",
+      "workspaceFailed": "Não foi possível carregar o espaço de trabalho de {{name}}. Volte e abra-o novamente.",
+      "workspaceLoading": "Carregando o espaço de trabalho de {{name}}…",
+      "workspaceNoHome": "{{name}} ainda não tem um Home Chat. Ele começa quando essa pessoa abre {{bot}}.",
+      "workspaceNoTabs": "{{name}} não tem abas abertas."
     },
     "offline": "Offline",
     "telegram": {
@@ -36830,7 +36859,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
-      "unshared": "Este agente não está mais compartilhado."
+      "unshared": "Este agente não está mais compartilhado.",
+      "ownerLeft": "{{owner}} não está mais em {{team}}, por isso {{bot}} não está mais compartilhado.",
+      "removeEnded": "Remover {{bot}}"
     },
     "windowMenu": {
       "busy": "O bot já está sendo movido entre janelas.",
@@ -37183,7 +37214,8 @@
         "title": "Atualizar {{name}} no Teams",
         "how": "O Teams ainda mostra o nome antigo. Seu administrador do Teams o atualiza com este arquivo.",
         "message": "Atualize o assistente {{name}} no centro de administração do Teams: abra-o em Gerenciar aplicativos, escolha Carregar arquivo e selecione o arquivo anexado.",
-        "addAgain": "Depois da atualização, remova {{name}} de cada equipe e adicione de novo. Caso contrário, ele pode deixar de ver mensagens anteriores nas conversas."
+        "addAgain": "Depois da atualização, remova {{name}} de cada equipe e adicione de novo. Caso contrário, ele pode deixar de ver mensagens anteriores nas conversas.",
+        "files": "Para enviar arquivos a {{name}} em uma mensagem direta, primeiro um administrador o atualiza no Teams e depois cada pessoa clica em “Atualizar agora” no chat com ele."
       },
       "unreadable": {
         "team": "{{name}} não consegue ler mensagens anteriores em {{team}}. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo.",
@@ -37199,7 +37231,8 @@
     "member": {
       "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
       "adminOnly": "Só um administrador pode fazer isso.",
-      "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir."
+      "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir.",
+      "teamOwnerLeft": "{{owner}} não está mais em {{team}}, por isso você não pode usar {{bot}} no momento."
     },
     "delete": {
       "chats": "Isto exclui para sempre {{name}} e todos os chats dele.",

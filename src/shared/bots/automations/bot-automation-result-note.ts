@@ -7,7 +7,12 @@ import {
 import { createMarkdownFenceTracker } from '../../markdown/markdown-fence-scanner'
 import { stripInlineMarkdown } from '../../markdown/markdown-plain-inline'
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
-import { withoutPendingNativeChatVisualDirectiveTail } from '../../native-chat/visuals/native-chat-visual-directive'
+import {
+  isNativeChatDirectiveLine,
+  nativeChatVisualDirectiveLines,
+  parseNativeChatVisualDirectiveLine,
+  withoutPendingNativeChatVisualDirectiveTail
+} from '../../native-chat/visuals/native-chat-visual-directive'
 import { fenceQuotedText } from '../../quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import type {
@@ -29,6 +34,7 @@ export type AutomationResultNote = {
   trigger: 'schedule' | 'event'
   /** `sentHere`: no run, but the bot's post from outside this chat (see `makeSentPostNote`). */
   outcome: 'finished' | 'couldNotFinish' | 'sentHere'
+  /** What the run said; without words, its pages' names, for clients that can't draw them. */
   result: string
   /** `result` with the directives of the pages the run wrote, read from `sessionId`'s folder; absent
    *  without one. Clients that predate it, and the agent, keep to `result`. */
@@ -69,6 +75,27 @@ function clipPages(text: string): string {
         sliceAtCodeUnitLimit(text, AUTOMATION_RESULT_NOTE_MAX_CHARS - 1)
       )}…`
     : text
+}
+
+/** Each page's title, else its file name. */
+function pageNames(pages: string): string {
+  const names = nativeChatVisualDirectiveLines(pages).map((line) => {
+    const page = parseNativeChatVisualDirectiveLine(line)
+    return page?.title ?? page?.file
+  })
+  return [...new Set(names)].join('\n')
+}
+
+/** The run's own words: empty when `result` only names its pages, which the page already shows. */
+export function automationResultWords(
+  note: Pick<AutomationResultNote, 'result' | 'resultWithPages'>
+): string {
+  const onlyPages =
+    note.resultWithPages &&
+    note.resultWithPages
+      .split('\n')
+      .every((line) => line.trim() === '' || isNativeChatDirectiveLine(line))
+  return onlyPages ? '' : note.result
 }
 
 export function automationResultNoteClientMessageId(runId: string): string {
@@ -124,10 +151,11 @@ export function makeAutomationResultNote(
   note: Omit<AutomationResultNote, 'result' | 'readWith'> & { result: string }
 ): AutomationResultNote {
   const { resultWithPages, ...rest } = note
+  const pages = clipPages(resultWithPages?.trim() ?? '')
   return {
     ...rest,
-    result: clip(note.result.trim(), AUTOMATION_RESULT_NOTE_MAX_CHARS),
-    ...(resultWithPages ? { resultWithPages: clipPages(resultWithPages.trim()) } : {})
+    result: clip(note.result.trim(), AUTOMATION_RESULT_NOTE_MAX_CHARS) || pageNames(pages),
+    ...(pages ? { resultWithPages: pages } : {})
   }
 }
 

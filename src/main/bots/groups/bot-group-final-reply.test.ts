@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -403,4 +403,12 @@ it('sends the file a post names, not one whose name lacks its last mark', async 
   await groups.send({ groupId, messageId: 'post', revision, text }, { local: true })
   await vi.waitFor(() => expect(delivered).toHaveLength(1))
   expect(uploaded).toEqual(['plan.pdf!'])
+
+  rmSync(join(directory, 'plan.pdf!'))
+  mkdirSync(join(directory, 'plan.pdf!'))
+  const both = `${text} then @"${join(directory, 'plan.pdf')}"`
+  await groups.send({ groupId, messageId: 'both', revision, text: both }, { local: true })
+  await vi.waitFor(() => expect(delivered).toHaveLength(2))
+  expect(delivered[1].body).toContain(`@Atlas read plan.pdf! then @${STORED}`)
+  expect(delivered[1].body).toContain("weren't sent to you: plan.pdf")
 })
