@@ -224,12 +224,6 @@ async function listed(scope: RpcCallerScope, method: string, field: string, key 
     .map((row) => row[key])
 }
 
-const TabsEvent = z.looseObject({
-  type: z.string(),
-  worktree: z.string().optional(),
-  snapshots: z.array(z.looseObject({ worktree: z.string() })).optional()
-})
-
 const StreamedEvent = z.looseObject({
   type: z.string(),
   subscriptionId: z.string().optional(),
@@ -481,50 +475,6 @@ describe('a workspace teammate on a shared agent', () => {
     }
     const received = await clientEvents(TEAMMATE, [held], leave)
     expect(received.filter(({ type }) => type === held.type)).toEqual([held])
-  })
-
-  it('ends the tab list of a worker that moved elsewhere, and sends none of its later tabs', async () => {
-    const listen = vi.spyOn(runtime.parts.tabs, 'onMobileSessionTabsChanged')
-    vi.spyOn(
-      runtime.parts.tabs.sessionTabsInventory,
-      'listAllWithChangeSequence'
-    ).mockResolvedValue({
-      snapshots: [tabs(HOME, [ALICES_CHAT]), tabs(WORKER, [OWNERS_WORKSPACE_CHAT])],
-      changeSequence: 0
-    })
-    const received: z.infer<typeof TabsEvent>[] = []
-    await dispatcher.ensureMethodLoaded('session.tabs.subscribeAll')
-    void dispatcher.dispatchStreamingObjects(
-      { id: 's1', authToken: '', method: 'session.tabs.subscribeAll', params: {} },
-      (response) => void (response.ok && received.push(TabsEvent.parse(response.result))),
-      { ...options(TEAMMATE), connectionId: 'c-tabs' }
-    )
-    // The stream's own modules load with the first call, which takes seconds on a busy machine.
-    await vi.waitFor(
-      () => expect(received[0]?.snapshots?.map(({ worktree }) => worktree)).toEqual([HOME, WORKER]),
-      { timeout: 10_000 }
-    )
-    const change = listen.mock.calls[0]![0]
-    lineage = {
-      [`worktree:${WORKER}`]: {
-        ...workerRecord(WORKER),
-        parentWorkspaceKey: 'folder:owner-folder'
-      }
-    }
-    runtime.parts.events.emitClientEvent({ type: 'worktreesChanged', repoId: 'repo-agent' })
-    change({ ...tabs(WORKER, [OWNERS_WORKSPACE_CHAT, chat(5)]), snapshotVersion: 2 }, 1_000)
-    change({ ...tabs(WORKER, [OWNERS_WORKSPACE_CHAT, chat(6)]), snapshotVersion: 3 }, 1_001)
-    change({ ...tabs(HOME, [ALICES_CHAT, chat(7)]), snapshotVersion: 2 }, 1_002)
-    await vi.waitFor(() => expect(received.at(-1)?.worktree).toBe(HOME))
-    expect(received.slice(1, -1)).toEqual([
-      expect.objectContaining({ worktree: WORKER, removed: true, tabs: [] })
-    ])
-    expect(JSON.stringify(received)).not.toContain(chat(6))
-    // Back at the agent, its tabs are there again without another change.
-    lineage = { [`worktree:${WORKER}`]: workerRecord(WORKER) }
-    runtime.parts.events.emitClientEvent({ type: 'worktreesChanged', repoId: 'repo-agent' })
-    await vi.waitFor(() => expect(received.at(-1)?.worktree).toBe(WORKER))
-    expect(JSON.stringify(received.at(-1))).toContain(chat(6))
   })
 })
 

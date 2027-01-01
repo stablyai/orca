@@ -53,7 +53,7 @@ export class RemovedTabLists {
   }
 }
 
-export function removedTabList(worktreeId: string): RuntimeMobileSessionTabsRemovedResult {
+function removedTabList(worktreeId: string): RuntimeMobileSessionTabsRemovedResult {
   return {
     worktree: worktreeId,
     publicationEpoch: `removed:${Date.now().toString(36)}`,

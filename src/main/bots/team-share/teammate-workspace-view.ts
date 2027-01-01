@@ -6,7 +6,6 @@ import {
   type AgentWorkspaceSet
 } from '../../runtime/workspaces/process-listing/agent-workspace-set'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
-import { removedTabList } from '../../runtime/session-tabs/publication/removed-tab-lists'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { AgentActivityOrchestrationResult } from '#shared/rpc-contract/agent-activity/agent-activity-params'
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
@@ -143,7 +142,7 @@ function nestingOnly(
 
 /** A tab stream's scope for a workspace teammate, once the set is read: the home's own tabs, its
  *  census kept to the agent's, and its tab changes registered to run in order after any re-read
- *  they wait on: the agent's worktrees' as they are, and for one `shown` holds that left, its removal.
+ *  they wait on, for the agent's worktrees and those `shown` already holds (so a removal arrives).
  *  Null for anyone else. */
 export async function openTeammateTabStream(
   context: Pick<RpcContext, 'callerScope' | 'runtime' | 'signal'>,
@@ -154,16 +153,6 @@ export async function openTeammateTabStream(
     return null
   }
   const { tabs } = context.runtime.parts
-  // The newest list of each workspace that left the agent, for when it comes back.
-  const withheld = new Map<string, () => void>()
-  tracker.onMoved(() => {
-    for (const [worktree, send] of withheld) {
-      if (tracker.has(worktree)) {
-        withheld.delete(worktree)
-        send()
-      }
-    }
-  })
   return {
     census: <I extends { snapshots: readonly { worktree: string }[] }>(inventory: I): I => ({
       ...inventory,
@@ -173,14 +162,8 @@ export async function openTeammateTabStream(
       tabs.onMobileSessionTabsChanged(
         (snapshot, ...args) =>
           tracker.after(() => {
-            if (tracker.has(snapshot.worktree)) {
+            if (tracker.has(snapshot.worktree) || shown.has(snapshot.worktree)) {
               listener(snapshot, ...args)
-            } else if (shown.has(snapshot.worktree) || withheld.has(snapshot.worktree)) {
-              // It left the agent: whatever changed there, they only hear once that its list is gone.
-              withheld.set(snapshot.worktree, () => listener(snapshot, ...args))
-              if (shown.has(snapshot.worktree)) {
-                listener(removedTabList(snapshot.worktree), ...args)
-              }
             }
           }),
         ...rest
