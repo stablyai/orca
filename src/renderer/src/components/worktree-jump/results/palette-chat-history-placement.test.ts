@@ -33,7 +33,15 @@ const arrive = (first: string[], next: string[], slotMayGrow: boolean) => {
   const search = {}
   const place = (ids: string[]) =>
     placeChatHistory(
-      { search, paint, items: ids.map(chat), count: ids.length, expanded: 0 },
+      {
+        search,
+        paint,
+        items: ids.map(chat),
+        count: ids.length,
+        expanded: 0,
+        messages: 'off',
+        hasMore: false
+      },
       { sections: 2, hasOtherMatches: false, bestQualityRank: 2, hasSectionBelow: false }
     )
   paint.record({ ...place(first), search, expanded: 0, slotMayGrow })
@@ -49,7 +57,15 @@ describe('names that arrive after the list was painted', () => {
     const rows = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(chat)
     for (let count = 3; count <= rows.length; count++) {
       const placed = placeChatHistory(
-        { search, paint, items: rows.slice(0, count), count, expanded: 0 },
+        {
+          search,
+          paint,
+          items: rows.slice(0, count),
+          count,
+          expanded: 0,
+          messages: 'off' as const,
+          hasMore: false
+        },
         { sections: 2, hasOtherMatches: false, bestQualityRank: 2, hasSectionBelow: false }
       )
       paint.record({ ...placed, search, expanded: 0, slotMayGrow: true })
@@ -59,7 +75,15 @@ describe('names that arrive after the list was painted', () => {
 
   it('leaves room for Bots even when no workspaces or tabs match', () => {
     const items = ['a', 'b', 'c', 'd', 'e', 'f'].map(chat)
-    const results = { search: {}, paint: createChatHistoryPaint(), items, count: 6, expanded: 0 }
+    const results = {
+      search: {},
+      paint: createChatHistoryPaint(),
+      items,
+      count: 6,
+      expanded: 0,
+      messages: 'off' as const,
+      hasMore: false
+    }
     const live = {
       sections: 0,
       bestQualityRank: Infinity,
@@ -106,5 +130,34 @@ describe('names that arrive after the list was painted', () => {
     const atEnd = arrive(['a', 'b', 'c'], ['a', 'b', 'c', 'd'], false)
     expect(atEnd.rows).toEqual([['a', 'b', 'c'], ['d']])
     expect(atEnd.end.overflowCount).toBe(0)
+  })
+
+  it('add a match in messages without moving a selected "See more"', () => {
+    const paint = createChatHistoryPaint()
+    const search = {}
+    const inMessages = {
+      ...chat('m'),
+      chat: {
+        id: 'm',
+        hostId: 'local' as const,
+        sessionId: 'm',
+        workspaceId: 'w',
+        name: 'm',
+        updatedAt: 0,
+        excerpt: 'words'
+      }
+    }
+    const names = ['a', 'b', 'c', 'd'].map(chat)
+    const place = (messages: 'waiting' | 'settled', items: ExtraPaletteItem[]) =>
+      placeChatHistory(
+        { search, paint, items, count: items.length, expanded: 0, messages, hasMore: false },
+        { sections: 2, hasOtherMatches: false, bestQualityRank: 2, hasSectionBelow: false }
+      )
+    const first = place('waiting', names)
+    expect(first.slot).toMatchObject({ visible: names.slice(0, 2), overflowCount: 2 })
+    paint.record({ ...first, search, expanded: 0, slotMayGrow: false })
+    const late = place('settled', [...names, inMessages])
+    expect(late.slot).toMatchObject({ visible: names.slice(0, 2), overflowCount: 2 })
+    expect(late.end.visible).toEqual([inMessages])
   })
 })
