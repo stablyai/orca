@@ -24,7 +24,7 @@ export class JournalSqlBackgroundMaintenance {
   /** Resumed when compressed writes turn back on. */
   readonly storedOutput = new JournalStoredOutputPass()
   private readonly derivedJsonCleanup = new JournalDerivedJsonCleanupPass()
-  private kimiCompactionPending = true
+  private kimiCompactedGeneration = -1
   private retiredAfter: string | null = null
   private retiredThrough: string | null = null
   private resume = false
@@ -168,8 +168,14 @@ export class JournalSqlBackgroundMaintenance {
         )
         await this.storedOutput.tick(this)
         await this.derivedJsonCleanup.tick((page, limit) => this.pages(page, limit))
-        if (this.kimiCompactionPending && !this.activity.active) {
-          this.kimiCompactionPending = await this.pages({ kind: 'kimi-reasoning-compaction' }, 128)
+        // An import that commits during the last page still needs the next idle tick.
+        const imports = this.conversions.importGeneration
+        if (
+          this.kimiCompactedGeneration !== imports &&
+          !this.activity.active &&
+          !(await this.pages({ kind: 'kimi-reasoning-compaction' }, 128))
+        ) {
+          this.kimiCompactedGeneration = imports
         }
         // Reuse the writer's empty snapshot only for this tick, with no intervening writes.
         const unchanged = generation !== undefined && generation === this.writer.mutationGeneration

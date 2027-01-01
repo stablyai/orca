@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type Database from '../../../sqlite/sync-database'
 import { openJournalDatabase, runJournalTransaction } from './journal-database'
 import {
@@ -15,8 +16,11 @@ import { insertJournalRow, publishJournalSessionEpoch } from '../durable-rows/jo
 import { journalSqlRetryRows } from '../legacy-retirement/journal-sql-retry-rows.test-fixture'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { JournalSqlConversions } from '../conversion/journal-sql-conversions'
+import { JournalConversionStorageError } from '../conversion/journal-conversion-storage-error'
 import { journalSqlReaderPath } from '../sql-writer/journal-sql-worker-bundle.test-fixture'
-import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
+import { applyJournalSqlMaintenance, type JournalSqlMaintenance } from '../journal-sql-maintenance'
+import { JournalSqlActivity } from '../maintenance/journal-sql-activity'
+import { JournalSqlBackgroundMaintenance } from '../maintenance/journal-sql-background-maintenance'
 import type { JournalRow } from '../durable-rows/journal-row-schema'
 
 const cleanup: (() => Promise<void> | void)[] = []
@@ -61,16 +65,16 @@ async function upgrade(root: string) {
   const filename = await initializeJournalDomainDatabase(root)
   const { db } = openJournalDomainDatabase(filename)
   const pool = new JournalSqlReaderPool(filename, journalDatabasePath(root), journalSqlReaderPath())
-  const conversions = new JournalSqlConversions(
-    {
-      maintain: async (operation) =>
-        runJournalTransaction(db, () => applyJournalSqlMaintenance(db, operation))
-    },
-    pool,
-    async () => {}
-  )
+  const writer = {
+    maintain: async (operation: JournalSqlMaintenance) =>
+      runJournalTransaction(db, () => applyJournalSqlMaintenance(db, operation))
+  }
+  const conversions = new JournalSqlConversions(writer, pool, async () => {})
   return {
     db,
+    writer,
+    pool,
+    conversions,
     convert: (sessionId: string) => conversions.ensure(sessionId),
     /** One background pass over converted chats awaiting a compare, as maintenance runs it. */
     compare: async () => {
@@ -96,6 +100,71 @@ function items(db: Database.Database, sessionId: string): string[] {
     .all(sessionId)
     .map((row) => String(row.item_id))
 }
+
+it('folds a Kimi step converted after idle compaction finished', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-late-kimi-'))
+  cleanup.push(() => rmSync(root, { recursive: true, force: true }))
+  const { db: original } = openJournalDatabase(journalDatabasePath(root))
+  cleanup.push(() => original.close())
+  const key = (recordId: string) =>
+    agentJournalItemKey({ provider: 'legacy', agent: 'kimi', sessionId: 'chat', recordId })
+  const turnId = 'p:k:prompt'
+  const turnItemId = key(`turn-lifecycle:${turnId}`)
+  olderOrcaChat(original, 'chat', [
+    {
+      ...rows[0],
+      kind: 'epoch',
+      reason: 'session_created',
+      providerHandle: { kind: 'opaque', agent: 'kimi', value: 'k' }
+    },
+    {
+      ...savedTurn,
+      seq: 2,
+      itemId: turnItemId,
+      body: { kind: 'turn', turnId, state: 'completed', completedAt: 200 }
+    },
+    ...['one ', 'two'].map((text, i): ItemRow => ({
+      ...savedTurn,
+      seq: 3 + i,
+      itemId: key(`item:p:k:k/${encodeURIComponent(`message:["thought_1_1_${i}","reasoning"]`)}`),
+      turnScope: { kind: 'turn', turnItemId },
+      body: { kind: 'message', role: 'reasoning', blocks: [{ type: 'text', text }] }
+    }))
+  ])
+  const store = await upgrade(root)
+  cleanup.push(store.close)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  cleanup.push(() => {
+    vi.useRealTimers()
+  })
+  vi.spyOn(store.pool, 'conversionStorage').mockResolvedValueOnce({
+    freeBytes: 0,
+    totalBytes: 100 * 1024 ** 3
+  })
+  const errors: unknown[] = []
+  const maintenance = new JournalSqlBackgroundMaintenance(
+    store.writer,
+    store.pool,
+    store.conversions,
+    new JournalSqlActivity(),
+    (error) => errors.push(error)
+  )
+  cleanup.push(() => maintenance.stop())
+  await maintenance.start()
+  expect(store.conversions.deferred()).toBe(true)
+  await vi.advanceTimersByTimeAsync(60_000)
+  await maintenance.settled()
+  await store.convert('chat')
+  await vi.advanceTimersByTimeAsync(60_000)
+  await maintenance.settled()
+  expect(errors).toEqual([expect.any(JournalConversionStorageError)])
+  expect(
+    store.db
+      .prepare(`SELECT json_extract(payload_json,'$.body.blocks[0].text') AS text
+    FROM journal_items WHERE message_role='reasoning' ORDER BY ordinal`)
+      .all()
+  ).toEqual([{ text: 'one two' }])
+})
 
 it('keeps every chat and turn an older Orca saved after a downgrade, without changing either side', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-legacy-reconcile-'))

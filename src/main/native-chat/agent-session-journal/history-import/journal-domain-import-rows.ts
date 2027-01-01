@@ -1,4 +1,5 @@
 import { journalForkStageHeld } from '../forks/journal-fork-stage-state'
+import { retryImportedKimiReasoning } from '../maintenance/journal-kimi-reasoning-compaction'
 import { insertJournalDomainImportedSubmission } from './journal-domain-import-submissions'
 import {
   JOURNAL_DOMAIN_ITEM_COLUMNS,
@@ -174,7 +175,8 @@ export function finishJournalDomainImport(
     throw new Error('fork stage owns this child')
   }
   const { head } = header
-  db.prepare(`INSERT INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,retained_sequence,
+  const publish =
+    db.prepare(`INSERT INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,retained_sequence,
     highest_fence,context_boundary,last_activity_at,derived_turn_item_id,history_origin_json,queue_latest_stop_json,
     queue_manual_stop_json,queue_resumed_sequence,queue_reopened_sequence,queue_held_sequence,queue_clear_sequence,
     queue_clear_operation_id,queue_clear_lifted,queue_failure_boundary,accepted_handover_sequence) VALUES(
@@ -192,7 +194,8 @@ export function finishJournalDomainImport(
       queue_clear_sequence=excluded.queue_clear_sequence,queue_clear_operation_id=excluded.queue_clear_operation_id,
       queue_clear_lifted=excluded.queue_clear_lifted,queue_failure_boundary=excluded.queue_failure_boundary,
       accepted_handover_sequence=excluded.accepted_handover_sequence,queue_revision=0
-    WHERE journal_chat_state.epoch IS NULL`).run(
+    WHERE journal_chat_state.epoch IS NULL`)
+  const { changes } = publish.run(
     header.sessionId,
     header.workspaceId,
     header.sessionId,
@@ -221,6 +224,9 @@ export function finishJournalDomainImport(
   const state = journalDomainImportState(db, header.sessionId)
   if (state.state !== 'ready') {
     throw new Error('journal domain import did not publish its chat head')
+  }
+  if (changes && head.lastSequence > 0) {
+    retryImportedKimiReasoning(db, header.sessionId, header.epoch)
   }
   if (header.sourceRevision) {
     recordJournalLegacyChatRevision(db, header.sessionId, header.sourceRevision)

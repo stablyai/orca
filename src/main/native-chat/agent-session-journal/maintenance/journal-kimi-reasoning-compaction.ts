@@ -21,6 +21,35 @@ const PAGE = 32
 // After #80748 a normalized retry ID is indistinguishable from an older block ID.
 const BEFORE_NORMALIZATION = Date.parse('2026-12-24T15:33:29Z')
 
+function deferKimiReasoning(
+  db: Database.Database,
+  sessionId: string,
+  epoch: string,
+  after: number
+): void {
+  db.prepare('INSERT OR IGNORE INTO agent_session_store_meta(key,value) VALUES(?,?)').run(
+    RETRY + JSON.stringify([sessionId, epoch]),
+    String(after)
+  )
+}
+
+// The rowid pass may have crossed unready import pages before their head was published.
+export function retryImportedKimiReasoning(
+  db: Database.Database,
+  sessionId: string,
+  epoch: string
+): void {
+  if (
+    db
+      .prepare(`SELECT 1 FROM agent_session_store_meta WHERE key=? AND EXISTS (
+    SELECT 1 FROM journal_items WHERE session_id=? AND epoch=?
+    AND item_id>='legacy:kimi:' AND item_id<'legacy:kimi;')`)
+      .get(CURSOR, sessionId, epoch)
+  ) {
+    deferKimiReasoning(db, sessionId, epoch, 0)
+  }
+}
+
 const fragment = lazyZodSchema(() =>
   z.strictObject({
     itemId: z.string(),
@@ -217,11 +246,7 @@ export function compactKimiReasoningPage(db: Database.Database) {
       const row = read.get(header.rowid)
       next = row ? readFragment(db, row) : null
       if (next && journalForkAttachmentHeld(db, next.sessionId)) {
-        const key = RETRY + JSON.stringify([next.sessionId, next.epoch])
-        db.prepare('INSERT OR IGNORE INTO agent_session_store_meta(key,value) VALUES(?,?)').run(
-          key,
-          String(next.ordinal - 1)
-        )
+        deferKimiReasoning(db, next.sessionId, next.epoch, next.ordinal - 1)
         next = null
       }
       count++
