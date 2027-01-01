@@ -82,6 +82,15 @@ export const alive = (pid) => {
     return e.code === 'EPERM'
   }
 }
+/** The launchd job whose process this is; no label means that something else started it. */
+export const launchdJob = (pid) => {
+  const row = sh('/bin/launchctl', ['list'])
+    .stdout.split('\n')
+    .map((l) => l.split('\t'))
+    .find((c) => +c[0] === pid && c[2]?.startsWith('com.stablyai.orca.terminal.'))
+  const p = procs().find((x) => x.pid === pid)
+  return { label: row?.[2] ?? null, ppid: p?.ppid, cmd: p?.cmd.slice(0, 300) }
+}
 export const kill = (pid) => {
   if (!Number.isInteger(pid) || pid < 100) {
     return

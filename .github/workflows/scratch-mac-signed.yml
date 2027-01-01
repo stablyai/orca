@@ -1,0 +1,57 @@
+# SCRATCH, never merged, nothing published: lab/up/RULE.md, "Kept output on macOS, signed builds"
+name: scratch mac signed
+on:
+  push:
+    branches: [nwparker/scratch-real-upgrade]
+    paths: [lab/up/mac-signed.json]
+permissions: { contents: read }
+env: { ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', LAB: /tmp/lb, OUT: /tmp/lb/out }
+jobs:
+  trial:
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/up, persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, package-manager-cache: false }
+      - name: Fetch and check the builds
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          [ "$(uname -m)" = arm64 ]
+          mkdir -p $OUT $LAB/p $LAB/tool
+          C=lab/up/mac-signed.json
+          fetch() { # <version> <repo> <commit, or empty for the public release>
+            local D=$LAB/dl/$1 got=''
+            mkdir -p "$D" "$LAB/rel"
+            if [ -n "$3" ]; then
+              got=$(gh release view "v$1" -R "$2" --json body -q .body | grep -oE 'stablyai/orca/commit/[0-9a-f]{40}' | head -1 | sed 's|.*/||')
+              [ "$got" = "$3" ] || { echo "$1 is built from $got, not $3"; exit 1; }
+            fi
+            gh release download "v$1" -R "$2" -p "Orca-$1-arm64-mac.zip" -D "$LAB/rel"
+            ditto -x -k "$LAB/rel/Orca-$1-arm64-mac.zip" "$D"; rm -r "$LAB/rel"
+            codesign --verify --deep --strict "$D/Orca.app"
+            spctl --assess --type execute -v "$D/Orca.app" 2>&1 | tee "$LAB/spctl.txt"; grep -q 'Notarized Developer ID' "$LAB/spctl.txt"
+            [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$D/Orca.app/Contents/Info.plist")" = "$1" ]
+            { echo "$1 commit ${got:-release}"; codesign -d -r- "$D/Orca.app" 2>&1 | grep designated; } | tee -a $OUT/commits.txt
+          }
+          fetch 1.4.329 stablyai/orca ''
+          fetch "$(jq -r .hourly.version $C)" stablyai/orca-hourly "$(jq -r .hourly.commit $C)"
+          for v in a b; do fetch "$(jq -r .$v.version $C)" stablyai/orca-adhoc "$(jq -r .$v.commit $C)"; done
+          cp lab/up/* $LAB/tool/; cd $LAB/tool; npm init -y > /dev/null; npm pkg set type=module; npm install --no-audit --no-fund --silent playwright@1.66.1
+      - name: Run
+        run: |
+          cp /etc/hosts "$RUNNER_TEMP/hosts"
+          # No live policy, and no update that the app fetches by itself in the middle of a session.
+          for h in raw.githubusercontent.com github.com api.github.com objects.githubusercontent.com release-assets.githubusercontent.com; do echo "127.0.0.1 $h" | sudo tee -a /etc/hosts > /dev/null; done
+          cd $LAB/tool
+          export SIGNED="$(jq -c 'with_entries(select(.value | type == "object") | .value |= .version)' mac-signed.json)"
+          jq -r '.sessions[]' mac-signed.json > "$RUNNER_TEMP/sessions"
+          while read -r s; do node takeover.mjs $s < /dev/null || true; done < "$RUNNER_TEMP/sessions"
+          node signed-judge.mjs $OUT
+      - if: always()
+        run: '[ ! -f "$RUNNER_TEMP/hosts" ] || sudo cp "$RUNNER_TEMP/hosts" /etc/hosts'
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: trial-mac-signed, path: /tmp/lb/out, retention-days: 14 }

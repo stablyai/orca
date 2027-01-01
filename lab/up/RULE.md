@@ -650,3 +650,24 @@ Added before the run started, by the lead. The ordinary case is one result for t
   judges again.
 
 Run now with up to 8 machines beside run 53094458146. No further jobs are started while PR checks wait for machines.
+
+## Kept output on macOS, signed builds (2027-01-01)
+
+The run above could not answer v1.4.329 to the PR: its ad hoc signed build can't replace a signed release's launchd service. Here every build is a signed and notarized one.
+
+- `v329`: release v1.4.329. `hourly`: v1.4.330-hourly.202701010501, main at 1680d349b764; it contains 87963dc8e9d1 and #100348, and in `src/main/daemon` it differs from the PR only by the PR's own changes.
+- `a` and `b`: two adhoc builds of the PR at 10e541b052d2 with different versions. The job reads every build's commit from its release and stops if one is wrong.
+
+One Apple silicon CI runner, 20 terminals with 3.2 MB each, three sessions each of `v329+hourly`, `v329+a` and `a+b`, in rotating order. Policies as in the other sections, so the service runs on Node.
+
+A session counts only if launchd runs the service on both sides (its pid is that of a `com.stablyai.orca.terminal.*` job in `launchctl list`), on Node, and the old service has gone. Which service ran is recorded for each side. If
+the launchd service doesn't take over, that is the result: no workaround.
+
+- every session: 0 dead shells, no repeated, misplaced or foreign line, and no line missing among those written after the new app opened;
+- `v329+a`: no terminal is shorter than with the hourly: lines from before the reopening, not over 50 (a screen) fewer than the worst terminal of `v329+hourly`;
+- `a+b`: no missing line at all, at least 4,900 unbroken lines in every terminal, and not shorter than with the hourly.
+
+v1.4.329 itself drops output above 2 MiB before either build starts, so older lines are missing in both of its cells. That is reported and compared, not counted as a loss of this PR.
+
+PASS if all of it holds in all nine sessions, otherwise FAIL; NO ANSWER if a session doesn't count. Times are reported, not judged. A session that stops for a reason outside Orca is repeated once.
+`node signed-judge.mjs <dir>`.

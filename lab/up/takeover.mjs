@@ -41,7 +41,9 @@ async function session(spec) {
   // "<old>+<new>" names both sides of the takeover.
   const named = side.split('+'),
     pair = named.length === 2,
-    version = (v) => (v === 'v329' ? '1.4.329' : `1.4.327-lab.${v}`)
+    // SIGNED: {"a": "1.4.330-adhoc.…"}; only releases run then, and launchd must run the service.
+    signed = process.env.SIGNED && JSON.parse(process.env.SIGNED),
+    version = (v) => signed?.[v] ?? (v === 'v329' ? '1.4.329' : `1.4.327-lab.${v}`)
   const from = version(pair ? named[0] : build),
     to = pair ? version(named[1]) : side === 'same' ? from : `${from}2`
   const id = [round, side, size, nolook, what].filter(Boolean).join('-'),
@@ -81,6 +83,10 @@ async function session(spec) {
     await pick(o, V.tabId)
     await sleep(8000)
     r.old = service(from)
+    if (signed) {
+      r.oldJob = L.launchdJob(r.old.pid)
+      need(r.oldJob.label && r.old.kind === 'node', `old service is not launchd's ${j(r.oldJob)}`)
+    }
     need(!(await o.quit()).forced, 'the app did not quit')
     const t0 = Date.now()
     fs.writeFileSync(join(o.x, 'go'), '')
@@ -163,7 +169,16 @@ async function session(spec) {
     await opening
     need(o.version === to, `version ${o.version}`)
     await sleep(1000)
+    // Before the check, so a refused takeover is on record too.
+    r.seenAfter = o.daemons().map((d) => ({ ...d, job: signed && L.launchdJob(d.pid) }))
     r.service = service(to)
+    if (signed) {
+      r.newJob = L.launchdJob(r.service.pid)
+      need(
+        r.newJob.label && r.service.kind === 'node',
+        `new service is not launchd's ${j(r.newJob)}`
+      )
+    }
     r.openAfterTakeover = mib(r.service.pid)
     // Marks in ms after the start of the app; the takeover runs from the new service's start to the app's line that it is complete.
     const mark = (at) => (at ? Math.round(at - o.openedAt) : null)
