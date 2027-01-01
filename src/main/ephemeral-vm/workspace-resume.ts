@@ -60,26 +60,94 @@ export async function resumeEphemeralVmWorkspace(
       readSshStatus: (targetId) => getRegisteredSshState(targetId)?.status,
       isServerContactLost: isPairedServerContactLost
     })
-  if (runtime.status !== 'suspended' && runtime.status !== 'resume_failed' && !lostContact) {
+  const pairingPending = hasSavedResumePairingToRetry(runtime)
+  if (
+    runtime.status !== 'suspended' &&
+    runtime.status !== 'resume_failed' &&
+    !lostContact &&
+    !pairingPending
+  ) {
     return runtime
   }
-  const restoreAfterFailedRecovery = (): void => {
+  const restoreAfterFailedRecovery = (keepPairingPending?: boolean): void => {
     if (lostContact) {
       // The record stays as it was; a lifecycle error only shows on a resume_failed VM.
-      updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, { status: runtime.status })
+      updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
+        status: runtime.status,
+        ...(keepPairingPending !== undefined
+          ? { resumePairingPending: keepPairingPending ? true : null }
+          : {})
+      })
     }
   }
-  // After the recipe marked the VM running, an SSH host Orca cannot reach again is still a failed
-  // resume, saved with its reason so the row can explain it after a restart.
-  const failAfterResume = (error: unknown): void => {
+  // After the recipe marked the VM running, a pairing or SSH failure is still a failed resume,
+  // saved with its reason so the row can explain it after a restart.
+  const failAfterResume = (error: unknown, keepPairingPending?: boolean): void => {
     if (lostContact) {
-      restoreAfterFailedRecovery()
+      restoreAfterFailedRecovery(keepPairingPending)
       return
     }
     updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
       status: 'resume_failed',
-      lifecycleLastError: ephemeralVmFailureFromError(error)
+      lifecycleLastError: ephemeralVmFailureFromError(error),
+      ...(keepPairingPending !== undefined
+        ? { resumePairingPending: keepPairingPending ? true : null }
+        : {})
     })
+  }
+  const repairServerPairing = async (
+    target: EphemeralVmRuntimeRecord,
+    clearContactLoss: boolean
+  ): Promise<EphemeralVmRuntimeRecord> => {
+    const environmentId = target.runtimeEnvironmentId
+    const pairingCode =
+      environmentId && target.recipeResult
+        ? getEphemeralVmRecipeResultPairingCode(target.recipeResult)
+        : undefined
+    if (!environmentId || !pairingCode) {
+      const error = new Error('Resume result did not include an Orca Server pairing code.')
+      failAfterResume(error, false)
+      throw error
+    }
+    try {
+      const { environment } = await applyResumedRuntimePairing({
+        userDataPath,
+        environmentId,
+        pairingCode,
+        invalidateTransport: invalidateRuntimeEnvironmentTransport
+      })
+      if (clearContactLoss) {
+        clearRuntimeEnvironmentContactLoss(environmentId)
+      }
+      const repaired = updateEphemeralVmRuntimeStatus(userDataPath, target.id, {
+        status: 'running',
+        lifecycleLastError: null,
+        resumePairingPending: null
+      })
+      noteRecipeVmWakePairing(
+        environment.id,
+        environment.pairingRevision ?? environment.createdAt,
+        true
+      )
+      reestablishWokenServer(userDataPath, environmentId)
+      return repaired
+    } catch (error) {
+      // Keep the saved pairing code pending so the next wake retries pairing without re-running resume.
+      failAfterResume(error, true)
+      throw error
+    }
+  }
+  if (pairingPending) {
+    const latest = readRuntime()
+    if (
+      !latest ||
+      latest.id !== runtime.id ||
+      latest.status === 'cleaned' ||
+      latest.cleanupStatus === 'succeeded'
+    ) {
+      return latest?.id === runtime.id ? latest : null
+    }
+    return await repairServerPairing(latest, lostContact)
   }
   const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
   const latest = readRuntime()
@@ -127,22 +195,7 @@ export async function resumeEphemeralVmWorkspace(
   const connection = getEphemeralVmRecipeResultConnection(result.runtime.recipeResult)
   // SSH servers use their target and have no pairing to refresh.
   if (!result.skipped && connection.type !== 'ssh' && runtime.runtimeEnvironmentId) {
-    // A pairing failure leaves the VM running: retrying the recipe's resume on it would fail.
-    const pairingCode = getEphemeralVmRecipeResultPairingCode(result.runtime.recipeResult)
-    if (!pairingCode) {
-      throw new Error('Resume result did not include an Orca Server pairing code.')
-    }
-    const { environment } = await applyResumedRuntimePairing({
-      userDataPath,
-      environmentId: runtime.runtimeEnvironmentId,
-      pairingCode,
-      invalidateTransport: invalidateRuntimeEnvironmentTransport
-    })
-    noteRecipeVmWakePairing(
-      environment.id,
-      environment.pairingRevision ?? environment.createdAt,
-      true
-    )
+    return await repairServerPairing(result.runtime, false)
   }
   if (connection.type !== 'ssh' && runtime.runtimeEnvironmentId) {
     reestablishWokenServer(userDataPath, runtime.runtimeEnvironmentId)
@@ -191,6 +244,16 @@ export async function resumeEphemeralVmWorkspace(
     }
   }
   return result.runtime
+}
+
+function hasSavedResumePairingToRetry(runtime: EphemeralVmRuntimeRecord): boolean {
+  return (
+    runtime.resumePairingPending === true &&
+    runtime.runtimeEnvironmentId !== undefined &&
+    runtime.recipeResult !== undefined &&
+    getEphemeralVmRecipeResultConnection(runtime.recipeResult).type !== 'ssh' &&
+    Boolean(getEphemeralVmRecipeResultPairingCode(runtime.recipeResult))
+  )
 }
 
 const RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE =

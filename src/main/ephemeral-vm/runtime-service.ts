@@ -9,6 +9,10 @@ import type {
   EphemeralVmRecipeStartFailure,
   EphemeralVmRecipeStartSuccess
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
+import {
+  getEphemeralVmRecipeResultConnection,
+  getEphemeralVmRecipeResultPairingCode
+} from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import { ShellRecipeDriver } from '../environment-providers/shell-recipe-driver'
 import {
   beginEphemeralVmProvisioning,
@@ -238,7 +242,7 @@ export async function suspendEphemeralVmRuntime(
 
   const suspended = updateEphemeralVmRuntimeStatus(args.userDataPath, existing.id, {
     status: suspend.skipped ? existing.status : 'suspended',
-    ...(suspend.skipped ? {} : { lifecycleLastError: null }),
+    ...(suspend.skipped ? {} : { lifecycleLastError: null, resumePairingPending: null }),
     updatedAt: Date.now()
   })
   return { ok: true, runtime: suspended, skipped: suspend.skipped }
@@ -278,9 +282,17 @@ export async function resumeEphemeralVmRuntime(
     })
   }
 
+  // Persist before pairing so a crash or failure retries pairing instead of re-running resume.
+  const resumePairingPending =
+    !resume.skipped &&
+    existing.runtimeEnvironmentId !== undefined &&
+    getEphemeralVmRecipeResultConnection(resume.result).type !== 'ssh' &&
+    Boolean(getEphemeralVmRecipeResultPairingCode(resume.result))
+
   const runtime = updateEphemeralVmRuntimeStatus(args.userDataPath, existing.id, {
     status: 'running',
     lifecycleLastError: null,
+    resumePairingPending: resumePairingPending ? true : null,
     ...(!resume.skipped ? { recipeResult: resume.result } : {}),
     updatedAt: Date.now()
   })

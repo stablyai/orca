@@ -74,6 +74,8 @@ export const EphemeralVmRuntimeRecordSchema = lazyZodSchema(() =>
     lifecycleLastError: z.string().min(1).optional(),
     lifecycleLastErrorCode: z.string().min(1).optional(),
     lifecycleLastErrorParams: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+    /** True after recipe resume succeeds until Orca Server pairing refresh completes. */
+    resumePairingPending: z.boolean().optional(),
     createdAt: z.number().finite(),
     updatedAt: z.number().finite(),
     /** Absent only on write-ahead records persisted before `create` returned a result. */
@@ -130,6 +132,8 @@ export type EphemeralVmRuntimeStatusPatch = {
   runtimeEnvironmentId?: string
   sshTargetId?: string | null
   recipeResult?: EphemeralVmRuntimeRecord['recipeResult']
+  /** True while pairing refresh still owes a retry; null clears it. */
+  resumePairingPending?: boolean | null
   updatedAt?: number
 }
 

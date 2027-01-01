@@ -174,6 +174,11 @@ export function updateEphemeralVmRuntimeStatus(
         ? { sshTargetId: args.sshTargetId }
         : {}),
     ...(args.recipeResult ? { recipeResult: args.recipeResult } : {}),
+    ...(args.resumePairingPending === null
+      ? { resumePairingPending: undefined }
+      : args.resumePairingPending !== undefined
+        ? { resumePairingPending: args.resumePairingPending }
+        : {}),
     updatedAt: args.updatedAt ?? Date.now()
   })
   writeEphemeralVmRuntimeStore(

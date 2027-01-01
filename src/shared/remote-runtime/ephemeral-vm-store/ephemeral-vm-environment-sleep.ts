@@ -23,7 +23,13 @@ export function findEnvironmentEphemeralVmRuntime(
   return runtime?.workspaceId ? { ...runtime, workspaceId: runtime.workspaceId } : undefined
 }
 
-/** A VM in this state has no server to reach until its recipe resumes it. */
-export function isEphemeralVmSuspended(runtime: Pick<EphemeralVmRuntimeRecord, 'status'>): boolean {
-  return runtime.status === 'suspended' || runtime.status === 'resume_failed'
+/** A VM in this state has no server to reach until its recipe resumes or re-pairs it. */
+export function isEphemeralVmSuspended(
+  runtime: Pick<EphemeralVmRuntimeRecord, 'status' | 'resumePairingPending'>
+): boolean {
+  return (
+    runtime.status === 'suspended' ||
+    runtime.status === 'resume_failed' ||
+    runtime.resumePairingPending === true
+  )
 }
