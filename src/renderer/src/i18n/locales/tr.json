@@ -15437,6 +15437,7 @@
           "pathGroup": "Telefonun bu bilgisayara ulaşma yolu",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "Telefon mobil veri veya herhangi bir Wi-Fi üzerinde olabilir. Yalnızca Relay için oturum açma gerekir.",
+          "signedInDescription": "Telefon mobil veri veya herhangi bir Wi-Fi üzerinde olabilir.",
           "relayUnavailable": "Orca Relay bu sürümde kullanılamıyor. LAN kullanın.",
           "signIn": "Relay için oturum aç",
           "signInAgain": "Tekrar oturum aç",
@@ -15478,9 +15479,6 @@
           "howToUseDescription": "Linear becerisi yüklü, bağlantılı bir worktree için istem kopyalamak üzere tıklayın.",
           "manageConnectionHint": "Bağlı Linear çalışma alanlarını ve API anahtarlarını şurada inceleyin:",
           "manageConnectionLink": "Entegrasyonlar"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay beta aşamasındadır."
         },
         "EditorFontFamilySetting": {
           "description": "Düzenleyiciler, fark görünümleri ve Markdown kodu için geçerlidir. Terminal yazı tipini kullanmak için boş bırakın.",
@@ -19383,7 +19381,7 @@
           "65b3f2e8bc": "Oluşturuluyor…",
           "27735e5f4e": "Eşleştirme QR",
           "010dddcf27": "Eşleştirme kodunu kopyala",
-          "4c1df4eba7": "Tarayamıyor musunuz?",
+          "pasteOnPhone": "Orca Mobile’da “Kodu yapıştır” seçeneğine dokunun.",
           "85067b9e06": "Ağ arabirimlerini yenile",
           "dfd2aa9d5d": "Ağ",
           "3960f5c339": "Adım 2/2",
@@ -19413,13 +19411,12 @@
           "noRelayCode": "Kullanılabilir eşleştirme kodu yok",
           "noPairingCode": "Kullanılabilir eşleştirme kodu yok",
           "qrSignInRequired": "Relay eşleştirme kodu oluşturmak için oturum açın",
-          "qrRenderFailed": "QR kodu oluşturulamadı, aşağıdaki kodu kopyalayın",
+          "qrRenderFailed": "QR kodu oluşturulamadı. Bunun yerine eşleştirme kodunu kopyalayın.",
           "qrGeneratePrompt": "Devam etmek için bir eşleştirme kodu oluşturun",
           "pairingCodeReady": "Eşleştirme kodu hazır",
           "pairThisMac": "Bu Mac'i eşleştirin.",
           "pairThisPc": "Bu PC'yi eşleştirin.",
           "pairThisComputer": "Bu bilgisayarı eşleştirin.",
-          "directAddressDisclosure": "Yerel bağlantı",
           "directAddressHint": "Wi-Fi veya Tailscale üzerinden daha hızlı bir yakın bağlantı seçin. Uzaktayken Relay çalışmaya devam eder.",
           "androidHelp": {
             "guide": "Kurulum kılavuzu"
