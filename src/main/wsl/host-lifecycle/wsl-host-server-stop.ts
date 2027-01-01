@@ -6,6 +6,7 @@ import type { OrcadDecommissionResult } from '#shared/remote-runtime/orcad-lifec
 import { ORCAD_MANAGED_REMOTE_PORT } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   countOrcadTerminals,
+  isAnsweredOrcadTerminalCensus,
   type OrcadTerminalCensus
 } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
@@ -21,6 +22,8 @@ import { readWslHostPeerDesktops, type WslHostPeerDesktops } from './wsl-host-pe
 
 const CENSUS_ATTEMPTS = 20
 const CENSUS_INTERVAL_MS = 250
+/** Each may take 5 s when the terminal daemon hangs, which is when a user removes a host. */
+const REMOVE_NULL_COUNTS_IN_A_ROW = 3
 
 /** A terminal Orca asked to close but that may still run, named so the user can find it. */
 export type WslHostTerminalLeftover = { handle: string; worktreeId: string; reason: string }
@@ -42,8 +45,8 @@ type WslHostServerStopSteps = {
   sleep?: (ms: number) => Promise<void>
   /** A census that already waits on its own needs no retries; default 20, 250 ms apart. */
   censusAttempts?: number
-  /** Before any terminal ends, refuse a stop the decommission would refuse too. */
-  refuseFirst?: { unknownCount: boolean }
+  /** Before any terminal ends, refuse a stop the decommission would refuse too, in this action's words. */
+  refuseFirstFor?: 'restart' | 'remove'
 }
 
 async function settledCensus(
@@ -60,37 +63,42 @@ async function settledCensus(
   return census
 }
 
-/** A kept chat stays with the terminal daemon, so the server can't stop until the user closes it. */
+/** A kept chat stays with the terminal daemon, so the server can't stop until that chat ends. */
 async function refusalBeforeEnding(
   steps: WslHostServerStopSteps
 ): Promise<Extract<WslHostServerStop, { stopped: false }> | null> {
-  if (!steps.refuseFirst) {
+  if (!steps.refuseFirstFor) {
     return null
   }
-  const { unknownCount } = steps.refuseFirst
+  const restarting = steps.refuseFirstFor === 'restart'
+  let chatsSeen = 0
+  let nullsInARow = 0
   // A chat closed just now takes a moment to leave the count.
-  const census = await settledCensus(steps, ({ liveSessions, liveRelays }) =>
-    liveSessions === null ? !unknownCount : !liveRelays
-  )
-  if (census.liveSessions === null) {
-    return unknownCount
-      ? {
-          stopped: false,
-          verdict: 'unverifiable',
-          reason:
-            'Nothing was ended: Orca’s server didn’t say what runs on this host. Try again in a moment.'
-        }
-      : null
+  const census = await settledCensus(steps, (read) => {
+    if (read.liveSessions === null) {
+      nullsInARow += 1
+      return (
+        !restarting &&
+        (!isAnsweredOrcadTerminalCensus(read) || nullsInARow >= REMOVE_NULL_COUNTS_IN_A_ROW)
+      )
+    }
+    nullsInARow = 0
+    chatsSeen = read.liveRelays ?? 0
+    return chatsSeen === 0
+  })
+  const uncounted = census.liveSessions === null
+  if (uncounted && restarting) {
+    return {
+      stopped: false,
+      verdict: 'unverifiable',
+      ...wslHostServerStopReason('restartCountUnanswered')
+    }
   }
-  const chats = census.liveRelays ?? 0
-  return chats > 0
-    ? {
-        stopped: false,
-        verdict: 'live',
-        reason:
-          `Nothing was ended: this host still has ${chats} open chat${chats === 1 ? '' : 's'}. ` +
-          `Close ${chats === 1 ? 'it' : 'them'} first, then try again. Closed chats stay in history.`
-      }
+  // Only a count clears a chat seen before; a missing one doesn't.
+  const count = uncounted ? chatsSeen : (census.liveRelays ?? 0)
+  const code = restarting ? 'restartChatsRunning' : 'removeChatsRunning'
+  return count > 0
+    ? { stopped: false, verdict: 'live', ...wslHostServerStopReason(code, { count }) }
     : null
 }
 

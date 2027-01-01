@@ -165,19 +165,45 @@ describe('removing a WSL host whose server Orca cannot reach', () => {
   })
 
   it.each([
-    { name: 'a kept chat', unknownCount: false, liveSessions: 2, liveRelays: 1 },
-    { name: 'an unanswered count before a restart', unknownCount: true, liveSessions: null }
-  ])('ends no terminal when $name keeps the server from stopping', async ({ name, ...counts }) => {
-    const { unknownCount, ...census } = counts
+    {
+      name: 'a kept chat',
+      refuseFirstFor: 'remove' as const,
+      counts: [{ liveSessions: 2, liveRelays: 1 }]
+    },
+    {
+      name: 'a kept chat that later counts miss',
+      refuseFirstFor: 'remove' as const,
+      counts: [{ liveSessions: 2, liveRelays: 1 }, { liveSessions: null }]
+    },
+    {
+      name: 'a kept chat found after a failed count',
+      refuseFirstFor: 'remove' as const,
+      counts: [
+        { liveSessions: null, answered: true as const },
+        { liveSessions: 2, liveRelays: 1, answered: true as const }
+      ]
+    },
+    {
+      name: 'an unanswered count before a restart',
+      refuseFirstFor: 'restart' as const,
+      counts: [{ liveSessions: null }]
+    }
+  ])('ends no terminal when $name keeps the server from stopping', async (stopCase) => {
+    const { name, refuseFirstFor, counts } = stopCase
     const ended: string[] = []
+    let reads = 0
     const stop = await stopWslHostServer({
       peerDesktops: async () => ({ kind: 'none' }),
       endTerminals: async () => {
         ended.push(name)
         return []
       },
-      census: async () => ({ ...census, startedSinceActivation: 0, daemonProtocolVersion: null }),
-      refuseFirst: { unknownCount },
+      census: async () => ({
+        ...counts[Math.min(reads++, counts.length - 1)],
+        startedSinceActivation: 0,
+        daemonProtocolVersion: null
+      }),
+      refuseFirstFor,
       sleep: async () => {},
       servingRuntimeId: async () => 'runtime',
       closeBridge: async () => {},

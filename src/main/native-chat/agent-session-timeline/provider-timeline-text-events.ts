@@ -32,7 +32,11 @@ export function applyProviderTimelineTextDelta(
   const key = streams.key(event.item, event.join)
   const previous = streams.get(key)
   let stream = previous
-  if (stream && !streams.continues(stream, event.channel, event.producer)) {
+  if (
+    stream &&
+    ((!stream.named && event.type === 'text.delta' && event.startsMessage) ||
+      !streams.continues(stream, event.channel, event.producer))
+  ) {
     if (stream.named) {
       return { admission: ADMITTED, dropped: 'stream-mismatch' }
     }

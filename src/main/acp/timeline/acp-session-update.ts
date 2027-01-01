@@ -50,6 +50,7 @@ export function acpExtensionSideEvents(
 
 export type AcpPreparedSessionUpdateContext = {
   ownership: AcpTimelineOwnership
+  separateAnonymousText?: boolean
   running: () => string | undefined
   numbersMessages: boolean
   usage: AcpContextTimeline
@@ -93,11 +94,17 @@ export function translatePreparedAcpSessionUpdate(
         ? context.ownership.messages.planSnapshotKey(turn, running)
         : undefined
   })
-  context.failures.provisional.observeEmitted(
-    turn,
-    standard.update,
-    emitted.some((event) => event.type === 'text.delta')
+  const text = emitted.find(
+    (event) => event.type === 'text.delta' || event.type === 'text.snapshot'
   )
+  // A user or named message separates anonymous replies even if tool progress keeps streaming.
+  if (update.sessionUpdate === 'user_message_chunk' || (text && 'id' in text.item)) {
+    context.separateAnonymousText = true
+  } else if (text?.type === 'text.delta' && context.separateAnonymousText) {
+    text.startsMessage = true
+    context.separateAnonymousText = false
+  }
+  context.failures.provisional.observeEmitted(turn, standard.update, text !== undefined)
   return [...prepared.events, ...emitted]
 }
 

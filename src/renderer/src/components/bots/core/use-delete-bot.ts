@@ -2,13 +2,14 @@
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { deleteFolderWorkspaceUnlessUnsaved } from '@/components/sidebar/workspace-actions/deletion/folder-workspace-delete'
+import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { deleteBot, readBotDeletePlan } from '@/lib/bot-catalog'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botDeleteText } from '#shared/bots/deletion/bot-delete-copy'
+import { botDeleteText, copiesLeftText } from '#shared/bots/deletion/bot-delete-copy'
 import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
@@ -37,6 +38,9 @@ export async function deleteConfirmedBot({
   let answer: BotDeleted = { deleted: false }
   const remove = async () => {
     answer = await deleteBot(bot, plan ? { confirmed: plan } : {})
+    if (answer.copiesLeft?.length) {
+      toast.info(`${bot.name}: ${copiesLeftText(translate, answer.copiesLeft, botAgentNames)}`)
+    }
     return !answer.changed
   }
   const home = homeOf(bot)

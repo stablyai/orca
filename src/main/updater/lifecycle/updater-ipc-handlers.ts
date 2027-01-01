@@ -5,7 +5,7 @@ import type {
   UpdateCheckOptions
 } from '../../../shared/updater/update-status-types'
 import { RELEASE_CHANNELS, type ReleaseChannel } from '../../../shared/updater/release-channel'
-import { isFullTrustUIRenderer } from '../../ipc/ui'
+import { isFullTrustUIRendererMainFrame } from '../../ipc/ui'
 import { updaterErrorMessage } from './updater-coded-error'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { getLoadedUpdateStatus, loadUpdaterService } from '../updater-service-slot'
@@ -33,38 +33,48 @@ export function registerUpdaterHandlers(): void {
 
   ipcMain.handle('updater:getStatus', () => getLoadedUpdateStatus())
   ipcMain.handle('updater:getVersion', () => app.getVersion())
-  ipcMain.handle('updater:check', async (_event, options?: UpdateCheckOptions) => {
+  ipcMain.handle('updater:check', async (event, options?: UpdateCheckOptions) => {
+    assertTrustedUpdaterSender(event)
     await ensureAutoUpdaterConfigured()
     return (await loadUpdaterService()).checkForUpdatesFromMenu(options)
   })
-  ipcMain.handle('updater:download', async () => (await loadUpdaterService()).downloadUpdate())
+  ipcMain.handle('updater:download', async (event) => {
+    assertTrustedUpdaterSender(event)
+    return (await loadUpdaterService()).downloadUpdate()
+  })
   ipcMain.handle(
     'updater:quitAndInstall',
-    async (_event, options?: { afterDownload?: unknown } | null) =>
-      (await loadUpdaterService()).quitAndInstall({
+    async (event, options?: { afterDownload?: unknown } | null) => {
+      assertTrustedUpdaterSender(event)
+      return (await loadUpdaterService()).quitAndInstall({
         afterDownload: options?.afterDownload === true
       })
+    }
   )
   ipcMain.handle('updater:getInstallReadiness', async (_event, expectedVersion?: unknown) =>
     (await loadUpdaterService()).getInstallReadiness(
       typeof expectedVersion === 'string' ? expectedVersion : undefined
     )
   )
-  ipcMain.handle('updater:dismissNudge', async () => (await loadUpdaterService()).dismissNudge())
-  ipcMain.handle('updater:dismissAvailableUpdate', async () =>
-    (await loadUpdaterService()).dismissAvailableUpdate()
-  )
+  ipcMain.handle('updater:dismissNudge', async (event) => {
+    assertTrustedUpdaterSender(event)
+    return (await loadUpdaterService()).dismissNudge()
+  })
+  ipcMain.handle('updater:dismissAvailableUpdate', async (event) => {
+    assertTrustedUpdaterSender(event)
+    return (await loadUpdaterService()).dismissAvailableUpdate()
+  })
   ipcMain.handle('updater:snoozeRequiredUpdate', async (event) => {
-    assertTrustedUpdaterRecoverySender(event)
+    assertTrustedUpdaterSender(event)
     return (await loadUpdaterService()).snoozeRequiredUpdate()
   })
   // Package paths/native reveal belong only to the current trusted main renderer; refuse guests, popouts and stale/utility windows.
   ipcMain.handle('updater:getLinuxPackageInstallInstructions', async (event) => {
-    assertTrustedUpdaterRecoverySender(event)
+    assertTrustedUpdaterSender(event)
     return (await loadUpdaterService()).getLinuxPackageInstallInstructions()
   })
   ipcMain.handle('updater:showLinuxPackage', async (event) => {
-    assertTrustedUpdaterRecoverySender(event)
+    assertTrustedUpdaterSender(event)
     return (await loadUpdaterService()).showLinuxPackage()
   })
   ipcMain.handle(
@@ -93,8 +103,8 @@ export function registerUpdaterHandlers(): void {
   )
 }
 
-function assertTrustedUpdaterRecoverySender(event: IpcMainInvokeEvent): void {
-  if (!isFullTrustUIRenderer(event.sender)) {
-    throw new Error('Unauthorized updater package recovery sender')
+function assertTrustedUpdaterSender(event: IpcMainInvokeEvent): void {
+  if (!isFullTrustUIRendererMainFrame(event)) {
+    throw new Error('Unauthorized updater sender')
   }
 }

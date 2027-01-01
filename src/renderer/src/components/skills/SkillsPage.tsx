@@ -177,13 +177,13 @@ export default function SkillsPage(): React.JSX.Element {
   }, [clearPendingSkillsSharedView, exitSelection, pendingSkillsSharedView])
 
   useEffect(() => {
-    if (!pendingSkillShareId) {
+    if (!pendingSkillShareId || installOpen) {
       return
     }
     setInstallLink(`https://app.orca.dev/skills/share/${pendingSkillShareId}`)
     setInstallOpen(true)
     clearPendingSkillShare()
-  }, [clearPendingSkillShare, pendingSkillShareId])
+  }, [clearPendingSkillShare, installOpen, pendingSkillShareId])
 
   const deleteFlow = useSkillDeleteFlow(runtimeTarget, hostLabel, () => {
     exitSelection()

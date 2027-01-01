@@ -285,11 +285,11 @@ export function BotChatsTab({
               tree.state === 'loading' || connecting ? (
                 <BotChatsSkeleton />
               ) : (
-                <ChatsReadNote retry={tree.retry} />
+                <ChatsReadNote hostId={bot.hostId} retry={tree.retry} />
               )
             ) : null}
             {!searching && chats.length > 0 && tree.refreshFailed && !offline ? (
-              <ChatsReadNote retry={tree.retry} />
+              <ChatsReadNote hostId={bot.hostId} retry={tree.retry} />
             ) : null}
             {searching && chatHits.length > 0 ? (
               <div className={HEADING}>{t('bots.chats.title', 'Chats')}</div>

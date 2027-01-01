@@ -85,6 +85,22 @@ async function prepareDataAccount(args: PtySpawnHostEnvArgs, baseEnv: PtySpawnHo
   return { baseEnv, dataAccountId }
 }
 
+export function prepareAgentEnv(
+  env: Record<string, string>,
+  target: PtySpawnHostEnvArgs['codexSelectionTarget']
+): Record<string, string> {
+  // A WSL agent has another home folder; ORCA_ values are prompts and commands, not paths.
+  if (target.runtime === 'wsl') {
+    return env
+  }
+  return Object.fromEntries(
+    Object.entries(env).map(([name, value]) => [
+      name,
+      name.startsWith('ORCA_') ? value : expandHomePrefix(value)
+    ])
+  )
+}
+
 function customCodexProfileHome(args: PtySpawnHostEnvArgs): string | null {
   if (
     args.isRemote ||
@@ -175,16 +191,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const codexResumeHome = codexResumeLaunch.codexResumeHome
   const launchCommand = codexResumeLaunch.command
   const strippedEnv = deps.stripSequencedStartupResumeArgv(launchEnv, codexResumeLaunch)
-  // A WSL agent has another home folder; ORCA_ values are prompts and commands, not paths.
   const expanded =
-    strippedEnv && args.launchAgent && target.runtime !== 'wsl'
-      ? Object.fromEntries(
-          Object.entries(strippedEnv).map(([name, value]) => [
-            name,
-            name.startsWith('ORCA_') ? value : expandHomePrefix(value)
-          ])
-        )
-      : strippedEnv
+    strippedEnv && args.launchAgent ? prepareAgentEnv(strippedEnv, target) : strippedEnv
   const account = await prepareDataAccount(args, expanded)
   const { baseEnv } = account
   const launchesCodex = args.launchAgent === 'codex'

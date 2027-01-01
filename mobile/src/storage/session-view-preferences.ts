@@ -7,7 +7,10 @@ import {
   encodeDeviceStoreValue
 } from '../device-store/device-store-value-codec'
 import { draftStoreKey } from '../drafts/durable-draft-rows'
-import { readPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
+import {
+  readPageDeviceStore,
+  type PageDeviceStore
+} from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
 
 export type MobileSessionView = 'terminal' | 'chat'
@@ -113,6 +116,8 @@ export type SessionViewOverridesPreference = {
   loaded: boolean
 }
 
+type SessionViewRow = { store: PageDeviceStore; key: string; state: 'held' | 'empty' | 'unread' }
+
 // Home's page can't reach `sessionViewOverridesKey`, so pages also keep the choices in the computer's own row.
 function sessionViewRow(hostId: string, worktreeId: string) {
   const store = readPageDeviceStore(hostId)
@@ -122,14 +127,14 @@ function sessionViewRow(hostId: string, worktreeId: string) {
 async function readSessionViewOverridesStorage(
   hostId: string,
   worktreeId: string
-): Promise<SessionViewOverridesPreference & { row?: 'held' | 'empty' | 'unread' }> {
+): Promise<SessionViewOverridesPreference & { row?: SessionViewRow }> {
   const row = sessionViewRow(hostId, worktreeId)
   try {
     const [raw, kept] = await Promise.all([
       AsyncStorage.getItem(sessionViewOverridesKey(hostId, worktreeId)),
       row?.store.read('draft', [row.key])
     ])
-    const stored = kept?.status === 'ok' ? kept.values[0] : null
+    const stored = kept?.status === 'ok' ? (kept.values[0] ?? null) : null
     const value = stored ? decodeDeviceStoreValue(stored) : null
     const overrides = parseSessionViewOverrides(raw)
     // Re-inserted, so the row's order stays the order the choices were made in.
@@ -137,10 +142,10 @@ async function readSessionViewOverridesStorage(
       overrides.delete(tabId)
       overrides.set(tabId, view)
     }
-    const state = kept?.status === 'unavailable' ? 'unread' : value === null ? 'empty' : 'held'
+    const state = kept?.status === 'unavailable' ? 'unread' : stored === null ? 'empty' : 'held'
     // Home's page has the row alone, so there an unreadable one is not an empty one.
     const loaded = state !== 'unread' || row?.store.followOtherPages === undefined
-    return { overrides, loaded, row: state }
+    return { overrides, loaded, ...(row ? { row: { ...row, state } } : {}) }
   } catch {
     return { overrides: new Map(), loaded: false }
   }
@@ -207,7 +212,8 @@ export async function readSessionViewOverridesPreference(
 ): Promise<SessionViewOverridesPreference> {
   const key = sessionViewOverridesKey(hostId, worktreeId)
   await overrideUpdateBarriers.get(key)
-  return readSessionViewOverridesStorage(hostId, worktreeId)
+  const { overrides, loaded } = await readSessionViewOverridesStorage(hostId, worktreeId)
+  return { overrides, loaded }
 }
 
 // Apply one mutation without replacing another mount’s sibling overrides.
@@ -221,19 +227,21 @@ export async function updateSessionViewOverride(
   const previous = overrideUpdateBarriers.get(key) ?? Promise.resolve()
   const update = previous.then(async () => {
     const current = await readSessionViewOverridesStorage(hostId, worktreeId)
-    // Read failure must not replace saved siblings with a partial map containing only this tab.
-    if (!current.loaded) {
+    // Read failure must not replace saved siblings with a partial map or leave an unread row to override AsyncStorage.
+    if (!current.loaded || current.row?.state === 'unread') {
       throw new Error('Session view overrides could not be read')
     }
     const value = boundedSessionViewOverrides(current.overrides, tabId, view)
-    // An unread row may hold choices missing here, so it is left alone.
-    const row = current.row === 'unread' ? null : sessionViewRow(hostId, worktreeId)
-    const [stored, kept] = await Promise.all([
-      persistMirroredReadBack(key, value),
-      row?.store.write('draft', [{ key: row.key, value: encodeDeviceStoreValue(value) }])
+    const { row } = current
+    const kept = await row?.store.write('draft', [
+      { key: row.key, value: encodeDeviceStoreValue(value) }
     ])
     // A row left as it was would win over this choice at the next read.
-    if (kept?.written === false && (stored !== value || current.row === 'held')) {
+    if (kept?.written === false && row?.state === 'held') {
+      throw new Error('Session view override could not be saved')
+    }
+    const stored = await persistMirroredReadBack(key, value)
+    if (kept?.written !== true && stored !== value) {
       throw new Error('Session view override could not be saved')
     }
   })

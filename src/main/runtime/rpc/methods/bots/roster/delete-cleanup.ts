@@ -308,15 +308,16 @@ async function finishBotDeletion(
   // A room closes the member's chat as it leaves, so while that chat is still there.
   await leaveBotGroups({ host: { service: runtime } }, bot.id)
   const { host, chats } = await readChats()
-  await deleteBotChats(runtime, {
+  const copiesLeft = await deleteBotChats(runtime, {
     host,
     chats: chats.filter(({ root }) => confirmedChats.includes(root))
   })
   if ((await readChats()).chats.length > 0) {
     await keepBot(runtime, bot)
-    return { deleted: false, changed: await readBotDeletePlan(runtime, bot.id) }
+    return { deleted: false, changed: await readBotDeletePlan(runtime, bot.id), copiesLeft }
   }
-  return deleteBotRecord({ botId: bot.id }, runtime, { sessionIds, tools })
+  const deleted = await deleteBotRecord({ botId: bot.id }, runtime, { sessionIds, tools })
+  return { ...deleted, copiesLeft }
 }
 
 /** A delete that a quit or a failure cut. Still preparing, with its folder there: nothing was deleted, and

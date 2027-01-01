@@ -75,6 +75,22 @@ export function isMethodMissing(error: unknown, _before: HostsBefore): boolean {
   return isMethodUnknown(error)
 }
 
+const UNSERVED_RELAY_METHOD =
+  /^Method '[^']+' is not served by this computer, so it is not relayed$/
+
+/** Whether the computer that passes calls on to its WSL host is too old to know the method. Its other `forbidden` refusals are about rights. */
+export function isMethodUnknownToRelay(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'forbidden' &&
+    'message' in error &&
+    typeof error.message === 'string' &&
+    UNSERVED_RELAY_METHOD.test(error.message)
+  )
+}
+
 /** Whether a host refuses to serve a call, old or not. A denied teammate, or a server relaying another's refusal, sends the code only as the message. */
 export function isRefusedByHost(error: unknown): boolean {
   return hasRuntimeRpcErrorCode(error, 'method_not_found')
