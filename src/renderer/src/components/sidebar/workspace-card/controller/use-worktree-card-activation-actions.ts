@@ -159,7 +159,7 @@ export function useWorktreeCardActivationActions({
   useEffect(() => () => noteWorktreeRowHoverEnd(worktree.id), [worktree.id])
 
   const handleRenameTitle = useCallback(
-    // A failed rename is undone on the card; throwing keeps the field open with the typed name.
+    // A failed rename is undone on the card; throwing lets the field show the error.
     async (displayName: string): Promise<void> => {
       const { ok } = await updateWorktreeMeta(
         worktree.id,

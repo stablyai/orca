@@ -131,13 +131,19 @@ export function WorktreeTitleInlineRenameEditor({
                 'Failed to rename workspace.'
               )
         )
-      }
-      savingRef.current = false
-      if (mountedRef.current) {
+        savingRef.current = false
+        if (!mountedRef.current) {
+          return
+        }
         flushSync(() => setSaving(false))
         // Disabling the field while saving dropped its focus; give it back unless focus moved on.
         if (restoreFocus && document.activeElement === document.body) {
           inputElementRef.current?.focus({ preventScroll: true })
+        }
+        // An open field without focus would hold the hover card open.
+        if (!restoreFocus || document.activeElement !== inputElementRef.current) {
+          activeRef.current = false
+          onClose(false)
         }
       }
     },
