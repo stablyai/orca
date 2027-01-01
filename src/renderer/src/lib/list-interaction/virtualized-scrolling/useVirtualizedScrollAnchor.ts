@@ -338,6 +338,7 @@ export function useVirtualizedScrollAnchor<
 
     return runVirtualizedScrollAnchorRestore({
       anchor,
+      anchorRef,
       el,
       getItemElementKey,
       getItemElementRect,

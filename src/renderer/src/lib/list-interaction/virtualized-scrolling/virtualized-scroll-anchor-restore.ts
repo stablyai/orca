@@ -9,6 +9,8 @@ type RunVirtualizedScrollAnchorRestoreArgs<
   TItemElement extends Element
 > = {
   anchor: NonNullable<VirtualizedScrollAnchor>
+  // A press can replace the anchor while this restore still waits for its row.
+  anchorRef: MutableRefObject<VirtualizedScrollAnchor>
   el: TScrollElement
   getItemElementKey?: (element: TItemElement) => string | null
   getItemElementRect?: (element: TItemElement) => ScrollAnchorItemRect
@@ -32,6 +34,7 @@ export function runVirtualizedScrollAnchorRestore<
   TItemElement extends Element
 >({
   anchor,
+  anchorRef,
   el,
   getItemElementKey,
   getItemElementRect,
@@ -148,8 +151,8 @@ export function runVirtualizedScrollAnchorRestore<
   }
   anchor.scrollTop = el.scrollTop
   const frameId = window.requestAnimationFrame(() => {
-    if (!pendingRestoreRef.current) {
-      // A user scroll disarmed restore before this frame; writing now would fight their input.
+    if (!pendingRestoreRef.current || anchorRef.current !== anchor) {
+      // A user scroll disarmed restore, or a press moved the anchor, before this frame; writing now would fight their input.
       return
     }
     if (!restoreFromDomElement()) {
