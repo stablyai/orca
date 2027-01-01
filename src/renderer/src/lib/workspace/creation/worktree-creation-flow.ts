@@ -315,6 +315,9 @@ async function retryCreatedWorktreeChat(
   if (result.cancelled || result.retainedInput) {
     return
   }
+  const launchAgent =
+    useAppStore.getState().pendingWorktreeCreations[creationId]?.chatLaunchPick?.agent ??
+    request.agent
   const { completeWorktreeCreation } = await import('./worktree-creation-completion')
   await completeWorktreeCreation({
     creationId,
@@ -327,4 +330,19 @@ async function retryCreatedWorktreeChat(
     hostPlannedStartup: false,
     focusOnCompletion: false
   })
+  if (!request.handToBot) {
+    return
+  }
+  const [{ findWorktreeById }, { handOverCreatedWorktreeWithToast }] = await Promise.all([
+    import('@/store/github/refresh/worktree-refresh'),
+    import('@/lib/workspace/creation/hand-over-created-worktree')
+  ])
+  const worktree = findWorktreeById(
+    useAppStore.getState(),
+    worktreeId,
+    request.workspaceRunContext?.hostId ?? request.executionHostId
+  )
+  if (worktree) {
+    await handOverCreatedWorktreeWithToast(worktree, request.handToBot, launchAgent)
+  }
 }

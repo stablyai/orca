@@ -10,9 +10,7 @@ import {
 import { getProvisionedRootCreateOptions } from '@/lib/workspace/creation/provisioned-root-create-options'
 import { releaseVmCreateCheckout } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
-import { handOverCreatedWorktree } from '@/lib/workspace/creation/hand-over-created-worktree'
-import { translate } from '@/i18n/i18n'
-import { toast } from 'sonner'
+import { handOverCreatedWorktreeWithToast } from '@/lib/workspace/creation/hand-over-created-worktree'
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveBackendDraftStartup } from '@/lib/workspace/creation/worktree-draft-startup-view-mode'
@@ -189,22 +187,15 @@ export async function executeWorktreeCreation(
     return
   }
   const launchRequest = preparedRequest.canSwitchToChat ? pending.request : preparedRequest
+  // The launch applies the pending-chat harness pick, so the notice names that agent, not creation-time metadata.
+  const launchAgent = pending.chatLaunchPick?.agent ?? launchRequest.agent
   // Hand over only after the launch started the agent: the bot's notice says its agents keep
   // running, and the pending card is gone so a cancel can no longer drop the launch.
   const handOverCreatedWorktreeToBot = async (): Promise<void> => {
     if (!preparedRequest.handToBot) {
       return
     }
-    const handOver = await handOverCreatedWorktree(worktree, preparedRequest.handToBot)
-    if (!handOver.ok) {
-      toast.error(
-        translate(
-          'components.newWorkspace.handToBotFailed',
-          '{{name}} was created, but handing it to the bot failed. Use Hand to bot from its menu.',
-          { name: worktree.displayName }
-        )
-      )
-    }
+    await handOverCreatedWorktreeWithToast(worktree, preparedRequest.handToBot, launchAgent)
   }
   if (launchRequest.canSwitchToChat) {
     appStoreActions.updatePendingWorktreeCreation(creationId, {

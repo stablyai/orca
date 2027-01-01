@@ -2,6 +2,8 @@
 // Hand to bot…, run after the launch starts the agent so the owner does not have to move it afterwards.
 import { readBots, takeOverWorkspace } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
+import { toast } from 'sonner'
 import {
   botHomeParentFor,
   moveUnderParent,
@@ -24,7 +26,8 @@ export type CreatedWorktreeHandOver =
 
 export async function handOverCreatedWorktree(
   worktree: Worktree,
-  pick: HandToBotPick
+  pick: HandToBotPick,
+  launchAgent?: string | null
 ): Promise<CreatedWorktreeHandOver> {
   const bot = readBots().find((entry) => entry.id === pick.botId && entry.hostId === pick.hostId)
   if (!bot) {
@@ -46,8 +49,9 @@ export async function handOverCreatedWorktree(
   const computer = environment
     ? state.runtimeEnvironments.find((entry) => entry.id === environment)?.name
     : undefined
-  // The agent chosen for the new workspace has already started; the notice says it keeps running.
-  const agents = worktree.createdWithAgent ? [formatAgentTypeLabel(worktree.createdWithAgent)] : []
+  // The agent the launch actually started (after any pending-chat harness switch); the notice says it keeps running.
+  const agent = launchAgent ?? worktree.createdWithAgent
+  const agents = agent ? [formatAgentTypeLabel(agent)] : []
   return handOverWorkspace({
     move: () => moveUnderParent(worktree, home),
     notify: () =>
@@ -64,4 +68,22 @@ export async function handOverCreatedWorktree(
       }),
     restore: () => restorePlacement(worktree, before, folderWorkspaceKey(bot.folderWorkspaceId))
   })
+}
+
+/** Hands over after a launch and reports a failure without failing the created workspace. */
+export async function handOverCreatedWorktreeWithToast(
+  worktree: Worktree,
+  pick: HandToBotPick,
+  launchAgent?: string | null
+): Promise<void> {
+  const handOver = await handOverCreatedWorktree(worktree, pick, launchAgent)
+  if (!handOver.ok) {
+    toast.error(
+      translate(
+        'components.newWorkspace.handToBotFailed',
+        '{{name}} was created, but handing it to the bot failed. Use Hand to bot from its menu.',
+        { name: worktree.displayName }
+      )
+    )
+  }
 }

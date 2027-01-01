@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createRemovePendingWorktreeCreation } from './pending-worktree-creation'
 import { makeVisiblePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
-import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '@/store/types'
 
 afterEach(() => {
   vi.unstubAllGlobals()
