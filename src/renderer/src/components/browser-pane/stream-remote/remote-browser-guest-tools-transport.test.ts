@@ -111,3 +111,35 @@ it('a cancel that overtakes its delayed enable, and its retry, both reach the pa
   await tools.cancelGrab({ browserPageId: 'tab', requestId: 'r' })
   expect(sentPages).toEqual(['browser.grab.cancel@page-1', 'browser.grab.cancel@page-1'])
 })
+
+it('a click waits for every overlapping scroll before it, whichever is answered first', async () => {
+  const inputQueue = new RemoteBrowserInputQueue()
+  const started: string[] = []
+  const replies: (() => void)[] = []
+  const scrolls = inputQueue.latest<string>({
+    merge: (_pending, next) => next,
+    mayOverlap: () => true,
+    send: (name) => {
+      started.push(name)
+      return new Promise((resolve) => {
+        replies.push(resolve)
+      })
+    }
+  })
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+  scrolls.push('scroll 1')
+  await settle()
+  scrolls.push('scroll 2')
+  const click = inputQueue.enqueue(async () => {
+    started.push('click')
+  })
+  scrolls.push('scroll 3')
+  await settle()
+  replies[1]?.()
+  await settle()
+  expect(started).toEqual(['scroll 1', 'scroll 2'])
+  replies[0]?.()
+  await click
+  await settle()
+  expect(started).toEqual(['scroll 1', 'scroll 2', 'click', 'scroll 3'])
+})

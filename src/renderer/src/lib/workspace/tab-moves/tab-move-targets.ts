@@ -13,6 +13,7 @@ import { isTopLevelBotWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { parseExactHostId } from '#shared/window-ownership/window-claim-codec'
 import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import type { Worktree } from '#shared/worktree/types'
 import { blockedFolderWorkspace } from './folder-workspace-taking-tabs'
@@ -97,6 +98,6 @@ export function listTabMoveTargets(worktreeId: string, tabId: string): TabMoveTa
     })
   )
   return [...targets.values()].sort(
-    (a, b) => visitedAt(b) - visitedAt(a) || a.displayName.localeCompare(b.displayName)
+    (a, b) => visitedAt(b) - visitedAt(a) || compareDisplayName(a.displayName, b.displayName)
   )
 }

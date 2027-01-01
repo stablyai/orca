@@ -13,6 +13,7 @@ import {
   requestPullRequestMerge,
   type PullRequestMergeAddress
 } from '@/components/github/pull-request-merge-requests'
+import { failedRereadMessage } from '../load-item-details/failed-details-reread'
 import { useTranslate } from '@/i18n/use-translate'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -26,7 +27,8 @@ export function usePullRequestMerge({
   holdState,
   showState,
   announce,
-  onMutated
+  onMutated,
+  rereadFailed
 }: {
   address: PullRequestMergeAddress
   expectedHeadSha: string | null
@@ -34,6 +36,7 @@ export function usePullRequestMerge({
   showState: (state: GitHubWorkItem['state']) => void
   announce: (message: string) => void
   onMutated: () => void
+  rereadFailed: () => boolean
 }): {
   mergePending: boolean
   merge: (method: GitHubPRMergeMethod) => Promise<void>
@@ -44,7 +47,7 @@ export function usePullRequestMerge({
   const [mergePending, setMergePending] = useState(false)
 
   const merge = async (method: GitHubPRMergeMethod): Promise<void> => {
-    if (mergePending) {
+    if (mergePending || rereadFailed()) {
       return
     }
     const confirmed = await confirm({
@@ -56,6 +59,10 @@ export function usePullRequestMerge({
       confirmLabel: getPullRequestMergeMethodLabel(method)
     })
     if (!confirmed) {
+      return
+    }
+    if (rereadFailed()) {
+      toast.error(failedRereadMessage(t))
       return
     }
     setMergePending(true)
@@ -92,7 +99,7 @@ export function usePullRequestMerge({
   }
 
   const setAutoMerge = async (enabled: boolean, method: GitHubPRMergeMethod): Promise<void> => {
-    if (mergePending) {
+    if (mergePending || (enabled && rereadFailed())) {
       return
     }
     const failedMessage = (): string =>

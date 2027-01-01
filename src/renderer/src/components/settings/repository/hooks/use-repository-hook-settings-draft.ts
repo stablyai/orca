@@ -42,13 +42,16 @@ export function useRepositoryHookSettingsDraft({
   repo,
   repoHostIdentity,
   onUpdateHookSettings,
-  onSaveFailed
+  onSaveFailed,
+  onSaved
 }: {
   repo: Pick<Repo, 'hookSettings'>
   repoHostIdentity: string
   /** Resolves false when the save failed. */
   onUpdateHookSettings: UpdateHookSettings
   onSaveFailed?: (unsaved: HookSettingsChange) => void
+  /** Leaves out scripts that were edited again since. */
+  onSaved?: (saved: HookSettingsChange) => void
 }): {
   hookSettingsDraft: RepoHookSettings
   scriptSaveStatus: ScriptSaveStatuses
@@ -69,12 +72,18 @@ export function useRepositoryHookSettingsDraft({
   const lastPersistRef = useRef<void | Promise<unknown>>(undefined)
   const localCommandsPersistForRepoRef = useRef(onUpdateHookSettings)
   const onSaveFailedRef = useRef(onSaveFailed)
+  const onSavedRef = useRef(onSaved)
   const [scriptSaveStatus, setScriptSaveStatus] = useState<ScriptSaveStatuses>({})
 
   useEffect(() => {
     persistRef.current = onUpdateHookSettings
     onSaveFailedRef.current = onSaveFailed
-  }, [onUpdateHookSettings, onSaveFailed])
+    onSavedRef.current = onSaved
+    return () => {
+      // A closed form can't know whether a reopened one has sent a newer save.
+      onSavedRef.current = undefined
+    }
+  }, [onUpdateHookSettings, onSaveFailed, onSaved])
 
   useEffect(() => {
     if (scriptSaveStatus.setup !== 'saved' && scriptSaveStatus.archive !== 'saved') {
@@ -86,6 +95,7 @@ export function useRepositoryHookSettingsDraft({
 
   const reportSave = useCallback((saving: void | Promise<unknown>, change: HookSettingsChange) => {
     const unsaved = unsavedChangeRef.current
+    const owner = localCommandsRepoIdentityRef.current
     lastPersistRef.current = saving
     void Promise.resolve(saving)
       .catch(() => false)
@@ -98,6 +108,13 @@ export function useRepositoryHookSettingsDraft({
         lastPersistRef.current = undefined
         if (saved !== false) {
           forgetSaved(unsaved, change)
+          const { setupScript, archiveScript } = unsavedChangeRef.current
+          if (owner === localCommandsRepoIdentityRef.current) {
+            onSavedRef.current?.({
+              ...(setupScript === undefined && { setupScript: change.setupScript }),
+              ...(archiveScript === undefined && { archiveScript: change.archiveScript })
+            })
+          }
         }
         if (localCommandsDraftDirtyRef.current) {
           return

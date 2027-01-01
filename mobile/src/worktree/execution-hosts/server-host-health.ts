@@ -34,6 +34,10 @@ export function serverHostHealthLabel(host: MobileRelayHost, t: Translate): stri
   if (host.vmState !== undefined && host.relay !== 'ready') {
     return getHostHealthBadgeLabel(getExecutionHostVmStateHealth(host.vmState), t, host.vmState)
   }
+  // Why: an update fixes neither a refused pairing nor a different server.
+  if (host.blockedReason === 'access-revoked' || host.blockedReason === 'server-replaced') {
+    return getHostHealthBadgeLabel('error', t)
+  }
   return undefined
 }
 
