@@ -23129,6 +23129,7 @@
       "ZoomOverlay": {
         "uiZoom": "UI Zoom",
         "editorZoom": "Editor Zoom",
+        "chatZoom": "Chat Zoom",
         "terminalZoom": "Terminal Zoom"
       },
       "issueCopy": {
