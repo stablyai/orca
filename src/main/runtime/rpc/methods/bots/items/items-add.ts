@@ -38,7 +38,7 @@ import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-se
 import { sendToBot } from '../../orchestration/messaging/bot-request-send'
 import {
   botNamed,
-  linkedItemsAdvice,
+  assertLinkedItemsExist,
   itemLinkInBotFolder,
   parseItemLink,
   parseWritableItemLink,
@@ -184,7 +184,7 @@ async function addToBot(
     ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
     : undefined
   const admitted = idempotency && (await acceptedHandoff(context, writer, target.id, idempotency))
-  const closed = await linkedItemsAdvice(store, typed)
+  await assertLinkedItemsExist(store, typed)
   // Before the first item is there, which would read as earlier use.
   await decideBotWorkIntro(runtime, runtime.parts.bots.records.list())
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
@@ -227,7 +227,7 @@ async function addToBot(
       },
       writer.actor
     )
-    return finish({ ...outcome, ...closed })
+    return finish(outcome)
   }
   assertBotItemAddable(fields)
   const uid = admitted?.uid ?? randomUUID()
@@ -276,7 +276,7 @@ async function addToBot(
       },
       writer.actor
     )
-    const result = await finish({ ...outcome, ...closed })
+    const result = await finish(outcome)
     const waits = heldChatWaitsUntil(target.name, held)
     return waits ? { ...result, waits } : result
   } finally {

@@ -47,7 +47,10 @@ export class BotItemsEdits {
       BotItemTransactions,
       'appendEvent' | 'openQuestions' | 'run'
     >,
-    private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>,
+    private readonly steps: Pick<
+      BotItemSteps,
+      'closedLinksAdvice' | 'insertLinks' | 'moveToWait' | 'writeStatus'
+    >,
     private readonly creationKeys: BotItemCreationKeys
   ) {}
 
@@ -69,7 +72,7 @@ export class BotItemsEdits {
       }
       const changes = { ...question, status: 'needs_you' as const }
       assertBotItemSetInput(changes)
-      return { ...this.applySet(made.uid, changes, actor, now), created: true }
+      return { ...made, ...this.applySet(made.uid, changes, actor, now) }
     })
   }
 
@@ -124,7 +127,7 @@ export class BotItemsEdits {
       now
     )
     this.steps.insertLinks(uid, input.links, eventId)
-    return { uid, eventId, created: true }
+    return { uid, eventId, created: true, ...this.steps.closedLinksAdvice(input.links) }
   }
 
   set(
@@ -154,6 +157,11 @@ export class BotItemsEdits {
         throw new BotItemError('invalid_argument', botItemStillAsks(this.tables, item, open))
       }
     }
+    // What it waits for may have closed before it was Waiting, when no close told it.
+    let waited: BotItemWriteOutcome['advice'] =
+      waitNote === undefined
+        ? undefined
+        : this.steps.closedLinksAdvice(this.tables.links(uid)).advice
     const baseMail = mailsItemChat(item, actor)
     const fields: Partial<Record<TextField, { from: string | null; to: string | null }>> = {}
     for (const field of ['title', 'description', 'doneMeans'] as const) {
@@ -190,7 +198,7 @@ export class BotItemsEdits {
         ? changes.status
         : undefined
     if (!edited && status === undefined && commentData === undefined) {
-      return { uid, eventId: null, unchanged: true }
+      return { uid, eventId: null, unchanged: true, ...(waited && { advice: waited }) }
     }
     const passiveRepeatedWait =
       item.status === 'waiting' && status === 'waiting' && !edited && commentData === undefined
@@ -208,7 +216,6 @@ export class BotItemsEdits {
         })
       : { closeNote: null, forceReason: undefined }
     const moveNote = closing ? closeNote : edited ? null : (changes.note ?? null)
-    let waited: BotItemWriteOutcome['advice']
     const move = (question: number | null) => {
       if (waitNote !== undefined) {
         return this.steps.moveToWait(item, waitNote, actor, mail, now)
@@ -329,7 +336,7 @@ export function assertBotItemSetInput(changes: BotItemSetInput): void {
   assertBotItemText('description', changes.description)
   assertBotItemText('doneMeans', changes.doneMeans)
   assertBotItemText('note', changes.note)
-  assertBotItemText('note', changes.reason)
+  assertBotItemText('reason', changes.reason)
   assertBotItemText('text', changes.comment)
   if (changes.force && changes.status !== 'done' && changes.status !== 'canceled') {
     throw new BotItemError(

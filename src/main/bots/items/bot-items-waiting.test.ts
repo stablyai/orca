@@ -45,6 +45,7 @@ describe('Waiting items', () => {
           chatIds: ['home'],
           said: [],
           again: [],
+          live: [],
           now: 0,
           limit: 9
         })
@@ -56,6 +57,7 @@ describe('Waiting items', () => {
     }
     const [first, second, related] = [addWorking(store), addWorking(store), addWorking(store)]
     waitFor(second, first)
+    expect(() => waitFor(second, second)).toThrow('itself')
     store.link(related, [{ kind: 'item', ref: '1' }], BOT)
     expect(stands(second)).toBe(true)
 
@@ -101,6 +103,44 @@ describe('Waiting items', () => {
     expect(store.nextWaitingCheckBackAt(['bot'], [])).toBe(closedAt + 3 * day)
     expect(checked(closedAt + 3 * day)).toEqual([both])
     expect(checked(late)).toEqual([])
+  })
+
+  it('answers a link saved after the other item closed, which no close will wake', () => {
+    const store = open()
+    const [target, waiting] = [addWorking(store), addWorking(store)]
+    store.set(waiting, { status: 'waiting', note: 'item 1' }, BOT)
+    const links = [{ kind: 'item' as const, ref: '1' }]
+    expect(store.get(target)?.status).toBe('working')
+    store.close(target, 'done', undefined, BOT)
+    const told = { codes: ['already_closed'], tip: 'Item 1 is already done.' }
+    expect(store.link(waiting, links, BOT).advice).toEqual(told)
+    expect(store.link(waiting, links, BOT)).toMatchObject({ unchanged: true, advice: told })
+    const added = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Follow up',
+        status: 'planned',
+        links
+      },
+      BOT
+    )
+    expect(added.advice).toEqual(told)
+  })
+
+  it('answers a move to Waiting with the linked items that closed before it', () => {
+    const store = open()
+    const [closed, , waiting] = [addWorking(store), addWorking(store), addWorking(store)]
+    const links = ['1', '2'].map((ref) => ({ kind: 'item' as const, ref }))
+    expect(store.link(waiting, links, BOT).advice).toBeUndefined()
+    expect(store.close(closed, 'done', undefined, BOT).advice).toBeUndefined()
+    const wait = { status: 'waiting' as const, note: 'items 1 and 2' }
+    const told = { codes: ['already_closed'], tip: 'Item 1 is already done.' }
+    expect(store.set(waiting, wait, BOT).advice).toEqual(told)
+    expect(store.get(waiting)?.status).toBe('waiting')
+    expect(store.set(waiting, wait, BOT)).toMatchObject({ unchanged: true, advice: told })
+    expect(store.set(waiting, { status: 'working' }, BOT).advice).toBeUndefined()
   })
 
   it('keeps an older file’s items and links through the migration that adds Waiting', () => {

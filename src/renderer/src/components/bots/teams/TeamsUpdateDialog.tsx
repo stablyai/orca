@@ -8,7 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botTeamsCompanies, type Bot } from '#shared/bot-types'
 import { ConnectorSetupHeader } from '../connectors/connector-connect-parts'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
-import { teamsAddAgainNote } from './bot-teams-copy'
+import { teamsAddAgainNote, teamsFilesUpdateNote } from './bot-teams-copy'
 import { TeamsAdminMessage, TeamsSaveFileButton } from './TeamsSetupParts'
 
 const TEAMS = { id: 'teams', Icon: TeamsIcon } as const
@@ -17,11 +17,13 @@ export function TeamsUpdateDialog({
   bot,
   companyId,
   oldName,
+  files,
   onClose
 }: {
   bot: Bot
   companyId: string
   oldName: boolean
+  files: boolean
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -57,11 +59,14 @@ export function TeamsUpdateDialog({
         ) : null}
         <TeamsAdminMessage
           text={() =>
-            t(
-              'bots.teams.update.message',
-              'Please update the assistant {{name}} in the Teams admin center: open it under Manage apps, choose Upload file, and pick the attached file.',
-              { name }
-            )
+            [
+              t(
+                'bots.teams.update.message',
+                'Please update the assistant {{name}} in the Teams admin center: open it under Manage apps, choose Upload file, and pick the attached file.',
+                { name }
+              ),
+              ...(files ? [teamsFilesUpdateNote(name)] : [])
+            ].join('\n')
           }
         />
         <p className="text-sm text-muted-foreground">{teamsAddAgainNote(name)}</p>

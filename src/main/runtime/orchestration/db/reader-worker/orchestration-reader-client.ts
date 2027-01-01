@@ -81,6 +81,9 @@ const IN_PLACE: {
       compactTasks: true
     }),
   workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
+  unsettledDispatchChains: () => {
+    throw new Error('unsettledDispatchChains needs an orchestration database file')
+  },
   serverOwnedWorkerRows: (connection, args) =>
     readServerOwnedWorkerRows(connection, args.dispatchIds),
   workerAttentionInputs: (connection, args) =>
