@@ -32,7 +32,7 @@ import {
   type HideablePaneHeaderButton
 } from '#shared/workspace-layout/pane-header-buttons'
 import { PaneHeaderTitle } from './PaneHeaderTitle'
-import { usePaneHeaderTabSources } from './use-pane-header-title'
+import { usePaneHeaderTabSources } from '@/components/tab-bar/terminal-tabs/use-pane-header-title'
 import {
   SESSION_RESTORED_BANNER_TEXT,
   SESSION_RESUME_UNAVAILABLE_BANNER_TEXT
