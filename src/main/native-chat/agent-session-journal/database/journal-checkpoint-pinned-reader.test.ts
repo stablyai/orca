@@ -133,6 +133,7 @@ it('retires a busy reader without checkpointing the WAL under the writer', async
   const size = statSync(`${filename}-wal`).size
   expect(size).toBeGreaterThan(200_000)
 
+  const terminate = vi.spyOn(Worker.prototype, 'terminate')
   const first = readers.importState('chat').then(
     () => null,
     (error: unknown) => error
@@ -147,5 +148,6 @@ it('retires a busy reader without checkpointing the WAL under the writer', async
     expect(error).toBeInstanceOf(AgentSessionJournalError)
     expect(error instanceof AgentSessionJournalError ? error.code : null).toBe('journal_closed')
   }
+  expect(terminate).not.toHaveBeenCalled()
   expect(statSync(`${filename}-wal`).size).toBe(size)
 })

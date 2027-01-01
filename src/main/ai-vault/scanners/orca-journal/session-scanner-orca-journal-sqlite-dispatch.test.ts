@@ -1,7 +1,8 @@
+import { once } from 'node:events'
 import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import Database from '../../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
@@ -16,6 +17,19 @@ const tempDirs: string[] = []
 let workerBundleDir = ''
 let workerBundlePath = ''
 
+/** Discovery reads the clock before each page, so an armed worker stops there with its database open. */
+const PAUSE_BEFORE_PAGE = `{
+  const { parentPort, workerData } = require('node:worker_threads')
+  const now = performance.now.bind(performance)
+  performance.now = () => {
+    if (Atomics.compareExchange(workerData.pause, 0, 1, 2) === 1) {
+      parentPort.postMessage({ id: -1, paused: true })
+      Atomics.wait(workerData.pause, 0, 2)
+    }
+    return now()
+  }
+}`
+
 beforeAll(async () => {
   const { build, stop: stopEsbuild } = await import('esbuild')
   workerBundleDir = mkdtempSync(join(tmpdir(), 'orca-foreign-sqlite-worker-'))
@@ -26,6 +40,7 @@ beforeAll(async () => {
       bundle: true,
       platform: 'node',
       format: 'cjs',
+      banner: { js: PAUSE_BEFORE_PAGE },
       logLevel: 'silent'
     })
   } finally {
@@ -46,11 +61,9 @@ afterEach(() => {
   }
 })
 
-function seedMultiPageJournal(dbPath: string, totalChats: number, recordPaddingChars = 0): void {
-  const padding = recordPaddingChars > 0 ? 'x'.repeat(recordPaddingChars) : ''
+function seedMultiPageJournal(dbPath: string, totalChats: number): void {
   const db = new Database(dbPath)
   try {
-    db.pragma('synchronous = OFF')
     db.exec(JOURNAL_DOMAIN_SCHEMA_001)
     const insertRecord = db.prepare(
       'INSERT INTO agent_session_records(session_id, record_json) VALUES (?, ?)'
@@ -86,8 +99,7 @@ function seedMultiPageJournal(dbPath: string, totalChats: number, recordPaddingC
           wslDistro: null,
           workspaceId: `/repo/ws-${i}`,
           workspaceKind: 'git-worktree'
-        },
-        ...(padding ? { padding } : {})
+        }
       }
       insertRecord.run(sessionId, JSON.stringify(record))
       insertState.run(sessionId, `/repo/ws-${i}`, 'epoch-1', empty ? 0 : 2, 1_775_000_200_000 + i)
@@ -144,121 +156,68 @@ describe('readOrcaJournalDiscoveryRows keyset paging', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-journal-discover-abort-'))
     tempDirs.push(dir)
     const dbPath = join(dir, 'agent-session-domain.db')
-    seedMultiPageJournal(dbPath, 2_500, 8_192)
+    seedMultiPageJournal(dbPath, 2)
 
+    const pause = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
+    const resume = () => {
+      Atomics.store(pause, 0, 0)
+      Atomics.notify(pause, 0)
+    }
+    const paused = Promise.withResolvers<void>()
     const writer = new Database(dbPath)
     const workers: ReturnType<typeof spawnWorkerThread>[] = []
     let terminateCalls = 0
     const client = new OrcaJournalSqliteWorkerClient({
-      workerFactory: (workerData?: { cancelBuffer?: SharedArrayBuffer }) => {
+      workerFactory: (workerData) => {
         const worker = spawnWorkerThread(workerBundlePath, {
           name: 'orca-foreign-sqlite-reader',
-          ...(workerData ? { workerData } : {})
+          workerData: { ...workerData, pause }
         })
-        const origTerminate = worker.terminate.bind(worker)
+        worker.on('message', (message: { paused?: true }) => {
+          if (message.paused) {
+            paused.resolve()
+          }
+        })
+        const terminate = worker.terminate.bind(worker)
         worker.terminate = () => {
           terminateCalls += 1
-          return origTerminate()
+          return terminate()
         }
         workers.push(worker)
         return worker
       }
     })
+    const exits = () =>
+      Promise.all(
+        workers.filter((worker) => worker.threadId !== -1).map((worker) => once(worker, 'exit'))
+      )
     try {
       writer.pragma('journal_mode = WAL')
-      expect(await client.holdsChats(dbPath)).toBe(true)
-
       writer.exec('CREATE TABLE writes(body); INSERT INTO writes VALUES(zeroblob(200000))')
+      // Bun's exit checkpoint empties a WAL whose frames are all checkpointed.
       writer.pragma('wal_checkpoint(PASSIVE)')
-      expect(statSync(`${dbPath}-wal`).size).toBeGreaterThan(200_000)
+      const walSize = statSync(`${dbPath}-wal`).size
+      expect(walSize).toBeGreaterThan(200_000)
 
+      expect(await client.holdsChats(dbPath)).toBe(true)
       const controller = new AbortController()
-      let discoverFinished = false
-      const pending = client
-        .discover({ dbPath, issues: [], signal: controller.signal })
-        .finally(() => {
-          discoverFinished = true
-        })
-        .then(
-          () => null,
-          (error: unknown) => error
-        )
-
-      let sawBusyReader = false
-      const deadline = Date.now() + 3_000
-      while (!discoverFinished && Date.now() < deadline) {
-        writer.exec('INSERT INTO writes VALUES(zeroblob(4096))')
-        const result = writer.pragma('wal_checkpoint(PASSIVE)')
-        const row = Array.isArray(result) ? result[0] : undefined
-        if (
-          row &&
-          typeof row === 'object' &&
-          'log' in row &&
-          'checkpointed' in row &&
-          Number(row.checkpointed) < Number(row.log)
-        ) {
-          sawBusyReader = true
-          break
-        }
-        await new Promise((resolveTick) => setImmediate(resolveTick))
-      }
-
-      expect(discoverFinished).toBe(false)
-      expect(sawBusyReader).toBe(true)
-      // Once the worker is confirmed inside discover, wait for a page boundary to checkpoint all
-      // frames so Bun's exit TRUNCATE checkpoint empties the WAL on unpatched workers.
-      let checkpointedAll = false
-      while (!discoverFinished && Date.now() < deadline) {
-        const result = writer.pragma('wal_checkpoint(PASSIVE)')
-        const row = Array.isArray(result) ? result[0] : undefined
-        if (
-          row &&
-          typeof row === 'object' &&
-          'log' in row &&
-          'checkpointed' in row &&
-          Number(row.checkpointed) === Number(row.log)
-        ) {
-          checkpointedAll = true
-          break
-        }
-        await new Promise((resolveTick) => setImmediate(resolveTick))
-      }
-      expect(discoverFinished).toBe(false)
-      expect(checkpointedAll).toBe(true)
-      const sizeBeforeAbort = statSync(`${dbPath}-wal`).size
-      expect(sizeBeforeAbort).toBeGreaterThan(200_000)
-
+      Atomics.store(pause, 0, 1)
+      const discovered = client.discover({ dbPath, issues: [], signal: controller.signal })
+      await Promise.race([paused.promise, discovered])
       controller.abort(new Error('scan cancelled'))
-      const error = await pending
-      expect(error).toBeInstanceOf(Error)
-      expect(error instanceof Error ? error.message : null).toBe('scan cancelled')
-      expect(workers).toHaveLength(1)
-      // LazyWorkerThreadHost strips worker listeners on destroy; threadId drops to -1 on exit.
-      await vi.waitFor(
-        () => {
-          expect(workers[0]?.threadId).toBe(-1)
-        },
-        { timeout: 5_000 }
-      )
+      const exited = exits()
+      resume()
+      await expect(discovered).rejects.toThrow('scan cancelled')
+      await exited
 
-      expect(statSync(`${dbPath}-wal`).size).toBe(sizeBeforeAbort)
+      expect(workers).toHaveLength(1)
+      expect(statSync(`${dbPath}-wal`).size).toBe(walSize)
       expect(terminateCalls).toBe(0)
     } finally {
+      resume()
       client.dispose()
-      try {
-        for (const worker of workers) {
-          if (worker.threadId !== -1) {
-            await vi.waitFor(
-              () => {
-                expect(worker.threadId).toBe(-1)
-              },
-              { timeout: 5_000 }
-            )
-          }
-        }
-      } finally {
-        writer.close()
-      }
+      await exits()
+      writer.close()
     }
   }, 15_000)
 })

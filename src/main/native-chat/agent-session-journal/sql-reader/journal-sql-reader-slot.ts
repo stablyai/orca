@@ -11,7 +11,6 @@ import {
   abortSignalReason,
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
-import { unrefTimer } from '#shared/timers/unref-timer'
 import {
   claimJournalReaderRecord,
   describeJournalReaderOperation,
@@ -331,7 +330,6 @@ export class ReaderSlot {
       timedOut = true
       deadline.resolve()
     }, READER_CLOSE_TIMEOUT_MS)
-    unrefTimer(timeout)
     this.worker.ref()
     try {
       this.worker.postMessage({ type: 'close' } satisfies JournalSqlReaderClose)

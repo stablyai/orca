@@ -219,13 +219,17 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         db,
         operation.request.sessionId,
         operation.request.operation.input,
-        (source, request) =>
-          timedSqliteStatement(
+        (source, request) => {
+          if (isClosing()) {
+            throw new Error('journal SQL reader is closing')
+          }
+          return timedSqliteStatement(
             (ms) => {
               longest = Math.max(longest, ms)
             },
             () => readJournalSqlPoint(source, request)
           )
+        }
       )
       reply({
         type: 'point',
