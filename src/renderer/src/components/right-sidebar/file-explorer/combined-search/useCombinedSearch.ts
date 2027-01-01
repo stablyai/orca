@@ -36,11 +36,14 @@ export function useCombinedSearch({
   query,
   setQuery,
   nameMatches,
+  folderMatches = null,
   nameQuerySkipped = false,
   namesLoading,
   namesError,
   onOpenName,
   onShowAllNames,
+  onRevealFolder,
+  onShowAllFolders,
   onDismiss,
   initial
 }: {
@@ -49,12 +52,17 @@ export function useCombinedSearch({
   query: string
   setQuery: (query: string) => void
   nameMatches: NameMatchResults | null
+  folderMatches?: (NameMatchResults & { truncated?: boolean; pending?: boolean }) | null
   /** The name query was too large to list, so its empty result is not a miss. */
   nameQuerySkipped?: boolean
+  /** File or folder names still load, also when partial matches already show. */
   namesLoading: boolean
   namesError: string | null
   onOpenName: (match: NameMatch, permanent: boolean) => void
   onShowAllNames: () => void
+  /** Reveals and expands the folder in the tree. */
+  onRevealFolder?: (match: NameMatch) => void
+  onShowAllFolders?: () => void
   onDismiss?: () => void
   initial: InitialSearchDraft
 }): {
@@ -148,6 +156,7 @@ export function useCombinedSearch({
     () =>
       createCombinedSearchRows({
         names: nameMatches,
+        folders: folderMatches,
         nameQuerySkipped,
         textIntent: textQueryActive,
         canSearchText,
@@ -161,6 +170,7 @@ export function useCombinedSearch({
       }),
     [
       canSearchText,
+      folderMatches,
       hasQuery,
       liveTextResult,
       nameMatches,
@@ -212,8 +222,14 @@ export function useCombinedSearch({
     (row: CombinedSearchRow, permanent: boolean) => {
       if (row.type === 'name') {
         onOpenName(row.match, permanent)
+      } else if (row.type === 'folder') {
+        onRevealFolder?.(row.match)
       } else if (row.type === 'show-all') {
-        onShowAllNames()
+        if (row.section === 'folders') {
+          onShowAllFolders?.()
+        } else {
+          onShowAllNames()
+        }
       } else if (row.type === 'search-text') {
         onSearchText()
       } else if (row.type === 'file') {
@@ -227,7 +243,9 @@ export function useCombinedSearch({
     [
       activeWorktreeId,
       onOpenName,
+      onRevealFolder,
       onSearchText,
+      onShowAllFolders,
       onShowAllNames,
       openMatch,
       toggleFileSearchCollapsedFile

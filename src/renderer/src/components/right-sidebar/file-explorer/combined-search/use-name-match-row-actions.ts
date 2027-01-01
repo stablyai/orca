@@ -1,20 +1,25 @@
 import type React from 'react'
-import { useCallback, useId, useLayoutEffect, useMemo } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   writeWorkspaceFileDragPaths,
   writeWorkspaceFileDragSourceIfResolved
 } from '@/lib/files/drop/workspace-file-drag'
+import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { canDragOutFile, writeFileExplorerDragOut } from '../mutations/file-explorer-drag-out'
 import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import { getRevealTarget } from '../navigation/file-explorer-paths'
 import { appStoreActions } from '@/store/actions'
 
 export type NameMatchRowActions = {
   open: (node: TreeNode, permanent: boolean) => void
+  /** Clears the query, then reveals and expands the folder in the tree. */
+  revealFolder: (path: string) => void
   copyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
   startNew: (type: 'file' | 'folder', dir: string, depth: number) => void
   startRename: (node: TreeNode) => void
@@ -69,13 +74,31 @@ export function useNameMatchRowActions({
 }): NameMatchRowActions {
   const revealInExplorer = appStoreActions.revealInExplorer
   const actionOwner = useId()
+  const folderReveal = useRef<{ path: string; collapsed: string[] } | null>(null)
   const cancelTreeAction = useCallback(() => {
     const state = useAppStore.getState()
     if (state.pendingExplorerReveal?.inlineAction?.owner === actionOwner) {
+      const { worktreeId, filePath } = state.pendingExplorerReveal
+      const reveal = folderReveal.current
+      if (reveal?.path === filePath && reveal.collapsed.length) {
+        const expanded = new Set(state.expandedDirs[worktreeId])
+        for (const path of reveal.collapsed) {
+          expanded.delete(path)
+        }
+        useAppStore.setState({ expandedDirs: { ...state.expandedDirs, [worktreeId]: expanded } })
+      }
       state.clearPendingExplorerReveal(state.pendingExplorerReveal)
     }
   }, [actionOwner])
-  useLayoutEffect(() => cancelTreeAction, [activeWorktreeId, displayRootPath, cancelTreeAction])
+  // Why: a folder twin can switch hosts without a new ID or root, and the row belongs to the old host.
+  const folderHostId = useAppStoreFields(
+    ['activeWorktreeId', 'activeWorkspaceExecutionHostId'],
+    (s) => getSelectedFolderTwinHostId(s, activeWorktreeId)
+  )
+  useLayoutEffect(
+    () => cancelTreeAction,
+    [activeWorktreeId, displayRootPath, folderHostId, cancelTreeAction]
+  )
   useLayoutEffect(() => {
     if (searchActive) {
       cancelTreeAction()
@@ -101,6 +124,29 @@ export function useNameMatchRowActions({
       }
     },
     [openNode, pinNode]
+  )
+  const revealFolder = useCallback(
+    (path: string) => {
+      const expanded = activeWorktreeId
+        ? useAppStore.getState().expandedDirs[activeWorktreeId]
+        : undefined
+      const ancestors = displayRootPath
+        ? // Folder results never sit under node_modules, so the ignored-files setting cannot cut the path.
+          getRevealTarget(displayRootPath, path, true)?.ancestorDirs
+        : undefined
+      folderReveal.current = {
+        path,
+        collapsed: ancestors?.filter((dir) => !expanded?.has(dir)) ?? []
+      }
+      revealThen(path, (row) => {
+        folderReveal.current = null
+        const worktreeId = activeWorktreeId
+        if (worktreeId && !useAppStore.getState().expandedDirs[worktreeId]?.has(row.path)) {
+          appStoreActions.toggleDir(worktreeId, row.path)
+        }
+      })
+    },
+    [activeWorktreeId, displayRootPath, revealThen]
   )
   const copyPaths = useCallback(
     (node: TreeNode, pathKind: 'absolute' | 'relative') => {
@@ -152,6 +198,7 @@ export function useNameMatchRowActions({
   return useMemo(
     () => ({
       open,
+      revealFolder,
       copyPaths,
       startNew,
       startRename,
@@ -170,6 +217,7 @@ export function useNameMatchRowActions({
       duplicate,
       open,
       requestDelete,
+      revealFolder,
       runtimeDownloadContext,
       startNew,
       startRename

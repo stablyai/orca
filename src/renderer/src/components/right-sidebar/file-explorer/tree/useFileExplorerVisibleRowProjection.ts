@@ -198,6 +198,8 @@ export function useFileExplorerVisibleRowProjection(
 ): {
   rowProjection: FileExplorerRowProjection
   ignoredByRelativePath: Set<string>
+  /** Every ignored path the tree has checked, whether or not ignored rows are shown. */
+  ignoredSet: Set<string>
   showGitIgnoredFiles: boolean
   toggleGitIgnoredFiles: () => void
 } {
@@ -277,6 +279,7 @@ export function useFileExplorerVisibleRowProjection(
   return {
     rowProjection,
     ignoredByRelativePath,
+    ignoredSet,
     showGitIgnoredFiles,
     toggleGitIgnoredFiles
   }

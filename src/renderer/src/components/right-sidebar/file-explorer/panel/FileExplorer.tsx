@@ -198,18 +198,23 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
     scrollRef,
     refreshDir: tree.refreshDir
   })
-  const { rowProjection, ignoredByRelativePath, showGitIgnoredFiles, toggleGitIgnoredFiles } =
-    useFileExplorerVisibleRowProjection(
-      activeWorktreeId,
-      visibleFilesWorktreePath,
-      tree.shownDirCache,
-      expanded,
-      activeRepoSupportsGit,
-      showDotfiles,
-      visibleFilesWorktreePath ? displayRootPath : null,
-      compactFolders,
-      inlineInputState.inlineInput?.existingPath ?? inlineInputState.inlineInput?.parentPath
-    )
+  const {
+    rowProjection,
+    ignoredByRelativePath,
+    ignoredSet: treeIgnoredSet,
+    showGitIgnoredFiles,
+    toggleGitIgnoredFiles
+  } = useFileExplorerVisibleRowProjection(
+    activeWorktreeId,
+    visibleFilesWorktreePath,
+    tree.shownDirCache,
+    expanded,
+    activeRepoSupportsGit,
+    showDotfiles,
+    visibleFilesWorktreePath ? displayRootPath : null,
+    compactFolders,
+    inlineInputState.inlineInput?.existingPath ?? inlineInputState.inlineInput?.parentPath
+  )
   const visibleRowCount = rowProjection.getVisibleCount()
   const manualRefresh = useFileExplorerManualRefresh(tree.refreshTree, refreshSearch)
   const canCollapseAll = !searchActive && expanded.size > 0
@@ -376,6 +381,8 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
           searchRegionId={searchRegionId}
           onCloseSearch={closeSearch}
           rowActions={nameRowActions}
+          dirCache={tree.dirCache}
+          treeIgnoredSet={treeIgnoredSet}
           tree={
             // Kept mounted under results so clearing the query restores its scroll and caches.
             <FileExplorerFilesTreePane

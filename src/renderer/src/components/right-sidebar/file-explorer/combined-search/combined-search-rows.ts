@@ -1,8 +1,5 @@
 import type { FileSearchError } from '@/store/slices/editor/types/file-search-worktree-state'
-import type {
-  SearchFileResult,
-  SearchResult
-} from '../../../../../../shared/file-search/code-search-types'
+import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import type { SearchRow } from '../content-search/search-rows'
 import type { NameMatch, NameMatchResults } from './name-match-results'
 
@@ -17,13 +14,14 @@ export function getCombinedSearchOptionId(index: number): string {
 }
 
 export type CombinedSearchHeadRow =
-  | { type: 'section'; section: 'files' | 'text'; count: string }
+  | { type: 'section'; section: 'files' | 'folders' | 'text'; count: string }
   | { type: 'name'; match: NameMatch }
-  | { type: 'show-all'; total: number }
+  | { type: 'folder'; match: NameMatch }
+  | { type: 'show-all'; total: number; section?: 'folders' }
   | { type: 'no-results' }
   | { type: 'error'; section: 'files' | 'text'; message: string; muted?: boolean }
   /** A capped source returned no rows it can show; more specific text would find them. */
-  | { type: 'refine'; section: 'files' | 'text' }
+  | { type: 'refine'; section: 'files' | 'folders' | 'text' }
   /** Starts the text scan; typing alone never does. */
   | { type: 'search-text' }
   /** Holds the Search text row's slot while its scan runs. */
@@ -50,36 +48,10 @@ export function formatTextMatchCount(
   return result.truncated ? `${result.totalMatches}+` : String(result.totalMatches)
 }
 
-const fileMaxLineDigitsCache = new WeakMap<SearchFileResult, number>()
-
-export function formatScopeHeadingPath(scopePath: string): string {
-  const segments = scopePath.split(/[\\/]+/).filter(Boolean)
-  if (segments.length <= 2) {
-    return scopePath
-  }
-  const sep = scopePath.includes('\\') && !scopePath.includes('/') ? '\\' : '/'
-  return `…${sep}${segments.slice(-2).join(sep)}`
-}
-
-export function getFileLineNumberDigits(fileResult: SearchFileResult): number {
-  const cached = fileMaxLineDigitsCache.get(fileResult)
-  if (cached !== undefined) {
-    return cached
-  }
-  let maxLine = 0
-  for (const match of fileResult.matches) {
-    if (match.line > maxLine) {
-      maxLine = match.line
-    }
-  }
-  const digits = Math.max(1, String(maxLine).length)
-  fileMaxLineDigitsCache.set(fileResult, digits)
-  return digits
-}
-
 /** Names lead; text rows stay in their own array so a keystroke never copies thousands of match rows. */
 export function createCombinedSearchRows({
   names,
+  folders = null,
   nameQuerySkipped = false,
   textIntent = true,
   canSearchText = false,
@@ -92,6 +64,8 @@ export function createCombinedSearchRows({
 }: {
   /** null while the name listing is still loading. */
   names: (NameMatchResults & { truncated?: boolean }) | null
+  /** Folders named by the query. `pending` means the directory walk has not finished. */
+  folders?: (NameMatchResults & { truncated?: boolean; pending?: boolean }) | null
   /** The name query was too large to list, so its zero is not a miss. */
   nameQuerySkipped?: boolean
   /** The user asked for text matches; without it no text outcome is shown. */
@@ -109,6 +83,12 @@ export function createCombinedSearchRows({
   textNotice?: string | null
 }): CombinedSearchRowModel {
   const head: CombinedSearchHeadRow[] = []
+  // Folder results come from their own walk, so a file-list error does not hide them.
+  const hasFolders = !nameQuerySkipped && folders != null && folders.total > 0
+  const foldersPending = folders?.pending === true
+  // A walk that failed or stopped at its cap with no match is not a miss.
+  const foldersIncomplete =
+    !nameQuerySkipped && !foldersPending && folders?.total === 0 && folders.truncated === true
   const namesSettledEmpty =
     names !== null && !nameQuerySkipped && !namesError && names.total === 0 && !names.truncated
   // Pending dominates: no earlier generation's rows or messages show while a scan runs.
@@ -122,7 +102,8 @@ export function createCombinedSearchRows({
     textResult.totalMatches === 0 &&
     !textResult.truncated
   // A complete miss on both halves; without text intent the text half never ran, so it is no miss.
-  if (textIntent && namesSettledEmpty && textSettledEmpty) {
+  const foldersOpen = hasFolders || foldersPending || foldersIncomplete
+  if (textIntent && namesSettledEmpty && !foldersOpen && textSettledEmpty) {
     head.push({ type: 'no-results' })
     return createModel(head, [])
   }
@@ -148,9 +129,23 @@ export function createCombinedSearchRows({
     if (names.total > names.matches.length) {
       head.push({ type: 'show-all', total: names.total })
     }
-  } else if (namesSettledEmpty) {
+  } else if (namesSettledEmpty && !foldersOpen) {
     head.push({ type: 'section', section: 'files', count: '' })
     head.push({ type: 'empty', section: 'files' })
+  }
+
+  if (folders && hasFolders) {
+    const folderCount = folders.truncated ? `${folders.total}+` : String(folders.total)
+    head.push({ type: 'section', section: 'folders', count: folderCount })
+    for (const match of folders.matches) {
+      head.push({ type: 'folder', match })
+    }
+    if (folders.total > folders.matches.length) {
+      head.push({ type: 'show-all', total: folders.total, section: 'folders' })
+    }
+  } else if (foldersIncomplete) {
+    head.push({ type: 'section', section: 'folders', count: '' })
+    head.push({ type: 'refine', section: 'folders' })
   }
 
   if (textPending) {
@@ -232,8 +227,10 @@ export function getCombinedSearchRowKey(row: CombinedSearchRow): string {
       return `section:${row.section}`
     case 'name':
       return `name:${row.match.relativePath}`
+    case 'folder':
+      return `folder:${row.match.relativePath}`
     case 'show-all':
-      return 'show-all'
+      return row.section ? `show-all:${row.section}` : 'show-all'
     case 'no-results':
       return 'no-results'
     case 'error':
@@ -257,6 +254,7 @@ export function isSelectableCombinedSearchRow(row: CombinedSearchRow | undefined
   return (
     row !== undefined &&
     (row.type === 'name' ||
+      row.type === 'folder' ||
       row.type === 'show-all' ||
       row.type === 'search-text' ||
       row.type === 'file' ||
@@ -303,7 +301,7 @@ export function resolveActiveCombinedSearchIndex(
 ): number {
   if (activeKey === TEXT_FIRST_ACTIVE_KEY) {
     const firstText = findFirstRowIndex(model, ['file', 'match'])
-    return firstText !== -1 ? firstText : findFirstRowIndex(model, ['name'])
+    return firstText !== -1 ? firstText : findFirstRowIndex(model, ['name', 'folder'])
   }
   if (activeKey !== null) {
     const index = model.indexOfKey(activeKey)

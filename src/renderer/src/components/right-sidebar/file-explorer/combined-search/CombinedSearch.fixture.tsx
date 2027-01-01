@@ -193,3 +193,7 @@ export const excludePatternTooLong = defineFixture({
     <CombinedSearchHarness initialQuery="cart" initialLatched initialExclude={'x'.repeat(9000)} />
   )
 })
+export const folderHits = defineFixture({
+  width: 300,
+  render: () => <CombinedSearchHarness initialQuery="checkout" />
+})
