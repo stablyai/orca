@@ -1,8 +1,7 @@
-import { Pressable, ScrollView, Text } from 'react-native'
 import { Check } from 'lucide-react-native'
 import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import { MobileSegmentedControl } from '../../../../components/controls/MobileSegmentedControl'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileNativeChatAskStylesSheet as stylesSheet } from './MobileNativeChatAsk.styles'
@@ -12,12 +11,15 @@ export function MobileNativeChatAskStepTabs({
   questions,
   index,
   disabled,
+  inScroll,
   isAnswered,
   onShow
 }: {
   questions: AskPrompt['questions']
   index: number
   disabled: boolean
+  /** Drawn inside the card's scroll view, which brings the side padding. */
+  inScroll: boolean
   isAnswered: (qi: number) => boolean
   onShow: (qi: number) => void
 }): React.JSX.Element {
@@ -25,34 +27,20 @@ export function MobileNativeChatAskStepTabs({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      style={styles.tabs}
-      contentContainerStyle={styles.tabsContent}
-      keyboardShouldPersistTaps="always"
-      accessibilityRole="tablist"
-    >
-      {questions.map((qq, i) => (
-        <Pressable
-          // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Questions are positional: selections are index-addressed and a prompt never reorders them.
-          key={i}
-          style={({ pressed }) => [
-            styles.tab,
-            i === index && styles.tabActive,
-            pressed && pressedStyle
-          ]}
-          disabled={disabled}
-          accessibilityRole="tab"
-          aria-selected={i === index}
-          onPress={() => onShow(i)}
-        >
-          <Text style={[styles.tabText, i === index && styles.tabTextActive]} numberOfLines={1}>
-            {qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 })}
-          </Text>
-          {isAnswered(i) ? <Check size={11} color={colors.statusGreen} strokeWidth={3} /> : null}
-        </Pressable>
-      ))}
-    </ScrollView>
+    <MobileSegmentedControl
+      tabs
+      scrollWhenCrowded
+      style={[styles.tabs, inScroll && styles.tabsInScroll]}
+      disabled={disabled}
+      selected={String(index)}
+      onSelect={(step) => onShow(Number(step))}
+      segments={questions.map((qq, i) => ({
+        value: String(i),
+        label: qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 }),
+        trailing: isAnswered(i) ? (
+          <Check size={12} color={colors.statusGreen} strokeWidth={3} />
+        ) : undefined
+      }))}
+    />
   )
 }

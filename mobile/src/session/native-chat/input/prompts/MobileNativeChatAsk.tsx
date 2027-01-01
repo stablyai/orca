@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Keyboard, ScrollView, Text, View } from 'react-native'
-import { Check } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
   NativeChatAnswerSource,
@@ -26,7 +25,6 @@ import {
 } from './MobileNativeChatPromptCardTitle'
 import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
-import { MobileSegmentedControl } from '../../../../components/controls/MobileSegmentedControl'
 import { ListGroup } from '../../../../components/list/ListGroup'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
 import {
@@ -109,7 +107,6 @@ export function MobileNativeChatAsk({
   progressLabel
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const { isLandscapePhone } = useResponsiveLayout()
   const t = useMobileTranslation()
   const micLive = isAskMicLive(askDictation)
@@ -305,20 +302,13 @@ export function MobileNativeChatAsk({
 
   const tabs =
     total > 1 ? (
-      <MobileSegmentedControl
-        tabs
-        scrollWhenCrowded
-        style={[styles.tabs, isLandscapePhone && styles.tabsInScroll]}
+      <MobileNativeChatAskStepTabs
+        questions={prompt.questions}
+        index={index}
         disabled={submitting || micLive}
-        selected={String(index)}
-        onSelect={(step) => showStep(() => Number(step))}
-        segments={prompt.questions.map((qq, i) => ({
-          value: String(i),
-          label: qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 }),
-          trailing: isAnswered(i) ? (
-            <Check size={12} color={colors.statusGreen} strokeWidth={3} />
-          ) : undefined
-        }))}
+        inScroll={isLandscapePhone}
+        isAnswered={(i) => isAnswered(i)}
+        onShow={(i) => showStep(() => i)}
       />
     ) : null
   return (

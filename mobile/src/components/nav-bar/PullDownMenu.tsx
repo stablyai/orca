@@ -380,6 +380,7 @@ function PullDownMenuRow({
               {action.checked ? <Check size={16} color={tint} strokeWidth={2.6} /> : null}
             </View>
           ) : null}
+          {action.renderLeading?.()}
           {columns.icon ? <View style={styles.iconColumn}>{icon}</View> : null}
           <View style={styles.labelBlock}>
             <Text

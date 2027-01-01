@@ -26,7 +26,7 @@ export function MobileNativeChatListProviders({
   disclosures: MobileNativeChatDisclosureStore
   layoutKey: string
   openSubagent: MobileNativeChatOpenSubagent | null
-  rowKeys: MobileNativeChatRowKeys & { runPlacements: ReadonlyMap<string, string> }
+  rowKeys: MobileNativeChatRowKeys
   workerReceipts: ReadonlyMap<string, readonly MobileWorkerApproval[]> | null
   botCards: Omit<ComponentProps<typeof MobileBotCardContexts>, 'children'>
   children: ReactNode
@@ -38,7 +38,6 @@ export function MobileNativeChatListProviders({
           <MobileNativeChatScrollRootsBoundary
             {...{ rowKeys, layoutKey }}
             roots={disclosures.roots}
-            runPlacements={rowKeys.runPlacements}
           >
             <MobileWorkerApprovalReceiptsContext value={workerReceipts}>
               {children}

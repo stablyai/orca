@@ -67,7 +67,7 @@ type Props = {
   /** Floats over the sheet's foot and stays put as it slides; it pads the bottom safe area itself. */
   footer?: ReactNode
   position?: MountedBottomDrawerProps['position']
-}
+} & Pick<MountedBottomDrawerProps, 'onBack' | 'fillRatio' | 'surface'>
 
 const SHOWN = 'shown'
 const sheetKey = () => SHOWN
