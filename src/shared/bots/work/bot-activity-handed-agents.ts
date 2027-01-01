@@ -3,6 +3,7 @@
 // One another coordinator started keeps that Dispatch: its mail still goes to that coordinator, and
 // the bot takes it over by asking it (the take-over skill), never by rewriting the Dispatch.
 import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
+import { isAgentStatusFresh } from '../../agent-status/contracts/agent-status-freshness'
 import { agentRowDotState } from '../../agent-row-dot-state'
 import {
   AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
@@ -28,11 +29,38 @@ export type BotHandedAgentObservation = {
   originChatSessionId?: string
 }
 
-export function handedAgentRows(agents: readonly BotHandedAgentObservation[]): BotWorkerRow[] {
+export function handedAgentRows(
+  agents: readonly BotHandedAgentObservation[],
+  now = Date.now()
+): BotWorkerRow[] {
   return agents.flatMap((agent) => {
     const dot = agentRowDotState(agent.entry.state, agent.entry.workingMode)
     if (dot === 'done' || dot === 'failed') {
       return []
+    }
+    const observedAt = agent.entry.evidenceObservedAt ?? agent.entry.updatedAt
+    if (
+      (dot === 'working' || dot === 'monitoring') &&
+      (agent.entry.restoredUnconfirmed === true || (!agent.hostId && observedAt !== undefined))
+    ) {
+      const fresh = isAgentStatusFresh(
+        {
+          state: agent.entry.state,
+          ...(agent.entry.workingMode ? { workingMode: agent.entry.workingMode } : {}),
+          ...(agent.entry.agentType !== undefined ? { agentType: agent.entry.agentType } : {}),
+          ...(agent.entry.mainAgent !== undefined ? { mainAgent: agent.entry.mainAgent } : {}),
+          updatedAt: observedAt ?? now,
+          ...(agent.entry.evidenceObservedAt !== undefined
+            ? { evidenceObservedAt: agent.entry.evidenceObservedAt }
+            : {}),
+          restoredUnconfirmed: agent.entry.restoredUnconfirmed,
+          structuredHostOwned: agent.entry.structuredHostOwned
+        },
+        now
+      )
+      if (!fresh) {
+        return []
+      }
     }
     return [
       {
@@ -49,7 +77,15 @@ export function handedAgentRows(agents: readonly BotHandedAgentObservation[]): B
         ...(agent.hostId ? { hostId: agent.hostId } : {}),
         at: agent.entry.stateStartedAt ?? 0,
         worker: null,
-        ...botWorkerTool(agent.entry, dot)
+        ...botWorkerTool(agent.entry, dot),
+        ...(!agent.hostId && observedAt !== undefined ? { evidenceObservedAt: observedAt } : {}),
+        ...(agent.entry.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
+        ...(agent.entry.structuredHostOwned === true ? { structuredHostOwned: true as const } : {}),
+        ...(agent.entry.agentType !== undefined ? { agentType: agent.entry.agentType } : {}),
+        ...(agent.entry.mainAgent !== undefined ? { mainAgent: agent.entry.mainAgent } : {}),
+        ...(agent.entry.claudeTaskWakeupPending !== undefined
+          ? { claudeTaskWakeupPending: agent.entry.claudeTaskWakeupPending }
+          : {})
       }
     ]
   })

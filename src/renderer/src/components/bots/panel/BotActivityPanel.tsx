@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { Collapse, CollapsePresence } from '@/components/ui/collapse'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -89,6 +89,7 @@ import {
   useBotItemsShownGroups,
   useBotItemsShownRead
 } from '../items/list/use-bot-items-shown-list'
+import { openBotLiveWorkingRow, useBotPanelLiveWorking } from '../items/list/use-bot-live-working'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
 
 /** Focus after the panel shows Activity again: the gear that opened settings. */
@@ -221,13 +222,33 @@ function BotActivityTab({
   const shownRead = botItemsShownReadState(shown, items)
   const seenAtOpen = useBotItemsSeenMark(bot, shown.read, shownRead.landed)
   const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '')
+  const teammate = botPickedOther(shownPick, entries)?.label ?? null
+  const readItems = read?.items ?? null
+  const listShown = list.shown
+  const workingItems = useMemo(
+    () => listShown.filter((item) => item.status === 'working'),
+    [listShown]
+  )
+  const byDispatch = useMemo(() => botItemsByDispatch(readItems ?? []), [readItems])
+  const itemOfDispatch = useCallback((id: string) => byDispatch.get(id) ?? null, [byDispatch])
+  const { liveWorking, headerExtraWorking } = useBotPanelLiveWorking({
+    bot,
+    workingItems,
+    activity,
+    chatIds: filter.chatIds,
+    listEnabled: Boolean(list.read && seenAtOpen !== null && !filter.needsYou && !teammate),
+    itemOfDispatch,
+    now: clock
+  })
   const scroll = React.useRef<HTMLDivElement | null>(null)
-  const canSearch = Boolean(list.read && list.items.length > 0)
+  const canSearch = Boolean(list.read && (list.items.length > 0 || liveWorking.length > 0))
   const search = useBotItemsSearch({
     groups: list.groups,
+    liveWorking,
     panelRef: scroll,
     enabled: canSearch,
-    onOpen: offline ? undefined : (item) => openListed(item)
+    onOpen: offline ? undefined : (item) => openListed(item),
+    onOpenLiveWorking: offline ? undefined : (row) => openBotLiveWorkingRow(row, bot)
   })
   // Held, a person's own read is closed; the bot's stays open.
   const walkList: BotItemWalkList =
@@ -308,14 +329,14 @@ function BotActivityTab({
     [now.stoppedForSignIn, bot.hostId, deletion.hidden]
   )
   // Every ask leads Needs you, whatever the filter: Needs you only keeps them all.
-  const asks = useMemo<BotNeedsYouAsks>(() => {
-    const byDispatch = botItemsByDispatch(read?.items ?? [])
-    return {
+  const asks = useMemo<BotNeedsYouAsks>(
+    () => ({
       needs: now.needs,
       stoppedForSignIn,
       itemOf: (dispatchId: string) => byDispatch.get(dispatchId) ?? null
-    }
-  }, [read, now.needs, stoppedForSignIn])
+    }),
+    [byDispatch, now.needs, stoppedForSignIn]
+  )
   // The badge's count, unfiltered: the header's dot and line say what the Items tab says.
   const needsYou = useBotNeedsYouCount(bot, now)
   const hasConnectorNeed = now.needs.some((need) => need.kind === 'connector')
@@ -331,7 +352,6 @@ function BotActivityTab({
     running: runningRow ? rowName(runningRow) : null,
     next: nextRow ? { name: rowName(nextRow), at: nextRow.nextAt ?? 0 } : null
   }
-  const teammate = botPickedOther(shownPick, entries)?.label ?? null
   const hasFilterChips = Boolean(list.read && (filter.needsYou || teammate))
   if (openUid && !coldOffline) {
     return (
@@ -367,7 +387,7 @@ function BotActivityTab({
         <div className="flex flex-col">
           <BotPanelHeader
             bot={bot}
-            now={{ needsYou, working: now.working }}
+            now={{ needsYou, working: now.working + headerExtraWorking }}
             quiet={quiet}
             picture={picture}
             offline={offline}
@@ -436,9 +456,14 @@ function BotActivityTab({
           search={{
             query: search.query,
             result: search.result,
-            enterTargetUid: search.firstMatch?.uid ?? null,
+            liveResult: search.liveResult,
+            enterTargetUid: search.firstMatch?.kind === 'item' ? search.firstMatch.item.uid : null,
+            enterTargetLiveKey:
+              search.firstMatch?.kind === 'live' ? search.firstMatch.row.key : null,
             onClear: () => search.dismiss(true)
           }}
+          liveWorking={liveWorking}
+          onOpenLiveWorking={(row) => openBotLiveWorkingRow(row, bot)}
         />
         {!search.searching ? (
           <>

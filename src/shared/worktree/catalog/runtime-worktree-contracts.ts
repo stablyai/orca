@@ -3,6 +3,7 @@ import type { StructuredAgentSessionBotRequest } from '../../agent-session/reque
 import type { DictationTerm } from '../../speech/dictation/dictation-dictionary'
 import type { SmartTier } from '../../sidebar-list/sorting/sort-stamps'
 import type {
+  AgentStatusPayload,
   AgentStatusState,
   AgentType,
   AgentWorkingMode
@@ -54,6 +55,8 @@ export type RuntimeWorktreeAgentRow = {
   interrupted: boolean
   /** Main-agent state/verdict/clock even while subagents keep the row working; old hosts omit it, falling back to interrupted. */
   mainAgent?: AgentMainAgentStatus
+  /** Execution host awaits a launched Claude task wake-up while monitoring; old hosts omit it. */
+  claudeTaskWakeupPending?: AgentStatusPayload['claudeTaskWakeupPending']
   /** Same as `terminal show`, only when requested: null is "looked, no wait"; absent is not evaluated (structured workers, old hosts). */
   agentWait?: RuntimeTerminalInteractiveWait | null
   stateStartedAt: number

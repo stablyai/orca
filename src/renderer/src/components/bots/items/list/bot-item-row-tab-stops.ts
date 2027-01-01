@@ -105,6 +105,69 @@ export function registerBotItemGroupFocus(
   }
 }
 
+export function focusBotItemGroupEdge(group: HTMLElement | null, edge: 'first' | 'last'): boolean {
+  return Boolean(group && groupFocusers.get(group)?.(edge))
+}
+
+export function focusBotLiveWorkingRow(
+  container: HTMLElement,
+  index: number,
+  rowTakesFocus: boolean,
+  quiet = false
+): boolean {
+  const row = container.querySelector<HTMLElement>(`[data-bot-live-index="${index}"]`)
+  if (!row) {
+    return false
+  }
+  const control = rowTakesFocus
+    ? row
+    : (row.querySelector<HTMLElement>('[data-bot-live-open]') ?? row)
+  if (quiet) {
+    revealFocusBelowBotPanelHeader(control, row)
+  }
+  control.focus({ preventScroll: quiet })
+  if (!quiet) {
+    revealFocusBelowBotPanelHeader(control, row)
+  }
+  return document.activeElement === control
+}
+
+/** Handles ArrowUp/ArrowDown navigation within and across live working search results. */
+export function handleBotLiveWorkingRowsKeyDown(
+  event: React.KeyboardEvent<HTMLDivElement>,
+  ctx: { searchArrows: boolean; count: number; rowTakesFocus: boolean }
+): void {
+  const { searchArrows, count, rowTakesFocus } = ctx
+  if (
+    !searchArrows ||
+    !isPlainSearchKey(event) ||
+    !(event.target instanceof Element) ||
+    !event.currentTarget.contains(event.target)
+  ) {
+    return
+  }
+  const row = event.target.closest<HTMLElement>('[data-bot-live-index]')
+  const at = row && event.currentTarget.contains(row) ? Number(row.dataset.botLiveIndex) : -1
+  if (at < 0) {
+    return
+  }
+  const dir = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+  if (dir === 0) {
+    return
+  }
+  event.preventDefault()
+  const nextIndex = at + dir
+  if (nextIndex >= 0 && nextIndex < count) {
+    focusBotLiveWorkingRow(event.currentTarget, nextIndex, rowTakesFocus)
+  } else {
+    stepAcrossSearchGroups(
+      event.currentTarget.closest('[data-bot-items-scroller]'),
+      event.currentTarget,
+      dir
+    )
+  }
+}
+
 /** Moves search focus to the adjacent open group in DOM order (or first if `from` is null), or back to the search input. */
 export function stepAcrossSearchGroups(
   panel: HTMLElement | null,

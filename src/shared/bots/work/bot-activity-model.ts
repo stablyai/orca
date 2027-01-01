@@ -53,6 +53,18 @@ export type BotWorkerRow = {
   worker: OrchestrationSessionWorker | null
   /** The tool a permission prompt asks about, as its status reports it; absent from older hosts. */
   tool?: BotWorkerTool
+  /** Host evidence clock for local handed-workspace agents, used to expire silent hooks. */
+  evidenceObservedAt?: number
+  /** Hydrated nonterminal handed agent without live confirmation; never counts as live working. */
+  restoredUnconfirmed?: boolean
+  /** True while a structured session host owns the handed agent process. */
+  structuredHostOwned?: true
+  /** Provider/agent identifier carried for handed-workspace freshness checks. */
+  agentType?: AgentStatusEntry['agentType']
+  /** Lead agent state for handed-workspace agents so monitoring-only finished leads stay out of In progress. */
+  mainAgent?: AgentStatusEntry['mainAgent']
+  /** Pending Claude task wake-up for a monitoring handed agent. */
+  claudeTaskWakeupPending?: 'notification' | 'finishing-turn'
 }
 
 export type BotWorkerTool = { name: string; input: string | null }
@@ -111,8 +123,21 @@ type BotSessionTab = { paneKey: string; sessionId: string; label: string }
 /** The parts of an agent's status row Activity reads. */
 export type BotActivityStatus = Pick<
   AgentStatusEntry,
-  'state' | 'workingMode' | 'prompt' | 'stateStartedAt' | 'toolName' | 'toolInput'
->
+  | 'state'
+  | 'workingMode'
+  | 'prompt'
+  | 'stateStartedAt'
+  | 'toolName'
+  | 'toolInput'
+  | 'agentType'
+  | 'evidenceObservedAt'
+  | 'restoredUnconfirmed'
+  | 'structuredHostOwned'
+  | 'mainAgent'
+> & {
+  updatedAt?: number
+  claudeTaskWakeupPending?: 'notification' | 'finishing-turn'
+}
 
 /** An orchestration worker as the agent-status store sees it. */
 export type BotWorkerObservation = {
@@ -138,6 +163,8 @@ export type BotActivityInput = {
   automationChats?: ReadonlyMap<string, string>
   /** A chat's status row, live or retained, read whether or not it has a tab. */
   sessionStatus: (sessionId: string) => BotActivityStatus | null
+  /** Reference clock on the host for handed-agent freshness checks; defaults to Date.now(). */
+  now?: number
 }
 
 function sessionOrigin(
@@ -282,7 +309,10 @@ export function buildBotActivity(input: BotActivityInput): BotActivity {
     )
   )
   workers.push(
-    ...handedAgentRows((input.handedAgents ?? []).filter((agent) => !placed.has(agent.paneKey)))
+    ...handedAgentRows(
+      (input.handedAgents ?? []).filter((agent) => !placed.has(agent.paneKey)),
+      input.now
+    )
   )
 
   for (const run of input.runs) {

@@ -33,6 +33,7 @@ export type RuntimeWorktreeAgentSource = Pick<AgentStatusIpcPayload, 'subagents'
   toolInput: string | null
   interrupted: boolean
   mainAgent?: AgentMainAgentStatus
+  claudeTaskWakeupPending?: ParsedAgentStatusPayload['claudeTaskWakeupPending']
   stateStartedAt: number
   /** The turn unread is judged by (`agentAttentionTurnAt`) for a session-boundary idle or a quiet answer; absent when it is `stateStartedAt`. */
   attentionTurnAt?: number

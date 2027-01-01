@@ -9,7 +9,11 @@ import {
 } from '../../panel/BotPanelStickyHeader'
 import { focusFellToNothing } from '../../needs-you/use-needs-you-focus'
 import { survivingRow } from './bot-item-row-picks'
-import { focusBotItemRow } from './bot-item-row-tab-stops'
+import {
+  focusBotItemGroupEdge,
+  focusBotItemRow,
+  focusBotLiveWorkingRow
+} from './bot-item-row-tab-stops'
 import type { BotItemsViewport } from './bot-items-viewport'
 
 type HeldRowControl = { control: HTMLElement; uid: string; at: number }
@@ -186,29 +190,257 @@ export function useBotItemRowFocusRecovery(
   return { onFocus, onBlur, onPointerDown }
 }
 
-/** Returns focus to the search box when a focused search group empties and drops focus to the page. */
-export function useEmptySearchGroupFocus(
-  section: React.RefObject<HTMLElement | null>,
-  list: React.RefObject<HTMLDivElement | null>,
-  searching: boolean,
+type HeldSectionControl = { control: HTMLElement; liveIndex: number | null }
+
+function readSectionControl(
+  section: HTMLElement,
+  control: Element | null
+): HeldSectionControl | null {
+  if (!(control instanceof HTMLElement) || !section.contains(control)) {
+    return null
+  }
+  const liveRow = control.closest<HTMLElement>('[data-bot-live-index]')
+  if (liveRow && section.contains(liveRow)) {
+    const liveIndex = Number(liveRow.dataset.botLiveIndex)
+    return liveIndex >= 0 ? { control, liveIndex } : null
+  }
+  const itemRow = control.closest<HTMLElement>('[data-bot-item-row]')
+  if (itemRow && section.contains(itemRow)) {
+    return { control, liveIndex: null }
+  }
+  return null
+}
+
+/** Keeps keyboard focus from falling to the page when a search group empties, its last persisted
+ *  item row unmounts while live rows remain, or a focused live row reorders or leaves (in or out of search). */
+export function useSearchGroupFocusRecovery({
+  section,
+  list,
+  liveContainer,
+  focusFallback,
+  searching,
+  present,
+  itemsCount,
+  liveCount,
+  liveRowTakesFocus
+}: {
+  section: React.RefObject<HTMLElement | null>
+  list: React.RefObject<HTMLDivElement | null>
+  liveContainer: React.RefObject<HTMLDivElement | null>
+  focusFallback?: React.RefObject<HTMLElement | null>
+  searching: boolean
   present: boolean
-): void {
+  itemsCount: number
+  liveCount: number
+  liveRowTakesFocus: boolean
+}): {
+  onFocus: (event: React.FocusEvent<HTMLElement>) => void
+  onBlur: (event: React.FocusEvent<HTMLElement>) => void
+} {
   const prevSection = useRef<HTMLElement | null>(null)
+  const heldRef = useRef<HeldSectionControl | null>(null)
+  const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const focusedAtRender = typeof document === 'undefined' ? null : document.activeElement
+
+  const clearLeaveTimer = (): void => {
+    if (leaveTimerRef.current !== null) {
+      clearTimeout(leaveTimerRef.current)
+      leaveTimerRef.current = null
+    }
+  }
+
+  const forget = (): void => {
+    clearLeaveTimer()
+    heldRef.current = null
+  }
+
+  useEffect(() => {
+    if (!searching && liveCount === 0) {
+      forget()
+    }
+    return clearLeaveTimer
+  }, [searching, liveCount])
+
+  const onFocus = (event: React.FocusEvent<HTMLElement>): void => {
+    if (!searching && liveCount === 0) {
+      return
+    }
+    clearLeaveTimer()
+    const next = readSectionControl(
+      event.currentTarget,
+      event.target instanceof Element ? event.target : null
+    )
+    if (next && (searching || next.liveIndex !== null)) {
+      heldRef.current = next
+    }
+  }
+
+  const onBlur = (event: React.FocusEvent<HTMLElement>): void => {
+    if (!searching && liveCount === 0 && heldRef.current === null) {
+      return
+    }
+    if (event.relatedTarget instanceof Node) {
+      if (!event.currentTarget.contains(event.relatedTarget)) {
+        forget()
+      }
+      return
+    }
+    clearLeaveTimer()
+    leaveTimerRef.current = setTimeout(() => {
+      leaveTimerRef.current = null
+      if (!section.current?.contains(document.activeElement)) {
+        heldRef.current = null
+      }
+    }, 0)
+  }
+
   useLayoutEffect(() => {
     const prev = prevSection.current
     prevSection.current = section.current
-    if (
-      searching &&
-      !present &&
-      prev?.contains(focusedAtRender) &&
-      !focusedAtRender?.isConnected &&
-      focusFellToNothing()
-    ) {
+    const held = heldRef.current
+    if (!searching && liveCount === 0 && held?.liveIndex == null) {
+      return
+    }
+    const focusSearchInput = (): void => {
       list.current
         ?.closest('[data-bot-items-scroller]')
         ?.querySelector<HTMLInputElement>('[data-bot-items-search-input]')
         ?.focus({ preventScroll: true })
     }
-  }, [searching, present, focusedAtRender, section, list])
+    const focusPanelFallback = (): void => {
+      const target =
+        focusFallback?.current ??
+        list.current?.closest<HTMLElement>('[data-bot-items-scroller]') ??
+        null
+      target?.focus({ preventScroll: true })
+    }
+    const focusFallbackTarget = (): void => {
+      if (searching) {
+        focusSearchInput()
+      } else {
+        focusPanelFallback()
+      }
+    }
+    const focusFirstItemRow = (sectionEl: HTMLElement): boolean => {
+      if (
+        focusBotItemGroupEdge(
+          sectionEl.querySelector<HTMLElement>('[data-bot-item-group]'),
+          'first'
+        )
+      ) {
+        return true
+      }
+      const firstRow = sectionEl.querySelector<HTMLElement>('[data-bot-item-row]')
+      if (!firstRow) {
+        return false
+      }
+      focusBotItemRow(firstRow, undefined, false, true)
+      return Boolean(document.activeElement && firstRow.contains(document.activeElement))
+    }
+    if (!present) {
+      const liveDropped =
+        held !== null &&
+        held.liveIndex !== null &&
+        focusedAtRender === held.control &&
+        focusedAtRender !== document.activeElement &&
+        !focusedAtRender?.isConnected &&
+        focusFellToNothing()
+      const searchDropped =
+        searching &&
+        prev?.contains(focusedAtRender) &&
+        !focusedAtRender?.isConnected &&
+        focusFellToNothing()
+      if (liveDropped || searchDropped) {
+        focusFallbackTarget()
+      }
+      forget()
+      return
+    }
+    const el = section.current
+    if (!el) {
+      return
+    }
+    if (el.contains(document.activeElement)) {
+      const next = readSectionControl(el, document.activeElement)
+      if (next && (searching || next.liveIndex !== null)) {
+        heldRef.current = next
+      }
+      return
+    }
+    const dropped =
+      held !== null &&
+      focusedAtRender === held.control &&
+      focusedAtRender !== document.activeElement &&
+      focusFellToNothing()
+    if (!dropped) {
+      return
+    }
+    if (held.liveIndex !== null) {
+      const liveEl = liveContainer.current
+      // Live reorder moved the focused row's DOM node and dropped focus: restore the same control.
+      if (liveEl?.contains(held.control)) {
+        const rowOfControl = held.control.closest<HTMLElement>('[data-bot-live-index]')
+        const controlDisabled =
+          held.control.matches(':disabled') ||
+          (held.control !== rowOfControl && Boolean(held.control.closest('fieldset[disabled]')))
+        if (!controlDisabled) {
+          revealFocusBelowBotPanelHeader(held.control, rowOfControl ?? held.control)
+          held.control.focus({ preventScroll: true })
+          if (document.activeElement === held.control) {
+            heldRef.current = readSectionControl(el, held.control) ?? held
+            return
+          }
+        }
+        if (liveRowTakesFocus && rowOfControl && liveEl.contains(rowOfControl)) {
+          revealFocusBelowBotPanelHeader(rowOfControl, rowOfControl)
+          rowOfControl.focus({ preventScroll: true })
+          if (document.activeElement === rowOfControl) {
+            heldRef.current = readSectionControl(el, rowOfControl) ?? held
+            return
+          }
+        }
+        forget()
+        return
+      }
+      if (focusedAtRender?.isConnected) {
+        return
+      }
+      if (
+        liveCount > 0 &&
+        liveEl &&
+        focusBotLiveWorkingRow(
+          liveEl,
+          Math.min(held.liveIndex, liveCount - 1),
+          liveRowTakesFocus,
+          true
+        )
+      ) {
+        heldRef.current = readSectionControl(el, document.activeElement)
+        return
+      }
+      if (itemsCount > 0 && focusFirstItemRow(el)) {
+        forget()
+        return
+      }
+      focusFallbackTarget()
+      forget()
+      return
+    }
+    // Only handle item-window unmounts during search; while items remain, BotItemRowsWindow owns focus recovery.
+    if (!searching || itemsCount > 0 || focusedAtRender?.isConnected) {
+      return
+    }
+    if (
+      liveCount > 0 &&
+      liveContainer.current &&
+      focusBotLiveWorkingRow(liveContainer.current, liveCount - 1, liveRowTakesFocus, true)
+    ) {
+      heldRef.current = readSectionControl(el, document.activeElement)
+      return
+    }
+    focusSearchInput()
+    forget()
+  })
+
+  return { onFocus, onBlur }
 }

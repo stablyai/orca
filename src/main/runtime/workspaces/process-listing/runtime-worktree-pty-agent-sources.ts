@@ -118,6 +118,9 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       toolInput: entry.toolInput ?? null,
       interrupted: false,
       ...agentVerdictFields(entry),
+      ...(entry.claudeTaskWakeupPending !== undefined
+        ? { claudeTaskWakeupPending: entry.claudeTaskWakeupPending }
+        : {}),
       stateStartedAt: entry.stateStartedAt,
       ...(entry.state === 'done' &&
       (entry.sessionBoundary === true || entry.attentionTurnAt !== undefined)
