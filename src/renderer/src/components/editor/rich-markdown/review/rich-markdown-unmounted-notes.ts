@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type MutableRefObject, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
-import { useNoteBoxInUseRef } from '../../../diff-comments/use-note-box-in-use'
+import { useNoteBoxInUseRef } from '@/components/diff-comments/use-note-box-in-use'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import {
   getRichMarkdownAnnotationTargetForAnchor,

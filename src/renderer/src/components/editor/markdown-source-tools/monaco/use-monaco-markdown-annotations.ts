@@ -43,7 +43,7 @@ import {
 } from './monaco-markdown-selection-annotation'
 import { findNearestQuotedLines } from './nearest-quoted-lines'
 import { appStoreActions } from '@/store/actions'
-import { useNoteBoxInUseRef } from '../../../diff-comments/use-note-box-in-use'
+import { useNoteBoxInUseRef } from '@/components/diff-comments/use-note-box-in-use'
 
 export type MarkdownCommentPopoverState = Omit<
   MonacoMarkdownSelectionAnnotationTarget,
