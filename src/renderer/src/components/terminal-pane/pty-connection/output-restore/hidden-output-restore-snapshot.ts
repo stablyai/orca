@@ -30,6 +30,7 @@ import {
 
 import { HIDDEN_OUTPUT_RESTORE_UNAVAILABLE_WARNING } from './hidden-output-restore-limits'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
+import { createPlaceholderImageReplay } from '../reattach/placeholder-image-restore'
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 
@@ -117,15 +118,19 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
     const hasSnapshotDimensions = hasPositiveTerminalDimensions(snapshot.cols, snapshot.rows)
     let skippedAltFrame = false
     let newerImageSeq: number | undefined
+    const isCurrentRestore = (): boolean =>
+      scrollRestore.valid &&
+      !session.disposed &&
+      session.transport.getPtyId() === scrollRestore.ptyId &&
+      session.hiddenRestore.generation === scrollRestore.generation
+    const images = createPlaceholderImageReplay(session, {
+      ptyId: restorePtyId ?? '',
+      isCurrent: isCurrentRestore
+    })
     try {
       await session.structuralReplayCoordinator.run(
         async () => {
-          if (
-            !scrollRestore.valid ||
-            session.disposed ||
-            session.transport.getPtyId() !== scrollRestore.ptyId ||
-            session.hiddenRestore.generation !== scrollRestore.generation
-          ) {
+          if (!isCurrentRestore()) {
             return
           }
           // Decided here, in paint order: the host can push a newer image while this answer waits its turn.
@@ -185,11 +190,14 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
             session.writeReplayData(RESET_AFTER_BYTE_GAP)
             session.requestRemoteProgramRedraw('restore-imageless')
           } else {
-            for (const replayChunk of buildMainModelSnapshotReplayWrites(snapshot, {
-              skipAltFrame: skippedAltFrame,
-              paneOnAlternateScreen: session.isPaneOnAlternateScreen()
-            })) {
-              session.writeReplayData(replayChunk)
+            const pendingReplayText = images.writeReplayText(
+              buildMainModelSnapshotReplayWrites(snapshot, {
+                skipAltFrame: skippedAltFrame,
+                paneOnAlternateScreen: session.isPaneOnAlternateScreen()
+              })
+            )
+            if (pendingReplayText && !(await pendingReplayText)) {
+              return
             }
           }
           const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal(snapshot.lastTitle)
@@ -211,7 +219,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           writeTerminalColorState(session.pane.terminal, snapshot.colorState)
           if (snapshot.pendingEscapeTailAnsi) {
             // Why last: snapshot taken mid-escape; re-arm as the FINAL replay write (any later ESC aborts it) so the live tail completes it, not render literally (Bug E / #7329).
-            session.writeReplayData(snapshot.pendingEscapeTailAnsi)
+            images.writeEscapeTail(snapshot.pendingEscapeTailAnsi)
           }
           session.hiddenRendererStateDirty = false
           session.rendererSequence.record(snapshot)
@@ -233,17 +241,13 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
           }
         },
         {
-          shouldRestore: () =>
-            scrollRestore.valid &&
-            !session.disposed &&
-            session.transport.getPtyId() === scrollRestore.ptyId &&
-            session.hiddenRestore.generation === scrollRestore.generation,
+          shouldRestore: isCurrentRestore,
+          afterPresent: async () => {
+            if (isCurrentRestore() && newerImageSeq === undefined) {
+              await images.restoreImagesAfterPresent()
+            }
+          },
           afterRestore: async () => {
-            const isCurrentRestore = (): boolean =>
-              scrollRestore.valid &&
-              !session.disposed &&
-              session.transport.getPtyId() === scrollRestore.ptyId &&
-              session.hiddenRestore.generation === scrollRestore.generation
             if (!isCurrentRestore() || newerImageSeq !== undefined) {
               return
             }

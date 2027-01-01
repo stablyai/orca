@@ -19,7 +19,10 @@ export function createReattachPayloadHandlers(
   fitAfterReattachRestore: () => Promise<void>
   restoreImagesAfterPresent: () => Promise<void>
 } {
-  const { restoreImagesAfterPresent, ...replayText } = createPlaceholderImageReplay(session, ctx)
+  const { restoreImagesAfterPresent, ...replayText } = createPlaceholderImageReplay(session, {
+    ptyId: ctx.ptyId,
+    isCurrent: ctx.isCurrentReattachPayload
+  })
 
   /** Paints the best source the host sent, or null if none. Resolves false once the payload is stale. */
   const paintPayload = (): Promise<boolean> | null => {
