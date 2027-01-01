@@ -9,13 +9,16 @@ import { MovedItems } from '../items/bot-moved-items'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { Bot } from '#shared/bot-types'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { BotFolderRefused } from './bot-move-folder'
 import { movingSettings, settingsHere, takesSettings } from './bot-moved-settings'
+import { MovedWork, movingWork, takesWork, workHere, type WorkStores } from './bot-moved-work'
 
 const Records = lazyZodSchema(() =>
   z.strictObject({
     /** Its record without what stays (bot-moved-settings.ts). */
     settings: z.record(z.string(), z.unknown()),
+    work: MovedWork,
     /** Null without an items file. */
     items: MovedItems.nullable(),
     /** The chats that come along, and the id the bot's items name each by. */
@@ -35,6 +38,13 @@ type Items = Pick<
   RuntimeBotsPart['botItems'],
   'existingStore' | 'store' | 'chatRootOf' | 'numbers' | 'eachCardDrain'
 >
+type Stores = WorkStores & { botItems: Items }
+
+export const movedRecordStores = ({ parts }: Pick<OrcaRuntimeService, 'parts'>): Stores => ({
+  botItems: parts.bots.botItems,
+  store: parts.host.requireStore(),
+  actsFor: parts.orchestration.getOrchestrationDb().botConversationActsFor
+})
 
 /** Never without it: a card that says another computer's is answered and drawn by none. */
 async function hostHere(): Promise<string> {
@@ -48,13 +58,15 @@ async function hostHere(): Promise<string> {
 const storeHere = (root: string) => ({ root, windows: process.platform === 'win32' })
 
 export async function readMovingRecords(
-  botItems: Items,
+  stores: Stores,
   bot: Bot,
   home: string,
   sessionIds: readonly string[],
   root: string
 ): Promise<Records> {
+  const { botItems } = stores
   const botId = bot.id
+  const chats = Object.fromEntries(sessionIds.map((id) => [id, botItems.chatRootOf(id)]))
   const store = await botItems.existingStore(false)
   const names: Record<string, string[]> = {}
   for (const id of (await store?.botCommentUploads(botId, root)) ?? []) {
@@ -67,8 +79,9 @@ export async function readMovingRecords(
   }
   return {
     settings: movingSettings(bot),
+    work: movingWork(stores, bot, chats),
     items: store ? await store.readMovingItems(botId, [home, await realpath(home)]) : null,
-    chats: Object.fromEntries(sessionIds.map((id) => [id, botItems.chatRootOf(id)])),
+    chats,
     host: await hostHere(),
     uploads: { ...storeHere(root), names }
   }
@@ -78,37 +91,49 @@ const readRecords = async (path: string): Promise<Records> =>
   Records.parse(JSON.parse(await readFile(path, 'utf8')))
 
 /** Refuses what could not be written once the move is decided. */
-export async function checkMovedRecords(botItems: Items, path: string): Promise<void> {
-  const { items, settings } = await readRecords(path)
+export async function checkMovedRecords(
+  stores: Stores,
+  botId: string,
+  path: string
+): Promise<void> {
+  const { items, settings, work } = await readRecords(path)
   if (!takesSettings(settings)) {
     throw new BotFolderRefused('needs-update', 'settings')
   }
-  if (items && !(await botItems.store(false).takesMovedItems(items))) {
+  if (!takesWork(stores, botId, work)) {
+    throw new BotFolderRefused('invalid', 'automations')
+  }
+  if (items && !(await stores.botItems.store(false).takesMovedItems(items))) {
     throw new BotFolderRefused('needs-update', 'items')
   }
 }
 
-/** Safe to repeat. `moved`: each chat's id here by its old one. Returns the bot's settings here. */
+/** Safe to repeat. `moved`: each chat's id here by its old one; `workspace`: the bot's home here. `keep`
+ *  writes what goes with the bot's own record. */
 export async function writeMovedRecords(
-  botItems: Items,
+  stores: Stores,
   move: BotMoveIdentity,
   path: string,
   moved: Readonly<Record<string, string>>,
+  workspace: string,
   root: string
-): Promise<Partial<Bot>> {
-  const { settings, items, chats, host, uploads } = await readRecords(path)
+): Promise<{ settings: Partial<Bot>; keep: () => void }> {
+  const { settings, work, items, chats, host, uploads } = await readRecords(path)
+  const ids = Object.entries(chats).flatMap(([id, root]) => {
+    const here = moved[id]
+    return here ? [id, root].map((old): [string, string] => [old, here]) : []
+  })
+  const keep = workHere(stores, work, ids, workspace)
   if (!items) {
-    return settingsHere(settings, moved, 0)
+    return { settings: settingsHere(settings, moved, 0), keep }
   }
-  const ids = Object.entries(chats).flatMap(([id, root]) =>
-    moved[id] ? [id, root].map((old) => [old, moved[id]]) : []
-  )
   ids.push([host, await hostHere()])
+  const { botItems } = stores
   const store = botItems.store(false)
   const files = { from: uploads, to: storeHere(root) }
   botItems.numbers.saw(await store.writeMovedItems(move, items, Object.fromEntries(ids), files))
   const { events } = (await store.movedItemIds(move.moveId))!
-  return settingsHere(settings, moved, events)
+  return { settings: settingsHere(settings, moved, events), keep }
 }
 
 export async function openMovedCards(botItems: Items, botId: string): Promise<void> {

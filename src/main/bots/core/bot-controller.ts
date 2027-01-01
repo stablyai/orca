@@ -79,13 +79,14 @@ export type BotControllerDependencies = {
   botAgentChanged?: (bot: Bot) => void
   /** Writes down that its chat app logins go; while the bot is being deleted, no new one is let in. */
   forgetLogins?: (botId: string) => Promise<void>
-  /** Writes what a bot that moves here has in Orca's own files, and returns its settings as they are here.
-   *  Safe to repeat. */
+  /** Writes what a bot that moves here has in Orca's own files, and returns its settings as they are here
+   *  and what to write together with its own record. Safe to repeat. */
   writeMovedRecords?: (
     move: BotMoveIdentity,
     path: string,
-    moved: Readonly<Record<string, string>>
-  ) => Promise<Partial<Bot>>
+    moved: Readonly<Record<string, string>>,
+    folderWorkspaceId: string
+  ) => Promise<{ settings: Partial<Bot>; keep: () => void }>
   /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
   openMovedCards?: (botId: string) => Promise<void>
   /** Installs a chat of a bot that moved here from its kept file. */

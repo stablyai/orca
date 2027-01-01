@@ -472,9 +472,13 @@ describe('a bot that moves here', () => {
   it('is there although Orca stopped once its files were gone, and its records are written once', async () => {
     const first = start()
     const written: string[] = []
+    // Its automations: one that is due is skipped while there is no bot.
+    const kept: unknown[] = []
+    const keep = () => void kept.push(first.store.getBots().map(({ id }) => id))
     const writeMovedRecords = async (_move: typeof move, path: string) => {
       written.push(readFileSync(path, 'utf8'))
-      return { paused: true, chatSessionId: 'its-home' }
+      kept.push('written')
+      return { settings: { paused: true, chatSessionId: 'its-home' }, keep }
     }
     // A card whose bot isn't there is given up for good.
     const opened: string[][][] = []
@@ -495,6 +499,7 @@ describe('a bot that moves here', () => {
     await first.arrivals.open(move)
     expect(opened).toEqual([[[BOT_ID, 'Scout']]])
     expect(first.bots.list()).toMatchObject([{ paused: true, chatSessionId: 'its-home' }])
+    expect(kept).toEqual(['written', [BOT_ID]])
     await first.stop()
 
     const second = start()

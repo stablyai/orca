@@ -182,13 +182,25 @@ describe('files of a move on this computer', () => {
       taken.push(input, copy)
       return unpack(join(root, 'arrived'), join(root, 'records'))
     }
-    const list = () => [{ id: botId, folder: 'scout' }]
-    const host = { getRuntimeId: () => '', requireStore: () => ({}) }
+    const list = () => [{ id: botId, folder: 'scout', folderWorkspaceId: 'home' }]
+    const none = () => []
+    const store = {
+      getFolderWorkspaces: none,
+      listAutomations: none,
+      getAutomationRunsSnapshot: none
+    }
+    const host = { getRuntimeId: () => '', requireStore: () => store }
+    const botConversationActsFor = { listBotConversationActsFor: () => new Map() }
+    const orchestration = { getOrchestrationDb: () => ({ botConversationActsFor }) }
     const botItems = {
       existingStore: async () => null,
       chatRootOf: (id: string) => `root of ${id}`
     }
-    const both = { host, bots: { records: { list, arrivals: { keepHome } }, botItems } }
+    const both = {
+      host,
+      orchestration,
+      bots: { records: { list, arrivals: { keepHome } }, botItems }
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these steps only read the bots, the store and the runtime id
     const withBots = { runtime: { parts: both } } as unknown as RpcContext
     installFakeAppEnvironment({ getPath: () => root })

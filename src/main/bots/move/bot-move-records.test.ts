@@ -5,6 +5,11 @@ import { expect, it, onTestFinished } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { movedUploadIds } from '../../native-chat/agent-session-journal/forks/chat-move-paths'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import { Store } from '../../persistence/loading-store/store'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BotItemsStore } from '../items/bot-items-store'
 import type { Bot } from '#shared/bot-types'
 import {
@@ -64,15 +69,40 @@ function twoComputers() {
     const store = BotItemsStore.open(join(root, `${name}.sqlite`))
     const numbers = { saw: () => {} }
     const existingStore = async () => store
-    const all = { existingStore, store: () => store, numbers, chatRootOf: (id: string) => id }
+    const chatRootOf = (id: string) => (id === 'cleared' ? 'root' : id)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the steps read only these
-    const botItems = all as unknown as Parameters<typeof writeMovedRecords>[0]
-    return { store, botItems, uploads: join(root, name, 'agent-session-attachments') }
+    const botItems = {
+      existingStore,
+      store: () => store,
+      numbers,
+      chatRootOf
+    } as unknown as Parameters<typeof writeMovedRecords>[0]['botItems']
+    const db = new OrchestrationDb(':memory:')
+    const dataFile = join(root, name, 'orca-data.json')
+    const profile = createSqliteTestStore(Store, { dataFile })
+    const group = profile.createProjectGroup({
+      name: 'Bots',
+      parentPath: root,
+      createdFrom: 'manual'
+    })
+    const home = profile.createFolderWorkspace({ projectGroupId: group.id, folderPath: root })
+    const stores = { botItems, store: profile, actsFor: db.botConversationActsFor }
+    return {
+      store,
+      stores,
+      db,
+      home,
+      dataFile,
+      uploads: join(root, name, 'agent-session-attachments')
+    }
   }
   const [old, here] = [computer('old'), computer('here')]
-  onTestFinished(() => {
-    old.store.dispose()
-    here.store.dispose()
+  onTestFinished(async () => {
+    await closeTestStores()
+    for (const { store, db } of [old, here]) {
+      store.dispose()
+      db.close()
+    }
     rmSync(root, { recursive: true, force: true })
   })
   return { root, old, here }
@@ -93,10 +123,10 @@ it('leads the pictures in item comments to where they lie here', async () => {
   const { uid } = old.store.add({ ...item, source: { kind: 'chat', title: null }, links: [] }, by)
   const images = [{ path, name: 'a b.png', bytes: 6 }]
   old.store.ownerComment(uid, `See "${path}"`, { kind: 'owner' }, images)
-  const records = await readMovingRecords(old.botItems, scout, root, ['chat'], old.uploads)
+  const records = await readMovingRecords(old.stores, scout, root, ['chat'], old.uploads)
   const file = join(root, 'records.json')
   writeFileSync(file, JSON.stringify(records))
-  await writeMovedRecords(here.botItems, move, file, { chat: 'new-chat' }, here.uploads)
+  await writeMovedRecords(here.stores, move, file, { chat: 'new-chat' }, here.home.id, here.uploads)
   const comment = here.store.events(uid, 0, 50).find(({ kind }) => kind === 'commented')!
   const there = join(here.uploads, movedUploadIds('move', [upload]).get(upload)!, 'a b.png')
   expect(comment.data).toMatchObject({ text: `See "${there}"`, images: [{ path: there }] })
@@ -133,11 +163,12 @@ it('brings the settings, with its chats and events as they are called here', asy
     itemActivityMarks: { [uid]: { seen: 1 } }
   }
   const file = join(root, 'records.json')
-  const sent = await readMovingRecords(old.botItems, bot, root, ['chat', 'his'], old.uploads)
+  const sent = await readMovingRecords(old.stores, bot, root, ['chat', 'his'], old.uploads)
   writeFileSync(file, JSON.stringify(sent))
-  await checkMovedRecords(here.botItems, file)
+  await checkMovedRecords(here.stores, 'scout', file)
   const ids = { chat: 'new-chat', his: 'new-his' }
-  const bring = () => writeMovedRecords(here.botItems, move, file, ids, here.uploads)
+  const bring = async () =>
+    (await writeMovedRecords(here.stores, move, file, ids, here.home.id, here.uploads)).settings
   const settings = await bring()
   const [added] = here.store.events(uid, 0, 50)
   const event = added!.id
@@ -160,5 +191,94 @@ it('brings the settings, with its chats and events as they are called here', asy
   expect(await bring()).toEqual(settings)
   const newer = { ...sent, settings: { ...sent.settings, fromTomorrow: 1 } }
   writeFileSync(file, JSON.stringify(newer))
-  await expect(checkMovedRecords(here.botItems, file)).rejects.toThrow('needs-update')
+  await expect(checkMovedRecords(here.stores, 'scout', file)).rejects.toThrow('needs-update')
+})
+
+// Else an automation runs twice or never, a thread starts over, or a chat acts for the wrong person.
+it('brings its automations with their history, its threads, and whom its chats act for', async () => {
+  const { root, old, here } = twoComputers()
+  const bot: Bot = { ...scout, folderWorkspaceId: old.home.id }
+  const automation = (botId: string) =>
+    old.stores.store.createAutomation({
+      name: `Each morning for ${botId}`,
+      prompt: 'Look',
+      agentId: 'claude',
+      bot: { botId, runsIn: 'chat', chat: { sessionId: 'cleared' }, resultsTo: 'chat' },
+      projectId: '',
+      workspaceMode: 'existing',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: Date.now() - 90_000_000
+    })
+  const runs = old.stores.store.parts.automations
+  const mine = automation('scout')
+  const other = automation('robin')
+  const made = runs.createAutomationRun(mine, 5)
+  runs.createAutomationRun(other, 5)
+  runs.updateAutomationRun({
+    runId: made.id,
+    status: 'completed',
+    sessionKind: 'chat',
+    chatSessionId: 'cleared',
+    workspaceId: folderWorkspaceKey(old.home.id)
+  })
+  const link = (sessionId: string) => ({
+    source: 'slack' as const,
+    externalId: `T1:C1:${sessionId}`,
+    sessionId,
+    paneKey: chatPaneKey(sessionId),
+    agent: 'claude' as const,
+    bot: { kind: 'bot' as const, botId: 'scout' },
+    createdAt: 1
+  })
+  old.stores.store.updateFolderWorkspace(old.home.id, {
+    externalConversations: [link('cleared'), link('left-behind')]
+  })
+  const gus = { actsFor: [{ kind: 'unknown' as const }], automationId: mine.id }
+  old.stores.actsFor.recordBotConversationActsFor('root', gus)
+
+  const file = join(root, 'records.json')
+  const sent = await readMovingRecords(old.stores, bot, root, ['cleared'], old.uploads)
+  writeFileSync(file, JSON.stringify(sent))
+  await checkMovedRecords(here.stores, 'scout', file)
+  const ids = { cleared: 'new-chat' }
+  for (let tries = 0; tries < 2; tries++) {
+    const written = await writeMovedRecords(
+      here.stores,
+      move,
+      file,
+      ids,
+      here.home.id,
+      here.uploads
+    )
+    expect(here.stores.store.listAutomations()).toHaveLength(tries)
+    written.keep()
+  }
+  await here.stores.store.flushPendingOrThrowAsync()
+  await closeTestStores()
+  const again = createSqliteTestStore(Store, { dataFile: here.dataFile })
+  expect(again.listAutomations()).toMatchObject([
+    { id: mine.id, bot: { botId: 'scout', chat: { sessionId: 'new-chat' } } }
+  ])
+  expect(again.listAutomations()[0]!.nextRunAt).toBe(mine.nextRunAt)
+  expect(again.listAutomationRuns()).toMatchObject([
+    {
+      id: made.id,
+      status: 'completed',
+      chatSessionId: 'new-chat',
+      workspaceId: folderWorkspaceKey(here.home.id)
+    }
+  ])
+  const [home] = again.getFolderWorkspaces()
+  expect(home!.externalConversations).toEqual([
+    {
+      ...link('cleared'),
+      sessionId: 'new-chat',
+      paneKey: chatPaneKey('new-chat')
+    }
+  ])
+  expect(here.stores.actsFor.getBotConversationActsFor('new-chat')).toEqual(gus)
+  const copied = { ...here.stores, store: again }
+  await expect(checkMovedRecords(copied, 'robin', file)).rejects.toThrow('invalid')
+  await checkMovedRecords(copied, 'scout', file)
 })
