@@ -3,7 +3,10 @@
 // moves focus to the next surviving row (or preceding row) when the focused row leaves.
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
-import { revealFocusBelowBotPanelHeader } from '../../panel/BotPanelStickyHeader'
+import {
+  isUnderBotPanelHeader,
+  revealFocusBelowBotPanelHeader
+} from '../../panel/BotPanelStickyHeader'
 import { focusFellToNothing } from '../../needs-you/use-needs-you-focus'
 import { survivingRow } from './bot-item-row-picks'
 import { focusBotItemRow } from './bot-item-row-tab-stops'
@@ -150,13 +153,21 @@ export function useBotItemRowFocusRecovery(
       return
     }
     const box = searching ? null : viewport.read()
-    // Outside search, focus handed to a row out of view would scroll the panel away from what's being read.
+    // Outside search, focus handed to a row out of view or under the pinned header would scroll the panel.
     const takes = (index: number): boolean => {
       if (searching) {
         return true
       }
-      const rect = findRowNode(el, items[index]!.uid)?.getBoundingClientRect()
-      return Boolean(box && rect && rect.top < box.bottom && rect.bottom > box.top)
+      const node = findRowNode(el, items[index]!.uid)
+      const rect = node?.getBoundingClientRect()
+      return Boolean(
+        box &&
+        node &&
+        rect &&
+        rect.top < box.bottom &&
+        rect.bottom > box.top &&
+        !isUnderBotPanelHeader(node)
+      )
     }
     const targetUid = items[survivingRow(items, prevItemsRef.current, held, takes)]?.uid
     const targetRow = targetUid ? findRowNode(el, targetUid) : null
