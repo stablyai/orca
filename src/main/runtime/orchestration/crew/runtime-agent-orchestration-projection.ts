@@ -64,8 +64,64 @@ export type DispatchProjectionOptions = {
   deferAttention?: boolean
 }
 
+type ProjectionScope = ReturnType<typeof createOrchestrationProjectionScope>
+
 // Projections read evidence activity and clock only; resolving each binding's Dispatch composed every row twice.
 const withoutDispatchBinding = (): undefined => undefined
+
+/** Per pane that may show a Dispatch, its live terminals in the order they are tried. */
+function dispatchTerminals(
+  deps: RuntimeAgentOrchestrationDependencies,
+  source: OrchestrationProjectionFacts | undefined
+): Map<string, Iterable<string>> {
+  const terminals = new Map<string, Iterable<string>>()
+  const candidatesFor = deps.captureTerminalCandidates?.()
+  const expanded = new Set<ReturnType<OrchestrationTerminalCandidates>>()
+  for (const { assignee_handle, assignee_pane_key } of source?.rows() ?? []) {
+    const handle =
+      assignee_handle && deps.getWorktreeId(assignee_handle) !== null
+        ? assignee_handle
+        : assignee_pane_key
+          ? deps.getHandleForPaneKey(assignee_pane_key)
+          : null
+    const paneKey = handle ? deps.getPaneKey(handle) : null
+    for (const address of new Set([paneKey, assignee_pane_key])) {
+      if (!address) {
+        continue
+      }
+      const groups =
+        candidatesFor?.(address) ?? (handle && paneKey ? [{ paneKey, handles: [handle] }] : [])
+      if (expanded.has(groups)) {
+        continue
+      }
+      expanded.add(groups)
+      for (const group of groups) {
+        if (!terminals.has(group.paneKey)) {
+          terminals.set(group.paneKey, group.handles)
+        }
+      }
+    }
+  }
+  return terminals
+}
+
+/** The agent statuses of those terminals and of every chat with a Dispatch, or all without a per-pane read. */
+function terminalStatuses(
+  deps: RuntimeAgentOrchestrationDependencies,
+  source: OrchestrationProjectionFacts | undefined,
+  terminals: ReadonlyMap<string, Iterable<string>>,
+  scope: ProjectionScope
+): readonly FleetAgentStatusEvidence[] {
+  if (!source || !deps.getAgentStatusForPaneKey) {
+    return deps.getAgentStatusSnapshot()
+  }
+  const chatPanes = [...source.rows()].flatMap((row) =>
+    row.assignee_orca_session_id ? [scope.resolve(row.assignee_orca_session_id)] : []
+  )
+  return [...new Set([...terminals.keys(), ...chatPanes])].flatMap((pane) =>
+    deps.getAgentStatusForPaneKey!(pane, withoutDispatchBinding)
+  )
+}
 
 export class RuntimeAgentOrchestrationProjection {
   constructor(private readonly deps: RuntimeAgentOrchestrationDependencies) {}
@@ -130,67 +186,23 @@ export class RuntimeAgentOrchestrationProjection {
     }
     const scope = createOrchestrationProjectionScope(db, deps)
     const contexts: Record<string, AgentStatusOrchestrationContext> = {}
-    const terminals = new Map<string, Iterable<string>>()
-    const terminalCandidates = deps.captureTerminalCandidates?.()
-    const expanded = new Set<ReturnType<OrchestrationTerminalCandidates>>()
-    for (const candidate of source?.rows() ?? []) {
-      const handle =
-        candidate.assignee_handle && deps.getWorktreeId(candidate.assignee_handle) !== null
-          ? candidate.assignee_handle
-          : candidate.assignee_pane_key
-            ? deps.getHandleForPaneKey(candidate.assignee_pane_key)
-            : null
-      const paneKey = handle ? deps.getPaneKey(handle) : null
-      for (const address of new Set([paneKey, candidate.assignee_pane_key])) {
-        if (!address) {
-          continue
-        }
-        const groups =
-          terminalCandidates?.(address) ??
-          (handle && paneKey ? [{ paneKey, handles: [handle] }] : [])
-        if (expanded.has(groups)) {
-          continue
-        }
-        expanded.add(groups)
-        for (const group of groups) {
-          if (!terminals.has(group.paneKey)) {
-            terminals.set(group.paneKey, group.handles)
-          }
-        }
-      }
-    }
-    const statuses =
-      source && deps.getAgentStatusForPaneKey
-        ? [
-            ...new Set([
-              ...terminals.keys(),
-              ...[...source.rows()].flatMap((row) =>
-                row.assignee_orca_session_id ? [scope.resolve(row.assignee_orca_session_id)] : []
-              )
-            ])
-          ].flatMap((pane) => deps.getAgentStatusForPaneKey!(pane, withoutDispatchBinding))
-        : deps.getAgentStatusSnapshot()
+    const terminals = dispatchTerminals(deps, source)
+    const statuses = terminalStatuses(deps, source, terminals, scope)
     const evidenceByPaneKey = new Map(
       statuses.map((evidence) => [evidence.activity.paneKey, evidence])
     )
     const sessions = createDispatchSessionLivenessReader(db, statuses, scope.records)
-    const observeSession = sessions.observe
     const batchAttention =
       typeof db.terminalListing.getWorkerAttentionFactsForDispatches === 'function'
+    const optionsFor = (paneKey: string): DispatchProjectionOptions => ({
+      paneKey,
+      evidence: evidenceByPaneKey.get(paneKey),
+      observeSession: sessions.observe,
+      deferAttention: batchAttention
+    })
     for (const [paneKey, handles] of terminals) {
       for (const handle of handles) {
-        const context = this.getForHandle(
-          handle,
-          db,
-          {
-            paneKey,
-            evidence: evidenceByPaneKey.get(paneKey),
-            observeSession,
-            deferAttention: batchAttention
-          },
-          scope,
-          deps
-        )
+        const context = this.getForHandle(handle, db, optionsFor(paneKey), scope, deps)
         if (context) {
           contexts[paneKey] = context
           break
@@ -203,12 +215,7 @@ export class RuntimeAgentOrchestrationProjection {
           dispatch,
           dispatch.assignee_handle ?? '',
           db,
-          {
-            paneKey,
-            evidence: evidenceByPaneKey.get(paneKey),
-            observeSession,
-            deferAttention: batchAttention
-          },
+          optionsFor(paneKey),
           scope,
           deps
         )
@@ -340,7 +347,7 @@ export class RuntimeAgentOrchestrationProjection {
     handle: string,
     db: OrchestrationProjectionSource | null,
     options: DispatchProjectionOptions,
-    scope: ReturnType<typeof createOrchestrationProjectionScope>,
+    scope: ProjectionScope,
     deps = this.deps
   ): AgentStatusOrchestrationContext {
     const facts = db?.db ? orchestrationProjectionFacts(db, scope.now) : undefined
