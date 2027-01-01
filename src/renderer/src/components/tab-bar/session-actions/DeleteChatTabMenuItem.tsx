@@ -8,6 +8,7 @@ import {
   useDeleteOrcaChat,
   useOrcaChatDeleteHostReason
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
+import { useStructuredAgentSessionLaunchLifecycle } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import { legacyStructuredChatRenameOwner } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store/index'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
@@ -24,7 +25,10 @@ export function DeleteChatTabMenuItem(props: ChatTabRef): React.JSX.Element | nu
     )
     return tab ? legacyStructuredChatRenameOwner(state, tab) : null
   })
-  return hostId ? <DeleteChatItem hostId={hostId} sessionId={props.sessionId} /> : null
+  const launch = useStructuredAgentSessionLaunchLifecycle(props.worktreeId, props.sessionId)
+  // Until its launch is published, the host may have no chat to delete.
+  const created = launch === null || launch === 'published'
+  return hostId && created ? <DeleteChatItem hostId={hostId} sessionId={props.sessionId} /> : null
 }
 
 function DeleteChatItem({

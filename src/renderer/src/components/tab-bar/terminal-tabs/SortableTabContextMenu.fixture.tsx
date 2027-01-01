@@ -3,7 +3,7 @@ import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilitie
 import { STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { FixtureCodeBackdrop } from '../../../component-fixtures/FixtureCodeBackdrop'
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
-import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { SortableTabContextMenu } from './SortableTabContextMenu'
 
 const noop = (): void => {}
