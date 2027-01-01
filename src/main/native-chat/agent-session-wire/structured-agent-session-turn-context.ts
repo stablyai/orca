@@ -49,6 +49,9 @@ export type CompactionPrompt = {
   created: boolean
 }
 
+/** A replacement received the launch prompt even when it may not survive compaction. */
+export type OpenedInstructions = CompactionPrompt | 'replacement' | null
+
 export type StructuredAgentSessionTurnContext = {
   /** Read at handover of a person's message; null adds nothing. */
   plan: (
@@ -74,7 +77,7 @@ export type StructuredAgentSessionTurnContext = {
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
   launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
   /** Confirm the standing prompt only once the provider's opened handle commits. */
-  openedInstructions?: (sessionId: string, prompt: CompactionPrompt | null) => void
+  openedInstructions?: (sessionId: string, prompt: OpenedInstructions) => void
   /** A provider proved this input never ran after admitting it on write. */
   unrun?: (
     sessionId: string,

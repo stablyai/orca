@@ -328,6 +328,9 @@ export async function initializeAcpStructuredSession(
     !connection.kept
       ? { promptAfterCompaction: 'opening' as const }
       : {}),
+    ...(started.kind === 'new' && launch.sessionMeta && !sessionMetaRefused
+      ? { openingPromptSent: true as const }
+      : {}),
     reportedOptions: options.observedCurrent(child.permissionModes),
     ...((spec.dialect.steerCommand && options.hasSteerCommand) || steering?.live
       ? { steering: 'inject' as const }

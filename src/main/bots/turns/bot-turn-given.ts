@@ -19,7 +19,7 @@ import type { BotTurnCarried } from './bot-turn-carried'
 import type { BotTurnMemorySnapshot } from '../soul-memory/bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { readBotHomeFiles, type BotHomeFiles } from './bot-preamble'
-import type { CompactionPrompt } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
+import type { OpenedInstructions } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { Held } from './bot-turn-context-types'
 import {
   botLaunchedTurnRules,
@@ -118,14 +118,6 @@ function parsedReadThrough(key: string | undefined): AgentJournalCursor | null {
   return epoch && Number.isSafeInteger(sequence) ? { epoch, sequence } : null
 }
 
-// Resumed prompts normally stay with the agent, except for a new agy session, or once Claude or Codex
-// compacts.
-function launchMemory(memory: string | null, agent: BotLaunchedRules['agent'], delivered: boolean) {
-  return delivered || agent === 'antigravity' || agent === 'claude' || agent === 'codex'
-    ? botMemoryKnown(null, memory)
-    : null
-}
-
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
  *  it when `resumed` (so a topic edited while it was stopped is told). */
 export function launchedBotTurnGiven(launch: {
@@ -157,16 +149,18 @@ export function launchedBotTurnGiven(launch: {
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
   const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
   const memory = delivered ? launchedHomeKeys.memory : resumedKey('memory')
-  const rendered = launchMemory(files.memory, launch.orcaRules.agent, delivered)
+  // A failed resume can still open a fresh session with this launch's files.
+  const rendered = botMemoryKnown(null, files.memory)
   return {
     botId: launch.botId,
     folder: launch.folder,
     soul,
     memory,
-    pendingPrompt:
-      rendered === null
-        ? null
-        : { ...launchedHomeKeys, memoryText: rendered, rules: botRulesKey(launch.orcaRules) },
+    pendingPrompt: {
+      ...launchedHomeKeys,
+      memoryText: rendered,
+      rules: botRulesKey(launch.orcaRules)
+    },
     prompt: kept?.prompt ?? null,
     recovery: kept?.recovery ?? null,
     memoryText: delivered
@@ -208,22 +202,22 @@ export function launchedBotTurnGiven(launch: {
 
 export function openedBotPrompt(
   entry: BotTurnGiven | undefined,
-  opened: CompactionPrompt | null
+  opened: OpenedInstructions
 ): Partial<BotTurnGiven> {
   if (!entry || !opened || entry.pendingPrompt === null) {
     return { pendingPrompt: null, prompt: null, recovery: null }
   }
-  const { context } = opened
   const files = entry.pendingPrompt
-  if (opened.created) {
+  if (opened === 'replacement' || opened.created) {
     return {
       ...entry.launchedHomeKeys,
       memoryText: files.memoryText,
       pendingPrompt: null,
-      prompt: { context, files },
+      prompt: opened === 'replacement' ? null : { context: opened.context, files },
       recovery: null
     }
   }
+  const { context } = opened
   const prior = entry.prompt
   const matches =
     prior?.context === context &&

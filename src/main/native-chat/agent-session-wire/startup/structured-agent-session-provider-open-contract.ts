@@ -28,6 +28,8 @@ export type StructuredAgentSessionProviderOpenResult = {
   newConversation?: boolean
   /** Which prompts can survive a live compaction on this connection. */
   promptAfterCompaction?: 'opening' | 'opening-or-launch'
+  /** The request that opened this new conversation itself carried the launch prompt. */
+  openingPromptSent?: true
   link?: AgentSessionProviderHandleLink
   reportedOptions: AgentSessionOptionsResult['current']
   /** Live steering mode reported by an agent whose steering command is discovered at runtime. */
