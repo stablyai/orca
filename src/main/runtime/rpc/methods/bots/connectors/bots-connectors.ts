@@ -284,7 +284,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
         ghSignIn
       ).then(async (ownNames) => ({
         ...(ownNames ? { ownNames } : {}),
-        ...(ownNames?.github === 'bot'
+        ...(ownNames?.github && ownNames.github !== 'owner'
           ? { ownerGitHubLogins: await ownerGitHubLogins(context, bot.id, callerSessionId) }
           : {})
       })),
