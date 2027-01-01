@@ -129,11 +129,10 @@ export class MuseMspPrompts {
         choice.acceptsFeedback === true &&
         (choice.decision === 'denied' || choice.decision === 'abort')
     )
-    const toolName = req.subject?.toolName ?? (req.subject?.kind === 'shell' ? 'shell' : undefined)
     const body: AgentJournalApprovalItem = {
       kind: 'approval',
       title: formatApprovalTitle(req),
-      ...(toolName ? { toolName } : {}),
+      ...(req.subject?.toolName ? { toolName: req.subject.toolName } : {}),
       ...(req.reason ? { decisionReason: req.reason } : {}),
       ...(req.subject?.path ? { blockedPath: req.subject.path } : {}),
       ...(declineAcceptsFeedback ? { declineFeedback: true as const } : {}),

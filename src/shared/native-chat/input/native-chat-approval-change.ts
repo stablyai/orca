@@ -1,5 +1,9 @@
 import { isCommandToolName } from '../tools/native-chat-tool-activity'
 
+export function isCommandApprovalTool(name: string): boolean {
+  return isCommandToolName(name) || name.trim().toLowerCase() === 'shellexec'
+}
+
 type NativeChatApprovalChangeLine = {
   kind: 'add' | 'del'
   text: string
@@ -44,7 +48,7 @@ export function readNativeChatApprovalChange(
 ): NativeChatApprovalChange | null {
   if (
     approval?.isCommand ||
-    (approval?.toolName !== undefined && isCommandToolName(approval.toolName))
+    (approval?.toolName !== undefined && isCommandApprovalTool(approval.toolName))
   ) {
     return null
   }

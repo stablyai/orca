@@ -6,7 +6,7 @@ import type {
   AgentJournalPromptOption
 } from '../../../agent-session/journal/agent-session-journal-types'
 import { isPlanApprovalSubject } from '../../../agent-session/requests/prompts/agent-session-approval-subject'
-import { isCommandToolName } from '../../tools/native-chat-tool-activity'
+import { isCommandApprovalTool } from '../native-chat-approval-change'
 
 export type NativeChatApprovalJournalSay = (
   id:
@@ -85,6 +85,9 @@ export function approvalJournalTitle(
     return say('title', { value0: toolName })
   }
   const id = TITLE_COPY.get(title)
+  if (id === 'runCommandTitle' && !isCommandApproval(body)) {
+    return title
+  }
   return id && (id !== 'planReviewTitle' || isPlanApprovalSubject(body.subject)) ? say(id) : title
 }
 
@@ -98,16 +101,13 @@ export function approvalJournalDescription(
     : description
 }
 
-/** True when a journal approval asks to run a command, checked before its title is translated. */
 export function isCommandApproval(
   body: Pick<AgentJournalApprovalItem, 'title' | 'toolName' | 'subject'>
 ): boolean {
   if (isPlanApprovalSubject(body.subject)) {
     return false
   }
-  return (
-    (body.toolName !== undefined && isCommandToolName(body.toolName)) ||
-    TITLE_COPY.get(body.title) === 'runCommandTitle' ||
-    (body.toolName === undefined && isCommandToolName(body.title))
-  )
+  return body.toolName === undefined
+    ? TITLE_COPY.get(body.title) === 'runCommandTitle'
+    : isCommandApprovalTool(body.toolName)
 }
