@@ -5,7 +5,11 @@ import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 import type { Repo } from '#shared/repository/repo-types'
 import { toComposedSearchQuery } from '#shared/quick-open/quick-open-path-search'
 import { getRepoRowsBehindMap } from '@/store/repos/repository-catalog-index'
-import { automationRepoForRow, type AutomationListRow } from './automation-list-row-identity'
+import {
+  automationProjectName,
+  automationRepoForRow,
+  type AutomationListRow
+} from './automation-list-row-identity'
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
 import {
   automationListSearchIndexMatches,
@@ -35,6 +39,7 @@ export type AutomationWorkspaceNameLookup = ReadonlyMap<string, { displayName?: 
 type AutomationSearchRowContext = {
   repoMap: ReadonlyMap<string, Repo>
   worktreeMap?: AutomationWorkspaceNameLookup
+  needsMigration?: (row: AutomationListRow) => boolean
 }
 
 function buildAutomationWorkspaceSearchText(
@@ -62,7 +67,12 @@ export function buildAutomationSearchFields(
   return {
     name: automation.name,
     project: buildAutomationProjectSearchText({
-      displayName: repo?.displayName,
+      displayName: automationProjectName(
+        automation,
+        repo,
+        context.repoMap,
+        !!context.needsMigration?.(row)
+      ),
       path: repo?.path
     }),
     workspace: buildAutomationWorkspaceSearchText(automation, context.worktreeMap),
