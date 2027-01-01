@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -49,7 +49,7 @@ export async function worktreesNotProvenRemoved(
         // Looking at a distro folder could start the distro; a mapped drive's record names another path.
         return parseWslUncPath(path) === null || recorded(path)
       }
-      return (await folderProof(id, path, presenceOf)) ?? recorded(path)
+      return (await hasCheckoutOrUncheckable(id, path, presenceOf)) || recorded(path)
     })
   )
   return unlistedIds.filter((_, index) => kept[index])
@@ -61,35 +61,23 @@ const HANGING_CHECK_REUSE_MS = 30_000
 const HANGING_CHECK_MS = 500
 const hangingUntilById = new Map<string, number>()
 
-/** True: still a checkout, or can't tell. False: deleted. Null: the folder alone doesn't say. */
-async function folderProof(
+/** True: still a checkout on disk, or can't tell. A missing or empty folder alone proves nothing. */
+async function hasCheckoutOrUncheckable(
   id: string,
   path: string,
   presenceOf: Presence
-): Promise<boolean | null> {
+): Promise<boolean> {
   if (Date.now() < (hangingUntilById.get(id) ?? 0)) {
     return true
   }
   hangingUntilById.delete(id)
   const startedAt = Date.now()
-  const uncheckable = (): true => {
-    if (Date.now() - startedAt >= HANGING_CHECK_MS) {
-      hangingUntilById.set(id, Date.now() + HANGING_CHECK_REUSE_MS)
-    }
-    return true
-  }
   const marker = await presenceOf(join(path, '.git'))
-  if (marker !== 'missing') {
-    return marker === 'unknown' ? uncheckable() : true
+  if (marker === 'missing') {
+    return false
   }
-  const folder = await presenceOf(path)
-  if (folder === 'unknown') {
-    return uncheckable()
+  if (marker === 'unknown' && Date.now() - startedAt >= HANGING_CHECK_MS) {
+    hangingUntilById.set(id, Date.now() + HANGING_CHECK_REUSE_MS)
   }
-  if (folder !== 'missing') {
-    return null
-  }
-  // Without its parent folder the whole drive may be away.
-  const parent = await presenceOf(dirname(path))
-  return parent === 'unknown' ? uncheckable() : parent === 'directory' ? false : null
+  return true
 }

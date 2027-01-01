@@ -172,7 +172,7 @@ it('keeps everything it cannot check', async () => {
   await expect(kept(DISTRO)).resolves.toEqual([id(DISTRO)])
 })
 
-it('lets go of a worktree removed with Git, by hand or in Orca', async () => {
+it('lets go of a worktree removed with Git or in Orca, not from a present parent folder alone', async () => {
   for (const name of ['on-drive', 'in-distro']) {
     rmSync(join(repo.path, '.git', 'worktrees', name), { recursive: true })
   }
@@ -181,7 +181,7 @@ it('lets go of a worktree removed with Git, by hand or in Orca', async () => {
 
   mkdirSync(join(repo.path, '.git', 'worktrees', 'on-drive'), { recursive: true })
   record('on-drive', '/mnt/c/qamix/uc-c')
-  await expect(kept(DRIVE)).resolves.toEqual([])
+  await expect(kept(DRIVE)).resolves.toEqual([id(DRIVE)])
 
   drive.present.add(DRIVE).add(`${DRIVE}/.git`)
   noteWorkspaceRemovedInOrca(id(DRIVE))
@@ -205,7 +205,7 @@ it('keeps a published worktree whose tabs are not saved yet', async () => {
   await expect(kept()).resolves.toEqual([id(DRIVE)])
 })
 
-it('keeps worktrees of an unmounted macOS or Linux drive until they are deleted', async () => {
+it('keeps worktrees of an unmounted macOS or Linux drive, even when the empty mount folder remains', async () => {
   const mount = join(root, 'mount')
   const paths = [join(mount, 'plain'), join(mount, 'relative')]
   record('on-drive', paths[0])
@@ -214,10 +214,10 @@ it('keeps worktrees of an unmounted macOS or Linux drive until they are deleted'
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
     drive.present.clear()
     await expect(kept(...paths, join(mount, 'never-registered'))).resolves.toEqual(paths.map(id))
+    // An unmounted drive often leaves its empty mount folder behind; Git's records still hold the checkout.
     drive.present.add(mount)
-    await expect(kept(...paths)).resolves.toEqual([])
+    await expect(kept(...paths, join(mount, 'never-registered'))).resolves.toEqual(paths.map(id))
   }
-  drive.present.clear()
   rmSync(join(repo.path, '.git', 'worktrees', 'in-distro'), { recursive: true })
   await expect(kept(...paths)).resolves.toEqual([id(paths[0])])
 })
