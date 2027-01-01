@@ -27,7 +27,9 @@ export function notSignedInSentence(
   const agentName = recordedAgent
     ? (tuiAgentDisplayName(recordedAgent) ?? recordedAgent)
     : context.agentName
-  const signIn = agentSessionSetupFor(recordedAgent ?? context.agentName ?? context.provider)
+  const signIn = agentSessionSetupFor(
+    recordedAgent ?? (context.customAgent ? undefined : (context.agentName ?? context.provider))
+  )
   const copy = say(signIn ? agentSessionSignInCopyId(signIn.agent, fact.account) : 'notSignedIn', {
     agent: agentName ?? say('theAgent'),
     loginCommand: signIn?.loginCommand.join(' '),
