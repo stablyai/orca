@@ -4,15 +4,19 @@ import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffe
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
 import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 import {
+  flushEditorFrames,
   flushEditorViewsForSave,
+  hasEditorFrameFlush,
   flushPendingEditorBuffer,
+  handOverPendingEditorText,
   hasPendingEditorBufferChange
 } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { getDuplicateDirtySavePaths, restartSaveTargets } from './editor-autosave-state-projections'
 import type { AppStoreApi, EditorSaveQueue } from '../save/queue/editor-save-queue-contract'
-import type {
-  EditorPrepareHotExitDetail,
-  EditorSaveDirtyFilesDetail
+import {
+  ORCA_EDITOR_TEXT_HANDED_OVER_EVENT,
+  type EditorPrepareHotExitDetail,
+  type EditorSaveDirtyFilesDetail
 } from '#shared/editor/saving/editor-save-events'
 
 type EditorRestartSaveHandlerOptions = {
@@ -28,6 +32,7 @@ export function createEditorRestartSaveHandlers({
 }: EditorRestartSaveHandlerOptions): {
   handleSaveDirtyFiles: (event: Event) => Promise<void>
   handlePrepareHotExit: (event: Event) => Promise<void>
+  handleHandOverText: (event: Event) => void
 } {
   const getLatestWritableContent = (file: OpenFile): string | null => {
     return store.getState().editorDrafts[file.id] ?? null
@@ -145,5 +150,31 @@ export function createEditorRestartSaveHandlers({
     }
   }
 
-  return { handleSaveDirtyFiles, handlePrepareHotExit }
+  // As for an autosave: an open table cell stays open and keeps its text.
+  const handOverPendingText = (fileIds: string[]): void => {
+    for (const fileId of fileIds) {
+      try {
+        handOverPendingEditorText(store.getState(), fileId)
+      } catch (error) {
+        console.error('[editor] handing over typed text before a restart failed', error)
+      }
+    }
+  }
+
+  const handleHandOverText = (event: Event): void => {
+    const fileIds = store.getState().openFiles.map((file) => file.id)
+    handOverPendingText(fileIds)
+    if (!fileIds.some((fileId) => hasEditorFrameFlush(store.getState(), fileId))) {
+      return
+    }
+    event.preventDefault()
+    void Promise.all(fileIds.map((fileId) => flushEditorFrames(store.getState(), fileId))).then(
+      () => {
+        handOverPendingText(fileIds)
+        window.dispatchEvent(new Event(ORCA_EDITOR_TEXT_HANDED_OVER_EVENT))
+      }
+    )
+  }
+
+  return { handleSaveDirtyFiles, handlePrepareHotExit, handleHandOverText }
 }

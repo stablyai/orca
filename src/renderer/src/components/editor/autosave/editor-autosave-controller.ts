@@ -31,7 +31,8 @@ import { createEditorExternalChangeTabReset } from '../external-changes/editor-e
 import { hasEditorBytesDraft } from '../save/bytes/editor-bytes-documents'
 import {
   ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
-  ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT
+  ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT,
+  ORCA_EDITOR_HAND_OVER_TEXT_EVENT
 } from '#shared/editor/saving/editor-save-events'
 import { ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
@@ -51,11 +52,12 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
   const saveQueue = createEditorSaveQueue(store)
   const { queueSave, settleFileSaves, holdAutoSave, syncAutoSave } = saveQueue
 
-  const { handleSaveDirtyFiles, handlePrepareHotExit } = createEditorRestartSaveHandlers({
-    store,
-    queueSave,
-    settleFileSaves
-  })
+  const { handleSaveDirtyFiles, handlePrepareHotExit, handleHandOverText } =
+    createEditorRestartSaveHandlers({
+      store,
+      queueSave,
+      settleFileSaves
+    })
 
   const handleExternalFileChange = createEditorExternalChangeTabReset(store)
 
@@ -227,6 +229,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
 
   window.addEventListener(ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT, handleSaveDirtyFiles as EventListener)
   window.addEventListener(ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT, handlePrepareHotExit as EventListener)
+  window.addEventListener(ORCA_EDITOR_HAND_OVER_TEXT_EVENT, handleHandOverText)
   for (const event of HOT_EXIT_ABORT_EVENTS) {
     window.addEventListener(event, syncAutoSave)
   }
@@ -249,6 +252,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
       handlePrepareHotExit as EventListener
     )
+    window.removeEventListener(ORCA_EDITOR_HAND_OVER_TEXT_EVENT, handleHandOverText)
     for (const event of HOT_EXIT_ABORT_EVENTS) {
       window.removeEventListener(event, syncAutoSave)
     }
