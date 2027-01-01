@@ -1,3 +1,8 @@
+import { randomBytes } from 'node:crypto'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
+import { errorMessage } from '#shared/errors/error-message'
+import { pluginError, type PluginHostCallOutcome } from '#shared/plugins/frames/plugin-protocol'
 import { botPluginAccounts } from '#shared/bot-types'
 import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
@@ -15,6 +20,7 @@ import {
 import {
   BotPluginAccountRef,
   BotPluginConnect,
+  BotPluginPanelRequest,
   BotPluginPeople,
   BotPluginSignIn,
   BotPluginSignInRef
@@ -117,6 +123,64 @@ function beginSignIn(
 }
 
 export const BOT_PLUGIN_METHODS = [
+  defineMethod({
+    name: 'bots.plugin.panelRequest',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotPluginPanelRequest,
+    handler: async (
+      {
+        callerId,
+        contributionId,
+        input,
+        timeoutMs = PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS,
+        ...params
+      },
+      ctx
+    ): Promise<PluginHostCallOutcome> => {
+      const deadline = new AbortController()
+      const timedOut = new Error('Plugin request timed out.')
+      const timer = setTimeout(() => deadline.abort(timedOut), timeoutMs)
+      const signal = ctx.signal ? AbortSignal.any([ctx.signal, deadline.signal]) : deadline.signal
+      try {
+        const { requestChatAppPanel } =
+          await import('../../../../../plugins/chat-apps/chat-app-plugin-slot')
+        signal.throwIfAborted()
+        const output = await waitForPromiseWithSignal(
+          requestChatAppPanel({
+            ...params,
+            input: input ?? null,
+            caller: {
+              id: callerId ?? randomBytes(9).toString('base64url'),
+              surface: 'panel',
+              contributionId
+            },
+            timeoutMs,
+            signal
+          }),
+          signal
+        )
+        signal.throwIfAborted()
+        return { ok: true, value: { output } }
+      } catch (error) {
+        const refusal = signal.aborted
+          ? signal.reason === timedOut
+            ? 'timeout'
+            : 'cancelled'
+          : error instanceof Error && 'code' in error
+            ? error.code
+            : null
+        const { code, message } = pluginError(
+          refusal,
+          errorMessage(signal.aborted ? signal.reason : error)
+        )
+        return { ok: false, code, error: message }
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+  }),
   defineMethod({
     name: 'bots.plugin.state',
     permission: 'accounts-admin',

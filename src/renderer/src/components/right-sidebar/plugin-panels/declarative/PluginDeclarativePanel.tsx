@@ -6,7 +6,10 @@ import { PLUGIN_FRAME_USER_METHODS } from '../../../../../../shared/plugins/work
 import type { PluginLinkClick } from '../../../../../../shared/plugins/view/plugin-view-protocol'
 import { PluginDeclarativeView } from '@/components/plugins/declarative/PluginDeclarativeView'
 import type { PluginDeclarativeEmit } from '@/components/plugins/declarative/PluginDeclarativeControls'
-import { callPanelActionViaPreload } from '../../../plugins/frames/plugin-frame-host'
+import {
+  callPanelActionViaPreload,
+  type ConnectorPanelRequestRoute
+} from '../../../plugins/frames/plugin-frame-host'
 import {
   PluginFrameView,
   pluginFrameWindowOf,
@@ -31,6 +34,7 @@ type PluginDeclarativePanelProps = {
   guest: PluginFrameGuest
   frameKey: string
   sessionToken: string | null
+  connectorRequest?: ConnectorPanelRequestRoute
   onUnresponsive: () => void
   /** The hidden guest went away (crashed, closed) under an unchanged document. */
   onGuestGone: () => void
@@ -56,6 +60,7 @@ export function PluginDeclarativePanel({
   guest,
   frameKey,
   sessionToken,
+  connectorRequest,
   onUnresponsive,
   onGuestGone,
   hotReload = false
@@ -72,7 +77,7 @@ export function PluginDeclarativePanel({
   const state = usePluginDeclarativeState({
     panelId,
     sessionToken,
-    visible: sidebarOpen && windowVisible,
+    visible: (connectorRequest !== undefined || sidebarOpen) && windowVisible,
     sendToGuest,
     hotReload
   })
@@ -137,6 +142,7 @@ export function PluginDeclarativePanel({
     frameKey,
     sessionToken,
     declarative: channel,
+    connectorRequest,
     consumeHostActivation: consumePress,
     trackHostCall,
     onUnresponsive,
@@ -187,6 +193,7 @@ export function PluginDeclarativePanel({
         onOpenLink={onOpenLink}
         onLoadImage={loadImage}
         gestures={gestures}
+        inset={connectorRequest !== undefined}
       />
     </div>
   )

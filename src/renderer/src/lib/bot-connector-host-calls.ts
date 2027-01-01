@@ -1,3 +1,4 @@
+import { PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 // A host's Slack, Linear and GitHub setup (`bots.slack/linear/github/links/connect.*`), run on that host as
 // its own Orca account: this app's runtime for its own bots, a paired server's for the server's.
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
@@ -352,6 +353,12 @@ const PLUGIN_CONNECT_TIMEOUT_MS = 2 * CHAT_CONNECT_TIMEOUT_MS + 30_000
 export function botPluginCalls(hostId: ExecutionHostId) {
   return {
     state: () => call(hostId, 'bots.plugin.state'),
+    panelRequest: (args: RpcSendParams<'bots.plugin.panelRequest'>, signal: AbortSignal) =>
+      callRuntimeRpc(botHostTarget(hostId), 'bots.plugin.panelRequest', args, {
+        signal,
+        abortableLocal: true,
+        timeoutMs: (args.timeoutMs ?? PLUGIN_PANEL_REQUEST_DEFAULT_TIMEOUT_MS) + 5_000
+      }),
     connect: (args: {
       botId: string
       pluginKey: string

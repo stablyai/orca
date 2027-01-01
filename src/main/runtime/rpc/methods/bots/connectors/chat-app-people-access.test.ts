@@ -1,5 +1,5 @@
 // Who may read a chat app's people: the owner's phone, never a teammate; and iMessage setup stays on the Mac.
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcCallerIdentity } from '../../../callers/rpc-caller-identity'
@@ -8,6 +8,15 @@ import { RpcDispatcher } from '../../../dispatcher'
 import { botShareCallerScopeOf } from '../../../server/pairing/device-principal'
 import { loadAllRpcMethods } from '../../rpc-method-registry'
 import { withInMemorySessions } from '../../../../construction/test-context/in-memory-session-store-fixture'
+
+import { bindChatAppPlugins } from '../../../../../plugins/chat-apps/chat-app-plugin-slot'
+import type { PluginService } from '../../../../../plugins/plugin-service'
+import type { PluginPanelRequest } from '../../../../../plugins/panels/plugin-panel-bridge'
+import { PluginHostCallError } from '../../../../../plugins/workers/host-api/plugin-host-call-scope'
+
+vi.hoisted(() => {
+  Reflect.set(globalThis, 'ORCA_CHAT_APP_PLUGINS', 'main')
+})
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
@@ -36,11 +45,17 @@ beforeEach(() => {
   dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
 })
 
-const callFrom = (callerScope: RpcCallerScope, method: string, params: unknown) =>
+const callFrom = (
+  callerScope: RpcCallerScope,
+  method: string,
+  params: unknown,
+  signal?: AbortSignal
+) =>
   dispatcher.dispatch(
     { id: 'r', authToken: '', method, params },
     {
       callerScope,
+      signal,
       pairedDeviceId: 'device',
       clientKind: callerScope.kind === 'mobile' ? 'mobile' : 'runtime',
       caller: { kind: 'paired-device', deviceId: 'device' }
@@ -104,5 +119,99 @@ it('lists the private channels a bot is in to a person, never to an agent on the
   }
   for (const person of [{ kind: 'desktop' }, phone] as const) {
     expect(await list(person)).toBe('bot_not_found')
+  }
+})
+
+afterEach(() => bindChatAppPlugins(null))
+
+it('restricts connector worker requests to private callers and declared connector panels', async () => {
+  let entered = Promise.withResolvers<AbortSignal | undefined>()
+  const plugin = { manifest: { contributes: { chatApps: [{ connectorPanelId: 'details' }] } } }
+  const service = {
+    onChanged: () => () => {},
+    findApprovedPlugin: (key: string) => (key === 'acme.my-app' ? plugin : null),
+    panelBridge: {
+      request: async ({ caller, name, input, signal }: PluginPanelRequest) => {
+        if (name === 'wait') {
+          entered.resolve(signal)
+          // Worker startup can remain pending after the caller has gone away.
+          return new Promise<string>(() => {})
+        }
+        if (name !== 'read') {
+          throw new PluginHostCallError('unknown_method', 'No handler for this request')
+        }
+        return { caller, input }
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the service boundary is replaced.
+  bindChatAppPlugins(service as unknown as PluginService)
+  const method = 'bots.plugin.panelRequest'
+  const params = {
+    pluginKey: 'acme.my-app',
+    contributionId: 'details',
+    callerId: 'demo_panel01',
+    name: 'read'
+  }
+  const owner = (change: object = {}) =>
+    callFrom({ kind: 'owner' }, method, { ...params, ...change })
+  expect(await owner()).toMatchObject({
+    ok: true,
+    result: {
+      ok: true,
+      value: {
+        output: {
+          caller: { id: 'demo_panel01', surface: 'panel', contributionId: 'details' },
+          input: null
+        }
+      }
+    }
+  })
+  const controller = new AbortController()
+  const pending = callFrom(
+    { kind: 'owner' },
+    method,
+    { ...params, name: 'wait' },
+    controller.signal
+  )
+  const cancelledSignal = await entered.promise
+  controller.abort()
+  expect(await pending).toMatchObject({ ok: true, result: { ok: false, code: 'cancelled' } })
+  expect(cancelledSignal?.aborted).toBe(true)
+  vi.useFakeTimers()
+  try {
+    entered = Promise.withResolvers<AbortSignal | undefined>()
+    const expired = owner({ name: 'wait', timeoutMs: 1 })
+    const deadlineSignal = await entered.promise
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await expired).toMatchObject({ ok: true, result: { ok: false, code: 'timeout' } })
+    expect(deadlineSignal?.aborted).toBe(true)
+  } finally {
+    vi.useRealTimers()
+  }
+  expect(await owner({ name: 'absent' })).toMatchObject({
+    ok: true,
+    result: { ok: false, code: 'unknown_method', error: 'No handler for this request' }
+  })
+  expect(await owner({ contributionId: 'sidebar' })).toMatchObject({
+    ok: true,
+    result: { ok: false, code: 'unavailable' }
+  })
+  expect(await owner({ timeoutMs: 0 })).toMatchObject({
+    ok: false,
+    error: { code: 'invalid_argument' }
+  })
+  expect(await owner({ callerId: 'not a session' })).toMatchObject({
+    ok: false,
+    error: { code: 'invalid_argument' }
+  })
+  for (const scope of [
+    { kind: 'mobile' },
+    { kind: 'bot-share', botId: 'bot-1', accountId: 'mate', workspaceTier: true }
+  ] as const) {
+    expect(await callFrom(scope, method, params)).toMatchObject({
+      ok: false,
+      error: { code: 'forbidden' }
+    })
   }
 })

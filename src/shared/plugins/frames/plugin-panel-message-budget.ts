@@ -65,7 +65,12 @@ export const STRUCTURED_CLONE_MAX_OBJECTS = 10_000
 export const STRUCTURED_CLONE_MAX_DEPTH = 100
 
 /** Caps on the size walk itself; a lane whose payloads are legitimately deep or wide raises them. */
-export type StructuredCloneWalkLimits = { maxObjects?: number; maxDepth?: number }
+export type StructuredCloneWalkLimits = {
+  maxObjects?: number
+  maxDepth?: number
+  /** JSON serializes each occurrence instead of carrying object references. */
+  visitSharedReferences?: boolean
+}
 export type StructuredCloneRefusal = 'bytes' | 'objects' | 'depth' | 'unsupported'
 
 /** Bound cloneable-message size by UTF-8 strings/backing bytes, handling cycles and stopping once the cap is exceeded. */
@@ -125,7 +130,7 @@ export function measureStructuredCloneMessage(
         break
     }
     const object = value as object
-    if (seen.has(object)) {
+    if (!walk.visitSharedReferences && seen.has(object)) {
       add(8)
       return
     }

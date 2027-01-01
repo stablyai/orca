@@ -38,11 +38,15 @@ export class PluginPanelSessions {
   /** `onClosed` hears each session's public id once it can no longer be used. */
   constructor(private readonly onClosed: (publicId: string) => void = () => undefined) {}
 
-  issue(ownerKey: string, binding: PluginPanelSessionBinding): string {
+  issue(
+    ownerKey: string,
+    binding: PluginPanelSessionBinding
+  ): { sessionToken: string; callerId: string } {
     const key = bindingKey(ownerKey, binding)
     const existing = this.tokensByBinding.get(key)
-    if (existing) {
-      return existing
+    const session = existing && this.sessions.get(existing)
+    if (existing && session) {
+      return { sessionToken: existing, callerId: session.publicId }
     }
     while (this.sessions.size >= MAX_PANEL_SESSIONS) {
       const oldest = this.sessions.entries().next().value as
@@ -54,10 +58,10 @@ export class PluginPanelSessions {
       this.delete(oldest[0], oldest[1])
     }
     const token = randomBytes(32).toString('base64url')
-    const session = { ownerKey, ...binding, publicId: randomBytes(9).toString('base64url') }
-    this.sessions.set(token, session)
+    const callerId = randomBytes(9).toString('base64url')
+    this.sessions.set(token, { ownerKey, ...binding, publicId: callerId })
     this.tokensByBinding.set(key, token)
-    return token
+    return { sessionToken: token, callerId }
   }
 
   resolve(ownerKey: string, token: string): ResolvedPluginPanelSession | null {

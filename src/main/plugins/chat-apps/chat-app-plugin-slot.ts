@@ -1,5 +1,7 @@
 import type { ConnectorPluginApp } from '#shared/connector-bot-plugin-contract'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
+import type { PluginPanelRequest } from '../panels/plugin-panel-bridge'
+import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginService } from '../plugin-service'
 import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-host-process-types'
 
@@ -44,9 +46,28 @@ export function onChatAppPluginsChanged(listener: () => void): () => void {
 export function listChatApps(): ConnectorPluginApp[] {
   return (service?.getDiscovered() ?? []).flatMap(({ pluginKey = '' }) =>
     (service?.findApprovedPlugin(pluginKey, true)?.manifest.contributes.chatApps ?? []).map(
-      ({ id, name, fields = [] }) => ({ pluginKey, app: id, name, fields })
+      ({ id, name, fields = [], connectorPanelId }) => ({
+        pluginKey,
+        app: id,
+        name,
+        fields,
+        ...(connectorPanelId ? { connectorPanelId } : {})
+      })
     )
   )
+}
+
+export async function requestChatAppPanel(request: PluginPanelRequest) {
+  const plugin = service?.findApprovedPlugin(request.pluginKey, true)
+  if (
+    !service ||
+    !plugin?.manifest.contributes.chatApps?.some(
+      (app) => app.connectorPanelId === request.caller.contributionId
+    )
+  ) {
+    throw new PluginHostCallError('unavailable', 'This connector panel is not available.')
+  }
+  return service.panelBridge.request(request)
 }
 
 export function runningChatApp(pluginKey: string, app: string): RunningChatApp | null {

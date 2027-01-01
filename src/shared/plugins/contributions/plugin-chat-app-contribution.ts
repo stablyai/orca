@@ -86,6 +86,15 @@ export const pluginChatAppContributionSchema = lazyZodSchema(() =>
       chatApi: chatApiSchema.meta(
         pluginFieldDoc('Version of the `orca/chat` types the plugin is written for.', SINCE)
       ),
+      connectorPanelId: pluginIdSchema
+        .optional()
+        .meta(
+          pluginFieldDoc(
+            'Id of a components panel in this plugin to show on the connector detail page.',
+            SINCE,
+            ['details']
+          )
+        ),
       fields: pluginChatAppFieldsSchema
         .optional()
         .meta(pluginFieldDoc(`What a person types in to connect. At most ${FIELD_LIMIT}.`, SINCE))

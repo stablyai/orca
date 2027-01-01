@@ -253,7 +253,7 @@ export class PluginPanelController {
     if (!loaded || isCurrent?.() === false) {
       return null
     }
-    return { ...loaded.entry, sessionToken: this.sessions.issue(ownerKey, loaded.binding) }
+    return { ...loaded.entry, ...this.sessions.issue(ownerKey, loaded.binding) }
   }
 
   private async load(

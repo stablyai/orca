@@ -1,3 +1,5 @@
+import { emptyPluginLockfile } from '#shared/plugins/installation/plugin-install-lockfile'
+import { buildPluginList } from './discovery/plugin-list-projection'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -286,4 +288,62 @@ describe('PluginService refresh approval continuity', () => {
       await service.dispose()
     }
   })
+})
+
+it('keeps connector-only panels out of the sidebar catalog without dropping older panels', async () => {
+  const userDataPath = await createUserDataPath()
+  const app = await installTestPlugin(
+    userDataPath,
+    {
+      id: 'alpha',
+      manifestVersion: 2,
+      execution: 'sandboxed-ui',
+      engines: { orca: '>=1.4.329' },
+      contributes: {
+        panels: [
+          {
+            id: 'details',
+            title: 'Details',
+            placement: 'connector',
+            ui: 'components',
+            entry: 'panel.js'
+          },
+          { id: 'overview', title: 'Overview', entry: 'panel.html' }
+        ]
+      }
+    },
+    { 'panel.js': 'export default function () {}', 'panel.html': '<p>Overview</p>' }
+  )
+  const service = createService(userDataPath, {
+    hostVersion: '1.4.329',
+    getPluginConsents: () => ({ [app.pluginKey]: app.consentFingerprint })
+  })
+  await service.initialize()
+  try {
+    const [plugin] = await buildPluginList(service, emptyPluginLockfile())
+    expect(plugin?.panels.map(({ tabKey }) => tabKey)).toEqual(['plugin:samples.alpha/overview'])
+    const entry = await service.panels.open('viewer', app.pluginKey, 'details', undefined, {
+      shell: false
+    })
+    const session = entry && service.panels.sessionCaller('viewer', entry.sessionToken)
+    if (!entry?.callerId || !session) {
+      throw new Error('The opened connector panel has no push address')
+    }
+    const received: unknown[] = []
+    const stop = await service.panelBridge.open(session.caller, session.pluginKey, (push) =>
+      received.push(push)
+    )
+    try {
+      service.panelBridge.onWorkerPost(app.pluginKey, {
+        panel: entry.callerId,
+        event: 'ready',
+        payload: 'delivered'
+      })
+      expect(received).toEqual([{ kind: 'message', event: 'ready', payload: 'delivered' }])
+    } finally {
+      stop()
+    }
+  } finally {
+    await service.dispose()
+  }
 })

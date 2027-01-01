@@ -471,6 +471,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.plugin.claimState': CALLERS_16,
   'bots.plugin.connect': CALLERS_16,
   'bots.plugin.disconnect': CALLERS_16,
+  'bots.plugin.panelRequest': CALLERS_0,
   'bots.plugin.people': CALLERS_13,
   'bots.plugin.retry': CALLERS_16,
   'bots.plugin.signIn': CALLERS_16,
