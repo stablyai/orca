@@ -16,7 +16,8 @@ export const VM_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Reads environmentRecipes from orca.yaml in the repo path, validates the selected recipe, and reports agent-friendly checks.',
       'This default mode is non-destructive and does not run the recipe command.',
-      'Use --provision or --connect to run the recipe, validate its result, and run cleanup when configured.'
+      'Use --provision or --connect to run the recipe, validate its result, and run cleanup when configured.',
+      'Neither flag makes Orca connect over SSH or check the remote project directory.'
     ],
     examples: [
       'orca vm recipe doctor cloud-sandbox',
