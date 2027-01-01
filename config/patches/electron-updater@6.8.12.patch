@@ -199,6 +199,37 @@ index 78b89a7ac91d2158583f642f6c608cbef8d5e711..77726b0b380f3cf9d2795ee0cf7499e9
                  this.nativeUpdater.checkForUpdates();
              }
          }
+diff --git a/out/differentialDownloader/DifferentialDownloader.js b/out/differentialDownloader/DifferentialDownloader.js
+--- a/out/differentialDownloader/DifferentialDownloader.js
++++ b/out/differentialDownloader/DifferentialDownloader.js
+@@ -16,6 +16,8 @@ class DifferentialDownloader {
+         this.options = options;
+         this.fileMetadataBuffer = null;
+         this.logger = options.logger;
++        this.cancelRequest = null;
++        options.cancellationToken.onCancel(() => this.cancelRequest?.());
+     }
+     createRequestOptions() {
+         // requestRange follows a redirect itself, without the credential headers when the target is on another origin
+diff --git a/out/differentialDownloader/multipleRangeDownloader.js b/out/differentialDownloader/multipleRangeDownloader.js
+--- a/out/differentialDownloader/multipleRangeDownloader.js
++++ b/out/differentialDownloader/multipleRangeDownloader.js
+@@ -129,7 +129,15 @@ const MAX_REDIRECTS = 10;
+ function requestRange(differentialDownloader, target, range, onResponse, reject) {
+     const { httpExecutor } = differentialDownloader;
+     const send = (requestOptions, redirectCount) => {
++        if (differentialDownloader.options.cancellationToken.cancelled) {
++            reject(new builder_util_runtime_1.CancellationError());
++            return;
++        }
+         const request = httpExecutor.createRequest(requestOptions, (response) => onResponse(response, request));
++        differentialDownloader.cancelRequest = () => {
++            reject(new builder_util_runtime_1.CancellationError());
++            request.abort();
++        };
+         // an event listener: whatever goes wrong is passed to reject, a throw would escape as an uncaught exception
+         request.on("redirect", (_statusCode, _method, redirectUrl) => {
+             var _a;
 diff --git a/out/windowsExecutableCodeSignatureVerifier.js b/out/windowsExecutableCodeSignatureVerifier.js
 index c9a579eb3a7a21504ad89e663afc0f97399ac169..f1eefdb02d03049f7fa24c8344747f534ecc9ccb 100644
 --- a/out/windowsExecutableCodeSignatureVerifier.js
