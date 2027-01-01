@@ -141,7 +141,6 @@ export class HttpConnectProxyAgent extends Agent {
         targetHost,
         targetPort,
         options,
-        signal: options.connectSignal,
         timeoutMs: options.timeout,
         proxyLookup: this.proxyLookup
       },

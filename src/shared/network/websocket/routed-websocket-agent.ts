@@ -138,7 +138,9 @@ export class RoutedWebSocketAgent extends Agent {
           tunnel.createConnection(options, callback)
           return
         }
-        this.raceTunnelAndDirect(tunnel, route.proxy, options, secure, callback, openDirect)
+        // The race would take a cancelled tunnel for a failed proxy.
+        const raced = { ...options, connectSignal: undefined }
+        this.raceTunnelAndDirect(tunnel, route.proxy, raced, secure, callback, openDirect)
       },
       (error: unknown) => invokeConnectError(callback, toError(error))
     )

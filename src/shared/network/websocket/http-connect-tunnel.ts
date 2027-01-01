@@ -2,11 +2,7 @@ import { request as httpRequest, type ClientRequestArgs } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { isIP, type LookupFunction } from 'node:net'
 import { PassThrough, type Duplex } from 'node:stream'
-import {
-  connect as tlsConnect,
-  type ConnectionOptions as TlsConnectionOptions,
-  type TLSSocket
-} from 'node:tls'
+import { connect as tlsConnect, type ConnectionOptions as TlsConnectionOptions } from 'node:tls'
 import { unrefTimer } from '../../timers/unref-timer'
 import {
   dialSignal,
@@ -95,7 +91,7 @@ function connectTarget(
   { targetHost, options }: HttpConnectTunnelParams,
   socket: Duplex,
   trust?: Pick<TlsConnectionOptions, 'secureContext'>
-): TLSSocket {
+): ReturnType<typeof tlsConnect> {
   const servername = options.servername || targetHost
   return tlsConnect({
     socket,
@@ -115,8 +111,8 @@ export function openHttpConnectTunnel(
     return openTunnel(params, callback)
   }
   const cancel = new AbortController()
-  const limits = { connectSignal: params.signal, timeout: params.timeoutMs }
-  const signal = dialSignal(limits, cancel.signal)
+  const connectSignal = params.signal ?? params.options.connectSignal
+  const signal = dialSignal({ connectSignal, timeout: params.timeoutMs }, cancel.signal)
   dialWithSystemTrust<Duplex>((secureContext, done, fail) => {
     // Only the target's own certificate is tried again: the proxy's had its second try in there.
     openTunnel({ ...params, isSecure: false, signal }, (error, socket) =>
