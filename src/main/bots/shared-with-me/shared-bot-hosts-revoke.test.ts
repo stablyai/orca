@@ -68,6 +68,7 @@ function hosts(cloud: {
   mine: () => MineShare[] | Promise<MineShare[]>
   accept: (shareId: string) => Promise<void>
   now?: () => number
+  account?: () => string
 }) {
   const dir = mkdtempSync(join(tmpdir(), 'shared-bot-revoke-'))
   dirs.push(dir)
@@ -82,7 +83,8 @@ function hosts(cloud: {
   }
   return new SharedBotHosts({
     userDataPath: dir,
-    account: () => 'ada',
+    account: cloud.account ?? (() => 'ada'),
+    onlyAccount: cloud.account !== undefined,
     cloud: () => sharesCloud,
     publish: () => {},
     now: cloud.now ?? (() => 1_000)
@@ -164,8 +166,14 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
     { what: 'they had it by mail', id: 'a', after: HOUR, back: false, told: false }
   ])('says the owner left the team only when that is why: $what', async (one) => {
     let now = 1_000
+    let account = 'ada'
     let mine = [share(one.id)]
-    const service = hosts({ mine: () => mine, accept: async () => {}, now: () => now })
+    const service = hosts({
+      mine: () => mine,
+      accept: async () => {},
+      now: () => now,
+      account: () => account
+    })
     await service.refresh()
     const { environmentId } = service.views()[0]!
     const ownerLeft = { owner: 'Maya', team: 'Acme', bot: 'Ivy' }
@@ -195,6 +203,9 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
       ...(one.told ? { message: 'Maya is no longer on Acme, so Ivy is no longer shared.' } : {})
     })
     expect(service.views().map((view) => view.ownerLeft)).toEqual(one.told ? [ownerLeft] : [])
+    account = 'grace'
+    expect(service.views()).toEqual([])
+    account = 'ada'
     // Shared again by mail and ended once more: the old reason isn't told for it.
     mine = [{ ...share('b'), botId: share(one.id).botId }]
     await service.refresh()

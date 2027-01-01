@@ -160,8 +160,13 @@ export class SharedBotHosts {
         ...sharedBotReachView(entry, shares?.get(entry.shareId), this.linkFor(entry), this),
         ...this.ownersLeft.leaving(entry.environmentId)
       })),
-      ...this.ownersLeft.views()
+      ...(this.ownersLeftHere()?.views() ?? [])
     ]
+  }
+
+  /** Null from the moment another account is signed in, before what is kept for the last one goes. */
+  private ownersLeftHere(): SharedBotOwnersLeft | null {
+    return this.currentShares() ? this.ownersLeft : null
   }
 
   /** The user removes an ended agent that is still shown; false when it isn't one. */
@@ -274,7 +279,7 @@ export class SharedBotHosts {
 
   private unsharedAnswer(environmentId: string, method: string) {
     return this.store.wasRemoved(environmentId)
-      ? sharedBotUnshared(method, this.ownersLeft.reasonOf(environmentId))
+      ? sharedBotUnshared(method, this.ownersLeftHere()?.reasonOf(environmentId))
       : null
   }
 
@@ -286,7 +291,7 @@ export class SharedBotHosts {
   ): Promise<RuntimeRpcResponse<unknown>> {
     const reached = await this.reachShared(environmentId)
     if (!reached) {
-      return sharedBotUnshared(method, this.ownersLeft.reasonOf(environmentId))
+      return sharedBotUnshared(method, this.ownersLeftHere()?.reasonOf(environmentId))
     }
     return callHoldingHost(this.held, reached.entry, reached.link, method, params, send)
   }
