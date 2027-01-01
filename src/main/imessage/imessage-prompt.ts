@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import type { ConnectorPrompt } from '#shared/connector-prompt-contract'
 import { PROMPT_CUT_LINE } from '../external-conversations/cut-prompt-text'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-chat-prompts'
@@ -13,7 +13,16 @@ export function clipIMessage(text: string): string {
     .replace(/\uFFFD$/u, '')}${PROMPT_CUT_LINE}`
 }
 
-export function imessageChoice(prompt: ConnectorPrompt) {
+export function imessagePromptCode(generation: string, promptId: string): string {
+  return createHmac('sha256', generation)
+    .update('imessage-prompt:')
+    .update(promptId)
+    .digest('hex')
+    .slice(0, 6)
+    .toUpperCase()
+}
+
+export function imessageChoice(prompt: ConnectorPrompt, generation?: string) {
   if (
     prompt.raisedBy !== 'conversation' ||
     prompt.kind === 'unsupported' ||
@@ -21,7 +30,9 @@ export function imessageChoice(prompt: ConnectorPrompt) {
   ) {
     return null
   }
-  const code = randomBytes(3).toString('hex').toUpperCase()
+  const code = generation
+    ? imessagePromptCode(generation, prompt.promptId)
+    : randomBytes(3).toString('hex').toUpperCase()
   const question =
     prompt.kind === 'approval' ? prompt.summary || `Approve ${prompt.tool}?` : prompt.question
   const text = `${question}\nReply 1 ${code} for ${prompt.options[0].label} or 2 ${code} for ${prompt.options[1].label}.`
@@ -41,6 +52,8 @@ export function isIMessageStop(text: string): boolean {
 export class IMessagePromptSlot {
   current: IMessageChoice | null = null
   private readonly saved = new Map<string, IMessageChoice>()
+
+  constructor(private readonly generation?: string) {}
 
   clear(): void {
     this.current = null
@@ -72,7 +85,7 @@ export class IMessagePromptSlot {
       this.current = restored
       return
     }
-    const next = imessageChoice(prompt)
+    const next = imessageChoice(prompt, this.generation)
     if (next && isAsyncQuestionPrompt(next.prompt)) {
       this.saved.clear()
     }

@@ -45,7 +45,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   const key = { source: 'imessage' as const, externalId: account }
   let after: string | null = null
   let active = true
-  const prompts = new IMessagePromptSlot()
+  const prompts = new IMessagePromptSlot(generation)
   const admission = new LocalConnectorAdmission('imessage', { ownerOnly: true, now })
   const bound = () => {
     const bot = deps.bot()
@@ -95,11 +95,13 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     }
     return reply(request, id, body)
   }
-  const reply = async (request: string | undefined, id: string, body: string) => {
+  const replyWithResult = async (request: string | undefined, id: string, body: string) => {
     const clean = body.replace(/(?!\t|\r|\n)\p{Cc}/gu, '')
     const text = clean.trim() ? clipIMessage(dedicated ? clean : `${signature()} ${clean}`) : ''
-    return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
+    return call({ kind: 'reply', generation, reply: { request, id, text } })
   }
+  const reply = async (request: string | undefined, id: string, body: string) =>
+    (await replyWithResult(request, id, body)).outcome
   async function deliver(row: SelfRow, blocked: string[]): Promise<'retry' | void> {
     const bot = bound()
     if (!bot) {
@@ -232,16 +234,21 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       const owed = (await journal.read(chat.sessionId)).find(
         (row) => row.account === account && same(row.conversation) && !row.fill
       )
-      if (owed && prompts.current === p) {
+      if (owed && prompts.current === p && current() && seam.linkedChat(key, botId)) {
         const at = now()
-        const outcome = await post(owed.deliveryId, `prompt:${p.prompt.promptId}`, p.text)
-        if (outcome === 'submitted') {
+        const result = await replyWithResult(owed.deliveryId, `prompt:${p.prompt.promptId}`, p.text)
+        if (result.outcome === 'submitted') {
           prompts.submitted(p, at + 300_000)
           if (prompts.current === p) {
             seam.promptShown?.(key, p.prompt.promptId)
           }
-        } else if (outcome === 'already-attempted' && prompts.current === p) {
-          prompts.settle(p.prompt.promptId)
+        } else if (result.outcome === 'already-attempted' && prompts.current === p) {
+          // Restore an async question whose persisted receipt matches instead of dropping its code.
+          if (isAsyncQuestionPrompt(p.prompt) && result.sentAt !== undefined) {
+            prompts.submitted(p, result.sentAt + 300_000)
+          } else {
+            prompts.settle(p.prompt.promptId)
+          }
         }
       }
     }

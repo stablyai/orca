@@ -159,7 +159,20 @@ export function workerCommands(
         return {}
       case 'reply': {
         const max = Number.MAX_SAFE_INTEGER
-        return { outcome: await attemptReply(current, command.reply, send, now(), max, sendFile) }
+        const outcome = await attemptReply(current, command.reply, send, now(), max, sendFile)
+        if (outcome === 'already-attempted' && !command.reply.file) {
+          const prior = state
+            .prepare('SELECT sent, digest FROM attempt WHERE reply=?')
+            .get(command.reply.id)
+          const secret = connectionKey(state, current.connection, current.target)
+          if (
+            typeof prior?.sent === 'number' &&
+            prior.digest === digest(secret, command.reply.text)
+          ) {
+            return { outcome, sentAt: prior.sent }
+          }
+        }
+        return { outcome }
       }
       case 'disconnect':
         disconnect(state, current.connection, current.target)

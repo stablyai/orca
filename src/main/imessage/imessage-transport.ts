@@ -40,6 +40,7 @@ export type Result = {
   binding?: Binding
   rows?: SelfRow[]
   outcome?: Awaited<ReturnType<typeof attemptReply>>
+  sentAt?: number
   error?: 'busy' | 'paused' | 'unavailable' | 'locked'
 }
 export type Transport = (command: Command) => Promise<Result>
