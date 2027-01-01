@@ -7,7 +7,7 @@ import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-feature
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { ConnectorBotGoogle } from '../../connector-cloud/connector-bot-google'
-import type { ConnectorCloudOptions } from '../../connector-cloud/connector-cloud'
+import type { ConnectorCloud, ConnectorCloudOptions } from '../../connector-cloud/connector-cloud'
 import { createConnectorCloud } from '../../connector-cloud/connector-cloud-install'
 import { ConnectorGitHubInstallations } from '../../connector-cloud/connector-github-installations'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
@@ -25,7 +25,6 @@ import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
 import { runtimeBotItemSlackDrain } from '../items/bot-item-question-origin-runtime'
 import { botHomeSpellings, localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botDepartures } from './bot-departure'
-import type { stepBotMove } from './bot-move-server'
 
 let root: string
 beforeEach(() => {
@@ -49,7 +48,9 @@ function fakeCloud() {
     account: string | null
     /** Of the next step. An `error` of null is a cloud from before moves. */
     refusal?: { status: number; error: string | null } | undefined
-  } = { state: 'none', away: false, account: 'ada' }
+    /** It heard from this computer, and so knows its bots. */
+    heard: boolean
+  } = { state: 'none', away: false, account: 'ada', heard: false }
   const call = async (
     _path: string,
     body: { step?: string } | undefined
@@ -63,6 +64,9 @@ function fakeCloud() {
     if (body?.step === undefined && cloud.state === 'none') {
       return { ok: false, status: 404, error: 'unknown_move', retryAfterMs: null }
     }
+    if (body?.step === 'open' && !cloud.heard) {
+      return { ok: false, status: 409, error: 'bot_not_here', retryAfterMs: null }
+    }
     if (body?.step === 'open' && cloud.state === 'none') {
       cloud.state = 'open'
     }
@@ -71,8 +75,15 @@ function fakeCloud() {
     }
     return { ok: true, value: { state: cloud.state, here: false } }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step uses only these two, and its answers are of its schema.
-  const reached = <Parameters<typeof stepBotMove>[0]>{ call, signedInAccount: () => cloud.account }
+  const withConnection = async (run: () => Promise<unknown>) => {
+    cloud.heard = true
+    return run()
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step uses only these three, and its answers are of its schema.
+  const reached = { call, withConnection, signedInAccount: () => cloud.account } as unknown as Pick<
+    ConnectorCloud,
+    'call' | 'signedInAccount' | 'withConnection'
+  >
   return Object.assign(cloud, { reached })
 }
 
