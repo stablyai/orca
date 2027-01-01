@@ -4,12 +4,18 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
+  checkDroidSettings,
+  readDroidSettings,
+  statDroidPath
+} from './agent-model-catalog-droid-settings'
+import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import {
   copilotSettingsMayPickModel,
   cursorCliConfigMayPickModel,
+  droidSettingsMayPickModel,
   ompSettingsMayPickModel,
   openCodeAgentFileMayPickModel,
   openCodeConfigMayPickModel,
@@ -20,30 +26,26 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 
 // Project model/effort settings invalidate the account default without resolving a replacement.
 
-async function exists(path: string): Promise<boolean> {
+async function isProjectRoot(dir: string, signal?: AbortSignal): Promise<boolean> {
+  const git = join(dir, '.git')
+  const inspect = (path: string) => (signal ? statDroidPath(path, signal) : stat(path))
   try {
-    await stat(path)
+    if ((await inspect(git)).isFile()) {
+      return true
+    }
+    await inspect(join(git, 'HEAD'))
     return true
   } catch {
     return false
   }
 }
 
-async function isProjectRoot(dir: string): Promise<boolean> {
-  const git = join(dir, '.git')
-  try {
-    const entry = await stat(git)
-    return entry.isFile() || (await exists(join(git, 'HEAD')))
-  } catch {
-    return false
-  }
-}
-
-async function projectConfigDirectories(cwd: string): Promise<string[]> {
+async function projectConfigDirectories(cwd: string, signal?: AbortSignal): Promise<string[]> {
   const chain: string[] = []
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    signal?.throwIfAborted()
     chain.push(dir)
-    if (await isProjectRoot(dir)) {
+    if (await isProjectRoot(dir, signal)) {
       return chain
     }
     if (dirname(dir) === dir) {
@@ -86,6 +88,12 @@ const OPENCODE_PROJECT_MODEL_LAYERS: ProjectModelLayers = {
 }
 
 const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
+  droid: {
+    files: files(
+      ['.factory/settings.json', '.factory/settings.local.json'],
+      droidSettingsMayPickModel
+    )
+  },
   opencode: OPENCODE_PROJECT_MODEL_LAYERS,
   opencode2: OPENCODE_PROJECT_MODEL_LAYERS,
   // OMP also merges other agents' project settings.
@@ -244,6 +252,12 @@ export async function dshCatalogFolder(workspacePath?: string): Promise<string> 
   ).catch(() => source)
 }
 
+async function isDroidHomeAlias(dir: string, home: string, signal: AbortSignal): Promise<boolean> {
+  const entry = await statDroidPath(dir, signal)
+  const account = await statDroidPath(home, signal)
+  return entry.ino !== 0n && entry.dev === account.dev && entry.ino === account.ino
+}
+
 export async function workspaceMayOverrideDefaultModel(input: {
   agent: string
   workspacePath: string
@@ -260,6 +274,36 @@ export async function workspaceMayOverrideDefaultModel(input: {
   const layers = PROJECT_MODEL_LAYERS[input.agent]
   if (!layers) {
     return true
+  }
+  if (input.agent === 'droid') {
+    return checkDroidSettings(async (signal) => {
+      const home = input.accountHomePath ? resolve(input.accountHomePath) : null
+      for (const dir of await projectConfigDirectories(input.workspacePath, signal)) {
+        for (const file of layers.files) {
+          const accountFile = file.path === '.factory/settings.json'
+          if (accountFile && dir === home) {
+            continue
+          }
+          let text: string
+          try {
+            text = await readDroidSettings(join(dir, file.path), signal)
+          } catch (error) {
+            if (isDefinitiveAbsence(error)) {
+              continue
+            }
+            return true
+          }
+          if (!file.mayPickModel(text)) {
+            continue
+          }
+          if (accountFile && home && (await isDroidHomeAlias(dir, home, signal))) {
+            continue
+          }
+          return true
+        }
+      }
+      return false
+    }, true)
   }
   const dirs = layers.wholeAncestry
     ? ancestry(input.workspacePath)

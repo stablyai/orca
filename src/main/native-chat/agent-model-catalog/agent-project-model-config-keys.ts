@@ -1,6 +1,7 @@
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { parse as parseToml } from 'smol-toml'
 import { parse as parseYaml } from 'yaml'
+import type { AgentModelCatalogConfiguredChoice } from './agent-model-catalog-configured-row'
 
 // Permissions/hooks/MCP config does not invalidate defaults unless it can change models or efforts.
 
@@ -133,6 +134,54 @@ function jsonSettingsMayPickModel(text: string, keys: readonly string[]): boolea
   const errors: ParseError[] = []
   const settings = record(parseJsonc(text, errors, { allowTrailingComma: true }))
   return errors.length > 0 || settings === null || setsAny(settings, keys)
+}
+
+// Droid accepts both top-level defaults and a nested sessionDefaultSettings object.
+const DROID_MODEL_SETTINGS = [
+  'model',
+  'reasoningEffort',
+  'sessionDefaultSettings',
+  'customModels',
+  'modelPolicy'
+] as const
+
+export function droidSettingsMayPickModel(text: string): boolean {
+  return jsonSettingsMayPickModel(text, DROID_MODEL_SETTINGS)
+}
+
+/** No model in valid settings retires a default. An unverified report leaves it alone. */
+export function confirmedDroidChoice(
+  text: string,
+  choice: AgentModelCatalogConfiguredChoice | null
+): AgentModelCatalogConfiguredChoice | null | undefined {
+  const errors: ParseError[] = []
+  const settings = record(parseJsonc(text, errors, { allowTrailingComma: true }))
+  if (errors.length || !settings) {
+    return undefined
+  }
+  const session: Record<string, unknown> | null =
+    settings.sessionDefaultSettings === undefined ? {} : record(settings.sessionDefaultSettings)
+  if (!session) {
+    return undefined
+  }
+  const efforts = [settings.reasoningEffort, session.reasoningEffort].filter(
+    (value) => value !== undefined
+  )
+  if (efforts.some((value) => typeof value !== 'string' || value !== efforts[0])) {
+    return undefined
+  }
+  const models = [settings.model, session.model].filter((value) => value !== undefined)
+  if (!models.length) {
+    return null
+  }
+  if (
+    !choice?.modelId.trim() ||
+    models.some((value) => value !== choice.modelId) ||
+    (efforts.length > 0 && efforts[0] !== choice.effort)
+  ) {
+    return undefined
+  }
+  return { modelId: choice.modelId, effort: efforts.length ? choice.effort : null }
 }
 
 // Cursor's model and its per-model effort parameters.
