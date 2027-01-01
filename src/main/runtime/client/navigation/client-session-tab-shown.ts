@@ -23,8 +23,7 @@ export function holdShownClientSessionTab(
   statesByClient: StatesByClient,
   worktreeId: string,
   tabId: string,
-  persist: () => void,
-  preserveSelectedAtClientId?: string
+  persist: () => void
 ): (nextTabId: string) => boolean {
   const held = [...statesByClient].flatMap(([clientNavigationId, statesByWorktree]) => {
     const state = statesByWorktree.get(worktreeId)
@@ -47,31 +46,29 @@ export function holdShownClientSessionTab(
       if (!statesByWorktree || !state || state.revision !== revision) {
         continue
       }
-      const { selectedAt, ...withoutSelectedAt } = state.selection
-      const nextActiveTabId = active ? nextTabId : withoutSelectedAt.activeTabId
-      const keepSelectedAt =
-        selectedAt !== undefined &&
-        (!active ||
-          nextActiveTabId === withoutSelectedAt.activeTabId ||
-          clientNavigationId === preserveSelectedAtClientId)
+      const { selection } = state
+      const nextActiveTabId = active ? nextTabId : selection.activeTabId
+      // Keep selectedAt as the comparison baseline, but mark auto-replaced picks ineligible.
+      const selectedAtReplaced =
+        selection.selectedAt !== undefined &&
+        (selection.selectedAtReplaced === true ||
+          (active && nextActiveTabId !== selection.activeTabId))
       statesByWorktree.set(worktreeId, {
         ...state,
         revision: revision + 1,
         selection: {
-          ...withoutSelectedAt,
+          ...selection,
           activeTabId: nextActiveTabId,
           activeTabIdByGroupId: {
-            ...withoutSelectedAt.activeTabIdByGroupId,
+            ...selection.activeTabIdByGroupId,
             ...Object.fromEntries(groupIds.map((groupId) => [groupId, nextTabId]))
           },
-          ...(withoutSelectedAt.recentTabIds
+          ...(selection.recentTabIds
             ? {
-                recentTabIds: withoutSelectedAt.recentTabIds.map((id) =>
-                  id === tabId ? nextTabId : id
-                )
+                recentTabIds: selection.recentTabIds.map((id) => (id === tabId ? nextTabId : id))
               }
             : {}),
-          ...(keepSelectedAt ? { selectedAt } : {})
+          ...(selectedAtReplaced ? { selectedAtReplaced: true } : {})
         }
       })
       moved = true

@@ -12,6 +12,8 @@ import { ListedTabActivation } from '../../session-tabs/layout/listed-tab-activa
 import { SESSION_TAB_MUTATION_METHODS } from '../../rpc/methods/session-tabs/session-tab-mutation-methods'
 import { TeammateDevices } from '../../rpc/server/teammate-devices'
 import { SESSION_TAB_PHONE_PICK_METHOD } from '../../rpc/methods/session-tabs/session-tab-phone-pick-method'
+import { holdChatTabPlace } from '../../session-tabs/chat/chat-tab-place-hold'
+import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { DeviceEntry } from '../../rpc/server/pairing/device-entry'
 import type { RpcContext } from '../../rpc/core'
 
@@ -714,7 +716,7 @@ describe('phone continuation selection state and boundaries', () => {
     }
   })
 
-  it('clears phone selectedAt on holdShownTab replacement while preserving watermark and desktop timestamp', () => {
+  it('marks auto-replaced selections ineligible while preserving watermark and desktop comparison timestamp', () => {
     const store = new ClientSessionTabSelectionStore()
     const snapshot = makeSnapshot()
     const seqA = nextExplicitPickSeq()
@@ -727,8 +729,14 @@ describe('phone continuation selection state and boundaries', () => {
     const movePhone = store.holdShownTab(BOT_WORKTREE, TAB_B)
     expect(movePhone(TAB_C)).toBe(true)
 
-    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.activeTabId).toBe(TAB_C)
-    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBeUndefined()
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]).toMatchObject({
+      activeTabId: TAB_C,
+      selectedAt: 3000,
+      selectedAtReplaced: true
+    })
+    // Passive follow on the same tab must not promote the replacement to explicit.
+    store.activate(snapshot, 'phone-1', TAB_C)
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAtReplaced).toBe(true)
     expect(
       store.newestNewerPhoneChatPick({
         worktreeId: BOT_WORKTREE,
@@ -744,16 +752,21 @@ describe('phone continuation selection state and boundaries', () => {
     expect(moveDesktop(TAB_B)).toBe(true)
     expect(store.serialize()[HOST_DESKTOP_SELECTION_ID]?.[BOT_WORKTREE]).toMatchObject({
       activeTabId: TAB_B,
-      selectedAt: 2000
+      selectedAt: 2000,
+      selectedAtReplaced: true
     })
 
     // Earlier out-of-order phone completion at same ms is still rejected by preserved watermark.
     store.activate(snapshot, 'phone-1', TAB_A, { selectedAt: 3000, seq: seqA })
-    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.activeTabId).toBe(TAB_C)
-    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAt).toBeUndefined()
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]).toMatchObject({
+      activeTabId: TAB_C,
+      selectedAt: 3000,
+      selectedAtReplaced: true
+    })
 
-    // A newer explicit phone pick still triggers continuation.
+    // A newer explicit phone pick clears the replacement flag and triggers continuation.
     store.activate(snapshot, 'phone-1', TAB_C, { selectedAt: 3000, seq: seqC })
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]?.selectedAtReplaced).toBeUndefined()
     expect(
       store.newestNewerPhoneChatPick({
         worktreeId: BOT_WORKTREE,
@@ -763,5 +776,83 @@ describe('phone continuation selection state and boundaries', () => {
         isOwnerMobileDevice: (id) => id === 'phone-1'
       })
     ).toMatchObject({ deviceId: 'phone-1', tabId: TAB_C, sessionId: 'chat-c', selectedAt: 3000 })
+  })
+
+  it('preserves paired desktop selectedAt on holdChatTabPlace replacement via phonePick RPC', async () => {
+    const store = new ClientSessionTabSelectionStore()
+    const snapshot = makeSnapshot()
+    const mobileSessionTabsByWorktree = new Map([[BOT_WORKTREE, snapshot]])
+    const tabs = {
+      mobileSessionTabsByWorktree,
+      clientSessionTabSelections: store,
+      notifyMobileSessionTabsChanged: vi.fn()
+    }
+    const runtime = {
+      parts: {
+        catalog: {
+          getExplicitSessionWorktreeIdSelector: (s: string) => s.replace(/^id:/, ''),
+          resolveWorkspaceSelector: async (s: string) => ({ id: s.replace(/^id:/, '') })
+        },
+        host: {
+          store: { getBots: () => [{ id: 'bot-1', folderWorkspaceId: 'bot-home-1' }] },
+          botShareDevices: { isOwnerMobileDevice: (id: string) => id === 'phone-1' }
+        },
+        tabs
+      }
+    }
+    store.activate(snapshot, 'phone-1', TAB_A, { selectedAt: 1000 })
+    store.activate(snapshot, 'desktop-1', TAB_B, { selectedAt: 2000 })
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holdChatTabPlace only reads these three fields.
+    const moveReplaced = holdChatTabPlace(tabs as unknown as SessionTabLists, 'chat-b')
+    moveReplaced('chat-c')
+
+    expect(store.serialize()['desktop-1']?.[BOT_WORKTREE]?.activeTabId).toBe(TAB_C)
+    const callPhonePick = (pairedDeviceId?: string, activeTabId = TAB_C) =>
+      SESSION_TAB_PHONE_PICK_METHOD.handler(
+        SESSION_TAB_PHONE_PICK_METHOD.params!.parse({
+          worktree: `id:${BOT_WORKTREE}`,
+          activeTabId
+        }),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: phonePick only reads runtime, pairedDeviceId, and clientKind.
+        { runtime, pairedDeviceId, clientKind: 'desktop' } as unknown as RpcContext
+      )
+
+    // Paired desktop's 2000ms baseline must block older phone A@1000.
+    expect(await callPhonePick('desktop-1', TAB_C)).toBeNull()
+    expect(store.serialize()['desktop-1']?.[BOT_WORKTREE]?.selectedAt).toBe(2000)
+
+    // Phone auto-replacement must never be offered to host desktop either.
+    store.activate(snapshot, HOST_DESKTOP_SELECTION_ID, TAB_A, { selectedAt: 1500 })
+    store.activate(snapshot, 'phone-1', TAB_B, { selectedAt: 3000 })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holdChatTabPlace only reads these three fields.
+    const movePhone = holdChatTabPlace(tabs as unknown as SessionTabLists, 'chat-b')
+    movePhone('chat-c')
+    expect(await callPhonePick(undefined, TAB_A)).toBeNull()
+
+    // Persisting, migrating, and hydrating preserves auto-replaced status across restarts.
+    const serialized = store.serialize()
+    expect(parseMobileSelections(serialized)['phone-1']?.[BOT_WORKTREE]?.selectedAtReplaced).toBe(
+      true
+    )
+    const restarted = new ClientSessionTabSelectionStore()
+    restarted.hydrate(normalizePersistedMobileClientTabSelections(serialized))
+    expect(
+      restarted.newestNewerPhoneChatPick({
+        worktreeId: BOT_WORKTREE,
+        snapshot,
+        currentActiveTabId: TAB_A,
+        currentActiveSessionId: 'chat-a',
+        isOwnerMobileDevice: (id) => id === 'phone-1'
+      })
+    ).toBeNull()
+
+    // Explicit pick on phone-1 after replacement becomes eligible again.
+    store.activate(snapshot, 'phone-1', TAB_C, { selectedAt: 3000 })
+    expect(await callPhonePick(undefined, TAB_A)).toMatchObject({
+      tabId: TAB_C,
+      sessionId: 'chat-c',
+      selectedAt: 3000
+    })
   })
 })

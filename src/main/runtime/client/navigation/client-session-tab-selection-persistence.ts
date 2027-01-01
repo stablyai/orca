@@ -39,12 +39,14 @@ function normalizeClientSessionTabSelection(
     candidate.selectedAt > 0
       ? candidate.selectedAt
       : undefined
+  const selectedAtReplaced = selectedAt !== undefined && candidate.selectedAtReplaced === true
   return {
     activeTabId,
     activeGroupId,
     activeTabIdByGroupId,
     ...(recentTabIds.length > 0 ? { recentTabIds } : {}),
-    ...(selectedAt !== undefined ? { selectedAt } : {})
+    ...(selectedAt !== undefined ? { selectedAt } : {}),
+    ...(selectedAtReplaced ? { selectedAtReplaced: true } : {})
   }
 }
 

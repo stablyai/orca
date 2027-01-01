@@ -354,6 +354,7 @@ export class ClientSessionTabSelectionStore {
       const tabId = state?.selection.activeTabId
       if (
         !state ||
+        state.selection.selectedAtReplaced === true ||
         typeof selectedAt !== 'number' ||
         !Number.isFinite(selectedAt) ||
         selectedAt <= callerSelectedAt ||
@@ -430,14 +431,7 @@ export class ClientSessionTabSelectionStore {
 
   /** Call before a chat is closed for its replacement; see `holdShownClientSessionTab`. */
   holdShownTab = (worktreeId: string, tabId: string): ((nextTabId: string) => boolean) =>
-    // Keep desktop comparison timestamp while clearing replaced phone selections.
-    holdShownClientSessionTab(
-      this.statesByClient,
-      worktreeId,
-      tabId,
-      this.persistNow,
-      HOST_DESKTOP_SELECTION_ID
-    )
+    holdShownClientSessionTab(this.statesByClient, worktreeId, tabId, this.persistNow)
 
   /** `onlyClient`: a tab in no list but that client's. */
   forgetTabs(

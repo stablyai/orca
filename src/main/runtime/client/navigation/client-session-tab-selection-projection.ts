@@ -9,8 +9,10 @@ export type ClientSessionTabSelection = {
   activeTabIdByGroupId: Readonly<Record<string, string>>
   /** Most recent last; drives fallback after close. */
   recentTabIds?: string[]
-  /** Epoch ms when this client explicitly picked `activeTabId`. */
+  /** Epoch ms of this client's last explicit pick (comparison baseline even after replacement). */
   selectedAt?: number
+  /** True when `activeTabId` was moved automatically by chat replacement, not explicitly picked. */
+  selectedAtReplaced?: boolean
 }
 
 /** Last-shown topology locates the closed tab/group. */
@@ -64,6 +66,19 @@ export function deriveClientSessionTabSelection(
   }
 }
 
+function retainedPickFields(
+  selection: ClientSessionTabSelection,
+  keepsSelection: boolean
+): Pick<ClientSessionTabSelection, 'selectedAt' | 'selectedAtReplaced'> {
+  if (!keepsSelection || selection.selectedAt === undefined) {
+    return {}
+  }
+  return {
+    selectedAt: selection.selectedAt,
+    ...(selection.selectedAtReplaced === true ? { selectedAtReplaced: true } : {})
+  }
+}
+
 export function activateClientSessionTabSelection(
   snapshot: RuntimeMobileSessionTabsResult,
   selection: ClientSessionTabSelection,
@@ -77,12 +92,10 @@ export function activateClientSessionTabSelection(
   const activeTopLevelTabId = topLevelTabId(activeTab)
   const activeGroupId = findGroupIdByTopLevelTabId(snapshot.tabGroups, activeTopLevelTabId)
   const presentTabIds = new Set(snapshot.tabs.map(topLevelTabId))
-  const selectedAt =
+  const pickFields =
     options?.selectedAt !== undefined
-      ? options.selectedAt
-      : activeTabId === selection.activeTabId
-        ? selection.selectedAt
-        : undefined
+      ? { selectedAt: options.selectedAt }
+      : retainedPickFields(selection, activeTabId === selection.activeTabId)
   return {
     activeTabId,
     activeGroupId: activeGroupId ?? selection.activeGroupId,
@@ -95,7 +108,7 @@ export function activateClientSessionTabSelection(
       ),
       activeTopLevelTabId
     ],
-    ...(selectedAt !== undefined ? { selectedAt } : {})
+    ...pickFields
   }
 }
 
@@ -158,13 +171,12 @@ export function projectClientSessionTabSelection(
       : null) ??
     tabGroups?.[0]?.id ??
     null
-  const selectedAt = activeTab?.id === selection.activeTabId ? selection.selectedAt : undefined
   const nextSelection: ClientSessionTabSelection = {
     activeTabId: activeTab?.id ?? null,
     activeGroupId,
     activeTabIdByGroupId,
     ...(selection.recentTabIds ? { recentTabIds: selection.recentTabIds } : {}),
-    ...(selectedAt !== undefined ? { selectedAt } : {})
+    ...retainedPickFields(selection, activeTab?.id === selection.activeTabId)
   }
   return {
     selection: nextSelection,
