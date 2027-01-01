@@ -82,8 +82,8 @@ export function KeybindingsFileActions(): React.JSX.Element {
   const showKeybindingsFile = async (show: () => Promise<void>): Promise<void> => {
     try {
       await show()
-    } catch (error) {
-      toast.error(readIpcErrorDetail(error) ?? openFailureMessage('open-failed', t))
+    } catch {
+      toast.error(openFailureMessage('open-failed', t))
     }
   }
 
