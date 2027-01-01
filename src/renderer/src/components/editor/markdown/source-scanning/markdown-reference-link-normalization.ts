@@ -253,15 +253,14 @@ function replaceReferenceLinks(
       markdown,
       createMarkdownFenceRangeCursor(fencedRanges)
     ))
-  // Backticks before this offset belong to inline HTML or a link target and cannot open a code span.
-  let literalBacktickEnd = 0
+  // Backticks and brackets in inline HTML or a link target cannot open code spans or references.
+  let literalEnd = 0
 
   while (index < markdown.length) {
     const char = markdown[index]
-    const insideFence = isInsideFence(index)
-    const canStartInline = !insideFence && index >= literalBacktickEnd
+    const canStartInline = !isInsideFence(index) && index >= literalEnd
     if (canStartInline && (char === '<' || char === ']') && !isEscaped(markdown, index)) {
-      literalBacktickEnd = findInlineHtmlEnd(index) ?? findLinkTargetEnd(markdown, index) ?? index
+      literalEnd = findInlineHtmlEnd(index) ?? findLinkTargetEnd(markdown, index) ?? index
     }
     if (canStartInline && char === '`') {
       const spanEnd = codeSpans.findSpanEnd(index) ?? skipMarkdownBacktickRun(markdown, index)
@@ -269,7 +268,7 @@ function replaceReferenceLinks(
       index = spanEnd
       continue
     }
-    if (insideFence || char !== '[' || isEscaped(markdown, index)) {
+    if (!canStartInline || char !== '[' || isEscaped(markdown, index)) {
       result += markdown[index]
       index += 1
       continue

@@ -11,6 +11,13 @@ it('keeps reference-looking inline code literal while expanding adjacent prose r
   )
 })
 
+it('keeps a route parameter in a link destination when the same label is a reference in prose', () => {
+  const source = 'Open [Page](app/users/[id]/page.tsx) and [id] for details.\n\n[id]: /guide/ids\n'
+  expect(encodeRawMarkdownHtmlForRichEditor(source, createRichMarkdownEditorCodec())).toBe(
+    'Open [Page](app/users/[id]/page.tsx) and [id](/guide/ids) for details.\n\n'
+  )
+})
+
 it('does not pair the tail of an unmatched backtick run with a later code span', () => {
   const source = '`` a ` [docs] ` [docs]\n\n[docs]: https://example.com/docs\n'
   expect(encodeRawMarkdownHtmlForRichEditor(source, createRichMarkdownEditorCodec())).toBe(
