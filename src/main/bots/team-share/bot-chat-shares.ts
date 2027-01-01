@@ -5,11 +5,30 @@
 import type { Bot } from '#shared/bot-types'
 import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import type { BotChatSharedWith } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
+import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import { botChatPerson } from '#shared/bots/chats/bot-chat-people'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { chatSharedWith } from '../../runtime/orchestration/db/bot-requests/bot-chat-share-store'
+import {
+  chatSharedWith,
+  type BotChatShare
+} from '../../runtime/orchestration/db/bot-requests/bot-chat-share-store'
 import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { BotConversationActsForSources } from '../access/bot-conversation-acts-for'
+
+/** How these chats, by /clear root, are shared; none counts as shared until sharing is released. */
+function countedShares(
+  sources: BotConversationActsForSources,
+  chatIds: readonly string[]
+): Map<string, BotChatShare> {
+  return (
+    (isBotChatSharingReleased() &&
+      sources.parts.orchestration
+        .getExistingOrchestrationDb()
+        ?.botChatShares.listBotChatShares(chatIds)) ||
+    new Map()
+  )
+}
 
 /** Which of these chats, by /clear root, are shared with this reader; the owner sees them all anyway. */
 export function chatsSharedWith(
@@ -17,33 +36,61 @@ export function chatsSharedWith(
   chatIds: readonly string[],
   reader: BotHomeOf
 ): ReadonlySet<string> {
-  const db = reader === 'owner' ? null : sources.parts.orchestration.getExistingOrchestrationDb()
-  if (!db || reader === 'owner') {
+  if (reader === 'owner') {
     return new Set()
   }
   return new Set(
-    [...db.botChatShares.listBotChatShares(chatIds)].flatMap(([chatId, share]) =>
+    [...countedShares(sources, chatIds)].flatMap(([chatId, share]) =>
       chatSharedWith(share, reader.accountId) ? [chatId] : []
     )
   )
 }
 
-/** Whom each of these chats, by /clear root, is shared with, as their share rows name them. */
+/** Whom each of these chats, by /clear root, is shared with, as their share rows name them, and whether it
+ *  is new to the reader. */
 export function readBotChatSharedWith(
   sources: BotConversationActsForSources,
   bot: Pick<Bot, 'shares'>,
-  chatIds: readonly string[]
-): ReadonlyMap<string, BotChatSharedWith> {
-  const db = sources.parts.orchestration.getExistingOrchestrationDb()
+  chatIds: readonly string[],
+  reader: BotHomeOf
+): ReadonlyMap<string, { sharedWith: BotChatSharedWith; unseen: boolean }> {
   return new Map(
-    [...(db?.botChatShares.listBotChatShares(chatIds) ?? [])].map(([chatId, share]) => [
+    [...countedShares(sources, chatIds)].map(([chatId, share]) => [
       chatId,
       {
-        ...(share.everyone ? { everyone: true as const } : {}),
-        people: share.accountIds.map((accountId) => botChatPerson(bot, accountId))
+        sharedWith: {
+          ...(share.everyone ? { everyone: true as const } : {}),
+          people: share.accountIds.map((accountId) => botChatPerson(bot, accountId))
+        },
+        unseen: reader !== 'owner' && isNewTo(share, reader.accountId)
       }
     ])
   )
+}
+
+const isNewTo = (share: BotChatShare, accountId: string): boolean =>
+  chatSharedWith(share, accountId) && !share.openedBy?.includes(accountId)
+
+/** A teammate opened a chat, on any device: one shared with them is new to them no more. */
+export function noteSharedChatOpened(
+  runtime: BotConversationActsForSources & {
+    parts: { bots: { notifyBotsChanged: (scope: BotChangeScope) => void } }
+  },
+  { botId, accountId }: { botId: string; accountId: string },
+  sessionId: string
+): void {
+  const chatId = createChatOrcaSessionIdResolver()(sessionId)
+  const share = countedShares(runtime, [chatId]).get(chatId)
+  if (!share || !isNewTo(share, accountId)) {
+    return
+  }
+  runtime.parts.orchestration
+    .getExistingOrchestrationDb()
+    ?.botChatShares.setBotChatShare(botId, chatId, {
+      ...share,
+      openedBy: [...(share.openedBy ?? []), accountId]
+    })
+  runtime.parts.bots.notifyBotsChanged({ botIds: [botId], kinds: ['chats'] })
 }
 
 /** Whether a session's chat is shared with this account. */

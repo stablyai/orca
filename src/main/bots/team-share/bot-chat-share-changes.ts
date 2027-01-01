@@ -85,7 +85,8 @@ export function narrowsChatShare(
 }
 
 /** Saves whom a chat is shared with, as far as it still counts. Whoever is in it no more, whatever the
- *  reason, loses it at once: what they have open of it closes, and their messages waiting in it go. */
+ *  reason, loses it at once: what they have open of it closes, and their messages waiting in it go.
+ *  Somebody new gets it only after what still waits of an earlier time is gone; else it is refused. */
 export async function setBotChatShare(
   runtime: OrcaRuntimeService,
   bot: SharedBot,
@@ -93,27 +94,63 @@ export async function setBotChatShare(
   share: BotChatShare
 ): Promise<void> {
   const { botChatShares } = runtime.parts.orchestration.getOrchestrationDb()
-  const before = botChatShares.listBotChatShares([chatId]).get(chatId) ?? NOT_SHARED
-  const { share: now, gained, lost } = whoIsIn(runtime, bot, chatId, share, before)
-  if (!isDeepStrictEqual(now, before)) {
-    botChatShares.setBotChatShare(bot.id, chatId, now)
-    runtime.parts.bots.chatSharesChanged({ botId: bot.id, gained, lost })
+  const saved = () => botChatShares.listBotChatShares([chatId]).get(chatId) ?? NOT_SHARED
+  const save = (next: BotChatShare): BotChatShare => {
+    const before = saved()
+    const { share: now, people, gained, lost } = whoIsIn(runtime, bot, chatId, next, before)
+    const openedBy = before.openedBy?.filter((id) => people.includes(id))
+    const row = { ...audienceOf(now), ...(openedBy?.length ? { openedBy } : {}) }
+    if (!isDeepStrictEqual(row, before)) {
+      botChatShares.setBotChatShare(bot.id, chatId, row)
+      runtime.parts.bots.chatSharesChanged({ botId: bot.id, gained, lost })
+    }
+    return audienceOf(row)
   }
-  const host = getStructuredAgentSessionHost()
-  if (host) {
-    const store = readAgentSessionRecordStore()
-    const live = (store && lineageLiveSession(store, chatId)?.sessionId) ?? chatId
-    // Only so the cards go at once: the same question stops every one that is about to run. The share is
-    // saved by now, so a failure here is no failure of it.
-    await withdrawUnsettledQueuedMessages(host, live, {
-      matches: ({ body }) => authorLostChat(runtime, live, body.typedBy)
-    }).catch((error: unknown) =>
+  const { people, gained } = whoIsIn(runtime, bot, chatId, share, saved())
+  if (gained.length === 0) {
+    save(share)
+    // The share is saved by now, so a failure here is no failure of it.
+    await withdrawWhatTheLostWrote(runtime, chatId).catch((error: unknown) =>
       console.error(
         '[bots] could not take back waiting messages of a chat no longer shared:',
         error
       )
     )
+    return
   }
+  const kept = save({ everyone: false, accountIds: people.filter((id) => !gained.includes(id)) })
+  await withdrawWhatTheLostWrote(runtime, chatId, { unopened: true })
+  // Whoever changed it meanwhile, as the owner who stopped it, comes first.
+  if (!isDeepStrictEqual(audienceOf(saved()), kept)) {
+    throw new Error('Whom this chat is shared with changed meanwhile. Try again.')
+  }
+  save(share)
+}
+
+const audienceOf = ({ everyone, accountIds }: BotChatShare): BotChatShare => ({
+  everyone,
+  accountIds
+})
+
+/** So the cards go at once: the same question stops every one that is about to run. `unopened`: also in a
+ *  chat that isn't open. */
+async function withdrawWhatTheLostWrote(
+  runtime: OrcaRuntimeService,
+  chatId: string,
+  { unopened = false } = {}
+): Promise<void> {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return
+  }
+  const store = readAgentSessionRecordStore()
+  const live = (store && lineageLiveSession(store, chatId)?.sessionId) ?? chatId
+  if (unopened) {
+    await host.conversation(live)
+  }
+  await withdrawUnsettledQueuedMessages(host, live, {
+    matches: ({ body }) => authorLostChat(runtime, live, body.typedBy)
+  })
 }
 
 /** After a bot or its team changed: saves every sharing again as far as it still counts, so whoever lost

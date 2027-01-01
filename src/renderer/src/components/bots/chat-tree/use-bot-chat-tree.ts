@@ -29,7 +29,6 @@ import {
   useBotHostRead,
   type BotHostReadState
 } from '../hosts/use-bot-host-read'
-import { isSharedWithViewer, useOpenedSharedChats } from './opened-shared-chats'
 import { useBotHostReadState } from '../hosts/use-bot-host-read-state'
 import {
   useBotChatChanges,
@@ -149,7 +148,6 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   const [pages, setPages] = useState<LoadedPages>({ botKey, byChat: {} })
   const byChat = pages.botKey === botKey ? pages.byChat : NO_PAGES
 
-  const opened = useOpenedSharedChats()
   const chats = useMemo(() => {
     const ackOf = new Map(turnPanes.map((paneKey, index) => [paneKey, acks[index] ?? 0]))
     const entries = sharedHome
@@ -162,14 +160,13 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
       entries.map((chat) => {
         const loaded = byChat[chat.chatId]
         const { turnDone } = chat
-        const isNew =
-          opened !== null && !!bot && isSharedWithViewer(bot, chat) && !opened.has(chat.chatId)
+        // Shared with them and not opened yet.
+        const isNew = chat.unseen === true && chat.sharedWith !== undefined
         return {
           ...chat,
           // The host can't see this client's acks, so unread is read against them here.
           unread:
             isNew || (turnDone ? (ackOf.get(turnDone.paneKey) ?? 0) < turnDone.at : chat.unread),
-          ...(isNew ? { unseen: true } : {}),
           ...(loaded
             ? {
                 finished: mergeShownFinished(chat.finished, loaded, runningKeys)
@@ -178,7 +175,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
         }
       })
     )
-  }, [read, byChat, turnPanes, acks, sharedHome, localTabs, opened, bot])
+  }, [read, byChat, turnPanes, acks, sharedHome, localTabs])
   const loading = useRef(new Set<string>())
 
   const hostId = bot?.hostId ?? null

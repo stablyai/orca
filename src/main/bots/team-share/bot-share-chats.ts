@@ -364,7 +364,7 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
       )
     ]
   })
-  const shared = readBotChatSharedWith(sources, bot, read.chats.map(hostIdOf))
+  const shared = readBotChatSharedWith(sources, bot, read.chats.map(hostIdOf), viewer)
   const named = (person: WorkPerson): BotChatWhose =>
     person === 'owner' ? person : botChatPerson(bot, person.accountId)
   return {
@@ -388,11 +388,13 @@ export function withBotChatPeople<T extends { chats: BotChatTreeChat[] }>(
         }
       }
       const whose = named(person)
-      const sharedWith = shared.get(hostIdOf(chat))
+      const share = shared.get(hostIdOf(chat))
       return {
         ...chat,
         ...(typeof whose === 'object' ? { person: whose } : {}),
-        ...(sharedWith ? { sharedWith } : {}),
+        ...(share ? { sharedWith: share.sharedWith } : {}),
+        // Their own chat is never new to them.
+        ...(share?.unseen && !sameBotHome(person, viewer) ? { unseen: true } : {}),
         ...(others.size > 0 ? { workPeople: [...others.values()].map(named) } : {}),
         running: workers(chat.running),
         finished: workers(chat.finished)
