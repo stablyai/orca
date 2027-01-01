@@ -15,8 +15,7 @@ const ANSWER_BOTS: ReadonlySet<string> = new Set([
   'linear.agentSearchIssues',
   'linear.mcpListIssues',
   'linear.agentTeamList',
-  'linear.resolveCurrentIssue',
-  'linear.status'
+  'linear.resolveCurrentIssue'
 ])
 
 /** Every other Linear method refuses a bot that works under its own name, so none falls back to the

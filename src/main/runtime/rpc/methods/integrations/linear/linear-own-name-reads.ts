@@ -29,7 +29,10 @@ import {
   notUnderOwnName,
   type LinearOwnName
 } from '../../../../../bots/connectors/bot-linear-own-name'
-import { collectionMeta } from '../../../../../linear/issues/context/issue-context-graphql'
+import {
+  collectionMeta,
+  pickSearchIssue
+} from '../../../../../linear/issues/context/issue-context-graphql'
 import { linearError } from '../../../../../linear/issues/context/linear-access-errors'
 import {
   issueContextResult,
@@ -117,7 +120,7 @@ export async function searchUnderOwnName(
     LinearOwnNameIssues
   )
   return {
-    issues: issues.map((issue) => ({ ...shown(issue), workspace: own.workspace })),
+    issues: issues.map((issue) => ({ ...pickSearchIssue(shown(issue)), workspace: own.workspace })),
     truncated: more,
     meta: {
       query: request.query,

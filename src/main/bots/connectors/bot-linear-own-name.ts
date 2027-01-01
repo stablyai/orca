@@ -147,13 +147,17 @@ function callingBot({ runtime }: Context): Caller | null {
       wokenIn:
         conversation?.source === 'linear' ? workspaceOfConversation(conversation) : undefined,
       run: async () => {
-        const { turnFor, person } = await whomReadIsFor(runtime, bot.id, sessionId, sessionId)
-        const turnPerson = turnPersonOf(person)
+        const read = await whomReadIsFor(runtime, bot.id, sessionId, sessionId)
+        // Nobody named is the owner outside any app's conversation, as for a channel read. An app this
+        // computer serves itself has one the cloud doesn't know, so there it is said here.
+        const isOwners = !target || read.whom.kind === 'owner'
+        const turnFor =
+          read.turnFor ?? (conversation ? undefined : isOwners ? 'owner' : 'someone_else')
+        const turnPerson = turnPersonOf(read.person)
         return {
           ...(conversation ? { conversation } : {}),
           ...(conversation && target?.turnId != null ? { turnId: target.turnId } : {}),
-          // Nobody named outside a conversation is the owner, as for a channel read.
-          ...(turnFor ? { turnFor } : conversation ? {} : { turnFor: 'owner' as const }),
+          ...(turnFor ? { turnFor } : {}),
           ...(turnPerson ? { turnPerson } : {})
         }
       }
@@ -176,22 +180,26 @@ async function workspaceUnderOwnName(
 ): Promise<BotLinearLink | null> {
   const links = botLinearWorkspaces(bot)
   const id = workspaceId === 'all' ? undefined : workspaceId
-  const isNamed = Boolean(id ?? urlKey)
-  if (!onTeam && !isNamed) {
-    // Its owner's sign-ins, all of them, wherever it was woken.
+  const key = urlKey?.toLowerCase()
+  const isNamed = Boolean(id ?? key)
+  if (!onTeam && !id) {
+    // Its owner's sign-ins, all of them or the one an address names, wherever it was woken.
     const { workspaces = [] } = await getStatus()
-    if (workspaces.some(({ credentialError }) => !credentialError)) {
+    const isMeant = (address?: string) => !key || address?.toLowerCase() === key
+    if (workspaces.some((one) => !one.credentialError && isMeant(one.organizationUrlKey))) {
       return null
     }
   }
   const one = links.find((link) =>
     id
       ? link.workspaceId === id
-      : urlKey
-        ? link.urlKey?.toLowerCase() === urlKey.toLowerCase()
-        : link.workspaceId === wokenIn
+      : key
+        ? link.urlKey?.toLowerCase() === key
+        : workspaceId !== 'all' && link.workspaceId === wokenIn
   )
-  const possible = one ? [one] : isNamed ? [] : links
+  // Links kept by an older Orca don't say their address, so a link may mean any of them.
+  const unsaid = !id && key ? links.filter((link) => !link.urlKey) : []
+  const possible = one ? [one] : isNamed ? unsaid : links
   if (possible.length === 0 && onTeam) {
     throw linearError(
       'linear_invalid_workspace',
@@ -228,8 +236,10 @@ async function askCloud<T extends z.ZodType>(
   result: T
 ): Promise<z.infer<T>> {
   const cloud = runtime.parts.bots.getConnectorCloud()
+  const signedOut = () =>
+    signedOutError({ server: orcaSignInServer(runtime.parts.host), botName: bot.name })
   if (!cloud || orcaCloudNeedsSignIn(cloud.status())) {
-    throw signedOutError({ server: orcaSignInServer(runtime.parts.host), botName: bot.name })
+    throw signedOut()
   }
   const answer = await postWithRetries(
     cloud,
@@ -245,6 +255,9 @@ async function askCloud<T extends z.ZodType>(
     if (answer.error === 'bot_own_name_off') {
       throw new OwnNameOff()
     }
+    if (answer.sessionRefused || answer.error === 'signed_out') {
+      throw signedOut()
+    }
     throw linearError(
       'linear_network_error',
       `Orca Cloud couldn't reach Linear for ${bot.name} (${answer.error ?? 'no answer'}). Try again in a moment.`
@@ -253,7 +266,11 @@ async function askCloud<T extends z.ZodType>(
   if (!answer.value.ok) {
     throw refused(work, answer.value)
   }
-  return result.parse(answer.value.result)
+  const read = result.safeParse(answer.value.result)
+  if (!read.success) {
+    throw linearError('linear_network_error', "Orca Cloud's answer about Linear was unreadable.")
+  }
+  return read.data
 }
 
 function refused(

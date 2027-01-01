@@ -96,13 +96,13 @@ const signIn = () =>
   )
 
 /** What a command run in `chat` uses, and whom the cloud hears it is for. */
-async function usedBy(chat: string, signal?: AbortSignal): Promise<unknown> {
+async function usedBy(chat: string, signal?: AbortSignal, named = {}): Promise<unknown> {
   const used = await runWithActiveRpcCaller(
     { kind: 'local-cli' },
     () =>
       underLinearOwnName<unknown>(
         { runtime: mail.runtime, signal },
-        () => ({}),
+        () => named,
         (own) => own.ask({ op: 'teams' }, z.object({ teams: z.array(z.string()) })),
         async () => "the computer's Linear"
       ),
@@ -204,4 +204,28 @@ it("waits for the cloud's first answer before a team's bot would use its owner's
     features = new Set(['bots.ownName'])
   }, 300)
   expect(await usedBy(RANGER_CHAT)).toMatchObject({ workspaceId: 'org-1' })
+})
+
+it('takes nobody named in an app this computer serves itself for the owner', async () => {
+  onTeam = true
+  turnBy(RANGER_CHAT, { origin: 'connector' })
+  const seam = mail.runtime.parts.bots.getExternalConversationSeam()
+  const key = { source: 'telegram', externalId: 'tg:1' }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the reply target is read.
+  const inTelegram = { ...seam, replyTarget: () => ({ key, turnId: 1 }) } as never
+  vi.spyOn(mail.runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(inTelegram)
+  expect(await usedBy(RANGER_CHAT)).toMatchObject({ turnFor: 'someone_else' })
+})
+
+it("names a stopped sign-in for an issue's address the bot's record doesn't say", async () => {
+  turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
+  const address = { urlKey: 'acme' }
+  expect(await usedBy(RANGER_CHAT, undefined, address)).toMatchObject({ workspaceId: 'org-1' })
+  asked.mockClear()
+  await signIn()
+  expect(await usedBy(RANGER_CHAT, undefined, address)).toBe("the computer's Linear")
+  await clearWorkspaceLogin(ACME.workspaceId)
+  await saveLoginEnd(ACME.workspaceId, true)
+  await expect(usedBy(RANGER_CHAT, undefined, address)).rejects.toThrow('stopped working')
+  expect(asked).not.toHaveBeenCalled()
 })
