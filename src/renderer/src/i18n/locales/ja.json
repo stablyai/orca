@@ -27433,6 +27433,7 @@
     },
     "loadingActivity": "アクティビティを読み込み中…",
     "loadingBots": "Bots を読み込み中…",
+    "loadingThreads": "スレッドを読み込み中…",
     "startupWorktreeRefresh": {
       "loading": "ワークスペースを読み込み中…"
     },
@@ -29126,8 +29127,7 @@
       "switch": "切り替え",
       "usageOnly": "使用量のみ",
       "openBrowser": "ブラウザを開く",
-      "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。",
-      "googleCode": "Google のコードを入力"
+      "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",

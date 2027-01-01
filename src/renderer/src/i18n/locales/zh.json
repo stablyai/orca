@@ -27450,6 +27450,7 @@
     },
     "loadingActivity": "正在加载活动…",
     "loadingBots": "正在加载 bots…",
+    "loadingThreads": "正在加载对话…",
     "startupWorktreeRefresh": {
       "loading": "正在发现工作区…"
     },
@@ -29145,8 +29146,7 @@
       "switch": "切换",
       "usageOnly": "仅用量",
       "openBrowser": "打开浏览器",
-      "approveAccess": "授权后，Orca 会自动添加此账户。",
-      "googleCode": "输入 Google 提供的代码"
+      "approveAccess": "授权后，Orca 会自动添加此账户。"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",

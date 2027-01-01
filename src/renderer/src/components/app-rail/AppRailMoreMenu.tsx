@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH, AppRailButton } from './AppRailButton'
+import { PLUGIN_PAGE_MORE_DROP_CLASSES } from '@/components/plugins/pages/PluginPageIcons'
 import { appRailSlotCapacity } from './app-rail-overflow'
 import type { AppRailCustomizeRow } from './app-rail-menu-focus'
 import type { AppRailMoreDestination } from './AppRailMoreMenuContent'
@@ -49,6 +50,7 @@ export function AppRailMoreMenu({
               label={current ? `${label}, ${current}` : label}
               active={current !== undefined}
               tabStop={tabStop}
+              className={PLUGIN_PAGE_MORE_DROP_CLASSES}
               icon={
                 <Ellipsis
                   size={APP_RAIL_ICON_SIZE}
@@ -69,6 +71,7 @@ export function AppRailMoreMenu({
             destinations={destinations}
             customizeRows={customizeRows}
             triggerRef={triggerRef}
+            onClose={() => setMenuOpen(false)}
           />
         </Suspense>
       ) : null}

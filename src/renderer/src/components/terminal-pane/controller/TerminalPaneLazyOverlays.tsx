@@ -12,7 +12,11 @@ import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-
 import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
-import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import {
+  focusPaneIfFocusUnclaimed,
+  focusPanePreservingOverlays
+} from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import { refreshTerminalImeInputContext } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import {
@@ -197,6 +201,15 @@ export function TerminalPaneLazyOverlays({
           return connected
         }
       : undefined
+  const returnFocusToPane = (): void => focusPaneIfFocusUnclaimed(activePane ?? null)
+  const returnFocusFromQuickCommandEditor = (): void => {
+    returnFocusToPane()
+    const textarea = activePane?.terminal.textarea
+    // The dialog's removed field gives focusin no relatedTarget, yet macOS keeps its input context (#23864).
+    if (textarea && document.activeElement === textarea) {
+      refreshTerminalImeInputContext(textarea, {})
+    }
+  }
 
   return (
     <>
@@ -302,6 +315,7 @@ export function TerminalPaneLazyOverlays({
             hostId={quickCommandEditorHostId}
             onOpenChange={setQuickCommandEditorOpen}
             onSave={saveQuickCommand}
+            onCloseAutoFocus={returnFocusFromQuickCommandEditor}
           />
         </Suspense>
       )}
@@ -311,6 +325,7 @@ export function TerminalPaneLazyOverlays({
             open
             fork={agentSessionFork}
             onOpenChange={(open) => !open && setAgentSessionFork(null)}
+            onCancelAutoFocus={returnFocusToPane}
           />
         </Suspense>
       )}
