@@ -19,6 +19,7 @@ import { cn } from '@/lib/class-names'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type { Worktree } from '#shared/worktree/types'
 import {
@@ -220,12 +221,20 @@ export function AutomationRunsDashboard({
                     'auto.components.automations.AutomationRunsDashboard.searchLabel',
                     'Search runs'
                   )}
+                  data-escape-clears-value={query !== '' ? 'true' : undefined}
                   data-automations-page-search=""
                   data-rail-page-focus-target=""
                   density="compact"
                   surface="background"
                   inset="leadingIcon"
                   adornment={query === '' ? 'shortcut' : 'none'}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || query === '' || isImeOwnedKeyboardEvent(event)) {
+                      return
+                    }
+                    event.preventDefault()
+                    onFilterChange((current) => ({ ...current, query: '' }))
+                  }}
                 />
               </div>
             </RailPageSearch>
