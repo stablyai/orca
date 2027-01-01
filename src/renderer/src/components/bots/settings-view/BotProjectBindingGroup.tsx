@@ -84,7 +84,7 @@ export function BotProjectBindingGroup({
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
   const handleProjectChange = (value: string): void => {
-    if (disabled || value === boundProjectId) {
+    if (controlsOff || !ready || value === boundProjectId) {
       return
     }
     if (value === STANDALONE_VALUE) {
@@ -100,7 +100,7 @@ export function BotProjectBindingGroup({
   }
 
   const handleToggleSecretGrant = (name: string): void => {
-    if (disabled) {
+    if (controlsOff || !ready) {
       return
     }
     const next = grantedSet.has(name)
