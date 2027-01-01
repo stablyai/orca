@@ -17,6 +17,8 @@ export type RunningClaude = {
 
 export type NewerClaudeCheck = {
   check: (running: RunningClaude) => Promise<boolean>
+  /** An update was verified, also one Orca did not run: earlier reads no longer count. */
+  noteUpdated: () => void
   /** Stops following updates; call it once the chats that ask are closed. */
   dispose: () => void
 }
@@ -29,10 +31,13 @@ export function createNewerClaudeCheck(
   }
 ): NewerClaudeCheck {
   const unread = new BoundedMap<string, { program: string; generation: string }>({ maxEntries: 64 })
+  const noteUpdated = () => {
+    unread.clear()
+    deps.cliFlags.noteCliUpdateFinished()
+  }
   const dispose = onAgentCliUpdateFinished((agent) => {
     if (agent === 'claude') {
-      unread.clear()
-      deps.cliFlags.noteCliUpdateFinished()
+      noteUpdated()
     }
   })
   const installed = async (cwd: string) => {
@@ -56,5 +61,5 @@ export function createNewerClaudeCheck(
     unread.set(sessionId, { program: next.program, generation })
     return true
   }
-  return { check, dispose }
+  return { check, noteUpdated, dispose }
 }

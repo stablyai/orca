@@ -184,7 +184,7 @@ export class ManagedWorktreeCreation {
       { createRuntimeLocalManagedWorktree },
       { buildRuntimeSetupReceipt, prepareRuntimeLocalWorktreeSetup },
       { notifyLineageRepos },
-      { startRuntimeLocalWorktreeTerminals }
+      { observeSetupForCallersAgent, startRuntimeLocalWorktreeTerminals }
     ] = await Promise.all([
       import('./runtime-local-worktree-create'),
       import('./runtime-local-worktree-setup'),
@@ -247,8 +247,13 @@ export class ManagedWorktreeCreation {
       repo.id,
       lineage?.parentWorktreeId
     )
+    const request = observeSetupForCallersAgent(args, {
+      setup,
+      startup: startup.effectiveStartup,
+      createdWithAgent: startup.effectiveCreatedWithAgent
+    })
     const terminalResult = await startRuntimeLocalWorktreeTerminals({
-      request: args,
+      request,
       repo,
       worktree,
       setup,
@@ -284,7 +289,7 @@ export class ManagedWorktreeCreation {
       },
       ...(lineageInput ? metadataResult : {}),
       ...(terminalResult.returnedSetup ? { setup: terminalResult.returnedSetup } : {}),
-      ...(args.awaitTerminalProvisioning
+      ...(request.awaitTerminalProvisioning
         ? {
             setupReceipt: buildRuntimeSetupReceipt(
               preparedSetup,

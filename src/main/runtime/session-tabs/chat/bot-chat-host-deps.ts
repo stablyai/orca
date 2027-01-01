@@ -2,7 +2,13 @@ import type { AgentSessionConversationView } from '#shared/agent-session/lifecyc
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
-import { botGitHubOf } from '../../../bots/github/bot-github-runtime'
+import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
+import { botGitHubOf, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
+import { sharesToolProcess } from '../../../agent-acp/acp-launch-registry'
+import {
+  chatStartsWithoutGitHub,
+  noteChatStart
+} from '../../orchestration/workers/launch/worker-without-github-mark'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { chatPaused } from '../../../bots/chats/bot-paused-mail'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
@@ -47,15 +53,13 @@ export function botChatHostDeps(
       })
     },
     resolveGitHubEnv: async (record: AgentSessionRecord, env: Readonly<Record<string, string>>) => {
-      // Only these two are known to start their commands with it; others work as before.
-      const takesIt = record.provider === 'claude' || record.provider === 'codex'
-      // A server's own gh stays what its bots work with.
-      if (
-        !takesIt ||
-        host.servesWithoutWindow() ||
-        !botGitHubOf(bots).isOn() ||
-        wired.readOnlySession(record.sessionId)
-      ) {
+      const db = orchestration.getExistingOrchestrationDbForReceipts()
+      const isWithout = db !== null && chatStartsWithoutGitHub(db, record.sessionId)
+      noteChatStart(record.sessionId, isWithout)
+      if (isWithout) {
+        return noGitHubEnv(env)
+      }
+      if (wired.readOnlySession(record.sessionId) || !(await botGitHubOf(bots).mayChangeChats())) {
         return {}
       }
       const { botOfWorkerChat } = await import('../../../bots/github/bot-of-worker-chat')
@@ -63,7 +67,14 @@ export function botChatHostDeps(
       const bot =
         botOfHomeWorkspace(bots.records.list(), record.location.workspaceId) ??
         (worker?.working ? worker.bot : null)
-      return bot ? botGitHubOf(bots).launchEnv(bot, env) : {}
+      if (
+        bot &&
+        !sharesToolProcess(record.provider) &&
+        (await botGitHubOf(bots).isNeverItsPerson(bot))
+      ) {
+        noteChatStart(record.sessionId, true)
+      }
+      return botGitHubOf(bots).launchEnv(record.sessionId, bot, record.provider, env)
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),
@@ -114,6 +125,7 @@ function wireBotSessions(
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
     cloudHasTeams: () => listsTeams(bots.getConnectorCloud()?.cloudFeatures()),
     teamsBotsHear: () => botsHearBotsInTeams(bots.getConnectorCloud()?.cloudFeatures()),
+    ownNames: (bot, chat) => knownBotOwnNames(bots, bot, chat),
     orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
   })
 }

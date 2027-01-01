@@ -37,7 +37,7 @@ export function classifyPaneLocalIdleState(
   paneKey: string
 ): LocalPaneIdleState {
   const entry = state.agentStatusByPaneKey.get(paneKey)
-  if (!entry || conversationAgentOf(entry.agentType) !== agent) {
+  if (!entry || conversationAgentOf(entry.agentType, entry.harness) !== agent) {
     return 'uncertain'
   }
   const localLastInputAt = state.lastTerminalInputAtByPaneKey[paneKey]

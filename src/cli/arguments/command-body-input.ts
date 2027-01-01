@@ -74,6 +74,14 @@ export async function readTextOrFileFlag(
   return text
 }
 
+/** Refuses an inline `--<flag>` made only of spaces; readTextOrFileFlag already refuses a blank file. */
+export function refuseWhitespaceOnlyText(flags: Map<string, string | boolean>, flag: string): void {
+  const text = flags.get(flag)
+  if (typeof text === 'string' && text !== '' && !text.trim()) {
+    throw new RuntimeClientError('invalid_argument', `Missing --${flag} or --${flag}-file`)
+  }
+}
+
 /** The text of a file the caller named, or of stdin for `-`. */
 export async function readBodyFile(path: string, cwd: string): Promise<string> {
   if (path !== '-') {

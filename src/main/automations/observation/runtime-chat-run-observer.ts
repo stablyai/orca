@@ -18,7 +18,7 @@ import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
-import { createLimitFollower, reportLimitRun } from './limit-continuation'
+import { createLimitFollower, reportLimitRun, sendTakenBack } from './limit-continuation'
 import { ownerNoticeDatabaseLoading, runtimeNoticeDeps } from './automation-run-owner-notice'
 
 export type ObserveAutomationChatRunOptions = {
@@ -108,7 +108,8 @@ export async function observeAutomationChatRun(
             ? 'completed'
             : result.errorCode === 'agentNoResultWithin6h'
               ? 'timed_out'
-              : 'failed'
+              : 'failed',
+          limit.followed
         )
       }
       stopTurnEnds?.()
@@ -119,14 +120,29 @@ export async function observeAutomationChatRun(
       }
     }
     const abort = (): void => finish(undefined, new Error('request_aborted'))
-    const deadline = setTimeout(
-      () =>
-        finish({
-          status: 'dispatch_failed',
-          ...automationRunFailure('agentNoResultWithin6h', { agent })
-        }),
-      Math.max(1, (run.dispatchedAt ?? run.createdAt) + 6 * 60 * 60 * 1000 - Date.now())
-    )
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    let armedSince: number | null | undefined
+    // A usage-limit wait has its own end, and its continue gets the full time again.
+    const armDeadline = (since: number | null = run.dispatchedAt ?? run.createdAt): void => {
+      if (since === armedSince) {
+        return
+      }
+      armedSince = since
+      clearTimeout(deadline)
+      if (since === null || state.settled) {
+        return
+      }
+      deadline = setTimeout(
+        () =>
+          finish({
+            status: 'dispatch_failed',
+            ...automationRunFailure('agentNoResultWithin6h', { agent })
+          }),
+        // An overdue run gets a minute after a restart for its chat's saved result to be read.
+        Math.max(60_000, since + 6 * 60 * 60 * 1000 - Date.now())
+      )
+    }
+    armDeadline()
     const reread = createChatRunReader({
       host,
       sessionId,
@@ -136,7 +152,8 @@ export async function observeAutomationChatRun(
       limit,
       state,
       finish,
-      noticeWatcher
+      noticeWatcher,
+      armDeadline
     })
     signal.addEventListener('abort', abort, { once: true })
     if (signal.aborted) {
@@ -186,6 +203,13 @@ export async function observeAutomationChatRun(
 
 type ChatRunState = { settled: boolean; turnItemId: string | null }
 
+function chatRunDeadlineSince(
+  followed: ReturnType<typeof createLimitFollower>['followed'],
+  submission: ReturnType<typeof resolveChatAutomationRun>['submission']
+): number | undefined {
+  return followed ? (submission?.handedOverAt ?? submission?.submittedAt ?? Date.now()) : undefined
+}
+
 function createChatRunReader({
   host,
   sessionId,
@@ -195,7 +219,8 @@ function createChatRunReader({
   limit,
   state,
   finish,
-  noticeWatcher
+  noticeWatcher,
+  armDeadline
 }: {
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
   sessionId: string
@@ -206,6 +231,7 @@ function createChatRunReader({
   state: ChatRunState
   finish: (result?: AutomationRunCompletionObservation, error?: unknown) => void
   noticeWatcher: ReturnType<typeof createAutomationChatRunNoticeWatcher>
+  armDeadline: (resumedAt?: number | null) => void
 }) {
   let reading = false
   let dirty = false
@@ -265,7 +291,11 @@ function createChatRunReader({
         }
         if (observation?.status === 'dispatch_failed') {
           const next = await limit.after(turnItem?.itemId, submissionId)
-          if (!current() || next === 'waiting') {
+          if (!current()) {
+            continue
+          }
+          if (next === 'waiting') {
+            armDeadline(null)
             continue
           }
           if (next) {
@@ -290,14 +320,21 @@ function createChatRunReader({
             continue
           }
         }
-        if (observation) {
-          const result = await withProviderDetail(observation, turnItem, host, sessionId)
-          if (!current()) {
-            continue
+        if (!observation) {
+          if (!turnItem && (await sendTakenBack(host, snapshot, submissionId))) {
+            const failure = automationRunFailure('agentDidNotComplete', { agent })
+            finish({ status: 'dispatch_failed', ...failure })
+            return
           }
-          finish(result)
-          return
+          armDeadline(chatRunDeadlineSince(limit.followed, submission))
+          continue
         }
+        const result = await withProviderDetail(observation, turnItem, host, sessionId)
+        if (!current()) {
+          continue
+        }
+        finish(result)
+        return
       } while (dirty && !state.settled)
     } catch (error) {
       if (!dirty) {
