@@ -127,9 +127,7 @@ it('a move that ends in the app ends the locks of the chats of the bot', async (
     await expect(
       runtime.parts.commands.automations.runForEvent('daily', { ...event, occurredAt: NOW })
     ).rejects.toBeInstanceOf(DeliverAgainError)
-    expect(await records.departures.callOff({ ...move, botId: bot.id })).toBe(
-      'here'
-    )
+    expect(await records.departures.callOff({ ...move, botId: bot.id })).toBe('here')
     expect(chatPaused(runtime, 'chat-one')).toBe(false)
     expect(chats.getRecord('chat-one')).not.toBeNull()
     expect(chats.chatMove('chat-one')).toBeUndefined()
