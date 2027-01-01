@@ -10,6 +10,7 @@ import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { CATALOG_READ_TIMEOUTS } from '@/store/projects/project-host-routing'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 export type BotHostProjectCatalog = {
   readonly status: 'loading' | 'ready' | 'unavailable'
@@ -46,6 +47,8 @@ async function readHostProjects(hostId: ExecutionHostId): Promise<readonly Proje
 
 export function useBotHostProjectCatalog(hostId: ExecutionHostId): BotHostProjectCatalog {
   const offline = useBotHostOffline(hostId)
+  // The store follows project edits on every host, so its change means this list may be old.
+  const storeProjects = useAppStoreKey('projects')
   // Stream recovery advances the generation while the host stays live, so a discarded read needs a new one.
   const [epoch, setEpoch] = useState(0)
   const [state, setState] = useState<HostCatalogState>(() => ({
@@ -72,12 +75,16 @@ export function useBotHostProjectCatalog(hostId: ExecutionHostId): BotHostProjec
     const generation = botHostGeneration(hostId)
     let current = true
     // Keep the last list read for this computer while the new read runs or fails.
-    setState((previous) => ({
-      hostId,
-      epoch,
-      status: 'loading',
-      projects: previous.hostId === hostId ? previous.projects : []
-    }))
+    setState((previous) =>
+      previous.hostId === hostId && previous.epoch === epoch && previous.status === 'ready'
+        ? previous
+        : {
+            hostId,
+            epoch,
+            status: 'loading',
+            projects: previous.hostId === hostId ? previous.projects : []
+          }
+    )
     void readHostProjects(hostId).then((projects) => {
       // A read sent before the host went away or came back says nothing about it now.
       if (!current || botHostGeneration(hostId) !== generation) {
@@ -93,7 +100,7 @@ export function useBotHostProjectCatalog(hostId: ExecutionHostId): BotHostProjec
     return () => {
       current = false
     }
-  }, [hostId, offline, epoch])
+  }, [hostId, offline, epoch, storeProjects])
 
   if (state.hostId !== hostId) {
     return LOADING

@@ -1,5 +1,6 @@
 import { useContext, useMemo } from 'react'
 import { FolderKanban, KeyRound } from 'lucide-react'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useTranslate } from '@/i18n/use-translate'
@@ -38,28 +39,17 @@ export function BotProjectBindingGroup({
     ? (catalog.projects.find((entry) => entry.id === boundProjectId) ?? null)
     : null
   const ready = catalog.status === 'ready'
-  const unknownProject = t(
-    'auto.components.automations.AutomationsPage.13118faadf',
-    'Unknown project'
-  )
-  // Before the host answers, keep showing the name the store already has for the binding.
-  const bindingLabel =
-    boundProjectId === null
-      ? null
-      : ready
-        ? boundProject
-          ? null
-          : unknownProject
-        : (storeProjects.find((entry) => entry.id === boundProjectId)?.displayName ??
-          boundProject?.displayName ??
-          boundProjectId)
+  // Until the host has answered once, show the name the store already has for the binding.
+  const missingProjectLabel = ready
+    ? t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project')
+    : (storeProjects.find((entry) => entry.id === boundProjectId)?.displayName ?? boundProjectId)
   const disabled = controlsOff || !ready
   const selectableProjects = useMemo(
     () =>
-      catalog.projects
-        .filter((entry) => ready || entry.id !== boundProjectId)
-        .sort((left, right) => left.displayName.localeCompare(right.displayName)),
-    [boundProjectId, catalog.projects, ready]
+      [...catalog.projects].sort((left, right) =>
+        compareDisplayName(left.displayName, right.displayName)
+      ),
+    [catalog.projects]
   )
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
@@ -110,9 +100,9 @@ export function BotProjectBindingGroup({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {bindingLabel !== null && boundProjectId !== null ? (
+              {boundProjectId !== null && boundProject === null ? (
                 <SelectItem value={boundProjectId} disabled>
-                  {bindingLabel}
+                  {missingProjectLabel}
                 </SelectItem>
               ) : null}
               <SelectItem value={STANDALONE_VALUE}>
