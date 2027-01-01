@@ -8230,6 +8230,11 @@
       "ghSignedOut": {
         "line": "{{host}}에서 gh에 로그인되어 있지 않습니다. 해당 컴퓨터에서 gh auth login을 실행하세요.",
         "copy": "{{text}} 복사"
+      },
+      "worksAs": {
+        "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
+        "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 gh auth login을 실행하세요.",
+        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다."
       }
     },
     "connect": {
@@ -9398,6 +9403,7 @@
       "reachLinear": "나를 대신해 Linear 이슈에 댓글 작성, 업데이트 및 생성",
       "reachSlack": "Slack에서 {{name}}(으)로 게시",
       "reachGitHub": "나를 대신해 GitHub에서 댓글 작성, 리뷰 및 푸시",
+      "reachGitHubAs": "GitHub에서 {{account}} 계정으로 댓글 작성, 리뷰 및 푸시",
       "reachGoogleEmail": "내 이메일 읽기 및 보내기",
       "reachGoogleCalendar": "내 캘린더 사용",
       "reachGoogleDrive": "내 Drive 파일 사용",

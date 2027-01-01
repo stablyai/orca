@@ -22,7 +22,7 @@ import {
 import { MobileNativeChatSettledLine } from './kit/MobileNativeChatSettledLine'
 import { useMobileBotOfferAnswer } from './bot-cards/use-mobile-bot-offer-answer'
 import { MobileConnectorLogo } from '../../../bots/connectors/MobileConnectorSourceIcon'
-import { GH_AUTH_LOGIN } from '../../../bots/connectors/MobileGhSignedOutLine'
+import { GH_AUTH_LOGIN } from '../../../bots/connectors/MobileGitHubSignInLine'
 import { usePhoneGitHubAccount } from '../../../bots/connectors/use-phone-connector-account'
 import { ghSignedOut } from '#shared/connector-bot-github-contract'
 import type { Translate } from '../../../i18n/mobile-i18n'

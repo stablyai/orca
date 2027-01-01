@@ -32471,6 +32471,13 @@
         "status": "gh auf {{host}} abgemeldet",
         "line": "gh ist auf {{host}} abgemeldet. Führe dort <code>gh auth login</code> aus.",
         "copy": "{{text}} kopieren"
+      },
+      "worksAs": {
+        "account": "Arbeitet als @{{name}}, über gh auf {{host}}.",
+        "app": "Arbeitet als orca-bots. Führe <code>gh auth login</code> auf {{host}} aus, um als du selbst zu arbeiten.",
+        "appNoGh": "Arbeitet als orca-bots. Um Pull Requests zu öffnen, wird gh auf {{host}} benötigt.",
+        "copy": "{{text}} kopieren",
+        "thisComputer": "diesem Computer"
       }
     },
     "upcoming": {
@@ -34289,7 +34296,10 @@
       "reachTeams": "Als {{name}} in Microsoft Teams posten",
       "controlBriefOwnName": "Sie können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
       "controlBriefIfAddedOwnName": "Alle, die du hinzufügst, können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
-      "reachOwnName": "Als {{name}} in {{service}} arbeiten"
+      "reachOwnName": "Als {{name}} in {{service}} arbeiten",
+      "controlBriefAsApp": "Sie können {{name}} auf GitHub als orca-bots arbeiten lassen.",
+      "controlBriefIfAddedAsApp": "Alle, die du hinzufügst, können {{name}} auf GitHub als orca-bots arbeiten lassen.",
+      "reachGitHubAs": "Auf GitHub als {{account}} kommentieren, Reviews abgeben und pushen"
     },
     "accessRequest": {
       "toast": "{{person}} hat um Zugriff auf {{name}} gebeten",
