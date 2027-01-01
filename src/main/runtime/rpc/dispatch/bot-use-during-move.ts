@@ -1,91 +1,119 @@
-// Whoever uses a bot that is on its way to another computer calls the move off, and the use runs once the
-// bot surely stays. Here, as every command of the app, a phone and the CLI comes through here.
+// A person who uses a bot that is on its way to another computer calls the move off, and the use runs once
+// the bot surely stays. Here, as every command of the app, a phone and the CLI comes through here.
 import type { Bot } from '#shared/bot-types'
 import { botHome } from '#shared/bots/chats/bot-home-of'
 import { isRecord } from '#shared/validation/record'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../core'
-import { agentSessionActOf } from './keep-read-run'
+
+const ABOUT_BOTS = /^(agentSession|automation|bots|google\.bot|threads\.change|webhooks)\b/
 
 /** What an open window sends without anybody using the bot: it leaves the bot as it is, or notes what
- *  somebody has read and how its picture looks. Any other method is a use, so a new
+ *  somebody has read, how its picture looks or how a sign-in goes on. Any other command is a use, so a new
  *  one is until it is named here. */
 const ONLY_READS = [
+  /^agentSession\.(accountUsage|acknowledgeAttention|adoptCodexThreadNames|agents|backgroundCommand)$/,
+  /^agentSession\.(commands|continuationContext|conversationOutline|createSupport|currentRequests)$/,
+  /^agentSession\.(earlierOperations|ensure|find|handoffStatus|history|hold|item|liveTextShown)$/,
+  /^agentSession\.(mcpAppDocument|mcpAppReadResource|modelCatalog|options|readVisual|readVisualImage)$/,
+  /^agentSession\.(release|restartLaunchSettled|restartResumable|reveal|rewindCheckpoint|signInEnv)$/,
+  /^agentSession\.(subscribe\w*|toolCaller|unsubscribe|workflowAgentTranscript)$/,
   /^automation\.(list|runs|show)$/,
   /^webhooks\.(call|calls|card|check|list)$/,
   /^bots\.(activity|agentChoices|asks|chatTree|connectors|deletePlan|list|resultPlaces|roster)$/,
-  /^bots\.(access|composio|discord|github|lark|linear|links|plugin|slack|teams|telegram|work)\.(apps?|connections|events|eventsStatus|guilds|list|members|people|state|status|users)$/,
+  /^bots\.(access|composio|discord|github|lark|linear|links|plugin|slack|teams|telegram|work)\.(apps?|connections|eventsStatus|guilds|list|members|people|state|status|users)$/,
   /^bots\.avatar\.(read|slackIcon\.(upload|wanted))$/,
   /^bots\.chats(\.(own|search|seen|unseen))?$/,
   /^bots\.groups\.(list|read|turnRows)$/,
   /^bots\.items\.(chatOpenTarget|list|show|owner\.(list|mark|opened|show))$/,
   /^bots\.(memory\.history|request\.outcome|tidyUp\.get|upNext\.(seen|unseen))$/,
-  /^bots\.(offer\.(lookup|reservation)|share\.(review|status|view))$/,
-  /^bots\.(googleSetup\.read|plugin\.claimState|skillProjects\.scan)$/,
-  /^bots\.tools\.(context|details|list|problems|signInStatus)$/
+  /^bots\.(offer\.reservation|share\.(review|status|view))$/,
+  /^bots\.(googleSetup\.read|import\.sources|skillProjects\.scan|teams\.offered)$/,
+  /^bots\.(connect\.wait|lark\.(hearsApps|pollQr)|plugin\.claimState|teams\.wait)$/,
+  /^bots\.telegram\.(claimState|pollPairing)$/,
+  /^bots\.tools\.(context|details|list|problems|signIn\.wait|signInStatus)$/
 ]
 
 type Caller = Pick<RpcContext, 'runtime' | 'callerScope'>
 
 function isUse(method: string, params: unknown): boolean {
-  if (method.startsWith('agentSession.')) {
-    return agentSessionActOf(method, params) !== null
-  }
-  return (
-    /^(automation|bots|threads\.change|webhooks)\b/.test(method) &&
-    !ONLY_READS.some((reads) => reads.test(method))
-  )
-}
-
-function textsIn(value: unknown): string[] {
-  if (typeof value === 'string') {
-    return [value]
-  }
-  return isRecord(value) ? Object.values(value).flatMap(textsIn) : []
-}
-
-/** Whether the call names the bot, its home, or a chat, automation, webhook or item of it. */
-async function names(runtime: OrcaRuntimeService, bot: Bot, params: unknown): Promise<boolean> {
-  const { botOfSession } = await import('../../../bots/chats/bot-session-tabs')
-  const { webhookAgentOf } = await import('../methods/bots/composio/composio-ingress')
-  const { bots, host } = runtime.parts
-  const home = folderWorkspaceKey(bot.folderWorkspaceId)
-  const automations = host.requireStore().listAutomations()
-  const isIts = (text: string) =>
-    text === bot.id ||
-    text === bot.folderWorkspaceId ||
-    text.endsWith(home) ||
-    automations.some((its) => its.id === text && its.bot?.botId === bot.id) ||
-    botOfSession(bots.records, text)?.id === bot.id ||
-    webhookAgentOf(runtime, text) === bot.id
-  if (textsIn(params).some(isIts)) {
-    return true
-  }
-  const item = isRecord(params) && typeof params.item === 'string' ? params.item : null
-  if (item === null) {
+  if (ONLY_READS.some((reads) => reads.test(method))) {
     return false
   }
-  const { findItem } = await import('../methods/bots/items/write-support')
-  return (await findItem(bots.botItems.store(false), item))?.ownerBotId === bot.id
+  const operation = method === 'agentSession.mcp' && isRecord(params) ? params.operation : null
+  return !(isRecord(operation) && operation.action === 'status')
+}
+
+/** The bot whose chat, automation, webhook or item a command names, null for what is no bot's, and
+ *  undefined where it doesn't say. */
+async function botNamed(
+  runtime: OrcaRuntimeService,
+  method: string,
+  params: unknown
+): Promise<string | null | undefined> {
+  const { bots, host } = runtime.parts
+  const given = isRecord(params) ? params : {}
+  const text = (key: string, of: Record<string, unknown> = given) => {
+    const value = of[key]
+    return typeof value === 'string' ? value : undefined
+  }
+  const [bot, envelope] = [given.bot, given.envelope].map((each) => (isRecord(each) ? each : {}))
+  const botId = text('botId') ?? text('botId', bot)
+  if (botId) {
+    return botId
+  }
+  const workspace = text('worktree') ?? text('workspaceId')
+  if (workspace) {
+    const isHome = (each: Bot) =>
+      workspace === each.folderWorkspaceId ||
+      workspace.endsWith(folderWorkspaceKey(each.folderWorkspaceId))
+    return bots.records.list().find(isHome)?.id ?? null
+  }
+  const chat = text('sessionId', envelope) ?? text('sessionId')
+  if (chat) {
+    const { botOfSession } = await import('../../../bots/chats/bot-session-tabs')
+    return botOfSession(bots.records, chat)?.id ?? null
+  }
+  if (method.startsWith('automation.')) {
+    const automations = host.requireStore().listAutomations()
+    return automations.find(({ id }) => id === given.id)?.bot?.botId ?? null
+  }
+  const hook = text('hookId')
+  if (hook) {
+    const { webhookAgentOf } = await import('../methods/bots/composio/composio-ingress')
+    return webhookAgentOf(runtime, hook)
+  }
+  const [item, items] = [text('item'), await bots.botItems.existingStore(false)]
+  if (item && items) {
+    const { findItem } = await import('../methods/bots/items/write-support')
+    return (await findItem(items, item))?.ownerBotId ?? null
+  }
+  // A member's seat in a group stays here.
+  return text('groupId') ? null : undefined
 }
 
 /** Opening the caller's Home Chat makes one only where there is none yet. */
-async function opensHomeThere(context: Caller, bot: Bot): Promise<boolean> {
+async function onlyShowsHome(context: Caller, method: string, bot: Bot): Promise<boolean> {
+  if (method !== 'bots.chat.open') {
+    return false
+  }
   const { callerHomeOf } = await import('../methods/bots/chats/caller-home')
   const { botShareScopeOf } = await import('../../../bots/team-share/bot-share-chats')
   return botHome(bot, callerHomeOf(botShareScopeOf(context))) !== null
 }
 
 async function callOffMoves(
-  { records }: OrcaRuntimeService['parts']['bots'],
-  leaving: readonly string[],
+  context: Caller,
+  leaving: ReadonlySet<string>,
   method: string,
-  isOf: (bot: Bot) => Promise<boolean>
+  params: unknown
 ): Promise<void> {
-  for (const botId of leaving) {
-    const bot = records.list().find(({ id }) => id === botId)
-    if (bot && (await isOf(bot))) {
+  const { records } = context.runtime.parts.bots
+  // What can't be read now may be any of them: a move called off starts again.
+  const named = await botNamed(context.runtime, method, params).catch(() => undefined)
+  for (const bot of records.list().filter(({ id }) => leaving.has(id))) {
+    if ((named === undefined || named === bot.id) && !(await onlyShowsHome(context, method, bot))) {
       await records.departures.free(bot.id, method)
     }
   }
@@ -97,20 +125,11 @@ export function callOffMoveOfUsedBot(
   method: string,
   params: unknown
 ): Promise<void> | undefined {
-  if (!isUse(method, params)) {
+  if (!ABOUT_BOTS.test(method)) {
     return undefined
   }
-  const { runtime } = context
-  const { bots } = runtime.parts
-  const leaving = bots.records.departures.leaving()
-  return leaving.length
-    ? callOffMoves(
-        bots,
-        leaving,
-        method,
-        async (bot) =>
-          (await names(runtime, bot, params)) &&
-          !(method === 'bots.chat.open' && (await opensHomeThere(context, bot)))
-      )
+  const leaving = context.runtime.parts.bots.records.departures.leaving()
+  return leaving.size && isUse(method, params)
+    ? callOffMoves(context, leaving, method, params)
     : undefined
 }

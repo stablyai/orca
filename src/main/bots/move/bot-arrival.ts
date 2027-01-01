@@ -102,10 +102,13 @@ async function save(
   const { bots } = store.parts
   const { moveId } = next.move
   const before = bots.getBotOfferRow('botArrival', moveId)
+  const left = bot && bots.getBotOfferRow('botDeparture', bot.id)
   let undo: (() => void) | undefined
   try {
     bots.saveBotOfferRow('botArrival', moveId, next)
     if (bot) {
+      // It may have been here before: then what it left here is its own again, and goes for what it brings.
+      bots.saveBotOfferRow('botDeparture', bot.id)
       store.saveBot(bot)
     }
     undo = keep?.()
@@ -116,6 +119,9 @@ async function save(
       store.removeBot(bot)
     }
     undo?.()
+    if (bot) {
+      bots.saveBotOfferRow('botDeparture', bot.id, left)
+    }
     await persistBotStore(store).catch(() => undefined)
     throw error
   }

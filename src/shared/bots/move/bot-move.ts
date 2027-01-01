@@ -25,7 +25,11 @@ export type BotMark = { account: string; mark: string; deleted?: true }
 export type BotDeparture = {
   move: BotMoveIdentity
   state: 'locked' | 'open' | 'gone'
+  /** Whose cloud was asked to open it: another account's knows nothing of it. */
+  account?: string
   bot?: Bot
+  /** The locks of its chats are over. */
+  chatsEnded?: true
 }
 
 export function departureOf(state: object, botId: string): BotDeparture | undefined {

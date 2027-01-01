@@ -74,6 +74,7 @@ function sameSnapshot<T>(
 
 export class BotPersistence {
   private cached: CachedBots | null = null
+  private leaving: { state: object; bots: ReadonlySet<string> } | null = null
 
   constructor(
     private readonly runtime: BotRuntime,
@@ -101,6 +102,16 @@ export class BotPersistence {
     return this.botOfferRows('botDeparture')
   }
 
+  /** The bots that are being moved and are still here. Kept, as every command asks. */
+  getLeavingBots(): ReadonlySet<string> {
+    const { state } = this.runtime
+    if (this.leaving?.state !== state) {
+      const rows = this.getBotDepartures().filter(([, row]) => row.state !== 'gone')
+      this.leaving = { state, bots: new Set(rows.map(([botId]) => botId)) }
+    }
+    return this.leaving.bots
+  }
+
   private botOfferRows<K extends keyof BotOfferRows>(kind: K): [string, BotOfferRows[K]][] {
     return Object.keys(this.runtime.state).flatMap((domain): [string, BotOfferRows[K]][] => {
       const key = domain.startsWith(`${kind}:`) ? domain.slice(kind.length + 1) : ''
@@ -112,6 +123,9 @@ export class BotPersistence {
   saveBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string, row?: BotOfferRows[K]): void {
     const { runtime, scheduling } = this
     const domain = `${kind}:${key}`
+    if (kind === 'botDeparture') {
+      this.leaving = null
+    }
     const state: Record<string, unknown> = runtime.state
     if (row) {
       state[domain] = row

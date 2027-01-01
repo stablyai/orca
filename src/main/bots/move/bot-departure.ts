@@ -20,7 +20,7 @@ export function botDepartures(
   deps: () => BotControllerDependencies,
   /** The bots queue: one change of a bot at a time. */
   queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>,
-  wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms))
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms).unref())
 ) {
   const lanes = new Map<string, Promise<void>>()
   const calledOff = new Map<string, Promise<Ended>>()
@@ -49,7 +49,7 @@ export function botDepartures(
         }
         throw error
       }
-      if (row?.state === 'gone') {
+      if (row?.state === 'gone' && bot) {
         deps().notifyBotsWritten(true)
       }
     })
@@ -59,6 +59,18 @@ export function botDepartures(
     await save(botId, undefined)
     return 'here'
   }
+  /** Tried again at every start until it worked. */
+  const endChats = async (botId: string) => {
+    const row = rowOf(botId)
+    if (row?.state === 'gone' && !row.chatsEnded) {
+      await deps().endDepartedChats?.(row.move, 'arrived')
+      await save(botId, { ...row, chatsEnded: true })
+    }
+  }
+  const endedChats = (botId: string) =>
+    endChats(botId).catch((error: unknown) =>
+      console.warn('[bots] could not end the chats of a bot that moved away', error)
+    )
   const leave = async (botId: string, { move }: BotDeparture): Promise<Ended> => {
     // Its record stays beside the bots, where no list and no older Orca finds it.
     const bot = store()
@@ -66,35 +78,42 @@ export function botDepartures(
       .find(({ id }) => id === botId)
     await save(botId, { move, state: 'gone', bot })
     usedBy.delete(botId)
-    await deps().endDepartedChats?.(move, 'arrived')
+    await endedChats(botId)
     return 'gone'
   }
 
   /** Null while nobody knows. `cancel`: calls the move off unless the other computer was first. */
   const ask = (botId: string, step?: 'open' | 'cancel') =>
-    inLane(botId, async (): Promise<Ended | 'open' | null> => {
-      const row = rowOf(botId)
+    inLane(botId, async (): Promise<Ended | 'open' | { refused: string } | null> => {
+      let row = rowOf(botId)
       if (!row || row.state === 'gone') {
         return row ? 'gone' : 'here'
       }
+      const cloud = deps().connectorCloud?.()
+      const account = cloud?.signedInAccount() ?? undefined
       if (row.state === 'locked') {
-        if (step !== 'open') {
-          return step ? await stay(botId, row) : null
+        if (step !== 'open' || !account) {
+          return step === 'cancel' ? await stay(botId, row) : null
         }
         // Before the cloud hears of it, whose answer can get lost.
-        await save(botId, { ...row, state: 'open' })
+        row = { ...row, state: 'open', account }
+        await save(botId, row)
       }
-      const cloud = deps().connectorCloud?.()
-      const answer = cloud && (await stepBotMove(cloud, store(), row.move, step))
+      const answer =
+        cloud && account === row.account ? await stepBotMove(cloud, store(), row.move, step) : null
       if (!answer || ('refused' in answer && answer.refused === 'unreachable')) {
         return null
       }
-      if ('state' in answer && answer.state === 'taken') {
-        return await leave(botId, { ...row, state: 'open' })
+      if ('refused' in answer) {
+        // A refused step changed nothing, so an earlier opening can still stand. But a cloud that is asked
+        // to cancel keeps that, unless it can't open the move at all.
+        const isOff = step === 'cancel' && answer.refused === 'unknown_move'
+        return isOff ? await stay(botId, row) : answer
       }
-      // The cloud doesn't know it, or has called it off: it can't be taken any more.
-      const isOpen = 'state' in answer && answer.state === 'open'
-      return isOpen ? 'open' : await stay(botId, row)
+      if (answer.state === 'taken') {
+        return await leave(botId, row)
+      }
+      return answer.state === 'open' ? 'open' : await stay(botId, row)
     })
 
   /** `command`: the use that does it, none where a person cancels. */
@@ -126,14 +145,17 @@ export function botDepartures(
 
   return {
     /** The bots that are being moved and are still here. */
-    leaving: (): string[] =>
-      (deps().getStore()?.parts.bots.getBotDepartures() ?? []).flatMap(([botId, { state }]) =>
-        state === 'gone' ? [] : [botId]
-      ),
+    leaving: (): ReadonlySet<string> => deps().getStore()?.parts.bots.getLeavingBots() ?? new Set(),
     lock: (move: BotMoveIdentity) =>
       inLane(move.botId, async () => {
-        if (rowOf(move.botId)?.state) {
+        if (rowOf(move.botId)) {
           throw new Error('bot_move_changed')
+        }
+        // One without an account, or whose cloud knows no moves, could never be opened or called off.
+        const cloud = deps().connectorCloud?.()
+        const known = cloud?.signedInAccount() ? await stepBotMove(cloud, store(), move) : null
+        if (!known || !('refused' in known) || known.refused !== 'unknown_move') {
+          throw new Error('bot_move_unreachable')
         }
         await save(move.botId, { move, state: 'locked' })
       }),
@@ -143,21 +165,18 @@ export function botDepartures(
     callOff,
     /** Before every use of the bot. A use it refuses has not run, and the move is called off all the same. */
     free: async (botId: string, command: string): Promise<void> => {
-      if (!rowOf(botId)) {
-        return
-      }
       const ended = await Promise.race([
         callOff(botId, command),
         wait(USE_WAIT_MS).then(() => null)
       ])
       if (ended !== 'here') {
-        throw new Error(ended === 'gone' ? 'bot_not_found' : 'bot_moving')
+        throw new Error(ended === 'gone' ? 'bot_not_found' : 'runtime_unavailable')
       }
     },
     /** At start, when nothing copies any more: the move is called off unless the bot went. */
     resume: (): void => {
-      for (const [botId] of store().parts.bots.getBotDepartures()) {
-        void callOff(botId)
+      for (const [botId, { state }] of store().parts.bots.getBotDepartures()) {
+        void (state === 'gone' ? inLane(botId, () => endedChats(botId)) : callOff(botId))
       }
     }
   }

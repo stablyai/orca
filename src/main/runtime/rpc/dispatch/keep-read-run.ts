@@ -19,12 +19,6 @@ function isPlainAct(method: string, params: Record<string, unknown>): boolean {
   return PLAIN_ACTS.has(method)
 }
 
-/** What a person's act names, or null for a call that is none. */
-export function agentSessionActOf(method: string, params: unknown): Record<string, unknown> | null {
-  const given = isRecord(params) ? params : {}
-  return isRecord(given.envelope) ? given.envelope : isPlainAct(method, given) ? given : null
-}
-
 /** Whose background runs open without a tab: the owner's phone, never a teammate's. */
 export function isOwnersPhone(ctx: Pick<RpcContext, 'clientKind' | 'callerScope'>): boolean {
   return ctx.clientKind === 'mobile' && ctx.callerScope?.kind !== 'bot-share'
@@ -46,7 +40,8 @@ export async function keepReadRunActedOn(
   ) {
     return
   }
-  const act = agentSessionActOf(method, params) ?? {}
+  const given = isRecord(params) ? params : {}
+  const act = isRecord(given.envelope) ? given.envelope : isPlainAct(method, given) ? given : {}
   const rowId = typeof act.sessionId === 'string' && structuredAgentSessionHostTabId(act.sessionId)
   const { chatHost, chats, tabs } = runtime.parts
   if (!rowId || !tabs.readRuns.has(pairedDeviceId, rowId)) {

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import { callOffMoveOfUsedBot } from '../../runtime/rpc/dispatch/bot-use-during-move'
@@ -24,16 +24,25 @@ afterEach(async () => {
 
 /** The cloud's row of one move. `away`: nothing reaches it. */
 function fakeCloud() {
-  const cloud: { state: 'none' | 'open' | 'taken' | 'cancelled'; away: boolean } = {
-    state: 'none',
-    away: false
-  }
+  const cloud: {
+    state: 'none' | 'open' | 'taken' | 'cancelled'
+    away: boolean
+    account: string | null
+    /** Of the next step. An `error` of null is a cloud from before moves. */
+    refusal?: { status: number; error: string | null } | undefined
+  } = { state: 'none', away: false, account: 'ada' }
   const call = async (
     _path: string,
     body: { step?: string } | undefined
   ): Promise<ConnectorResult<unknown>> => {
     if (cloud.away) {
       return { ok: false, status: null, error: null, retryAfterMs: null }
+    }
+    if (cloud.refusal) {
+      return { ok: false, retryAfterMs: null, ...cloud.refusal }
+    }
+    if (body?.step === undefined && cloud.state === 'none') {
+      return { ok: false, status: 404, error: 'unknown_move', retryAfterMs: null }
     }
     if (body?.step === 'open' && cloud.state === 'none') {
       cloud.state = 'open'
@@ -44,7 +53,7 @@ function fakeCloud() {
     return { ok: true, value: { state: cloud.state, here: false } }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step uses only these two, and its answers are of its schema.
-  const reached = <Parameters<typeof stepBotMove>[0]>{ call, signedInAccount: () => 'ada' }
+  const reached = <Parameters<typeof stepBotMove>[0]>{ call, signedInAccount: () => cloud.account }
   return Object.assign(cloud, { reached })
 }
 
@@ -52,6 +61,7 @@ function fakeCloud() {
 function start(cloud: ReturnType<typeof fakeCloud>) {
   const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
   const ended: string[] = []
+  const chats = { away: false }
   const deps = {
     getStore: () => store,
     notifyBotsWritten: () => {},
@@ -64,7 +74,12 @@ function start(cloud: ReturnType<typeof fakeCloud>) {
     shareRolesFile: () => join(root, 'roles.json'),
     filesystem: { ...localBotHomeFilesystem },
     connectorCloud: () => cloud.reached,
-    endDepartedChats: async (_move: unknown, answer: string) => void ended.push(answer)
+    endDepartedChats: async (_move: unknown, answer: string) => {
+      if (chats.away) {
+        throw new Error('no chat host yet')
+      }
+      ended.push(answer)
+    }
   }
   const bots = new BotController(deps)
   // A use waits two turns; asking again waits until the test says so.
@@ -77,7 +92,16 @@ function start(cloud: ReturnType<typeof fakeCloud>) {
         ? new Promise((done) => setImmediate(() => setImmediate(done)))
         : new Promise((done) => again.push(done))
   )
-  return { store, bots, departures, ended, again, here: () => store.getBots().map(({ id }) => id) }
+  return {
+    store,
+    bots,
+    departures,
+    ended,
+    chats,
+    cloud,
+    again,
+    here: () => store.getBots().map(({ id }) => id)
+  }
 }
 
 const moveOf = (botId: string) => ({
@@ -110,7 +134,7 @@ async function locked(cloud = fakeCloud()) {
 describe('a bot that moves away', () => {
   it('stays when somebody uses it before the move is open, and a due automation waits', async () => {
     const { departures, id, held, ended, here, cloud } = await locked()
-    expect([held(), departures.leaving()]).toEqual([true, [id]])
+    expect([held(), [...departures.leaving()]]).toEqual([true, [id]])
     await departures.free(id, 'agentSession.send')
     expect([held(), ended, here(), cloud.state]).toEqual([false, ['cancelled'], [id], 'none'])
     await departures.free(id, 'agentSession.send')
@@ -121,9 +145,9 @@ describe('a bot that moves away', () => {
     const { departures, id, cloud, again, ended, here } = await locked()
     expect(await departures.open(id)).toBe('open')
     cloud.away = true
-    await expect(departures.free(id, 'agentSession.send')).rejects.toThrow('bot_moving')
-    await expect(departures.free(id, 'agentSession.send')).rejects.toThrow('bot_moving')
-    expect([ended, departures.leaving(), here(), again]).toEqual([
+    await expect(departures.free(id, 'agentSession.send')).rejects.toThrow('runtime_unavailable')
+    await expect(departures.free(id, 'agentSession.send')).rejects.toThrow('runtime_unavailable')
+    expect([ended, [...departures.leaving()], here(), again]).toEqual([
       [],
       [id],
       [id],
@@ -132,7 +156,11 @@ describe('a bot that moves away', () => {
     cloud.away = false
     again.shift()!()
     await departures.free(id, 'agentSession.send')
-    expect([cloud.state, ended, departures.leaving()]).toEqual(['cancelled', ['cancelled'], []])
+    expect([cloud.state, ended, [...departures.leaving()]]).toEqual([
+      'cancelled',
+      ['cancelled'],
+      []
+    ])
   })
 
   it('goes when the other computer took it just before the use, also for the next start', async () => {
@@ -168,6 +196,63 @@ describe('a bot that moves away', () => {
     expect([second.here(), second.ended]).toEqual([[first.id], ['cancelled']])
   })
 
+  it('stays locked until the cloud says itself that the move is off', async () => {
+    const { departures, id, cloud, ended, again } = await locked()
+    await departures.open(id)
+    // Another account's cloud knows nothing of the move.
+    cloud.account = 'grace'
+    await expect(departures.free(id, 'agentSession.send')).rejects.toThrow('runtime_unavailable')
+    cloud.account = 'ada'
+    cloud.refusal = { status: 409, error: 'already_moving' }
+    again.shift()!()
+    await expect(departures.free(id, 'agentSession.send')).rejects.toThrow('runtime_unavailable')
+    expect([ended, cloud.state]).toEqual([[], 'open'])
+    cloud.refusal = undefined
+    again.shift()!()
+    await departures.free(id, 'agentSession.send')
+    expect([ended, cloud.state]).toEqual([['cancelled'], 'cancelled'])
+    // One that can't open it at all never will: the bot isn't locked for good.
+    cloud.state = 'none'
+    await departures.lock({ ...moveOf(id), moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' })
+    cloud.refusal = { status: 404, error: 'unknown_move' }
+    expect(await departures.open(id)).toEqual({ refused: 'unknown_move' })
+    await departures.free(id, 'agentSession.send')
+    expect(ended).toHaveLength(2)
+  })
+
+  it('is never locked where no cloud could open the move or call it off', async () => {
+    const here = start(fakeCloud())
+    const { id } = await here.bots.create({ name: 'Scout', agent: 'claude' })
+    const { cloud } = here
+    cloud.refusal = { status: 404, error: null }
+    await expect(here.departures.lock(moveOf(id))).rejects.toThrow('bot_move_unreachable')
+    cloud.refusal = undefined
+    cloud.account = null
+    await expect(here.departures.lock(moveOf(id))).rejects.toThrow('bot_move_unreachable')
+    cloud.account = 'ada'
+    await here.departures.lock(moveOf(id))
+    cloud.account = null
+    // Signed out since: not opened, so a use needs no cloud.
+    expect(await here.departures.open(id)).toBeNull()
+    await here.departures.free(id, 'agentSession.send')
+    expect(here.ended).toEqual(['cancelled'])
+  })
+
+  it('ends the locks of the chats at a later start when the first try failed', async () => {
+    const first = await locked()
+    await first.departures.open(first.id)
+    first.cloud.state = 'taken'
+    first.chats.away = true
+    expect(await first.departures.hear(first.id)).toBe('gone')
+    await closeTestStores()
+    const second = start(first.cloud)
+    second.departures.resume()
+    await vi.waitFor(() => expect(second.ended).toEqual(['arrived']))
+    second.departures.resume()
+    expect(await second.departures.hear(first.id)).toBe('gone')
+    expect(second.ended).toEqual(['arrived'])
+  })
+
   it('is called off by every command that isn’t known as a read', async () => {
     const { id, store, departures } = await locked()
     const freed: string[] = []
@@ -179,7 +264,7 @@ describe('a bot that moves away', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these
     const runtime = {
       parts: {
-        bots: { records, botItems: { store: () => ({ get: async () => null }) } },
+        bots: { records, botItems: { existingStore: async () => null } },
         host: { requireStore: () => store },
         commands: { automations: { getWebhooks: webhooks } }
       }
@@ -196,6 +281,11 @@ describe('a bot that moves away', () => {
     expect(await call('agentSession.subscribe', { worktree: `id:folder:${home}` })).toBe(0)
     expect(await call('bots.madeTomorrow', { botId: id })).toBe(1)
     expect(await call('bots.update', { botId: 'another' })).toBe(0)
+    expect(await call('agentSession.send', { envelope: { sessionId: 'x' }, text: id })).toBe(0)
+    expect(await call('bots.groups.send', { groupId: 'g', text: id })).toBe(0)
+    expect(await call('bots.access.decide', { requestId: 'r' })).toBe(1)
+    expect(await call('agentSession.delete', { worktree: `id:folder:${home}` })).toBe(1)
+    expect(await call('agentSession.mcp', { operation: { action: 'status' } })).toBe(0)
     // Opening its Home Chat only shows it, once there is one.
     expect(await call('bots.chat.open', { botId: id })).toBe(1)
     store.saveBot({ ...store.getBots()[0]!, chatSessionId: 'home' })

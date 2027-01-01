@@ -18,6 +18,7 @@ import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { BotController } from '../core/bot-controller'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
+import { workHere } from './bot-moved-work'
 
 const BOT_ID = 'c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11'
 const move = {
@@ -545,6 +546,77 @@ describe('a bot that moves here', () => {
     ])
     const { path } = second.store.parts.bots.getBotOfferRow('botArrival', move.moveId)!
     expect(path).toBeUndefined()
+  })
+
+  // Else its old automations run beside the new ones, or the new ones never.
+  it('comes back in place of what it left here, also when the first save fails', async () => {
+    const to = start()
+    const { store, arrivals } = to
+    await arrive(to)
+    await arrivals.open(move)
+    const bot = store.getBots()[0]!
+    const old = store.createAutomation({
+      name: 'Each morning',
+      prompt: 'Look',
+      agentId: 'codex',
+      bot: { botId: BOT_ID, runsIn: 'new', resultsTo: 'none' },
+      projectId: '',
+      workspaceMode: 'existing',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: 1_700_000_000_000
+    })
+    store.parts.bots.saveBotOfferRow('botDeparture', BOT_ID, { move, state: 'gone', bot })
+    store.removeBot(bot)
+    const work = {
+      workspace: 'there',
+      automations: [{ ...old, id: 'new', name: 'Each evening' }],
+      runs: [],
+      clocks: {},
+      links: [],
+      actsFor: {}
+    }
+    const actsFor = {
+      listBotConversationActsFor: () => new Map(),
+      recordBotConversationActsFor: () => {}
+    }
+    Object.assign(to.deps, {
+      writeMovedRecords: async (
+        _move: typeof move,
+        _path: string,
+        _chats: object,
+        home: string
+      ) => ({
+        settings: {},
+        keep: workHere({ store, actsFor }, BOT_ID, work, home),
+        live: () => {}
+      })
+    })
+    await arrivals.arrive(otherMove, input)
+    await arrivals.keepHome(otherMove, 1, async (folder) => void mkdirSync(folder))
+    const flush = store.flushPendingOrThrowAsync
+    let failed = false
+    vi.spyOn(store, 'flushPendingOrThrowAsync').mockImplementation(async (...args) => {
+      if (!failed && store.getBots().length) {
+        failed = true
+        throw new Error('disk full')
+      }
+      return flush(...args)
+    })
+    expect(await arrivals.open(otherMove)).toBe('absent')
+    const departure = () => store.parts.bots.getBotOfferRow('botDeparture', BOT_ID)?.state
+    expect([failed, departure(), store.listAutomations(), to.live()]).toEqual([
+      true,
+      'gone',
+      [],
+      []
+    ])
+    store.parts.bots.saveBotOfferRow('botDeparture', BOT_ID)
+    expect(store.listAutomations()).toMatchObject([{ id: old.id, nextRunAt: old.nextRunAt }])
+    store.parts.bots.saveBotOfferRow('botDeparture', BOT_ID, { move, state: 'gone', bot })
+    expect(await arrivals.open(otherMove)).toBe('arrived')
+    expect([departure(), to.live()]).toEqual([undefined, [[BOT_ID, 'Scout']]])
+    expect(store.listAutomations()).toMatchObject([{ id: 'new' }])
   })
 
   it('has its workspace on disk before a chat names it', async () => {

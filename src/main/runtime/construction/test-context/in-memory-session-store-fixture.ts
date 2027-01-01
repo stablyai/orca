@@ -136,7 +136,7 @@ export function withInMemorySessions<T extends object>(
   fillMissing(store, { ...members, parts: {} })
   fillMissing(store.parts, { sessionSnapshots: {}, bots: {} })
   // Every command about a bot asks whether one is being moved.
-  fillMissing(store.parts.bots, { getBotDepartures: () => [] })
+  fillMissing(store.parts.bots, { getLeavingBots: () => new Set() })
   fillMissing(store.parts.sessionSnapshots, snapshots)
   return store
 }
