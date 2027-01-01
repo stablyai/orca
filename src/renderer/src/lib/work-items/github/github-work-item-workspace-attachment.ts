@@ -1,6 +1,6 @@
 import type { Repo } from '#shared/repository/repo-types'
 import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
-import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import { isSameCloneRemote } from '#shared/git/remotes/git-remote-identity'
 import { getWorkspaceAttachmentUrlScope } from '#shared/workspace-attachments/workspace-attachment-normalization'
 import {
   parseGitHubIssueOrPRLink,
@@ -114,8 +114,9 @@ export function worktreeMatchesGitHubNumber(
       return true
     }
     const remoteKey = repo?.gitRemoteIdentity?.canonicalKey
+    const remoteUrl = repo?.gitRemoteIdentity?.remoteUrl
     return Boolean(
-      remoteKey && normalizeGitRemoteUrl(getWorkspaceAttachmentUrlScope(item)) === remoteKey
+      remoteKey && remoteUrl && isSameCloneRemote(getWorkspaceAttachmentUrlScope(item), remoteUrl)
     )
   })
 }
