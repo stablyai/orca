@@ -103,6 +103,11 @@ export function buildAgentStatusLiveEntry(
     )
   const statusTabId = routing?.tabId ?? existing?.tabId ?? getTabIdFromPaneKey(paneKey) ?? undefined
   const statusTerminalHandle = routing?.terminalHandle ?? existing?.terminalHandle
+  // A structured writer names its server; a client write keeps the stamp its mirrored row already has.
+  const mirroredFromHostId =
+    routing?.mirroredFromHostId === null
+      ? undefined
+      : (routing?.mirroredFromHostId ?? existing?.mirroredFromHostId)
   const registryEntry = state.agentLaunchConfigByPaneKey[paneKey]
   const registryMatched = registryEntryMatchesStatus({
     entry: registryEntry,
@@ -160,6 +165,7 @@ export function buildAgentStatusLiveEntry(
     ...(payload.turnFaultId !== undefined && { turnFaultId: payload.turnFaultId }),
     ...turnEnd,
     agentType: identity.agentType,
+    ...(payload.harness ? { harness: payload.harness } : {}),
     ...resolveLiveEntryModel(existing, identity.agentType, payload),
     paneKey,
     terminalHandle: statusTerminalHandle,
@@ -170,7 +176,7 @@ export function buildAgentStatusLiveEntry(
       undefined,
     ...resolveLiveEntryConnection(args, existing),
     // This client's own bytes for a mirrored pane still describe its server's agent.
-    ...(existing?.mirroredFromHostId ? { mirroredFromHostId: existing.mirroredFromHostId } : {}),
+    ...(mirroredFromHostId ? { mirroredFromHostId } : {}),
     ...replacedHostRow(existing),
     tabId: statusTabId,
     terminalTitle: effectiveTitle,

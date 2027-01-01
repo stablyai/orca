@@ -26,7 +26,7 @@ import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TurnEndedVerdict } from '../../../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
-import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
+import { requireStructuredHost } from '../../../../../bots/hosts/bot-structured-host'
 import { botRequestsTurnAnswered } from '../../../../../bots/requests/bot-turn-answered-requests'
 import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
@@ -41,7 +41,8 @@ import {
   atLatestTurnEnd,
   botChatWorking,
   finishBotHandoffs,
-  type WorkerRecovery
+  passedOnForEnded,
+  type HandoffRecovery
 } from './bot-handoff-end'
 
 export {
@@ -275,7 +276,7 @@ async function settleBotRequests(
   const inheritsRuns = noticeIds.length > 0
   const settle = async (
     ids: readonly string[],
-    recovery?: WorkerRecovery
+    recovery?: HandoffRecovery
   ): Promise<'stale' | void> => {
     // Questions are decided by the question reconciler (mailbox/questions), from who took them.
     const open = ids.filter((id) => {
@@ -284,7 +285,7 @@ async function settleBotRequests(
         request?.purpose === 'handoff' && db.botRequestOutcomes.getBotRequestOutcome(id) === null
       )
     })
-    if (open.length === 0) {
+    if (open.length === 0 && !recovery?.answered?.length) {
       return
     }
     if (why === 'held' || why === 'failed-continues') {
@@ -303,9 +304,9 @@ async function settleBotRequests(
       why === 'ended'
         ? open.filter((id) => {
             const record = botRequestRecord(db, id)
-            // A chain child stays open on soft end so its sender keeps waiting instead of redoing it.
+            // While its parent is open, a chain child stays open so its sender waits instead of redoing it.
             if (record?.answersRequest !== undefined && !record.group) {
-              return false
+              return recovery !== undefined && passedOnForEnded(db, id)
             }
             // A parent yields while a linked child request is still open; child settlement wakes it.
             return (
@@ -320,7 +321,7 @@ async function settleBotRequests(
         : why === 'held'
           ? open.filter((id) => botRequestRecord(db, id)?.group)
           : open
-    if (toSettle.length === 0) {
+    if (toSettle.length === 0 && !recovery?.answered?.length) {
       return
     }
     const messages = toSettle.map((id) => db.inbox.getMessageById(id))
@@ -335,14 +336,23 @@ async function settleBotRequests(
           ...noticeIds,
           ...(recovery?.otherReports ?? [])
         ])
+      const old = new Set(recovery?.old)
+      const closing: string[] = []
       for (const message of messages) {
         if (message && (!deferActing || wokenParentIds.has(message.id))) {
+          if (old.has(message.id)) {
+            closing.push(message.id)
+            continue
+          }
           if (why === 'failed-continues' && tellSenderHeld(runtime, db, message, reason) !== null) {
             continue
           }
           const outcome = why === 'held' ? 'failed-continues' : why
           tellSender(runtime, db, message, 'unanswered', outcome, reason)
         }
+      }
+      if (closing.length > 0) {
+        db.botRequestOutcomes.recordHandoffsUnanswered(closing)
       }
     }
     if (!recovery) {
@@ -361,6 +371,9 @@ async function settleBotRequests(
       }
       if (!recovery.current()) {
         return 'stale'
+      }
+      if (recovery.answered?.length) {
+        db.botRequestOutcomes.recordBotHandoffsEnded(recovery.answered)
       }
       notify()
     })

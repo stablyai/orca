@@ -1,4 +1,4 @@
-import { readCurrentProcessMacSystemResolverHealth } from '../../network/macos-system-resolver-health'
+import { readCurrentProcessMacSystemResolverHealth } from './macos-system-resolver-health'
 import { getMacosFullDiskAccessStatus } from '../../macos-permissions/macos-full-disk-access-status'
 import { ptySpawnHealthPlatformCoverage } from './daemon-health-identity'
 import { checkDaemonAsyncIo } from './daemon-async-io-probe'

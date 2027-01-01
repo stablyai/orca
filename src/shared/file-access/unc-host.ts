@@ -91,27 +91,70 @@ export function normalizeAllowedUncHosts(value: unknown): string[] | undefined {
   return normalized.length > 0 ? normalized : undefined
 }
 
+/** True for Windows NT device-namespace paths (`\\?\...`, `\\.\...`, including repeated leading separators). */
+export function isWindowsDeviceNamespacePath(filePath: string): boolean {
+  if (!filePath) {
+    return false
+  }
+  return /^\\\\+[?.]\\/.test(filePath.replace(/\//g, '\\'))
+}
+
+function extractDeviceNamespaceUncHost(normalized: string): string | null {
+  const deviceMatch = /^\\\\+[?.]\\+(.+)$/.exec(normalized)
+  if (!deviceMatch) {
+    return null
+  }
+  let rest = deviceMatch[1] ?? ''
+  // Unwrap repeated GLOBALROOT and NT ?? object-directory prefixes.
+  while (true) {
+    const unwrapped = /^(?:GLOBALROOT|\?\?)\\+(.+)$/i.exec(rest)
+    if (!unwrapped) {
+      break
+    }
+    rest = unwrapped[1] ?? ''
+  }
+  const uncMatch = /^UNC\\+([^\\]+)(?:\\|$)/i.exec(rest)
+  if (uncMatch) {
+    const host = uncMatch[1]?.trim() ?? ''
+    if (!host || parseWslUncPath(`\\\\${host}\\x`) !== null) {
+      return null
+    }
+    return host
+  }
+  // MUP / LanmanRedirector / WebDavRedirector / RdpDr device paths reach remote shares directly.
+  const redirectorMatch =
+    /^Device\\+(?:Mup|LanmanRedirector|WebDavRedirector|Unc|RdpDr)\\+(.+)$/i.exec(rest)
+  if (!redirectorMatch) {
+    return null
+  }
+  for (const segment of (redirectorMatch[1] ?? '').split(/\\+/)) {
+    const trimmed = segment.trim()
+    if (!trimmed || trimmed.startsWith(';')) {
+      continue
+    }
+    return parseWslUncPath(`\\\\${trimmed}\\x`) !== null ? null : trimmed
+  }
+  return null
+}
+
 /**
  * Extract the remote server host from a Windows UNC / WebDAV share path (`\\host\share`,
- * `//host/share`, `\\?\UNC\host\share`, `\\host@SSL\share`), or null for non-UNC and WSL paths.
+ * `//host/share`, `\\?\UNC\host\share`, `\\?\GLOBALROOT\Device\Mup\host\share`, `\\host@SSL\share`),
+ * or null for non-UNC and WSL paths.
  */
 export function extractUncShareHost(filePath: string): string | null {
   if (!filePath || parseWslUncPath(filePath) !== null) {
     return null
   }
   const normalized = filePath.replace(/\//g, '\\')
-  const deviceUnc = /^\\\\[?.]\\UNC\\([^\\]+)(?:\\|$)/i.exec(normalized)
-  if (deviceUnc) {
-    const host = deviceUnc[1]?.trim() ?? ''
-    if (!host || parseWslUncPath(`\\\\${host}\\x`) !== null) {
-      return null
-    }
-    return host
+  if (/^\\\\+[?.]\\/.test(normalized)) {
+    return extractDeviceNamespaceUncHost(normalized)
   }
-  if (/^\\\\[?.]\\/.test(normalized)) {
+  // Preserve pure POSIX multi-slash local paths (`///etc/passwd`); Windows backslash/mixed forms stay UNC.
+  if (/^\/{3,}/.test(filePath) && !filePath.includes('\\')) {
     return null
   }
-  const match = /^\\\\([^\\]+)(?:\\|$)/.exec(normalized)
+  const match = /^\\\\+([^\\]+)(?:\\|$)/.exec(normalized)
   const host = match?.[1]?.trim() ?? ''
   return host || null
 }

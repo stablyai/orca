@@ -1,5 +1,6 @@
 // Local workspace probes and PR-only git-HEAD reads for BotWorkRuntime.
 import { access } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -67,15 +68,6 @@ export function repoMatchesPrCacheKeys(repo: BotWorkRepo, keys: readonly string[
   return keys.some((key) => active.some((prefix) => key.startsWith(prefix)))
 }
 
-async function pathExists(targetPath: string): Promise<boolean> {
-  try {
-    await access(targetPath)
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** `check`'s answer under `key`, asked once per batch (in-flight calls coalesce). */
 function existsOnce(
   key: string,
@@ -106,14 +98,21 @@ export async function isLocalWorkspaceGone(
   if (
     await existsOnce(
       `worktree:${parsed.worktreePath}`,
-      () => pathExists(parsed.worktreePath),
+      () =>
+        access(parsed.worktreePath).then(
+          () => true,
+          (error) => !isDefinitiveAbsence(error)
+        ),
       exists
     )
   ) {
     return false
   }
   // Probe the repo path fresh on a missing worktree so a volume lost mid-batch never closes rows.
-  return pathExists(repo.path)
+  return access(repo.path).then(
+    () => true,
+    () => false
+  )
 }
 
 function toBotWorkPullRequest(pr: CachedPr): NonNullable<BotWorkWorkspace['pullRequest']> {

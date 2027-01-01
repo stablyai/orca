@@ -53,7 +53,8 @@ export function GHCommentComposer({
 
   const autoGrow = useCallback(() => {
     const el = textareaRef.current
-    if (!el) {
+    // Hidden under another tab it has no height to measure.
+    if (!el?.offsetParent) {
       return
     }
     el.style.height = 'auto'

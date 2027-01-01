@@ -9,7 +9,7 @@ import {
 } from '../../../pty/host-env/fresh-spawn-routing'
 import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import { assemblePtySpawnLaunchOptions } from '../spawn/spawn-options-assembly'
-import { seedPtySpawnSize } from '../spawn/spawn-size-seed'
+import { seedPtySpawnSize } from '../../../pty/delivery/spawn-size-seed'
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
 import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/accounts/native-account-launch'
@@ -82,6 +82,9 @@ export async function buildRuntimePtySpawnOptions(
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
+  if (ctx.dataAccountAttachOnly) {
+    ctx.spawnOptions.attachOnly = true
+  }
   ctx.applyTeamRules = launch.applyTeamRules
   ctx.env = launch.env
   if (launch.env) {

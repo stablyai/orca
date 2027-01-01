@@ -512,6 +512,15 @@ it('carries kept history once per portable context while its prompt remains', as
       await journal.appendTombstone({ provider: 'orca', clientMessageId: 'carrier' }, { fence: 2 })
       expect(await send('edited', 'Edit first')).toContain('Second message')
       expect(await send('next', 'Continue')).toBe('Continue')
+
+      await journal.appendTombstone({ provider: 'orca', clientMessageId: 'edited' }, { fence: 2 })
+      expect(await send('pi-slash', '/my-skill go')).toBe('/my-skill go')
+      record.provider = 'antigravity'
+      expect(await send('compact', '/compact')).toBe('/compact')
+      const slash = await send('slash', '/my-skill go')
+      expect(slash).toContain('Second message')
+      expect(slash.endsWith('\n\n/my-skill go')).toBe(true)
+      expect(await send('after-slash', '/my-skill go')).toBe('/my-skill go')
     } finally {
       await journal.close()
     }

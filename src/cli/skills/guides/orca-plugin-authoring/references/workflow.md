@@ -98,7 +98,7 @@ status bar items draw, and `--window` the whole window, both from the hidden win
 - Both need the desktop app with a workspace. With none showing, a shot selects one of this
   machine's workspaces in the hidden window. A shot never changes the view: it fails with
   `no_workspace` while Orca shows Settings or another full page. Without them, use `plugin check`.
-- From an Orca source checkout, `ORCA` is `node config/scripts/orca-dev.mjs` after
+- From an Orca source checkout, `ORCA` is `node config/scripts/development/launch/orca-dev.mjs` after
   `pnpm run build:cli` and `pnpm run build:electron-vite`; `ORCA open` starts that checkout's dev
   app (`ORCA_BACKGROUND_LAUNCH=1` keeps its window hidden). The CLI has no quit command: stop a
   hidden dev app by ending the Electron process whose arguments name the checkout.
