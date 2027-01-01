@@ -11,7 +11,9 @@ export { noteWebSessionTerminalUserMove }
 export function mirrorWebRuntimeTabMove(
   args: RuntimeMobileSessionTabMove & {
     worktreeId: string
-  }
+  },
+  /** The host refused the move, or never answered. */
+  onFailed?: () => void
 ): void {
   noteWebSessionTerminalUserMove(args.worktreeId, args.tabId)
   const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(
@@ -27,6 +29,7 @@ export function mirrorWebRuntimeTabMove(
   }
   void moveWebRuntimeSessionTab({
     ...args,
-    environmentId
+    environmentId,
+    onFailed
   })
 }
