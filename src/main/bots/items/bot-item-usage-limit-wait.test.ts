@@ -49,7 +49,10 @@ describe('usage-limit Waiting', () => {
   /** One item, its workers by Dispatch with each one's session and state. */
   type Workers = Record<string, { session: string; state: BotItemWorkerState }>
 
-  function setup(workers: Workers) {
+  function setup(
+    workers: Workers,
+    wrapRemote: (base: BotItemUsageLimitStore) => BotItemUsageLimitStore = (base) => base
+  ) {
     const store = BotItemsStore.open(':memory:')
     stores.push(store)
     const { uid } = store.add(
@@ -68,7 +71,7 @@ describe('usage-limit Waiting', () => {
       async (_refs: readonly string[]) => new Map<string, WorkerRead>()
     )
     const waits = new BotItemUsageLimitWaits({
-      store: () => remote(store, down),
+      store: () => wrapRemote(remote(store, down)),
       join: {
         readLinkedWorkers,
         linkView: (link: BotItemLinkRecord): BotItemLinkView => ({
@@ -151,6 +154,55 @@ describe('usage-limit Waiting', () => {
     waits.tick(NOW + 60_000)
     await waits.settled()
     expect(note()).toBe('working')
+  })
+
+  it('runs a recheck that lands as a pass ends', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let reached!: () => void
+    const atLastAwait = new Promise<void>((resolve) => {
+      reached = resolve
+    })
+    let waitCalls = 0
+    let waitUidCalls = 0
+    let workUidCalls = 0
+    const { waits } = setup({ ctx_a: { session: 'a', state: 'working' } }, (base) => ({
+      ...base,
+      usageLimitWaitUids: async () => {
+        waitUidCalls++
+        return base.usageLimitWaitUids()
+      },
+      workingDispatchItemUids: async () => {
+        workUidCalls++
+        return base.workingDispatchItemUids()
+      },
+      usageLimitWait: async (...args) => {
+        const result = await base.usageLimitWait(...args)
+        if (++waitCalls === 1) {
+          reached()
+          await gate
+        }
+        return result
+      }
+    }))
+    waits.saw(
+      { type: 'snapshot', sessions: [summary('a', { resetsAt: NOW + HOUR, state: 'off' })] },
+      NOW
+    )
+    await atLastAwait
+    release()
+    // Lands after the pass's last await, as its loop exits and before the outer finally clears running.
+    await Promise.resolve()
+      .then(() => undefined)
+      .then(() => undefined)
+      .then(() => undefined)
+      .then(() => undefined)
+      .then(() => waits.recheck())
+    await waits.settled()
+    expect(workUidCalls).toBe(2)
+    expect(waitUidCalls).toBe(2)
   })
 
   it('keeps usage-limit waits across rename and empty snapshots until the stop clears or is removed', async () => {

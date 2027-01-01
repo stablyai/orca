@@ -345,26 +345,29 @@ export class BotItemUsageLimitWaits {
   private run(): void {
     this.again = true
     this.running ??= (async () => {
-      while (this.again) {
-        this.again = false
-        const store = this.deps.store()
-        if (!store) {
-          return
+      try {
+        while (this.again) {
+          this.again = false
+          const store = this.deps.store()
+          if (!store) {
+            return
+          }
+          this.retry = false
+          this.retry = await moveItemsOnUsageLimits(
+            store,
+            this.deps.join,
+            this.deps.sessionOf,
+            new Map(this.cuts),
+            this.deps.changed
+          ).catch((error: unknown) => {
+            console.warn('[bots] items: usage-limit wait failed', error)
+            return true
+          })
         }
-        this.retry = false
-        this.retry = await moveItemsOnUsageLimits(
-          store,
-          this.deps.join,
-          this.deps.sessionOf,
-          new Map(this.cuts),
-          this.deps.changed
-        ).catch((error: unknown) => {
-          console.warn('[bots] items: usage-limit wait failed', error)
-          return true
-        })
+      } finally {
+        // In the same step as the last check: a call after it starts a new pass.
+        this.running = null
       }
-    })().finally(() => {
-      this.running = null
-    })
+    })()
   }
 }
