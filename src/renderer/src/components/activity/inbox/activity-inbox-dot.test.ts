@@ -11,7 +11,9 @@ import { makeStructuredChatTab } from '@/store/slices/tabs/tab-group.test-fixtur
 import { worktreeCatalogVersionKey } from '@/store/slices/worktrees/listing/worktree-catalog-version-state'
 import { structuredTabPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { buildActivityEvents } from '../events/activity-event-builder'
+import { activityLiveAgentState, freshActivityLiveAgentState } from '../events/activity-event-state'
 import {
   createOrphanedActivityRowCheck,
   isOrphanedActivityAgentRow
@@ -38,6 +40,22 @@ const CHAT = structuredTabPaneKey({ ...TAB, contentType: 'agent-session' })
 beforeEach(() => {
   vi.useFakeTimers({ now: START })
   return () => vi.useRealTimers()
+})
+
+it('keeps a restored live terminal listed without counting it as running', () => {
+  const restored: AgentStatusEntry = {
+    paneKey: CHAT,
+    state: 'working',
+    prompt: 'background task',
+    agentType: 'antigravity',
+    updatedAt: START,
+    stateStartedAt: START,
+    stateHistory: [],
+    restoredUnconfirmed: true
+  }
+
+  expect(activityLiveAgentState(restored, START, true)).toBe('unverifiable')
+  expect(freshActivityLiveAgentState(restored, START)).toBeNull()
 })
 
 function report(state: 'done' | 'waiting', at: number): void {
