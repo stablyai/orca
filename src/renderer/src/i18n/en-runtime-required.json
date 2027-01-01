@@ -2874,6 +2874,14 @@
         "usageLimitWindowWeeklyModel": "weekly model",
         "writeFailed": "Orca couldn't hand this message to the agent, so it was not sent."
       },
+      "fold": {
+        "messages_one": "{{count}} message",
+        "messages_other": "{{count}} messages",
+        "steps_one": "{{count}} step",
+        "steps_other": "{{count}} steps",
+        "toolResults_one": "{{count}} tool result",
+        "toolResults_other": "{{count}} tool results"
+      },
       "goal": {
         "checks_one": "{{count}} check",
         "checks_other": "{{count}} checks"

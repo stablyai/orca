@@ -7,20 +7,10 @@ import type {
 import { automationHookId } from '#shared/automation-event-triggers'
 import { nativeChatAutomationTurnKeys } from '#shared/native-chat/transcript/turns/native-chat-automation-turns'
 import { nativeChatQuietAnswers } from '#shared/native-chat/transcript/turns/native-chat-acting-turns'
-import { isNativeChatOrcaCard } from '#shared/native-chat/native-chat-orca-card'
-import {
-  nativeChatStoppedTurnKeys,
-  type NativeChatTurnStatus
-} from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { NativeChatTurnStatus } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { isAgentSessionReplyBoundary } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { nativeChatTurnBarRows } from '#shared/native-chat/transcript/turns/native-chat-turn-grouping'
-import {
-  nativeChatTurnFold,
-  nativeChatTurnFoldRow
-} from '#shared/native-chat/transcript/folding/native-chat-turn-fold'
-import { nativeChatRowRendersContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
-import { drawsNonSuppressedUsageLimitRow } from './native-chat-usage-limit-notice-row'
 import { nativeChatMarkdownImageSources } from '../../markdown/native-chat-markdown-image-sources'
 import { NATIVE_CHAT_SUBAGENT_HEAD_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
@@ -55,6 +45,7 @@ import {
 } from '../../messages/actions/native-chat-side-chat-fork-point'
 import { chargeNativeChatResponseControls } from './native-chat-response-controls-height'
 import { markNativeChatTurnBarJoins } from './native-chat-turn-bar-joins'
+import { createNativeChatSlotFold, type NativeChatFoldSection } from './native-chat-fold-sections'
 import {
   nativeChatBotIntroTurn,
   nativeChatRowAsDrawn,
@@ -104,6 +95,10 @@ export type NativeChatMessageSlot = {
   joinsStaying?: boolean
   /** Fold prose/tools behind turn status while retaining work that outlives the turn. */
   folded: boolean
+  section?: NativeChatFoldSection
+  hasSections?: boolean
+  startsSection?: boolean
+  endsSection?: boolean
   /** The failed call its closed turn keeps below its words, which joins their row. */
   keptFailure?: boolean
   /** False when only turn chrome draws: empty/folded rows or reasoning owned by the live line. */
@@ -177,11 +172,8 @@ export function buildNativeChatTranscript(
     openedPullRequests: openedPullRequestsByTurn,
     expandedTurnKeys,
     subagentHeads = NO_SUBAGENT_HEADS,
-    liveThoughtIds,
-    forkOffer,
-    usageLimitNoticeDraws
+    forkOffer
   } = input
-  const liveThoughts = new Set(liveThoughtIds)
   const settledTurnKeys = new Set(
     Object.entries(turnStatuses.completedByTurn)
       .filter(([, status]) => status.workedSeconds != null)
@@ -225,23 +217,13 @@ export function buildNativeChatTranscript(
   const trailingRunIndex = undrawn.rows.has(frontier)
     ? messages.findLastIndex((row, i) => !undrawn.rows.has(i) && speaksOrActs(row, i))
     : frontier
-  // Share row rendering facts with fold selection so answer detection agrees with visible prose.
-  const foldRows = messages.map((message, index) =>
-    nativeChatTurnFoldRow(
-      message,
-      turnKeys[index],
-      receipts.get(message.id),
-      input.botAnswers,
-      input.showsMcpApp
-    )
-  )
-  const { foldedRows, foldableTurnKeys, keptFailures } = nativeChatTurnFold({
-    rows: foldRows,
-    markerAnswers,
+  const fold = createNativeChatSlotFold(
+    input,
+    messages,
     settledTurnKeys,
-    stoppedTurnKeys: new Set(nativeChatStoppedTurnKeys(turnStatuses.completedByTurn)),
-    expandedTurnKeys
-  })
+    markerAnswers,
+    undrawn.rows
+  )
   const bars = nativeChatTurnBarRows(messages, turnKeys)
   const introTurn = nativeChatBotIntroTurn(input, messages)
   // Turn rows can interleave with other prompts; emit one rollup after their last row.
@@ -279,7 +261,6 @@ export function buildNativeChatTranscript(
     if (isAgentSessionReplyBoundary(message)) {
       markNativeChatReplyBlockEnd(slots.at(-1), turnKey)
     }
-    const receipt = receipts.get(message.id)
     const bar = turnKey === undefined || turnKey === introTurn ? undefined : bars.get(turnKey)
     // A turn's bar draws at its first row, so a message folded into it (a steer) carries none.
     const status =
@@ -291,17 +272,12 @@ export function buildNativeChatTranscript(
     const endsTurn = turnKey !== undefined && lastRowByTurn.get(turnKey) === index
     const turnDiff = endsTurn && turnKey !== unsettledTurnKey ? turnDiffs.get(turnKey) : undefined
     const openedPullRequests = endsTurn ? openedPullRequestsByTurn?.get(turnKey) : undefined
-    // An undrawn answer draws only its bar, as a folded row does.
-    const folded = undrawn.rows.has(index) || (!input.unfoldBotUpdates && foldedRows.has(index))
-    // Exclude nondrawing folded rows so virtualized estimates cannot leave empty gaps.
-    const drawsRow =
-      receipt !== undefined ||
-      (!folded &&
-        message.mergedInto === undefined &&
-        (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
-        drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
-        !liveThoughts.has(message.id))
-    if (drawsRow || status || turnDiff || openedPullRequests) {
+    const { receipt, folded, drawsRow, section, keptFailure } = fold.row(
+      index,
+      message,
+      slots.at(-1)
+    )
+    if (drawsRow || section || status || turnDiff || openedPullRequests) {
       const saved = input.botChat ? message.automationSaved?.automation : undefined
       const webhookSetupCard = saved && !saved.once && automationHookId(saved) !== null
       const slot: NativeChatMessageSlot = {
@@ -317,10 +293,11 @@ export function buildNativeChatTranscript(
         status: status ?? undefined,
         statusAbove: bar?.above === true && status !== undefined,
         folded,
+        ...(section && { section }),
         drawsMessage: drawsRow,
-        turnFolds: turnKey !== undefined && foldableTurnKeys.has(turnKey),
+        turnFolds: turnKey !== undefined && fold.foldableTurnKeys.has(turnKey),
         ...(webhookSetupCard && { webhookSetupCard }),
-        ...(keptFailures.has(index) && { keptFailure: true }),
+        ...(keptFailure && { keptFailure: true }),
         ...(turnKey !== undefined && automationTurns.has(turnKey) && { inAutomationTurn: true }),
         ...(turnKey !== undefined && actingTurns.has(turnKey) && { inActingTurn: true }),
         turnDiff,
@@ -358,6 +335,7 @@ export function buildNativeChatTranscript(
     input
   )
   placeNativeChatLeavingLines(drawn, leaving)
+  fold.markSections(drawn)
   // One action holder per turn: its last drawn response with words, else (when folding hid them)
   // its last drawn image response. Tools and thoughts never hold them.
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
@@ -372,7 +350,11 @@ export function buildNativeChatTranscript(
     if (slot.leaving === 'row') {
       slot.activeTurnIsWorking = true
     }
-    if (forkOffer && nativeChatSlotOffersFork(slot, forkOffer)) {
+    if (
+      forkOffer &&
+      (!slot.section || slot.drawsMessage) &&
+      nativeChatSlotOffersFork(slot, forkOffer)
+    ) {
       newestOffered = slot
     }
     if (slot.drawsMessage && slot.turnKey === liveTurnKey) {
@@ -429,10 +411,7 @@ export function buildNativeChatTranscript(
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,
-    foldedTurnOf: (messageId) => {
-      const index = messages.findIndex(({ id }) => id === messageId)
-      return !input.unfoldBotUpdates && foldedRows.has(index) ? turnKeys[index] : undefined
-    },
+    foldedTurnOf: fold.foldedTurnOf,
     forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null,
     // An undrawn answer takes no line's place, so there the room is owed only under a row the line
     // stood under: it stands in the bar until the first output, and a thought's row took its place.

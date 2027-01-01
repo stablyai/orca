@@ -67,6 +67,7 @@ function nativeChatSlotIsBotUpdate(
   if (
     slot.kind !== 'message' ||
     !slot.drawsMessage ||
+    slot.section ||
     slot.folded ||
     slot.leaving !== undefined ||
     slot.receipt !== undefined ||

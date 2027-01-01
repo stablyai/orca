@@ -1,22 +1,35 @@
-/** How many turns or sections a reader can hold open; past it the oldest closes. */
+/** How many turns a reader can hold fully or partly open before the oldest closes. */
 const MAX_EXPANDED_KEYS = 128
 
-/** Opens or closes `key`, dropping the oldest open one when the set is full. */
+export type NativeChatExpandedTurns = ReadonlyMap<string, 'all' | ReadonlySet<string>>
+
+export type NativeChatFoldTarget = {
+  id: string
+  /** All section heads in this turn, shared by its markers. */
+  turnHeads: readonly string[]
+}
+
 export function toggleNativeChatExpandedKey(
-  current: ReadonlySet<string>,
-  key: string
-): ReadonlySet<string> {
-  const next = new Set(current)
-  if (next.has(key)) {
-    next.delete(key)
-  } else {
-    if (next.size >= MAX_EXPANDED_KEYS) {
-      const oldest = next.values().next().value
-      if (oldest) {
-        next.delete(oldest)
-      }
+  current: NativeChatExpandedTurns,
+  key: string,
+  section?: NativeChatFoldTarget
+): NativeChatExpandedTurns {
+  const previous = current.get(key)
+  const next = new Map(current)
+  next.delete(key)
+  if (section) {
+    const open = new Set(previous === 'all' ? section.turnHeads : previous)
+    if (!open.delete(section.id)) {
+      open.add(section.id)
     }
-    next.add(key)
+    if (open.size > 0) {
+      next.set(key, section.turnHeads.every((id) => open.has(id)) ? 'all' : open)
+    }
+  } else if (previous !== 'all') {
+    next.set(key, 'all')
+  }
+  if (next.size > MAX_EXPANDED_KEYS) {
+    next.delete(next.keys().next().value!)
   }
   return next
 }
