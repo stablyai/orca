@@ -18,7 +18,18 @@ const TWO_LINE_ROW_HEIGHT = 60
 export const homeListStylesSheet = themedStyleSheet((colors) => ({
   // Settings' gap between groups, for a group that has no header.
   headinglessGroup: { marginTop: spacing.lg },
-  group: { backgroundColor: colors.sheetGroup, borderRadius: radii.surface, overflow: 'hidden' },
+  group: { backgroundColor: colors.sheetGroup, borderRadius: radii.group, overflow: 'hidden' },
+  // Virtualized rows draw the rounded card themselves so long lists stay one FlatList.
+  virtualGroupCell: {
+    marginHorizontal: spacing.lg,
+    backgroundColor: colors.sheetGroup,
+    overflow: 'hidden'
+  },
+  virtualGroupFirst: { borderTopLeftRadius: radii.surface, borderTopRightRadius: radii.surface },
+  virtualGroupLast: {
+    borderBottomLeftRadius: radii.surface,
+    borderBottomRightRadius: radii.surface
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -31,7 +42,8 @@ export const homeListStylesSheet = themedStyleSheet((colors) => ({
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator,
-    marginLeft: HOME_ROW_TEXT_INSET
+    marginLeft: HOME_ROW_TEXT_INSET,
+    marginRight: LIST_ROW_PADDING
   },
   fullSeparator: { marginLeft: LIST_ROW_PADDING },
   // Top-aligned with the title, so a wrapped detail never pulls the status off it.
@@ -65,19 +77,9 @@ export const homeListStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'center',
+    flexShrink: 0,
     gap: spacing.md,
     paddingRight: LIST_ROW_PADDING
   },
-  meta: { ...type.meta, color: colors.textMuted },
-  // A computer's needs-you count: the one badge every needs-you count wears.
-  countBadge: {
-    minWidth: 20,
-    height: 20,
-    paddingHorizontal: spacing.xsm,
-    borderRadius: radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.agentQuestion
-  },
-  countBadgeText: { ...type.badge, color: colors.onAgentQuestion, fontVariant: ['tabular-nums'] }
+  meta: { ...type.meta, color: colors.textMuted }
 }))

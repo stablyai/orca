@@ -21,6 +21,7 @@ import {
   type ConnectorAsker
 } from '../../shared/connectors/connector-cloud-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { isTeamsChannelPlace } from './external-conversation-leave-eligibility'
 import { readLinks, type LinkedConversation } from './external-conversation-links'
 import { postsWaiting, withHeldTurnEnd, type ConversationTurnEnd } from './slack-mirror-held'
 import { SlackMirrorLinks, type SlackMirrorLinkDeps } from './slack-mirror-links'
@@ -62,6 +63,16 @@ function isPersonsMessage(body: AgentJournalMessageItem): boolean {
   return body.role === 'user' && !body.from && !body.origin && !body.command
 }
 
+/** Null for a throw (a lazy chunk that didn't load), so a post always settles and frees its reply. */
+async function nullIfThrown<T>(run: () => Promise<T>): Promise<T | null> {
+  try {
+    return await run()
+  } catch (error) {
+    console.warn('[connectors] a Slack mirror post threw', error)
+    return null
+  }
+}
+
 export class SlackMirror extends SlackMirrorLinks {
   private readonly turnPosts = new Map<string, Set<string>>()
   private readonly statusCache = new Map<string, { at: number; status: SlackMirrorStatus }>()
@@ -85,6 +96,11 @@ export class SlackMirror extends SlackMirrorLinks {
     asker: ConnectorAsker,
     fresh: boolean
   ): LinkedConversation | null {
+    if (linked?.link.source === 'teams') {
+      const next = { ...linked, link: { ...linked.link, teamsChannel: true as const } }
+      const adds = !linked.link.teamsChannel && isTeamsChannelPlace(asker.place)
+      return adds && this.write(linked, next.link) ? next : linked
+    }
     if (!linked || !fresh) {
       return linked
     }
@@ -96,7 +112,7 @@ export class SlackMirror extends SlackMirrorLinks {
     const mirror = slackMirrorDefault(
       opener,
       asker.place.kind,
-      link.externalId,
+      link,
       this.deps.botSetting(link.bot.botId)
     )
     const next = { ...link, opener, mirror }
@@ -133,7 +149,7 @@ export class SlackMirror extends SlackMirrorLinks {
   }
 
   /** Whether the thread saw the chat's running turn: one of its messages is posted or posting, not
-   *  failed or dismissed. A restart ends the turn (its continuation is Orca's), so memory suffices. */
+   *  failed or dismissed. A continuation recovers its posts from the journal at its end. */
   turnPosted(sessionId: string): boolean {
     const posts = this.linkOfSession(sessionId)?.link.mirrorPosts ?? {}
     return [...(this.turnPosts.get(sessionId) ?? [])].some((itemId) => {
@@ -143,9 +159,11 @@ export class SlackMirror extends SlackMirrorLinks {
   }
 
   /** The chat's turn ended: null when none of its messages posted, so its reply stays in Orca. */
-  turnEnded(sessionId: string): SlackMirrorTurn | null {
-    const posts = [...(this.turnPosts.get(sessionId) ?? [])]
-    this.turnPosts.delete(sessionId)
+  turnEnded(sessionId: string, continued?: string[]): SlackMirrorTurn | null {
+    const posts = continued ?? [...(this.turnPosts.get(sessionId) ?? [])]
+    if (!continued) {
+      this.turnPosts.delete(sessionId)
+    }
     if (posts.length === 0) {
       return null
     }
@@ -254,13 +272,22 @@ export class SlackMirror extends SlackMirrorLinks {
     if (!read || !current) {
       return read
     }
-    this.statusCache.set(key, { at: Date.now(), status: read })
+    const now = Date.now()
+    // Refreshes move to the end so only the expired prefix needs visiting.
+    this.statusCache.delete(key)
+    for (const [id, entry] of this.statusCache) {
+      if (now - entry.at < STATUS_TTL_MS) {
+        break
+      }
+      this.statusCache.delete(id)
+    }
+    this.statusCache.set(key, { at: now, status: read })
     this.keepStatus(current, read)
     return read
   }
 
   /** A default-on chat reads its thread before posting: a Slack Connect thread the owner never
-   *  turned on stays in Orca, and an unread one fails with Retry rather than post (Q3). */
+   *  turned on stays in Orca, and an unread one fails with Retry rather than post. */
   private async postOnce(
     sessionId: string,
     itemId: string,
@@ -269,7 +296,7 @@ export class SlackMirror extends SlackMirrorLinks {
   ): Promise<void> {
     const linked = this.linkOfSession(sessionId)
     if (linked && !linked.link.mirrorChosen && linked.link.mirrorExternal === undefined) {
-      await this.status(sessionId)
+      await nullIfThrown(() => this.status(sessionId))
     }
     const current = this.linkOfSession(sessionId)
     if (current && slackMirrorPosts(current.link)) {
@@ -290,14 +317,17 @@ export class SlackMirror extends SlackMirrorLinks {
     const linked = this.linkOfSession(sessionId)
     const cloud = this.enabled()
     const conversation = linked && cloudConversation(linked.link)
+    const botId = linked?.link.bot?.botId
     const sent =
-      linked?.link.bot && conversation && cloud
-        ? await postSlackMirrorMessage(this.caller(cloud, linked.link.bot.botId), {
-            clientMessageId,
-            conversation,
-            body,
-            orcaName: this.deps.orcaName()
-          })
+      botId && conversation && cloud
+        ? await nullIfThrown(() =>
+            postSlackMirrorMessage(this.caller(cloud, botId), {
+              clientMessageId,
+              conversation,
+              body,
+              orcaName: this.deps.orcaName()
+            })
+          )
         : null
     const current = this.linkOfSession(sessionId)
     if (!current) {

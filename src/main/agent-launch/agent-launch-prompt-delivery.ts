@@ -1,15 +1,15 @@
-import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import { randomUUID } from 'node:crypto'
-import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { structuredAgentSessionSendBody } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { structuredAgentSessionSendBody } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionFirstMessage } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type {
   AgentLaunchIntent,
   AgentLaunchPromptDisposal,
   AgentLaunchResult,
   AgentLaunchModeReceipt
-} from '../../shared/agent-launch/contracts/agent-launch-intent'
-import { agentPromptRidesLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-startup'
+} from '#shared/agent-launch/contracts/agent-launch-intent'
+import { agentPromptRidesLaunchCommand } from '#shared/agent-launch/startup/tui-agent-startup'
 
 import type { CreatedSurface } from './agent-launch-executor'
 import type { AgentLaunchSurfaceExecution } from './agent-launch-execution'
@@ -21,10 +21,20 @@ function structuredLaunchSubmitText(intent: Pick<AgentLaunchIntent, 'prompt'>): 
     : undefined
 }
 
+export function launchDraftText(intent: Pick<AgentLaunchIntent, 'prompt'>): string | undefined {
+  return intent.prompt?.delivery === 'draft' && intent.prompt.text.trim().length > 0
+    ? intent.prompt.text
+    : undefined
+}
+
 export function launchPromptCreateInputs(
   intent: Pick<AgentLaunchIntent, 'prompt'>,
   signal?: AbortSignal
-): { firstMessage?: StructuredAgentSessionFirstMessage; signal?: AbortSignal } {
+): {
+  firstMessage?: StructuredAgentSessionFirstMessage
+  withoutPrompt?: true
+  signal?: AbortSignal
+} {
   const text = structuredLaunchSubmitText(intent)
   return text !== undefined
     ? {
@@ -34,7 +44,7 @@ export function launchPromptCreateInputs(
         },
         ...(signal ? { signal } : {})
       }
-    : {}
+    : { withoutPrompt: true as const }
 }
 
 export const HANDED_TO_TERMINAL: AgentLaunchPromptDisposal = { outcome: 'handed-to-terminal' }
@@ -103,9 +113,21 @@ function launchSubmitText(intent: AgentLaunchIntent): string | undefined {
 }
 
 /** Offer argv prompts; only the surface building the typed line can confirm that they fit. */
-export function argvLaunchPrompt(intent: AgentLaunchIntent): string | undefined {
+function argvLaunchPrompt(intent: AgentLaunchIntent): string | undefined {
   const text = launchSubmitText(intent)
   return text && agentPromptRidesLaunchCommand(intent.agent) ? text : undefined
+}
+
+export function terminalPromptCreateInputs(intent: AgentLaunchIntent): {
+  startupPrompt?: string
+  startupDraft?: string
+} {
+  const startupPrompt = argvLaunchPrompt(intent)
+  const startupDraft = launchDraftText(intent)
+  return {
+    ...(startupPrompt ? { startupPrompt } : {}),
+    ...(startupDraft ? { startupDraft } : {})
+  }
 }
 
 export function launchCommandPrompt(

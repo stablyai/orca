@@ -5,7 +5,11 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
-import { ArtifactPublishPreparationError } from '@/components/artifacts/artifact-publish-flow'
+import {
+  ArtifactPublishPreparationError,
+  type PreparedArtifactRequest
+} from '@/components/artifacts/artifact-publish-flow'
+import { withSharedVisualImages } from './native-chat-visual-share'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,14 +20,24 @@ import {
   getRuntimeTargetHostId,
   runtimeTargetEnvironmentId
 } from '@/runtime/rpc/targets/runtime-client-target'
-import { NATIVE_CHAT_VISUAL_RESERVED_HEIGHT, NativeChatVisualFrame } from './NativeChatVisualFrame'
+import {
+  NATIVE_CHAT_VISUAL_HEADER_HEIGHT,
+  NATIVE_CHAT_VISUAL_RESERVED_HEIGHT,
+  NativeChatVisualFrame,
+  peekRememberedVisualHeight
+} from './NativeChatVisualFrame'
 import { observeTranscriptVisibility } from '../images/native-chat-image-visibility'
 import { NativeChatForwardedGestureContext } from '../../viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-lifetime'
-import { peekCachedNativeChatVisual, readNativeChatVisual } from './native-chat-visual-read-client'
+import {
+  nativeChatVisualKey,
+  peekCachedNativeChatVisual,
+  readNativeChatVisualFile
+} from './native-chat-visual-read-client'
 import { useNativeChatVisualDocument } from './use-native-chat-visual-document'
-import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
-import type { NativeChatVisualOwner } from './native-chat-visual-owner'
+import { isNativeChatVisualImageFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
+import type { ArtifactWriteRequest } from '#shared/artifacts/artifacts'
+import type { NativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 export function NativeChatVisualUnavailable(): React.JSX.Element {
   const t = useTranslate()
@@ -59,22 +73,34 @@ function nativeChatVisualShareKey(owner: NativeChatVisualOwner, path: string): s
   )
 }
 
-/** Publishes the file as saved now, never the copy on screen; a failed read publishes nothing. */
+/** Publishes the file as saved now with its images filled in, never the copy on screen; a failed read publishes nothing. */
 async function readNativeChatVisualShareRequest(
   owner: NativeChatVisualOwner,
   file: string
-): Promise<ArtifactWriteRequest> {
+): Promise<ArtifactWriteRequest | PreparedArtifactRequest> {
   const { target, sessionId } = owner
-  const outcome = await readNativeChatVisual({ target, sessionId, file }, { fresh: true })
+  const outcome = await readNativeChatVisualFile({ target, sessionId, file })
   if (!outcome.ok) {
     throw new ArtifactPublishPreparationError('visual-unreadable')
   }
-  return {
+  const name = basename(outcome.document.path)
+  const isImage = isNativeChatVisualImageFileName(name)
+  const request: ArtifactWriteRequest = {
     sourceKey: nativeChatVisualShareKey(owner, outcome.document.path),
     content: outcome.document.html,
     contentType: 'text/html',
-    fileName: basename(outcome.document.path)
+    fileName: isImage ? `${name}.html` : name
   }
+  const prepared = await withSharedVisualImages(request, {
+    target,
+    path: outcome.document.path,
+    sessionId
+  })
+  // A missing sole image would publish only a placeholder.
+  if (isImage && ('notice' in prepared || prepared.content === request.content)) {
+    throw new ArtifactPublishPreparationError('visual-unreadable')
+  }
+  return prepared
 }
 
 /** Mount near the viewport, then keep the frame mounted so interactive state survives scrolling away. */
@@ -89,6 +115,7 @@ export function NativeChatInlineVisual({
 }): React.JSX.Element {
   const t = useTranslate()
   const boxRef = useRef<HTMLDivElement | null>(null)
+  const visualKey = nativeChatVisualKey({ target: owner.target, sessionId: owner.sessionId, file })
   const [near, setNear] = useState(
     () =>
       peekCachedNativeChatVisual({
@@ -98,8 +125,6 @@ export function NativeChatInlineVisual({
       }) !== null
   )
   const [retired, setRetired] = useState(false)
-  // Share's popover is portalled, so hover and focus-within can't keep the toolbar shown.
-  const [shareOpen, setShareOpen] = useState(false)
   const isVisible = useNativeChatPaneVisible()
   const forwardGesture = useContext(NativeChatForwardedGestureContext)
   const state = useNativeChatVisualDocument(
@@ -124,20 +149,22 @@ export function NativeChatInlineVisual({
   }
   const label = title ?? file
   const openLabel = t('components.native-chat.visualOpenInNewTab', 'Open in new tab')
+  const rememberedHeight = peekRememberedVisualHeight(visualKey)
+  const placeholderHeight =
+    rememberedHeight !== undefined
+      ? rememberedHeight + NATIVE_CHAT_VISUAL_HEADER_HEIGHT
+      : NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
 
   return (
-    <div ref={boxRef} className="group/visual my-3 last:mb-0">
+    <div ref={boxRef} className="mt-1 mb-3 last:mb-0">
       {state.status === 'ready' && near && isVisible ? (
         <>
           {/* Above the frame, not over it: the page owns every pixel of its box. */}
-          <div
-            data-share-open={shareOpen}
-            className="flex items-center justify-end gap-1 pb-1 transition-opacity can-hover:opacity-0 group-hover/visual:opacity-100 focus-within:opacity-100 data-[share-open=true]:opacity-100"
-          >
+          <div className="-mr-1.5 mb-1 flex items-center justify-end gap-0.5">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
-                  variant="outline"
+                  variant="ghost-muted"
                   size="icon-xs"
                   aria-label={openLabel}
                   onClick={() => openNativeChatVisualFile(owner, state.document.path)}
@@ -150,28 +177,28 @@ export function NativeChatInlineVisual({
               </TooltipContent>
             </Tooltip>
             <ArtifactPublishButton
-              variant="outline"
+              variant="ghost-muted"
               size="icon-xs"
               sourceKey={nativeChatVisualShareKey(owner, state.document.path)}
               createRequest={() => readNativeChatVisualShareRequest(owner, file)}
-              open={shareOpen}
-              onOpenChange={setShareOpen}
             />
           </div>
           <NativeChatVisualFrame
             document={state.document}
             title={label}
             themeScope={boxRef}
+            heightMemoryKey={visualKey}
             onRetired={() => setRetired(true)}
             onReaderGesture={forwardGesture ?? undefined}
           />
         </>
       ) : (
         <div
+          data-native-chat-visual-loading=""
           role="status"
           aria-label={t('components.native-chat.visualLoading', 'Loading visualization')}
-          className="w-full rounded-md bg-muted/30"
-          style={{ height: NATIVE_CHAT_VISUAL_RESERVED_HEIGHT }}
+          className="w-full animate-pulse rounded-lg bg-muted/30"
+          style={{ height: placeholderHeight }}
         />
       )}
     </div>

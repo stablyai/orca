@@ -15,6 +15,8 @@ import { structuredAgentSessionPayloadFingerprint } from '../lifecycle/operation
 /** Control fields affect the operation fingerprint, never the body hash used for provider echoes. */
 export type StructuredAgentSessionSendControl = {
   delivery?: 'queue-if-active'
+  /** Written while a turn ran: if that turn fails first, it stays behind the cards already held. */
+  writtenBehindTurn?: true
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
   /** Harness the client's options/selection were composed for; mismatch drops stale options after a switch. */
@@ -22,6 +24,7 @@ export type StructuredAgentSessionSendControl = {
   /** A cross-agent composer choice belongs to this send, not the chat's live selection. */
   targetSelection?: StructuredAgentSessionTargetSelection
   usageLimitContinuationOfTurnItemId?: string
+  failedTurnContinuationOfTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
 }
 
@@ -31,9 +34,11 @@ export type StructuredAgentSessionTargetSelection = {
   permissionMode?: string
 }
 
-export type StructuredAgentSessionSendMutation = StructuredAgentSessionSendControl & {
+export type StructuredAgentSessionSendMutation<
+  Body extends AgentJournalMessageItem = AgentJournalMessageItem
+> = StructuredAgentSessionSendControl & {
   envelope: AgentSessionMutationEnvelope
-  body: AgentJournalMessageItem
+  body: Body
 }
 
 export function agentSessionSendControlFields(
@@ -41,12 +46,16 @@ export function agentSessionSendControlFields(
 ): StructuredAgentSessionSendControl {
   return {
     ...(send.delivery ? { delivery: send.delivery } : {}),
+    ...(send.writtenBehindTurn ? { writtenBehindTurn: true as const } : {}),
     ...(send.options ? { options: send.options } : {}),
     ...(send.selection !== undefined ? { selection: send.selection } : {}),
     ...(send.optionsAgent ? { optionsAgent: send.optionsAgent } : {}),
     ...(send.targetSelection ? { targetSelection: send.targetSelection } : {}),
     ...(send.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: send.usageLimitContinuationOfTurnItemId }
+      : {}),
+    ...(send.failedTurnContinuationOfTurnItemId
+      ? { failedTurnContinuationOfTurnItemId: send.failedTurnContinuationOfTurnItemId }
       : {}),
     ...(send.usageLimitContinuation ? { usageLimitContinuation: send.usageLimitContinuation } : {})
   }
@@ -63,6 +72,7 @@ export function agentSessionMessagePayload(body: AgentJournalMessageItem): Agent
   const {
     from: _sender,
     typedBy: _typedBy,
+    quoted: _quoted,
     origin: _origin,
     asker: _asker,
     connectorConversation: _connectorConversation,
@@ -93,14 +103,15 @@ export function agentSessionSendBodyFingerprint(
 }
 
 /** Host-owned sends use the same typed envelope/fingerprint as clients. */
-export function structuredAgentSessionMessageSendMutation(
+export function structuredAgentSessionMessageSendMutation<Body extends AgentJournalMessageItem>(
   message: {
     sessionId: string
     clientOperationId: string
-    expectedRuntimeFence: number
-    body: AgentJournalMessageItem
+    /** Null where the host takes no fence: a shared agent's host, which may be away. */
+    expectedRuntimeFence: number | null
+    body: Body
   } & StructuredAgentSessionSendControl
-): StructuredAgentSessionSendMutation {
+): StructuredAgentSessionSendMutation<Body> {
   const control = agentSessionSendControlFields(message)
   return {
     envelope: {

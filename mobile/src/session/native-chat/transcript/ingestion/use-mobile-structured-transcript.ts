@@ -1,22 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   agentSessionContextClearOutstanding,
-  agentSessionTranscriptRows,
   latestAgentSessionContextClearSequence
-} from '../../../../../../src/shared/agent-session/conversation-context/agent-session-context-clear'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
-import type { StructuredAgentSessionOptimisticMessage } from '../../../../../../src/shared/agent-session/view/structured-agent-session-message-projection'
-import { createStructuredAgentSessionMessageProjection } from '../../../../../../src/shared/agent-session/view/structured-agent-session-message-stream'
-import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import { withNativeChatCutTurnNotices } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
-import { omitNativeChatThreadGoalRows } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
-import { createStructuredQuestionProjection } from '../../../../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
-import { projectStructuredAgentStartItem } from '../../../../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
+} from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import {
+  noteStreamedTextDerivation,
+  rowsBesideStreamedText,
+  streamedRowsFromFloor
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { StructuredAgentSessionOptimisticMessage } from '#shared/agent-session/view/structured-agent-session-message-projection'
+import { createStructuredAgentSessionMessageProjection } from '#shared/agent-session/view/structured-agent-session-message-stream'
+import { useMobileTuiAgentLabel } from '../../../../agents/use-mobile-tui-agent-label'
+import { withNativeChatCutTurnNotices } from '#shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
+import { omitNativeChatThreadGoalRows } from '#shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
+import { createStructuredQuestionProjection } from '#shared/native-chat/transcript/messages/structured-agent-question-projection'
+import { projectStructuredAgentStartItem } from '#shared/native-chat/transcript/messages/structured-agent-start-projection'
 import {
   projectAutomationRunNotStartedItem,
   projectAutomationSavedItem,
   projectBotItemNoteItem
-} from '../../../../../../src/shared/structured-automation-saved-projection'
+} from '#shared/structured-automation-saved-projection'
 
 const mobileStructuredTranscript = createStructuredQuestionProjection(
   (item) =>
@@ -54,34 +58,37 @@ export function useMobileStructuredTranscript(
   // A rewind's new epoch restarts sequences, so the press's rows are not in it.
   const clearSentTail =
     clearSent?.sessionKey === sessionKey && clearSent.epoch === state.epoch ? clearSent.tail : null
-  const latestClear = useMemo(
-    () => latestAgentSessionContextClearSequence(state.items),
-    [state.items]
-  )
+  const structure = rowsBesideStreamedText(state.items)
+  const latestClear = useMemo(() => latestAgentSessionContextClearSequence(structure), [structure])
   const clearing = agentSessionContextClearOutstanding(state.items, latestClear, clearSentTail)
   // Retire a press that hides nothing (its divider landed, or its rows left), so a later trim cannot re-arm it.
   if (clearSent?.sessionKey === sessionKey && !clearing) {
     setClearSent(null)
   }
   const floor = clearing ? clearSentTail + 1 : latestClear
+  const agentName = useMobileTuiAgentLabel(agent)
   const transcriptItems = useMemo(
     () =>
-      withNativeChatCutTurnNotices(agentSessionTranscriptRows(state.items, floor), {
-        agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined
+      withNativeChatCutTurnNotices(streamedRowsFromFloor(state.items, floor), {
+        agentName
       }),
-    [agent, floor, state.items]
+    [agentName, floor, state.items]
   )
   const projectMessages = useMemo(
     () => createStructuredAgentSessionMessageProjection(mobileStructuredTranscript.messages),
     []
   )
   const questionTranscript = useMemo(() => mobileStructuredTranscript.stream(), [])
-  const messages = useMemo(
-    () =>
-      // The goal strip on the composer shows goal state, as on desktop.
-      omitNativeChatThreadGoalRows(projectMessages(transcriptItems, optimistic, state.submissions)),
-    [transcriptItems, optimistic, state.submissions, projectMessages]
-  )
+  const messages = useMemo(() => {
+    const projected = projectMessages(transcriptItems, optimistic, state.submissions)
+    return noteStreamedTextDerivation(
+      projectMessages,
+      projected,
+      [],
+      // The composer has a separate goal strip.
+      omitNativeChatThreadGoalRows(projected)
+    )
+  }, [transcriptItems, optimistic, state.submissions, projectMessages])
   return {
     clearing,
     onClearSent,

@@ -41,7 +41,7 @@ const run: ResumeRun = {
 const offer: NativeChatRestartOffer = { candidates: [], failed: [failed], listedAt: NOW }
 
 let nextHost = 0
-/** "Couldn't resume 1 of 25", over a server store whose reads are pinned and whose actions do nothing. */
+/** "Resume failed: 1/25", over a server store whose reads are pinned and whose actions do nothing. */
 function stubStore(): NativeChatRestartStore {
   const store = createNativeChatRestartStore({
     kind: 'environment',
@@ -57,7 +57,7 @@ function stubStore(): NativeChatRestartStore {
     consumeNativeChatResumeOnRestartDialogRequest: noop,
     releaseFinishedNativeChatRestartRun: noop,
     markFinishedNativeChatRestartRunShown: noop,
-    continueNativeChatRestartOffer: async () => {},
+    continueNativeChatRestartOffer: async () => false,
     dismissNativeChatRestartOffer: async () => {}
   }
 }
@@ -88,8 +88,7 @@ function Corner({ stacked = false }: { stacked?: boolean }): React.JSX.Element {
   )
 }
 
-// Scenes for tests/component-fixtures/resume-toast-hover.spec.ts, which hovers them with a real pointer
-// at a 600px viewport (the narrowest main window, where the toaster switches to its narrow layout).
+// Scenes to hover at a 600px viewport: the narrowest main window, where the toaster switches to its narrow layout.
 export const corner = defineFixture({ width: 600, render: () => <Corner /> })
 
 /** Another toast was already up when the report arrived, so the report sits in front of it. */

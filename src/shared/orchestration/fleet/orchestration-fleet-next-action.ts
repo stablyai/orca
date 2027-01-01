@@ -12,7 +12,8 @@ export const SETTLED_WORKER_STATES = new Set(['succeeded', 'failed', 'stopped', 
 export function projectFleetNextAction(
   worker: FleetDurableWorker,
   liveness: FleetLiveness,
-  canResume = false
+  canResume = false,
+  evictedIdle = false
 ): FleetNextAction {
   if (worker.workerStage === 'released') {
     return { kind: 'none', argv: [] }
@@ -29,8 +30,8 @@ export function projectFleetNextAction(
   // Legacy settled dispatches with no resource/worker have nothing to release; inspect would loop.
   if (
     worker.terminalState === 'released' ||
-    (worker.dispatchStatus === 'completed' &&
-      (!worker.agentTerminalHandle || (isUnsupervisedSettledDispatch(worker) && !worker.resource)))
+    (worker.dispatchStatus === 'completed' && !worker.agentTerminalHandle) ||
+    (isUnsupervisedSettledDispatch(worker) && !worker.resource)
   ) {
     return { kind: 'none', argv: [] }
   }
@@ -52,6 +53,9 @@ export function projectFleetNextAction(
     !worker.pendingInput &&
     !worker.pendingApproval
   ) {
+    if (evictedIdle) {
+      return { kind: 'none', argv: [] }
+    }
     return {
       kind: 'recover',
       argv: canResume

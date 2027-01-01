@@ -1,19 +1,19 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY } from '../../../../../shared/file-access/files-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY } from '#shared/file-access/files-runtime-capabilities'
 import {
   SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE,
+  TERMINAL_ARTIFACT_CLASSIFIED_MAX_BYTES,
   TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES,
   TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY,
-  TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY,
-  type RuntimeTerminalPathResolution
-} from '../../../../../shared/terminal/runtime-terminal-file-path'
+  TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY
+} from '#shared/terminal/runtime-terminal-file-path'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
-import { isRenewableTerminalFileGrantRefusal } from '../../../../../shared/file-access/terminal-file-grant-refusal'
+import { isRenewableTerminalFileGrantRefusal } from '#shared/file-access/terminal-file-grant-refusal'
 
 export type TerminalArtifactGrantTarget = {
   target: RuntimeClientTarget & { kind: 'environment' }
@@ -21,6 +21,8 @@ export type TerminalArtifactGrantTarget = {
   absolutePath: string
   /** Pinned before the first await so a same-id re-pair cannot retarget a later step. */
   expectedEnvironmentPairingRevision?: number
+  /** Asked by a save, which may start the file's stopped WSL distro. */
+  forSave?: true
 }
 
 export function pinTerminalArtifactGrantTarget<T extends TerminalArtifactGrantTarget>(args: T): T {
@@ -40,7 +42,7 @@ export function isRenewableGrantError(error: unknown): boolean {
   )
 }
 
-export type RenewedTerminalArtifactGrant = {
+type RenewedTerminalArtifactGrant = {
   grantId: string
   readOnly: boolean
   /** The file's size when granted; older hosts omit it. */
@@ -83,13 +85,14 @@ export async function renewTerminalArtifactGrant(
 export async function acquireTerminalArtifactGrant(
   args: TerminalArtifactGrantTarget
 ): Promise<(RenewedTerminalArtifactGrant & { absolutePath: string }) | null> {
-  const resolved = await callRuntimeRpc<RuntimeTerminalPathResolution>(
+  const resolved = await callRuntimeRpc(
     args.target,
     'files.resolveTerminalPath',
     {
       worktree: toRuntimeWorktreeSelector(args.worktreeId),
       // Why: no crossWorkspace, so a path another workspace holds still renews as the same grant.
-      pathText: args.absolutePath
+      pathText: args.absolutePath,
+      forSave: args.forSave === true
     },
     {
       timeoutMs: 15_000,
@@ -158,6 +161,27 @@ export function grantServesInPlace(grant: { byteLength?: number; binary?: true }
     grant.byteLength !== undefined &&
     grant.byteLength <= TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES &&
     !grant.binary
+  )
+}
+
+/**
+ * Whether a grant can page larger text into the clicked workspace, read-only past the grant's save
+ * limit. Rejects when the host doesn't answer, so a lost connection never switches workspaces.
+ */
+export async function grantPagesTextInPlace(
+  environmentId: string,
+  grant: { byteLength?: number; binary?: true }
+): Promise<boolean> {
+  return (
+    grant.byteLength !== undefined &&
+    // Why: past the size a host classifies, a binary may carry no flag.
+    grant.byteLength <= TERMINAL_ARTIFACT_CLASSIFIED_MAX_BYTES &&
+    !grant.binary &&
+    (await runtimeEnvironmentSupportsCapability(
+      environmentId,
+      TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY,
+      15_000
+    ))
   )
 }
 

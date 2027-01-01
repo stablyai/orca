@@ -1,8 +1,10 @@
-import type { RuntimeTerminalUnavailableReason } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
+import type { RuntimeTerminalUnavailableReason } from '#shared/remote-runtime/protocol/runtime-capability-degradation'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   parseIncompatibleArchitecture,
   parseMissingSharedLibrary,
   parseNodeAbiMismatch,
+  parseUnmetCxxVersion,
   parseUnmetGlibcVersion
 } from './native-host-abi'
 
@@ -24,9 +26,9 @@ export function classifyNodePtyLoaderMessage(message: string): NodePtyLoadCause 
   if (unmetGlibc) {
     return { reason: 'libc_floor', detail: `the binary requires GLIBC_${unmetGlibc}` }
   }
-  const unmetCxx = message.match(/((?:GLIBCXX_|CXXABI_)[0-9.]+)'? not found/)
+  const unmetCxx = parseUnmetCxxVersion(message)
   if (unmetCxx) {
-    return { reason: 'libc_floor', detail: `the binary requires ${unmetCxx[1]}` }
+    return { reason: 'libc_floor', detail: `the binary requires ${unmetCxx}` }
   }
   const arch = parseIncompatibleArchitecture(message)
   if (arch) {
@@ -55,5 +57,5 @@ export function classifyNodePtyLoaderMessage(message: string): NodePtyLoadCause 
 export function firstErrorLine(text: string): string {
   const lines = text.split('\n').filter((candidate) => candidate.trim().length > 0)
   const errorLine = lines.find((candidate) => /^[A-Za-z]*(Error|Exception):/.test(candidate.trim()))
-  return (errorLine ?? lines[0] ?? text).trim().slice(0, 400)
+  return sliceAtCodeUnitLimit((errorLine ?? lines[0] ?? text).trim(), 400)
 }

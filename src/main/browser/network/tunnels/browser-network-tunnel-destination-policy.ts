@@ -3,12 +3,16 @@ import { BlockList, isIP } from 'node:net'
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os'
 
 /** Host-side escape hatch: `1` restores the unrestricted pre-policy behavior. */
-export const BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS_ENV =
-  'ORCA_BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS'
-export const BROWSER_TUNNEL_DESTINATION_BLOCKED = 'destination_blocked'
+const BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS_ENV = 'ORCA_BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS'
+const BROWSER_TUNNEL_DESTINATION_BLOCKED = 'destination_blocked'
 
 // not_loopback: a paired port forward named a host off the server's own loopback.
-export type BrowserTunnelDestinationBlockReason = 'link_local' | 'orca_listener' | 'not_loopback'
+/** `not_shared`: a host port a workspace teammate's forward does not reach (teammate-emulator-forwards.ts). */
+type BrowserTunnelDestinationBlockReason =
+  | 'link_local'
+  | 'orca_listener'
+  | 'not_loopback'
+  | 'not_shared'
 
 export class BrowserTunnelDestinationBlockedError extends Error {
   constructor(readonly reason: BrowserTunnelDestinationBlockReason) {
@@ -22,16 +26,24 @@ export function browserTunnelDestinationFailureCode(error: unknown, fallback: st
     : fallback
 }
 
-// Link-local holds cloud metadata and is rarely browsed; mapped/NAT64/6to4 forms embed the same IPv4.
+// Link-local holds cloud metadata and is rarely browsed; mapped/SIIT/compatible/NAT64/6to4 forms embed the same IPv4.
 const LINK_LOCAL_RULES: readonly BlockRule[] = [
   ['169.254.0.0', 16, 'ipv4'],
   ['::ffff:169.254.0.0', 112, 'ipv6'],
+  ['::ffff:0:169.254.0.0', 112, 'ipv6'],
+  ['::169.254.0.0', 112, 'ipv6'],
   ['64:ff9b::a9fe:0', 112, 'ipv6'],
+  ['64:ff9b:1::a9fe:0', 112, 'ipv6'],
   ['2002:a9fe::', 32, 'ipv6'],
   ['fe80::', 10, 'ipv6'],
   ['fd00:ec2::254', 128, 'ipv6'],
   ['100.100.100.200', 32, 'ipv4'],
-  ['::ffff:100.100.100.200', 128, 'ipv6']
+  ['::ffff:100.100.100.200', 128, 'ipv6'],
+  ['::ffff:0:100.100.100.200', 128, 'ipv6'],
+  ['::100.100.100.200', 128, 'ipv6'],
+  ['64:ff9b::6464:64c8', 128, 'ipv6'],
+  ['64:ff9b:1::6464:64c8', 128, 'ipv6'],
+  ['2002:6464:64c8::', 48, 'ipv6']
 ]
 
 const METADATA_HOSTNAMES = new Set([
@@ -43,7 +55,7 @@ const METADATA_HOSTNAMES = new Set([
 ])
 
 /** inet_aton forms (`2852039166`, `0xa9.0xfe.0xa9fe`, `169.254.43518`) that isIP rejects but resolvers accept. */
-export function inetAtonIPv4(host: string): string | null {
+function inetAtonIPv4(host: string): string | null {
   const parts = host.split('.')
   if (parts.length > 4) {
     return null
@@ -74,10 +86,17 @@ export function inetAtonIPv4(host: string): string | null {
 const SELF_RULES: readonly BlockRule[] = [
   ['127.0.0.0', 8, 'ipv4'],
   ['::ffff:127.0.0.0', 104, 'ipv6'],
+  ['::ffff:0:127.0.0.0', 104, 'ipv6'],
+  ['::127.0.0.0', 104, 'ipv6'],
+  ['64:ff9b::127.0.0.0', 104, 'ipv6'],
+  ['2002:7f00::', 24, 'ipv6'],
   ['::1', 128, 'ipv6'],
   ['0.0.0.0', 8, 'ipv4'],
   ['::', 128, 'ipv6'],
-  ['::ffff:0.0.0.0', 104, 'ipv6']
+  ['::ffff:0.0.0.0', 104, 'ipv6'],
+  ['::ffff:0:0.0.0.0', 104, 'ipv6'],
+  ['64:ff9b::0.0.0.0', 104, 'ipv6'],
+  ['2002::', 24, 'ipv6']
 ]
 
 function stripIpv6Zone(address: string): string {
@@ -104,7 +123,7 @@ function buildBlockList(rules: readonly BlockRule[]): BlockList {
 // Built on first use so modules that only import a port reservation never construct BlockLists.
 let linkLocalAddresses: BlockList | null = null
 let selfAddresses: BlockList | null = null
-// Same refresh/throw-safety as runtime/rpc/on-link-prefixes.ts, which can't be imported where node:net is mocked.
+// Same refresh/throw-safety as the runtime RPC's on-link-prefixes.ts, which can't be imported where node:net is mocked.
 const OWN_ADDRESS_REFRESH_MS = 5_000
 let ownAddresses: { list: BlockList; readAt: number } | null = null
 
@@ -159,7 +178,7 @@ export function isBrowserTunnelPolicyDisabled(env: Record<string, string | undef
   return env[BROWSER_TUNNEL_ALLOW_ALL_DESTINATIONS_ENV] === '1'
 }
 
-export function browserTunnelAddressBlockReason(
+function browserTunnelAddressBlockReason(
   address: string,
   port: number
 ): BrowserTunnelDestinationBlockReason | null {

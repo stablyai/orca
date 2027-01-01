@@ -5,11 +5,11 @@ import type {
   BrowserPagePromptDetails,
   BrowserPagePromptKind,
   BrowserPagePromptRequest
-} from '../../../../../shared/browser/prompts/browser-page-prompt'
+} from '#shared/browser/prompts/browser-page-prompt'
 import {
   useConfirmationDialog,
   type ConfirmationDialogContextValue
-} from '@/components/dismiss/confirmation/confirmation-dialog-context'
+} from '@/lib/confirmation/confirmation-dialog-context'
 import {
   refreshBrowserWorkspaceOwner,
   resolveBrowserWorkspaceOwner,
@@ -17,11 +17,16 @@ import {
 } from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { browserGuestActivity, onBrowserGuestActivity } from '../host-guest/browser-guest-activity'
+import {
+  browserGuestActivity,
+  onBrowserGuestActivity
+} from '@/lib/browser/guest/browser-guest-activity'
 import {
   clearHeldBrowserPagePrompts,
   moveHeldBrowserPagePromptWorktree,
+  recordAskingBrowserPage,
   recordHeldBrowserPagePrompt,
+  releaseAskingBrowserPage,
   releaseHeldBrowserPagePrompt
 } from './browser-page-prompt-held-state'
 
@@ -105,6 +110,8 @@ function askWithHandlers(
   signal: AbortSignal
 ): Promise<unknown> {
   switch (request.kind) {
+    case 'cookie-import':
+      return handlers['cookie-import'].ask(confirm, request.details, signal)
     case 'external-app':
       return handlers['external-app'].ask(confirm, request.details, signal)
     case 'http-auth':
@@ -199,6 +206,7 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
     const bucket = pendingByPageId.get(pageId)
     if (bucket) {
       bucket.delete(entry)
+      releaseAskingBrowserPage(pageId)
       if (bucket.size === 0) {
         pendingByPageId.delete(pageId)
       }
@@ -355,6 +363,7 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
         pendingByPageId.set(request.browserPageId, bucket)
       }
       bucket.add(entry)
+      recordAskingBrowserPage(request.browserPageId)
     }
     syncWatchers()
     reconcileEntry(entry, state)

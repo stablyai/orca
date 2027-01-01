@@ -1,3 +1,9 @@
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import type { PaletteFilterOption } from './palette-filter-options'
 
 export const FILTER_OPTION_ROW_HEIGHT = 32
@@ -5,11 +11,11 @@ export const FILTER_OPTION_ROW_HEIGHT = 32
 export const FILTER_OPTION_LIST_MAX_HEIGHT = 280
 
 /** Collapse large selected groups so unselected options remain discoverable; chips still remove individual selections. */
-export const FILTER_OPTION_MAX_PINNED_SELECTED = 12
+const FILTER_OPTION_MAX_PINNED_SELECTED = 12
 
 export type FilterOptionRankMode = 'registry' | 'popularity'
 
-export type RankedPaletteFilterOptions = {
+type RankedPaletteFilterOptions = {
   /** Selected (when not collapsed) then unselected — full list; UI virtualizes. */
   ordered: readonly PaletteFilterOption[]
   selectedCount: number
@@ -21,7 +27,7 @@ export type RankedPaletteFilterOptions = {
 }
 
 export function buildPaletteFilterOptionSearchText(label: string, detail: string): string {
-  return detail ? `${label} ${detail}`.toLowerCase() : label.toLowerCase()
+  return foldSearchText(detail ? `${label} ${detail}` : label)
 }
 
 function compareByPopularity(a: PaletteFilterOption, b: PaletteFilterOption): number {
@@ -29,7 +35,7 @@ function compareByPopularity(a: PaletteFilterOption, b: PaletteFilterOption): nu
   if (countDelta !== 0) {
     return countDelta
   }
-  return a.label.localeCompare(b.label) || a.id.localeCompare(b.id)
+  return compareDisplayName(a.label, b.label) || a.id.localeCompare(b.id)
 }
 
 /** Keep selected rows undoable across search mismatches; rank the rest by popularity or registry order without capping the virtualized list. */
@@ -45,12 +51,17 @@ export function rankPaletteFilterOptions({
   query: string
   rankMode: FilterOptionRankMode
 }): RankedPaletteFilterOptions {
+  const composedQuery = toComposedSearchQuery(foldSearchText(query))
   const selected: PaletteFilterOption[] = []
   const unselected: PaletteFilterOption[] = []
   for (const option of options) {
     const isSelected = selectedIds.has(option.id)
     // Selected rows must stay reachable for unchecking even when they miss the query.
-    if (!isSelected && query && !option.searchText.includes(query)) {
+    if (
+      !isSelected &&
+      composedQuery.lower &&
+      !includesComposedSearchText(option.searchText, composedQuery)
+    ) {
       continue
     }
     if (isSelected) {

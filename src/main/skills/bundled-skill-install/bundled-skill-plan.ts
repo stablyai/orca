@@ -2,9 +2,10 @@ import { bundledSkillDigestOf } from './bundled-skill-plan-identity'
 import { join } from 'node:path'
 import type {
   BundledSkillOp,
+  BundledSkillOpKind,
   BundledSkillPlan,
   BundledSkillPlanEntry
-} from '../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import type { BundledSkillSource } from './bundled-skill-sources'
 import {
   hasCloudReceipt,
@@ -28,6 +29,7 @@ import {
   bundledSkillPathKey,
   linkPointsAt,
   resolveBundledSkillTargets,
+  retirableBesideLink,
   type BundledSkillTargetRequest,
   type BundledSkillTargetRoot
 } from './bundled-skill-targets'
@@ -45,7 +47,7 @@ export type BundledSkillPlanInput = BundledSkillTargetRequest & {
   sources: readonly BundledSkillSource[]
 }
 
-export type ResolvedBundledSkillPlan = {
+type ResolvedBundledSkillPlan = {
   plan: BundledSkillPlan
   roots: BundledSkillTargetRoot[]
 }
@@ -69,18 +71,37 @@ type SharedTarget = {
   besideAgentFiles?: boolean
 }
 
-const WRITES_SHARED_CURRENT = new Set<BundledSkillOp['kind']>([
-  'keep',
-  'write',
-  'update',
-  'replace'
-])
+const WRITES_SHARED_CURRENT = new Set<BundledSkillOpKind>(['keep', 'write', 'update', 'replace'])
 
 type PlannedTarget = {
   op: BundledSkillOp
+  /** An agent link into the shared slot, which it relies on. */
+  linksShared: boolean
   holdsOrcaCopy: boolean
   formerInstalled: boolean
   leaves: BundledSkillOp[]
+}
+
+function cloneBundledSkillOp(
+  op: BundledSkillOp,
+  cleanup: BundledSkillOp['cleanup'],
+  previous: BundledSkillOp['previous']
+): BundledSkillOp {
+  return {
+    path: op.path,
+    role: op.role,
+    agents: op.agents,
+    observed: op.observed,
+    kind: op.kind,
+    content: op.content,
+    linkTarget: op.linkTarget,
+    restoreFrom: op.restoreFrom,
+    reason: op.reason,
+    replaceable: op.replaceable,
+    requires: op.requires,
+    cleanup,
+    previous
+  }
 }
 
 /** Classifies one root's copy of the skill and decides its op, including another build's copy. */
@@ -91,8 +112,7 @@ async function planTarget(
 ): Promise<PlannedTarget> {
   const { filesystem, stateDirectory } = context.input
   const path = join(root.path, context.source.name)
-  const realPath = join(root.realPath, context.source.name)
-  const stateKeys = stateKeysFor(path, realPath)
+  const stateKeys = stateKeysFor(path, join(root.realPath, context.source.name))
   const classified = await classifyBundledSkillPath(
     filesystem,
     path,
@@ -110,7 +130,14 @@ async function planTarget(
   )
   const retiresFormer = former.previous.some((previous) => !previous.retain)
   const formerRoots = await planFormerRootPlacements(context, root)
-  let folderClass = bundledSkillFreshnessClass(classified, context.digest)
+  const linked = observed.kind === 'link' ? await filesystem.realpath(path) : null
+  const link = observed.kind === 'link' ? { target: observed.target, linked } : null
+  const linksShared =
+    link && shared ? await linkPointsAt(filesystem, path, link, shared.realPath) : false
+  // A link into the shared copy follows that copy's op, so its own class is never read.
+  let folderClass = linksShared
+    ? 'other'
+    : await bundledSkillFreshnessClass(filesystem, classified, linked, context)
   // Cloud receipts identify a different package; a current replaced copy must settle as keep.
   if (
     (classified.folderClass === 'released' || classified.folderClass === 'edited') &&
@@ -119,7 +146,7 @@ async function planTarget(
     folderClass = 'other'
   } else if (
     folderClass === 'edited' &&
-    (await isOtherBuildCopy(filesystem, context.input.destination, context.source, observed))
+    (await isOtherBuildCopy(filesystem, context.input.destination, context.source, observed, path))
   ) {
     // A newer build's bytes are unknown here; never call them stale or offer to downgrade them.
     folderClass = 'other-build'
@@ -131,35 +158,55 @@ async function planTarget(
     root,
     folderClass === 'absent'
   )
-  const base = { path, role: root.role, agents: root.agents, observed }
+  const makeOp = (
+    kind: BundledSkillOpKind,
+    fields?: {
+      content?: 'files' | 'link'
+      linkTarget?: string
+      restoreFrom?: BundledSkillOp['restoreFrom']
+      reason?: BundledSkillOp['reason']
+      replaceable?: boolean
+      requires?: string
+    }
+  ): BundledSkillOp => ({
+    path,
+    role: root.role,
+    agents: root.agents,
+    observed,
+    kind,
+    content: fields?.content,
+    linkTarget: fields?.linkTarget,
+    restoreFrom: fields?.restoreFrom,
+    reason: fields?.reason,
+    replaceable: fields?.replaceable,
+    requires: fields?.requires,
+    cleanup,
+    previous: undefined
+  })
   const leave = (reason: NonNullable<BundledSkillOp['reason']>, replaceable: boolean) =>
-    ({ ...base, kind: 'leave', reason, replaceable, cleanup }) satisfies BundledSkillOp
-  const files = (kind: 'write' | 'update' | 'copy' | 'replace'): BundledSkillOp => ({
-    ...base,
-    kind,
-    content: 'files',
-    cleanup
-  })
+    makeOp('leave', { reason, replaceable })
+  const files = (kind: 'write' | 'update' | 'copy' | 'replace'): BundledSkillOp =>
+    makeOp(kind, { content: 'files' })
   // Do not link until the shared-copy operation succeeds.
-  const linkToShared = (kind: 'link' | 'replace', target: SharedTarget): BundledSkillOp => ({
-    ...base,
-    kind,
-    content: 'link',
-    linkTarget: target.path,
-    requires: target.path,
-    cleanup
-  })
+  const linkToShared = (kind: 'link' | 'replace', target: SharedTarget): BundledSkillOp =>
+    makeOp(kind, { content: 'link', linkTarget: target.path, requires: target.path })
 
   const decide = async (): Promise<BundledSkillOp> => {
     if (observed.kind === 'unreadable') {
       return leave('unreadable', false)
     }
     if (restoreFrom) {
-      return { ...base, kind: 'restore', restoreFrom, cleanup }
+      return makeOp('restore', { restoreFrom })
+    }
+    if (shared && linksShared) {
+      // Retiring former placements into this link waits on the shared copy's own check.
+      return shared.current || shared.otherBuild
+        ? makeOp('keep', retiresFormer ? { requires: shared.path } : undefined)
+        : leave('shared-not-current', false)
     }
     switch (folderClass) {
       case 'current':
-        return { ...base, kind: 'keep', cleanup }
+        return makeOp('keep')
       case 'released':
         return files('update')
       case 'absent':
@@ -174,16 +221,6 @@ async function planTarget(
       case 'other-build':
       case 'other':
         break
-    }
-    if (
-      shared &&
-      observed.kind === 'link' &&
-      (await linkPointsAt(filesystem, path, observed.target, shared.realPath))
-    ) {
-      // Retiring former placements into this link waits on the shared copy's own check.
-      return shared.current || shared.otherBuild
-        ? { ...base, kind: 'keep', ...(retiresFormer ? { requires: shared.path } : {}), cleanup }
-        : leave('shared-not-current', false)
     }
     if (context.force !== 'all' && !context.force.has(bundledSkillPathKey(path))) {
       // Replacing another build's copy may downgrade it, so only an explicit --force offers that.
@@ -205,19 +242,22 @@ async function planTarget(
       ? files('update')
       : decision
   const keepsFormer = decided.kind === 'keep' && former.previous.every((entry) => entry.retain)
-  const previous = [...(keepsFormer ? [] : former.previous), ...formerRoots]
+  // Another manager's link: Orca never writes through it or retires what it resolves into.
+  const external = decided.kind === 'keep' && linked !== null && !linksShared
+  const retiring = [...(keepsFormer ? [] : former.previous), ...formerRoots]
+  const previous = external ? await retirableBesideLink(filesystem, linked, retiring) : retiring
   const op =
-    WRITES_SHARED_CURRENT.has(decided.kind) || decided.kind === 'copy' || decided.kind === 'link'
-      ? { ...decided, ...(previous.length ? { previous } : {}) }
+    previous.length &&
+    (WRITES_SHARED_CURRENT.has(decided.kind) || decided.kind === 'copy' || decided.kind === 'link')
+      ? cloneBundledSkillOp(decided, decided.cleanup, previous)
       : decided
   const leaves =
     op.kind === 'keep'
       ? formerLeavesBesideKeep(former, keptBesideAgentFiles(op, shared?.besideAgentFiles))
       : former.leaves
-  const result = { holdsOrcaCopy, formerInstalled: former.installed, leaves }
   const writes = op.kind !== 'keep' && op.kind !== 'leave'
   if (!writes && op.cleanup.length === 0 && !op.previous?.length) {
-    return { op, ...result }
+    return { op, holdsOrcaCopy, linksShared, formerInstalled: former.installed, leaves }
   }
   const blocked = (await hasPendingCloudTransaction(stateDirectory, stateKeys))
     ? 'busy'
@@ -225,11 +265,14 @@ async function planTarget(
       ? null
       : 'unwritable'
   if (!blocked) {
-    return { op, ...result }
+    return { op, holdsOrcaCopy, linksShared, formerInstalled: former.installed, leaves }
   }
   return {
-    op: { ...(writes ? leave(blocked, false) : op), cleanup: [], previous: undefined },
-    ...result
+    op: cloneBundledSkillOp(writes ? leave(blocked, false) : op, [], undefined),
+    holdsOrcaCopy,
+    linksShared,
+    formerInstalled: former.installed,
+    leaves
   }
 }
 
@@ -248,7 +291,6 @@ async function planSkill(
     sharedRoot: roots.find((root) => root.role === 'shared')
   }
   const sharedRoot = roots.find((root) => root.role === 'shared')
-  const agentRoots = roots.filter((root) => root.role === 'agent')
   const sharedTarget = sharedRoot ? await planTarget(context, sharedRoot, null) : null
   const shared: SharedTarget | null =
     sharedRoot && sharedTarget
@@ -262,7 +304,7 @@ async function planSkill(
       : null
   const planAgents = async (target: SharedTarget | null) => {
     const agents: PlannedTarget[] = []
-    for (const root of agentRoots) {
+    for (const root of roots.filter((entry) => entry.role === 'agent')) {
       agents.push(await planTarget(context, root, target))
     }
     return agents
@@ -284,7 +326,7 @@ async function planSkill(
     sharedTarget &&
     (sharedTarget.formerInstalled ||
       isPresent(sharedTarget.op) ||
-      agents.some((target) => target.op.kind === 'keep' && target.op.observed.kind === 'link'))
+      agents.some((target) => target.op.kind === 'keep' && target.linksShared))
   if (!keepShared && shared?.current) {
     agents = await planAgents({ ...shared, current: false })
   }

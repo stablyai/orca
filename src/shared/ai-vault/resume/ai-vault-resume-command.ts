@@ -8,6 +8,7 @@ import { kiroHomeFromSessionFilePath, normalizeAiVaultResumeFilePath } from './a
 import { dshHomeFromSessionFilePath } from '../../dsh-session-log'
 import { ompTranscriptProfileArgs } from '../../agent-launch/startup/omp-profile'
 import { hermesStateDbProfileArgs } from '../../agent-launch/startup/hermes-profile'
+import { reconcileHermesResumeProfile } from '../../agent-launch/startup/hermes-resume-profile'
 import { TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
 import {
   clearEnvCommand,
@@ -17,7 +18,12 @@ import {
   type AgentStartupShell,
   withoutEnvCommand
 } from '../../agent-launch/startup/tui-agent-startup-shell'
-import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
+import { withPowerShellCallOperator } from '../../agent-launch/startup/powershell-call-operator'
+import {
+  isBuiltInAiVaultAgent,
+  type AiVaultAgent,
+  type AiVaultSession
+} from '../contracts/ai-vault-types'
 
 export function buildAiVaultResumeCommand(args: {
   agent: AiVaultAgent
@@ -32,7 +38,13 @@ export function buildAiVaultResumeCommand(args: {
 }): string {
   const { agent, sessionId, cwd, platform, commandOverride, codexHome, resumeFilePath, shell } =
     args
-  const baseCommand = commandOverride?.trim() || defaultAiVaultResumeCommandBase(agent)
+  if (!isBuiltInAiVaultAgent(agent)) {
+    return ''
+  }
+  const baseCommand = withPowerShellCallOperator(
+    commandOverride?.trim() || defaultAiVaultResumeCommandBase(agent),
+    shell
+  )
   // OMP/Prime --resume accepts absolute transcript paths across custom roots/WSL; default-store ID lookup would miss them. Fall back to ID without a path.
   const resumeTarget =
     (agent === 'omp' || agent === 'prime-agent') && resumeFilePath?.trim()
@@ -52,10 +64,22 @@ export function buildAiVaultResumeCommand(args: {
         ? hermesStateDbProfileArgs(resumeFilePath)
         : []
   const referencePath = normalizeAiVaultResumeFilePath(resumeFilePath ?? undefined, platform)
+  const hermesCommand =
+    agent === 'hermes' && profileArgs[1] !== undefined
+      ? reconcileHermesResumeProfile(
+          baseCommand,
+          profileArgs[1],
+          shell ?? (platform === 'win32' ? 'cmd' : 'posix')
+        )
+      : null
   const resumeCommand =
     isAntigravityReferenceSession({ agent, filePath: referencePath }) && referencePath
       ? `${baseCommand} --prompt-interactive ${quoteResumeArg(antigravityTranscriptReferencePrompt(referencePath), platform, shell)}`
-      : buildAgentResumeInvocation(agent, [baseCommand, ...profileArgs].join(' '), sessionArg)
+      : buildAgentResumeInvocation(
+          agent,
+          hermesCommand ?? [baseCommand, ...profileArgs].join(' '),
+          sessionArg
+        )
 
   const kiroHome = agent === 'kiro' ? kiroHomeFromSessionFilePath(referencePath) : null
   const dshHome = agent === 'dsh' ? dshHomeFromSessionFilePath(referencePath) : null
@@ -196,6 +220,9 @@ export function realHomeCodexResumeEnvDeletion(
 }
 
 function defaultAiVaultResumeCommandBase(agent: AiVaultAgent): string {
+  if (!isBuiltInAiVaultAgent(agent)) {
+    return ''
+  }
   if (agent === 'cursor') {
     return 'cursor-agent'
   }
@@ -239,6 +266,7 @@ function buildAgentResumeInvocation(
     case 'claude':
     case 'zcode':
     case 'cursor':
+    case 'gemini':
     case 'grok':
     case 'hermes':
     case 'devin':
@@ -256,6 +284,8 @@ function buildAgentResumeInvocation(
       return `${baseCommand} --resume-id ${sessionArg}`
     case 'dsh':
       return `${baseCommand} --backend=dsh --resume ${sessionArg}`
+    default:
+      return ''
   }
 }
 

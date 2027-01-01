@@ -1,8 +1,12 @@
 import type { AppState } from '@/store/types'
-import { buildParentPrChecksProjection } from './parent-pr-checks-rows'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { reviewRepositoryOf } from '@/lib/source-control/review/review-owner'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
+import { buildParentPrChecksProjection, buildParentPrChecksRow } from './parent-pr-checks-rows'
 import type {
   BuildParentPrChecksRowsArgs,
-  ParentPrChecksProjection
+  ParentPrChecksProjection,
+  ParentPrChecksRow
 } from './parent-pr-checks-row-types'
 
 type ReviewCacheState = Pick<AppState, 'checksCache' | 'hostedReviewCache' | 'prCache'>
@@ -11,12 +15,12 @@ type ProjectionInputs = Omit<
   BuildParentPrChecksRowsArgs,
   'checksCache' | 'hostedReviewCache' | 'prCache'
 >
-type ProjectionBuilder = (args: BuildParentPrChecksRowsArgs) => ParentPrChecksProjection
 type CacheDependency = {
   cacheName: ReviewCacheName
   key: string
   value: unknown
 }
+type TrackedRow = { dependencies: CacheDependency[]; row: ParentPrChecksRow }
 
 function selectCacheReferences(state: ReviewCacheState): ReviewCacheState {
   // Pick narrows the type, not the object received from the store.
@@ -34,7 +38,6 @@ function trackCacheReads<K extends ReviewCacheName>(
 ): ReviewCacheState[K] {
   return new Proxy(state[cacheName], {
     get: (target, property, receiver) => {
-      // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy get trap default forward.
       const value = Reflect.get(target, property, receiver)
       if (typeof property === 'string') {
         dependencies.push({ cacheName, key: property, value })
@@ -66,37 +69,51 @@ function cacheReferencesAreCurrent(
   )
 }
 
-export function createParentPrChecksProjectionSelector(
-  inputs: ProjectionInputs,
-  buildProjection: ProjectionBuilder = buildParentPrChecksProjection
-): (state: ReviewCacheState) => ParentPrChecksProjection {
+export function createParentPrChecksProjectionSelector({
+  worktrees,
+  repos,
+  ...inputs
+}: ProjectionInputs): (state: ReviewCacheState) => ParentPrChecksProjection {
+  const repoMap = getIndexedRepoMap(repos)
   let cached: {
     cacheReferences: ReviewCacheState
-    dependencies: CacheDependency[]
+    trackedRows: TrackedRow[]
     projection: ParentPrChecksProjection
   } | null = null
 
   return (state) => {
-    if (cached) {
-      if (cacheReferencesAreCurrent(state, cached.cacheReferences)) {
-        return cached.projection
-      }
-      if (dependenciesAreCurrent(state, cached.cacheReferences, cached.dependencies)) {
-        // Adopt unrelated replacement maps so later notifications stay O(1).
-        cached.cacheReferences = selectCacheReferences(state)
-        return cached.projection
-      }
+    const previous = cached
+    if (previous && cacheReferencesAreCurrent(state, previous.cacheReferences)) {
+      return previous.projection
     }
 
-    const dependencies: CacheDependency[] = []
-    // Provider refreshes replace maps frequently; track only keys read by this projection.
-    const projection = buildProjection({
-      ...inputs,
-      hostedReviewCache: trackCacheReads(state, 'hostedReviewCache', dependencies),
-      prCache: trackCacheReads(state, 'prCache', dependencies),
-      checksCache: trackCacheReads(state, 'checksCache', dependencies)
+    // Revalidation replaces entries one at a time; rebuild only the rows that read a changed entry.
+    const trackedRows = worktrees.map((worktree, index) => {
+      const tracked = previous?.trackedRows[index]
+      if (
+        previous &&
+        tracked &&
+        dependenciesAreCurrent(state, previous.cacheReferences, tracked.dependencies)
+      ) {
+        return tracked
+      }
+      const dependencies: CacheDependency[] = []
+      const row = buildParentPrChecksRow({
+        ...inputs,
+        worktree,
+        repo: reviewRepositoryOf(repoMap, worktree),
+        hostedReviewCache: trackCacheReads(state, 'hostedReviewCache', dependencies),
+        prCache: trackCacheReads(state, 'prCache', dependencies),
+        checksCache: trackCacheReads(state, 'checksCache', dependencies)
+      })
+      const isUnchanged = tracked && structuralValuesEqualIgnoringUndefined(tracked.row, row)
+      return { dependencies, row: isUnchanged ? tracked.row : row }
     })
-    cached = { cacheReferences: selectCacheReferences(state), dependencies, projection }
+    const projection =
+      previous && trackedRows.every(({ row }, index) => row === previous.trackedRows[index]?.row)
+        ? previous.projection
+        : buildParentPrChecksProjection(trackedRows.map(({ row }) => row))
+    cached = { cacheReferences: selectCacheReferences(state), trackedRows, projection }
     return projection
   }
 }

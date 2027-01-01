@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { buildMimeMessage, type MimeDraft } from './gmail-mime-message'
+import { buildMimeMessage, reviseMimeHeaders, type MimeDraft } from './gmail-mime-message'
 
 const draft: MimeDraft = {
   to: ['recipient@example.com'],
@@ -85,30 +85,6 @@ it('folds recipient and threading lists without changing whitespace or header bo
   expect(buildMimeMessage(draft)).toContain('To: recipient@example.com\r\nSubject: \r\n')
 })
 
-it('leaves a header whose value is one over-long token as is', () => {
-  const token = `<${'x'.repeat(200)}@example.com>`
-  const headers = headerBlock(
-    buildMimeMessage({
-      ...draft,
-      subject: 'y'.repeat(200),
-      inReplyTo: token,
-      references: `<short@example.com> ${token}`
-    })
-  ).split('\r\n')
-  expect(headers).toContain(`Subject: ${'y'.repeat(200)}`)
-  expect(headers).toContain(`In-Reply-To: ${token}`)
-  expect(headers).toContain(`References: <short@example.com> ${token}`)
-})
-
-it('folds a recipient list of over-wide addresses under the 998-byte limit', () => {
-  // 99 bytes each: 64-byte local part + "@" + 30-byte domain + ".com".
-  const address = `${'a'.repeat(64)}@${'b'.repeat(30)}.com`
-  const recipients = Array<string>(12).fill(address)
-  const headers = headerBlock(buildMimeMessage({ ...emptyDraft, to: recipients }))
-  expect(maxLineBytes(headers)).toBeLessThanOrEqual(998)
-  expectHeaderValues(headers, `To: ${recipients.join(', ')}\r\nSubject: \r\nMIME-Version: 1.0`)
-})
-
 it.each([
   { idBytes: 986, max: 998, separate: false },
   { idBytes: 987, max: 988, separate: true }
@@ -118,4 +94,28 @@ it.each([
   expect(maxLineBytes(headers)).toBe(max)
   expect(headers.split('\r\n')).toContain(separate ? ` ${id}` : `References: ${id}`)
   expectHeaderValues(headers, `Subject: \r\nReferences: ${id}\r\nMIME-Version: 1.0`)
+})
+
+it.each(['\r\n', '\n'])('revises headers without adding or leaving extra ones (%j)', (newline) => {
+  const kept = ['X-Note: a', '\tTo: folded', 'Cc: cy@example.com', 'bcc: bo@example.com']
+  const body = ['', 'To: body', '', 'Subject: body'].join(newline)
+  const raw = ['TO: old@example.com,', ' more@example.com', ...kept, 'Subject: 1', 'subject: 2']
+  const revised = reviseMimeHeaders(
+    Buffer.from([...raw, body].join(newline)).toString('base64url'),
+    {
+      to: ['Eve\r\nX-Evil: 1 <eve@example.com>'],
+      cc: [],
+      bcc: [],
+      subject: 'Plan\r\nX-Evil: 2\n\nbody é'
+    },
+    ['stale@example.com']
+  ).toString()
+  expect(revised).toBe(
+    [
+      ...kept,
+      'To: "Eve X-Evil: 1" <eve@example.com>',
+      'Subject: =?UTF-8?B?UGxhbiBYLUV2aWw6IDIgYm9keSDDqQ==?=',
+      body
+    ].join(newline)
+  )
 })

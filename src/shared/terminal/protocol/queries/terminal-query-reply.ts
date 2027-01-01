@@ -48,7 +48,7 @@ const QUERY_REPLY_PREFIX_RES = [
 ] as const
 /* oxlint-enable no-control-regex */
 
-function terminalQueryReplyEnd(data: string, start: number): number {
+export function terminalQueryReplyEnd(data: string, start: number): number {
   if (start >= data.length || data[start] !== ESC) {
     return -1
   }
@@ -89,7 +89,7 @@ function cookedEchoSafeReplyEnd(data: string, start: number): number {
 }
 
 /** Split cooked-echo-risk-only payloads, including old-client 2031 answers and rapid theme flips; mixed key/reply payloads fall through to raw write. */
-export function extractOnlyCookedEchoSafeQueryReplies(data: string): string[] | null {
+function extractOnlyCookedEchoSafeQueryReplies(data: string): string[] | null {
   if (data.length < 4 || data[0] !== ESC) {
     return null
   }

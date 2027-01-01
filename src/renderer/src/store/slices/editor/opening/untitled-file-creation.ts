@@ -1,46 +1,56 @@
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   assertEditorFileOperationCurrent,
   captureEditorFileOperationProvenance
 } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
-import {
-  createUntitledMarkdownFile,
-  type UntitledMarkdownFileInfo
-} from '@/lib/editor/file-operations/create-untitled-markdown'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { UntitledMarkdownFileInfo } from '@/lib/editor/file-operations/create-untitled-markdown'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
-import { findGroupForTab } from '../../tabs/tab-group-state'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
+import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import type { EditorSlice } from '../types/editor-slice'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
-export type UntitledFileCreationContext = {
+type UntitledFileCreationContext = {
   worktreePath: string
   worktreeId: string
   connectionId: string | undefined
   target: RuntimeClientTarget
-  operationProvenance: EditorFileOperationProvenance
+  /** Absent for the floating workspace, whose files no host owns. */
+  operationProvenance?: EditorFileOperationProvenance
   expectedSshConnectionGeneration?: number
   expectedSshTargetId?: string
   expectedExecutionHostId?: 'local' | `ssh:${string}`
-  assertOperationCurrent: () => void
+  assertOperationCurrent?: () => void
 }
 
-/** Creates an untitled file at the active workspace's root on its own host (local, SSH or a
+/** Creates an untitled file at the owning workspace's root on its own host (local, SSH or a
  *  runtime) and opens it; null from `create` means the user cancelled. */
 export async function createUntitledFileInActiveWorkspace(
-  get: EditorGet,
+  get: AppStoreGet,
   groupId: string | undefined,
   create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
-  failureMessage: string
+  failureMessage: string,
+  isCurrentRequest?: () => boolean
 ): Promise<boolean> {
   const state = get()
-  const worktreeId = state.activeWorktreeId
+  const target = resolveCreationTarget(state, groupId)
+  const worktreeId = target.worktreeId
+  if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+    return createUntitledFloatingFile(get, target.groupId, create, failureMessage, isCurrentRequest)
+  }
   const worktree = worktreeId ? state.getKnownWorktreeById(worktreeId) : undefined
   if (!worktreeId || !worktree) {
+    return false
+  }
+  const memberReason = workspaceMemberReason(state, worktreeId)
+  if (memberReason) {
+    toast.error(memberReason)
     return false
   }
   try {
@@ -67,60 +77,84 @@ export async function createUntitledFileInActiveWorkspace(
       assertOperationCurrent: () =>
         assertEditorFileOperationCurrent(get(), worktreeId, operationProvenance)
     })
-    if (!fileInfo) {
-      return false
-    }
-    get().openFile(fileInfo, { preview: false, targetGroupId: groupId, focusEditor: true })
-    return true
+    return await openCreatedFile(get, fileInfo, groupId, isCurrentRequest)
   } catch (err) {
-    toast.error(extractIpcErrorMessage(err, failureMessage))
+    if (isCurrentRequest?.() !== false) {
+      toast.error(extractIpcErrorMessage(err, failureMessage))
+    }
     return false
   }
 }
 
-/** Seeds `untitled<extension>` in the floating workspace for floating targets, else the active one. */
+async function openCreatedFile(
+  get: AppStoreGet,
+  file: UntitledMarkdownFileInfo | null,
+  groupId: string | undefined,
+  isCurrentRequest?: () => boolean
+): Promise<boolean> {
+  // A stat followed by delete can erase a concurrent writer's changes (#23772).
+  if (!file || isCurrentRequest?.() === false) {
+    return false
+  }
+  const opened = await get().openFile(
+    file,
+    {
+      preview: false,
+      targetGroupId: groupId,
+      focusEditor: true,
+      suppressActiveRuntimeFallback: file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID,
+      requireShownForResult: true,
+      newlyCreated: true
+    },
+    isCurrentRequest
+  )
+  return Boolean(opened)
+}
+
+/** Floating files live in this app's own scratch directory, never on the focused runtime. */
+async function createUntitledFloatingFile(
+  get: AppStoreGet,
+  groupId: string | undefined,
+  create: (context: UntitledFileCreationContext) => Promise<UntitledMarkdownFileInfo | null>,
+  failureMessage: string,
+  isCurrentRequest?: () => boolean
+): Promise<boolean> {
+  try {
+    const directory = await window.api.app.getFloatingMarkdownDirectory()
+    if (!directory || isCurrentRequest?.() === false) {
+      return false
+    }
+    const fileInfo = await create({
+      worktreePath: directory,
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+      connectionId: undefined,
+      target: { kind: 'local' }
+    })
+    return await openCreatedFile(get, fileInfo, groupId, isCurrentRequest)
+  } catch (err) {
+    if (isCurrentRequest?.() !== false) {
+      toast.error(extractIpcErrorMessage(err, failureMessage))
+    }
+    return false
+  }
+}
+
+/** Seeds `untitled<extension>` in the workspace that owns `groupId`. */
 async function openSeededUntitledFile(
-  get: EditorGet,
+  get: AppStoreGet,
   extension: string,
   readContent: () => Promise<string>,
   groupId?: string
 ): Promise<boolean> {
-  const failureMessage = translate('auto.store.pluginNewFile.failed', "Couldn't create the file.")
-  // An empty floating panel's + menu passes the workspace ID in place of a group ID.
-  const emptyFloatingPanel = groupId === FLOATING_TERMINAL_WORKTREE_ID
-  if (
-    emptyFloatingPanel ||
-    (groupId && findGroupForTab(get().groupsByWorktree, FLOATING_TERMINAL_WORKTREE_ID, groupId))
-  ) {
-    try {
-      const directory = await window.api.app.getFloatingMarkdownDirectory()
-      if (!directory) {
-        return false
-      }
-      const fileInfo = await createUntitledMarkdownFile(
-        directory,
-        FLOATING_TERMINAL_WORKTREE_ID,
-        undefined,
-        { kind: 'local' },
-        { newFile: { extension, content: await readContent() } }
-      )
-      get().openFile(fileInfo, {
-        preview: false,
-        targetGroupId: emptyFloatingPanel ? undefined : groupId,
-        focusEditor: true,
-        suppressActiveRuntimeFallback: true
-      })
-      return true
-    } catch (err) {
-      toast.error(extractIpcErrorMessage(err, failureMessage))
-      return false
-    }
-  }
   return createUntitledFileInActiveWorkspace(
     get,
     groupId,
-    async (context) =>
-      createUntitledMarkdownFile(
+    async (context) => {
+      const { createUntitledMarkdownFile } = await loadChunkWithRetry(
+        () => import('@/lib/editor/file-operations/create-untitled-markdown'),
+        { reloadKey: 'untitled-file-creation', canRecover: () => false }
+      )
+      return createUntitledMarkdownFile(
         context.worktreePath,
         context.worktreeId,
         context.connectionId,
@@ -133,14 +167,15 @@ async function openSeededUntitledFile(
           expectedExecutionHostId: context.expectedExecutionHostId,
           assertOperationCurrent: context.assertOperationCurrent
         }
-      ),
-    failureMessage
+      )
+    },
+    translate('auto.store.pluginNewFile.failed', "Couldn't create the file.")
   )
 }
 
 export function createPluginNewFileActions(
-  _set: EditorSet,
-  get: EditorGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openNewPluginFileInActiveWorkspace' | 'openBlankFileInActiveWorkspace'> {
   return {
     openNewPluginFileInActiveWorkspace: async (newFile, groupId) => {

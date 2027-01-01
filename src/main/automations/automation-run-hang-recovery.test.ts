@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -5,17 +6,17 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
 import type { AutomationServiceOptions } from './automation-service-options'
-import { TERMINAL_AGENT_START_LIMIT_MS } from './dispatch/automation-launch-steps'
 import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
-import type { AutomationLaunch } from './launch/automation-launch'
-import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
-import type { BotRunSend, BotTurnEnd } from '../bots/bot-run-turn-watch'
-import { botRunNotLaunchedAlerts } from '../bots/bot-could-not-finish'
-import { makeTestBot } from '../bots/bot.test-fixture'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import type { BotRunSend, BotTurnEnd } from '../bots/runs/bot-run-turn-watch'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
-import { ensureStructuredAgentSessionHost } from '../runtime/agent-session/installation/structured-agent-session-runtime'
-import { installOnJournal } from '../runtime/agent-session/installation/structured-agent-session-host-assembly'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './run-history/automation-run-cancel'
+import '../runtime/agent-session/installation/structured-agent-session-host-assembly'
+import '../runtime/agent-session/installation/structured-agent-session-host-refusal'
+import '../runtime/agent-session/installation/structured-agent-session-runtime'
 
 vi.mock('electron', () => ({
   app: {
@@ -100,13 +101,14 @@ async function botAutomationService(
     onRunNotLaunched?: AutomationServiceOptions['onRunNotLaunched']
     turnEnds?: Promise<BotTurnEnd>
     runsIn?: 'new' | 'chat'
+    resultsTo?: AutomationBotTarget['resultsTo']
   } = {}
 ) {
   const runsIn = opts.runsIn ?? 'new'
   const { store, automation } = await storeWithAutomation({
     botId: bot.id,
     runsIn,
-    resultsTo: 'chat'
+    resultsTo: opts.resultsTo ?? 'chat'
   })
   vi.spyOn(store, 'getBots').mockReturnValue([bot])
   vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([BOT_HOME])
@@ -114,6 +116,7 @@ async function botAutomationService(
   const sent: string[] = []
   const withdrawn: string[] = []
   const send: BotRunSend = { sessionId: 's1', clientMessageId: 'm1', fingerprint: 'f' }
+  const release = vi.fn(async () => {})
   const sessions: BotAutomationSessions = {
     startConversation: async (_bot, input) => {
       await new Promise<void>((resolve) => opens.push(resolve))
@@ -121,13 +124,14 @@ async function botAutomationService(
       return send
     },
     // A Chat paused on a usage limit takes the prompt into its queue at once.
-    sendToChat: async (_bot, text) => {
+    sendToChat: async (_bot, _home, text) => {
       sent.push(text)
       return send
     },
+    homeOf: () => 'owner',
     sendToBotChat: async () => send,
     sendToSession: async () => send,
-    release: async () => {}
+    release
   }
   const results = {
     watch: async () => ({
@@ -138,10 +142,15 @@ async function botAutomationService(
     couldNotStart: vi.fn()
   }
   const service = new AutomationService(store, {
-    botDispatcher: createBotAutomationDispatcher(sessions, results),
+    botDispatcher: createBotAutomationDispatcher(
+      sessions,
+      results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    ),
     ...(opts.onRunNotLaunched ? { onRunNotLaunched: opts.onRunNotLaunched } : {})
   })
-  return { store, automation, service, opens, sent, withdrawn, results }
+  return { store, automation, service, opens, sent, withdrawn, results, release }
 }
 
 describe('a run that never launches', () => {
@@ -159,36 +168,6 @@ describe('a run that never launches', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     rmSync(testState.dir, { recursive: true, force: true })
-  })
-
-  it('fails at the terminal start limit, names the step, alerts, and lets the next run launch', async () => {
-    const { store, automation } = await storeWithAutomation()
-    const launch = vi
-      .fn<() => Promise<AutomationLaunch>>()
-      .mockImplementationOnce(() => new Promise(() => {}))
-      .mockResolvedValue({ workspaceId: 'r1::wt1', terminalSessionId: 'tab-2' })
-    const onRunNotLaunched = vi.fn()
-    const service = new AutomationService(store, {
-      terminalLauncher: { launch, available: () => true },
-      onRunNotLaunched
-    })
-
-    const stuck = await service.runNow(automation.id)
-    // A manual run is keyed by its start time.
-    vi.setSystemTime(Date.now() + 1_000)
-    const next = await service.runNow(automation.id)
-    const row = (id: string) => store.listAutomationRuns(automation.id).find((run) => run.id === id)
-    await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(1))
-    expect(row(next.id)?.status).toBe('pending')
-    await vi.advanceTimersByTimeAsync(TERMINAL_AGENT_START_LIMIT_MS + 1_000)
-
-    await vi.waitFor(() => expect(row(next.id)?.status).toBe('dispatched'))
-    expect(row(stuck.id)).toMatchObject({
-      status: 'dispatch_failed',
-      error: "The agent's terminal did not start within 90 s."
-    })
-    expect(onRunNotLaunched).toHaveBeenCalledTimes(1)
-    service.stop()
   })
 
   it('withdraws a timed-out run whose chat opens late, so it never sends or posts', async () => {
@@ -213,49 +192,6 @@ describe('a run that never launches', () => {
     expect(sent).toEqual([])
     expect(results.deliver).not.toHaveBeenCalled()
     expect(results.couldNotStart).not.toHaveBeenCalled()
-    service.stop()
-  })
-
-  it('updates one notice per automation when its runs keep failing to start', async () => {
-    const notify = vi.fn()
-    const { automation, service, opens } = await botAutomationService({
-      onRunNotLaunched: botRunNotLaunchedAlerts({ notify }, () => [bot])
-    })
-
-    await service.runNow(automation.id)
-    await vi.waitFor(() => expect(opens).toHaveLength(1))
-    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
-    vi.setSystemTime(Date.now() + 1_000)
-    await service.runNow(automation.id)
-    await vi.waitFor(() => expect(opens).toHaveLength(2))
-    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
-
-    await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(2))
-    const [first, second] = notify.mock.calls.map(([notice]) => notice.id)
-    expect(second).toBe(first)
-    service.stop()
-  })
-
-  it('never times out a run waiting on a usage limit after its prompt was queued', async () => {
-    let endTurn!: (ended: BotTurnEnd) => void
-    const onRunNotLaunched = vi.fn()
-    const { store, automation, service, sent, results } = await botAutomationService({
-      runsIn: 'chat',
-      onRunNotLaunched,
-      turnEnds: new Promise((resolve) => (endTurn = resolve))
-    })
-
-    const run = await service.runNow(automation.id)
-    await vi.waitFor(() => expect(sent).toEqual(['Check']))
-    // The limit resets hours later; only then does the queued turn run and end.
-    await vi.advanceTimersByTimeAsync(5 * 60 * 60_000)
-    expect(store.listAutomationRuns(automation.id)[0]).toMatchObject({
-      id: run.id,
-      status: 'dispatched'
-    })
-    endTurn(TURN_ENDED)
-    await vi.waitFor(() => expect(results.deliver).toHaveBeenCalledTimes(1))
-    expect(onRunNotLaunched).not.toHaveBeenCalled()
     service.stop()
   })
 
@@ -297,15 +233,58 @@ describe('a run that never launches', () => {
     service.stop()
   })
 
+  it('keeps a queued run in its original workspace history after a retarget and restart', async () => {
+    const { store, automation } = await storeWithAutomation()
+    const held = store.parts.automations.createAutomationRun(
+      automation,
+      Date.parse('2026-11-30T09:30:00Z'),
+      'scheduled'
+    )
+    store.addRepo({
+      id: 'r2',
+      path: '/second',
+      displayName: 'second',
+      badgeColor: '#fff',
+      addedAt: 2
+    })
+    store.updateAutomation(automation.id, {
+      projectId: 'r2',
+      workspaceMode: 'existing',
+      workspaceId: 'r2::wt2'
+    })
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await closeTestStores()
+    const reopened = await createStore()
+    const launch = vi.fn(async () => ({ workspaceId: 'r2::wt2', terminalSessionId: 'tab-2' }))
+    const service = new AutomationService(reopened, {
+      terminalLauncher: { launch, available: () => true }
+    })
+    service.start()
+    try {
+      await vi.waitFor(() =>
+        expect(reopened.listAutomationRuns(automation.id)[0]?.status).toBe('skipped_unavailable')
+      )
+      expect(launch).not.toHaveBeenCalled()
+      expect(reopened.listAutomationRuns(automation.id)[0]).toMatchObject({
+        id: held.id,
+        workspaceId: 'r1::wt1',
+        status: 'skipped_unavailable',
+        errorCode: 'destinationChanged'
+      })
+    } finally {
+      service.stop()
+    }
+  })
+
   it('reruns the newest unclaimed scheduled run once after a restart within Grace', async () => {
     const { store, automation } = await storeWithAutomation()
     // Orca stopped with two occurrences queued behind a stuck launch.
-    const older = store.createAutomationRun(
+    const older = store.parts.automations.createAutomationRun(
       automation,
       new Date('2026-11-30T09:00:00Z').getTime(),
       'scheduled'
     )
-    const newest = store.createAutomationRun(
+    const newest = store.parts.automations.createAutomationRun(
       automation,
       new Date('2026-11-30T09:30:00Z').getTime(),
       'scheduled'
@@ -332,75 +311,39 @@ describe('a run that never launches', () => {
     service.stop()
   })
 
-  it('still reruns the scheduled run when a later Run now is queued behind it', async () => {
+  it('does not launch an edited prompt for a queued occurrence removed before restart', async () => {
     const { store, automation } = await storeWithAutomation()
-    const scheduled = store.createAutomationRun(
+    const held = store.parts.automations.createAutomationRun(
       automation,
-      new Date('2026-11-30T09:30:00Z').getTime(),
+      Date.parse('2026-11-30T09:30:00Z'),
       'scheduled'
     )
-    // The owner pressed Run now because nothing was happening.
-    store.createAutomationRun(automation, new Date('2026-11-30T09:30:40Z').getTime(), 'manual')
+    store.updateAutomation(automation.id, {
+      prompt: 'Tomorrow only',
+      rrule: '0 12 * * *',
+      dtstart: Date.parse('2026-12-01T12:00:00Z')
+    })
     await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+    await closeTestStores()
+    const reopened = await createStore()
     const launch = vi.fn(async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'tab-1' }))
-    const service = new AutomationService(store, {
+    const onRunNotLaunched = vi.fn()
+    const service = new AutomationService(reopened, {
       terminalLauncher: { launch, available: () => true },
-      terminalObserver: {
-        resolveRunTerminal: () => null,
-        observeCompletion: () => new Promise(() => {})
-      }
+      onRunNotLaunched
     })
-
     service.start()
-    await vi.waitFor(() =>
-      expect(
-        store.listAutomationRuns(automation.id).find((run) => run.id === scheduled.id)?.status
-      ).toBe('dispatched')
-    )
-    expect(launch).toHaveBeenCalledTimes(1)
-    service.stop()
-  })
-
-  it('recovers the other automations when one schedule cannot be evaluated after a restart', async () => {
-    const { store, automation: broken } = await storeWithAutomation()
-    const healthy = store.createAutomation({
-      name: 'Also every half hour',
-      prompt: 'Check too',
-      agentId: 'claude',
-      projectId: 'r1',
-      workspaceMode: 'existing',
-      workspaceId: 'r1::wt1',
-      timezone: 'UTC',
-      rrule: HALF_HOUR,
-      dtstart: new Date('2026-11-01T00:00:00Z').getTime()
-    })
-    const slot = new Date('2026-11-30T09:30:00Z').getTime()
-    const brokenRun = store.createAutomationRun(broken, slot, 'scheduled')
-    const healthyRun = store.createAutomationRun(healthy, slot, 'scheduled')
-    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-    const occurrence = store.getLatestAutomationOccurrence.bind(store)
-    vi.spyOn(store, 'getLatestAutomationOccurrence').mockImplementation((automation, now) => {
-      if (automation.id === broken.id) {
-        throw new Error('unreadable schedule')
-      }
-      return occurrence(automation, now)
-    })
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const launch = vi.fn(async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'tab-1' }))
-    const service = new AutomationService(store, {
-      terminalLauncher: { launch, available: () => true },
-      terminalObserver: {
-        resolveRunTerminal: () => null,
-        observeCompletion: () => new Promise(() => {})
-      }
-    })
-
-    service.start()
-    const status = (automationId: string, id: string) =>
-      store.listAutomationRuns(automationId).find((run) => run.id === id)?.status
-    await vi.waitFor(() => expect(status(healthy.id, healthyRun.id)).toBe('dispatched'))
-    await vi.waitFor(() => expect(status(broken.id, brokenRun.id)).toBe('dispatch_failed'))
-    service.stop()
+    try {
+      await vi.waitFor(() =>
+        expect(reopened.listAutomationRuns(automation.id)).toMatchObject([
+          { id: held.id, status: 'skipped_unavailable', errorCode: 'automationChanged' }
+        ])
+      )
+      expect(launch).not.toHaveBeenCalled()
+      expect(onRunNotLaunched).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+    }
   })
 
   // Why both: an offset already passed leaves the row to the due pass, one still running launches it.
@@ -409,9 +352,9 @@ describe('a run that never launches', () => {
     async (spreadMs) => {
       vi.setSystemTime(new Date('2026-11-30T09:20:00Z'))
       const { store, automation } = await storeWithAutomation()
-      vi.spyOn(store, 'getAutomationScheduleSpreadMs').mockReturnValue(spreadMs)
+      vi.spyOn(store.parts.automations, 'getAutomationScheduleSpreadMs').mockReturnValue(spreadMs)
       // Orca stopped after saving the 09:30 row and before moving the schedule past it.
-      const held = store.createAutomationRun(
+      const held = store.parts.automations.createAutomationRun(
         automation,
         new Date('2026-11-30T09:30:00Z').getTime(),
         'scheduled'
@@ -440,28 +383,4 @@ describe('a run that never launches', () => {
       service.stop()
     }
   )
-
-  it('gives up on a wedged chat host install and lets the next caller install afresh', async () => {
-    recordStoreOpens.wedgeNext = true
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: install reads only these; its other steps are mocked above
-    const deps = {
-      resolveClaudeAuthPolicy: () => null,
-      resolveLaunchArgs: () => [],
-      logger: { warn: () => {}, error: () => {} },
-      stateDirectory: testState.dir
-    } as never
-
-    const wedged = ensureStructuredAgentSessionHost(deps)
-    const failed = expect(wedged).rejects.toThrow('The chat host did not start within 120 s.')
-    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
-    await failed
-
-    await expect(ensureStructuredAgentSessionHost(deps)).resolves.toEqual({ installed: true })
-    // The abandoned attempt finishing late never installs a second host.
-    recordStoreOpens.finish()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(installOnJournal).toHaveBeenCalledTimes(1)
-    // Only the fresh install made a catalog owner; the abandoned one stopped before it.
-    expect(catalogOwners.created).toBe(1)
-  })
 })

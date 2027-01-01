@@ -40,6 +40,26 @@ export function quotedByQueuedAnswer(
   return queuedTexts.some((text) => text.startsWith(quote) || text.includes(`\n\n${quote}`))
 }
 
+/** The person's steers the host still holds, read as the queue cards they stand for: a turn may
+ *  run for minutes before it takes one in. */
+export function heldSteerQueuedCards(
+  messages: readonly NativeChatMessage[]
+): Pick<QueuedMessageCard, 'messageId' | 'text' | 'hold'>[] {
+  return messages.flatMap((message) =>
+    message.steers && message.queuedMessageId && isPendingNativeChatUserMessage(message)
+      ? [
+          {
+            messageId: message.queuedMessageId,
+            text: message.blocks
+              .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+              .join('\n'),
+            hold: 'turn' as const
+          }
+        ]
+      : []
+  )
+}
+
 /** A handed-off queue answer keeps its questions held until delivery settles. */
 export function withoutPendingQueuedAnswers(
   contributors: AsyncQuestionContributor[],
@@ -61,8 +81,8 @@ export function withoutPendingQueuedAnswers(
   )
 }
 
-/** Option indices in display order plus free text; selectors address stable numbers rather than labels. */
-export type AskAnswerSelection = { indices: number[]; other?: string }
+/** Option indices in display order plus free text (and a structured answer's host file paths). */
+export type AskAnswerSelection = { indices: number[]; other?: string; attachments?: string[] }
 
 /** raw is verbatim PTY input; text must pass through the caller’s paste sanitizer. */
 export type AskAnswerKeyGroup = { raw: string } | { text: string }
@@ -80,7 +100,7 @@ function answerLabels(question: AskQuestion, sel: AskAnswerSelection | undefined
 }
 
 /** The quote a message reply opens each answered question with. */
-export function askAnswerQuote(question: AskQuestion): string {
+function askAnswerQuote(question: AskQuestion): string {
   return `> ${question.question.replaceAll(/[\r\n]+/g, ' ')}\n\n`
 }
 
@@ -258,6 +278,42 @@ export function nativeChatAnswerQueued(
   )
 }
 
+// Queue handoff gives the answer a new submission ID before its transcript row catches up;
+// snapshots order submissions oldest first, so the last linked row is the newest attempt.
+function newestAnswerSubmission(
+  clientMessageId: string,
+  submissions: readonly AgentJournalSubmission[]
+): AgentJournalSubmission | undefined {
+  return submissions.findLast(
+    (row) => row.clientMessageId === clientMessageId || row.queuedMessageId === clientMessageId
+  )
+}
+
+// Only for a visible question. A queued reply still quoting it would hide it, but edits keep the ID.
+export function nativeChatAnswerEditedAway(
+  { clientMessageId, inFlight }: NativeChatAnswerOperation,
+  queuedCards: NativeChatAnswerSource['queuedCards'],
+  submissions: NativeChatAnswerSource['submissions']
+): boolean {
+  return (
+    !inFlight &&
+    clientMessageId !== undefined &&
+    nativeChatAnswerQueued(clientMessageId, queuedCards) &&
+    !newestAnswerSubmission(clientMessageId, submissions)
+  )
+}
+
+/** The host's journal holds the answer, so its message row alone shows the delivery. A send's
+ *  'recorded' reply is not enough: a held or queued one can still end with no submission. */
+export function nativeChatAnswerRecorded(
+  { clientMessageId }: NativeChatAnswerOperation,
+  submissions: readonly AgentJournalSubmission[]
+): boolean {
+  const state =
+    clientMessageId && newestAnswerSubmission(clientMessageId, submissions)?.dispatchState
+  return state === 'pending' || state === 'accepted'
+}
+
 /** A sent answer gives its question back on a definite rejection, when its queued card is gone with
  *  no handoff (the person deleted it), or when its delivery is in doubt and the agent's turn is over.
  *  Until then the agent may still get it, and an acceptance can reach the view before its row. */
@@ -269,12 +325,8 @@ export function nativeChatAnswerGivenBack(
     return false
   }
   const id = operation.clientMessageId
-  // Queue handoff gives the answer a new submission ID before its transcript row catches up;
-  // snapshots order submissions oldest first, so the last linked row is the newest attempt. A
-  // synthetic missing-record row is `unknown`, so it is in doubt too.
-  const submission = source.submissions.findLast(
-    (row) => row.clientMessageId === id || row.queuedMessageId === id
-  )
+  // A synthetic missing-record row is `unknown`, so it is in doubt too.
+  const submission = newestAnswerSubmission(id, source.submissions)
   if (submission) {
     return (
       submission.dispatchState === 'rejected' ||

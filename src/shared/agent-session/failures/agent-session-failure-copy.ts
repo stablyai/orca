@@ -5,6 +5,7 @@ import {
 import type { AgentSessionRefusalReference } from './agent-session-wire-refusals'
 import { agentSessionRefusalAgentInstallation } from './agent-session-write-failure'
 import type { AgentCliInstallationProblem } from '../../agent-launch/catalog/agent-cli-installation-problem'
+import { LAUNCH_PREPARATION_COPY } from './agent-session-wsl-offline'
 import { tuiAgentDisplayName } from '../../agent-launch/catalog/tui-agent-display-names'
 // Share whole English sentence pieces: the host interpolates them; desktop translates each with the same fallback.
 
@@ -41,6 +42,26 @@ export const AGENT_SESSION_FAILURE_COPY = {
   sendAgainToTryOnceMore: 'Send your message again to try once more.',
   couldNotStart: "{{agent}} couldn't start.",
   couldNotRestart: "{{agent}} couldn't restart.",
+  startProgramMissing: "A program it needs wasn't found on the computer running this chat.",
+  startProgramMissingStep:
+    'Check that {{agent}} starts in a terminal there, then send your message again.',
+  startNotAllowed:
+    "Orca wasn't allowed to run a program or use a folder on the computer running this chat.",
+  startNotAllowedStep: 'Check the permissions there, then send your message again.',
+  startStorageFull: 'Orca has no storage space left on the computer running this chat.',
+  startStorageFullStep: 'Free some up, then send your message again.',
+  startFolderNotPrivate: "The {{folder}} folder in Orca's data folder isn't private.",
+  startFolderNotPrivateStep:
+    'Let only the user who runs Orca own and open it, then send your message again.',
+  startNoAnswer: 'The computer running this chat took too long.',
+  startNoAnswerStep: 'Check whether it is overloaded, then send your message again.',
+  startNoAnswerHint: 'On Linux, its user service (systemd) may not be answering.',
+  startServiceRestarted: "Orca's background service restarted while this chat was starting.",
+  startModelProviderMissing:
+    "{{agent}} can't find this chat's model provider. Add it back to config.toml, or start a new chat.",
+  startServerLog:
+    "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
+  mcpServerFailed: 'The {{server}} MCP server failed to connect. Reconnect it or remove it.',
   cliTooOld:
     'Your {{agent}} CLI on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.',
   startTimedOut: '{{agent}} took too long to start (no response to {{method}} after {{seconds}}s).',
@@ -66,6 +87,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "Antigravity isn't signed in. Sign in under Settings → Accounts → Antigravity. Then send your message again.",
   antigravitySystemNotSignedIn:
     "Antigravity isn't signed in. Sign in by running `agy` on the computer running this chat, then send your message again.",
+  antigravityAuthUnreachable: "Antigravity couldn't reach Google to verify your sign-in.",
   agentCommandNotSignedIn:
     'Sign in to {{agent}} with `{{loginCommand}}` on the computer running this chat.',
   interactiveAgentNotSignedIn:
@@ -93,7 +115,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   claudeAccountFolderMissing: CLAUDE_PROFILE_MISSING_MESSAGE,
   claudeAccountSetupFailed: CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
   codexSystemHomeMissing:
-    'Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd "$HOME" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.',
+    'The Codex CLI login’s folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd "$HOME" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.',
   agentCommandNotRunnable:
     "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
   agentCommandFailed:
@@ -108,10 +130,11 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
   botToolsGatewayOutdated:
     "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
-  launchPreparationFailed:
-    "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
+  ...LAUNCH_PREPARATION_COPY,
   conversationOpenElsewhere:
-    'Codex is still holding this conversation open. Try again in a moment, or close other Codex terminals.',
+    'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
+  conversationHeldByOrcaServer:
+    "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
   claudeBackgroundSessionOwned:
     'Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.',
   conversationOpenInTerminal:
@@ -134,9 +157,16 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
   providerSafetyStopped:
     '{{agent}} stopped this response after a safety check. Review your request and send again.',
+  // Only a view says these: the host records the sentence above, which is true wherever it is passed on.
+  providerSafetyStoppedInChat:
+    '{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.',
+  providerSafetyStoppedInGroup:
+    '{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.',
   providerResponseFailed:
     "{{agent}} couldn't finish this response. Open Details for more information.",
   providerResponseFailedQuoted: "{{agent}} couldn't finish this response: {{detail}}.",
+  permissionCheckUnavailable:
+    "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
   modelNotSelected:
     '{{agent}} has no model selected. Check your model selection and {{agent}} sign-in, then send again.',
   modelUnavailableUpdate:
@@ -183,8 +213,14 @@ export const AGENT_SESSION_FAILURE_COPY = {
   agentStillWorking: AGENT_STILL_WORKING,
   runCommandWhenDone: "Run /{{command}} when it's done.",
   commandAfterAnswer: "Answer the agent's question or approval, then run /{{command}}.",
+  contextFull: 'Context is full.',
+  contextFullNotFreed:
+    'Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.',
   compactionFailed: 'Compaction failed.',
   compactionFailedQuoted: 'Compaction failed: {{detail}}.',
+  compactionTooFewMessages: 'Compaction failed: there are too few earlier messages to compact.',
+  compactionNotEnoughFreed: 'Compaction failed: it could not free enough space.',
+  compactionMediaTooLarge: 'Compaction failed: the attached images or files are too large.',
   compactionUnconfirmed: 'Compaction completion is unconfirmed.',
   cancelUnconfirmed: 'Cancellation was not confirmed.',
   stopRefused: "{{agent}} didn't stop.",
@@ -197,6 +233,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   answerUnconfirmed: 'Your answer was recorded but the agent did not confirm it.',
   hostFault: "Orca ran into a problem, so this didn't go through.",
   hostFaultTryAgain: "Orca ran into a problem, so this didn't go through. Try again.",
+  hostDiskFull: '{{agent}} stopped because the disk on the computer running this chat was full.',
+  freeDiskSpace: 'Free up space on that disk, then try again.',
   hostStopped: '{{agent}} never finished starting, so Orca stopped it.',
   providerRateLimited: '{{agent}} is rate-limited and retrying.',
   providerRetrying: '{{agent}} hit a temporary problem and is retrying.',
@@ -218,7 +256,16 @@ export const AGENT_SESSION_FAILURE_COPY = {
   sessionRestoredWithHistory:
     "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
   sessionBackendChanged:
-    'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.'
+    'Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.',
+  sessionReplacedForMcpServers:
+    "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages.",
+  agentSwitchUnavailable:
+    "{{targetAgent}} isn't available on the computer running this chat, so this chat stays on {{agent}}. Install {{targetAgent}} there or pick another agent.",
+  agentSwitchNoAccount:
+    "Couldn't switch to {{targetAgent}}: it isn't signed in here. Sign in to {{targetAgent}}, then send this message again. This chat is still on {{agent}}.",
+  agentSwitchDropsApprovals:
+    "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",
+  agentSwitchFailed: "Couldn't switch agents, so this chat stays on {{agent}}."
 } as const
 
 export type AgentSessionFailureCopyId = keyof typeof AGENT_SESSION_FAILURE_COPY
@@ -229,11 +276,13 @@ export type AgentSessionFailureCopyValues = {
   installedVersion?: string
   minimumVersion?: string
   agent?: string
+  targetAgent?: string
   plugin?: string
   command?: string
   loginCommand?: string
   slashCommand?: string
   detail?: string
+  folder?: string
   /** The WSL distro a WSL host runs in, as its host record names it. */
   distro?: string
   /** A usage limit's name, from the `usageLimitWindow*` pieces. */
@@ -245,6 +294,8 @@ export type AgentSessionFailureCopyValues = {
   size?: string
   attempt?: string
   maxRetries?: string
+  /** The MCP server the agent's own start rejection blamed (`failedMcpServer`). */
+  server?: string
   /** A provider protocol method that got no answer, e.g. `thread/start`. */
   method?: string
   seconds?: string

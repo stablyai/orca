@@ -6,18 +6,21 @@ import path from 'node:path'
 import {
   BROWSER_CLIENT_FILE_CHANNEL_MAX_FILES_PER_COMMAND,
   BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES
-} from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
-import { normalizeBrowserDownloadFilename } from '../../../../shared/browser/downloads/browser-download-filename'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+} from '#shared/browser/client-hosting/browser-client-file-channel-protocol'
+import {
+  downloadFilenameLimit,
+  normalizeBrowserDownloadFilename
+} from '#shared/browser/downloads/browser-download-filename'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 
-export type BrowserClientStagedUpload = {
+type BrowserClientStagedUpload = {
   stagingId: string
   localFilePaths: readonly string[]
 }
 
 // Bound copies retained for Chromium’s lazy reads on long-lived pages.
-export const BROWSER_CLIENT_UPLOAD_STAGING_MAX_COMMANDS_PER_PAGE = 4
-export const BROWSER_CLIENT_UPLOAD_STAGING_MAX_BYTES_PER_PAGE =
+const BROWSER_CLIENT_UPLOAD_STAGING_MAX_COMMANDS_PER_PAGE = 4
+const BROWSER_CLIENT_UPLOAD_STAGING_MAX_BYTES_PER_PAGE =
   2 * BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES
 
 type StagedDirectory = {
@@ -191,8 +194,12 @@ export class BrowserClientUploadStaging {
   }
 }
 
-// Apply Windows filename rules everywhere for consistent, safe upload basenames.
+// Apply Windows character rules everywhere for consistent, safe upload basenames; the length limit is this host's.
 function stagedFilename(remotePath: string): string {
   const basename = remotePath.replace(/\\/g, '/').split('/').at(-1) ?? ''
-  return normalizeBrowserDownloadFilename(basename, 'win32')
+  return normalizeBrowserDownloadFilename(
+    basename,
+    'win32',
+    downloadFilenameLimit(process.platform)
+  )
 }

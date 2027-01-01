@@ -1,48 +1,48 @@
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { mainAgentDoneAt } from '#shared/agent-status/lifecycle/main-agent-status'
 
-export type PromptCacheCountdownSelection = {
-  startedAt: number
-  ttlMs: number
-}
-
-function getCacheTimerTabId(key: string): string | null {
-  const separator = key.indexOf(':')
-  return separator > 0 ? key.slice(0, separator) : null
+/** When a Claude row's last turn ended; null when it has nothing cached. Undefined means no row, or one that names
+ * neither a main agent nor a finished prompt (hooks off, a quit on a paired host): the title timer decides. */
+export function getRowPromptCacheStartedAt(
+  entry: AgentStatusEntry | undefined
+): number | null | undefined {
+  if (!entry || (!entry.mainAgent && (entry.state !== 'done' || !entry.prompt))) {
+    return undefined
+  }
+  if (
+    entry.agentType !== 'claude' ||
+    // An opened session that has not run a turn yet has nothing cached.
+    entry.sessionBoundary ||
+    entry.restoredUnconfirmed ||
+    entry.paneSleep ||
+    // A rejected launch publishes a done row before any conversation exists.
+    (entry.mainAgent?.outcome === 'failure' && !entry.prompt && !entry.lastAssistantMessage)
+  ) {
+    return null
+  }
+  // A WSL guest dates its main agent on its own clock; the row that ended with the turn has this machine's.
+  const leadBefore = entry.stateHistory.at(-1)?.mainAgent
+  if (entry.state === 'done' && leadBefore?.state === 'working') {
+    return entry.stateStartedAt
+  }
+  return mainAgentDoneAt(entry) ?? null
 }
 
 export function getMostUrgentPromptCacheStartedAt(
-  tabs: readonly Pick<TerminalTab, 'id'>[] | undefined,
+  rows: readonly Pick<DashboardAgentRow, 'entry' | 'rowSource'>[],
   cacheTimerByKey: Record<string, number | null>
 ): number | null {
-  if (!tabs || tabs.length === 0) {
-    return null
-  }
-  const tabIds = new Set(tabs.map((tab) => tab.id))
   let oldest: number | null = null
-  for (const [key, startedAt] of Object.entries(cacheTimerByKey)) {
-    if (startedAt == null) {
+  for (const { entry, rowSource } of rows) {
+    if (rowSource === 'subagent') {
       continue
     }
-    const tabId = getCacheTimerTabId(key)
-    if (!tabId || !tabIds.has(tabId)) {
-      continue
-    }
-    if (oldest === null || startedAt < oldest) {
+    const rowStartedAt = getRowPromptCacheStartedAt(entry)
+    const startedAt = rowStartedAt === undefined ? cacheTimerByKey[entry.paneKey] : rowStartedAt
+    if (startedAt != null && (oldest === null || startedAt < oldest)) {
       oldest = startedAt
     }
   }
   return oldest
-}
-
-export function getPromptCacheCountdownForPane(
-  paneKey: string,
-  cacheTimerByKey: Record<string, number | null>,
-  ttlMs: number
-): PromptCacheCountdownSelection | null {
-  if (ttlMs <= 0 || parsePaneKey(paneKey) === null) {
-    return null
-  }
-  const startedAt = cacheTimerByKey[paneKey]
-  return startedAt == null ? null : { startedAt, ttlMs }
 }

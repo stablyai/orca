@@ -1,15 +1,17 @@
 import {
   useCallback,
+  useLayoutEffect,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject
 } from 'react'
-import { useAppStore } from '@/store'
+import { releaseInterruptedDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatSessionHistoryScope } from './native-chat-session-history-scope'
 import { formatShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import type { NativeChatComposerHandle } from './composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 import {
   emptyNativeChatContextMenuActions,
@@ -24,13 +26,16 @@ import { useNativeChatFind } from './viewport/find/use-native-chat-find'
 import { useNativeChatFontSize } from './appearance/use-native-chat-font-size'
 import { useNativeChatStoreAppearanceStyle } from './appearance/use-native-chat-store-appearance-style'
 import {
+  composerOwnsSteerChord,
   matchNativeChatPaneShortcut,
   type NativeChatPaneShortcut
 } from './pane/routing/native-chat-pane-shortcut'
 import type { NativeChatFileLinkContext } from './links/actions/native-chat-file-link-context'
 
-export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
-  Partial<Pick<NativeChatMessageListHandle, 'messageCopyText' | 'revealFindRow'>>
+type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
+  Partial<
+    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot' | 'revealFindRow'>
+  >
 
 /** A screen's own context-menu rows; the surface supplies find, paste, and the transcript targets. */
 export type NativeChatSurfaceMenu = Omit<
@@ -90,11 +95,15 @@ export function useNativeChatSurface({
   sessionHistory = 'conversation'
 }: NativeChatSurfaceArgs) {
   const rootRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    return () => releaseInterruptedDraft(root)
+  }, [tabId, sessionId])
   const noAnswerInputRef = useRef<HTMLInputElement>(null)
   const questionAnswerInputRef = answerInputRef ?? noAnswerInputRef
   const active = isVisible && isFocusedGroup
-  const keybindings = useAppStore((state) => state.keybindings)
-  const appearance = useNativeChatStoreAppearanceStyle()
+  const keybindings = useAppStoreKey('keybindings')
+  const appearance = useNativeChatStoreAppearanceStyle(undefined, isVisible)
   useNativeChatFontSize(conversationShown && active, rootRef)
   const findKey = JSON.stringify([tabId, sessionId])
   const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey)
@@ -127,16 +136,19 @@ export function useNativeChatSurface({
   })
   const onSplitKey = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      const platform = getShortcutPlatform()
       const shortcut =
-        onSplit && !event.repeat
-          ? matchNativeChatPaneShortcut(event.nativeEvent, getShortcutPlatform(), keybindings)
+        onSplit &&
+        !event.repeat &&
+        !composerOwnsSteerChord(event.nativeEvent, composerRef.current, platform)
+          ? matchNativeChatPaneShortcut(event.nativeEvent, platform, keybindings)
           : null
       if (shortcut && onSplit?.(shortcut)) {
         event.preventDefault()
         event.stopPropagation()
       }
     },
-    [keybindings, onSplit]
+    [composerRef, keybindings, onSplit]
   )
   const rootProps = {
     onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {

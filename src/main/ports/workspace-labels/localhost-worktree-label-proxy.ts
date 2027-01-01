@@ -6,12 +6,12 @@ import { URL } from 'node:url'
 import type {
   LocalhostWorktreeLabelResult,
   LocalhostWorktreeLabelRoute
-} from '../../../shared/workspace/ports/localhost-worktree-labels'
+} from '#shared/workspace/ports/localhost-worktree-labels'
 import {
   connectableLoopbackHost,
   getLocalhostWorktreeHostLabel,
   getLocalhostWorktreeRouteKey
-} from '../../../shared/workspace/ports/localhost-worktree-labels'
+} from '#shared/workspace/ports/localhost-worktree-labels'
 
 type RegisteredRoute = LocalhostWorktreeLabelRoute & {
   label: string
@@ -135,6 +135,17 @@ export class LocalhostWorktreeLabelProxy {
     // Downstream errors must release upstream work rather than leak requests or crash main.
     request.on('error', () => proxyRequest.destroy())
     response.on('error', () => proxyRequest.destroy())
+    // A browser that leaves emits only 'close'. Drop abandoned reads once sent; let writes finish.
+    response.on('close', () => {
+      if (response.writableFinished || (request.method !== 'GET' && request.method !== 'HEAD')) {
+        return
+      }
+      if (proxyRequest.writableFinished) {
+        proxyRequest.destroy()
+      } else {
+        proxyRequest.once('finish', () => proxyRequest.destroy())
+      }
+    })
 
     proxyRequest.on('response', (proxyResponse) => {
       proxyResponse.on('error', () => response.destroy())
@@ -226,6 +237,10 @@ function requestForTarget(
 }
 
 function targetUrlForRequest(target: URL, request: IncomingMessage): URL {
+  // An HTTP request path can start with //, which URL resolution would read as a new host.
+  if (request.url?.startsWith('/')) {
+    return new URL(target.origin + request.url)
+  }
   const url = new URL(target.toString())
   const incomingUrl = new URL(request.url || '/', target)
   url.pathname = incomingUrl.pathname

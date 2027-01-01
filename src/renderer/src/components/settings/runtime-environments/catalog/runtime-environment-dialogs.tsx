@@ -1,6 +1,8 @@
 import { Loader2, Trash2 } from 'lucide-react'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { useTranslate } from '@/i18n/use-translate'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { RemovedHostTextsNotice } from '../../../sidebar/host-lifecycle/RemovedHostTextsNotice'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -10,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
+import { DialogError } from '../../../ui/dialog-parts'
 
 export function RuntimeEnvironmentSwitchDialog({
   pendingSwitchValue,
@@ -33,38 +36,38 @@ export function RuntimeEnvironmentSwitchDialog({
   const t = useTranslate()
   return (
     <Dialog open={pendingSwitchValue !== null} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="max-w-sm sm:max-w-sm"
-        showCloseButton={false}
-        onCloseAutoFocus={onCloseAutoFocus}
-      >
+      <DialogContent size="confirm" scrollable onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
-          <DialogTitle className="text-sm">
+          <DialogTitle>
             {t('auto.components.settings.RuntimeEnvironmentsPane.6f303a89a3', 'Switch server')}
           </DialogTitle>
-          <DialogDescription>
-            {t(
-              'auto.components.settings.RuntimeEnvironmentsPane.b2290ed203',
-              'Orca will focus this host and load its projects. Existing terminals and browser tabs on other hosts stay alive.'
-            )}
+          <DialogDescription asChild>
+            <div className="space-y-3">
+              <p>
+                {t(
+                  'auto.components.settings.RuntimeEnvironmentsPane.b2290ed203',
+                  'Orca will focus this host and load its projects. Existing terminals and browser tabs on other hosts stay alive.'
+                )}
+              </p>
+              {pendingSwitchValue ? (
+                <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs">
+                  <div>
+                    {t('auto.components.settings.RuntimeEnvironmentsPane.05e0fc3ebf', 'Switch to')}
+                  </div>
+                  <div className="mt-0.5 font-medium break-words text-foreground">
+                    {getEnvironmentLabel(pendingSwitchValue)}
+                  </div>
+                </div>
+              ) : null}
+            </div>
           </DialogDescription>
         </DialogHeader>
-        {pendingSwitchValue ? (
-          <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs">
-            <div className="text-muted-foreground">
-              {t('auto.components.settings.RuntimeEnvironmentsPane.05e0fc3ebf', 'Switch to')}
-            </div>
-            <div className="mt-0.5 truncate font-medium">
-              {getEnvironmentLabel(pendingSwitchValue)}
-            </div>
-          </div>
-        ) : null}
-        {switchError ? <p className="text-sm text-destructive">{switchError}</p> : null}
+        {switchError ? <DialogError>{switchError}</DialogError> : null}
         <DialogFooter>
-          <Button variant="outline" onClick={onCancel} disabled={switchingValue !== null}>
+          <Button variant="outline" size="sm" onClick={onCancel} disabled={switchingValue !== null}>
             {t('auto.components.settings.RuntimeEnvironmentsPane.af53761f31', 'Cancel')}
           </Button>
-          <Button onClick={onConfirm} disabled={switchingValue !== null}>
+          <Button size="sm" onClick={onConfirm} disabled={switchingValue !== null}>
             {switchingValue !== null ? <Loader2 className="animate-spin" /> : null}
             {t('auto.components.settings.RuntimeEnvironmentsPane.d2e00809e4', 'Switch')}
           </Button>
@@ -79,6 +82,7 @@ export function RuntimeEnvironmentRemoveDialog({
   removingId,
   removeError,
   removingActiveServer,
+  clearDefault,
   onOpenChange,
   onCancel,
   onConfirm
@@ -87,6 +91,7 @@ export function RuntimeEnvironmentRemoveDialog({
   removingId: string | null
   removeError: string | null
   removingActiveServer: boolean
+  clearDefault?: boolean
   onOpenChange: (open: boolean) => void
   onCancel: () => void
   onConfirm: () => void
@@ -94,38 +99,60 @@ export function RuntimeEnvironmentRemoveDialog({
   const t = useTranslate()
   return (
     <Dialog open={pendingRemove !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm sm:max-w-sm" showCloseButton={false}>
+      <DialogContent size="confirm" scrollable>
         <DialogHeader>
-          <DialogTitle className="text-sm">
+          <DialogTitle>
             {t('auto.components.settings.RuntimeEnvironmentsPane.4ae8a4a381', 'Remove server')}
           </DialogTitle>
-          <DialogDescription>
-            {removingActiveServer
-              ? t(
-                  'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuDescription',
-                  'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it. Existing host sessions are left alone.'
-                )
-              : t(
-                  'auto.components.settings.RuntimeEnvironmentsPane.ed3e3f069d',
-                  'This removes the saved server from Orca. It does not change the default host for new projects.'
-                )}
+          <DialogDescription asChild>
+            <div className="space-y-3">
+              <p>
+                {clearDefault
+                  ? t(
+                      'auto.components.settings.RuntimeEnvironmentsPane.removeForgottenWebDefault',
+                      'Removing this server also clears it as the default for new projects.'
+                    )
+                  : removingActiveServer
+                    ? t(
+                        'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuDescription',
+                        'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it. Existing host sessions are left alone.'
+                      )
+                    : t(
+                        'auto.components.settings.RuntimeEnvironmentsPane.ed3e3f069d',
+                        'This removes the saved server from Orca. It does not change the default host for new projects.'
+                      )}
+              </p>
+              {pendingRemove ? (
+                <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs">
+                  <div className="font-medium break-words text-foreground">
+                    {pendingRemove.name}
+                  </div>
+                  <div className="mt-0.5 font-mono break-words">
+                    {pendingRemove.endpoints[0]?.endpoint ??
+                      t(
+                        'auto.components.settings.RuntimeEnvironmentsPane.6ef71985da',
+                        'No endpoint'
+                      )}
+                  </div>
+                </div>
+              ) : null}
+              {pendingRemove && (!removingActiveServer || clearDefault) ? (
+                <RemovedHostTextsNotice hostId={toRuntimeExecutionHostId(pendingRemove.id)} />
+              ) : null}
+            </div>
           </DialogDescription>
         </DialogHeader>
-        {pendingRemove ? (
-          <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs">
-            <div className="truncate font-medium">{pendingRemove.name}</div>
-            <div className="mt-0.5 truncate font-mono text-muted-foreground">
-              {pendingRemove.endpoints[0]?.endpoint ??
-                t('auto.components.settings.RuntimeEnvironmentsPane.6ef71985da', 'No endpoint')}
-            </div>
-          </div>
-        ) : null}
-        {removeError ? <p className="text-sm text-destructive">{removeError}</p> : null}
+        {removeError ? <DialogError>{removeError}</DialogError> : null}
         <DialogFooter>
-          <Button variant="outline" onClick={onCancel} disabled={removingId !== null}>
+          <Button variant="outline" size="sm" onClick={onCancel} disabled={removingId !== null}>
             {t('auto.components.settings.RuntimeEnvironmentsPane.af53761f31', 'Cancel')}
           </Button>
-          <Button variant="destructive" onClick={onConfirm} disabled={removingId !== null}>
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={onConfirm}
+            disabled={removingId !== null}
+          >
             {removingId !== null ? <Loader2 className="animate-spin" /> : <Trash2 />}
             {t('auto.components.settings.RuntimeEnvironmentsPane.d25f0688b1', 'Remove')}
           </Button>

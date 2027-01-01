@@ -3,11 +3,70 @@ import {
   continueNativeChatToolRunClause,
   nativeChatToolRunSentence as sharedRunSentence,
   type NativeChatToolRunSentenceWords
-} from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
-import type { NativeChatToolCategory } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
-import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/tools/native-chat-tool-run-sentence'
+import type { NativeChatToolCategory } from '#shared/native-chat/tools/native-chat-tool-icon'
+import type {
+  NativeChatBlock,
+  NativeChatToolCallBlock
+} from '#shared/native-chat/native-chat-types'
+import {
+  describeLiveToolCall,
+  nativeChatToolLineLabel
+} from '#shared/native-chat/tools/native-chat-tool-line-label'
+import type { NativeChatToolRunHeader } from '#shared/native-chat/tools/native-chat-tool-run-header'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { Translate } from '@/i18n/use-translate'
+import { nativeChatToolRowVerb } from '../lines/native-chat-tool-line-label'
 
-/** Extraction requires literal keys/fallbacks; parity tests keep these clauses aligned with mobile’s shared record. */
+/** More than the widest header shows; its end is cut there. */
+const MAX_LIVE_COMMAND_LENGTH = 400
+
+/** What a run's header says of its calls. Between its calls a live run reads as finished. */
+export function nativeChatRunCallWords(
+  header: Pick<NativeChatToolRunHeader, 'callCount' | 'latestCallLabel' | 'latestCallCommand'>,
+  loneCommand: { text: string } | null,
+  running: NativeChatToolCallBlock | undefined,
+  t: Translate
+): {
+  /** A lone call names itself instead of its count: "Running" and its command, "Reading" and its file. */
+  ownWords: string | null
+  /** The newest call, beside the count. */
+  callLabel: string | null
+  callCommand: string | null
+  /** Whether the running call's clock stands here. */
+  clock: boolean
+} {
+  const line = running && nativeChatToolLineLabel({ ...running, state: 'running' })
+  // A subagent has a row of its own below, so the header only counts it.
+  if (!line || line.verb === 'subagent') {
+    const ownWords = (!running && loneCommand?.text) || null
+    return {
+      ownWords,
+      callLabel: ownWords === null ? header.latestCallLabel : null,
+      callCommand: header.latestCallCommand,
+      clock: false
+    }
+  }
+  const { verb, target, fullCommand } = line
+  // What the agent said a command is for names it running and finished alike.
+  const described = fullCommand && line.described ? target : null
+  const command =
+    fullCommand && sliceAtCodeUnitLimit(fullCommand, MAX_LIVE_COMMAND_LENGTH).replace(/\s+/g, ' ')
+  const words = described ?? (command || target)
+  const ownWords =
+    header.callCount === 1 && verb && words
+      ? (described ?? `${nativeChatToolRowVerb(verb, t)} ${words}`)
+      : null
+  return {
+    ownWords,
+    callLabel:
+      ownWords === null ? described || command || describeLiveToolCall(running).label : null,
+    callCommand: fullCommand,
+    clock: true
+  }
+}
+
+/** Extraction requires literal keys/fallbacks; keep these clauses the same as mobile’s native-chat-tool-run-words.ts. */
 function clause(category: NativeChatToolCategory, count: number, live: boolean): string {
   const one = count === 1
   if (live) {

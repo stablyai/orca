@@ -1,24 +1,22 @@
 import { useAppStore } from '@/store'
-import { projectSelectedSourceControlActionLaunch } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
-import type { SelectedSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
+import { projectSelectedSourceControlActionLaunch } from '#shared/source-control/ai/recipes/source-control-action-launch-preferences'
+import type { SelectedSourceControlActionRecipe } from '#shared/source-control/ai/recipes/source-control-action-selection'
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
-import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import type {
   SourceControlLaunchActionId,
   SourceControlActionRecipe
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import { buildSourceControlAgentDeliveryPlan } from './buildSourceControlAgentDeliveryPlan'
 import type { SourceControlAgentActionDeliveryPlanState } from './SourceControlAgentActionDialogForm'
-import {
-  runSourceControlAgentActionStart,
-  type RunSourceControlAgentActionStartArgs
-} from './runSourceControlAgentActionStart'
+import { runSourceControlAgentActionStart } from './runSourceControlAgentActionStart'
+import type { RunSourceControlAgentActionStartArgs } from './source-control-agent-action-start-args'
 import { buildSourceControlAgentConnectionErrorPlan } from './source-control-agent-action-dialog-support'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -44,8 +42,6 @@ type UseSourceControlAgentActionStartArgs = {
   initialCwd?: string
   promptDelivery: 'auto-submit' | 'draft' | 'submit-after-ready'
   launchPlatform?: NodeJS.Platform
-  /** SSH uses plain orca; omit the local Linux orca-ide rename in its preview. */
-  isRemote?: boolean
   launchSource: LaunchSource
   recoveryContext?: RuntimeGitContext | null
   connectionUnavailable: boolean
@@ -102,7 +98,6 @@ export function useSourceControlAgentActionStart({
   initialCwd,
   promptDelivery,
   launchPlatform,
-  isRemote,
   launchSource,
   recoveryContext,
   connectionUnavailable,
@@ -141,7 +136,6 @@ export function useSourceControlAgentActionStart({
       submitted: SelectedSourceControlActionRecipe
     ): SourceControlAgentActionDeliveryPlanState =>
       buildSourceControlAgentDeliveryPlan({
-        settings: useAppStore.getState().settings,
         agentLaunchPreferences,
         selectedAgent,
         commandInput,
@@ -155,8 +149,9 @@ export function useSourceControlAgentActionStart({
             : undefined,
         detectedAgents: currentDetectedAgents,
         connectionUnavailable,
-        launchPlatform,
-        isRemote
+        worktreeId,
+        repoId,
+        launchPlatform
       }),
     [
       agentLaunchPreferences,
@@ -164,8 +159,9 @@ export function useSourceControlAgentActionStart({
       commandInput,
       connectionUnavailable,
       selectedAgent,
-      launchPlatform,
-      isRemote
+      worktreeId,
+      repoId,
+      launchPlatform
     ]
   )
 

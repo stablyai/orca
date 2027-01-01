@@ -1,11 +1,12 @@
 import type { AgentSessionSendResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
+import { SHARED_BOT_HOST_ERRORS } from '../../../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import { agentSessionRefusalOperationState } from '../../../../../../src/shared/agent-session/failures/agent-session-refusal-retry'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import type { StructuredAgentSessionMutationCallResult } from '../../agent-session/mobile-structured-agent-session-rpc'
 import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-evidence'
 import { translate } from '../../../../i18n/mobile-i18n'
 
-export type MobileStructuredSendDelivery = {
+type MobileStructuredSendDelivery = {
   outcome: MobileNativeChatSendOutcome
   error: string | null
 }
@@ -16,8 +17,18 @@ export function mobileStructuredSendDelivery(
   if (result.status === 'unknown') {
     return { outcome: 'unknown', error: null }
   }
+  // Held for its host: drawn in the chat with its word until the host records it.
+  if (result.status === 'failed' && result.sharedHostCode === SHARED_BOT_HOST_ERRORS.held) {
+    return { outcome: 'accepted', error: null }
+  }
   if (result.status === 'refused') {
-    return agentSessionRefusalOperationState(result.code) === 'unknown'
+    // The other copy of this message, sent from Home or this chat, got there first.
+    const { failure } = result
+    const taken =
+      failure.kind === 'refused' &&
+      failure.code === 'agent_session_operation_conflict' &&
+      failure.details?.reason === 'operationIdReused'
+    return taken || agentSessionRefusalOperationState(result.code) === 'unknown'
       ? { outcome: 'unknown', error: null }
       : { outcome: 'rejected', error: result.message }
   }

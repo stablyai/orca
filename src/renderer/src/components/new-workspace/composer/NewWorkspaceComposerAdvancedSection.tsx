@@ -1,14 +1,15 @@
 import React, { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import { WorkspaceSetupSection } from '../setup/WorkspaceSetupSection'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
+import { ComposerSetupSection } from '../setup/ComposerSetupSection'
 import { selectWorkspaceSetupCopy } from '../setup/workspace-setup-section-model'
 import {
   getComposerWorkspaceSetupLabels,
   getComposerSetupStartupLabel
 } from '../setup/workspace-setup-composer-copy'
-import { toast } from 'sonner'
+import { useFieldError } from '@/components/ui/field-error'
+import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import { TEXT_CONTROL_PASTE_DIRECT_MAX_BYTES } from '@/lib/text-input/paste/text-control-paste-model'
 import {
@@ -16,9 +17,17 @@ import {
   pasteTextIntoTextControl,
   shouldHandleTextControlPaste
 } from '@/lib/text-input/paste/text-control-paste'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
+import type { SparsePresetDraft } from '@/components/sparse/SparseCheckoutPresetDraftForm'
+import { ComposerAdvancedBranchRow } from './ComposerAdvancedBranchRow'
+import { ComposerNameRow } from './ComposerNameRow'
+import {
+  PROPERTY_INPUT_CLASS,
+  PROPERTY_KEY_CLASS,
+  PROPERTY_ROW_CLASS
+} from './composer-property-row-classes'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 const LazySparseCheckoutPresetSelect = lazyWithRetry(
@@ -33,12 +42,6 @@ const LazyComposerParentWorktreePicker = lazyWithRetry(
     })),
   { reloadKey: 'composer-parent-worktree-picker' }
 )
-
-const PROPERTY_ROW_CLASS =
-  'grid min-h-[38px] grid-cols-[76px_minmax(0,1fr)] items-center gap-2 border-b border-border py-1 @[380px]:grid-cols-[96px_minmax(0,1fr)] @[380px]:gap-2.5'
-const PROPERTY_KEY_CLASS = 'truncate text-xs font-medium text-muted-foreground'
-const PROPERTY_INPUT_CLASS =
-  '-ml-2 h-7 w-[calc(100%+0.5rem)] min-w-0 rounded-md border border-transparent bg-transparent px-2 text-[12.5px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/75 hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-ring/35'
 
 type NewWorkspaceComposerAdvancedSectionProps = Pick<
   NewWorkspaceComposerCardProps,
@@ -74,20 +77,30 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'repoId'
   | 'sparsePresets'
   | 'sparseSelectedPresetId'
+  | 'sparseSelectedPresetName'
   | 'onSparseSelectPreset'
   | 'canUseSparseCheckout'
 > & {
   sparseDraftState?: SparsePresetDraftState
+  ownsSparseSave: (draft: SparsePresetDraft, selected: string | null, savedId?: string) => boolean
+  sparseDraft: SparsePresetDraft | null
+  onSparseDraftChange: (draft: SparsePresetDraft | null) => void
   onSparseDraftStateChange: (state: SparsePresetDraftState) => void
   branchNameInputId: string
   showSetupAgentStartupPolicy: boolean
+  /** The start page's Options popover, which opens around every row at once and draws Name itself. */
+  flat?: boolean
 }
 
+// oxlint-disable-next-line complexity -- each branch shows one optional field of the same form.
 export function NewWorkspaceComposerAdvancedSection({
-  advancedOpen,
+  advancedOpen: sectionOpen,
   setupChoiceRevealRequest,
   onSetupChoiceRevealed,
   sparseDraftState = 'idle',
+  sparseDraft,
+  ownsSparseSave,
+  onSparseDraftChange,
   onSparseDraftStateChange,
   smartNameSelection,
   name,
@@ -120,12 +133,14 @@ export function NewWorkspaceComposerAdvancedSection({
   repoId,
   sparsePresets,
   sparseSelectedPresetId,
+  sparseSelectedPresetName,
   onSparseSelectPreset,
-  canUseSparseCheckout
+  canUseSparseCheckout,
+  flat = false
 }: NewWorkspaceComposerAdvancedSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const advancedOpen = flat || sectionOpen
   const hasOpenedAdvanced = useLatchedOpen(advancedOpen)
-  const nameInputId = useId()
   const noteInputId = useId()
   const nestUnderLabelId = useId()
   const checkoutLabelId = useId()
@@ -139,60 +154,69 @@ export function NewWorkspaceComposerAdvancedSection({
   } else if (!hasMoreValues && prevHasMoreValues) {
     setPrevHasMoreValues(false)
   }
-  const hasOpenedMore = useLatchedOpen(advancedOpen && moreOpen)
 
-  const handleNotePaste = React.useCallback((event: React.ClipboardEvent<HTMLTextAreaElement>) => {
+  const [paste, setPaste] = useState<{ note: string; tooLarge: boolean } | null>(null)
+  if (paste && paste.note !== note) {
+    setPaste(null)
+  }
+  const pasteTooLarge = paste?.note === note && paste.tooLarge
+  const noteError = useFieldError(
+    pasteTooLarge &&
+      t(
+        'auto.components.NewWorkspaceComposerCard.notePasteTooLarge',
+        'Paste is too large for the note field.'
+      )
+  )
+  const handleNotePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>): void => {
     const text = event.clipboardData.getData('text/plain')
-    const byteLengthMeasurement = measureTextControlPasteByteLength(text, {
+    const measurement = measureTextControlPasteByteLength(text, {
       stopAfterBytes: TEXT_CONTROL_PASTE_DIRECT_MAX_BYTES
     })
     if (
-      !byteLengthMeasurement.exceededLimit &&
-      !shouldHandleTextControlPaste(text, { measuredByteLength: byteLengthMeasurement.byteLength })
+      !measurement.exceededLimit &&
+      !shouldHandleTextControlPaste(text, {
+        measuredByteLength: measurement.byteLength
+      })
     ) {
+      setPaste(null)
       return
     }
 
     event.preventDefault()
     event.stopPropagation()
     const textarea = event.currentTarget
+    const attempt = { note, tooLarge: false }
+    setPaste(attempt)
     void pasteTextIntoTextControl(textarea, text, {
       source: 'clipboard',
       canContinue: (target) => target.ownerDocument.activeElement === target
     })
       .then((result) => {
-        if (result.status === 'rejected' && result.reason === 'too-large') {
-          toast.error(
-            translate(
-              'auto.components.NewWorkspaceComposerCard.notePasteTooLarge',
-              'Paste is too large for the note field.'
-            )
-          )
-        }
+        const tooLarge = result.status === 'rejected' && result.reason === 'too-large'
+        const resultState = tooLarge ? { note, tooLarge } : null
+        setPaste((current) => (current === attempt ? resultState : current))
       })
-      .catch(() => {})
-  }, [])
+      .catch(() => setPaste((current) => (current === attempt ? null : current)))
+  }
 
   const sparseEditorActive = sparseDraftState !== 'idle'
-  const showBranchRow =
-    selectedRepoIsGit &&
-    branchesEnabled &&
-    !canReuseSelectedBranch &&
-    (!smartNameSelection || smartNameSelection.kind === 'branch')
+  const branchEditable = selectedRepoIsGit && branchesEnabled && !canReuseSelectedBranch
   const showSetupRow = setupControlsEnabled && Boolean(setupConfig)
   const showNestUnderRow = selectedRepoIsGit && branchesEnabled && Boolean(onParentWorktreeIdChange)
-  const showCheckoutRow = sparseControlsEnabled
-  const checkoutDisabledReason = !selectedRepoIsGit
-    ? t('auto.components.NewWorkspaceComposerCard.needsGitRepo', 'Needs a git repo')
-    : !canUseSparseCheckout
-      ? t('auto.components.NewWorkspaceComposerCard.localOnly', 'Local only')
-      : undefined
+  const showCheckoutRow = sparseControlsEnabled && selectedRepoIsGit
+  // Folder and group targets only have Note below the fold, so a toggle would just add a click.
+  const showMoreToggle =
+    !flat &&
+    (Boolean(smartNameSelection) || branchEditable || showSetupRow) &&
+    (showNestUnderRow || showCheckoutRow)
+  const moreExpanded = moreOpen || !showMoreToggle
+  const hasOpenedMore = useLatchedOpen(advancedOpen && moreExpanded)
 
   return (
     <div
       className={cn(
-        'grid transition-[grid-template-rows] duration-200 ease-out',
-        advancedOpen && sparseEditorActive ? 'overflow-visible' : 'overflow-hidden',
+        'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
+        flat || (advancedOpen && sparseEditorActive) ? 'overflow-visible' : 'overflow-hidden',
         !advancedOpen && '!mt-2',
         advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
       )}
@@ -202,55 +226,29 @@ export function NewWorkspaceComposerAdvancedSection({
       <div className="min-h-0">
         <div
           className={cn(
-            '@container flex flex-col gap-2 pt-0.5 pb-2 transition-[opacity,transform] duration-150 ease-out',
+            '@container flex flex-col gap-2 pt-0.5 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
+            flat && !sparseEditorActive ? 'pb-0.5' : 'pb-2',
             advancedOpen
               ? 'translate-y-0 opacity-100 delay-200'
               : '-translate-y-1 opacity-0 delay-0'
           )}
         >
-          <div className="flex flex-col border-t border-border">
-            {smartNameSelection ? (
-              <div className={PROPERTY_ROW_CLASS}>
-                <label htmlFor={nameInputId} className={PROPERTY_KEY_CLASS}>
-                  {t('auto.components.NewWorkspaceComposerCard.2688050e4b', 'Name')}
-                </label>
-                <div className="flex min-w-0 items-center">
-                  <input
-                    id={nameInputId}
-                    type="text"
-                    value={name}
-                    onChange={(event) => onNameValueChange(event.target.value)}
-                    placeholder={t(
-                      'auto.components.NewWorkspaceComposerCard.0ee17638fe',
-                      'Workspace name'
-                    )}
-                    className={PROPERTY_INPUT_CLASS}
-                  />
-                </div>
-              </div>
+          <div className={cn('flex flex-col', !flat && 'border-t border-border')}>
+            {smartNameSelection && !flat ? (
+              <ComposerNameRow name={name} onNameValueChange={onNameValueChange} />
             ) : null}
 
-            {showBranchRow ? (
-              <div className={PROPERTY_ROW_CLASS}>
-                <label htmlFor={branchNameInputId} className={PROPERTY_KEY_CLASS}>
-                  {t('auto.components.NewWorkspaceComposerCard.branch', 'Branch')}
-                </label>
-                <div className="flex min-w-0 items-center">
-                  <input
-                    id={branchNameInputId}
-                    type="text"
-                    value={branchNameOverride ?? ''}
-                    onChange={(event) => onBranchNameOverrideChange(event.target.value)}
-                    placeholder={t('auto.components.NewWorkspaceComposerCard.branchAuto', 'Auto')}
-                    className={PROPERTY_INPUT_CLASS}
-                  />
-                </div>
-              </div>
+            {branchEditable ? (
+              <ComposerAdvancedBranchRow
+                inputId={branchNameInputId}
+                sourceKind={smartNameSelection?.kind}
+                value={branchNameOverride}
+                onValueChange={onBranchNameOverrideChange}
+              />
             ) : null}
 
             {showSetupRow && setupConfig ? (
-              <WorkspaceSetupSection
-                layout="compact"
+              <ComposerSetupSection
                 setupConfig={setupConfig}
                 setupFailure={setupFailure}
                 copy={selectWorkspaceSetupCopy(setupConfig, getComposerWorkspaceSetupLabels(t))}
@@ -273,99 +271,126 @@ export function NewWorkspaceComposerAdvancedSection({
               />
             ) : null}
 
-            {hasOpenedMore ? (
-              <div className={cn('flex flex-col', !moreOpen && 'hidden')}>
-                {hasOpenedAdvanced && showNestUnderRow && onParentWorktreeIdChange ? (
-                  <div className={PROPERTY_ROW_CLASS}>
-                    <span id={nestUnderLabelId} className={PROPERTY_KEY_CLASS}>
-                      {t('auto.components.ComposerParentWorktreePicker.nestUnder', 'Nest under')}
-                    </span>
-                    <div className="flex min-w-0 items-center">
-                      <React.Suspense fallback={null}>
-                        <LazyComposerParentWorktreePicker
-                          repoId={repoId}
-                          executionHostId={selectedRepoExecutionHostId}
-                          projectId={selectedRepoProjectId}
-                          value={parentWorktreeId}
-                          onChange={onParentWorktreeIdChange}
-                          activeFolderWorkspaceId={activeFolderWorkspaceId}
-                          disabled={!advancedOpen || !moreOpen}
-                          labelId={nestUnderLabelId}
-                          compact
-                        />
-                      </React.Suspense>
-                    </div>
-                  </div>
-                ) : null}
+            <Collapse open={moreExpanded} keepMounted overflowVisibleWhenOpen={sparseEditorActive}>
+              <div className={cn('flex flex-col', flat && '[&>:last-child]:border-b-0')}>
+                {hasOpenedMore ? (
+                  <>
+                    {hasOpenedAdvanced && showNestUnderRow && onParentWorktreeIdChange ? (
+                      <div className={PROPERTY_ROW_CLASS}>
+                        <span id={nestUnderLabelId} className={PROPERTY_KEY_CLASS}>
+                          {t(
+                            'auto.components.ComposerParentWorktreePicker.nestUnder',
+                            'Nest under'
+                          )}
+                        </span>
+                        <div className="flex min-w-0 items-center">
+                          <React.Suspense
+                            fallback={<div className="h-7 w-full" aria-hidden="true" />}
+                          >
+                            <LazyComposerParentWorktreePicker
+                              repoId={repoId}
+                              executionHostId={selectedRepoExecutionHostId}
+                              projectId={selectedRepoProjectId}
+                              value={parentWorktreeId}
+                              onChange={onParentWorktreeIdChange}
+                              activeFolderWorkspaceId={activeFolderWorkspaceId}
+                              disabled={!advancedOpen || !moreExpanded}
+                              labelId={nestUnderLabelId}
+                              compact
+                            />
+                          </React.Suspense>
+                        </div>
+                      </div>
+                    ) : null}
 
-                <div className={PROPERTY_ROW_CLASS}>
-                  <label htmlFor={noteInputId} className={PROPERTY_KEY_CLASS}>
-                    {t('auto.components.NewWorkspaceComposerCard.f8728aa4f9', 'Note')}
-                  </label>
-                  <div className="flex min-w-0 items-center">
-                    <textarea
-                      id={noteInputId}
-                      value={note}
-                      onChange={(event) => onNoteChange(event.target.value)}
-                      onPaste={handleNotePaste}
-                      placeholder={t(
-                        'auto.components.NewWorkspaceComposerCard.addNote',
-                        'Add note'
-                      )}
-                      rows={1}
-                      className={cn(
-                        PROPERTY_INPUT_CLASS,
-                        'h-auto min-h-7 max-h-28 resize-none overflow-y-auto py-1 leading-5 scrollbar-sleek [field-sizing:content]'
-                      )}
-                    />
-                  </div>
-                </div>
-
-                {hasOpenedAdvanced && showCheckoutRow ? (
-                  <div
-                    className={cn(PROPERTY_ROW_CLASS, sparseEditorActive && 'block space-y-2 py-2')}
-                  >
-                    <span id={checkoutLabelId} className={PROPERTY_KEY_CLASS}>
-                      {t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
-                    </span>
-                    <div className="flex min-w-0 flex-col">
-                      <React.Suspense fallback={null}>
-                        <LazySparseCheckoutPresetSelect
-                          key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
-                          repoId={repoId}
-                          onDraftStateChange={onSparseDraftStateChange}
-                          presets={sparsePresets}
-                          selectedPresetId={sparseSelectedPresetId}
-                          onSelectPreset={onSparseSelectPreset}
-                          disabled={!canUseSparseCheckout}
-                          disabledReason={checkoutDisabledReason}
-                          labelId={checkoutLabelId}
-                          compact
+                    <div className={PROPERTY_ROW_CLASS}>
+                      <label
+                        htmlFor={noteInputId}
+                        className={cn(PROPERTY_KEY_CLASS, pasteTooLarge && 'self-start pt-1.5')}
+                      >
+                        {t('auto.components.NewWorkspaceComposerCard.f8728aa4f9', 'Note')}
+                      </label>
+                      <div className="flex min-w-0 flex-col gap-1">
+                        <textarea
+                          {...noteError.props}
+                          id={noteInputId}
+                          value={note}
+                          onChange={(event) => onNoteChange(event.target.value)}
+                          onPaste={handleNotePaste}
+                          placeholder={t(
+                            'auto.components.NewWorkspaceComposerCard.addNote',
+                            'Add note'
+                          )}
+                          rows={1}
+                          className={cn(
+                            PROPERTY_INPUT_CLASS,
+                            'h-auto min-h-7 max-h-28 resize-none overflow-y-auto py-1 leading-5 scrollbar-sleek [field-sizing:content] aria-invalid:border-destructive aria-invalid:focus-visible:border-destructive'
+                          )}
                         />
-                      </React.Suspense>
+                        {noteError.hint}
+                      </div>
                     </div>
-                  </div>
+
+                    {hasOpenedAdvanced && showCheckoutRow ? (
+                      <div
+                        className={cn(
+                          PROPERTY_ROW_CLASS,
+                          sparseEditorActive && 'block space-y-2 py-2'
+                        )}
+                      >
+                        <span id={checkoutLabelId} className={PROPERTY_KEY_CLASS}>
+                          {t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
+                        </span>
+                        <div className="flex min-w-0 flex-col">
+                          <React.Suspense
+                            fallback={<div className="h-7 w-full" aria-hidden="true" />}
+                          >
+                            <LazySparseCheckoutPresetSelect
+                              key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
+                              repoId={repoId}
+                              hostId={selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID}
+                              ownsSparseSave={ownsSparseSave}
+                              draft={sparseDraft}
+                              onDraftChange={onSparseDraftChange}
+                              onDraftStateChange={onSparseDraftStateChange}
+                              presets={sparsePresets}
+                              selectedPresetId={sparseSelectedPresetId}
+                              selectedPresetName={sparseSelectedPresetName}
+                              onSelectPreset={onSparseSelectPreset}
+                              disabled={!canUseSparseCheckout}
+                              labelId={checkoutLabelId}
+                            />
+                          </React.Suspense>
+                        </div>
+                      </div>
+                    ) : null}
+                  </>
                 ) : null}
               </div>
-            ) : null}
+            </Collapse>
           </div>
 
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              aria-expanded={moreOpen}
-              onClick={() => setMoreOpen((open) => !open)}
-              className="-ml-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11.5px] font-medium text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              <span>
-                {moreOpen
-                  ? t('auto.components.NewWorkspaceComposerCard.fewerOptions', 'Fewer options')
-                  : t('auto.components.NewWorkspaceComposerCard.moreOptions', 'More options')}
-              </span>
-              <ChevronDown
-                className={cn('size-3 shrink-0 transition-transform', moreOpen && 'rotate-180')}
-              />
-            </button>
+          <div className="flex items-center justify-between gap-2 empty:hidden">
+            {showMoreToggle ? (
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((open) => !open)}
+                className="-ml-1 inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-[11.5px] font-medium text-muted-foreground transition-colors outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                <span>
+                  {moreOpen
+                    ? t('auto.components.NewWorkspaceComposerCard.fewerOptions', 'Fewer options')
+                    : t('auto.components.NewWorkspaceComposerCard.moreOptions', 'More options')}
+                </span>
+                <ChevronDown
+                  className={cn(
+                    'size-3 shrink-0 transition-transform motion-reduce:transition-none',
+                    moreOpen && 'rotate-180'
+                  )}
+                />
+              </button>
+            ) : null}
             {sparseDraftState === 'unsaved' ? (
               <span className="text-xs text-muted-foreground">
                 {t('auto.components.NewWorkspaceComposerCard.unsavedChanges', 'Unsaved changes')}

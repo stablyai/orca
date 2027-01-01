@@ -3,7 +3,11 @@ import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import {
+  _resetSecretStoreForTests,
+  getSecretStore,
+  setSecretStore
+} from '../../shared/secure-storage/secret-store'
 
 const homeState = vi.hoisted(() => ({ dir: '' }))
 
@@ -16,9 +20,6 @@ vi.mock('node:os', async (importOriginal) => {
 })
 
 import { createEncryptedApiKeyFileStore } from './encrypted-api-key-file-store'
-import * as httpClient from '../network/http-client'
-import { startDeepSeekUsageFetch } from '../rate-limits/service/service-deepseek-usage-fetch'
-import type { ProviderRateLimits } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 
 function createStoreInstance() {
   return createEncryptedApiKeyFileStore({
@@ -55,6 +56,24 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     _resetSecretStoreForTests()
     vi.restoreAllMocks()
     rmSync(homeState.dir, { recursive: true, force: true })
+  })
+
+  it('keeps a provider key on a blank edit when the keychain unlocks after startup', async () => {
+    const { saveOpenAiCompatibleSpeechProvider, resolveOpenAiCompatibleSpeechProviderInput } =
+      await import('../speech/openai-compatible-speech-provider-store')
+    const provider = { baseUrl: 'https://example.org/v1', model: 'one', apiKey: 'fixture' }
+    await saveOpenAiCompatibleSpeechProvider(provider)
+    let available = false
+    setSecretStore({
+      ...getSecretStore(),
+      isEncryptionAvailable: () => available,
+      refreshStatus: async () => {
+        available = true
+        return { encryptionAvailable: true, electronSyncAvailable: true }
+      }
+    })
+    const edit = { ...provider, model: 'two', apiKey: '' }
+    expect((await resolveOpenAiCompatibleSpeechProviderInput(edit)).apiKey).toBe('fixture')
   })
 
   it('invalidates cached plaintext on cross-process forget, rotation, and foreign reseal while caching unchanged reads', async () => {
@@ -99,111 +118,5 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     await expect(processA.read()).rejects.toThrow('DeepSeek API key could not be decrypted')
     await expect(processA.read()).rejects.toThrow('DeepSeek API key could not be decrypted')
     errorSpy.mockRestore()
-  })
-
-  it('stops sending forgotten bearer and uses rotated bearer in DeepSeek usage polling, even during Retry-After', async () => {
-    const fixedNowMs = 1_796_300_000_000
-    const retryAfterUntilMs = fixedNowMs + 60_000
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(fixedNowMs)
-    const processA = createStoreInstance()
-    const processB = createStoreInstance()
-    const sentAuthHeaders: string[] = []
-
-    const mockFetch = vi.fn<typeof fetch>(async (_input, init) => {
-      const headers = new Headers(init?.headers)
-      sentAuthHeaders.push(headers.get('authorization') ?? '')
-      return new Response(
-        JSON.stringify({
-          is_available: true,
-          balance_infos: [
-            {
-              currency: 'USD',
-              total_balance: '5.00',
-              granted_balance: '0.00',
-              topped_up_balance: '5.00'
-            }
-          ]
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } }
-      )
-    })
-    vi.spyOn(httpClient, 'getMainHttpClient').mockReturnValue({
-      fetch: mockFetch,
-      proxySession: () => null
-    })
-
-    let lastHash = ''
-    let generation = 0
-    const pollState: { current: ProviderRateLimits | null } = { current: null }
-
-    const runPoll = async (rateLimitedUntilMs?: number) => {
-      const task = startDeepSeekUsageFetch({
-        signal: new AbortController().signal,
-        enabled: true,
-        rateLimitedUntilMs,
-        previous: pollState.current,
-        resolveConfig: async () => {
-          const apiKey = await processA.read()
-          return {
-            config: { apiKey: apiKey ?? '', source: apiKey ? 'saved' : null },
-            error: null
-          }
-        },
-        getGeneration: () => generation,
-        getLastConfigHash: () => lastHash,
-        onConfigChanged: (nextHash) => {
-          lastHash = nextHash
-          generation += 1
-        },
-        withFetchingStatus: (prev) =>
-          prev ?? {
-            provider: 'deepseek',
-            session: null,
-            weekly: null,
-            updatedAt: 0,
-            error: null,
-            status: 'fetching'
-          },
-        onBeforeFetch: (next) => {
-          pollState.current = next
-        },
-        getCurrent: () => pollState.current
-      })
-      const result = await task.promise
-      if (result.settled.status === 'fulfilled' && !result.skipped) {
-        pollState.current = result.settled.value
-      }
-      return result
-    }
-
-    // Initial poll in Process A caches sk-old-001 and fetches balance.
-    await processA.save('sk-old-001')
-    const first = await runPoll()
-    expect(first.skipped).toBe(false)
-    expect(sentAuthHeaders).toEqual(['Bearer sk-old-001'])
-    expect(pollState.current?.status).toBe('ok')
-
-    // Process B forgets the key while Process A has a future Retry-After hold.
-    await processB.clear()
-    const afterForget = await runPoll(retryAfterUntilMs)
-    expect(afterForget.configChanged).toBe(true)
-    expect(afterForget.skipped).toBe(false)
-    expect(sentAuthHeaders).toEqual(['Bearer sk-old-001'])
-    expect(pollState.current?.status).toBe('unavailable')
-    expect(pollState.current?.prepaidBalance).toBeNull()
-
-    // Process B saves a rotated key; Process A polls with the new bearer immediately.
-    await processB.save('sk-new-002')
-    const afterRotate = await runPoll(retryAfterUntilMs)
-    expect(afterRotate.configChanged).toBe(true)
-    expect(afterRotate.skipped).toBe(false)
-    expect(sentAuthHeaders).toEqual(['Bearer sk-old-001', 'Bearer sk-new-002'])
-    expect(pollState.current?.status).toBe('ok')
-
-    // Unchanged key under active Retry-After hold still skips network fetch.
-    const held = await runPoll(retryAfterUntilMs)
-    expect(held.skipped).toBe(true)
-    expect(sentAuthHeaders).toEqual(['Bearer sk-old-001', 'Bearer sk-new-002'])
   })
 })

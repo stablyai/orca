@@ -20,7 +20,7 @@ type DirectoryObservation = { mtimeMs: number; observedAt: number; changes: numb
 type QuietStat = SessionCommittedStat & { sizeBytes: number }
 
 // A directory changed this close to its observation may change again within the same mtime tick.
-const DIRECTORY_MTIME_GRANULARITY_MS = 2_000
+export const DIRECTORY_MTIME_GRANULARITY_MS = 2_000
 // A directory that changes between probes saves nothing, so its probes back off to about one per sweep.
 const DIRECTORY_PROBE_BACKOFF_MAX_PASSES = 15
 
@@ -45,6 +45,10 @@ export class SessionDiscoveryStatCache {
   private reuse = false
 
   constructor(private readonly committed: (path: string) => SessionCommittedStat | undefined) {}
+
+  get isReusing(): boolean {
+    return this.reuse
+  }
 
   beginPass(quietBeforeMs: number, reuse: boolean): void {
     this.quietBeforeMs = quietBeforeMs
@@ -74,13 +78,13 @@ export class SessionDiscoveryStatCache {
   }
 
   /** Probe a directory only when it can save more file stats than the probe costs. */
-  wantsDirectoryMtime(path: string, entries: readonly Dirent[]): boolean {
+  wantsDirectoryMtime(path: string, entries: readonly Dirent[], allowDev0 = false): boolean {
     if (!this.reuse || (this.directories.get(directoryKey(path))?.skip ?? 0) > 0) {
       return false
     }
     let quiet = 0
     for (const entry of entries) {
-      if (entry.isFile() && this.quietRow(join(path, entry.name)) && ++quiet >= 2) {
+      if (entry.isFile() && this.quietRow(join(path, entry.name), allowDev0) && ++quiet >= 2) {
         return true
       }
     }
@@ -120,23 +124,23 @@ export class SessionDiscoveryStatCache {
     }
   }
 
-  reusable(path: string): SessionDiscoveredFile | undefined {
+  reusable(path: string, allowDev0 = false): SessionDiscoveredFile | undefined {
     if (!this.reuse || this.unchanged.size === 0 || !this.unchanged.has(dirname(path))) {
       return undefined
     }
-    const row = this.quietRow(path)
+    const row = this.quietRow(path, allowDev0)
     if (!row) {
       return undefined
     }
+    const id = row.identity
     return {
       file: {
         path,
         mtimeMs: row.mtimeMs,
         sizeBytes: row.sizeBytes,
         sidecar: 'none',
-        // Rows lack link counts; reporting a possible link lets Codex alias collapsing compare
-        // the inodes of same-name files, as a fresh stat of a linked file would.
-        ...(row.identity ? { dev: row.identity.dev, ino: row.identity.ino, nlink: 2 } : {})
+        // Rows lack link counts; only a nonzero device proves same-volume hardlinks.
+        ...(id ? { dev: id.dev, ino: id.ino, ...(id.dev !== 0 ? { nlink: 2 } : {}) } : {})
       }
     }
   }
@@ -155,13 +159,14 @@ export class SessionDiscoveryStatCache {
     }
   }
 
-  private quietRow(path: string): QuietStat | undefined {
+  private quietRow(path: string, allowDev0: boolean): QuietStat | undefined {
     if (this.unsettled.has(path)) {
       return undefined
     }
     const row = this.committed(path)
-    // Device 0 comes from filesystems whose inodes may repeat, so only a fresh link count is proof.
-    return row && isQuiet(row, this.quietBeforeMs) && row.identity?.dev !== 0 ? row : undefined
+    // Device 0 (e.g. WSL 9P) reuses stats when inode is nonzero and the caller does not need nlink proof.
+    const validId = row?.identity?.dev !== 0 || (allowDev0 && row.identity.ino !== 0)
+    return row && isQuiet(row, this.quietBeforeMs) && validId ? row : undefined
   }
 }
 

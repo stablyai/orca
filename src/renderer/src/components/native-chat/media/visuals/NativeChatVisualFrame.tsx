@@ -18,12 +18,18 @@ import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-gues
 
 /** Height reserved before a visual reports its own, so the reply below does not jump far. */
 export const NATIVE_CHAT_VISUAL_RESERVED_HEIGHT = 160
-const KEPT_VISUAL_HEIGHTS = 64
+/** Matches the `size-6` action bar plus `mb-1` gap rendered above a live visual frame. */
+export const NATIVE_CHAT_VISUAL_HEADER_HEIGHT = 28
+const KEPT_VISUAL_HEIGHTS = 64 * 2 // A visual can have both a revision and a file key.
 const keptVisualHeights = new Map<string, number>()
 
-function rememberVisualHeight(revision: string, height: number): void {
-  keptVisualHeights.delete(revision)
-  keptVisualHeights.set(revision, height)
+export function peekRememberedVisualHeight(key: string): number | undefined {
+  return keptVisualHeights.get(key)
+}
+
+function rememberVisualHeight(key: string, height: number): void {
+  keptVisualHeights.delete(key)
+  keptVisualHeights.set(key, height)
   while (keptVisualHeights.size > KEPT_VISUAL_HEIGHTS) {
     const oldest = keptVisualHeights.keys().next().value
     if (oldest === undefined) {
@@ -40,6 +46,7 @@ export function NativeChatVisualFrame({
   document: visual,
   title,
   themeScope,
+  heightMemoryKey,
   onRetired,
   onReaderGesture
 }: {
@@ -47,6 +54,8 @@ export function NativeChatVisualFrame({
   title: string
   /** An element already mounted where the frame sits, so the first paint wears that scope's theme. */
   themeScope: RefObject<Element | null>
+  /** Stable visual identity so hidden placeholders reuse the last measured height across mounts. */
+  heightMemoryKey?: string
   onRetired: () => void
   /** Uncancelled input; the transcript owner checks whether the conversation moved. */
   onReaderGesture?: (gesture: ReaderGesture) => void
@@ -59,17 +68,25 @@ export function NativeChatVisualFrame({
   const themeRef = useRef(theme)
   const onReaderGestureRef = useRef(onReaderGesture)
   const revisionRef = useRef(visual.revision)
+  const heightMemoryKeyRef = useRef(heightMemoryKey)
   useLayoutEffect(() => {
     themeRef.current = theme
     onReaderGestureRef.current = onReaderGesture
     revisionRef.current = visual.revision
-  }, [onReaderGesture, theme, visual.revision])
-  const [height, setHeight] = useState(
-    () => keptVisualHeights.get(visual.revision) ?? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
-  )
+    heightMemoryKeyRef.current = heightMemoryKey
+  }, [heightMemoryKey, onReaderGesture, theme, visual.revision])
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
   const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
+
+  // Fail closed: only visuals explicitly verified to have no host-resolved local images get CDN access.
+  const allowExternalOrigins = visual.hasLocalImages === false
+  const staticLinksRef = useRef(visual.staticLinks)
+  const allowExternalOriginsRef = useRef(allowExternalOrigins)
+  useLayoutEffect(() => {
+    staticLinksRef.current = visual.staticLinks
+    allowExternalOriginsRef.current = allowExternalOrigins
+  }, [allowExternalOrigins, visual.staticLinks])
 
   // Built once per revision: the theme at build time paints first, later themes arrive by message.
   const built = useMemo(() => {
@@ -79,12 +96,24 @@ export function NativeChatVisualFrame({
       srcDoc: buildNativeChatVisualDocument({
         html: visual.html,
         channel,
-        theme: themeRef.current
+        theme: themeRef.current,
+        allowExternalOrigins
       })
     }
-  }, [visual.html])
+  }, [allowExternalOrigins, visual.html])
 
-  useEffect(() => {
+  const [reported, setReported] = useState<{ channel: string; height: number }>()
+  // The same HTML can have a different height in another pane.
+  const measuredHeight = reported?.channel === built.channel ? reported.height : undefined
+  const height =
+    measuredHeight ??
+    (heightMemoryKey ? keptVisualHeights.get(heightMemoryKey) : undefined) ??
+    keptVisualHeights.get(visual.revision) ??
+    reported?.height ??
+    NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
+
+  // Attach before paint so an early postMessage from srcDoc cannot land before the listener exists.
+  useLayoutEffect(() => {
     const frame = frameRef.current
     loadsRef.current = 0
     const governor = createNativeChatVisualHeightGovernor()
@@ -99,7 +128,10 @@ export function NativeChatVisualFrame({
       const decision = governor.decide(latestReported, performance.now())
       if (decision.kind === 'apply') {
         rememberVisualHeight(revisionRef.current, decision.height)
-        setHeight(decision.height)
+        if (heightMemoryKeyRef.current && heightMemoryKeyRef.current !== revisionRef.current) {
+          rememberVisualHeight(heightMemoryKeyRef.current, decision.height)
+        }
+        setReported({ channel: built.channel, height: decision.height })
       } else if (decision.kind === 'defer') {
         deferred = setTimeout(applyHeight, decision.retryInMs)
       }
@@ -131,11 +163,18 @@ export function NativeChatVisualFrame({
         onReaderGestureRef.current?.(
           message.input === 'wheel'
             ? { kind: 'wheel', deltaY: message.deltaY, zoom: false }
-            : { kind: 'touch-drag' }
+            : message.input === 'press'
+              ? { kind: 'content-press' }
+              : { kind: 'touch-drag' }
         )
         return
       }
       // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
+      // When isolated, restrict opens to static <a href> URLs from the pre-inlining HTML to prevent forged dynamic URLs
+      // (static-anchor selection still requires a user gesture and opens a visible system browser tab).
+      if (!allowExternalOriginsRef.current && !staticLinksRef.current?.has(message.url)) {
+        return
+      }
       const now = performance.now()
       if (
         window.document.activeElement !== frame ||
@@ -177,7 +216,11 @@ export function NativeChatVisualFrame({
   }, [built.channel, theme])
 
   return (
-    <div className="w-full" style={{ height }}>
+    <div
+      className="w-full"
+      style={{ height }}
+      data-native-chat-visual-loading={measuredHeight === undefined ? '' : undefined}
+    >
       <iframe
         key={built.channel}
         ref={frameRef}
@@ -189,6 +232,7 @@ export function NativeChatVisualFrame({
         referrerPolicy="no-referrer"
         className="block size-full border-0 bg-transparent"
         style={{
+          height: measuredHeight === undefined ? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT : undefined,
           colorScheme: theme.colorScheme,
           pointerEvents: dragPassthrough ? 'none' : undefined
         }}

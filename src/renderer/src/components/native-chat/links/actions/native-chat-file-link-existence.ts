@@ -8,21 +8,33 @@ import {
   type FileLinkPathExistence,
   type FileLinkTarget
 } from '@/components/terminal-pane/links/files/terminal-file-link-target'
+import {
+  checkHostFileLinkTargetExistsBatched,
+  isHostPathOutsideWorkspace
+} from '@/components/terminal-pane/links/files/terminal-host-file-link-existence'
 import { getTerminalFileContext } from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
+import { isWindowsFileLinkHost } from '#shared/file-links/file-uri-path'
 import {
   createNativeChatFileLinkChecker,
   type NativeChatFileLinkExistence
-} from '../../../../../../shared/native-chat/file-access/native-chat-file-link-existence'
+} from '#shared/native-chat/file-access/native-chat-file-link-existence'
+import {
+  isWslMovedChatPathKnown,
+  wslMovedChatPathText,
+  type WslMovedChatFolder
+} from './wsl-moved-chat-folder'
+import { nativeChatRootName } from '#shared/native-chat/file-access/native-chat-root-name'
 
 export const NativeChatFileLinkExistenceContext = createContext<NativeChatFileLinkExistence | null>(
   null
 )
 
-export type NativeChatFileLinkHost = FileLinkHost & {
+type NativeChatFileLinkHost = FileLinkHost & {
   /** The workspace's SSH connection; undefined while the store cannot name its host yet. */
   connectionId: string | null | undefined
+  /** The chat ran here before its project moved: its Windows paths are checked at their Linux ones. */
+  wslMove?: WslMovedChatFolder
 }
 
 export function createNativeChatFileLinkExistence(
@@ -38,7 +50,15 @@ export function createNativeChatFileLinkExistence(
 
   const checker = createNativeChatFileLinkChecker<FileLinkTarget>({
     lookup: (link) => {
-      const target = resolveFileLinkTarget(link, host)
+      const target = resolveFileLinkTarget(
+        host.wslMove
+          ? { ...link, pathText: wslMovedChatPathText(link.pathText, host.wslMove) }
+          : link,
+        host
+      )
+      if (target && !isWslMovedChatPathKnown(target.absolutePath, host.wslMove)) {
+        return { kind: 'plain' }
+      }
       if (target?.isKnownWorktreeRoot) {
         return { kind: 'linked' }
       }
@@ -63,11 +83,18 @@ export function createNativeChatFileLinkExistence(
       ) {
         throw new Error('The workspace host changed or could not be determined')
       }
+      if (isHostPathOutsideWorkspace(target)) {
+        // Why: a paired-host path outside the workspace must ask its host, never stat this machine.
+        return checkHostFileLinkTargetExistsBatched(target, { filesOnly: true })
+      }
       return pathExists(target.fileContext, target.absolutePath, target.isRemoteRuntimePath)
     }
   })
   return {
     ...checker,
-    windowsHost: isWindowsFileLinkHost(host.cwd ?? host.worktreePath, host.worktreePath)
+    windowsHost: host.wslMove
+      ? isWindowsFileLinkHost(host.wslMove.oldRoot, host.wslMove.oldRoot)
+      : isWindowsFileLinkHost(host.cwd ?? host.worktreePath, host.worktreePath),
+    rootName: nativeChatRootName(host.cwd ?? host.worktreePath)
   }
 }

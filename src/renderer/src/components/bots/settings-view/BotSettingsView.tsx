@@ -1,18 +1,25 @@
 // A bot's settings: one view with a root and drill-in subpages, shown by two hosts, the bot's right panel
 // (its header gear) and Settings › Bots. Hosts differ only in width, scrolling and where Back goes from the root.
-import { useResetOtherBotConnectorPage } from '../bot-connector-page'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { SettingsSubpageHeading } from '@/components/settings/navigation/SettingsBackButton'
+import { useResetOtherBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { ChevronLeft, CloudOff } from 'lucide-react'
 import { BreadcrumbButton } from '@/components/ui/breadcrumb-button'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { useBotHome } from '../../settings/bots/use-bot-home-file'
-import { updateBotReporting } from '../bot-update-reporting'
+import { updateBotReporting } from './bot-update-reporting'
+import {
+  type BotItemOpenRequest,
+  declineBotItemOpenRequest,
+  usePendingBotItemOpenRequest
+} from '../items/opening/bot-item-open'
 import { useBotComputerName } from './BotComputerPage'
 import {
   createBotSettingsLeaveGuards,
@@ -22,9 +29,11 @@ import {
   type BotSettingsHost,
   type BotSettingsPage,
   botSettingsPageTitle,
+  botSettingsKey,
+  registerBotSettingsPanelLeave,
   setBotSettingsPlace,
   useBotSettingsPlace
-} from './bot-settings-place'
+} from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsRoot } from './BotSettingsRoot'
 import { SettingsControlsOffContext } from './BotSettingsRows'
 import { BotSettingsSubpage } from './BotSettingsSubpage'
@@ -57,43 +66,55 @@ function Crumb({
     </span>
   )
   return (
-    <nav
-      aria-label={t('bots.settingsView.crumb', 'Bot settings')}
-      className={cn(
-        'flex h-11 min-w-0 shrink-0 items-center gap-1 text-[13px]',
-        host === 'panel' ? 'border-b border-border pr-2.5 pl-1.5' : null
-      )}
-    >
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={back}
-        title={back}
-        onClick={() => go(page ? 'root' : 'exit')}
+    <>
+      {' '}
+      <nav
+        aria-label={t('bots.settingsView.crumb', 'Bot settings')}
+        className={cn(
+          'flex h-11 min-w-0 shrink-0 items-center gap-1 text-[13px]',
+          host === 'panel' ? 'border-b border-border pr-2.5 pl-1.5' : null
+        )}
       >
-        <ChevronLeft />
-      </Button>
-      <BreadcrumbButton onClick={() => go('exit')}>{bot.name}</BreadcrumbButton>
-      {sep}
-      {page ? (
-        <>
-          <BreadcrumbButton
-            className="shrink-0 @max-[300px]/settings-view:hidden"
-            onClick={() => go('root')}
+        {host === 'panel' ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={back}
+            title={back}
+            onClick={() => go(page ? 'root' : 'exit')}
           >
+            <ChevronLeft />
+          </Button>
+        ) : null}
+        <BreadcrumbButton onClick={() => go('exit')}>{bot.name}</BreadcrumbButton>
+        {sep}
+        {page ? (
+          <>
+            <BreadcrumbButton
+              className="shrink-0 @max-[300px]/settings-view:hidden"
+              onClick={() => go('root')}
+            >
+              {settings}
+            </BreadcrumbButton>
+            <span className="contents @max-[300px]/settings-view:hidden">{sep}</span>
+            <span aria-current="page" className="shrink-0 font-semibold whitespace-nowrap">
+              {botSettingsPageTitle(page)}
+            </span>
+          </>
+        ) : (
+          <span aria-current="page" className="shrink-0 font-semibold">
             {settings}
-          </BreadcrumbButton>
-          <span className="contents @max-[300px]/settings-view:hidden">{sep}</span>
-          <span aria-current="page" className="shrink-0 font-semibold whitespace-nowrap">
-            {botSettingsPageTitle(page)}
           </span>
-        </>
-      ) : (
-        <span aria-current="page" className="shrink-0 font-semibold">
-          {settings}
-        </span>
-      )}
-    </nav>
+        )}
+      </nav>
+      {host === 'page' ? (
+        <SettingsSubpageHeading
+          label={back}
+          onBack={() => go(page ? 'root' : 'exit')}
+          title={page ? botSettingsPageTitle(page) : bot.name}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -141,7 +162,8 @@ export function BotSettingsView({
   onDeleted: () => void
 }): React.JSX.Element {
   useResetOtherBotConnectorPage(bot)
-  const place = useBotSettingsPlace(host, bot.id)
+  const botKey = botSettingsKey(bot)
+  const place = useBotSettingsPlace(host, bot)
   const page = place?.page ?? null
   const home = useBotHome(bot)
   const offline = useBotHostOffline(bot.hostId)
@@ -153,6 +175,10 @@ export function BotSettingsView({
     [bot]
   )
   const guards = useMemo(() => createBotSettingsLeaveGuards(), [])
+  useEffect(
+    () => (host === 'panel' ? registerBotSettingsPanelLeave(guards.ask) : undefined),
+    [guards, host]
+  )
   // The subpage Back left, whose row takes focus on the root, and the root scroll position to restore.
   const cameFrom = useRef<BotSettingsPage | null>(null)
   const screenRef = useRef<HTMLElement | null>(null)
@@ -166,23 +192,39 @@ export function BotSettingsView({
       }
     }
     cameFrom.current = null
-    setBotSettingsPlace(host, { botId: bot.id, page: next })
+    setBotSettingsPlace(host, { botKey, page: next })
   }
+  // Resolves false when the open subpage's guard kept the view where it is.
   const go = useCallback(
-    async (to: CrumbTarget): Promise<void> => {
+    async (to: CrumbTarget): Promise<boolean> => {
       if (page && !(await guards.ask())) {
-        return
+        return false
       }
       if (to === 'exit') {
         onExit()
-        return
+        return true
       }
       cameFrom.current = page
-      setBotSettingsPlace(host, { botId: bot.id, page: null })
+      setBotSettingsPlace(host, { botKey, page: null })
+      return true
     },
-    [bot.id, guards, host, onExit, page]
+    [botKey, guards, host, onExit, page]
   )
   const back = useCallback(() => go(page ? 'root' : 'exit'), [go, page])
+
+  // An item opened for this bot belongs in its Activity tab, which the panel's settings cover, so the
+  // panel leaves the way Back does, asking the open subpage first. Staying drops the ask.
+  const itemAsk = usePendingBotItemOpenRequest(bot)
+  const leaveForItem = useEffectEvent(async (ask: BotItemOpenRequest) => {
+    if (!(await go('exit'))) {
+      declineBotItemOpenRequest(ask)
+    }
+  })
+  useEffect(() => {
+    if (host === 'panel' && itemAsk) {
+      void leaveForItem(itemAsk)
+    }
+  }, [host, itemAsk])
 
   // Settings closes on a document-level Escape, so below the root this host takes it first.
   useEffect(() => {
@@ -190,7 +232,7 @@ export function BotSettingsView({
       return
     }
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) {
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
         return
       }
       if (hasVisibleOverlay()) {
@@ -230,13 +272,14 @@ export function BotSettingsView({
         // A new screen starts at its top, with focus on it.
         key={page ?? 'root'}
         ref={showScreen}
-        onPaste={onPaste}
+        // Beside the chat, a paste here may be meant for the composer; the open picture picker takes its own.
+        onPaste={host === 'page' ? onPaste : undefined}
         onKeyDown={(event) => {
           // The panel takes Escape only from inside itself; dialogs and menus are portaled outside it.
           if (
             host !== 'panel' ||
             event.key !== 'Escape' ||
-            event.nativeEvent.isComposing ||
+            isImeOwnedKeyboardEvent(event) ||
             event.defaultPrevented ||
             !(event.target instanceof Node && event.currentTarget.contains(event.target))
           ) {

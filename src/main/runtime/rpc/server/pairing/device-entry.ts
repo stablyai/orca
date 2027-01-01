@@ -17,6 +17,9 @@ export type PairedDeviceAccountLookup = (
   connectionClaim?: DeviceOrcaAccount | null
 ) => PairedDeviceTypist | null
 
+/** The sign-in a phone opened this computer with, as its pass proved it. */
+export type AccountPhone = { accountId: string; sessionId: string; phoneKey: string }
+
 export type DeviceEntry = {
   deviceId: string
   name: string
@@ -35,6 +38,8 @@ export type DeviceEntry = {
   pairingReach?: RuntimePairingReach
   // Persist push across desktop restart; older registries have none.
   pushRegistration?: MobilePushRegistration
+  // True once a forked mobile row stored its own push registration; stops repeated opt-outs from clearing a distinct-token anchor.
+  hasRegisteredOwnPush?: true
   // Relayed phones lose access with their parent desktop grant.
   parentDeviceId?: string
   // The Orca account a paired desktop says it is signed in to (a plain claim, set on each connect);
@@ -52,8 +57,12 @@ export type DeviceEntry = {
   devicePublicKeyB64?: string
   // The token row this installation migrated from; that row stays for its other holders.
   forkedFrom?: string
+  // True once a forked device key's first sign-in retired this row's single-use bearer token.
+  bearerRetired?: true
   // Session-only browser key (memory only); the row is dropped on host restart and after idling.
   ephemeral?: true
+  // A relayed web client's runtime child: a browser caller, as an Origin or `ephemeral` makes one.
+  delegatedBrowser?: true
   // A never-seen offer stops authenticating here; absent (older rows, headless offers) never expires.
   offerExpiresAt?: number
   // Last sign-in used the older E2EE framing (set then; a v2 sign-in clears it). Local-only notice data.
@@ -72,12 +81,18 @@ export type DeviceEntry = {
   // A phone's desktop installation (the one relaying it, or whose terminal minted its offer), whose
   // current account claim names its messages; a shared parent row's last claim may be another's.
   originClientInstanceId?: string
+  // Set, it is let in only while its pass counts (account-phone-sessions.ts); a QR phone has none.
+  accountPhone?: AccountPhone
 }
 
 export type PendingOfferOptions = {
   // Desktop UI only; absent keeps headless offers valid until scanned.
   offerTtlMs?: number
   createdByDeviceId?: string
+  // For one phone that asked: never reused, rotated or counted beside the QR on screen.
+  accountPhone?: AccountPhone
+  // Caller-chosen id so Relay invites can mint before any pending row touches orca-devices.json.
+  deviceId?: string
 }
 
 export type TokenDeviceEntry = DeviceEntry & { token: string }
@@ -95,6 +110,11 @@ export function isPairedMobileDevice(device: DeviceEntry): boolean {
   return device.scope === 'mobile' && device.lastSeenAt > 0
 }
 
+// Never-scanned offers and same-computer pairings are not remote clients (#74772).
+export function isPairedRemoteClientDevice(device: DeviceEntry): boolean {
+  return device.lastSeenAt > 0 && device.pairingReach !== 'this-computer'
+}
+
 // Hide a mobile bearer anchor once one or more persistent mobile key forks replace it.
 export function isSupersededMobileTokenRow(
   device: DeviceEntry,
@@ -110,6 +130,17 @@ export function isSupersededMobileTokenRow(
         candidate.ephemeral !== true &&
         candidate.forkedFrom === device.deviceId
     )
+  )
+}
+
+// Several clients can sign in with one pairing code; a saved key or an exchanged token has one holder.
+export function isHeldByOneClient(device: DeviceEntry): boolean {
+  if (device.parentDeviceId !== undefined || device.ephemeral === true) {
+    return false
+  }
+  return (
+    device.credentialKind === 'device-key' ||
+    (device.ticket !== true && device.callerFingerprint !== undefined)
   )
 }
 
@@ -231,4 +262,18 @@ export function mobilePairingConnectionModeOf(
   }
   // Legacy pairings used automatic direct-first Relay fallback.
   return device.mobilePairingConnectionMode === 'local-only' ? 'local-only' : 'automatic'
+}
+
+export function withPushRegistration(
+  device: DeviceEntry,
+  registration: MobilePushRegistration | null
+): DeviceEntry {
+  const { pushRegistration: _dropped, ...rest } = device
+  return registration
+    ? {
+        ...rest,
+        pushRegistration: registration,
+        ...(device.forkedFrom !== undefined ? { hasRegisteredOwnPush: true as const } : {})
+      }
+    : rest
 }

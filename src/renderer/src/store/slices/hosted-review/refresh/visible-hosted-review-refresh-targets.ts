@@ -1,12 +1,15 @@
-import { getDetachedWorkspaceReviewRequest } from '@/components/sidebar/workspace-card/review/workspace-detached-review-request'
+import { getDetachedWorkspaceReviewRequest } from '@/lib/workspace/references/workspace-detached-review-request'
 import type { AppState } from '../../../types'
 import { getHostedReviewCacheKey, linkedReviewHintKey } from '../hosted-review-cache-identity'
 import {
   getRepoExecutionHostId,
   getSettingsFocusedExecutionHostId,
   parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { reviewRefreshIntervalMs } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/execution-host/execution-host'
+import {
+  isMergeabilityPending,
+  reviewRefreshIntervalMs
+} from '#shared/source-control/hosted-review/review-refresh-policy'
 import {
   buildPRRefreshCandidate,
   findWorktreeReviewOwner,
@@ -29,7 +32,8 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { isWslHostOffForForge } from '../../../github/repositories/wsl-host-off-forge'
-import type { PRSnapshotReply } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { withBridgeFlag } from './bridge-review-blur-pause'
+import type { PRSnapshotReply } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 
 export function* getVisibleHostedReviewWorkspaces(
   state: AppState,
@@ -42,7 +46,10 @@ export function* getVisibleHostedReviewWorkspaces(
       : null)
   // An open item page shows its PRs whatever host the left sidebar is filtered to.
   const itemPageIds = new Set(state.visibleItemPageReviewWorktreeIds ?? [])
-  for (const id of options?.worktreeIds ?? state.visibleReviewWorktreeIds) {
+  for (const id of options?.worktreeIds ?? state.reviewVisibility.getState().reported) {
+    if (options?.selectedOnly && id !== state.activeWorktreeId) {
+      continue
+    }
     const lookupIndex = getWorktreeLookupIndex(state)
     const trackedOwners = lookupIndex.byId.get(id)?.owners
     const owners = new Set(trackedOwners)
@@ -182,13 +189,18 @@ export function getVisibleHostedReviewRefreshTargets(
     // The host that runs the read owns the cadence: a paired host's setting, else this app's.
     const cadenceHost = getPRRefreshOwnerRuntimeEnvironmentId(candidate)
     const cadence = hostPRAutoRefreshCadence(cadenceHost)
-    const intervalInput = {
+    const base = {
       state: review?.state,
       checksStatus: usePR ? prEntry.data?.checksStatus : hostedEntry?.data?.status,
       hasReview: review ? true : fetchedAt !== null ? false : null,
       selected
     }
-    const target: VisibleHostedReviewRefreshTarget = {
+    // Other providers always report UNKNOWN, so only GitHub's pending answer shortens the interval.
+    const poll =
+      review && (usePR || hostedEntry?.data?.provider === 'github') && isMergeabilityPending(review)
+        ? { ...base, mergeabilityPending: true }
+        : base
+    const target = withBridgeFlag(repo, {
       key,
       revision: `${candidate.currentHeadOid ?? ''}|${linkedReviewHintKey(hints)}`,
       fetchedAt:
@@ -203,8 +215,9 @@ export function getVisibleHostedReviewRefreshTargets(
       cadenceHost,
       refreshOnForeground:
         !!runtime && knownGitHub && (review?.state === 'open' || review?.state === 'draft'),
-      intervalMs: reviewRefreshIntervalMs(intervalInput, cadence),
-      foregroundIntervalMs: reviewRefreshIntervalMs(intervalInput, 'default'),
+      intervalMs: reviewRefreshIntervalMs(poll, cadence),
+      defaultPollingIntervalMs: reviewRefreshIntervalMs(poll, 'default'),
+      foregroundIntervalMs: reviewRefreshIntervalMs(base, 'default'),
       refresh: async (force = true, signal, intent) => {
         // A timer's read and a failed read's backoff are polls: no use of an idle WSL host (#46567).
         const background = intent === 'timer' || intent === 'retry' || undefined
@@ -260,7 +273,7 @@ export function getVisibleHostedReviewRefreshTargets(
           (beforeFetchedAt === undefined || afterFetchedAt > beforeFetchedAt)
         )
       }
-    }
+    })
     const branchRevisions = revisions.get(key) ?? new Map<string, string>()
     branchRevisions.set(id, target.revision)
     revisions.set(key, branchRevisions)
@@ -281,7 +294,6 @@ export function visibleHostedReviewRefreshInputsChanged(
   previous: AppState
 ): boolean {
   return (
-    state.visibleReviewWorktreeIds !== previous.visibleReviewWorktreeIds ||
     state.activeWorktreeId !== previous.activeWorktreeId ||
     state.activeWorkspaceExecutionHostId !== previous.activeWorkspaceExecutionHostId ||
     state.visibleWorkspaceHostIds !== previous.visibleWorkspaceHostIds ||
@@ -291,7 +303,7 @@ export function visibleHostedReviewRefreshInputsChanged(
     state.repos !== previous.repos ||
     state.settings !== previous.settings ||
     state.sshConnectionStates !== previous.sshConnectionStates ||
-    // A WSL host turning ready brings its rows back into the refresh (E9).
+    // A WSL host turning ready brings its rows back into the refresh.
     state.wslHostStatuses !== previous.wslHostStatuses ||
     state.prCache !== previous.prCache ||
     state.hostedReviewCache !== previous.hostedReviewCache

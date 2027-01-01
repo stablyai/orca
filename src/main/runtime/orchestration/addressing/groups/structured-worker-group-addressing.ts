@@ -1,6 +1,5 @@
 /** Enumerate structured group recipients separately: terminal.list is a paired-client wire shape with PTY/writability assumptions. */
 
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import {
   holdStructuredWorker,
   resolveStructuredWorkerAuthority,
@@ -19,7 +18,7 @@ export type OrchestrationAddressableAgent = {
   handle: string
   worktreeId: string
   /** Absent means "unknown", and `@claude`/`@codex` fail closed on it, exactly as for a pane. */
-  agentIdentity?: TerminalAgent
+  agentIdentity?: string
 }
 
 /** Use durable ownership, not current process liveness; mail can restart an idle held worker, but not a retired one. */
@@ -28,7 +27,9 @@ export function listAddressableStructuredWorkers(
 ): OrchestrationAddressableAgent[] {
   const seen = new Set<string>()
   return (
-    db?.listWorkerTerminalResourcesByIncarnationPrefix(STRUCTURED_WORKER_INCARNATION_PREFIX) ?? []
+    db?.terminalTransfers.listWorkerTerminalResourcesByIncarnationPrefix(
+      STRUCTURED_WORKER_INCARNATION_PREFIX
+    ) ?? []
   )
     .flatMap((row) => {
       const identity = structuredWorkerIdentityFromRow(row)
@@ -56,7 +57,7 @@ export async function structuredWorkerHandleAgentStatus(
 }
 
 /** Unknown session status must not become idle and interrupt a busy worker through @idle. */
-export async function structuredWorkerAgentStatus(
+async function structuredWorkerAgentStatus(
   running: RunningStructuredSession
 ): Promise<string | null> {
   const facts = await readStructuredSessionGateFacts(running.sessionId)

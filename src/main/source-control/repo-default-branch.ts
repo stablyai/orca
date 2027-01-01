@@ -1,11 +1,11 @@
 import {
-  resolveDefaultBaseRefViaExec,
+  readRecordedDefaultBaseRefViaExec,
   resolveRemoteHeadBranchViaExec,
   type GitExec
-} from '../../shared/git/refs/git-default-base-ref'
+} from '#shared/git/refs/git-default-base-ref'
 
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
-import { getRepoExecutionHostId } from '../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostedReviewRepoScope, scopeGeneration } from './hosted-review-scope-generations'
 import type { HostedReviewLocalGitOptions } from './hosted-review-git-options'
 
@@ -85,9 +85,9 @@ export function getRepoDefaultBranchName(
     getRepoDefaultBranchCacheKey(repoPath, connectionId, localGitOptions),
     async () => {
       const exec = createRepoGitExec(repoPath, connectionId, localGitOptions)
-      const baseRef = exec ? await resolveDefaultBaseRefViaExec(exec) : null
-      // Same base-ref → branch-name normalization as git/repo.ts getRemoteFileUrl.
-      return baseRef ? baseRef.replace(/^origin\//, '') : null
+      // The checkout's own branch is only a guess; taking it as the default would hide that branch's reviews.
+      const baseRef = exec ? await readRecordedDefaultBaseRefViaExec(exec).catch(() => null) : null
+      return baseRef ? baseRef.replace(/^(?:origin\/|refs\/heads\/)/, '') : null
     }
   )
 }

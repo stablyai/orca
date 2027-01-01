@@ -3,17 +3,22 @@ import {
   detachOrcaPageSession,
   type GuestSessionCdpSender
 } from '../input/guest-frame-input-sessions'
-import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
+import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
 import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
 import { createBrowserScreencastFrameHandler } from './browser-screencast-cdp-events'
 import { createBrowserScreencastFramePacer } from './browser-screencast-frame-pacer'
 import { createBrowserScreencastMotionQuality } from './browser-screencast-motion-quality'
-import { createBrowserScreencastSnapshotCapture } from './browser-screencast-snapshot-capture'
+import {
+  createBrowserScreencastSnapshotCapture,
+  type CleanSnapshotOptions
+} from './browser-screencast-snapshot-capture'
 import type {
   BrowserScreencastFrameBudget,
   BrowserScreencastLane,
   BrowserScreencastOptions,
-  BrowserScreencastViewport
+  BrowserScreencastViewport,
+  PendingScreencastFrame
 } from './browser-screencast-stream-types'
 
 type BrowserScreencastLaneDeps = {
@@ -30,7 +35,8 @@ type BrowserScreencastLaneDeps = {
   enqueue: (work: () => Promise<void>) => Promise<void>
   readZoomFactor: () => number
   applyDeviceMetricsOverride: () => Promise<boolean>
-  invalidateDeviceMetrics?: () => void
+  isDeviceMetricsApplied: (viewport: BrowserScreencastViewport) => boolean
+  invalidateDeviceMetrics: () => void
   runExclusiveCapture: <T>(capture: () => Promise<T>) => Promise<T>
   observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
   sendPageCommand: GuestSessionCdpSender
@@ -43,8 +49,8 @@ export type BrowserScreencastLaneController = {
   start: () => Promise<void>
   handleFrame: (params: unknown) => void
   scheduleNavigationFrameCapture: () => void
-  /** Sends a frame captured from now on, tagged with the mark. */
-  emitCleanFrame: (cleanMark: number) => Promise<void>
+  /** Sends a frame captured from now on, tagged with the mark. Resolves true once emitted. */
+  emitCleanFrame: (cleanMark: number, cleanOptions?: CleanSnapshotOptions) => Promise<boolean>
   /** The viewport changed: drop frames of the old layout and send the new one. */
   reemulate: () => Promise<void>
   setViewport: (viewport: BrowserScreencastViewport) => void
@@ -54,15 +60,10 @@ export type BrowserScreencastLaneController = {
   close: () => void
 }
 
-export function createBrowserScreencastLane(
-  deps: BrowserScreencastLaneDeps
-): BrowserScreencastLaneController {
-  const { webContents, dbg, cdpSessionId, options, enqueue } = deps
-  let stopping = false
-  let closed = false
-  const stopRequested = new AbortController()
-  const isClosed = (): boolean => closed || deps.isStreamClosed()
-  const isStopping = (): boolean => stopping || deps.isStreamStopping()
+function createLaneEncoder(
+  { dbg, cdpSessionId, options }: BrowserScreencastLaneDeps,
+  isInactive: () => boolean
+) {
   const sendCommand = (method: string, params: Record<string, unknown> = {}): Promise<unknown> =>
     runDebuggerCommandWithTimeout(method, () =>
       cdpSessionId === undefined
@@ -79,6 +80,52 @@ export function createBrowserScreencastLane(
       everyNthFrame: options.everyNthFrame
     })
 
+  const restartScreencast = async (rollback: () => void): Promise<void> => {
+    if (isInactive()) {
+      return
+    }
+    let stopped = false
+    try {
+      // Chromium rejects Page.startScreencast while the previous encoder is active.
+      await sendCommand('Page.stopScreencast')
+      stopped = true
+      if (!isInactive()) {
+        await startScreencast()
+      }
+    } catch (error) {
+      if (isInactive()) {
+        throw error
+      }
+      rollback()
+      try {
+        await startScreencast()
+      } catch {
+        // An unconfirmed stop can leave the original encoder running and rejecting starts.
+        if (stopped && !isInactive()) {
+          const report = options.onLaneError ?? options.onError
+          report?.('Could not restart the browser stream.')
+        }
+      }
+      // Reject the settings even when the previous stream recovered.
+      throw error
+    }
+  }
+
+  return { sendCommand, startScreencast, restartScreencast }
+}
+
+export function createBrowserScreencastLane(
+  deps: BrowserScreencastLaneDeps
+): BrowserScreencastLaneController {
+  const { webContents, dbg, cdpSessionId, options, enqueue } = deps
+  const releasePinchZoom = holdBrowserPinchZoom(webContents)
+  let stopping = false
+  let closed = false
+  const stopRequested = new AbortController()
+  const isClosed = (): boolean => closed || deps.isStreamClosed()
+  const isStopping = (): boolean => stopping || deps.isStreamStopping()
+  const isInactive = (): boolean => isClosed() || isStopping()
+  const { sendCommand, startScreencast, restartScreencast } = createLaneEncoder(deps, isInactive)
   const framePacer = createBrowserScreencastFramePacer({
     sendCommand,
     options,
@@ -97,34 +144,57 @@ export function createBrowserScreencastLane(
     getSeq: framePacer.getSeq,
     queueFrame: framePacer.queueFrame,
     applyDeviceMetricsOverride: deps.applyDeviceMetricsOverride,
+    isDeviceMetricsApplied: () => deps.isDeviceMetricsApplied(options),
+    invalidateDeviceMetrics: deps.invalidateDeviceMetrics,
     runExclusive: deps.runExclusiveCapture
   })
-  const restartScreencast = (): Promise<void> =>
-    enqueue(async () => {
-      if (!isClosed() && !isStopping()) {
-        await startScreencast()
+  let latestLiveFrame: BrowserScreencastFrameMetadata | null = null
+  const resetLiveFrames = (): void => {
+    latestLiveFrame = null
+    framePacer.clearPending(true)
+    framePacer.invalidateRawDuplicateCache()
+  }
+  const sendStill = async (
+    metadata: BrowserScreencastFrameMetadata,
+    budget: BrowserScreencastFrameBudget,
+    fallback?: PendingScreencastFrame | null
+  ): Promise<void> =>
+    snapshotCapture.emitStillFrame(
+      { metadata, budget, lowered: motionQuality.isLowered(), fallback },
+      () => {
+        motionQuality.onStillFailed()
+        if (!latestLiveFrame) {
+          snapshotCapture.scheduleNavigationFrameCapture()
+        }
       }
-    })
+    )
   const motionQuality = createBrowserScreencastMotionQuality({
     options,
-    isBacklogged: () => options.isViewerBacklogged?.() === true,
-    restartScreencast: () => void restartScreencast().catch(() => {}),
-    sendSharpFrame: () => void enqueue(() => snapshotCapture.emitStillFrame())
+    isBacklogged: () => latestLiveFrame !== null && options.isViewerBacklogged?.() === true,
+    restartScreencast: (fallback) =>
+      void enqueue(() => restartScreencast(fallback)).catch(() => {}),
+    sendSharpFrame: (metadata, budget) => {
+      void enqueue(async () => {
+        if (latestLiveFrame === metadata && !isInactive()) {
+          await sendStill(metadata, budget)
+        }
+      })
+    }
   })
   const handleFrame = createBrowserScreencastFrameHandler({
     options,
     isClosed,
     isStopping,
     queueFrame: (frame) => {
-      const { imageWidth, imageHeight } = frame.metadata
-      motionQuality.noteLiveFrame(
-        imageWidth && imageHeight ? { width: imageWidth, height: imageHeight } : null
-      )
-      framePacer.queueFrame(frame)
+      const interval = motionQuality.noteLiveFrame(frame.metadata, latestLiveFrame)
+      latestLiveFrame = frame.metadata
+      framePacer.queueFrame(frame, interval)
     },
     isDuplicateRawLiveFrame: framePacer.isDuplicateRawLiveFrame,
     ackScreencastFrame: framePacer.ackFrame,
+    ackDuplicateScreencastFrame: framePacer.paceDuplicateAck,
     scheduleNavigationFrameCapture: (reason) => {
+      resetLiveFrames()
       if (reason === 'viewport-recovery') {
         deps.invalidateDeviceMetrics?.()
       }
@@ -140,6 +210,7 @@ export function createBrowserScreencastLane(
       return
     }
     closed = true
+    releasePinchZoom()
     motionQuality.dispose()
     snapshotCapture.clearNavigationCaptureTimer()
     framePacer.clearPending()
@@ -150,12 +221,16 @@ export function createBrowserScreencastLane(
   const handle: BrowserScreencastLane = {
     updateFrameBudget: (budget: BrowserScreencastFrameBudget) =>
       enqueue(async () => {
-        if (isClosed() || isStopping()) {
+        if (isInactive()) {
           return
         }
-        motionQuality.setFullBudget(budget)
-        // Chromium needs a restart for frame caps; the pacer reads its interval live.
-        await startScreencast()
+        const metadata = latestLiveFrame
+        latestLiveFrame = null
+        snapshotCapture.bumpGeneration()
+        const rollback = motionQuality.setFullBudget(budget)
+        const fallback = framePacer.prepareBudgetUpdate(rollback !== null)
+        // A stricter viewer may need a fresh image even when the encoder stays live.
+        await (rollback ? restartScreencast(rollback) : sendStill(metadata ?? {}, budget, fallback))
       }),
     stop: () => {
       if (isClosed() || stopping) {
@@ -184,14 +259,39 @@ export function createBrowserScreencastLane(
     cdpSessionId,
     start: async () => {
       await startScreencast()
-      void enqueue(() => snapshotCapture.emitSnapshotFrame(true))
+      if (options.maxStillFrameBytes) {
+        if (framePacer.getSeq() === 0) {
+          snapshotCapture.scheduleNavigationFrameCapture('initial')
+        }
+        return
+      }
+      void enqueue(async () => {
+        await snapshotCapture.emitSnapshotFrame(true)
+      })
     },
     handleFrame,
-    scheduleNavigationFrameCapture: () => snapshotCapture.scheduleNavigationFrameCapture(),
-    emitCleanFrame: (cleanMark) =>
-      enqueue(() => snapshotCapture.emitSnapshotFrame(false, undefined, cleanMark)),
+    scheduleNavigationFrameCapture: () => {
+      resetLiveFrames()
+      snapshotCapture.scheduleNavigationFrameCapture()
+    },
+    emitCleanFrame: async (cleanMark, cleanOptions) => {
+      if (isInactive() || cleanOptions?.signal?.aborted) {
+        return false
+      }
+      let queued = false
+      await enqueue(async () => {
+        if (isInactive() || cleanOptions?.signal?.aborted) {
+          return
+        }
+        queued = await snapshotCapture.emitSnapshotFrame(false, undefined, cleanMark, cleanOptions)
+      })
+      if (!queued || isInactive() || cleanOptions?.signal?.aborted) {
+        return false
+      }
+      return framePacer.waitForCleanMark(cleanMark, cleanOptions?.signal)
+    },
     reemulate: async () => {
-      if (isClosed() || isStopping()) {
+      if (isInactive()) {
         return
       }
       snapshotCapture.bumpGeneration()
@@ -201,8 +301,8 @@ export function createBrowserScreencastLane(
       await snapshotCapture.emitSnapshotFrame(false)
     },
     setViewport: (viewport) => {
+      resetLiveFrames()
       Object.assign(options, viewport)
-      framePacer.invalidateRawDuplicateCache()
     },
     getSeq: framePacer.getSeq,
     isStopped: () => isClosed() || stopping,

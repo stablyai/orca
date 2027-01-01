@@ -14,9 +14,9 @@ const SHIFT_LEFT = '\x1b[1;2D'
 /** The gap between a key's writes; ESC ESC in one write reads as Alt+Esc, not two presses. */
 export const AGENT_SMART_KEY_STEP_MS = 120
 
-export type AgentSmartKeyAgent = 'claude' | 'codex' | 'opencode'
+type AgentSmartKeyAgent = 'claude' | 'codex' | 'opencode'
 
-export type AgentSmartKeyState = 'working' | 'permission' | 'question' | 'idle'
+type AgentSmartKeyState = 'working' | 'permission' | 'question' | 'idle'
 
 export type AgentSmartKeyName =
   | 'stop'
@@ -120,6 +120,21 @@ const STATE_KEYS: Record<
   }
 }
 
+/** The bytes of a working agent's Stop key when one write presses it; null when it has none or
+ *  needs paced presses (OpenCode's Esc Esc). */
+export function agentTurnStopWrite(agentId: string | null | undefined): string | null {
+  // Antigravity has no phone smart-key row, but single Esc cancels an active turn.
+  if (agentId === 'antigravity') {
+    return ESC
+  }
+  const agent = resolveNativeChatTranscriptAgent(agentId)
+  const stop =
+    agent === 'claude' || agent === 'codex' || agent === 'opencode'
+      ? STATE_KEYS[agent].working?.find((key) => key.name === 'stop')
+      : undefined
+  return stop?.writes.length === 1 ? (stop.writes[0] ?? null) : null
+}
+
 function questionKeys(
   agent: AgentSmartKeyAgent,
   row: AgentSmartKeyRow
@@ -180,8 +195,21 @@ export function resolveAgentSmartKeys(
   if (phase !== 'needs-you') {
     return withKeys('idle', STATE_KEYS[agent].idle)
   }
-  if (parseNativeChatApprovalEnvelope(row.interactivePrompt, agent)) {
-    return withKeys('permission', STATE_KEYS[agent].permission)
+  const approval = parseNativeChatApprovalEnvelope(row.interactivePrompt, agent)
+  if (approval) {
+    // Claude's plan choices select a permission mode. Option 2 can mean "manually approve edits".
+    if (agentId === 'claude' && approval.tool === 'ExitPlanMode' && !approval.noAlways) {
+      return withKeys('permission', [
+        plain('option1', '1', '1'),
+        plain('option2', '2', '2'),
+        word('cancel', 'Esc', [ESC])
+      ])
+    }
+    // Why: 2 would answer No or switch Claude to auto mode when the host says there is no Always.
+    return withKeys(
+      'permission',
+      STATE_KEYS[agent].permission?.filter((key) => key.name !== 'always' || !approval.noAlways)
+    )
   }
   return withKeys('question', questionKeys(agent, row))
 }

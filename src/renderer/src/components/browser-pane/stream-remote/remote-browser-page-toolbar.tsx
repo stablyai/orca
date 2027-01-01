@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
+import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { setBrowserPageAgentViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -19,7 +21,7 @@ import type {
   BrowserPage,
   BrowserPageDocLocation,
   BrowserViewportPresetId
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { RemoteRuntimeEgressIndicator } from '../assemble-chrome/feedback/browser-egress-indicator'
 import { BrowserReloadControl } from '../assemble-chrome/toolbar/browser-reload-control'
 import { useBrowserReloadControlLabels } from '../navigate/use-browser-reload-control-labels'
@@ -28,12 +30,13 @@ import {
   resolveBrowserReloadIntent
 } from '../navigate/browser-reload-action'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
-import { BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import type {
   BrowserChromeElementTools,
   BrowserChromeMarkupTool,
   BrowserChromeNoteActions
 } from '../assemble-chrome/toolbar/browser-annotate-tool-button'
+import type { RemoteAddressSubmission } from './remote-browser-page-navigation-command'
 
 /** The local page toolbar over a page the host renders and streams, minus what the host can't do. */
 export function RemoteBrowserPageToolbar({
@@ -46,6 +49,7 @@ export function RemoteBrowserPageToolbar({
   remotePageId,
   addressBarValue,
   onAddressBarChange,
+  addressSubmission,
   onSubmitAddressBar,
   onNavigateToUrl,
   onOpenWorkspaceDoc,
@@ -72,7 +76,8 @@ export function RemoteBrowserPageToolbar({
   remotePageId: string | null
   addressBarValue: string
   onAddressBarChange: (value: string) => void
-  onSubmitAddressBar: () => void
+  addressSubmission: RemoteAddressSubmission
+  onSubmitAddressBar: () => boolean
   onNavigateToUrl: (url: string) => void
   /** A previewed-document suggestion opens on a fresh grant instead of navigating the remote guest. */
   onOpenWorkspaceDoc: (docLocation: BrowserPageDocLocation) => void
@@ -97,6 +102,10 @@ export function RemoteBrowserPageToolbar({
   const { id: browserPageId, url: pageUrl, loading } = page
   const currentProfileId = useServerBrowserPageProfileId(browserPageId)
   const viewportPresetId = page.viewportPresetId ?? null
+  // A streamed page's size is its host's; a mirror left from this desktop's guest must not show.
+  useEffect(() => {
+    setBrowserPageAgentViewport(browserPageId, null)
+  }, [browserPageId])
   // The stream reads the preset from the page and sizes the host's page to it.
   const applyViewportPreset = (nextId: BrowserViewportPresetId | null): void =>
     useAppStore.getState().setBrowserPageViewportPreset(browserPageId, nextId)
@@ -122,14 +131,14 @@ export function RemoteBrowserPageToolbar({
   const onOpenExternal = useServerPageOpenExternal(pageUrl, runtimeEnvironmentId, worktreeId)
   return (
     <BrowserChromeToolbar
-      closeTabOwner={{ worktreeId, browserPageId }}
       controls={{
         canGoBack: history.canGoBack,
         canGoForward: history.canGoForward,
         goBack: onBack,
         goForward: onForward,
-        reload: () => onReload(false),
-        navigate: onNavigateToUrl
+        reload: () => (stopHardReloadSupported ? runReloadTrigger('button') : onReload(false)),
+        navigate: onNavigateToUrl,
+        focusPage: () => requestBrowserFocus({ pageId: browserPageId, target: 'webview' })
       }}
       addressSlot={
         <BrowserAddressBar
@@ -137,7 +146,11 @@ export function RemoteBrowserPageToolbar({
           value={addressBarValue}
           onChange={onAddressBarChange}
           onSubmit={onSubmitAddressBar}
-          onNavigate={onNavigateToUrl}
+          onNavigate={(url) => {
+            onAddressBarChange(toDisplayUrl(url))
+            onNavigateToUrl(url)
+            return true
+          }}
           onOpenWorkspaceDoc={onOpenWorkspaceDoc}
           inputRef={addressBarInputRef}
           editSession={addressBarEditSession}
@@ -158,9 +171,13 @@ export function RemoteBrowserPageToolbar({
             />
           }
           loading={busy || loading}
+          navigationPending={loading || addressSubmission === 'pending'}
           loadFailed={loadErrorCode !== null}
+          addressRejected={addressSubmission === 'rejected'}
         />
       }
+      reloadLabel={stopHardReloadSupported ? reloadLabels.reloadButtonLabel : undefined}
+      reloadShowsStop={stopHardReloadSupported && reloadLabels.reloadButtonLabelKind === 'stop'}
       reloadControl={
         stopHardReloadSupported ? (
           <BrowserReloadControl

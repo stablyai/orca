@@ -1,10 +1,11 @@
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { closeMountedTerminalLeaf } from '@/components/terminal-pane/layout/close/mounted-terminal-leaf-close-registry'
 import { createTerminalPtyOwnershipIndex } from '@/store/terminals/retirement/terminal-pty-ownership-index'
-import type { AiVaultDeleteSessionResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultDeleteSessionResult } from '#shared/ai-vault/contracts/ai-vault-session-deletion'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultOriginalPaneTarget, OriginalPaneState } from './ai-vault-original-pane'
 import { findAllOriginalAiVaultSessionPanes } from './ai-vault-original-pane-tabs'
 import {
@@ -14,7 +15,7 @@ import {
 
 type OpenTabLookupState = OriginalPaneState & Pick<AppState, 'unifiedTabsByWorktree'>
 
-export type AiVaultSessionOpenTabs = {
+type AiVaultSessionOpenTabs = {
   agentSessionTabIds: string[]
   terminalTabIds: string[]
   terminalPanes: AiVaultOriginalPaneTarget[]
@@ -34,7 +35,8 @@ export function findAiVaultSessionOpenTabs(
       }
     }
   }
-  for (const tabs of Object.values(state.unifiedTabsByWorktree)) {
+  // A viewed person's tabs are theirs: deleting a session never closes them.
+  for (const tabs of ownWorkspaceValues(state.unifiedTabsByWorktree)) {
     for (const tab of tabs) {
       if (
         tab.contentType === 'agent-session' &&

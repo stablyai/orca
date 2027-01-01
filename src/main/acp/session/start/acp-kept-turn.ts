@@ -1,8 +1,12 @@
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { providerTimelineTurnKeyPart } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import { ACP_PROMPT_TURN_PREFIX, acpTurnEndEvents } from '../../timeline/acp-prompt-turns'
-import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
-import { isStructuredAgentSessionCommandTurnId } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
+import {
+  isStructuredAgentSessionCommandTurnId,
+  structuredAgentSessionCommandTurn
+} from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { ContentBlock, PromptResponse } from '../../generated/acp-protocol.generated'
 import {
   ACP_OPTION_WRITE_TIMEOUT_MS,
   type AcpStructuredSessionAdapterDeps
@@ -11,8 +15,11 @@ import {
   acpDeferredPermissionHooks,
   applyAcpPermissionModeWithDeferral
 } from '../../options/acp-deferred-permission-mode'
+import { startsWithAcpCommand } from '../../options/acp-session-slash-command'
 import { carryKeptAcpBackgroundWork } from './acp-kept-background-work'
+import { bindKeptAcpPrompts } from './acp-kept-prompt-binding'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
+import { askAcpSteering, settleAcpSteering } from '../../turns/acp-steering-support'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
 
 /** The translator's turn from the journal's spelling of its id; null for host turns and for ids
@@ -32,6 +39,32 @@ function providerTurn(turnId: string): string | null {
 /** The message that opened a chat's running prompt turn; null for other turns. */
 function promptClientMessageId(turn: string | null): string | null {
   return turn?.startsWith(ACP_PROMPT_TURN_PREFIX) ? turn.slice(ACP_PROMPT_TURN_PREFIX.length) : null
+}
+
+/** A kept prompt is never sent again. Restore just the command that makes its reply visible. */
+async function savedReportPrompt(
+  child: AcpStructuredChild,
+  clientMessageId: string
+): Promise<ContentBlock[]> {
+  // The agent can advertise the report after reattachment but before the answer.
+  const { dialect } = child.options
+  const report = dialect.contextReport ?? dialect.advertisedContextReport?.command
+  if (!report) {
+    return []
+  }
+  const saved = await child.events
+    ?.journalHistory?.()
+    ?.readInOrder((reads) => reads.itemDetail(agentJournalSubmissionKey(clientMessageId)))
+    .catch(() => null)
+  const body = saved?.body
+  if (body?.kind !== 'message' || body.role !== 'user') {
+    return []
+  }
+  const block = body.blocks.find(({ type }) => type === 'text')
+  const command = `/${report.name}`
+  return block?.type === 'text' && startsWithAcpCommand(block.text, command)
+    ? [{ type: 'text', text: command }]
+    : []
 }
 
 /** The host's `/compact` turn as it saved it, so the compaction's answer settles it as usual. */
@@ -107,16 +140,51 @@ export async function carryOnKeptAcpAgent<Opened>(
   const unopened = turnId === null && kept.owesPrompt ? (work?.unansweredSendId ?? null) : null
   const clientMessageId = command?.clientMessageId ?? unopened ?? promptClientMessageId(turn)
   if (clientMessageId !== null && child.turns && !child.turns.running) {
+    const restoredPrompt = command ? [] : await savedReportPrompt(child, clientMessageId)
+    assertAcpStartingSession(child, () => signal.aborted)
     if (command) {
       child.lane?.beginCommand(command)
     }
     const journaled = unopened === null
+    // A prompt-steered dialect can have steers already on the wire behind the active prompt. The
+    // newest prompts answer the newest sends, so each binds from the end; one left without a prompt
+    // stays unbound.
+    const steerIds = work?.unansweredSendIds?.filter((id) => id !== clientMessageId) ?? []
+    const [activePrompt, ...steerPrompts] = bindKeptAcpPrompts(
+      steerIds.length + 1,
+      kept.earlierPrompts?.(steerIds.length + 1) ?? []
+    )
     // Output is acked only past an open message's or call's start, so the replay rewrites each row
     // whole; a turn whose first lines were acked anyway (the daemon's cap) numbers rows anew.
-    const renumber = journaled && !kept.promptReplayedWhole ? kept.replayKey : undefined
-    const answered = () =>
-      child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ?? kept.earlierPrompt()
-    child.turns.adoptEarlier(clientMessageId, answered, command?.turnId, journaled, renumber)
+    const whole = activePrompt?.whole ?? kept.promptReplayedWhole
+    const renumber = journaled && !whole ? kept.replayKey : undefined
+    // A single replay can contain the next prompt's output before the answer promise runs.
+    // Release a restored report at its answer frame without advancing the turn early.
+    const releaseReport = restoredPrompt.length
+      ? () => child.lane?.translator.context.hidden.release()
+      : undefined
+    const answered = (
+      received?: (response: PromptResponse) => void,
+      rejected?: (error: unknown) => void
+    ) =>
+      child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ??
+      activePrompt?.answered(received ?? releaseReport, rejected ?? releaseReport) ??
+      kept.earlierPrompt()
+    child.turns.adoptEarlier(
+      { clientMessageId, prompt: restoredPrompt },
+      answered,
+      command?.turnId,
+      journaled,
+      renumber
+    )
+    for (const [index, steerId] of steerIds.entries()) {
+      const prompt = steerPrompts[index]
+      if (prompt) {
+        child.turns.adoptEarlier({ clientMessageId: steerId, prompt: [] }, (received, rejected) =>
+          prompt.answered(received, rejected)
+        )
+      }
+    }
   } else {
     // A turn the agent began itself, which this run's translator doesn't know: it ends as the open
     // app ends one when the agent goes quiet, and the agent's further work opens a turn of its own.
@@ -143,5 +211,6 @@ export async function carryOnKeptAcpAgent<Opened>(
       },
       () => undefined
     )
+  void settleAcpSteering(child, askAcpSteering(child), deps.onEvent)
   return opened
 }

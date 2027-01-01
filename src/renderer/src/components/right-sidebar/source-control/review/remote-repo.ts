@@ -1,21 +1,15 @@
-import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { normalizeForgeWebHost } from '../../../../../../shared/git/remotes/git-remote-host-alias'
-import { isAzureDevOpsOrganizationName } from '../../../../../../shared/git/remotes/azure-devops-organization-name'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { normalizeForgeWebHost } from '#shared/git/remotes/git-remote-host-alias'
+import { isAzureDevOpsOrganizationName } from '#shared/git/remotes/azure-devops-organization-name'
+import { azureDevOpsRepositoryAt } from '#shared/git/remotes/azure-devops-repository-segment'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
-export type ManualReviewProvider = Exclude<HostedReviewProvider, 'unsupported'>
+type ManualReviewProvider = Exclude<HostedReviewProvider, 'unsupported'>
 
-export type RemoteRepoRef = {
+type RemoteRepoRef = {
   provider: ManualReviewProvider | null
   webBaseUrl: string
   path: string
-}
-
-function decodeSegment(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
 }
 
 function encodePath(path: string): string {
@@ -30,7 +24,7 @@ function cleanPath(path: string): string | null {
     .split('/')
     .map((part) => part.trim())
     .filter(Boolean)
-    .map(decodeSegment)
+    .map(decodeURIComponentOrOriginal)
   return parts.length >= 2 ? parts.join('/') : null
 }
 
@@ -75,7 +69,11 @@ function parseAzureDevOpsSshRemote(host: string, rawPath: string): RemoteRepoRef
   if (parts.length < 4 || parts[0].toLowerCase() !== 'v3') {
     return null
   }
-  const [, organization, project, repository] = parts
+  const [, organization, project] = parts
+  const repository = azureDevOpsRepositoryAt(parts, 3)
+  if (!repository) {
+    return null
+  }
   const projectPath = `${encodeURIComponent(project)}/_git/${encodeURIComponent(repository)}`
   if (sshHost === 'ssh.dev.azure.com') {
     return {
@@ -95,7 +93,8 @@ function parseAzureDevOpsSshRemote(host: string, rawPath: string): RemoteRepoRef
 }
 
 function parseAzureDevOpsRemote(trimmed: string): RemoteRepoRef | null {
-  const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+?)(?:\.git)?$/)
+  // Project and repository names can contain spaces.
+  const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([\S ]+?)(?:\.git)?$/)
   if (scpLike) {
     const ssh = parseAzureDevOpsSshRemote(scpLike[1], scpLike[2])
     if (ssh) {
@@ -121,7 +120,10 @@ function parseAzureDevOpsRemote(trimmed: string): RemoteRepoRef | null {
       return null
     }
     const project = parts[gitIndex - 1]
-    const repository = parts[gitIndex + 1]
+    const repository = azureDevOpsRepositoryAt(parts, gitIndex + 1)
+    if (!repository) {
+      return null
+    }
     const prefix = parts.slice(0, gitIndex - 1)
     const organization =
       host === 'dev.azure.com' ? prefix[0] : host.endsWith('.visualstudio.com') ? null : undefined
@@ -145,7 +147,10 @@ export function parseRemoteRepo(
   remoteUrl: string,
   providerHint?: HostedReviewProvider | null
 ): RemoteRepoRef | null {
-  const trimmed = remoteUrl.trim().replace(/^git\+/, '')
+  const trimmed = remoteUrl
+    .trim()
+    .replace(/^git\+/, '')
+    .replace(/^ssh\+git:/i, 'ssh:')
   if (!trimmed || /^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.startsWith('/')) {
     return null
   }

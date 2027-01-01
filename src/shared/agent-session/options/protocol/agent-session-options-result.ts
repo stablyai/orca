@@ -2,6 +2,7 @@ import type { AgentJournalCursor } from '../../journal/agent-session-journal-ide
 import type { AgentJournalThreadGoal } from '../../journal/agent-session-journal-types'
 import type { AgentSessionConversationCommand } from '../../conversation-context/agent-session-conversation-command'
 import type { AgentSessionContextUsage } from '../../conversation-context/agent-session-context-usage'
+import type { AgentSessionRecord } from '../../lifecycle/agent-session-record'
 import type { AgentSessionRewindSupport } from '../../lifecycle/rewind/agent-session-rewind'
 import type {
   AgentSessionFastModeState,
@@ -9,11 +10,10 @@ import type {
 } from '../../agent-session-wire'
 import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
 import type { AgentSessionCapabilities } from '../../capabilities/agent-session-capabilities'
-import type { ChatAccountRecovery } from '../../../agent-accounts/next-account-in-order'
 
 export type AgentSessionAcceptedInputSources = Partial<
   Record<
-    'model' | 'effort' | 'fastMode' | 'serviceTier' | 'interactionMode',
+    'model' | 'effort' | 'ultracode' | 'fastMode' | 'serviceTier' | 'interactionMode',
     'saved' | 'seeded' | 'policy'
   >
 >
@@ -21,12 +21,15 @@ export type AgentSessionAcceptedInputSources = Partial<
 /** Provider-reported choices and effective next-turn values. Additive read-only
  *  surface so older hosts can reject it without changing structured v1 writes. */
 export type AgentSessionOptionsResult = {
+  /** Provider these options belong to; absent from older hosts. */
+  agent?: AgentSessionRecord['provider']
+  /** Switch fence of `agent` (`0` for a known never-switched record). Absent from older hosts. */
+  providerSwitchedAtFence?: number
   /** This host verified that account selection moves this chat with its history intact. */
   canSwitchAccount?: boolean
   /** Picking another of this host's saved Antigravity accounts moves this usage-limited chat to it.
    *  Separate from canSwitchAccount, which older phones offer for any agent. */
   canSwitchAntigravityAccount?: boolean
-  accountRecovery?: ChatAccountRecovery & { turnItemId: string }
   accountUsage?: true
   /** Fresh host observation; absent means an older host or unknown conversation. */
   sessionNeverStarted?: boolean
@@ -60,13 +63,19 @@ export type AgentSessionOptionsResult = {
     /** Accepted input origins; an empty map excludes all display-only observations. */
     acceptedInputSources?: AgentSessionAcceptedInputSources
     model?: string
+    /** Original selector when the saved choice is shown as a model and a separate effort. */
+    savedModelSelector?: string
     /** Legacy hosts may include an answer model; clients ignore it when presenting selection. */
     reportedModel?: string
     /** The current child runs this provider fallback in place of `model`; display only, never sent. */
     fallbackModel?: string
+    /** A model observed alongside the selection. Older clients treat fallbackModel as a picker value. */
+    answeringModel?: string
     effort?: string
     /** Child-scoped actual for display only; effort remains accepted raw input. */
     reportedEffort?: string
+    /** Claude's Ultracode, beside the level; a legacy `ultracode` effort means Extra high with it on. */
+    ultracode?: boolean
     /** Canonical preference for the next turn. Explicit false is meaningful. */
     fastMode?: boolean
     /** Next-turn service tier id where the model lists `serviceTiers`; `default` is standard. */

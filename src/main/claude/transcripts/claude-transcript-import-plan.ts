@@ -2,14 +2,13 @@ import { createClaudeTranscriptRowProjection } from '../claude-transcript-row-pr
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import '../../native-chat/agent-session-journal/writing/journal-row-builders'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { journalLifecycleItemMutation } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import {
   HISTORY_CATCH_UP_MAX_OPERATIONS,
@@ -21,25 +20,30 @@ import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionItemAppendOptions
 } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
 import {
-  claudeMessageIdentity,
   claudeRecord,
   claudeText,
-  claudeThinkingIdentity,
   claudeToolIdentity,
   claudeToolResults,
   claudeToolUses,
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
+import {
+  claudeReplyIdentities,
+  createClaudeReusedMessageIdObserver,
+  type ClaudeReusedMessageIds
+} from './claude-reused-message-ids'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
+import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
 import type { ClaudeTranscriptItemReader } from './claude-transcript-item-reader'
 import {
   createClaudeRunningTurnTracker,
   type ClaudeTranscriptTurnEnd
 } from './claude-transcript-turn-end'
 import { idleClaudeJournalTurn } from '../structured/turns/claude-session-state-turn-over'
+import { isClaudeDeliveredTurnStart } from './claude-delivered-message'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
+import { claudeInterruptedMessageId } from '../../native-chat/transcript-decoding/transcript-turn-markers'
 import { claudeTranscriptImportBatches } from './claude-transcript-import-batches'
 import { claudeTranscriptRowFrame } from './claude-local-command-reply'
 import {
@@ -52,15 +56,20 @@ export function createClaudeTranscriptImportPlan(input: {
   providerSessionId: string
   epoch: string
   items: ClaudeTranscriptItemReader
+  /** Known from rows before the first one restored; otherwise read from the restored rows. */
+  reusedIds?: ClaudeReusedMessageIds
   /** Whether the divider reads as rewound; null when the chat holds nothing for one to follow. */
   rewound: boolean | null
   check: () => void
   /** The chat's running turn this import may end; `prompted` when every row read follows its prompt. */
-  runningTurn?: { itemId: string; userItemId?: string; prompted: boolean }
+  runningTurn?: { itemId: string; userItemId?: string; prompted?: boolean }
+  externalAuth?: () => boolean
 }) {
   const mutations = new Map<string, ReturnType<typeof journalLifecycleItemMutation>>()
-  const { saved, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
+  const { saved, peek, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
   const aliases = new Map<string, AgentJournalItemIdentity>()
+  const observedIds = createClaudeReusedMessageIdObserver()
+  const reusedIds = input.reusedIds ?? observedIds
   let sourceObservedAt: number | undefined
   let workAt: number | undefined
   const compactions = createTranscriptCompactionRecovery()
@@ -133,9 +142,16 @@ export function createClaudeTranscriptImportPlan(input: {
   }
   const translator = createClaudeJournalTranslator({
     sink,
-    fallbackIdPrefix: `history:${input.providerSessionId}`
+    fallbackIdPrefix: `history:${input.providerSessionId}`,
+    ...(input.externalAuth ? { externalAuth: input.externalAuth } : {})
   })
+  /** The current turn's calls still waiting for a result. */
+  const openCalls = new Set<string>()
+  /** Whether this import added the current turn's prompt. */
+  let promptAdded = false
   const idle = (observedAt = workAt) => {
+    openCalls.clear()
+    promptAdded = false
     workAt = observedAt
     idleClaudeJournalTurn(translator, input.sessionId, input.providerSessionId, observedAt)
     historicalScope = null
@@ -143,10 +159,12 @@ export function createClaudeTranscriptImportPlan(input: {
     workAt = undefined
   }
   const uuids: string[] = []
+  let compacted = false
   return {
     restore: async (row: Record<string, unknown>) => {
       try {
         input.check()
+        observedIds.observe(row)
         const frame = claudeTranscriptRowFrame(row)
         if (!frame) {
           return
@@ -159,6 +177,11 @@ export function createClaudeTranscriptImportPlan(input: {
         sourceObservedAt = Number.isFinite(parsedAt) && parsedAt > 0 ? parsedAt : undefined
         const boundary = isRecoverableClaudeBoundary(row)
         const mainChain = row.isSidechain !== true
+        // Any trigger, even where no row is recovered: the agent lost what it held either way.
+        const compaction = mainChain && claudeCompactionIdentity(frame)
+        if (compaction && !saved(agentJournalItemKey(compaction))) {
+          compacted = true
+        }
         if (!envelope && !queued && !boundary) {
           if (row.type === 'system' && row.subtype === 'turn_duration') {
             if (mainChain) {
@@ -169,45 +192,49 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         if (envelope?.role === 'assistant') {
-          const source =
-            envelope.messageId && typeof row.apiBlockIndex === 'number'
-              ? {
-                  provider: 'claude' as const,
-                  sessionId: envelope.sessionId,
-                  uuid: claudeSourceBlockId(envelope.messageId, row.apiBlockIndex)
-                }
-              : null
-          const thinking = envelope.content.some((part) => claudeRecord(part)?.type === 'thinking')
-          const frameIdentity = thinking
-            ? claudeThinkingIdentity(envelope.sessionId, envelope.uuid)
-            : claudeMessageIdentity(envelope)
-          matchSource(source ? [source, frameIdentity] : [frameIdentity])
+          matchSource(claudeReplyIdentities({ envelope, row, peek, reusedIds, promptAdded }))
         }
         if (envelope) {
+          // Either ends the turn, even where a call's result was never saved.
+          if (
+            mainChain &&
+            (['end_turn', 'stop_sequence'].includes(
+              String(claudeRecord(row.message)?.stop_reason)
+            ) ||
+              claudeInterruptedMessageId(row) !== undefined)
+          ) {
+            openCalls.clear()
+          }
           for (const tool of claudeToolUses(envelope)) {
             matchSource([claudeToolIdentity(envelope.sessionId, tool.id)])
+            if (mainChain) {
+              openCalls.add(tool.id)
+            }
           }
           for (const result of claudeToolResults(envelope)) {
             matchSource([claudeToolIdentity(envelope.sessionId, result.toolUseId)])
+            openCalls.delete(result.toolUseId)
           }
         }
-        const { decoded, ignored, internalTurnStart, hasWork } = claudeTranscriptPrompt(
-          row,
-          envelope,
-          input.providerSessionId
-        )
+        const prompt = claudeTranscriptPrompt(row, envelope, input.providerSessionId)
+        // One that arrives while Claude waits on a call joins the turn under way.
+        const delivered = openCalls.size === 0 && isClaudeDeliveredTurnStart(row)
+        const internalTurnStart = delivered || prompt.internalTurnStart
+        const decoded = delivered ? null : prompt.decoded
+        const ignored = !delivered && prompt.ignored
+        const { hasWork, continuesTurn, imageOnlyPrompt } = prompt
         if (ignored) {
           return
         }
         uuids.push(uuid)
-        if (!decoded) {
+        if (!decoded && !imageOnlyPrompt) {
           if (mainChain) {
             if (internalTurnStart) {
               // A provider-owned cycle separates turns; its rows cannot complete the user turn.
               tracker.setInTurn(false)
             } else {
               // Anything Claude does after an end (such as a tool result) reopens it.
-              tracker.onRow(row, sourceObservedAt, true)
+              tracker.onRow(row, sourceObservedAt, true, frame)
             }
           }
           if (hasWork && sourceObservedAt !== undefined) {
@@ -225,12 +252,16 @@ export function createClaudeTranscriptImportPlan(input: {
           if (internalTurnStart) {
             idle()
           }
+          if (delivered) {
+            // A usage limit bars late output from reopening its turn; a delivery's answer is not late.
+            translator.turnCycle.allowReopen()
+          }
           return
         }
         // Folded input stays in the ongoing turn; a physical opener also settles its predecessor.
-        if (queued) {
+        if (continuesTurn) {
           if (mainChain) {
-            tracker.onRow(row, sourceObservedAt, false)
+            tracker.onRow(row, sourceObservedAt, false, frame)
           }
         } else {
           idle()
@@ -239,11 +270,11 @@ export function createClaudeTranscriptImportPlan(input: {
         const identity: AgentJournalItemIdentity = {
           provider: 'claude',
           sessionId: input.providerSessionId,
-          uuid: sourceUuid ?? decoded.id
+          uuid: sourceUuid ?? uuid
         }
         const existing = saved(agentJournalItemKey(identity)) ?? localPrompt(identity.uuid)
-        const scope = existing ? promptScope(existing, queued) : undefined
-        if (!queued && mainChain) {
+        const scope = existing ? promptScope(existing, continuesTurn) : undefined
+        if (!continuesTurn && mainChain) {
           tracker.setInTurn(
             !!running &&
               !!existing &&
@@ -256,15 +287,18 @@ export function createClaudeTranscriptImportPlan(input: {
           historicalScope = scope ?? historicalScope
           return
         }
+        promptAdded ||= decoded !== null && !continuesTurn
         const into = historicalScope ?? translator.currentTurnScope()
-        append(identity, legacyItemBody(decoded, LEGACY_IMPORT_BLOCK_LIMITS), {
-          turnScope: queued
-            ? into.kind === 'turn'
-              ? into
-              : { kind: 'unknown' }
-            : AGENT_JOURNAL_THREAD_SCOPE
-        })
-        if (envelope && decoded.role === 'user') {
+        if (decoded) {
+          append(identity, legacyItemBody(decoded, LEGACY_IMPORT_BLOCK_LIMITS), {
+            turnScope: continuesTurn
+              ? into.kind === 'turn'
+                ? into
+                : { kind: 'unknown' }
+              : AGENT_JOURNAL_THREAD_SCOPE
+          })
+        }
+        if (!continuesTurn && envelope && (imageOnlyPrompt || decoded?.role === 'user')) {
           translator.handle({
             type: 'message',
             sessionId: input.sessionId,
@@ -283,17 +317,19 @@ export function createClaudeTranscriptImportPlan(input: {
       translator.flush()
       await flushAppends()
       compactions.withdrawStale(mutations, saved)
-      return await claudeTranscriptImportBatches({
+      const plans = await claudeTranscriptImportBatches({
         rows: [...mutations.values()],
         saved,
         dependencies,
-        rewound: input.rewound,
+        // Rows right after the running turn's prompt continue this chat; no divider precedes them.
+        rewound: running?.prompted ? null : input.rewound,
         sessionId: input.sessionId,
         epoch: input.epoch,
         providerSessionId: input.providerSessionId,
         uuids,
         check: input.check
       })
+      return compacted && plans?.[0] ? [{ ...plans[0], compacted }, ...plans.slice(1)] : plans
     },
     /** Where the running turn ended in the rows read, if it did. */
     runningTurnEnd: (): ClaudeTranscriptTurnEnd | null => tracker.end(),

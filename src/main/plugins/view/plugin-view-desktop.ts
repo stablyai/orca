@@ -1,19 +1,27 @@
 import { randomUUID } from 'node:crypto'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type {
+  PluginChromeShotResult,
+  PluginEditorShotResult,
+  PluginShotNotShown,
+  PluginShotReplayResult,
+  PluginShotResult,
+  PluginViewOpenResult
+} from '#shared/plugins/view/plugin-view-replies'
 import type { WebContents } from 'electron'
 import type { z } from 'zod'
 import type {
   PluginShotChromeParams,
   PluginShotEditorParams,
   PluginShotReplayParams
-} from '../../../shared/rpc-contract/plugins/plugins-params'
+} from '#shared/rpc-contract/plugins/plugins-params'
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
   PLUGIN_VIEW_NOT_SHOWN_CODE,
   type PluginViewColorScheme,
-  type PluginViewDrawnPanel,
   type PluginViewReply
-} from '../../../shared/plugins/view/plugin-view-protocol'
-import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
+} from '#shared/plugins/view/plugin-view-protocol'
+import { PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
 import {
   capturePluginPanelPng,
   type BitmapImageFactory,
@@ -22,59 +30,15 @@ import {
 } from './plugin-view-capture'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 import { pluginShotActRefusal, pluginShotThemeDecision } from './plugin-shot-policy'
-import { shootPluginReplay, type PluginShotReplayResult } from './plugin-view-replay-shot'
-import type {
-  PluginShotAct,
-  PluginShotActResult
-} from '../../../shared/plugins/view/plugin-shot-acts'
-import {
-  pluginEditorFileTarget,
-  shootPluginEditor,
-  type PluginEditorShotResult
-} from './plugin-view-editor-shot'
-import { shootPluginChrome, type PluginChromeShotResult } from './plugin-view-chrome-shot'
+import { shootPluginReplay } from './plugin-view-replay-shot'
+import type { PluginShotAct } from '#shared/plugins/view/plugin-shot-acts'
+import { pluginEditorFileTarget, shootPluginEditor } from './plugin-view-editor-shot'
+import { shootPluginChrome } from './plugin-view-chrome-shot'
 import {
   resolvePluginViewEditor,
   resolvePluginViewPanel,
   type PluginViewSource
 } from './plugin-view-target'
-
-export type PluginViewOpenResult =
-  | { pluginKey: string; kind: 'panel'; panelId: string; title: string }
-  | { pluginKey: string; kind: 'editor'; editorId: string; title: string; filePath: string }
-
-export type PluginShotResult = {
-  pluginKey: string
-  panelId: string
-  title: string
-  ui: PluginViewDrawnPanel['ui']
-  /** Base64 PNG, one pixel per window point. */
-  png: string
-  width: number
-  height: number
-  colorScheme: PluginViewColorScheme
-  themeApplied: boolean
-  /** Why `--theme` was not applied, when it was asked for and not applied. */
-  themeReason?: string
-  /** False when the panel had not finished drawing by the timeout. */
-  settled: boolean
-  /** Errors the panel logged during the capture and the banner it shows, if any. */
-  errors: string[]
-  /** Host calls (`plugin.request` included) still unanswered at the capture; components only. */
-  pendingRequests?: number
-  /** One result per `acts` entry, when acts were asked for. */
-  actions?: PluginShotActResult[]
-  /** With acts: the panel's atoms were put back after the capture (false: its guest reloaded). */
-  restored?: boolean
-}
-
-/** `ifShown` and the panel was not on screen: nothing was opened, switched or captured. */
-export type PluginShotNotShown = {
-  pluginKey: string
-  panelId: string
-  title: string
-  notShown: string
-}
 
 export type PluginViewDesktop = {
   open(params: {
@@ -98,16 +62,17 @@ export type PluginViewDesktop = {
   shotChrome(params: z.infer<typeof PluginShotChromeParams>): Promise<PluginChromeShotResult>
 }
 
+type ShotLogs = { lines: readonly { level: string; line: string }[]; cursor: string }
 export type PluginViewDesktopDeps = {
+  assertActive?(): void
+  bindGuest?(guest: WebContents | undefined, url: string | null): void
   /** The main window's renderer, or null when Orca has no window open. */
   rendererContents(): WebContents | null
+  editorContents(filePath: string, alias?: string): Promise<WebContents>
   /** The main window is on screen: visible and not minimized. */
   windowShown(): boolean
   source: PluginViewSource
-  logsSince(
-    pluginKey: string,
-    cursor?: string
-  ): { lines: readonly { level: string; line: string }[]; cursor: string }
+  logsSince(pluginKey: string, cursor?: string): ShotLogs | Promise<ShotLogs>
   guestsOf(pluginKey: string): WebContents[]
   /** `nativeImage.createFromBitmap`, to draw an html panel's guest over the window capture. */
   imageFromBitmap: BitmapImageFactory
@@ -139,6 +104,7 @@ function failed(reply: PluginViewReply): PluginCliError | null {
 
 export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginViewDesktop {
   const requireContents = (): WebContents => {
+    deps.assertActive?.()
     const contents = deps.rendererContents()
     if (!contents || contents.isDestroyed()) {
       throw new Error('Orca has no open window to show the plugin in; open one, then try again.')
@@ -150,14 +116,15 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
     open: async ({ pluginKey, panelId, filePath }) => {
       if (filePath !== undefined) {
         const editor = await resolvePluginViewEditor(deps.source, pluginKey, filePath)
+        const target = await pluginEditorFileTarget(filePath)
         const reply = await requestPluginViewFromRenderer(
-          requireContents(),
+          await deps.editorContents(filePath, target.filePathAliases?.[0]),
           {
             kind: 'open-editor',
             pluginKey,
             editorId: editor.editorId,
             filePath,
-            ...(await pluginEditorFileTarget(filePath))
+            ...target
           },
           OPEN_TIMEOUT_MS
         )
@@ -204,7 +171,8 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
       }
       const actsTimeoutMs = (acts?.length ?? 0) * ACT_TIMEOUT_MS
       const { colorScheme, themeReason } = pluginShotThemeDecision(requested, deps.windowShown())
-      const { cursor } = deps.logsSince(pluginKey)
+      const { cursor } = await deps.logsSince(pluginKey)
+      deps.assertActive?.()
       const captureId = randomUUID()
       return withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
         let restored: boolean | undefined
@@ -248,7 +216,11 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
               drawn.ui === 'html'
                 ? deps.guestsOf(pluginKey).find((each) => each.getURL() === drawn.guestUrl)
                 : undefined
+            if (drawn.ui === 'html') {
+              deps.bindGuest?.(guest, drawn.guestUrl)
+            }
             await settlePluginFrameGuest(guest)
+            deps.assertActive?.()
             const image = await capturePluginPanelPng(
               contents,
               drawn.rect,
@@ -256,9 +228,8 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
                 ? { contents: guest, rect: drawn.guestRect, fromBitmap: deps.imageFromBitmap }
                 : undefined
             )
-            const logged = deps
-              .logsSince(pluginKey, cursor)
-              .lines.filter((line) => line.level === 'error')
+            const logged = (await deps.logsSince(pluginKey, cursor)).lines
+              .filter((line) => line.level === 'error')
               .map((line) => line.line)
             return {
               pluginKey,
@@ -270,13 +241,23 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
               height: image.height,
               colorScheme: drawn.colorScheme,
               themeApplied: drawn.themeApplied,
-              ...(themeReason ? { themeReason } : {}),
+              ...(themeReason
+                ? ({ themeReason } satisfies AddedReplyField<PluginShotResult, 'themeReason'>)
+                : {}),
               settled: drawn.settled,
               errors: [...(drawn.issue ? [drawn.issue] : []), ...logged].slice(0, MAX_ERRORS),
               ...(drawn.pendingRequests === undefined
                 ? {}
-                : { pendingRequests: drawn.pendingRequests }),
-              ...(drawn.actions ? { actions: drawn.actions } : {})
+                : ({ pendingRequests: drawn.pendingRequests } satisfies AddedReplyField<
+                    PluginShotResult,
+                    'pendingRequests'
+                  >)),
+              ...(drawn.actions
+                ? ({ actions: drawn.actions } satisfies AddedReplyField<
+                    PluginShotResult,
+                    'actions'
+                  >)
+                : {})
             }
           } finally {
             const ended = await requestPluginViewFromRenderer(
@@ -288,7 +269,12 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
           }
         })()
         // After --act: whether the panel's atoms were put back once the capture ended.
-        return 'png' in shot && acts ? { ...shot, restored: restored === true } : shot
+        return 'png' in shot && acts
+          ? ({ ...shot, restored: restored === true } satisfies AddedReplyField<
+              PluginShotResult,
+              'restored'
+            >)
+          : shot
       })
     }
   }

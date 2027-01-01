@@ -1,202 +1,221 @@
+// Closing a tab must keep working after connect, redial or migration on the same client, while a
+// confirmation captured before a reconnect still refuses and an in-flight reply still settles.
 import { createElement } from 'react'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, expect, it } from 'vitest'
-import { createOrcaQueryClient } from '../../query/orca-query-client'
-import { HostStatusGatesContext } from '../../components/host-connection/host-protocol-gates-context'
-import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
-import type { HostStatusGates } from '../../transport/connection/host-status-gates'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
-import type { PendingSessionSelection } from './pending-session-selection'
+import { afterEach, expect, it, vi } from 'vitest'
+import {
+  createFakeRpcClient,
+  rpcSuccess,
+  type FakeRpcClient
+} from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { mountFixture } from '../../test-support/mount-fixture'
+import type { ConnectionState } from '../../transport/connection/connection-state'
+import type { MobileSessionCloseActionsScope } from './mobile-session-close-actions-scope'
+import type { MobileSessionTab } from './mobile-session-tabs'
 import { useMobileSessionCloseActions } from './use-mobile-session-close-actions'
-import { useMobileSessionTabApplication } from './use-mobile-session-tab-application'
 
-let renderer: ReactTestRenderer | null = null
+vi.mock('react-native', () => ({
+  Keyboard: { dismiss: () => {} },
+  Platform: { OS: 'ios' }
+}))
+vi.mock('@react-native-async-storage/async-storage', async () => {
+  const { createInMemoryAsyncStorage } = await import('../../test-support/in-memory-async-storage')
+  return { default: createInMemoryAsyncStorage() }
+})
+
+type Actions = ReturnType<typeof useMobileSessionCloseActions>
+type ConnectionSnapshot = {
+  state: ConnectionState
+  generation: number
+  connectedAt: number | null
+}
+
+const terminalTab = (id: string, terminal = `term-${id}`): MobileSessionTab => ({
+  type: 'terminal',
+  id,
+  title: id,
+  isActive: false,
+  terminal
+})
+
+let renderer: ReactTestRenderer | undefined
+let queryClient: QueryClient | undefined
 
 afterEach(() => {
   act(() => renderer?.unmount())
-  renderer = null
+  renderer = undefined
+  queryClient?.clear()
+  queryClient = undefined
 })
 
-function terminalTab(id: string, handle: string, isActive: boolean): MobileSessionTab {
-  return { type: 'terminal', id, title: 'Terminal', terminal: handle, isActive }
-}
-
-function snapshot(version: number, tabs: MobileSessionTab[]): SessionTabsResult {
-  return mountFixture<SessionTabsResult>({
-    worktree: 'wt-1',
-    publicationEpoch: 'host-epoch',
-    snapshotVersion: version,
-    tabs
+function mountCloseActions(tabs: MobileSessionTab[], initial: ConnectionSnapshot) {
+  let snapshot: ConnectionSnapshot = { ...initial }
+  const client: FakeRpcClient = createFakeRpcClient({
+    getState: () => snapshot.state,
+    getGeneration: () => snapshot.generation,
+    getLastConnectedAt: () => snapshot.connectedAt
   })
-}
-
-function mountSession(pendingSelection: PendingSessionSelection | null) {
-  let replyToClose: (response: RpcResponse) => void = () => {}
-  const client = mountFixture<RpcClient>({
-    sendRequest: () =>
-      new Promise<RpcResponse>((resolve) => {
-        replyToClose = resolve
-      }),
-    getState: () => 'connected',
-    onStateChange: () => () => {},
-    getLastConnectedAt: () => 0
-  })
-  const state: { activeHandle: string | null } = { activeHandle: null }
-  const pendingSelectionRef: { current: PendingSessionSelection | null } = { current: null }
-  let model!: ReturnType<typeof useMobileSessionCloseActions> &
-    ReturnType<typeof useMobileSessionTabApplication>
-  function Harness() {
-    const scope = mountFixture<
-      Parameters<typeof useMobileSessionTabApplication>[0] &
-        Parameters<typeof useMobileSessionCloseActions>[0]
-    >({
-      hostId: 'host-1',
-      worktreeId: 'wt-1',
-      client,
-      clientRef: { current: null },
-      setTerminals: () => {},
+  const tabsRef = { current: [...tabs] }
+  const toasts: string[] = []
+  let actions!: Actions
+  const scope = mountFixture<MobileSessionCloseActionsScope>({
+    route: { hostId: 'host-1', worktreeId: 'wt-1' },
+    connection: { client },
+    tabState: {
+      sessionTabsRef: tabsRef,
       setSessionTabs: () => {},
-      setFileDocs: () => {},
-      setMarkdownDocs: () => {},
-      setTerminalsLoaded: () => {},
-      setActiveSessionTabId: () => {},
-      setActiveHandle: (value) => {
-        state.activeHandle = typeof value === 'function' ? value(state.activeHandle) : value
-      },
-      setCreating: () => {},
-      setSplitTerminalHandles: () => {},
-      sessionTabsRef: { current: [] },
-      terminalsRef: { current: [] },
-      activeHandleRef: { current: null },
-      activeSessionTabIdRef: { current: null },
-      pendingSelectionRef,
-      appliedSnapshotMarkerRef: { current: { epoch: null, version: 0 } },
-      appliedSessionTabsRevisionRef: { current: 0 },
       closedTabTombstonesRef: { current: new Map() },
+      setActiveHandle: () => {},
+      setActiveSessionTabId: () => {},
+      activeSessionTabIdRef: { current: null },
+      selectedSessionTabIdRef: { current: null }
+    },
+    terminalState: {
       closingTerminalTabsRef: { current: new Set() },
-      terminalRowHandlesRef: { current: new Map() },
-      selectedSessionTabIdRef: { current: null },
-      markdownDocsRef: { current: new Map() },
-      terminalDiagnosticsRef: { current: { tabsApplied: () => {} } },
+      terminalRowHandlesRef: { current: new Map() }
+    },
+    documents: {},
+    sheets: {},
+    streams: { terminalRefs: { current: new Map() } },
+    selection: {
+      activeHandleRef: { current: null },
       activeSessionTabTypeRef: { current: null },
+      pendingSelectionRef: { current: null },
       pendingBrowserFocusPageIdRef: { current: null },
-      initialSessionAutoCreateRef: { current: { sawSessionTabs: false } },
-      lastKnownTerminalCountRef: { current: 0 },
-      creatingTerminalRef: { current: null },
-      terminalRefs: { current: new Map() },
-      forgetLastSessionTab: () => {},
-      subscribeToTerminal: () => true,
-      unsubscribeTerminal: () => {},
-      showToast: () => {}
-    })
-    model = { ...useMobileSessionTabApplication(scope), ...useMobileSessionCloseActions(scope) }
+      switchSessionTabRef: { current: null }
+    },
+    feedback: {
+      showToast: (toast) => {
+        toasts.push(typeof toast === 'string' ? toast : toast.message)
+        return true
+      }
+    },
+    subscriptions: { unsubscribeTerminal: () => {} },
+    terminalSubscriber: {},
+    terminalList: {},
+    tabApplication: {},
+    tabReconciliation: { forgetLastSessionTab: () => {}, fetchSessionTabs: async () => {} }
+  })
+
+  function Screen(): null {
+    actions = useMobileSessionCloseActions(scope)
     return null
   }
-  const gates = mountFixture<HostStatusGates>({ hostCapabilities: [] })
+
+  const nextQueryClient = new QueryClient()
+  queryClient = nextQueryClient
   act(() => {
     renderer = create(
-      createElement(
-        QueryClientProvider,
-        { client: createOrcaQueryClient() },
-        createElement(HostStatusGatesContext.Provider, { value: gates }, createElement(Harness))
-      )
+      createElement(QueryClientProvider, { client: nextQueryClient }, createElement(Screen))
     )
   })
-  act(() => {
-    model.applySessionTabs(snapshot(1, [terminalTab('tab-1', 'pty-1', true)]))
-  })
-  pendingSelectionRef.current = pendingSelection
-  return { model, state, reply: (response: RpcResponse) => replyToClose(response) }
+
+  return {
+    client,
+    tabsRef,
+    toasts,
+    actions: () => actions,
+    transition(next: Partial<ConnectionSnapshot>) {
+      snapshot = { ...snapshot, ...next }
+      act(() => {
+        client.pushState(snapshot.state)
+      })
+    }
+  }
 }
 
-// The host can publish the empty strip before it answers the close (#48612).
-async function closeLastTerminalBehindEmptySnapshot(pick: PendingSessionSelection | null) {
-  const { model, state, reply } = mountSession(pick)
-  expect(state.activeHandle).toBe('pty-1')
-
-  let closing!: Promise<boolean>
-  act(() => {
-    closing = model.handleCloseSessionTab(terminalTab('tab-1', 'pty-1', true))
-  })
-  act(() => {
-    model.applySessionTabs(snapshot(2, []))
-  })
+async function closeAndReply(
+  close: Actions['handleCloseSessionTab'],
+  client: FakeRpcClient,
+  tab: MobileSessionTab
+): Promise<boolean> {
+  const sentBefore = client.requests.length
+  const pending = close(tab)
+  expect(client.requests).toHaveLength(sentBefore + 1)
+  const request = client.requests[sentBefore]
+  expect(request?.method).toBe('session.tabs.close')
+  let closed = false
   await act(async () => {
-    reply({ id: '1', ok: true, result: { closed: true } })
-    await closing
+    request?.resolve(rpcSuccess('1', { closed: true, retirementConfirmed: true }))
+    closed = await pending
   })
-  expect(state.activeHandle).toBeNull()
-
-  act(() => {
-    model.applySessionTabs(snapshot(3, []))
-  })
-  expect(state.activeHandle).toBeNull()
+  return closed
 }
 
-it('shows the empty session after the last terminal closes', async () => {
-  await closeLastTerminalBehindEmptySnapshot(null)
+it('closes tabs after connect, redial and same-state migration on the same client', async () => {
+  const a = terminalTab('a')
+  const b = terminalTab('b')
+  const c = terminalTab('c')
+  const d = terminalTab('d')
+  const screen = mountCloseActions([a, b, c, d], {
+    state: 'connecting',
+    generation: 1,
+    connectedAt: null
+  })
+
+  screen.transition({ state: 'connected', connectedAt: 1_000 })
+  expect(await closeAndReply(screen.actions().handleCloseSessionTab, screen.client, a)).toBe(true)
+
+  screen.transition({ state: 'reconnecting' })
+  screen.transition({ state: 'connected', connectedAt: 2_000 })
+  expect(await closeAndReply(screen.actions().handleCloseSessionTab, screen.client, b)).toBe(true)
+
+  // Connected-to-connected migration advances generation/timestamp without changing client state.
+  screen.transition({ state: 'connected', generation: 2, connectedAt: 3_000 })
+  expect(await closeAndReply(screen.actions().handleCloseSessionTab, screen.client, c)).toBe(true)
+
+  // Same-millisecond migration advances only generation while connectedAt stays identical.
+  screen.transition({ state: 'connected', generation: 3, connectedAt: 3_000 })
+  expect(await closeAndReply(screen.actions().handleCloseSessionTab, screen.client, d)).toBe(true)
+  expect(screen.toasts).toEqual([])
 })
 
-it('shows the empty session after closing a terminal the phone just picked', async () => {
-  await closeLastTerminalBehindEmptySnapshot({ kind: 'terminal', handle: 'pty-1', tabId: 'tab-1' })
+it('refuses a close captured before a reconnect while the fresh handler closes', async () => {
+  const a = terminalTab('a')
+  const screen = mountCloseActions([a], {
+    state: 'connected',
+    generation: 1,
+    connectedAt: 1_000
+  })
+  const beforeReconnect = screen.actions().handleCloseSessionTab
+
+  screen.transition({ state: 'connected', generation: 2, connectedAt: 2_000 })
+
+  expect(await beforeReconnect(a)).toBe(false)
+  expect(screen.client.requests).toHaveLength(0)
+  expect(screen.toasts).toEqual(["Couldn't close the tab. Try again."])
+
+  expect(await closeAndReply(screen.actions().handleCloseSessionTab, screen.client, a)).toBe(true)
+  expect(screen.toasts).toEqual(["Couldn't close the tab. Try again."])
 })
 
-it('clears the rebound handle after the last terminal closes', async () => {
-  const { model, state, reply } = mountSession(null)
-  const closing = model.handleCloseSessionTab(terminalTab('tab-1', 'pty-1', true))
+it('settles an in-flight reply across a reconnect and keeps identity across drops', async () => {
+  const a = terminalTab('a')
+  const b = terminalTab('b')
+  const screen = mountCloseActions([a, b], {
+    state: 'connected',
+    generation: 1,
+    connectedAt: 1_000
+  })
+  const beforeDrop = screen.actions().handleCloseSessionTab
 
-  act(() => {
-    model.applySessionTabs(snapshot(2, [terminalTab('tab-1', 'pty-2', true)]))
-  })
-  expect(state.activeHandle).toBe('pty-2')
-  act(() => {
-    model.applySessionTabs(snapshot(3, []))
-  })
+  screen.transition({ state: 'reconnecting' })
+  expect(screen.actions().handleCloseSessionTab).toBe(beforeDrop)
+
+  screen.transition({ state: 'connected' })
+  const pending = screen.actions().handleCloseSessionTab(a)
+  expect(screen.client.requests).toHaveLength(1)
+
+  screen.transition({ state: 'connected', generation: 2, connectedAt: 2_000 })
+  const request = screen.client.requests[0]
+  let closed = false
   await act(async () => {
-    reply({ id: '1', ok: true, result: { closed: true } })
-    await closing
+    request?.resolve(rpcSuccess('1', { closed: true, retirementConfirmed: true }))
+    closed = await pending
   })
 
-  expect(state.activeHandle).toBeNull()
-})
-
-it('preserves another active terminal when the rebound tab closes', async () => {
-  const { model, state, reply } = mountSession(null)
-  const closing = model.handleCloseSessionTab(terminalTab('tab-1', 'pty-1', true))
-
-  act(() => {
-    model.applySessionTabs(snapshot(2, [terminalTab('tab-1', 'pty-2', true)]))
-    model.applySessionTabs(snapshot(3, [terminalTab('tab-2', 'pty-3', true)]))
-    model.applySessionTabs(snapshot(4, []))
-  })
-  await act(async () => {
-    reply({ id: '1', ok: true, result: { closed: true } })
-    await closing
-  })
-
-  expect(state.activeHandle).toBe('pty-3')
-})
-
-it('clears a handle rebound before closing from a stale tab snapshot', async () => {
-  const { model, state, reply } = mountSession(null)
-  const staleTab = terminalTab('tab-1', 'pty-1', true)
-
-  act(() => {
-    model.applySessionTabs(snapshot(2, [terminalTab('tab-1', 'pty-2', true)]))
-  })
-  expect(state.activeHandle).toBe('pty-2')
-
-  const closing = model.handleCloseSessionTab(staleTab)
-  act(() => {
-    model.applySessionTabs(snapshot(3, []))
-  })
-  await act(async () => {
-    reply({ id: '1', ok: true, result: { closed: true } })
-    await closing
-  })
-
-  expect(state.activeHandle).toBeNull()
+  expect(closed).toBe(true)
+  expect(screen.toasts).toEqual([])
+  expect(screen.tabsRef.current.map((tab) => tab.id)).toEqual(['b'])
 })

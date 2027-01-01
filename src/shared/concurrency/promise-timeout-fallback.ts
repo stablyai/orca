@@ -24,3 +24,16 @@ export function withTimeoutResult<T>(
     { ok: false }
   )
 }
+
+export function awaitWithinDeadline<T>(
+  promise: Promise<T>,
+  deadline: number,
+  now: () => number
+): Promise<{ ok: true; value: T } | { ok: false }> {
+  const ms = deadline - now()
+  if (ms <= 0) {
+    void promise.catch(() => undefined)
+    return Promise.resolve({ ok: false })
+  }
+  return withTimeoutResult(promise, ms)
+}

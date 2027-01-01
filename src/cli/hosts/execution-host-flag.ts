@@ -4,7 +4,7 @@ import {
   parseExecutionHostId,
   toSshExecutionHostId,
   type ParsedExecutionHost
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   ambiguousEnvironments,
   ambiguousSshTargets,
@@ -12,14 +12,16 @@ import {
   findEnvironmentByName,
   findSshTargetByName,
   fetchSshTargetSummaries,
+  isExactHostName,
   LOCAL_HOST_LIST_NAME,
   resolveSshHostTargetId,
   type EnvironmentSummary,
   type SshTargetSummary
 } from './host-selector-alternatives'
-import { normalizeTypedName, stripWrappingQuotes } from '../../shared/text/typed-name-normalization'
+import { normalizeTypedName, stripWrappingQuotes } from '#shared/text/typed-name-normalization'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { isPairedRelayedWslSelector } from './relayed-wsl-refusal'
 import { isLocalEnvironmentSelector } from './local-environment-selector'
 
 export type HostFlagRoutingSelection = {
@@ -92,7 +94,19 @@ export async function resolveHostFlagEnvironmentId(
   const flagSpelling = host.kind === 'runtime' ? `--host ${host.id}` : `--host ${host.alias}`
   // Accept environment names but canonicalize them to IDs for stored-host comparisons.
   const environment = findEnvironmentByName(environments, wanted)
+  const isFoldedAlias =
+    host.kind === 'alias' && !environments.some((candidate) => isExactHostName(candidate, wanted))
+  if (isFoldedAlias && isLocalHostListName(wanted)) {
+    return null
+  }
   if (!environment) {
+    if (
+      isFoldedAlias &&
+      ambiguousEnvironments(environments, wanted).length > 0 &&
+      (await selection.listSshTargets()).some((target) => isExactHostName(target, wanted))
+    ) {
+      return null
+    }
     assertEnvironmentNameUnambiguous(environments, wanted, flagSpelling)
     // A missing server alias may still name the local machine or one of its SSH targets.
     if (host.kind === 'alias') {
@@ -127,7 +141,9 @@ export async function resolveHostFlagEnvironmentId(
         }
       )
     }
-    await assertAliasNamesOneHost(host.alias, environment, selection)
+    if (!(await aliasSelectsServer(host.alias, environment, selection))) {
+      return null
+    }
   }
   if (selection.pairingCode) {
     throw new RuntimeClientError(
@@ -151,12 +167,12 @@ export async function resolveHostFlagEnvironmentId(
   return environment.id
 }
 
-// An alias naming both a paired server and an SSH target must not choose either silently.
-async function assertAliasNamesOneHost(
+// An exact name beats a folded one; equally good server and SSH matches must not choose silently.
+async function aliasSelectsServer(
   alias: string,
   environment: EnvironmentSummary,
   selection: HostFlagRoutingSelection
-): Promise<void> {
+): Promise<boolean> {
   let sshTargets: SshTargetSummary[]
   try {
     sshTargets = await selection.verifySshTargets()
@@ -172,11 +188,16 @@ async function assertAliasNamesOneHost(
       }
     )
   }
+  const serverIsExact = isExactHostName(environment, alias)
+  const sshIsExact = sshTargets.some((target) => isExactHostName(target, alias))
+  if (serverIsExact !== sshIsExact) {
+    return serverIsExact
+  }
   // Duplicate SSH labels are ambiguous, not evidence that no target matches.
   const matched = findSshTargetByName(sshTargets, alias)
   const conflicts = matched ? [matched] : ambiguousSshTargets(sshTargets, alias)
   if (conflicts.length === 0) {
-    return
+    return true
   }
   const sshCount =
     conflicts.length === 1 ? 'an SSH target' : `${conflicts.length} SSH targets sharing that label`
@@ -247,7 +268,7 @@ async function resolveLocalHostListName(
   client: RuntimeClient
 ): Promise<ParsedExecutionHost> {
   // Strict listing: an unreadable target list cannot rule out a clash.
-  const { targets: sshTargets } = await fetchSshTargetSummaries<SshTargetSummary>(client)
+  const { targets: sshTargets } = await fetchSshTargetSummaries(client)
   const clashing = sshTargets.filter(
     (target) => normalizeTypedName(target.label) === LOCAL_HOST_LIST_NAME
   )
@@ -293,11 +314,14 @@ function assertEnvironmentNameUnambiguous(
 export async function resolveEnvironmentSelectorForStore(
   selector: string,
   listSshTargetsForSuggestion: () => Promise<SshTargetSummary[]>
-): Promise<string> {
+): Promise<{ selector: string; id: string }> {
   const environments = await readEnvironmentSummaries()
+  if (isPairedRelayedWslSelector(selector, environments)) {
+    return { selector, id: selector }
+  }
   const found = findEnvironmentByName(environments, selector)
   if (found) {
-    return found.id === selector || found.name === selector ? selector : found.id
+    return { selector: found.name === selector ? selector : found.id, id: found.id }
   }
   assertEnvironmentNameUnambiguous(environments, selector, `--environment ${selector}`)
   const sshTargets = await listSshTargetsForSuggestion()

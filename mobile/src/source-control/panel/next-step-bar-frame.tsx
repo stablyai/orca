@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated from 'react-native-reanimated'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { useMotionState } from '../../components/motion/page-motion'
 import { EASE_OUT } from '../../components/motion/sheet-motion-values'
 import { layout, spacing } from '../../theme/mobile-theme'
@@ -37,12 +38,12 @@ export function MobileNextStepButtonBar({
 }) {
   const styles = useThemedStyles(nextStepBarFrameStylesSheet)
   return (
-    <View
+    <ReadFirst
       onLayout={(event) => onHeightChange(event.nativeEvent.layout.height)}
       style={[styles.bar, { bottom: 0, paddingBottom: spacing.md + bottomInset }]}
     >
       {children}
-    </View>
+    </ReadFirst>
   )
 }
 
@@ -60,16 +61,21 @@ export function NextStepBarBodySwap({
   animateIn: boolean
   children: ReactNode
 }) {
-  const [shown, setShown] = useState<Body>({ key: swapKey, node: children })
+  const [shownKey, setShownKey] = useState(swapKey)
   const [leaving, setLeaving] = useState<Body | null>(null)
   const [swapped, setSwapped] = useState(animateIn)
-  if (shown.key !== swapKey) {
-    setLeaving(shown)
-    setShown({ key: swapKey, node: children })
+  const committed = useRef<Body>({ key: swapKey, node: children })
+  if (shownKey !== swapKey) {
+    setShownKey(swapKey)
     setSwapped(true)
-  } else if (shown.node !== children) {
-    setShown({ key: swapKey, node: children })
   }
+  useLayoutEffect(() => {
+    const previous = committed.current
+    committed.current = { key: swapKey, node: children }
+    if (previous.key !== swapKey) {
+      setLeaving(previous)
+    }
+  }, [swapKey, children])
   useEffect(() => {
     if (leaving === null) {
       return undefined
@@ -79,7 +85,7 @@ export function NextStepBarBodySwap({
   }, [leaving])
   return (
     <View>
-      <Incoming key={shown.key} animate={swapped}>
+      <Incoming key={shownKey} animate={swapped}>
         {children}
       </Incoming>
       {leaving ? (

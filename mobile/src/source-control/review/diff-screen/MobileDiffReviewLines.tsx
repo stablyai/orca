@@ -9,45 +9,62 @@ import {
   type ViewStyle
 } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { UnfoldVertical } from 'lucide-react-native'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { DIFF_LINE_ID_PREFIX } from '../diff-state/mobile-diff-format'
 import {
-  DIFF_LINE_ID_PREFIX,
   MobileDiffReviewCharWidthProbe,
   MobileDiffReviewLine,
-  mobileCodeLineColumns,
   mobileCodeRowWidth,
   mobileDiffReviewGutterWidth,
   mobileDiffReviewNumberWidth
 } from './MobileDiffReviewLine'
+import {
+  EXPAND_LINE_BUTTON_WIDTH,
+  computeExpandedCodeColumns,
+  createFixedLineItemLayout,
+  measureMobileDiffLineMetrics,
+  nextExpandedLineLimits
+} from '../../../files/session-documents/mobile-code-line-display'
+import { useCodeLineMetrics } from '../../../files/session-documents/use-code-line-metrics'
+import { useDiffLineColours } from '../../../files/session-documents/use-diff-line-colours'
+import { resolveMobileSyntaxLanguage } from '../../../files/session-documents/mobile-file-syntax'
 import type { ReviewDiffLine } from '../diff-state/mobile-diff-review-screen-model'
 import {
   buildMobileDiffReviewRows,
   type MobileDiffReviewRow
 } from '../diff-state/mobile-diff-review-rows'
+import {
+  carryOpenedLines,
+  mobileDiffLineMoves,
+  type LineRange,
+  type OpenedLines
+} from '../diff-state/mobile-diff-line-changes'
 import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
 import { MobileDiffReviewThreadRow } from './MobileDiffReviewThreadRow'
+import { DiffReadingPlace } from './DiffReadingPlace'
 import type { PrThreadActions } from '../pull-request/comments/PrThreadRow'
 import { useNow } from '../../../hooks/use-now'
 import { triggerSelection } from '../../../platform/haptics/haptics'
 import { useThemedStyles } from '../../../theme/themed-styles'
-
-const NO_OPENED_LINES: ReadonlySet<number> = new Set()
+import { spacing } from '../../../theme/mobile-theme'
+import { useNavRailHasRoom } from '../../../layout/nav-rail'
 
 const RANGE_PICK_LONG_PRESS_MS = 350
 const MAX_SCROLL_ATTEMPTS = 10
 const NO_LINE_NOTES: readonly DiffComment[] = []
 const SCROLL_RETRY_MS = 100
 const NOTES_WIDTH = 40
-
-export type LineRange = { startLine: number; line: number }
+const keyExtractor = (row: MobileDiffReviewRow<ReviewDiffLine>) => row.key
 
 // Keyed by file, so folds the reader opened close again on the next file.
 export function MobileDiffReviewLines({
   lines,
+  filePath,
   truncated,
   commentsByLine,
   staleCommentIds,
@@ -61,6 +78,8 @@ export function MobileDiffReviewLines({
   onEditNote
 }: {
   lines: ReviewDiffLine[]
+  /** Names the language of the lines past the ones the load coloured. */
+  filePath: string
   truncated: boolean
   commentsByLine: ReadonlyMap<number, DiffComment[]>
   staleCommentIds: ReadonlySet<string>
@@ -79,59 +98,88 @@ export function MobileDiffReviewLines({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const now = useNow(60_000, threadsByLine.size > 0)
-  // Opened folds are line indexes into this load; a reload with new lines starts folded again.
-  const [opened, setOpened] = useState<{ lines: ReviewDiffLine[]; indexes: ReadonlySet<number> }>(
-    () => ({ lines, indexes: new Set() })
+  const insets = useSafeAreaInsets()
+  // The review's footer stands in the side strip there, so the last line needs no room for it.
+  const inRail = useNavRailHasRoom()
+  // What the reader opened stays open when an agent's edit brings new lines.
+  const [opened, setOpened] = useState<OpenedLines>(() => ({
+    lines,
+    unfolded: new Set(),
+    limits: new Map()
+  }))
+  const { unfolded, limits: expandedLimits } = useMemo(
+    () => carryOpenedLines(opened, lines),
+    [lines, opened]
   )
-  const openedLines = opened.lines === lines ? opened.indexes : NO_OPENED_LINES
   const rows = useMemo(
-    () =>
-      buildMobileDiffReviewRows(lines, openedLines, new Set(commentsByLine.keys()), threadsByLine),
-    [commentsByLine, lines, openedLines, threadsByLine]
+    () => buildMobileDiffReviewRows(lines, unfolded, new Set(commentsByLine.keys()), threadsByLine),
+    [commentsByLine, lines, unfolded, threadsByLine]
   )
-  const openFold = (startIndex: number, endIndex: number) => {
-    const next = new Set(openedLines)
-    for (let index = startIndex; index < endIndex; index += 1) {
-      next.add(index)
-    }
-    setOpened({ lines, indexes: next })
-  }
+  const openFold = (startIndex: number, endIndex: number) =>
+    setOpened((current) => {
+      const carried = carryOpenedLines(current, lines)
+      const next = new Set(carried.unfolded)
+      for (let index = startIndex; index < endIndex; index += 1) {
+        next.add(index)
+      }
+      return { ...carried, unfolded: next }
+    })
 
-  // Long lines run on one line and the whole file scrolls sideways, so every row is as wide as the longest.
-  const [charWidth, setCharWidth] = useState(0)
-  const [viewportWidth, setViewportWidth] = useState(0)
+  // Long lines run on one line and the whole file scrolls sideways, so every row is as wide as the longest (capped for layout safety).
+  const { charWidth, lineHeight, viewportWidth, measure } = useCodeLineMetrics()
+  const language = useMemo(() => resolveMobileSyntaxLanguage(filePath), [filePath])
+  const { colourOf, onViewableItemsChanged } = useDiffLineColours(language, lines, rows)
+  // Parent-owned per-line display limits keep row truncation and frame width in sync across virtualization.
+  const expandLine = useCallback(
+    (lineIndex: number) =>
+      setOpened((current) => {
+        const carried = carryOpenedLines(current, lines)
+        return { ...carried, limits: nextExpandedLineLimits(carried.limits, lineIndex) }
+      }),
+    [lines]
+  )
   // Keep line scan independent of charWidth so measuring the font probe doesn't rescan all diff lines.
-  const { digits, codeColumns } = useMemo(() => {
-    let maxDigits = 1
-    let columns = 0
-    for (const line of lines) {
-      maxDigits = Math.max(maxDigits, String(line.newLineNumber ?? line.oldLineNumber ?? '').length)
-      columns = Math.max(columns, mobileCodeLineColumns(line.text))
-    }
-    return { digits: maxDigits, codeColumns: columns }
-  }, [lines])
+  const { digits, codeColumns, hasLongLines } = useMemo(
+    () => measureMobileDiffLineMetrics(lines),
+    [lines]
+  )
+  const effectiveColumns = useMemo(
+    () => computeExpandedCodeColumns(codeColumns, expandedLimits, (index) => lines[index]?.text),
+    [codeColumns, expandedLimits, lines]
+  )
   const numberWidth = mobileDiffReviewNumberWidth(digits, charWidth)
   const gutterWidth = mobileDiffReviewGutterWidth(numberWidth)
-  const rowFrame: ViewStyle =
-    Platform.OS === 'web' && charWidth > 0
-      ? {
-          width: Math.max(
-            viewportWidth,
-            mobileCodeRowWidth(gutterWidth, codeColumns, charWidth) +
-              (commentsByLine.size > 0 ? NOTES_WIDTH : 0)
-          )
-        }
-      : {}
+  const hasNotes = commentsByLine.size > 0
+  const rowWidth =
+    Platform.OS === 'web'
+      ? Math.max(
+          viewportWidth,
+          mobileCodeRowWidth(gutterWidth, effectiveColumns, charWidth) +
+            (hasNotes ? NOTES_WIDTH : 0) +
+            (hasLongLines ? EXPAND_LINE_BUTTON_WIDTH : 0)
+        )
+      : 0
+  const rowFrame = useMemo<ViewStyle>(
+    () => (rowWidth > 0 ? { width: rowWidth, minWidth: '100%' } : {}),
+    [rowWidth]
+  )
   // Folds, threads and the footer hold still in the viewport while the code slides under them.
-  const viewportRow: ViewStyle =
-    Platform.OS === 'web' && viewportWidth > 0
-      ? {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web renders CSS sticky; this branch never reaches native.
-          position: 'sticky' as ViewStyle['position'],
-          left: 0,
-          width: viewportWidth
-        }
-      : {}
+  const viewportRow = useMemo<ViewStyle>(
+    () =>
+      Platform.OS === 'web' && viewportWidth > 0
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web renders CSS sticky; this branch never reaches native.
+          { position: 'sticky' as ViewStyle['position'], left: 0, width: viewportWidth }
+        : {},
+    [viewportWidth]
+  )
+  // Enable fixed-height layout only after measuring the probe's scaled line height so Android font scaling stays exact.
+  const getLineItemLayout = useMemo(
+    () =>
+      Platform.OS === 'web' && !hasNotes && lineHeight > 0 && rows.every((r) => r.kind === 'line')
+        ? createFixedLineItemLayout(lineHeight)
+        : undefined,
+    [hasNotes, lineHeight, rows]
+  )
 
   const listRef = useRef<FlatList<MobileDiffReviewRow<ReviewDiffLine>>>(null)
   const scrollFailedRef = useRef(false)
@@ -191,55 +239,64 @@ export function MobileDiffReviewLines({
     node.addEventListener('touchmove', holdTouch, { passive: false })
     return () => node.removeEventListener('touchmove', holdTouch)
   }, [])
-  const updateDragRange = (next: { anchor: number; line: number } | null) => {
-    dragRangeRef.current = next
-    setDragRange(next)
-  }
-  const lineAt = (x: number, y: number): number | null => {
-    if (typeof document === 'undefined') {
-      return null
+  const onSelectLinesRef = useRef(onSelectLines)
+  useEffect(() => {
+    onSelectLinesRef.current = onSelectLines
+  }, [onSelectLines])
+  const pickEnabled = onSelectLines !== undefined
+  const pick = useMemo(() => {
+    const updateDragRange = (next: { anchor: number; line: number } | null) => {
+      dragRangeRef.current = next
+      setDragRange(next)
     }
-    const row = document.elementFromPoint(x, y)?.closest(`[id^="${DIFF_LINE_ID_PREFIX}"]`)
-    const line = row ? Number(row.id.slice(DIFF_LINE_ID_PREFIX.length)) : Number.NaN
-    return Number.isInteger(line) ? line : null
-  }
-  const pick = Gesture.Pan()
-    .enabled(onSelectLines !== undefined)
-    .activateAfterLongPress(RANGE_PICK_LONG_PRESS_MS)
-    .shouldCancelWhenOutside(false)
-    .runOnJS(true)
-    // A new touch starts fresh, so a pick whose release sent no tap can't swallow the next real one.
-    .onBegin(() => {
-      pickConsumedTapRef.current = false
-    })
-    .onStart((event) => {
-      const line = lineAt(event.absoluteX, event.absoluteY)
-      if (line !== null) {
-        triggerSelection()
-        updateDragRange({ anchor: line, line })
+    const lineAt = (x: number, y: number): number | null => {
+      if (typeof document === 'undefined') {
+        return null
       }
-    })
-    .onUpdate((event) => {
-      const line = lineAt(event.absoluteX, event.absoluteY)
-      const prev = dragRangeRef.current
-      if (line !== null && prev && prev.line !== line) {
-        updateDragRange({ ...prev, line })
-      }
-    })
-    .onFinalize((_event, success) => {
-      const picked = dragRangeRef.current
-      updateDragRange(null)
-      if (picked) {
-        pickConsumedTapRef.current = true
-      }
-      // A cancelled drag (the browser took the touch, say) picks nothing.
-      if (picked && success) {
-        onSelectLines?.({
-          startLine: Math.min(picked.anchor, picked.line),
-          line: Math.max(picked.anchor, picked.line)
+      const row = document.elementFromPoint(x, y)?.closest(`[id^="${DIFF_LINE_ID_PREFIX}"]`)
+      const line = row ? Number(row.id.slice(DIFF_LINE_ID_PREFIX.length)) : Number.NaN
+      return Number.isInteger(line) ? line : null
+    }
+    return (
+      Gesture.Pan()
+        .enabled(pickEnabled)
+        .activateAfterLongPress(RANGE_PICK_LONG_PRESS_MS)
+        .shouldCancelWhenOutside(false)
+        .runOnJS(true)
+        // A new touch starts fresh, so a pick whose release sent no tap can't swallow the next real one.
+        .onBegin(() => {
+          pickConsumedTapRef.current = false
         })
-      }
-    })
+        .onStart((event) => {
+          const line = lineAt(event.absoluteX, event.absoluteY)
+          if (line !== null) {
+            triggerSelection()
+            updateDragRange({ anchor: line, line })
+          }
+        })
+        .onUpdate((event) => {
+          const line = lineAt(event.absoluteX, event.absoluteY)
+          const prev = dragRangeRef.current
+          if (line !== null && prev && prev.line !== line) {
+            updateDragRange({ ...prev, line })
+          }
+        })
+        .onFinalize((_event, success) => {
+          const picked = dragRangeRef.current
+          updateDragRange(null)
+          if (picked && success) {
+            pickConsumedTapRef.current = true
+          }
+          // A cancelled drag (the browser took the touch, say) picks nothing.
+          if (picked && success) {
+            onSelectLinesRef.current?.({
+              startLine: Math.min(picked.anchor, picked.line),
+              line: Math.max(picked.anchor, picked.line)
+            })
+          }
+        })
+    )
+  }, [pickEnabled])
   // A tap picks one line, and a tap inside the pick clears it. Through a ref, so a drag step
   // re-renders only the rows whose highlight changed.
   const selectedRef = useRef(selectedRange)
@@ -274,15 +331,23 @@ export function MobileDiffReviewLines({
       <View
         ref={frameRef}
         style={styles.diffListFrame}
-        onLayout={(event) => setViewportWidth(event.nativeEvent.layout.width)}
+        onLayout={({ nativeEvent: { layout } }) =>
+          layout.width > 0 && measure({ viewportWidth: layout.width })
+        }
       >
-        <MobileDiffReviewCharWidthProbe onCharWidth={setCharWidth} />
+        <MobileDiffReviewCharWidthProbe onMeasure={measure} />
         <FlatList<MobileDiffReviewRow<ReviewDiffLine>>
           ref={listRef}
           data={rows}
           style={styles.diffList}
           // The list holds still while lines are being picked, so the drag selects instead of scrolling.
           scrollEnabled={dragRange === null}
+          initialNumToRender={36}
+          maxToRenderPerBatch={24}
+          windowSize={7}
+          updateCellsBatchingPeriod={32}
+          getItemLayout={getLineItemLayout}
+          onViewableItemsChanged={onViewableItemsChanged}
           onScrollToIndexFailed={(info) => {
             scrollFailedRef.current = true
             listRef.current?.scrollToOffset({
@@ -290,7 +355,7 @@ export function MobileDiffReviewLines({
               animated: false
             })
           }}
-          keyExtractor={(row) => row.key}
+          keyExtractor={keyExtractor}
           renderItem={({ item: row }) => (
             <View style={rowFrame}>
               {row.kind === 'fold' ? (
@@ -345,7 +410,7 @@ export function MobileDiffReviewLines({
                 </View>
               ) : (
                 <MobileDiffReviewLine
-                  line={row.line}
+                  line={colourOf(row.lineIndex) ?? row.line}
                   comments={commentsByLine.get(row.line.newLineNumber ?? -1) ?? NO_LINE_NOTES}
                   staleCommentIds={staleCommentIds}
                   numberWidth={numberWidth}
@@ -358,11 +423,17 @@ export function MobileDiffReviewLines({
                   }
                   {...(onSelectLines ? { onSelectLine: pickOneLine } : {})}
                   onEditNote={onEditNote}
+                  lineIndex={row.lineIndex}
+                  displayLimit={expandedLimits.get(row.lineIndex)}
+                  onExpandLine={expandLine}
                 />
               )}
             </View>
           )}
-          contentContainerStyle={styles.diffListContent}
+          contentContainerStyle={[
+            styles.diffListContent,
+            inRail && { paddingBottom: insets.bottom + spacing.lg }
+          ]}
           ListFooterComponentStyle={rowFrame}
           ListFooterComponent={
             truncated ? (
@@ -371,6 +442,13 @@ export function MobileDiffReviewLines({
               </Text>
             ) : undefined
           }
+        />
+        <DiffReadingPlace
+          list={listRef}
+          lines={lines}
+          rows={rows}
+          lineHeight={lineHeight}
+          movesOf={mobileDiffLineMoves}
         />
       </View>
     </GestureDetector>

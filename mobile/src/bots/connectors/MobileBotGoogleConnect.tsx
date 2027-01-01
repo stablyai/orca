@@ -2,14 +2,19 @@
 // host signed in, Google turns on (confirmed when others can ask). With no Google app there, the
 // desktop's GoogleHostChoiceDialog: Continue starts the setup in the bot's chat, where its cards carry
 // on. With an app but no sign-in, Google's sign-in opens here, then Google turns on.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileUp } from 'lucide-react-native'
 import {
   botAskerKeys,
   botOtherAskers,
   googleWhoCanAskWarning
-} from '../../../../src/shared/google/google-who-can-ask-warning'
-import { googleBotConnectState } from '../../../../src/shared/google/google-bot-connect-state'
+} from '#shared/google/google-who-can-ask-warning'
+import { botGoogleAccess } from '#shared/google/google-bot-accounts'
+import { GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
+import { googleSetupTurnOn } from '#shared/google/google-setup-card-view'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
+import { googleSetupAwaitsKey } from '#shared/google/google-setup-run'
+import { googleBotConnectState } from '#shared/google/google-bot-connect-state'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -18,9 +23,12 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
+import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
+import { hostCopyDataCode } from '#shared/host-copy/host-copy-error'
+import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import {
   googleBotSet,
   googleClientImport,
@@ -28,15 +36,18 @@ import {
 } from './bot-connector-account-operations'
 import { googleSetupAnswer } from '../../session/native-chat/transcript/bot-cards/mobile-bot-card-operations'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
-import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { GoogleSignInAsk } from './connector-pages'
 import type { PhoneGoogle } from './phone-google-accounts'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export function MobileBotGoogleConnect(props: {
   client: RpcClient | null
   bot: PhoneBot
   google: PhoneGoogle
+  /** From the chat's setup: only its account is turned on, the latest sign-in when it names none. */
+  setup: { account?: string } | null
   online: boolean
   banner: ReactNode
   showToast: (message: string, durationMs?: number) => void
@@ -52,6 +63,7 @@ export function MobileBotGoogleConnect(props: {
   const t = useMobileTranslation()
   const { bot, client } = props
   const signsIn = useRouteCapability(BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY)
+  const keepsAccounts = useRouteCapability(GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY)
   const [busy, setBusy] = useState(false)
   const picker = useMediaPicker()
   useBackClaim(() => {
@@ -59,7 +71,10 @@ export function MobileBotGoogleConnect(props: {
     return true
   })
   const status = props.google.status
-  const host = status
+  const setupGrant = props.setup
+    ? googleSetupTurnOn(props.setup, botGoogleAccess(bot), status?.accounts ?? [], keepsAccounts)
+    : undefined
+  const signedIn = status
     ? googleBotConnectState({
         allowed: bot.google === true,
         client: status.client ?? null,
@@ -68,11 +83,13 @@ export function MobileBotGoogleConnect(props: {
         }))
       }).host
     : null
+  // Another account signed in doesn't make the setup's ready.
+  const host = signedIn === 'connected' && setupGrant === null ? 'signed-out' : signedIn
   const warning = googleWhoCanAskWarning(bot.name, botOtherAskers(bot))
   const [failed, setFailed] = useState(false)
   const fail = () => {
     setFailed(true)
-    props.showToast(t('bots.errors.generic', 'Something went wrong. Try again.'))
+    failToast(props.showToast, t('bots.errors.generic', 'Something went wrong. Try again.'))
   }
 
   const turnOn = () => {
@@ -83,13 +100,19 @@ export function MobileBotGoogleConnect(props: {
     void googleBotSet
       .request(
         client,
-        { botId: bot.id, on: true, confirmedAskers: botAskerKeys(bot) },
+        { botId: bot.id, on: true, confirmedAskers: botAskerKeys(bot), ...setupGrant },
         { failWhenDisconnected: true }
       )
       .then((reply) => googleBotSet.interpret(reply))
       .then(props.onOn, fail)
       .finally(() => setBusy(false))
   }
+  const sayContinuesInChat = () =>
+    props.showToast(
+      t('bots.google.continuesInChat', 'Google’s setup continues in {{name}}’s chat.', {
+        name: bot.name
+      })
+    )
   // `signIn`: an older host's app is here, so the setup starts at its own sign-in card.
   const startInChat = (signIn: boolean) => {
     if (!client) {
@@ -97,18 +120,18 @@ export function MobileBotGoogleConnect(props: {
     }
     setBusy(true)
     void (async () => {
-      googleSetupStart.interpret(
+      const { run } = googleSetupStart.interpret(
         await googleSetupStart.request(
           client,
           { botId: bot.id, from: 'add-connector' },
           { failWhenDisconnected: true }
         )
       )
-      if (signIn) {
+      if (signIn && googleSetupAwaitsKey(run)) {
         googleSetupAnswer.interpret(
           await googleSetupAnswer.request(
             client,
-            { botId: bot.id, card: 'path', values: ['import'] },
+            { botId: bot.id, card: 'path', values: ['import'], runId: run.id },
             { failWhenDisconnected: true }
           )
         )
@@ -118,11 +141,7 @@ export function MobileBotGoogleConnect(props: {
         if (props.onOpenChat) {
           props.onOpenChat()
         } else {
-          props.showToast(
-            t('bots.google.continuesInChat', 'Google’s setup continues in {{name}}’s chat.', {
-              name: bot.name
-            })
-          )
+          sayContinuesInChat()
           props.onClose()
         }
       }, fail)
@@ -141,9 +160,11 @@ export function MobileBotGoogleConnect(props: {
         await props.google.refresh()
         return
       }
-    })().catch(() =>
-      props.showToast(
-        t('bots.google.file.notAFile', 'That file isn’t a Google app file. Try another.'),
+    })().catch((error: unknown) =>
+      failToast(
+        props.showToast, // The host's coded refusal says what the file is instead; anything else keeps the short line.
+        (error instanceof RpcRefusedError && hostCopyCodeText(hostCopyDataCode(error.data), t)) ||
+          t('bots.google.file.notAFile', 'That file isn’t a Google app file. Try another.'),
         2400
       )
     )
@@ -156,9 +177,10 @@ export function MobileBotGoogleConnect(props: {
   useEffect(() => {
     void refresh()
   }, [refresh])
+  const connected = useContext(BotHostConnectedContext)
   const started = useRef(false)
   useEffect(() => {
-    if (started.current || !props.online || props.google.readAt < openedAt) {
+    if (started.current || !connected || props.google.readAt < openedAt) {
       return
     }
     if (host === 'connected' && !warning) {
@@ -173,13 +195,17 @@ export function MobileBotGoogleConnect(props: {
         startInChat(true)
       } else if (props.onSignIn) {
         props.onSignIn(only ? { account: only } : {})
+      } else if (signedIn === 'connected') {
+        // Signed in as another account than the setup's: its card in the chat asks which to use.
+        sayContinuesInChat()
+        props.onClose()
       } else {
         setFailed(true)
       }
     }
   })
 
-  if (host === 'connected' && warning) {
+  if (host === 'connected' && warning && (!props.setup || props.google.readAt >= openedAt)) {
     return (
       <ConfirmContent
         title={t('bots.google.turnOn.title', 'Turn on Google for {{name}}?', { name: bot.name })}
@@ -194,7 +220,11 @@ export function MobileBotGoogleConnect(props: {
   const cancelHeader = (
     <SheetHeader
       title={t('bots.google.connect', 'Connect Google')}
-      leading={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
+      leading={{
+        label: t('bots.google.cancel', 'Cancel'),
+        symbol: 'close',
+        onPress: props.onClose
+      }}
     />
   )
   if (host !== 'no-app') {
@@ -228,7 +258,11 @@ export function MobileBotGoogleConnect(props: {
     <>
       <SheetHeader
         title={t('bots.google.connect', 'Connect Google')}
-        leading={{ label: t('bots.google.cancel', 'Cancel'), onPress: props.onClose }}
+        leading={{
+          label: t('bots.google.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onClose
+        }}
         trailing={{
           label: t('bots.google.hostChoice.continue', 'Continue'),
           disabled: busy || !props.online,

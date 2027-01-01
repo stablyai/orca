@@ -3,7 +3,14 @@ import type {
   GitHistoryResult
 } from '../../../../../../shared/git/history/git-history-types'
 import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitStagingArea } from '#shared/git/status/git-status-types'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 /** Which changes the Source Control list shows; Staged/Changes/Committed on Branch is `all`. */
 export type SourceControlChangeScope =
@@ -58,23 +65,18 @@ export function rememberChangeScope(
 }
 
 let scopeSessionRevision = 0
-const scopeSessionListeners = new Set<() => void>()
+const scopeSessionListeners = createListenerSet()
 
 export function getChangeScopeSessionRevision(): number {
   return scopeSessionRevision
 }
 
-export function subscribeChangeScopeSession(listener: () => void): () => void {
-  scopeSessionListeners.add(listener)
-  return () => scopeSessionListeners.delete(listener)
-}
+export const subscribeChangeScopeSession = scopeSessionListeners.subscribe
 
 export function clearRememberedChangeScope(): void {
   rememberedScopes.clear()
   scopeSessionRevision += 1
-  for (const listener of scopeSessionListeners) {
-    listener()
-  }
+  scopeSessionListeners.notify()
 }
 
 export function changeScopeKey(scope: SourceControlChangeScope): string {
@@ -111,6 +113,24 @@ export function provesPickedCommitGone(
     : !scope.pickedFromBranchPage
 }
 
+/** Subjects, authors or pasted queries can be NFD (macOS file names); match either spelling. */
+export function filterHistoryCommits(
+  items: readonly GitHistoryItem[],
+  rawQuery: string
+): readonly GitHistoryItem[] {
+  const query = rawQuery.trim()
+  if (!query) {
+    return items
+  }
+  const folded = toComposedSearchQuery(foldSearchText(query))
+  return items.filter(
+    (item) =>
+      includesComposedSearchText(foldSearchText(item.subject), folded) ||
+      item.id.startsWith(folded.lower) ||
+      (item.author !== undefined && includesComposedSearchText(foldSearchText(item.author), folded))
+  )
+}
+
 export function shortCommitId(item: GitHistoryItem): string {
   return item.displayId ?? item.id.slice(0, 7)
 }
@@ -122,7 +142,7 @@ export type ChangeScopeSummary = {
 }
 
 export function summarizeChangeScopeEntries(
-  entries: readonly { path: string; added?: number; removed?: number }[]
+  entries: readonly { path: string; added?: number; removed?: number; area?: GitStagingArea }[]
 ): ChangeScopeSummary {
   const paths = new Set<string>()
   let added = 0
@@ -130,11 +150,13 @@ export function summarizeChangeScopeEntries(
   let known = true
   for (const entry of entries) {
     paths.add(entry.path)
-    if (entry.added === undefined || entry.removed === undefined) {
+    // Why: an untracked text file's count has additions only; no removals is known, not unknown.
+    const rowRemoved = entry.removed ?? (entry.area === 'untracked' ? 0 : undefined)
+    if (entry.added === undefined || rowRemoved === undefined) {
       known = false
     } else {
       added += entry.added
-      removed += entry.removed
+      removed += rowRemoved
     }
   }
   return { files: paths.size, lines: known ? { added, removed } : null }

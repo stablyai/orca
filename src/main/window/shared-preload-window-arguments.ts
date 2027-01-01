@@ -1,18 +1,30 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
-import { formatLayoutOwnerArgument } from '../../shared/workspace-layout/layout-owner-startup'
+import {
+  BACKEND_DOCUMENT_IPC_ARGUMENT,
+  BACKEND_PREVIEW_ARGUMENT,
+  BACKEND_OWNER_ARGUMENT,
+  isDesktopCoreOwnerBackend
+} from '../../shared/backend/desktop-core-owner-switch'
+import { BUN_AOT_RUNTIME_ACTIVE_ARGUMENT } from '../../shared/runtime/bun-aot-runtime-contract'
+import {
+  resolveDesktopBunAotRuntimePath,
+  resolveDevBunAotCoreRuntimePath
+} from '../../shared/runtime/desktop-bun-aot-runtime'
+import { formatSystemHourCycleArgument } from '#shared/i18n/system-hour-cycle'
+import { mainProcessState as state } from '../startup/main-process-state'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
-
-/** Substituted by the dark builds (config/dark-build-switches.cjs); undeclared elsewhere. */
-declare const ORCA_LAYOUT_OWNER: 'window' | 'main' | undefined
+import { readSystemHourCycle } from './desktop-integration/system-hour-cycle'
 
 /** Argv every window on the shared preload needs from birth; the sandboxed renderer can read neither env nor disk. */
-export function sharedPreloadWindowArguments(): string[] {
-  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside dark builds; a bare read throws.
-  if (typeof ORCA_LAYOUT_OWNER === 'undefined' || ORCA_LAYOUT_OWNER !== 'main') {
-    return wslHostsWindowArguments()
-  }
+export function sharedPreloadWindowArguments(fullWindow = false, dashboard = false): string[] {
+  const backend = isDesktopCoreOwnerBackend() && !state.isServeMode
+  const hourCycle = readSystemHourCycle()
   return [
-    formatLayoutOwnerArgument(ORCA_LAYOUT_OWNER_IS_MAIN ? 'main' : 'window'),
-    ...wslHostsWindowArguments()
+    ...wslHostsWindowArguments(),
+    ...(hourCycle ? [formatSystemHourCycleArgument(hourCycle)] : []),
+    ...(backend ? [BACKEND_OWNER_ARGUMENT] : []),
+    ...(backend && (fullWindow || dashboard) && !resolveDevBunAotCoreRuntimePath()
+      ? [fullWindow ? BACKEND_DOCUMENT_IPC_ARGUMENT : BACKEND_PREVIEW_ARGUMENT]
+      : []),
+    ...(resolveDesktopBunAotRuntimePath() !== null ? [BUN_AOT_RUNTIME_ACTIVE_ARGUMENT] : [])
   ]
 }

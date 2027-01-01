@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { CSV_MIN_COLUMN_WIDTH, CSV_MAX_COLUMN_WIDTH } from './csv-column-width-limits'
+import {
+  CSV_MIN_COLUMN_WIDTH,
+  CSV_MAX_COLUMN_WIDTH
+} from '@/lib/editor/csv/csv-column-width-limits'
 
 export function CsvColumnResizeHandle({
   index,
@@ -59,6 +62,9 @@ export function CsvColumnResizeHandle({
       }}
       onPointerMove={(event) => {
         if (!drag.current) {
+          return
+        }
+        if (event.clientX === drag.current.x && pendingWidth.current === drag.current.width) {
           return
         }
         pendingWidth.current = drag.current.width + event.clientX - drag.current.x

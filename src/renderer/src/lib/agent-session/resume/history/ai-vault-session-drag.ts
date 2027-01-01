@@ -1,7 +1,9 @@
 import {
   isAiVaultAgent,
-  type AiVaultAgent
+  type AiVaultAgent,
+  type AiVaultSessionTitleKind
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultChatFolder } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { measureUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
 import {
@@ -12,11 +14,13 @@ import {
 export const AI_VAULT_SESSION_DRAG_TYPE = 'application/x-orca-ai-vault-session'
 export const AI_VAULT_SESSION_DRAG_START_EVENT = 'orca-ai-vault-session-drag-start'
 export const AI_VAULT_SESSION_DRAG_END_EVENT = 'orca-ai-vault-session-drag-end'
-export const AI_VAULT_SESSION_DRAG_PAYLOAD_MAX_BYTES = 16 * 1024
+const AI_VAULT_SESSION_DRAG_PAYLOAD_MAX_BYTES = 16 * 1024
 
 export type AiVaultSessionDragPayload = {
   agent: AiVaultAgent
   sessionId: string
+  sessionTitle?: string
+  sessionTitleKind?: AiVaultSessionTitleKind
   structuredSession?: { sessionId: string; workspaceId: string }
   title: string
   command: string
@@ -26,6 +30,8 @@ export type AiVaultSessionDragPayload = {
   codexHome?: string | null
   // Repinning rebuilds from cwd: null means no cd, absent means an older payload lacks recoverable cwd.
   sessionCwd?: string | null
+  /** For a chat in WSL: what the drop asks its host about the folder. */
+  chatFolder?: AiVaultChatFolder
   // Why: drag/drop resume must preserve planned env mutations/default args, not just the command.
   env?: Record<string, string>
   envToDelete?: string[]
@@ -99,6 +105,10 @@ function isSerializedPayload(value: unknown): value is SerializedAiVaultSessionD
     isNonEmptyString(payload.sessionId) &&
     (payload.structuredSession === undefined || isStructuredSession(payload.structuredSession)) &&
     isNonEmptyString(payload.title) &&
+    (payload.sessionTitle === undefined || isNonEmptyString(payload.sessionTitle)) &&
+    (payload.sessionTitleKind === undefined ||
+      (isNonEmptyString(payload.sessionTitle) &&
+        (payload.sessionTitleKind === 'named' || payload.sessionTitleKind === 'fallback'))) &&
     (payload.structuredSession
       ? typeof payload.command === 'string'
       : isNonEmptyString(payload.command)) &&
@@ -111,6 +121,8 @@ function isSerializedPayload(value: unknown): value is SerializedAiVaultSessionD
     (payload.sessionCwd === undefined ||
       payload.sessionCwd === null ||
       isNonEmptyString(payload.sessionCwd)) &&
+    (payload.chatFolder === undefined ||
+      (isStringRecord(payload.chatFolder) && isNonEmptyString(payload.chatFolder.cwd))) &&
     (payload.env === undefined || isStringRecord(payload.env)) &&
     (payload.envToDelete === undefined || isEnvDeletionList(payload.envToDelete)) &&
     (payload.launchConfig === undefined || isLaunchConfig(payload.launchConfig)) &&
@@ -137,14 +149,24 @@ export function writeAiVaultSessionDragData(
   dataTransfer: DataTransfer,
   payload: AiVaultSessionDragPayload
 ): void {
-  const serialized = JSON.stringify({ kind: 'ai-vault-session', version: 1, ...payload })
+  let effectivePayload = payload
+  let serialized = JSON.stringify({ kind: 'ai-vault-session', version: 1, ...effectivePayload })
+  if (
+    isAiVaultSessionDragPayloadTooLarge(serialized) &&
+    (payload.sessionTitle !== undefined || payload.sessionTitleKind !== undefined)
+  ) {
+    // Optional title seeding must not push an otherwise valid drag launch over the 16 KiB cap.
+    const { sessionTitle: _title, sessionTitleKind: _kind, ...withoutSessionTitle } = payload
+    effectivePayload = withoutSessionTitle
+    serialized = JSON.stringify({ kind: 'ai-vault-session', version: 1, ...effectivePayload })
+  }
   if (isAiVaultSessionDragPayloadTooLarge(serialized)) {
     activeAiVaultSessionDragPayload = null
     dataTransfer.effectAllowed = 'copy'
     dataTransfer.setData(AI_VAULT_SESSION_DRAG_TYPE, '')
     return
   }
-  activeAiVaultSessionDragPayload = { ...payload }
+  activeAiVaultSessionDragPayload = { ...effectivePayload }
   dataTransfer.effectAllowed = 'copy'
   // Avoid text/plain so native terminal drops cannot paste the resume command before Orca handles it.
   dataTransfer.setData(AI_VAULT_SESSION_DRAG_TYPE, serialized)
@@ -177,6 +199,8 @@ export function readAiVaultSessionDragData(
     const {
       agent,
       sessionId,
+      sessionTitle,
+      sessionTitleKind,
       structuredSession,
       title,
       command,
@@ -184,6 +208,7 @@ export function readAiVaultSessionDragData(
       sessionExecutionHostId,
       codexHome,
       sessionCwd,
+      chatFolder,
       env,
       envToDelete,
       launchConfig,
@@ -192,6 +217,7 @@ export function readAiVaultSessionDragData(
     return {
       agent,
       sessionId,
+      ...(sessionTitle ? { sessionTitle, ...(sessionTitleKind ? { sessionTitleKind } : {}) } : {}),
       ...(structuredSession ? { structuredSession } : {}),
       title,
       command,
@@ -199,6 +225,7 @@ export function readAiVaultSessionDragData(
       ...(sessionExecutionHostId ? { sessionExecutionHostId } : {}),
       ...(codexHome !== undefined ? { codexHome } : {}),
       ...(sessionCwd !== undefined ? { sessionCwd } : {}),
+      ...(chatFolder ? { chatFolder } : {}),
       ...(env ? { env } : {}),
       ...(envToDelete ? { envToDelete } : {}),
       ...(launchConfig ? { launchConfig } : {}),

@@ -1,8 +1,10 @@
+import { subscribeBackendReady } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
-import type { PluginStatusBarOverrides } from '../../../../../shared/plugins/contributions/plugin-status-bar-state'
-import type { PluginDeclarativeTone } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import type { PluginStatusBarItemAlignment } from '#shared/plugins/contributions/plugin-status-bar-item-contribution'
+import type { PluginStatusBarOverrides } from '#shared/plugins/contributions/plugin-status-bar-state'
+import type { PluginDeclarativeTone } from '#shared/plugins/declarative/plugin-declarative-catalog'
 import {
   fromPlugin,
   installedPluginDisplayNames,
@@ -19,37 +21,51 @@ export type ActivePluginStatusBarItem = {
   pluginName: string
   text?: string
   icon?: string
+  alignment: PluginStatusBarItemAlignment
   tone: PluginDeclarativeTone
   tooltip: string
   command: ActivePluginCommand | null
 }
 
 /** Mirrors main's snapshot of `statusBar.update` changes. */
-export const usePluginStatusBarStore = create<{ overrides: PluginStatusBarOverrides }>(() => ({
+const usePluginStatusBarStore = create<{ overrides: PluginStatusBarOverrides }>(() => ({
   overrides: {}
 }))
 
 let watching = false
+let revision = 0
 
 function watchPluginStatusBar(): void {
   const plugins = window.api?.plugins
   if (watching || !plugins?.statusBarState || !plugins.onStatusBarChanged) {
     return
   }
+  const { statusBarState, onStatusBarChanged } = plugins
   watching = true
-  plugins.onStatusBarChanged((overrides) => usePluginStatusBarStore.setState({ overrides }))
-  void plugins
-    .statusBarState()
-    .then((overrides) => usePluginStatusBarStore.setState({ overrides }))
-    // Why ignored: an older host has no runtime changes; items keep their manifest values.
-    .catch(() => undefined)
+  const refresh = (): void => {
+    const request = ++revision
+    void statusBarState()
+      .catch(() => ({}))
+      .then((overrides) => {
+        if (request === revision) {
+          usePluginStatusBarStore.setState({ overrides })
+        }
+      })
+  }
+  onStatusBarChanged((overrides) => {
+    revision += 1
+    usePluginStatusBarStore.setState({ overrides })
+  })
+  subscribeBackendReady(refresh)
+  refresh()
 }
 
-export function collectPluginStatusBarItems(
+function collectPluginStatusBarItems(
   plugins: readonly PluginHostListEntry[],
   overrides: PluginStatusBarOverrides,
   t?: Translate
 ): ActivePluginStatusBarItem[] {
+  let names: ReadonlyMap<string, string> | undefined
   return plugins.filter(isLivePlugin).flatMap((plugin) =>
     (plugin.statusBarItems ?? []).flatMap((declared) => {
       const item = { ...declared, ...overrides[plugin.pluginKey]?.[declared.id] }
@@ -57,17 +73,18 @@ export function collectPluginStatusBarItems(
         return []
       }
       const command = plugin.commands.find((candidate) => candidate.id === declared.command)
-      const names = installedPluginDisplayNames(plugins, t)
-      const pluginName = names.get(plugin.pluginKey) ?? plugin.name
+      const pluginNames = (names ??= installedPluginDisplayNames(plugins, t))
+      const pluginName = pluginNames.get(plugin.pluginKey) ?? plugin.name
       return [
         {
           key: `${plugin.pluginKey}/${declared.id}`,
           pluginName,
           ...(item.text ? { text: item.text } : {}),
           ...(item.icon ? { icon: item.icon } : {}),
+          alignment: declared.alignment ?? 'right',
           tone: item.tone ?? 'neutral',
           tooltip: item.tooltip || pluginName,
-          command: command ? fromPlugin(plugin, command, names) : null
+          command: command ? fromPlugin(plugin, command, pluginNames) : null
         }
       ]
     })

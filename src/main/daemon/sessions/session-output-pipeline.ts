@@ -4,10 +4,10 @@ import { SessionOutputPlane } from './session-output-plane'
 import { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import { release } from 'node:os'
 import type { SessionOptions } from './session-options'
-import { windowsPtyForOwnerBackend } from '../../../shared/terminal/pty/native-process/xterm-conpty-options'
-import { createWslGuestRootObserver } from '../../../shared/shell/wsl/wsl-guest-root-marker'
-import { agentSuppressesOscColorQueryReplies } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
+import { windowsPtyForOwnerBackend } from '#shared/terminal/pty/native-process/xterm-conpty-options'
+import { createWslGuestRootObserver } from '#shared/shell/wsl/wsl-guest-root-marker'
+import { agentSuppressesOscColorQueryReplies } from '#shared/agent-launch/catalog/tui-agent-config'
+import { PtyStartupIngress } from '#shared/terminal/pty/ingress/pty-startup-ingress'
 
 /** Couple barrier emissions and snapshot ownership so neither can lag the output plane. */
 export function createSessionOutputPipeline(
@@ -22,16 +22,19 @@ export function createSessionOutputPipeline(
     rows: opts.rows,
     scrollback: opts.scrollback,
     wslDistro: opts.wslDistro,
+    uncHost: opts.uncHost,
     historySeedChunks: opts.historySeedChunks,
     historySeedAfterContent: opts.historySeedAfterContent,
     windowsPty: windowsPtyForOwnerBackend(opts.ownerBackend, release()),
     getTerminalOwner: () => barrier?.getOwner(),
-    canSuspend
+    canSuspend,
+    ...(opts.handoverOutput ? { handoverState: opts.handoverOutput } : {})
   })
   const recoveryBarrier = new TerminalShellRecoveryBarrier({
     confirmShellForeground: async () => (await subprocess.confirmShellForeground?.()) ?? false,
     release: (emission) => output.emit(emission),
-    isAlive
+    isAlive,
+    shellMarkHistoryUnknown: opts.shellMarkHistoryUnknown
   })
   barrier = recoveryBarrier
   const startupIngress = new PtyStartupIngress({
@@ -40,6 +43,9 @@ export function createSessionOutputPipeline(
     ...(opts.ownerBackend ? { ownerBackend: opts.ownerBackend } : {}),
     readForegroundGroup: subprocess.readForegroundGroup,
     write: (data) => subprocess.write(data),
+    ...(subprocess.fencedWrite
+      ? { fencedWrite: (fgPgid: number, data: string) => subprocess.fencedWrite?.(fgPgid, data) }
+      : {}),
     onEmission: (emission) => recoveryBarrier.accept(emission)
   })
   return { output, recoveryBarrier, startupIngress }

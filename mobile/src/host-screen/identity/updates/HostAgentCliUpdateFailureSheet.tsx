@@ -1,6 +1,6 @@
 import { Pressable, ScrollView, Text, View } from 'react-native'
-import { Copy } from 'lucide-react-native'
 import type { AgentCliUpdateAgent } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
+import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
@@ -10,6 +10,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { CopyIcon } from '../../../components/code-presentation/CopyIcon'
 
 export type HostAgentCliUpdateFailure = {
   agent: AgentCliUpdateAgent
@@ -19,12 +20,27 @@ export type HostAgentCliUpdateFailure = {
   retryable: boolean
 }
 
+export function hostAgentCliUpdateFailure(
+  row: AgentCliUpdateHostRow | undefined
+): HostAgentCliUpdateFailure | null {
+  return row?.run?.phase === 'failed'
+    ? {
+        agent: row.agent,
+        output: row.run.output,
+        ...(row.run.command ? { command: row.run.command } : {}),
+        retryable: row.update?.runnable === true
+      }
+    : null
+}
+
 /** What an agent CLI update ran on the computer and what it printed, with one way forward. */
 export function HostAgentCliUpdateFailureSheet(props: {
   failure: HostAgentCliUpdateFailure | null
   hostName: string
   online: boolean
   onClose: () => void
+  onAfterClose?: () => void
+  copiedCommand: string | undefined
   onCopy: (command: string) => void
   onTryAgain: (agent: AgentCliUpdateAgent) => void
 }) {
@@ -32,8 +48,13 @@ export function HostAgentCliUpdateFailureSheet(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const { failure } = props
+  const copied = props.copiedCommand === failure?.command
   return (
-    <BottomDrawer visible={failure !== null} onClose={props.onClose}>
+    <BottomDrawer
+      visible={failure !== null}
+      onClose={props.onClose}
+      onAfterClose={props.onAfterClose}
+    >
       {failure ? (
         <View>
           <SheetHeader
@@ -41,7 +62,7 @@ export function HostAgentCliUpdateFailureSheet(props: {
               product: AGENT_CLI_PRODUCT_NAMES[failure.agent]
             })}
             subtitle={props.hostName}
-            leading={{ label: t('common.close', 'Close'), onPress: props.onClose }}
+            leading={{ label: t('common.close', 'Close'), symbol: 'close', onPress: props.onClose }}
           />
           {failure.command ? (
             <ListGroup>
@@ -49,12 +70,16 @@ export function HostAgentCliUpdateFailureSheet(props: {
                 style={({ pressed }) => [styles.command, pressed && pressedStyle]}
                 onPress={() => props.onCopy(failure.command ?? '')}
                 accessibilityRole="button"
-                accessibilityLabel={t('host.updates.copyCommand', 'Copy {{command}}', {
-                  command: failure.command
-                })}
+                accessibilityLabel={
+                  copied
+                    ? t('common.copied', 'Copied')
+                    : t('host.updates.copyCommand', 'Copy {{command}}', {
+                        command: failure.command
+                      })
+                }
               >
                 <Text style={styles.commandText}>{failure.command}</Text>
-                <Copy size={17} color={colors.textSecondary} />
+                <CopyIcon copied={copied} size={17} color={colors.textSecondary} />
               </Pressable>
             </ListGroup>
           ) : null}
@@ -104,7 +129,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   output: {
     maxHeight: 260,
     marginTop: spacing.md,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup
   },
   outputContent: { padding: spacing.lg },

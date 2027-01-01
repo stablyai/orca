@@ -1,25 +1,37 @@
 import React from 'react'
 import { isTrustedCompactImageSrc } from './comment-markdown-sanitize'
 import type { Components } from 'react-markdown'
-import { NATIVE_CHAT_FILE_HREF_PREFIX } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
+import {
+  NATIVE_CHAT_FILE_HREF_PREFIX,
+  NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX
+} from '#shared/native-chat/file-access/native-chat-href-routing'
 import {
   CommentMarkdownDocumentCode,
   CommentMarkdownDocumentPre
 } from './comment-markdown-code-renderers'
 import {
   GitHubUserAttachmentVideo,
+  InsideMarkdownAnchorContext,
   isGitHubUserAttachmentVideoLink
 } from './comment-markdown-github-attachment-media'
 import { DocumentMarkdownImage } from './comment-markdown-document-image'
 import { ExpandableMarkdownImage } from './MarkdownImageLightbox'
 import { MarkdownGitHubCallout } from '@/components/comment-markdown/markdown-github-callout'
-import { readGitHubCalloutKind } from '../../../../shared/github/markdown/github-callouts'
+import { readGitHubCalloutKind } from '#shared/github/markdown/github-callouts'
 import {
   MARKDOWN_TABLE_CELL_COMPONENTS,
   MarkdownList,
   MarkdownListItem,
   markdownNodeDirection
 } from './markdown-text-direction'
+
+// Set by surfaces whose Markdown lets an alert name its own title, such as GitLab.
+function calloutTitle(
+  node: { properties: Record<string, unknown> } | undefined
+): string | undefined {
+  const title = node?.properties.dataCalloutTitle
+  return typeof title === 'string' ? title : undefined
+}
 
 function compactHeading(level: 1 | 2 | 3 | 4 | 5 | 6, className: string): Components['h1'] {
   return ({ node, children }) => (
@@ -82,7 +94,8 @@ function handleMarkdownAnchorClick(
   const trimmedHref = href?.trim()
   if (
     trimmedHref?.toLowerCase().startsWith('file:') ||
-    trimmedHref?.startsWith(NATIVE_CHAT_FILE_HREF_PREFIX)
+    trimmedHref?.startsWith(NATIVE_CHAT_FILE_HREF_PREFIX) ||
+    trimmedHref?.startsWith(NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX)
   ) {
     event.preventDefault()
   }
@@ -99,7 +112,7 @@ function handleMarkdownAnchorAuxClick(
   }
 }
 
-export function createCompactCommentMarkdownComponents(
+function createCompactCommentMarkdownComponents(
   onLinkClick?: CommentMarkdownLinkClickHandler,
   expandImages = false
 ): Components {
@@ -169,7 +182,12 @@ export function createCompactCommentMarkdownComponents(
       const calloutKind = readGitHubCalloutKind(node?.properties.dataCallout)
       const dir = markdownNodeDirection(node)
       return calloutKind ? (
-        <MarkdownGitHubCallout dir={dir} kind={calloutKind} className="my-0.5 border-s-2 ps-2">
+        <MarkdownGitHubCallout
+          dir={dir}
+          kind={calloutKind}
+          title={calloutTitle(node)}
+          className="my-0.5 border-s-2 ps-2"
+        >
           {children}
         </MarkdownGitHubCallout>
       ) : (
@@ -251,7 +269,8 @@ export function createCompactCommentMarkdownComponents(
 export function createDocumentCommentMarkdownComponents(
   onLinkClick?: CommentMarkdownLinkClickHandler,
   renderCodeBlock?: DocumentCodeBlockRenderer,
-  embedMedia = true
+  embedMedia = true,
+  expandImages = false
 ): Components {
   return {
     p: ({ node, children }) => (
@@ -262,7 +281,9 @@ export function createDocumentCommentMarkdownComponents(
     a: ({ node, href, children }) =>
       embedMedia && isGitHubUserAttachmentVideoLink(href, children) ? (
         // GitHub APIs return uploaded videos as links; embed them as GitHub’s renderer does.
-        <GitHubUserAttachmentVideo href={href}>{children}</GitHubUserAttachmentVideo>
+        <GitHubUserAttachmentVideo href={href} onLinkClick={onLinkClick}>
+          {children}
+        </GitHubUserAttachmentVideo>
       ) : (
         <a
           dir={markdownNodeDirection(node)}
@@ -273,7 +294,7 @@ export function createDocumentCommentMarkdownComponents(
           onClick={(e) => handleMarkdownAnchorClick(e, href, onLinkClick)}
           onAuxClick={(e) => handleMarkdownAnchorAuxClick(e, href, onLinkClick)}
         >
-          {children}
+          <InsideMarkdownAnchorContext value>{children}</InsideMarkdownAnchorContext>
         </a>
       ),
     code: CommentMarkdownDocumentCode,
@@ -281,7 +302,12 @@ export function createDocumentCommentMarkdownComponents(
       <CommentMarkdownDocumentPre
         renderCodeBlock={renderCodeBlock}
         renderDefaultCarouselImage={(image) => (
-          <DocumentMarkdownImage alt={image.alt} src={image.src} onLinkClick={onLinkClick} />
+          <DocumentMarkdownImage
+            alt={image.alt}
+            src={image.src}
+            onLinkClick={onLinkClick}
+            expandImages={expandImages}
+          />
         )}
         node={node}
       >
@@ -309,7 +335,12 @@ export function createDocumentCommentMarkdownComponents(
       const calloutKind = readGitHubCalloutKind(node?.properties.dataCallout)
       const dir = markdownNodeDirection(node)
       return calloutKind ? (
-        <MarkdownGitHubCallout dir={dir} kind={calloutKind} className="my-3 border-s-2 ps-3">
+        <MarkdownGitHubCallout
+          dir={dir}
+          kind={calloutKind}
+          title={calloutTitle(node)}
+          className="my-3 border-s-2 ps-3"
+        >
           {children}
         </MarkdownGitHubCallout>
       ) : (
@@ -321,7 +352,14 @@ export function createDocumentCommentMarkdownComponents(
         </blockquote>
       )
     },
-    img: ({ alt, src }) => <DocumentMarkdownImage alt={alt} src={src} onLinkClick={onLinkClick} />,
+    img: ({ alt, src }) => (
+      <DocumentMarkdownImage
+        alt={alt}
+        src={src}
+        onLinkClick={onLinkClick}
+        expandImages={expandImages}
+      />
+    ),
     // Contain document GFM tables even in wider dashboard dialogs.
     table: ({ node, children }) => (
       <div className="my-3 max-w-full overflow-x-auto rounded-md border border-border/60">
@@ -354,7 +392,7 @@ export function selectCommentMarkdownComponents({
 }): Components {
   if (variant === 'document') {
     return onLinkClick || renderCodeBlock
-      ? createDocumentCommentMarkdownComponents(onLinkClick, renderCodeBlock)
+      ? createDocumentCommentMarkdownComponents(onLinkClick, renderCodeBlock, true, expandImages)
       : documentCommentMarkdownComponents
   }
   return onLinkClick || expandImages

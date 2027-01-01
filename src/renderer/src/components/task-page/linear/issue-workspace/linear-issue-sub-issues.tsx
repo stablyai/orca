@@ -1,4 +1,5 @@
-import '@/store/slices/linear/linear-issue-read'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
+import { useRequiredField } from '@/components/ui/field-error'
 import { observeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import {
   taskProviderErrorMessage,
@@ -16,13 +17,11 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { linearCreateSubIssue } from '@/runtime/linear/runtime-linear-issue-client'
-import { useAppStore } from '@/store'
-import type {
-  LinearIssue,
-  LinearIssueChildSummary
-} from '../../../../../../shared/linear/issue-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { LinearIssue, LinearIssueChildSummary } from '#shared/linear/issue-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { appStoreActions } from '@/store/actions'
 
 function mergeLinearSubIssues(
   serverSubIssues: LinearIssueChildSummary[] | undefined,
@@ -46,11 +45,13 @@ export function LinearIssueSubIssues({
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const { announce, statusRegion } = useStatusAnnouncement()
+  const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
-  const fetchLinearIssue = useAppStore((state) => state.fetchLinearIssue)
+  const fetchLinearIssue = appStoreActions.fetchLinearIssue
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
+  const titleField = useRequiredField(title)
   const [createdSubIssues, setCreatedSubIssues] = useState<LinearIssueChildSummary[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [openingSubIssueId, setOpeningSubIssueId] = useState<string | null>(null)
@@ -121,8 +122,20 @@ export function LinearIssueSubIssues({
 
   const handleCreate = useCallback(() => {
     const trimmed = title.trim()
-    if (submitInFlightRef.current || !trimmed) {
+    if (submitInFlightRef.current || !titleField.validate()) {
       return
+    }
+    const reportFailure = (reason?: string): void => {
+      const failed = translate(
+        'auto.components.LinearIssueWorkspace.b25e453c9d',
+        'Failed to create sub-issue'
+      )
+      if (mountedRef.current) {
+        toast.error(reason || failed)
+      } else {
+        // The form is gone, so the toast carries the only copy of the typed title.
+        toast.error(failed, { description: [trimmed, reason].filter(Boolean).join(' · ') })
+      }
     }
     submitInFlightRef.current = true
     setSubmitting(true)
@@ -134,10 +147,9 @@ export function LinearIssueSubIssues({
       projectId: issue.project?.id ?? null
     })
       .then((result) => {
-        if (!mountedRef.current) {
-          return
-        }
-        if (result.ok) {
+        if (!result.ok) {
+          reportFailure(taskProviderErrorMessage(result))
+        } else if (mountedRef.current) {
           const child = {
             id: result.id,
             identifier: result.identifier,
@@ -153,28 +165,17 @@ export function LinearIssueSubIssues({
             }
             return [...current, child]
           })
-          toast.success(
+          announce(
             translate('auto.components.LinearIssueWorkspace.aeed19d003', 'Created {{value0}}', {
               value0: result.identifier
             })
           )
           setTitle('')
           setOpen(false)
-        } else {
-          toast.error(taskProviderErrorMessage(result))
         }
       })
       .catch((error) => {
-        if (mountedRef.current) {
-          toast.error(
-            error instanceof Error
-              ? taskProviderErrorText(error.message)
-              : translate(
-                  'auto.components.LinearIssueWorkspace.b25e453c9d',
-                  'Failed to create sub-issue'
-                )
-          )
-        }
+        reportFailure(error instanceof Error ? taskProviderErrorText(error.message) : undefined)
       })
       .finally(() => {
         submitInFlightRef.current = false
@@ -182,7 +183,7 @@ export function LinearIssueSubIssues({
           setSubmitting(false)
         }
       })
-  }, [issue, mountedRef, providerSettings, title])
+  }, [announce, issue, mountedRef, providerSettings, title, titleField])
 
   return (
     <section className="mt-10 max-w-[820px]">
@@ -231,6 +232,7 @@ export function LinearIssueSubIssues({
           <div className="space-y-3">
             <ImeInput
               readOnly={submitting}
+              {...titleField.props}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               onKeyDown={(event) => {
@@ -240,14 +242,11 @@ export function LinearIssueSubIssues({
                 }
               }}
               placeholder={t('auto.components.LinearIssueWorkspace.c182e02de5', 'Sub-issue title')}
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="aria-invalid:border-destructive aria-invalid:ring-destructive/20 h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
+            {titleField.hint}
             <div className="flex justify-end">
-              <Button
-                size="sm"
-                onClick={() => void handleCreate()}
-                disabled={!title.trim() || submitting}
-              >
+              <Button size="sm" onClick={() => void handleCreate()} disabled={submitting}>
                 {submitting ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
                 {t('auto.components.LinearIssueWorkspace.42589845bc', 'Create')}
               </Button>
@@ -255,6 +254,7 @@ export function LinearIssueSubIssues({
           </div>
         </PopoverContent>
       </Popover>
+      {statusRegion}
     </section>
   )
 }

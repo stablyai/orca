@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { ArrowUpRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -9,23 +9,19 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { onMcpServersChanged } from '@/lib/mcp-servers-changed-window-event'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AgentSessionMcpOperation,
-  AgentSessionMcpResult,
   AgentSessionMcpServer
-} from '../../../../../shared/agent-session/options/protocol/agent-session-mcp'
-import {
-  createAgentSessionMcpPanelHook,
-  type AgentSessionMcpPanelState
-} from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
+import type { AgentSessionMcpPanelState } from '#shared/agent-session/view/use-agent-session-mcp-panel'
 import {
   groupAgentSessionMcpServers,
   uncheckedOrcaMcpServerIds,
   ORCA_MCP_SOURCE,
   withOrcaMcpProblems
-} from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
-import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../shared/mcp-servers/mcp-servers'
+} from '#shared/agent-session/view/agent-session-mcp-server-presentation'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { openMcpServersSettings } from '@/components/settings/navigation/open-mcp-servers-settings'
 import {
@@ -49,13 +45,7 @@ import {
 } from './NativeChatMcpServerRow'
 import { useDeferredPending } from './use-deferred-pending'
 import { useOrcaMcpProblems } from './use-orca-mcp-problems'
-
-const useAgentSessionMcpPanel = createAgentSessionMcpPanelHook({
-  useCallback,
-  useEffect,
-  useRef,
-  useState
-})
+import { useDesktopAgentSessionMcpPanel } from './use-remote-agent-mcp-loopback'
 
 // Sign-in belongs in the user's browser, where their accounts are.
 const openSignInPage = (url: string): void => {
@@ -82,7 +72,7 @@ export function NativeChatMcpTray({
   const hostId = getRuntimeTargetHostId(host)
   const call = useCallback(
     (operation: AgentSessionMcpOperation) =>
-      callStructuredAgentSession<AgentSessionMcpResult>(host, 'agentSession.mcp', {
+      callStructuredAgentSession(host, 'agentSession.mcp', {
         sessionId,
         operation
       }),
@@ -101,8 +91,12 @@ export function NativeChatMcpTray({
       setListChanges((count) => count + 1)
     }, hostId)
   }, [hostId, managed])
-  const panel = useAgentSessionMcpPanel(call, openSignInPage, `${opens}:${phase}:${listChanges}`, {
-    reconnectFeedback: managed
+  const panel = useDesktopAgentSessionMcpPanel({
+    host,
+    call,
+    refreshKey: `${opens}:${phase}:${listChanges}`,
+    reconnectFeedback: managed,
+    openBrowser: openSignInPage
   })
   const readAgain = panel.retry
   const [retrying, setRetrying] = useState(false)
@@ -137,7 +131,7 @@ export function NativeChatMcpTray({
         hostName={hostName}
         signInWithOrca={signInWithOrca}
         agentLabel={agentLabel}
-        runtime={host.kind === 'local' ? 'local' : 'remote'}
+        runtime={panel.runtime}
         run={(operation) => void panel.run(operation)}
         retry={retry}
         retrying={retrying}

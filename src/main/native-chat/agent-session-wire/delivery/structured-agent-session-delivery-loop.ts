@@ -1,9 +1,23 @@
-import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
+import {
+  structuredAgentSessionChildOwesPermissionFollowUp,
+  structuredAgentSessionPermissionRequiresAcquisition,
+  type StructuredAgentSessionDeliveryLoopDeps
+} from './structured-agent-session-delivery-loop-deps'
 // Accept sends separately, then derive each delivery step from journal/child state. Wait outside
 // serialization for startup/readiness/provider calls so acceptance and Stop stay responsive.
 // Recover earlier-process queued sends before any handover; running commands block input.
 
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
+import {
+  hasLiveBatchTurn,
+  withLiveBatchTurn
+} from '../providers/structured-agent-session-dispatch-input'
+import { assertRestartKeptConversation } from './structured-agent-session-lost-conversation'
+import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
+import {
+  followRestartSelection,
+  rejectUnreadyInput
+} from './structured-agent-session-input-readiness'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
@@ -13,6 +27,7 @@ import {
   startThatFailedWhileQueued
 } from '../startup/structured-agent-session-start-failure-row'
 import type { StructuredAgentSessionPendingHandover } from './structured-agent-session-handover'
+import { closeStructuredAgentSessionHandovers } from './structured-agent-session-handing-over'
 import { structuredAgentSessionNextHandover } from './structured-agent-session-opening-send'
 import { structuredAgentSessionCommandRunning } from '../operations/structured-agent-session-command-turn'
 import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
@@ -44,12 +59,20 @@ export class StructuredAgentSessionDeliveryLoop {
 
   constructor(private readonly deps: StructuredAgentSessionDeliveryLoopDeps) {}
 
+  get isDisposed(): boolean {
+    return this.disposed
+  }
+
   isRunning(sessionId: string): boolean {
     return this.running.has(sessionId)
   }
 
   dispose(): void {
     this.disposed = true
+    // The refusals this causes must read as a quit, not as a stop by the person.
+    for (const { journal } of this.deps.sessions.values()) {
+      closeStructuredAgentSessionHandovers(journal, 'hostRestarted')
+    }
     const ids = [...this.running.keys()]
     this.running.clear()
     ids.forEach((id) => this.deps.activityChanged?.(id))
@@ -61,6 +84,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (this.disposed) {
       return Promise.resolve()
     }
+    this.deps.onWake?.(sessionId)
     this.running.get(sessionId)?.woke()
     if (this.running.has(sessionId)) {
       return this.runs.get(sessionId) ?? Promise.resolve()
@@ -109,35 +133,23 @@ export class StructuredAgentSessionDeliveryLoop {
             }
           )
           if (!completed) {
-            await owned(async () => this.stop(sessionId)).catch((error: unknown) =>
-              this.deps.logger.warn('parking delivery after a failed start failed', {
-                scope: 'delivery-loop-start',
-                sessionId,
-                error
-              })
-            )
+            await owned(async () => this.stop(sessionId)).catch(() => {})
             return
           }
-          // The flight settled its requester; joiners rederive their own work.
           continue
         }
-        if (prepared.readiness) {
-          await prepared.readiness.wait()
+        const { readiness, awaited, clientMessageId } = prepared
+        if (readiness) {
+          await readiness.wait()
         }
         await prepared.before
         const handed = await owned(() =>
-          this.handOver(
-            sessionId,
-            prepared.awaited,
-            prepared.clientMessageId,
-            prepared.readiness !== null
-          )
+          this.handOver(sessionId, awaited, clientMessageId, readiness !== null, progress)
         )
         if (handed === 'stop') {
           return
         }
         if (handed !== 'continue') {
-          // Track the external provider call and settlement so quit waits after abort.
           await this.deps.trackStart(
             handed.run((resolve) => this.deps.serialize(sessionId, resolve))
           )
@@ -192,26 +204,36 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
     }
+    followRestartSelection(session, oldest)
     if (this.deps.startFlights?.get(sessionId)) {
-      return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
+      return { start: await progress.claim(sessionId, this.deps, oldest) }
     }
     const failedStart = await startThatFailedWhileQueued(session, oldest)
     if (failedStart) {
       return this.fail(sessionId, failedStart, oldest.clientMessageId)
     }
-    if (await this.deps.commitPendingProviderSwitch?.(sessionId)) {
-      return this.stop(sessionId)
+    const switched = await this.deps.switchForSubmission?.(sessionId, oldest)
+    if (switched === 'stop' || switched === 'continue') {
+      return switched === 'stop' ? this.stop(sessionId) : 'continue'
     }
-    if (
-      this.deps.record(sessionId)?.pendingProviderSwitch &&
-      this.deps.sessions.get(sessionId)?.child
-    ) {
-      return this.stop(sessionId)
+    const liveBatch = hasLiveBatchTurn(session.journal, oldest.clientMessageId)
+    const childBeforeRetire = session.child
+    const retiringForPermission =
+      !liveBatch &&
+      childBeforeRetire !== null &&
+      this.permissionReplacementRequired(sessionId, childBeforeRetire)
+    const retired = liveBatch
+      ? undefined
+      : await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
+    if (retired === 'retired' && retiringForPermission) {
+      progress.notePermissionRestart()
     }
-    await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
-      return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
+      return { start: await progress.claim(sessionId, this.deps, oldest) }
+    }
+    if (!liveBatch && (await this.permissionReplacementHeldByWork(sessionId, session, child))) {
+      return this.stop(sessionId)
     }
     return {
       ok: true,
@@ -226,7 +248,8 @@ export class StructuredAgentSessionDeliveryLoop {
     sessionId: string,
     awaited: StructuredAgentSessionProviderChildIdentity,
     clientMessageId: string,
-    waited: boolean
+    waited: boolean,
+    progress: DeliveryProgress
   ): Promise<'continue' | 'stop' | StructuredAgentSessionPendingHandover> {
     const session = this.deps.sessions.get(sessionId)
     if (!session || this.disposed) {
@@ -239,45 +262,48 @@ export class StructuredAgentSessionDeliveryLoop {
       const ended = session.lastEndedChild
       const endedFailure = ended ? structuredAgentSessionEndedChildFailure(ended) : undefined
       // User Stop/close is not start failure; re-derive after closed-send settlement.
-      if (endedFailure === null) {
-        return 'continue'
-      }
-      return this.fail(
-        sessionId,
-        {
-          startKey: awaited.generation,
-          cause: endedFailure ??
-            // Gone with no end observed: nothing says the provider stopped.
-            { failure: agentSessionFailureFact('startFailed') }
-        },
-        clientMessageId
-      )
+      return endedFailure === null
+        ? 'continue'
+        : this.fail(
+            sessionId,
+            {
+              startKey: awaited.generation,
+              cause: endedFailure ?? { failure: agentSessionFailureFact('startFailed') }
+            },
+            clientMessageId
+          )
     }
     // Stop may take the lane during readiness; recheck before steering into work it is ending.
-    // A kept agent that ended before this acquisition takes no send: its exit wakes a fresh start.
+    // An agent whose process already ended takes no send: its exit wakes a fresh start.
     if (
       (await this.deps.stopping(sessionId)) ||
       awaitedChild.phase !== 'ready' ||
+      awaitedChild.exitObservation?.().rootExited ||
       (awaitedChild.generation !== null &&
         this.deps.adapter.endedBeforeAcquire?.(sessionId, awaitedChild.generation))
     ) {
       return this.stop(sessionId)
     }
-    // Opening turns must exist before follow-ups join them.
     const work = await this.deps.currentWork(sessionId)
     const next = await structuredAgentSessionNextHandover(
       session,
       awaitedChild.fence,
       this.deps.readWork(sessionId),
-      work
+      work,
+      this.deps.adapter.takesSendNow?.(sessionId)
     )
     if (!next) {
       return this.stop(sessionId)
     }
-    if (waited) {
-      // Verify awaited-child identity before rechecking launch permissions.
-      await this.deps.retireOutgrownChild(sessionId, undefined, next)
-      if (session.child !== awaitedChild) {
+    followRestartSelection(session, next)
+    const liveBatch = hasLiveBatchTurn(session.journal, next.clientMessageId)
+    if (!liveBatch && (waited || (await this.deps.childOnOtherAccount?.(sessionId, next)))) {
+      const retiringForPermission = this.permissionReplacementRequired(sessionId, awaitedChild)
+      const retired = await this.deps.retireOutgrownChild(sessionId, undefined, next)
+      if (retired === 'retired' && retiringForPermission) {
+        progress.notePermissionRestart()
+      }
+      if (session.child !== awaitedChild || awaitedChild.close) {
         return 'continue'
       }
     }
@@ -292,18 +318,36 @@ export class StructuredAgentSessionDeliveryLoop {
     ) {
       return this.stop(sessionId)
     }
-    if (session.child !== awaitedChild) {
+    if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
     }
-    const pending = await beginStructuredAgentSessionInputHandover(
-      this.deps,
-      sessionId,
-      session,
-      awaitedChild,
-      next,
-      () => this.disposed
-    )
-    return pending ?? 'continue'
+    if (
+      !liveBatch &&
+      (await this.permissionReplacementHeldByWork(sessionId, session, awaitedChild))
+    ) {
+      return this.stop(sessionId)
+    }
+    if (progress.consumePermissionRestart()) {
+      try {
+        await assertRestartKeptConversation('permission', next, sessionId, session, this.deps)
+      } catch (error) {
+        if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
+          throw error
+        }
+        await rejectUnreadyInput(session, next, awaitedChild.fence, error.outcome, this.disposed)
+        return 'continue'
+      }
+    }
+    const handOver = (bound: typeof next) =>
+      beginStructuredAgentSessionInputHandover(
+        this.deps,
+        sessionId,
+        session,
+        awaitedChild,
+        bound,
+        () => this.disposed
+      )
+    return (await withLiveBatchTurn(session.journal, next, handOver)) ?? 'continue'
   }
 
   private async fail(
@@ -313,14 +357,72 @@ export class StructuredAgentSessionDeliveryLoop {
   ): Promise<'continue'> {
     const session = this.deps.sessions.get(sessionId)
     if (session) {
+      const ctx = await this.deps.failureTextContext(sessionId)
       await recordStructuredAgentSessionDeliveryFailure(
-        { journal: session.journal, fence: this.deps.conversationFence(sessionId) },
+        session,
+        this.deps.conversationFence(sessionId),
         failure,
-        await this.deps.failureTextContext(sessionId),
+        ctx,
         clientMessageId
       )
     }
     return 'continue'
+  }
+
+  private permissionReplacementRequired(
+    sessionId: string,
+    child: NonNullable<
+      StructuredAgentSessionDeliveryLoopDeps['sessions'] extends ReadonlyMap<string, infer S>
+        ? S
+        : never
+    >['child']
+  ): boolean {
+    if (!child || child.phase !== 'ready' || child.close) {
+      return false
+    }
+    const mode = this.deps.immediatePermission?.(sessionId)
+    if (!mode) {
+      return false
+    }
+    return structuredAgentSessionPermissionRequiresAcquisition(
+      this.deps.adapter,
+      sessionId,
+      child.permissionMode,
+      mode
+    )
+  }
+
+  private async permissionReplacementHeldByWork(
+    sessionId: string,
+    session: StructuredAgentSessionDeliveryLoopDeps['sessions'] extends ReadonlyMap<string, infer S>
+      ? S
+      : never,
+    child: NonNullable<
+      StructuredAgentSessionDeliveryLoopDeps['sessions'] extends ReadonlyMap<string, infer S>
+        ? S
+        : never
+    >['child']
+  ): Promise<boolean> {
+    if (!this.permissionReplacementRequired(sessionId, child)) {
+      return false
+    }
+    const settlesPermission =
+      this.deps.adapter.settlesPermissionTransition?.(sessionId) ??
+      this.deps.adapter.settlePermissionTransition !== undefined
+    if (
+      this.deps.childWorkOpen(sessionId) ||
+      (!settlesPermission && this.deps.adapter.holdsDispatch?.(sessionId) === true)
+    ) {
+      return true
+    }
+    if (this.deps.adapter.permissionReplacementUnverifiable?.(sessionId) === true) {
+      return false
+    }
+    return structuredAgentSessionChildOwesPermissionFollowUp(
+      this.deps,
+      sessionId,
+      session.params.provider
+    )
   }
 
   /** Clear under serialization so the next accept can wake a new loop. */
@@ -328,6 +430,7 @@ export class StructuredAgentSessionDeliveryLoop {
     this.running.delete(sessionId)
     this.deps.activityChanged?.(sessionId)
     this.deps.deliveryOrder.parkSends(sessionId)
+    this.deps.onParked?.(sessionId)
     return 'stop'
   }
 }

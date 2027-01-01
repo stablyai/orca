@@ -1,25 +1,27 @@
 import { createHash } from 'node:crypto'
 import { open } from 'node:fs/promises'
 import { extname } from 'node:path'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import {
   agentSessionFailureFact,
   type AgentSessionAttachmentProblem,
   type SubmissionRejectionFact
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
   type AgentJournalDispatchRejection
-} from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/agent-session/failures/agent-session-failure-words'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
-} from '../../../../shared/agent-session/agent-session-attachments'
-import { agentInlineImageMimeType } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
+} from '#shared/agent-session/agent-session-attachments'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { claudeRecord } from '../journal/claude-structured-item-translation'
+import type { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 
 export class ClaudeDispatchContentError extends Error {
   readonly failure: SubmissionRejectionFact
@@ -34,7 +36,7 @@ export class ClaudeDispatchContentError extends Error {
 function attachmentError(message: string, attachment: AgentSessionAttachmentProblem): Error {
   return new ClaudeDispatchContentError(
     message,
-    agentSessionFailureFact('attachmentInvalid', { attachment })
+    agentSessionFailureFact('attachmentInvalid', { attachment, neverReachedAgent: true })
   )
 }
 
@@ -54,7 +56,9 @@ export function claudeDispatchContentRejection(error: unknown): AgentJournalDisp
     return claudeDispatchRejection(error.failure)
   }
   console.warn('[claude-dispatch] attachment could not be read:', error)
-  return claudeDispatchRejection(agentSessionFailureFact('attachmentUnreadable'))
+  return claudeDispatchRejection(
+    agentSessionFailureFact('attachmentUnreadable', { neverReachedAgent: true })
+  )
 }
 
 const MAX_REPLAY_CONTENT_KEY_BYTES = 256
@@ -140,7 +144,7 @@ async function imageContent(
       }
     )
   }
-  const mediaType = agentInlineImageMimeType(block.path)
+  const mediaType = detectImageFileSignature(data)?.mimeType ?? agentInlineImageMimeType(block.path)
   if (!mediaType) {
     throw attachmentError(`Claude does not support the image type ${extname(block.path)}`, {
       reason: 'unsupportedType'
@@ -202,6 +206,23 @@ const CLAUDE_RENAME_COMMAND = /^\/(?:rename|name)(?:\s|$)/
 
 export function claudeDispatchRenamesSession(content: readonly unknown[]): boolean {
   return CLAUDE_RENAME_COMMAND.test(claudeDispatchPrompt(content) ?? '')
+}
+
+// Claude's /clear and its /reset and /new aliases switch session_id mid-stream; names are case-sensitive.
+const CLAUDE_RESET_COMMAND = /^\/(clear|reset|new)(?:\s|$)/
+
+/** Refuses a built-in reset; a user's command or skill of that name runs instead, so it is sent. */
+export function rejectClaudeBuiltinReset(
+  content: readonly unknown[],
+  commands: ClaudeSlashCommandCatalog
+): void {
+  const name = CLAUDE_RESET_COMMAND.exec(claudeDispatchPrompt(content) ?? '')?.[1]
+  if (name && !commands.hasUserCommand(name)) {
+    throw new ClaudeDispatchContentError(
+      'Claude chat reset commands are not available as message prompts',
+      agentSessionFailureFact('commandUnavailable')
+    )
+  }
 }
 
 /** Bound waiter metadata for large images; replay uses this digest only when identity cannot match. */

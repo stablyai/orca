@@ -1,20 +1,20 @@
 import { translate } from '@/i18n/i18n'
-import { sanitizeCrashReportString } from '../../../../shared/crash-reporting/crash-report-redaction'
+import { sanitizeCrashReportString } from '#shared/crash-reporting/crash-report-redaction'
 import type {
   CrashReportCopySubmissionFailure,
   CrashReportSubmitResult
-} from '../../../../shared/crash-reporting/crash-reporting'
-import type { CrashReportDiagnosticBundle } from '../../../../shared/crash-reporting/crash-reporting-diagnostic-bundle'
+} from '#shared/crash-reporting/crash-reporting'
+import type { CrashReportDiagnosticBundle } from '#shared/crash-reporting/crash-reporting-diagnostic-bundle'
 
 export const CRASH_REPORT_SUBMIT_FAILURE_TOAST_ID = 'crash-report-submit-failure'
 
-export type CrashReportSubmitFailureNotice = {
+type CrashReportSubmitFailureNotice = {
   title: string
   description: string
   actionLabel: string
 }
 
-export type CrashReportSubmitWarningNotice = {
+type CrashReportSubmitWarningNotice = {
   title: string
   description: string
 }
@@ -37,7 +37,7 @@ function normalizedFailureMessage(error: unknown): string {
 }
 
 function asSentence(message: string): string {
-  return /[.!?]$/.test(message) ? message : `${message}.`
+  return /[.!?。！？]$/.test(message) ? message : `${message}.`
 }
 
 export function getCrashReportCopySubmissionFailure(
@@ -100,7 +100,7 @@ export function getCrashReportSubmitFailureNotice(
           )
         : translate(
             'auto.components.crash.report.submit.notice.uncheckDiagnostics',
-            'Uncheck "Attach recent diagnostic logs" and try again, or copy the details.'
+            'Uncheck "Include recent logs (redacted)" and try again, or copy the details.'
           )
       : translate(
           'auto.components.crash.report.submit.notice.checkConnection',

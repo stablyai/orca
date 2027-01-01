@@ -3,14 +3,14 @@
 import {
   EXTERNAL_AUTOMATION_SCOPE_CODES,
   type ExternalAutomationScopeCode
-} from '../../../../../shared/automations/external/external-automation-scope'
-import type { AutomationOwnerRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+} from '#shared/automations/external/external-automation-scope'
+import type { AutomationOwnerRef } from '#shared/automations/ownership/automation-owner-ref'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import type { AutomationHostFilterResolution } from '../hosts/automation-host-filter-resolution'
 
-export type ExternalAutomationScopeStatus = 'listed' | 'not-listed' | 'unknown'
+type ExternalAutomationScopeStatus = 'listed' | 'not-listed' | 'unknown'
 
-export type ExternalAutomationScopeGate = {
+type ExternalAutomationScopeGate = {
   status: ExternalAutomationScopeStatus
   /** Non-null only when `listed`; every other status must not probe. */
   probeOwner: AutomationOwnerRef | null
@@ -37,6 +37,10 @@ export function resolveExternalAutomationScopeGate(
   }
   if (entry.stableRef.authority.kind !== 'desktop') {
     return notListed(EXTERNAL_AUTOMATION_SCOPE_CODES.authorityNotSupported)
+  }
+  // The managed server owns this host's automations; main rejects the external probe as hidden.
+  if (entry.servedBy !== undefined) {
+    return notListed(EXTERNAL_AUTOMATION_SCOPE_CODES.targetHidden)
   }
   if (entry.kind === 'orphan') {
     return notListed(null)
@@ -78,9 +82,7 @@ export function externalAutomationScopeGateFromError(
   return code ? notListed(code) : null
 }
 
-export function parseExternalAutomationScopeCode(
-  error: unknown
-): ExternalAutomationScopeCode | null {
+function parseExternalAutomationScopeCode(error: unknown): ExternalAutomationScopeCode | null {
   const message = (error instanceof Error ? error.message : String(error ?? '')).trimEnd()
   for (const code of Object.values(EXTERNAL_AUTOMATION_SCOPE_CODES)) {
     if (message.endsWith(`: ${code}`)) {

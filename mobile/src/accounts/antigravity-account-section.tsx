@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
-} from '../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/remote-runtime/protocol/account-runtime-capabilities'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import {
+  getOptionalEmailAccountInlineLabel,
+  getOptionalEmailAccountPrimaryLabel
+} from '#shared/agent-accounts/managed-account-display-names'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -18,17 +22,25 @@ import {
 } from './provider-account-operations'
 import { useThemedStyles } from '../theme/themed-styles'
 import { stylesSheet } from './mobile-accounts-screen-styles'
-import { hasUsageData } from '../../../src/shared/agent-usage/display/usage-provider-windows'
-import type { AntigravityAccountUsage, ProviderRateLimits } from './accounts-snapshot'
-import { ProviderUsageWindows } from './ProviderUsageWindows'
+import { hasWindowsOrPrepaidBalance } from '#shared/agent-usage/display/usage-provider-windows'
+import type {
+  AntigravityAccountRowUsage,
+  AntigravityAccountSectionView,
+  PendingAntigravityMobileSwitch
+} from './antigravity-account-usage-view'
+import { EarlierUsageContext, ProviderUsageWindows } from './ProviderUsageWindows'
 import { UsageStatusNote } from './usage/UsageStatusNote'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
-export type ProviderAccountSwitch = {
+type ProviderAccountSwitch = {
   /** The host takes a phone's OpenCode, Devin and Antigravity switches. */
   supported: boolean
   /** Saved agy accounts on the host, or null where the phone can't switch them. */
   antigravity: AntigravityAccountState | null
-  replaceAntigravity: (state: AntigravityAccountState) => void
+  pendingSwitch: PendingAntigravityMobileSwitch | null
+  replaceAntigravity: (next: AntigravityAccountState, priorStreamActiveId: string | null) => void
+  clearPendingSwitch: () => void
+  reloadAntigravity: (() => void) | null
 }
 
 export function useProviderAccountSwitch(
@@ -38,17 +50,38 @@ export function useProviderAccountSwitch(
 ): ProviderAccountSwitch {
   const [supported, setSupported] = useState(false)
   const [antigravity, setAntigravity] = useState<AntigravityAccountState | null>(null)
+  const [pendingSwitch, setPendingSwitch] = useState<PendingAntigravityMobileSwitch | null>(null)
+  const [listing, setListing] = useState(false)
+  const [antigravityReloadKey, setAntigravityReloadKey] = useState(0)
   // A select replaces the list. A list that started earlier must not write back over it.
   const generation = useRef(0)
-  const replaceAntigravity = (next: AntigravityAccountState): void => {
-    generation.current += 1
-    setAntigravity(next)
-  }
+  const replaceAntigravity = useCallback(
+    (next: AntigravityAccountState, priorStreamActiveId: string | null): void => {
+      generation.current += 1
+      setAntigravity(next)
+      setPendingSwitch(
+        priorStreamActiveId !== next.activeAccountId
+          ? { targetId: next.activeAccountId, priorStreamActiveId }
+          : null
+      )
+    },
+    []
+  )
+  const clearPendingSwitch = useCallback((): void => {
+    setPendingSwitch(null)
+  }, [])
+  const reloadAntigravity = useCallback((): void => {
+    setAntigravityReloadKey((value) => value + 1)
+  }, [])
+
   useEffect(() => {
     if (!client || !live) {
+      setListing(false)
+      setPendingSwitch(null)
       return
     }
     let cancelled = false
+    setListing(true)
     // Older hosts list these accounts but refuse a phone's switch, so they get no section.
     const stop = startRuntimeCapabilityProbe(client, (capabilities) => {
       if (cancelled) {
@@ -57,7 +90,9 @@ export function useProviderAccountSwitch(
       const switchable = capabilities.includes(PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY)
       setSupported(switchable)
       if (!switchable || !capabilities.includes(ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY)) {
+        setListing(false)
         setAntigravity(null)
+        setPendingSwitch(null)
         return
       }
       const listedAt = generation.current
@@ -65,90 +100,77 @@ export function useProviderAccountSwitch(
         .request(client, ANTIGRAVITY_HOST_TARGET)
         .then((response) => {
           if (!cancelled && generation.current === listedAt) {
-            setAntigravity(listAntigravityAccounts.interpret(response))
+            const next = listAntigravityAccounts.interpret(response)
+            setAntigravity(next)
+            setPendingSwitch((current) =>
+              current && next.activeAccountId !== current.targetId ? null : current
+            )
           }
         })
         // A failed read keeps the last list.
         .catch(() => {})
+        .finally(() => {
+          if (!cancelled) {
+            setListing(false)
+          }
+        })
     })
     return () => {
       cancelled = true
       stop()
     }
-  }, [client, live, reloadKey])
-  return { supported, antigravity, replaceAntigravity }
-}
-
-export function antigravityBusyId(accountId: string): string {
-  return `antigravity:${accountId}`
-}
-
-/** What each saved row says, as desktop Settings words it. */
-function antigravityRowNotes(state: AntigravityAccountState) {
-  // Until the host reads agy's login it can't tell which account holds it, so nothing changed yet.
-  const unread = state.currentAccount?.unread === true
-  const moved =
-    !unread && state.selectedAccountId !== null && state.activeAccountId !== state.selectedAccountId
-  // A running agy on another saved account wrote its login back; the next launch restores the selection.
-  const launchesUse =
-    moved &&
-    state.restoresSelectionAtLaunch === true &&
-    state.activeAccountId !== null &&
-    state.accounts.some((account) => account.id === state.selectedAccountId)
-      ? state.selectedAccountId
-      : null
-  // Desktop warns only where agy is signed out or on a login Orca hasn't saved.
-  const changed = moved && (!state.currentAccount || state.activeAccountId === null)
-  return { launchesUse, changed }
+  }, [client, live, reloadKey, antigravityReloadKey])
+  return {
+    supported,
+    antigravity,
+    pendingSwitch,
+    replaceAntigravity,
+    clearPendingSwitch,
+    reloadAntigravity: listing ? null : reloadAntigravity
+  }
 }
 
 export function AntigravityAccountSection({
-  state,
-  liveUsage,
-  cachedAccounts,
+  view,
   now,
-  busyAccountId,
+  picked,
   switchBlocked,
   onSelect
 }: {
-  state: AntigravityAccountState | null
-  liveUsage: ProviderRateLimits | null
-  cachedAccounts: readonly AntigravityAccountUsage[]
+  view: AntigravityAccountSectionView
   now: number
-  busyAccountId: string | null
+  /** The account tapped last, while it is being switched to. */
+  picked: string | null | undefined
   switchBlocked: boolean
   onSelect: (accountId: string) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  if (!state || state.accounts.length === 0) {
+  const earlier = useContext(EarlierUsageContext)
+  if (view.rows.length === 0) {
     return null
   }
-  const { launchesUse, changed } = antigravityRowNotes(state)
-  const cachedById = new Map(
-    cachedAccounts.map((account) => [account.accountId, account.rateLimits])
-  )
-  const renderUsageDetail = (active: boolean, accountId: string) => {
-    const limits = active ? liveUsage : (cachedById.get(accountId) ?? null)
-    if (!limits) {
+  const renderUsageDetail = (usage: AntigravityAccountRowUsage) => {
+    if (usage.kind === 'none' || (usage.kind === 'fetching' && earlier)) {
       return undefined
     }
-    if (!active && !hasUsageData(limits)) {
-      return undefined
+    if (usage.kind === 'fetching') {
+      return <WaitSpinner style={styles.fetchingDetail} />
     }
-    if (
-      active &&
-      !hasUsageData(limits) &&
-      limits.status !== 'error' &&
-      limits.status !== 'fetching'
-    ) {
-      return undefined
+    if (usage.kind === 'cached') {
+      return <ProviderUsageWindows limits={usage.limits} now={now} />
     }
     return (
       <>
-        <ProviderUsageWindows limits={limits} now={now} />
-        {active ? <UsageStatusNote limits={limits} /> : null}
+        {hasWindowsOrPrepaidBalance(usage.limits) ? (
+          <ProviderUsageWindows
+            limits={usage.limits}
+            now={now}
+            isFetching={usage.limits.status === 'fetching'}
+          />
+        ) : null}
+        <UsageStatusNote limits={usage.limits} />
       </>
     )
   }
@@ -159,36 +181,43 @@ export function AntigravityAccountSection({
         icon={<MobileAgentIcon agentId="antigravity" size={14} />}
       />
       <ListGroup>
-        {state.accounts.map((account) => {
-          const active = state.activeAccountId === account.id
-          // agy on a saved login other than the selection can still be picked, which selects it.
-          const current =
-            active && (state.selectedAccountId === null || state.selectedAccountId === account.id)
+        {view.rows.map((row) => {
+          const savedLabel = t('accounts.screen.antigravitySaved', 'Saved Google account')
+          const title = getOptionalEmailAccountPrimaryLabel(row, savedLabel)
+          const noteText =
+            row.note === 'launchesUse'
+              ? t('accounts.screen.antigravityLaunchesUse', 'New agy launches use this account')
+              : row.note === 'loginNow'
+                ? t('accounts.screen.antigravityLoginNow', "agy's login right now")
+                : null
+          const subtitle =
+            [row.email && title !== row.email ? row.email : null, noteText]
+              .filter(Boolean)
+              .join(' · ') || undefined
           return (
             <ListRow
-              key={account.id}
-              title={account.email ?? t('accounts.screen.antigravitySaved', 'Saved Google account')}
+              key={row.id}
+              title={title}
               titleEllipsis="email"
-              subtitle={
-                account.id === launchesUse
-                  ? t('accounts.screen.antigravityLaunchesUse', 'New agy launches use this account')
-                  : launchesUse && active
-                    ? t('accounts.screen.antigravityLoginNow', "agy's login right now")
-                    : undefined
-              }
-              detail={renderUsageDetail(active, account.id)}
+              subtitle={subtitle}
+              accessibilityLabel={getOptionalEmailAccountInlineLabel(row, savedLabel)}
+              detail={renderUsageDetail(row.usage)}
               accessory={
-                busyAccountId === antigravityBusyId(account.id) ? (
+                picked === row.id ? (
                   <ActivityIndicator size="small" color={colors.textSecondary} />
                 ) : undefined
               }
-              selected={active}
-              onPress={switchBlocked || current ? undefined : () => onSelect(account.id)}
+              selected={row.active}
+              onPress={
+                switchBlocked || (picked === undefined ? row.current : picked === row.id)
+                  ? undefined
+                  : () => onSelect(row.id)
+              }
             />
           )
         })}
       </ListGroup>
-      {changed ? (
+      {view.changed ? (
         <Text style={styles.groupNote}>
           {t(
             'accounts.screen.antigravityChanged',

@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { isChatAttachmentStorePath } from '../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
   audioReadParamsSchema,
   audioReadResultSchema,
@@ -15,11 +16,24 @@ import {
   mediaReleaseParamsSchema,
   mediaReleaseResultSchema,
   mediaNameParamsSchema,
-  mediaNameResultSchema
+  mediaNameResultSchema,
+  mediaSkippedParamsSchema,
+  mediaSkippedResultSchema
 } from './bridge-media-verbs'
+import { APP_PAGE_VERBS, APP_PAGE_VERB_NAMES } from './app-page-verbs'
 import { imageParamsSchema, imageResultSchema } from './bridge-image-verbs'
+import {
+  isSafeBridgeRelativePath,
+  videoSaveParamsSchema,
+  videoSaveResultSchema
+} from './bridge-video-save-verb'
 import { BRIDGE_SPEECH_VERB, speechParamsSchema, speechResultSchema } from './bridge-speech-verbs'
 import { BRIDGE_STORE_VERB, storeParamsSchema, storeResultSchema } from './bridge-store-verb'
+import {
+  BRIDGE_SHARED_AGENTS_VERB,
+  sharedAgentsParamsSchema,
+  sharedAgentsResultSchema
+} from './bridge-shared-agents-verb'
 import {
   BRIDGE_DIRECT_PAIRINGS_VERB,
   directPairingsParamsSchema,
@@ -44,6 +58,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.media.read',
   'native.media.release',
   'native.media.name',
+  'native.media.skipped',
   'native.audio.start',
   'native.audio.read',
   'native.audio.stop',
@@ -51,25 +66,31 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.pdf.view',
   'native.document.view',
   'native.file.share',
+  'native.video.save',
   'native.image.act',
   BRIDGE_SPEECH_VERB,
   BRIDGE_STORE_VERB,
   'native.a11y.announce',
   'native.link.open',
-  BRIDGE_DIRECT_PAIRINGS_VERB
+  BRIDGE_SHARED_AGENTS_VERB,
+  BRIDGE_DIRECT_PAIRINGS_VERB,
+  ...APP_PAGE_VERB_NAMES
 ] as const
 
 export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
 
-// Served by downloading a workspace file for a system viewer or sheet.
+// Served by downloading a workspace file for a system viewer, sheet or the gallery.
 export type BridgeHostFileVerb = Extract<
   BridgeNativeVerb,
-  'native.pdf.view' | 'native.document.view' | 'native.file.share'
+  'native.pdf.view' | 'native.document.view' | 'native.file.share' | 'native.video.save'
 >
 
 export function isBridgeHostFileVerb(verb: BridgeNativeVerb): verb is BridgeHostFileVerb {
   return (
-    verb === 'native.pdf.view' || verb === 'native.document.view' || verb === 'native.file.share'
+    verb === 'native.pdf.view' ||
+    verb === 'native.document.view' ||
+    verb === 'native.file.share' ||
+    verb === 'native.video.save'
   )
 }
 
@@ -104,39 +125,34 @@ export const storageReadResultSchema = z.strictObject({ value: z.string().nullab
 
 // The shell downloads the file itself; page bytes would need staging verbs and exceed the frame cap.
 // Bridge requests cannot be cancelled, so a preview the user left sends cancel; one verb keeps routes within the grant ceiling.
-export const pdfViewParamsSchema = z.discriminatedUnion('action', [
+// A chat attachment names its file in the host's attachment store instead of a workspace.
+function chatAttachmentOpenSchema(isType: (path: string) => boolean) {
+  return z.strictObject({
+    action: z.literal('open'),
+    attachmentPath: z.string().refine((path) => isChatAttachmentStorePath(path) && isType(path)),
+    executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
+  })
+}
+
+export const pdfViewParamsSchema = z.union([
   z.strictObject({
     action: z.literal('open'),
     worktreeId: z.string().min(1),
     relativePath: z.string().refine((path) => mobileFileMediaMime(path) === PDF_MIME_TYPE),
     executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
   }),
+  chatAttachmentOpenSchema((path) => mobileFileMediaMime(path) === PDF_MIME_TYPE),
   z.strictObject({ action: z.literal('cancel') })
 ])
 export const pdfViewResultSchema = z.strictObject({})
 
-export type BridgePdfOpenParams = Omit<
-  Extract<z.infer<typeof pdfViewParamsSchema>, { action: 'open' }>,
-  'action'
->
+// Distributes over the workspace and chat-attachment forms of an open.
+type OpenParams<T> = T extends { action: 'open' } ? Omit<T, 'action'> : never
 
-function isSafeBridgeRelativePath(relativePath: string): boolean {
-  if (
-    !relativePath ||
-    relativePath.includes('\0') ||
-    relativePath.startsWith('/') ||
-    /^[a-zA-Z]:[\\/]/.test(relativePath)
-  ) {
-    return false
-  }
-  return relativePath
-    .replace(/\\/g, '/')
-    .split('/')
-    .every((part) => part !== '' && part !== '.' && part !== '..')
-}
+export type BridgePdfOpenParams = OpenParams<z.infer<typeof pdfViewParamsSchema>>
 
 // As native.pdf.view, for Office files. A separate verb, so a shell that only opens PDFs never advertises it and the page asks for an update.
-export const documentViewParamsSchema = z.discriminatedUnion('action', [
+export const documentViewParamsSchema = z.union([
   z.strictObject({
     action: z.literal('open'),
     worktreeId: z.string().min(1),
@@ -148,14 +164,12 @@ export const documentViewParamsSchema = z.discriminatedUnion('action', [
       ),
     executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
   }),
+  chatAttachmentOpenSchema((path) => isOfficeDocumentMime(mobileFileMediaMime(path) ?? '')),
   z.strictObject({ action: z.literal('cancel') })
 ])
 export const documentViewResultSchema = z.strictObject({})
 
-export type BridgeDocumentOpenParams = Omit<
-  Extract<z.infer<typeof documentViewParamsSchema>, { action: 'open' }>,
-  'action'
->
+export type BridgeDocumentOpenParams = OpenParams<z.infer<typeof documentViewParamsSchema>>
 
 // As native.pdf.view, for any file: the shell downloads it and opens the system share sheet. Cancel abandons a download the user walked away from.
 export const fileShareParamsSchema = z.discriminatedUnion('action', [
@@ -210,6 +224,10 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     params: mediaNameParamsSchema,
     result: mediaNameResultSchema
   },
+  'native.media.skipped': {
+    params: mediaSkippedParamsSchema,
+    result: mediaSkippedResultSchema
+  },
   'native.audio.start': {
     params: audioStartParamsSchema,
     result: audioStartResultSchema
@@ -241,6 +259,11 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     result: fileShareResultSchema,
     desktop: true
   },
+  'native.video.save': {
+    params: videoSaveParamsSchema,
+    result: videoSaveResultSchema,
+    desktop: true
+  },
   'native.image.act': {
     params: imageParamsSchema,
     result: imageResultSchema
@@ -261,10 +284,15 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     params: linkOpenParamsSchema,
     result: linkOpenResultSchema
   },
+  [BRIDGE_SHARED_AGENTS_VERB]: {
+    params: sharedAgentsParamsSchema,
+    result: sharedAgentsResultSchema
+  },
   [BRIDGE_DIRECT_PAIRINGS_VERB]: {
     params: directPairingsParamsSchema,
     result: directPairingsResultSchema
-  }
+  },
+  ...APP_PAGE_VERBS
 }
 
 export function isBridgeNativeMethod(method: string): boolean {

@@ -1,4 +1,4 @@
-import type { AgentSessionPromptResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionPromptResult } from '#shared/agent-session/agent-session-wire'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
 import {
@@ -20,7 +20,8 @@ export function promptPlan(
       itemId: params.itemId,
       expectedRevision: params.expectedRevision,
       optionId: params.optionId,
-      answers: params.answers
+      answers: params.answers,
+      feedback: params.feedback
     },
     // Retain the resolved or previously recorded prompt answer in the receipt.
     commandReceipt: {

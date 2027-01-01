@@ -1,7 +1,8 @@
+import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import {
   discardKagiPrivateInitialNavigation,
   queueKagiPrivateInitialNavigation
-} from '@/lib/kagi-private-initial-navigation'
+} from '@/lib/browser/kagi-private-initial-navigation'
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import { planBrowserPageConversion } from './browser-page-conversion'
 import { findPage, findWorkspace, mirrorWorkspaceFromActivePage } from './browser-page-records'
@@ -10,21 +11,16 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { isLocalBrowserPageOwner } from '../hosts/browser-host-state'
-import { getBrowserPageRuntimeEnvironmentId } from '../../../../../../shared/browser/browser-page-runtime-owner'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { getBrowserPageRuntimeEnvironmentId } from '#shared/browser/browser-page-runtime-owner'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  RemoteBrowserPageHandle
-} from '../browser-slice-contract'
-import type { BrowserPage } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSlice, RemoteBrowserPageHandle } from '../browser-slice-contract'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserPageConversionActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'convertBrowserPage' | 'reopenClosedBrowserPage' | 'setActiveBrowserPage'> {
   return {
     convertBrowserPage: (pageId, target, options) => {
@@ -99,6 +95,13 @@ export function createBrowserPageConversionActions(
             const nextBrowserAnnotationMarkerIdsByPageId = {
               ...s.browserAnnotationMarkerIdsByPageId
             }
+            const notes = nextBrowserAnnotationsByPageId[plan.oldPage.id]
+            if (notes?.length) {
+              nextBrowserAnnotationsByPageId[plan.newPage.id] = [
+                ...notes.map((note) => ({ ...note, browserPageId: plan.newPage.id })),
+                ...(nextBrowserAnnotationsByPageId[plan.newPage.id] ?? [])
+              ]
+            }
             delete nextBrowserAnnotationsByPageId[plan.oldPage.id]
             delete nextBrowserAnnotationMarkerIdsByPageId[plan.oldPage.id]
             const nextBrowserCertificateFailuresByPageId = {
@@ -128,6 +131,7 @@ export function createBrowserPageConversionActions(
               ),
               remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
               browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
+              browserAudiblePageIds: omitRecordKeys(s.browserAudiblePageIds, [plan.oldPage.id]),
               browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
               browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
             }
@@ -185,10 +189,8 @@ export function createBrowserPageConversionActions(
         }
         return newPage
       }
-      // Switch point: main puts the new page in the old one's place; the page shows once it did.
-      const sentPlan = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? planBrowserPageConversion(get(), pageId, target, options)
-        : null
+      // Main puts the new page in the old one's place; the page shows once it did.
+      const sentPlan = planBrowserPageConversion(get(), pageId, target, options)
       if (
         sentPlan &&
         sendBrowserLayoutCommand(
@@ -244,7 +246,7 @@ export function createBrowserPageConversionActions(
       })
     },
 
-    setActiveBrowserPage: (workspaceId, pageId) => {
+    setActiveBrowserPage: (workspaceId, pageId, options) => {
       set((s) => {
         const workspace = findWorkspace(s.browserTabsByWorktree, workspaceId)
         if (!workspace) {
@@ -277,6 +279,7 @@ export function createBrowserPageConversionActions(
       )
       const workspace = findWorkspace(get().browserTabsByWorktree, workspaceId)
       if (
+        options?.notifyActivation !== false &&
         workspace &&
         isLocalBrowserPageOwner(
           get(),
@@ -291,9 +294,9 @@ export function createBrowserPageConversionActions(
       if (!workspace) {
         return
       }
-      const item = Object.values(get().unifiedTabsByWorktree)
-        .flat()
-        .find((entry) => entry.contentType === 'browser' && entry.entityId === workspaceId)
+      const item = get().unifiedTabsByWorktree[workspace.worktreeId]?.find(
+        (entry) => entry.contentType === 'browser' && entry.entityId === workspaceId
+      )
       if (item) {
         get().setTabLabel(item.id, workspace.title)
       }

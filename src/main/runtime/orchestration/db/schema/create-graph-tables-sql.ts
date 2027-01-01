@@ -1,5 +1,5 @@
-import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import {
   REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL,
   RUN_PANE_KEY_MATCH_SUFFIX_SQL
@@ -138,11 +138,13 @@ CREATE INDEX IF NOT EXISTS idx_peer_mail_peer_fingerprint
   ON peer_mail_conversations(peer_fingerprint, role);
 
 -- A message that crossed between paired Orcas: its reply goes back over its conversation, to remote_party.
+-- teammate_asker: the teammate whose Orca sent it over a share, by that connection; null for any other.
 CREATE TABLE IF NOT EXISTS peer_mail_messages (
   message_id      TEXT PRIMARY KEY,
   conversation_id TEXT NOT NULL,
   sender_label    TEXT NOT NULL,
-  remote_party    TEXT
+  remote_party    TEXT,
+  teammate_asker  TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_peer_mail_messages_sender ON peer_mail_messages(sender_label);
@@ -200,6 +202,7 @@ CREATE TABLE IF NOT EXISTS dispatch_contexts (
   creator_orca_session_id TEXT,
   -- 'connector' when the creator chat's turn was its connector conversation's, so reports go back there.
   creator_turn_source TEXT,
+  creator_answer_delivery_id TEXT,
   -- What its creator started it for, opaque here (bot items: bot-item:<uid>); retries inherit it.
   origin_ref          TEXT,
   host_scope          TEXT,

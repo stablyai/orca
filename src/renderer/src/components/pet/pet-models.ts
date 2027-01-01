@@ -1,15 +1,16 @@
-import claudeUrl from '../../../../../resources/claude.webp?url'
-import opencodeUrl from '../../../../../resources/opencode.webp?url'
-import gremlinUrl from '../../../../../resources/gremlin.webp?url'
 import { translate } from '@/i18n/i18n'
+import {
+  DEFAULT_PET_ID,
+  GREMLIN_PET_ID,
+  OPENCODE_PET_ID,
+  isBundledPetId,
+  type BundledPetId
+} from '@/store/slices/ui/pet-model-ids'
+import { BUNDLED_PET_URLS } from './pet-model-urls'
 
-export const DEFAULT_PET_ID = 'claude-the-mage'
-export const OPENCODE_PET_ID = 'opencode-the-rogue'
-export const GREMLIN_PET_ID = 'gremlin-the-trickster'
+export { isBundledPetId }
 
-export type BundledPetId = typeof DEFAULT_PET_ID | typeof OPENCODE_PET_ID | typeof GREMLIN_PET_ID
-
-export type BundledPet = {
+type BundledPet = {
   id: BundledPetId
   label: string
   url: string
@@ -21,29 +22,25 @@ export const BUNDLED_PETS: readonly BundledPet[] = [
     get label() {
       return translate('auto.components.pet.pet.models.2528586aa7', 'Claudino')
     },
-    url: claudeUrl
+    url: BUNDLED_PET_URLS[DEFAULT_PET_ID]
   },
   {
     id: OPENCODE_PET_ID,
     get label() {
       return translate('auto.components.pet.pet.models.a84d5677ff', 'OpenCode')
     },
-    url: opencodeUrl
+    url: BUNDLED_PET_URLS[OPENCODE_PET_ID]
   },
   {
     id: GREMLIN_PET_ID,
     get label() {
       return translate('auto.components.pet.pet.models.7433516faf', 'Gremlin')
     },
-    url: gremlinUrl
+    url: BUNDLED_PET_URLS[GREMLIN_PET_ID]
   }
 ] as const
 
 export const BUNDLED_PET: BundledPet = BUNDLED_PETS[0]
-
-export function isBundledPetId(id: string | undefined): boolean {
-  return BUNDLED_PETS.some((s) => s.id === id)
-}
 
 export function findBundledPet(id: string | undefined): BundledPet | undefined {
   return BUNDLED_PETS.find((s) => s.id === id)

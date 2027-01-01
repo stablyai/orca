@@ -1,10 +1,6 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type {
-  GitLabMRInlineCommentInput,
-  GitLabMRUpdate
-} from '../../../shared/gitlab/gitlab-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+import type { GitLabMRInlineCommentInput, GitLabMRUpdate } from '#shared/gitlab/gitlab-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   addMRComment,
@@ -19,6 +15,7 @@ import {
 } from '../../gitlab/merge-requests/merge-request-state-mutations'
 import { updateMR } from '../../gitlab/merge-requests/merge-request-update'
 import type { ProjectRef } from '../../gitlab/projects/project-ref-parser'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 
 import {
   type GitLabRepoSelectorArgs,
@@ -34,7 +31,7 @@ type GitLabMRMutationArgs = GitLabRepoSelectorArgs & {
 
 export function registerGitLabMergeRequestMutationHandlers(
   store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('gitlab:closeMR', async (_event, args: GitLabMRMutationArgs) => {
     const repo = assertRegisteredRepo(args, store)
@@ -62,15 +59,22 @@ export function registerGitLabMergeRequestMutationHandlers(
 
   ipc.handle(
     'gitlab:mergeMR',
-    async (_event, args: GitLabMRMutationArgs & { method?: 'merge' | 'squash' | 'rebase' }) => {
+    async (
+      _event,
+      args: GitLabMRMutationArgs & {
+        method?: 'merge' | 'squash' | 'rebase'
+        expectedHeadSha?: string | null
+      }
+    ) => {
       const repo = assertRegisteredRepo(args, store)
       return mergeMR(
         repo.path,
         args.iid,
-        args.method ?? 'merge',
+        args.method,
         repo.issueSourcePreference,
         repoConnectionId(repo),
         args.projectRef,
+        normalizePRCheckHeadSha(args.expectedHeadSha) ?? null,
         ...localGitOptionArgs(store, repo)
       )
     }
@@ -120,7 +124,7 @@ export function registerGitLabMergeRequestMutationHandlers(
 
   ipc.handle(
     'gitlab:addMRComment',
-    async (_event, args: GitLabRepoSelectorArgs & { iid: number; body: string }) => {
+    async (_event, args: GitLabMRMutationArgs & { body: string }) => {
       const repo = assertRegisteredRepo(args, store)
       return addMRComment(
         repo.path,
@@ -128,7 +132,7 @@ export function registerGitLabMergeRequestMutationHandlers(
         args.body,
         repo.issueSourcePreference,
         repoConnectionId(repo),
-        undefined,
+        args.projectRef,
         ...localGitOptionArgs(store, repo)
       )
     }

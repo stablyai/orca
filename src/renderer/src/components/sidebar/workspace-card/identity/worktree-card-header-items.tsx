@@ -1,19 +1,21 @@
 import React from 'react'
-import { FolderMinus, House, Server, ServerOff, Star, Trash2 } from 'lucide-react'
+import { FolderMinus, House, Star, Trash2, X } from 'lucide-react'
 
 import { ProjectPeekPopover } from '@/components/repo/project-peek/ProjectPeekPopover'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
-import { Badge } from '@/components/ui/badge'
+import { detachedHeadTooltip } from '@/components/source-control/detached-head-labels'
+import { Badge, badgeVariants } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { formatSparseDirectoryPreview } from '../controller/worktree-card-model'
 import { DetachedHeadIcon } from './worktree-card-glyphs'
+export { WorktreeCardRuntimeHostMark } from './worktree-card-runtime-host-mark'
 
 export function WorktreeCardRepoChip({
   repo,
@@ -43,6 +45,7 @@ export function WorktreeCardRepoChip({
           value0: repo.displayName
         })}
         data-worktree-card-identity-indicator=""
+        data-window-marker-avatar=""
         // Why: the card activates on pointerdown; pressing the mark opens its editor instead.
         onPointerDown={(event) => event.stopPropagation()}
         onPointerMove={(event) => {
@@ -65,48 +68,78 @@ export function WorktreeCardRepoChip({
   )
 }
 
-export function WorktreeCardRuntimeHostMark({
-  disconnected,
-  hostLabel
+export function WorktreeCardProjectNameBadge({
+  repo,
+  card,
+  hasHoverDetails = false
 }: {
-  disconnected: boolean
-  hostLabel: string | null
+  repo: Repo
+  card: IdentityBadgeProps['card']
+  hasHoverDetails?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const hover = identityIndicatorHoverHandlers({ card, hasHoverDetails })
+  const [editorOpen, setEditorOpen] = React.useState(false)
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="shrink-0 inline-flex items-center">
-          {disconnected ? (
-            // This surface shows runtime disconnection passively; reconnect controls belong to host management.
-            <ServerOff className="size-3 text-destructive" />
-          ) : (
-            <Server className="size-3 text-muted-foreground" />
-          )}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={8}>
-        {disconnected
-          ? hostLabel
-            ? t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostDisconnectedNamed',
-                '{{hostName}} disconnected',
-                { hostName: hostLabel }
-              )
-            : t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostDisconnected',
-                'Server disconnected'
-              )
-          : hostLabel
-            ? t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostProjectNamed',
-                'Project on {{hostName}}',
-                { hostName: hostLabel }
-              )
-            : t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostProject',
-                'Project on Orca server'
-              )}
+      <ProjectPeekPopover
+        repo={repo}
+        onOpenChange={(open) => {
+          setEditorOpen(open)
+          if (open) {
+            hover.onPointerEnter()
+          }
+        }}
+      >
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={t('auto.components.sidebar.WorktreeCard.35ccfe2475', 'Project {{value0}}', {
+              value0: repo.displayName
+            })}
+            data-worktree-card-project-name=""
+            data-worktree-card-identity-indicator=""
+            onPointerDown={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onPointerMove={(event) => {
+              if (editorOpen) {
+                event.stopPropagation()
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.stopPropagation()
+              }
+            }}
+            onPointerEnter={hover.onPointerEnter}
+            onPointerLeave={(event) => {
+              if (!editorOpen) {
+                hover.onPointerLeave(event)
+              }
+            }}
+            onFocus={hover.onFocus}
+            className={cn(
+              badgeVariants({ variant: 'projectName' }),
+              'max-w-full has-[~[data-worktree-card-branch-slot]]:max-w-[min(100%,55cqi)] cursor-pointer outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring'
+            )}
+          >
+            <span dir="auto" className="min-w-0 truncate">
+              {repo.displayName}
+            </span>
+          </button>
+        </TooltipTrigger>
+      </ProjectPeekPopover>
+      <TooltipContent
+        side="right"
+        sideOffset={8}
+        className={cn(
+          (editorOpen ||
+            (card.newCardStyle && hasHoverDetails && card.detailsHoverControl.hoverOpen)) &&
+            'hidden'
+        )}
+      >
+        {repo.displayName}
       </TooltipContent>
     </Tooltip>
   )
@@ -143,7 +176,9 @@ export function createIndicatorHoverHandlers(
       next instanceof Element &&
       root.contains(next) &&
       !next.closest('[data-worktree-card-identity-indicator]') &&
-      !root.querySelector('[data-worktree-card-identity-indicator]:focus-visible')
+      !root.querySelector(
+        '[data-worktree-card-identity-indicator]:focus-visible, [data-worktree-card-identity-indicator] :focus-visible'
+      )
     ) {
       onHoverOpenChange(true)
     }
@@ -296,16 +331,18 @@ export function WorktreeCardDetachedHeadBadge({
 }: IdentityBadgeProps & {
   display: Extract<WorktreeGitIdentityDisplay, { kind: 'detached' }>
 }): React.JSX.Element {
+  const t = useTranslate()
   if (!card.newCardStyle) {
     return <DetachedHeadBadge display={display} label="sidebar" side="right" className="h-[16px]" />
   }
 
+  const tooltip = detachedHeadTooltip(t, display.shortHead)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         {renderIdentityIcon(
           { card, hasHoverDetails },
-          display.tooltip,
+          tooltip,
           <DetachedHeadIcon className="size-3.5" />
         )}
       </TooltipTrigger>
@@ -314,40 +351,54 @@ export function WorktreeCardDetachedHeadBadge({
         sideOffset={8}
         className={cn(hasHoverDetails && card.detailsHoverControl.hoverOpen && 'hidden')}
       >
-        {display.tooltip}
+        {tooltip}
       </TooltipContent>
     </Tooltip>
   )
 }
 
 export function WorktreeCardDeleteQuickAction({
+  thread,
   onPointerDown,
-  onClick
+  onClick,
+  closesTab = false
 }: {
+  thread: boolean
   onPointerDown: React.PointerEventHandler<HTMLButtonElement>
   onClick: React.MouseEventHandler<HTMLButtonElement>
+  /** On a card that is one tab, it closes that tab. */
+  closesTab?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const label = closesTab
+    ? t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')
+    : thread
+      ? t('threads.deleteMenu', 'Delete Thread')
+      : t('auto.components.sidebar.WorktreeCard.6f09f58541', 'Delete workspace')
+  const Icon = closesTab ? X : Trash2
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
           data-workspace-board-preserve-open=""
+          data-workspace-delete-quick-action=""
           onPointerDown={onPointerDown}
           onClick={onClick}
           className={cn(
-            'inline-flex size-4 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
+            'absolute top-1/2 right-1.5 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
             'group-hover/worktree-card:opacity-100 group-focus-within/worktree-card:opacity-100 focus-visible:opacity-100',
-            'text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive'
+            closesTab
+              ? 'text-muted-foreground hover:text-foreground focus-visible:text-foreground'
+              : 'text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive'
           )}
-          aria-label={t('auto.components.sidebar.WorktreeCard.6f09f58541', 'Delete workspace')}
+          aria-label={label}
         >
-          <Trash2 className="size-3.5" />
+          <Icon className="size-3.5" />
         </button>
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={8}>
-        {t('auto.components.sidebar.WorktreeCard.6f09f58541', 'Delete workspace')}
+        {label}
       </TooltipContent>
     </Tooltip>
   )

@@ -1,5 +1,9 @@
 import type { KeyboardEvent } from 'react'
 import type { CsvCellSelection } from '../grid/csv-cell-selection'
+import { editorShortcutMatches } from '../../commands/editor-shortcuts'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keyTokenFromInput } from '#shared/keybindings/input-key-identities'
+import { canReadCsvClipboardProgrammatically } from './clipboard/useCsvClipboard'
 
 export function csvGridKeyDown(
   event: KeyboardEvent<HTMLDivElement>,
@@ -14,6 +18,7 @@ export function csvGridKeyDown(
     clear,
     cancel,
     select,
+    scrollToTop,
     selectAll
   }: {
     selection: CsvCellSelection | null
@@ -26,6 +31,7 @@ export function csvGridKeyDown(
     clear: () => void
     cancel: () => void
     select: (row: number, column: number, extend: boolean) => boolean
+    scrollToTop: () => void
     selectAll: (selection: CsvCellSelection) => void
   }
 ): void {
@@ -36,19 +42,29 @@ export function csvGridKeyDown(
   ) {
     return
   }
-  const modifier = navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey
-  if (modifier && ['c', 'v', 's', 'a'].includes(event.key.toLowerCase())) {
+  if (editorShortcutMatches('editor.save', event)) {
     event.preventDefault()
-    if (event.key.toLowerCase() === 'c') {
-      void copy()
-    }
-    if (event.key.toLowerCase() === 'v') {
-      void paste()
-    }
-    if (event.key.toLowerCase() === 's') {
+    if (!event.repeat) {
       void save()
     }
-    if (event.key.toLowerCase() === 'a' && columns) {
+    return
+  }
+  const platform = getShortcutPlatform()
+  const modifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
+  const key = modifier && !event.altKey ? keyTokenFromInput(event, platform) : null
+  if (key === 'C' || key === 'V' || key === 'A') {
+    // Let the browser's native paste event deliver clipboardData when programmatic read is unavailable.
+    if (key === 'V' && !canReadCsvClipboardProgrammatically()) {
+      return
+    }
+    event.preventDefault()
+    if (key === 'C') {
+      void copy()
+    }
+    if (key === 'V') {
+      void paste()
+    }
+    if (key === 'A' && columns) {
       selectAll({
         anchor: { row: 0, column: 0 },
         focus: { row: count, column: columns - 1 }
@@ -59,7 +75,10 @@ export function csvGridKeyDown(
   const active = selection?.focus ?? { row: 0, column: 0 }
   if (event.key === 'Enter' || event.key === 'F2') {
     event.preventDefault()
-    edit(active.row, active.column)
+    // Like the Edit cell button: the arrows may start from the header, but typing must not land there.
+    if (selection) {
+      edit(active.row, active.column)
+    }
   } else if (event.key === 'Delete' || event.key === 'Backspace') {
     event.preventDefault()
     clear()
@@ -68,7 +87,6 @@ export function csvGridKeyDown(
   } else if (
     ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Tab'].includes(event.key)
   ) {
-    event.preventDefault()
     let row = active.row
     let column = active.column
     if (event.key === 'ArrowUp') {
@@ -105,11 +123,18 @@ export function csvGridKeyDown(
         column = columns - 1
         row -= 1
       }
+      if (row < 0 || row > count) {
+        return
+      }
     }
-    select(
+    event.preventDefault()
+    const selected = select(
       Math.max(0, Math.min(count, row)),
       Math.max(0, Math.min(columns - 1, column)),
       event.shiftKey && event.key !== 'Tab'
     )
+    if (selected && modifier && event.key === 'Home') {
+      scrollToTop()
+    }
   }
 }

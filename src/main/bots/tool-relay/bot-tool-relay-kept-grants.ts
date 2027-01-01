@@ -3,7 +3,7 @@
 // as the agent's relay runs, then hands it back when a restarted app serves its front.
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import type { ToolRelayFrontKeptRelay } from '../../daemon/protocol/daemon-tool-relay-front-protocol'
 import { TOOL_RELAY_FRONT_MAX_PIPES } from '../../daemon/tool-relay-front/daemon-tool-relay-front'
@@ -46,7 +46,7 @@ export class KeptRelayGrants {
   private readonly frontOf = new WeakMap<Socket, number>()
   private readonly frontCounts = new Map<number, { streams: number; open: number }>()
   /** Serving every daemon start's front at startup, asked once per run. */
-  private serving: Promise<void> | null = null
+  private serving: Promise<boolean> | null = null
   /** What each daemon start last handed back, by relay, with how many of its relays hold each token. */
   private readonly adopted = new Map<DaemonClient, AdoptedRelays>()
   /** Owners revoked this run (deleted bots): a serve before the config drops them adopts none. */
@@ -115,8 +115,19 @@ export class KeptRelayGrants {
   }
 
   /** Answers every daemon start's front, learning the tokens of the agents each one keeps. */
-  serveFronts(): Promise<void> {
-    this.serving ??= this.fronts.serveAll()
+  serveFronts(): Promise<boolean> {
+    if (!this.serving) {
+      const attempt: Promise<boolean> = this.fronts
+        .serveAll()
+        .catch(() => false)
+        .then((ok) => {
+          if (!ok && this.serving === attempt) {
+            this.serving = null
+          }
+          return ok
+        })
+      this.serving = attempt
+    }
     return this.serving
   }
 

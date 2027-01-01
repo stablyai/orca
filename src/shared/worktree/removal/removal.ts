@@ -1,5 +1,10 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import type { GitWorktreeInfo, Worktree } from '../types'
+import type { GitWorktreeInfo } from '../types'
+import {
+  ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX,
+  isArchiveHookRemovalError
+} from './archive-hook-removal-gate'
+import type { StructuredSessionTeardownRefusal } from './structured-session-teardown-refusal'
 
 export function unregisteredFolderRefusal(worktreePath: string): Error {
   return new Error(
@@ -22,7 +27,10 @@ export function unconfirmedCheckoutAtPathError(worktreePath: string): Error {
   )
 }
 
+export const PARTIAL_WORKTREE_REMOVAL_WARNING =
+  'Orca moved this checkout aside and may already have deleted some files.'
 export const LOCKED_WORKTREE_REMOVAL_PREFIX = 'Worktree is locked by Git.'
+const GIT_WORKTREE_LOCK_MESSAGE = 'cannot remove a locked working tree'
 
 export const UNSTOPPED_PTY_REMOVAL_PREFIX = 'Failed to physically stop every PTY for worktree:'
 
@@ -37,6 +45,7 @@ export type WorktreeForceDeleteReason =
   | 'missing-registration'
   | 'unstopped-pty'
   | 'running-agent-session'
+  | 'running-agent-session-live'
   | 'submodules'
 
 // Only text after this boundary is Orca’s verdict; the worktree ID is a user-chosen path.
@@ -52,15 +61,12 @@ export const WORKTREE_TEARDOWN_TIMEOUT_PREFIX = 'Timed out waiting for physical 
 export const UNSAVED_DRAFTS_REMOVAL_REFUSAL =
   'Unsaved editor changes. Save or close them in Orca, then delete again.'
 
-// Running agent sessions also block removal; classify this prefix to expose the force waiver (#11960).
+// Older clients classify this prefix; newer ones take the session reason only from the refusal's data.
 export const RUNNING_AGENT_SESSION_REMOVAL_PREFIX =
   'Refusing to remove worktree with running agent sessions:'
 
-export function isRunningAgentSessionRemovalError(error: string): boolean {
-  return error.includes(RUNNING_AGENT_SESSION_REMOVAL_PREFIX)
-}
-
-export function isUnstoppedPtyRemovalError(error: string): boolean {
+export function isUnstoppedPtyRemovalError(message: string): boolean {
+  const error = worktreeRemovalDiagnostic(message)
   return (
     error.includes(UNSTOPPED_PTY_REMOVAL_PREFIX) || error.includes(WORKTREE_TEARDOWN_TIMEOUT_PREFIX)
   )
@@ -74,13 +80,11 @@ export function isProvenLivePtyRemovalError(error: string): boolean {
   )
 }
 
-/** True only when the observation AFTER the close found the session still attached. */
-export function isProvenLiveStructuredSessionRemovalError(error: string): boolean {
-  return (
-    isRunningAgentSessionRemovalError(error) &&
-    error.includes(`${UNSTOPPED_PTY_DETAIL_SEPARATOR}${STILL_LIVE_DETAIL_PREFIX}`)
-  )
-}
+/** A lock confirmed before teardown. A later Git failure may have already stopped processes. */
+export class PreflightWorktreeLockError extends Error {}
+
+/** Refused because an older paired server lacks host-qualified removal for a same-path twin. */
+export class PairedServerUpdateRequiredRemovalError extends Error {}
 
 export function createLockedWorktreeRemovalError(lockReason?: string): Error {
   const reason = lockReason?.trim()
@@ -99,11 +103,9 @@ export function assertWorktreeUnlockedForRemoval(
   }
 }
 
-export function isLockedWorktreeRemovalError(error: string): boolean {
-  return (
-    error.includes(LOCKED_WORKTREE_REMOVAL_PREFIX) ||
-    error.includes('cannot remove a locked working tree')
-  )
+export function isLockedWorktreeRemovalError(message: string): boolean {
+  const error = worktreeRemovalDiagnostic(message)
+  return error.includes(LOCKED_WORKTREE_REMOVAL_PREFIX) || error.includes(GIT_WORKTREE_LOCK_MESSAGE)
 }
 
 export function getLockedWorktreeRemovalReason(error: string): string | null {
@@ -119,16 +121,54 @@ export function getLockedWorktreeRemovalReason(error: string): string | null {
   return reason || null
 }
 
+export const DIRTY_WORKTREE_REMOVAL_DETAIL = 'Worktree has uncommitted or untracked changes.'
+
 // Name submodules in the dirty refusal before Git runs; retain the dirty sentence for older force classifiers.
 export const SUBMODULE_DIRTY_REMOVAL_DETAIL =
   'Worktree has uncommitted or untracked changes, and it contains submodules.'
+
+export const UNCHECKED_REMOVAL_PREFIX =
+  'Orca could not check this workspace for uncommitted changes or submodules, so it deleted nothing.'
+
+// Quotes Git's submodule rule because older clients offer Force Delete only for that text.
+export const UNCHECKED_REMOVAL_REFUSAL = `${UNCHECKED_REMOVAL_PREFIX} Force deletes everything in its folder, including uncommitted changes and submodule work that was never pushed. If it has submodules, Git needs force too (working trees containing submodules cannot be moved or removed).`
+
+export function isUncheckedWorktreeRemovalRefusal(message: string): boolean {
+  return worktreeRemovalDiagnostic(message).includes(UNCHECKED_REMOVAL_PREFIX)
+}
+
+// Hook output, status lines and paths can quote other refusals. Only the leading verdict selects recovery.
+export function worktreeRemovalDiagnostic(message: string): string {
+  if (message.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)) {
+    return PARTIAL_WORKTREE_REMOVAL_WARNING
+  }
+  if (message.startsWith(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)) {
+    return ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX
+  }
+  if (
+    message.startsWith(LOCKED_WORKTREE_REMOVAL_PREFIX) ||
+    message.startsWith(`fatal: ${GIT_WORKTREE_LOCK_MESSAGE}`)
+  ) {
+    return LOCKED_WORKTREE_REMOVAL_PREFIX
+  }
+  if (message.startsWith(UNCHECKED_REMOVAL_PREFIX)) {
+    return UNCHECKED_REMOVAL_REFUSAL
+  }
+  if (message.startsWith(DIRTY_WORKTREE_REMOVAL_DETAIL)) {
+    return DIRTY_WORKTREE_REMOVAL_DETAIL
+  }
+  return message.startsWith(SUBMODULE_DIRTY_REMOVAL_DETAIL)
+    ? SUBMODULE_DIRTY_REMOVAL_DETAIL
+    : message
+}
 
 // Carries Git's own refusal text so every client version classifies it as the submodule Force Delete reason.
 export const SUBMODULE_REMOVAL_REFUSAL =
   'This checkout contains submodule repositories, and Git refuses to remove it without force (working trees containing submodules cannot be moved or removed). Force also deletes anything in those submodules that was never pushed: commits, local branches and stashes.'
 
 // Git refuses initialized submodules even when clean; force deletes their unpushed history too. English output lets clients classify older hosts.
-export function isSubmoduleWorktreeRemovalRefusal(error: string): boolean {
+export function isSubmoduleWorktreeRemovalRefusal(message: string): boolean {
+  const error = worktreeRemovalDiagnostic(message)
   return (
     error.includes('working trees containing submodules cannot be moved or removed') ||
     error.includes(SUBMODULE_DIRTY_REMOVAL_DETAIL)
@@ -139,10 +179,11 @@ const FORMATTED_DIRTY_WORKTREE_REMOVAL_PATTERN =
   /Failed to delete worktree at [^\n]*\.\s*(?:(?:[MADRCUT][ MADRCUT]| [MADRCUT]|\?\?)\s+\S)/
 
 export function classifyWorktreeForceDeleteReason(
-  error: string,
+  message: string,
   force = false,
   allowUnverifiedPtyStop = false
 ): WorktreeForceDeleteReason | null {
+  const error = worktreeRemovalDiagnostic(message)
   if (isLockedWorktreeRemovalError(error)) {
     // A Git lock may encode an external safety contract; require explicit unlock.
     return null
@@ -151,15 +192,11 @@ export function classifyWorktreeForceDeleteReason(
   if (isUnstoppedPtyRemovalError(error)) {
     return allowUnverifiedPtyStop ? null : 'unstopped-pty'
   }
-  // The same explicit waiver governs sessions; force alone only bypasses dirty-file refusal.
-  if (isRunningAgentSessionRemovalError(error)) {
-    return allowUnverifiedPtyStop ? null : 'running-agent-session'
+  if (isSubmoduleWorktreeRemovalRefusal(error)) {
+    return force && allowUnverifiedPtyStop ? null : 'submodules'
   }
   if (force) {
     return null
-  }
-  if (isSubmoduleWorktreeRemovalRefusal(error)) {
-    return 'submodules'
   }
   if (error.includes('Worktree is no longer registered with Git but its directory remains')) {
     return 'orphan-directory'
@@ -179,16 +216,60 @@ export function classifyWorktreeForceDeleteReason(
   return null
 }
 
+export type WorktreeRemovalFailureVerdict = {
+  forceDeleteReason: WorktreeForceDeleteReason | null
+  canWaiveArchiveHook: boolean
+  locked: boolean
+}
+
+export function classifyWorktreeRemovalFailure(
+  message: string,
+  attempt: { force: boolean; allowUnverifiedPtyStop: boolean },
+  sessionRefusal: StructuredSessionTeardownRefusal | null
+): WorktreeRemovalFailureVerdict {
+  const error = worktreeRemovalDiagnostic(message)
+  // Proof, not text, selects the session reasons; the message may quote any marker.
+  if (sessionRefusal) {
+    const reason =
+      sessionRefusal.observation === 'live' ? 'running-agent-session-live' : 'running-agent-session'
+    // The same explicit waiver governs sessions; force alone only bypasses dirty-file refusal.
+    return {
+      forceDeleteReason: attempt.allowUnverifiedPtyStop ? null : reason,
+      canWaiveArchiveHook: false,
+      locked: false
+    }
+  }
+  // The archive gate precedes every other built-in step, so its refusal is the whole diagnosis.
+  if (isArchiveHookRemovalError(error)) {
+    return { forceDeleteReason: null, canWaiveArchiveHook: true, locked: false }
+  }
+  return {
+    forceDeleteReason: classifyWorktreeForceDeleteReason(
+      error,
+      attempt.force,
+      attempt.allowUnverifiedPtyStop
+    ),
+    canWaiveArchiveHook: false,
+    locked: isLockedWorktreeRemovalError(error)
+  }
+}
+
+/** A stored session reason came from proof, so display code must not re-derive a cause from the text. */
+export function isStructuredSessionForceDeleteReason(
+  reason: WorktreeForceDeleteReason | null | undefined
+): reason is 'running-agent-session' | 'running-agent-session-live' {
+  return reason === 'running-agent-session' || reason === 'running-agent-session-live'
+}
+
 // The same repoId::path can exist on several hosts. Route destructive removals to the confirmed row’s required host, never the active workspace’s host (STA-4343).
 
 /** Require an explicit host claim for destructive removal. null deliberately means the confirmed legacy row declares no host. */
-export type WorktreeRemovalTarget = {
+export type WorktreeOnHost = {
   id: string
   executionHostId: ExecutionHostId | null
 }
 
-export function toWorktreeRemovalTarget(
-  worktree: Pick<Worktree, 'id' | 'hostId'>
-): WorktreeRemovalTarget {
-  return { id: worktree.id, executionHostId: worktree.hostId ?? null }
+export type WorktreeRemovalTarget = WorktreeOnHost & {
+  /** The checkout the person was shown; null when its host gave none. */
+  checkoutId: string | null
 }

@@ -7,7 +7,6 @@ import React, {
   useSyncExternalStore
 } from 'react'
 import { flushSync } from 'react-dom'
-import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { NodeViewContent, NodeViewWrapper } from '@tiptap/react'
 import type { NodeViewProps } from '@tiptap/react'
@@ -16,14 +15,13 @@ import MermaidBlock from '../../diagrams/MermaidBlock'
 import { useMermaidDiagramExpand } from '../../diagrams/use-mermaid-diagram-expand'
 import { DocumentMarkdownImageCarousel } from '../../document-images/MarkdownImageCarousel'
 import { resolveDocumentCarouselSrc } from '../../document-images/markdown-image-carousel-export'
-import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useTranslate } from '@/i18n/use-translate'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
 import { recomputeOn } from '@/lib/recompute-on'
 import {
   isMarkdownCarouselLanguage,
   parseMarkdownImageCarousel
-} from '../../../../../../shared/markdown/markdown-carousel'
+} from '#shared/markdown/markdown-carousel'
 import {
   getRichMarkdownImageResolverContextVersion,
   readRichMarkdownImageResolverContext,
@@ -32,6 +30,7 @@ import {
 import {
   getCodeBlockLanguageLabel,
   getCodeBlockLanguages,
+  getCodeBlockLanguageValue,
   isKnownCodeBlockLanguage
 } from './rich-markdown-code-block-languages'
 
@@ -86,18 +85,17 @@ export function RichMarkdownCodeBlock({
   updateAttributes
 }: NodeViewProps): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const language = (node.attrs.language as string) || ''
+  const languageValue = getCodeBlockLanguageValue(language)
   const [copied, setCopied] = useState(false)
   // ProseMirror mounts every node view; defer full language options so large documents avoid per-block DOM cost on each keystroke.
   const [languageListMounted, setLanguageListMounted] = useState(false)
   const copiedResetTimerRef = useRef<number | null>(null)
   // Clipboard IPC may settle after unmount; do not start an orphan reset timer.
   const isMountedRef = useRef(false)
-  const isDark = useDocumentDarkTheme()
   const expandMermaidDiagram = useMermaidDiagramExpand()
 
-  const isMermaid = language === 'mermaid'
+  const isMermaid = languageValue === 'mermaid'
   const isCarousel = isMarkdownCarouselLanguage(language)
 
   const clearCopiedResetTimer = useCallback((): void => {
@@ -160,7 +158,8 @@ export function RichMarkdownCodeBlock({
       <select
         className="rich-markdown-code-block-lang"
         contentEditable={false}
-        value={language}
+        aria-label={t('components.native-chat.composer.codeLanguagePick', 'Code block language')}
+        value={languageValue}
         onChange={onChange}
         onMouseDown={mountLanguageList}
         onFocus={mountLanguageList}
@@ -173,7 +172,7 @@ export function RichMarkdownCodeBlock({
           ))
         ) : (
           // Closed selects need only their selected option until the user requests the list.
-          <option value={language}>{getCodeBlockLanguageLabel(language)}</option>
+          <option value={languageValue}>{getCodeBlockLanguageLabel(language)}</option>
         )}
         {/* Preserve document languages absent from the built-in list. */}
         {languageListMounted && language && !isKnownCodeBlockLanguage(language) ? (
@@ -202,15 +201,11 @@ export function RichMarkdownCodeBlock({
           <Copy size={14} />
         )}
       </button>
-      <NodeViewContent<'pre'> as="pre" />
+      <NodeViewContent<'pre'> as="pre" spellCheck={false} />
       {/* Keep Mermaid and carousel source editable; the rendered view below is read-only output. */}
       {isMermaid && node.textContent.trim() && (
         <div contentEditable={false} className="mermaid-preview">
-          <MermaidBlock
-            content={node.textContent.trim()}
-            isDark={isDark}
-            onExpand={expandMermaidDiagram}
-          />
+          <MermaidBlock content={node.textContent.trim()} onExpand={expandMermaidDiagram} />
         </div>
       )}
       {isCarousel && <RichMarkdownCarouselPreview editor={editor} source={node.textContent} />}

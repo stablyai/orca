@@ -16,6 +16,7 @@ import {
   setPresenceGated
 } from './agent-auto-ack-presence'
 import type { AppState } from '@/store/types'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import {
   acknowledgeViewedAutoAckTarget,
@@ -33,6 +34,7 @@ import {
 import { paneKeyTabId } from '@/store/slices/workspace-attention/workspace-live-markers'
 import { chatPaneAddressTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { isOrcaWindowForegroundFocused } from '@/attention/orca-window-foreground-focus'
+import { usePaneExpansion } from '@/lib/workspace/tabs/pane-expansion'
 import type { ClientWorkspaceViewReporter } from './client-workspace-view-report'
 
 type ScanStore = {
@@ -44,7 +46,7 @@ type ScanStore = {
  * The window the scan runs in. Window visibility+focus is read from the real document (the
  * characterization fixture stubs it), so marking and the scan share one window check.
  */
-export type OnScreenAttentionEnvironment = {
+type OnScreenAttentionEnvironment = {
   /** Null where there is no native idle query (browsers): the window gate stands alone. */
   readDesktopAway: (() => Promise<boolean | undefined>) | null
   subscribeStructuredViews: (onView: (view: StructuredSubjectRead) => void) => () => void
@@ -64,7 +66,6 @@ function hasMarkersOnScreen(s: AppState, targets: readonly AutoAckTabTarget[]): 
   const onScreen = (paneKey: string): boolean => paneTabIds.has(paneKeyTabId(paneKey) ?? '')
   return (
     targets.some(({ tabId }) => Boolean(s.unreadTerminalTabs[tabId])) ||
-    Object.keys(s.unreadTerminalPanes).some(onScreen) ||
     Object.keys(s.unreadAgentCompletionPanes).some(onScreen)
   )
 }
@@ -83,13 +84,14 @@ export function startOnScreenAttentionScan(
   let lastActiveGroupIds: unknown = undefined
   let lastGroups: unknown = undefined
   let lastGroupLayouts: unknown = undefined
+  let lastExpansion: unknown = undefined
   let lastAgentStatus: unknown = undefined
   let lastAcknowledged: unknown = undefined
   let lastLayouts: unknown = undefined
   let lastUnreadTerminalTabs: unknown = undefined
-  let lastUnreadTerminalPanes: unknown = undefined
   let lastUnreadAgentCompletionPanes: unknown = undefined
   let lastFloatingPanelVisible = false
+  let lastStartPageShown = false
   // The screen last read, or null when none has been read since the window or workspace left.
   let lastReadScreenKey: string | null = null
 
@@ -115,9 +117,13 @@ export function startOnScreenAttentionScan(
     const floatingPanelClosed = !floatingPanelVisible && lastFloatingPanelVisible
     const floatingPanelToggled = floatingPanelVisible !== lastFloatingPanelVisible
     lastFloatingPanelVisible = floatingPanelVisible
+    const startPageShown = selectStartPageShown(s)
+    const startPageToggled = startPageShown !== lastStartPageShown
+    lastStartPageShown = startPageShown
     if (
       !options?.force &&
       !floatingPanelToggled &&
+      !startPageToggled &&
       s.activeView === lastActiveView &&
       s.activeTabId === lastActiveTabId &&
       s.activeWorktreeId === lastActiveWorktreeId &&
@@ -125,11 +131,11 @@ export function startOnScreenAttentionScan(
       s.activeGroupIdByWorktree === lastActiveGroupIds &&
       s.groupsByWorktree === lastGroups &&
       s.layoutByWorktree === lastGroupLayouts &&
+      usePaneExpansion.getState() === lastExpansion &&
       s.agentStatusByPaneKey === lastAgentStatus &&
       s.acknowledgedAgentsByPaneKey === lastAcknowledged &&
       s.terminalLayoutsByTabId === lastLayouts &&
       s.unreadTerminalTabs === lastUnreadTerminalTabs &&
-      s.unreadTerminalPanes === lastUnreadTerminalPanes &&
       s.unreadAgentCompletionPanes === lastUnreadAgentCompletionPanes
     ) {
       return
@@ -143,11 +149,11 @@ export function startOnScreenAttentionScan(
     lastActiveGroupIds = s.activeGroupIdByWorktree
     lastGroups = s.groupsByWorktree
     lastGroupLayouts = s.layoutByWorktree
+    lastExpansion = usePaneExpansion.getState()
     lastAgentStatus = s.agentStatusByPaneKey
     lastAcknowledged = s.acknowledgedAgentsByPaneKey
     lastLayouts = s.terminalLayoutsByTabId
     lastUnreadTerminalTabs = s.unreadTerminalTabs
-    lastUnreadTerminalPanes = s.unreadTerminalPanes
     lastUnreadAgentCompletionPanes = s.unreadAgentCompletionPanes
 
     // Why: tab-active only proxies "seen"; gate on window visible+focused so away-time transitions don't silently clear the bold signal.
@@ -246,6 +252,8 @@ export function startOnScreenAttentionScan(
   maybeAck({ force: true })
   // Subscribe to all store changes; the ref-equality guard above skips unrelated updates.
   const unsubscribe = store.subscribe(() => maybeAck())
+  // Restoring a split brings its other panes back on screen without a store change.
+  const stopExpansion = usePaneExpansion.subscribe(() => maybeAck())
   const stopViews = env.subscribeStructuredViews((view) => maybeAck({ force: true, view }))
   const stopPresenceSignals = env.subscribePresenceSignals(
     () => maybeAck({ force: true }),
@@ -262,6 +270,7 @@ export function startOnScreenAttentionScan(
   return () => {
     presence.dispose()
     unsubscribe()
+    stopExpansion()
     stopViews()
     stopPresenceSignals()
     setPresenceGated(true)

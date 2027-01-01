@@ -1,3 +1,4 @@
+import type { HermesChatTranscriptPage } from '../../../../native-chat/transcript-history/hermes/transcript-hermes-sqlite'
 import type {
   OpenCodeTranscriptPage,
   OpenCodeTranscriptSignal
@@ -42,6 +43,8 @@ export type OpenCodeSqliteCaptureRequest = {
   sessionId: string
   platform: NodeJS.Platform
   agent?: SqliteReaderAgent
+  /** Hermes and Devin: returns messages as stored, for a hand-off, instead of as indexed for search. */
+  keepOrcaContext?: boolean
 }
 
 export type OpenCodeNativeChatReadRequest = {
@@ -53,6 +56,11 @@ export type OpenCodeNativeChatReadRequest = {
   sessionId: string
   limit?: number
   beforeMessageRowId?: number
+  /** When true on `hermes-history`, reads one page of up to `limit` messages, with folded row-ID
+   *  aliases for overlap matching. */
+  includeAliases?: boolean
+  /** The `nextCursor` of the page before: continues with the rows older than it. */
+  olderThan?: string
   /** When 'zcode', reads apply ZCode's hidden-transcript filter. */
   agent?: 'zcode'
 }
@@ -85,10 +93,18 @@ export type AntigravitySummaryWorkspacesCloseRequest = {
   dbPath: string
 }
 
+export type AntigravitySummaryTitlesRequest = {
+  id: number
+  kind: 'antigravity-summary-titles'
+  dbPath: string
+  conversationIds: readonly string[]
+}
+
 export type OpenCodeNativeChatReadValue =
   | OpenCodeTranscriptPage
   | OpenCodeTranscriptSignal
   | NativeChatMessage[]
+  | HermesChatTranscriptPage
   | { exists: boolean }
   | null
 
@@ -101,6 +117,7 @@ export type OpenCodeSqliteWorkerRequest = (
   | OpenCodeStoredSessionIdsRequest
   | AntigravitySummaryWorkspacesRequest
   | AntigravitySummaryWorkspacesCloseRequest
+  | AntigravitySummaryTitlesRequest
 ) & { timeoutMs?: number }
 
 export type OpenCodeSqliteListValue = {

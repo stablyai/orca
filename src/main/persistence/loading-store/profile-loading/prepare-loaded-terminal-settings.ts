@@ -1,27 +1,42 @@
-import { migrateActionPermissionArgs } from '../../../../shared/source-control/ai/recipes/source-control-action-permission-lift'
+import { migrateActionPermissionArgs } from '#shared/source-control/ai/recipes/source-control-action-permission-lift'
 import { homedir } from 'node:os'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { WorktreeVisibilityDefaults, Repo } from '../../../../shared/repository/repo-types'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import { migrateExternalWorktreeVisibilityDefaults } from '../../../../shared/worktree/visibility/external-worktree-visibility'
-import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '../../../../shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
-import { sourceControlAiSettingsFromLegacy } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorktreeVisibilityDefaults, Repo } from '#shared/repository/repo-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { migrateExternalWorktreeVisibilityDefaults } from '#shared/worktree/visibility/external-worktree-visibility'
+import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '#shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
+import { projectSourceControlAiToLegacyCommitMessageAi } from '#shared/source-control/ai/settings/source-control-ai-legacy-projection'
+import {
+  getDefaultCommitMessageAiSettings,
+  normalizeSourceControlAiSettings,
+  sourceControlAiSettingsFromLegacy
+} from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
   normalizeOsc52ClipboardDefaultOn,
   osc52ClipboardDefaultOnOverridesPersistedOff
-} from '../../../../shared/terminal/clipboard/osc52-clipboard-settings'
-import { splitLegacyTerminalColorOverrides } from '../../../../shared/terminal-themes/terminal-color-overrides'
-import { migrateWindowsTerminalFontWeight } from '../../../../shared/terminal/appearance/terminal-font-weight-windows-regular'
+} from '#shared/terminal/clipboard/osc52-clipboard-settings'
+import { splitLegacyTerminalColorOverrides } from '#shared/terminal-themes/terminal-color-overrides'
+import { migrateWindowsTerminalFontWeight } from '#shared/terminal/appearance/terminal-font-weight-windows-regular'
 import {
   migrateTerminalScrollbackRows,
   migrateTerminalTuiScrollSensitivityDefault
 } from '../../applying-settings/terminal-settings-migrations'
+import { expandWorktreeBasePathHome } from '../../tracking-repos/repo-sanitization'
 import {
   canonicalizePersistedFloatingWorkspaceDirectory,
   canonicalTrustedFloatingTerminalCwd,
   normalizeFloatingWorkspaceTrustedCwds
 } from '../../restoring-sessions/floating-workspace-normalization'
+import {
+  isActualPlainObject,
+  restoreOpaqueSourceControlAiAdditions,
+  salvageLoadedCommitMessageAi,
+  salvageLoadedSourceControlAi,
+  stripOpaqueActionMapAdditions
+} from '#shared/settings/desktop-settings-value-checks'
+import type { CommitMessageAiSettings } from '#shared/source-control/ai/generation/commit-message-ai-types'
+import type { SourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 
 export type PreparedLoadedTerminalSettings = {
   defaults: PersistedState
@@ -40,6 +55,7 @@ export type PreparedLoadedTerminalSettings = {
     needsSave: boolean
   }
   migratedSourceControlAi: NonNullable<GlobalSettings['sourceControlAi']>
+  salvagedLegacyCommitMessageAi: Partial<CommitMessageAiSettings> | undefined
   migratedOptionAsAlt: GlobalSettings['terminalMacOptionAsAlt']
   migratedFloatingTerminalEnabled: GlobalSettings['floatingTerminalEnabled']
   migratedOsc52Clipboard: Pick<
@@ -89,30 +105,15 @@ export function prepareLoadedTerminalSettings(
   if (migratedTerminalTuiScrollSensitivity.needsSave) {
     markNeedsSave()
   }
-  const rawSourceControlAi = parsed.settings?.sourceControlAi
-  const rawSourceControlAiMissing = rawSourceControlAi === undefined
-  const rawSourceControlAiActionsMissing =
-    rawSourceControlAi !== undefined && rawSourceControlAi.actions === undefined
-  if (rawSourceControlAiMissing || rawSourceControlAiActionsMissing) {
-    markNeedsSave()
-  }
-  const legacyCommitMessageAi = parsed.settings?.commitMessageAi
-  const sourceBeforeNormalization = rawSourceControlAiMissing
-    ? sourceControlAiSettingsFromLegacy(legacyCommitMessageAi ?? defaults.settings.commitMessageAi)
-    : rawSourceControlAi
-  const sourceActions = {
-    ...sourceBeforeNormalization.launchActionDefaults,
-    ...sourceBeforeNormalization.actions
-  }
-  const actions = migrateActionPermissionArgs(sourceActions)
-  if (actions !== sourceActions) {
-    markNeedsSave()
-  }
-  const sourceWithActions = { ...sourceBeforeNormalization, actions }
-  const migratedSourceControlAi = rawSourceControlAiMissing
-    ? sourceWithActions
-    : mergeLegacyCommitMessageAiIntoSourceControlAi(sourceWithActions, legacyCommitMessageAi)
-  migratedExternalVisibility.repos = migratedExternalVisibility.repos.map((repo) => {
+  const { sourceControlAi: migratedSourceControlAi, legacyCommitMessageAi } =
+    resolveLoadedSourceControlAi(parsed.settings, defaults, markNeedsSave)
+  migratedExternalVisibility.repos = migratedExternalVisibility.repos.map((loaded) => {
+    const worktreeBasePath = expandWorktreeBasePathHome(loaded)
+    const repo =
+      worktreeBasePath === loaded.worktreeBasePath ? loaded : { ...loaded, worktreeBasePath }
+    if (repo !== loaded) {
+      markNeedsSave()
+    }
     const actionOverrides = migrateActionPermissionArgs(repo.sourceControlAi?.actionOverrides)
     if (actionOverrides === repo.sourceControlAi?.actionOverrides) {
       return repo
@@ -204,6 +205,7 @@ export function prepareLoadedTerminalSettings(
     migratedTerminalFontWeight,
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
+    salvagedLegacyCommitMessageAi: legacyCommitMessageAi,
     migratedOptionAsAlt,
     migratedFloatingTerminalEnabled,
     migratedOsc52Clipboard,
@@ -211,5 +213,64 @@ export function prepareLoadedTerminalSettings(
     migratedFloatingTerminalCwd,
     migratedFloatingTerminalTrustedCwds,
     osc52ClipboardNoticePending
+  }
+}
+
+function resolveLoadedSourceControlAi(
+  settings: GlobalSettings | undefined,
+  defaults: PersistedState,
+  markNeedsSave: () => void
+): {
+  sourceControlAi: NonNullable<GlobalSettings['sourceControlAi']>
+  legacyCommitMessageAi: Partial<CommitMessageAiSettings> | undefined
+} {
+  const salvagedSource = salvageLoadedSourceControlAi(settings?.sourceControlAi)
+  const salvagedLegacy = salvageLoadedCommitMessageAi(settings?.commitMessageAi)
+  const missingSource = salvagedSource.value === undefined
+  if (
+    missingSource ||
+    salvagedSource.value.actions === undefined ||
+    salvagedSource.repaired ||
+    salvagedLegacy.repaired
+  ) {
+    markNeedsSave()
+  }
+  const sourceBeforeNormalization = missingSource
+    ? sourceControlAiSettingsFromLegacy({
+        ...(defaults.settings.commitMessageAi ?? getDefaultCommitMessageAiSettings()),
+        ...salvagedLegacy.value
+      })
+    : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: known members were salvaged per field and defaults fill missing fields in normalizeSourceControlAiSettings.
+      (salvagedSource.value as SourceControlAiSettings)
+  const sourceActions = stripOpaqueActionMapAdditions({
+    ...(isActualPlainObject(sourceBeforeNormalization.launchActionDefaults)
+      ? sourceBeforeNormalization.launchActionDefaults
+      : {}),
+    ...(isActualPlainObject(sourceBeforeNormalization.actions)
+      ? sourceBeforeNormalization.actions
+      : {})
+  })
+  const actions = migrateActionPermissionArgs(sourceActions)
+  if (actions !== sourceActions) {
+    markNeedsSave()
+  }
+  const sourceWithActions = { ...sourceBeforeNormalization, actions }
+  const legacyForMerge: CommitMessageAiSettings | undefined = !salvagedLegacy.value
+    ? undefined
+    : salvagedLegacy.repaired
+      ? {
+          ...projectSourceControlAiToLegacyCommitMessageAi(
+            normalizeSourceControlAiSettings(sourceWithActions)
+          ),
+          ...salvagedLegacy.value
+        }
+      : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: intact legacy commitMessageAi passed member salvage.
+        (salvagedLegacy.value as CommitMessageAiSettings)
+  const merged = missingSource
+    ? sourceWithActions
+    : mergeLegacyCommitMessageAiIntoSourceControlAi(sourceWithActions, legacyForMerge)
+  return {
+    sourceControlAi: restoreOpaqueSourceControlAiAdditions(merged, salvagedSource.value),
+    legacyCommitMessageAi: salvagedLegacy.value
   }
 }

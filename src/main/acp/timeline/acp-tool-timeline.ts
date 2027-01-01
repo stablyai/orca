@@ -1,35 +1,53 @@
 import type { AcpItemOwnership } from './acp-item-ownership'
 import { z } from 'zod'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  boundToolInput,
-  JOURNAL_RUNNING_PREVIEW_LIMITS,
-  journalPayload,
-  journalToolPayload
-} from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-timeline-bounded-patch'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
+import { resourceText } from '../acp-dialects/acp-update-normalization-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import { nativeChatToolImageReadPath } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
-import { AcpToolBackgroundHandoff } from './acp-tool-background-handoff'
+import { nativeChatToolSavedImages } from '#shared/native-chat/tools/native-chat-tool-viewed-images'
+import {
+  AcpToolBackgroundHandoff,
+  type AcpToolBackgroundOptions
+} from './acp-tool-background-handoff'
+import {
+  toolCallExitCode,
+  toolCallInput,
+  toolCallOutput,
+  toolCallState,
+  type ToolSnapshot
+} from './acp-tool-call-body'
+import { toolCompanionEvents } from './acp-tool-companion-events'
 import { acpToolImagePaths } from './acp-tool-images'
 
 const rawStreamsSchema = z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
-const rawExitCodeSchema = z.looseObject({ exitCode: z.number().int().safe() })
+
+/** The text, links and embedded resources of a call's content, in the agent's order. */
+function contentText(update: ToolCallUpdate): string | undefined {
+  const text = update.content?.flatMap((block) =>
+    block.type !== 'content'
+      ? []
+      : block.content.type === 'text'
+        ? [block.content.text]
+        : (resourceText(block.content) ?? [])
+  )
+  return text?.length ? text.join('\n') : undefined
+}
+
+const hasTextBlock = (update: ToolCallUpdate): boolean =>
+  update.content?.some((block) => block.type === 'content' && block.content.type === 'text') ??
+  false
 
 function outputText(update: ToolCallUpdate): string | undefined {
-  const text = update.content?.flatMap((block) =>
-    block.type === 'content' && block.content.type === 'text' ? [block.content.text] : []
-  )
-  if (text?.length) {
-    return text.join('\n')
+  if (hasTextBlock(update)) {
+    return contentText(update)
   }
-  if (update.rawOutput === undefined) {
+  // An agent with nothing to report may send null rather than leave the field out.
+  if (update.rawOutput == null) {
     return undefined
   }
   if (typeof update.rawOutput === 'string') {
@@ -44,25 +62,25 @@ function outputText(update: ToolCallUpdate): string | undefined {
   return JSON.stringify(update.rawOutput) ?? ''
 }
 
-// A pending call is waiting to start, often on a person's approval.
-type ToolSnapshot = {
-  body: AgentJournalToolCallItem
-  turn?: string
-  pending?: true
-  execute?: true
-  startedAt?: number
-}
+/** Linked resources stand in only for a call with no other output. */
+const outputOrResources = (output: string | undefined, resources: string | undefined) =>
+  output || (resources ?? output)
 
 // Keep partial-update context until completion or the owning turn ends.
 export class AcpToolTimeline {
   private readonly tools = new Map<string, ToolSnapshot>()
   // Closing updates may omit fields; only their running journal copies are previews.
-  private readonly whole = new Map<string, { input?: unknown; output?: string }>()
+  private readonly whole = new Map<
+    string,
+    { input?: unknown; output?: string; resources?: string }
+  >()
   /** Running calls whose start a cut replay lost; their saved rows keep what updates omit. */
   private readonly unseen = new Set<string>()
-  private readonly backgrounded = new AcpToolBackgroundHandoff()
+  readonly backgrounded = new AcpToolBackgroundHandoff()
   // Ownership remembers only the latest ended turn; late updates may name older calls.
   private readonly endedCalls = new BoundedMap<string, true>({ maxEntries: 512 })
+  /** Maps toolCallId -> recognized subagent id so partial updates omitting _meta still close it. */
+  private readonly subagentIds = new BoundedMap<string, string>({ maxEntries: 256 })
 
   private storeImages = true
 
@@ -72,13 +90,30 @@ export class AcpToolTimeline {
     this.storeImages = false
   }
 
-  /** Close running calls as launched; each continues as a background task. The call row reads
-   *  completed because the call itself returned, and a settled call row cannot be revised; the
-   *  task row carries the run's outcome. */
+  /** Whether a running call is still awaiting approval across status-less partial updates. */
+  isPending(toolCallId: string): boolean {
+    return this.tools.get(toolCallId)?.pending === true
+  }
+
+  rememberSubagentId(toolCallId: string, subagentId: string): void {
+    this.subagentIds.set(toolCallId, subagentId)
+  }
+
+  subagentId(toolCallId: string): string | undefined {
+    return this.subagentIds.get(toolCallId)
+  }
+
+  forgetSubagentId(toolCallId: string): void {
+    this.subagentIds.delete(toolCallId)
+  }
+
+  /** Close running calls as launched; each that `detaches` continues as a background task.
+   *  The call row reads completed because the call itself returned, and a settled call row cannot
+   *  be revised; the task row carries the run's outcome. */
   background(
     turn: string,
     join: ProviderTimelineJoin,
-    options?: { executeOnly?: boolean; excludeCallId?: string; liveInTurn?: boolean; at?: number }
+    options?: AcpToolBackgroundOptions
   ): { events: ProviderTimelineEvent[]; tasks: AcpBackgroundTaskUpdate[] } {
     const events: ProviderTimelineEvent[] = []
     const tasks: AcpBackgroundTaskUpdate[] = []
@@ -87,28 +122,41 @@ export class AcpToolTimeline {
         snapshot.turn !== turn ||
         snapshot.pending ||
         (options?.executeOnly && !snapshot.execute) ||
-        options?.excludeCallId === callId
+        (options?.include &&
+          !options.include({ name: snapshot.body.name, execute: snapshot.execute }))
       ) {
         continue
       }
       const input = this.whole.get(callId)?.input ?? snapshot.body.input
       this.tools.delete(callId)
       this.whole.delete(callId)
-      const handoff = this.backgrounded.handoff(callId, snapshot.body, input, join, {
-        turn,
-        liveInTurn: options?.liveInTurn,
-        startedAt: snapshot.startedAt ?? options?.at
+      events.push({
+        type: 'item.close',
+        item: `tool:${callId}`,
+        body: { ...snapshot.body, input, state: 'completed' },
+        join: { ...join, scopeItems: [`tool:${callId}`] }
       })
-      events.push(handoff.event)
-      tasks.push(handoff.task)
+      if (options?.detaches?.({ name: snapshot.body.name }) === false) {
+        continue
+      }
+      const liveInTurn =
+        options?.liveInTurn === true && (!options.liveExecuteOnly || snapshot.execute === true)
+      tasks.push(
+        this.backgrounded.handoff(callId, snapshot.body, input, {
+          turn: options?.ownerTurn ?? turn,
+          liveInTurn,
+          unverifiable: options?.unverifiable,
+          startedAt: snapshot.startedAt ?? options?.at,
+          at: options?.at
+        })
+      )
     }
     return { events, tasks }
   }
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
-  restateBackgrounded(task: { taskId: string; parentToolUseId?: string }): void {
+  restateBackgrounded = (task: { taskId: string; parentToolUseId?: string }): void =>
     this.backgrounded.restate(task)
-  }
 
   /** The call with its whole input; a running journal copy holds only a preview. */
   wholeCall(toolCallId: string, body: AgentJournalToolCallItem): AgentJournalToolCallItem {
@@ -117,28 +165,7 @@ export class AcpToolTimeline {
   }
 
   /** Orca inferred this task from a call that continued past its foreground wait. */
-  backgrounds(toolCallId: string): boolean {
-    return this.backgrounded.has(toolCallId)
-  }
-
-  /** Tasks inferred at turn end (or demoted once idle) stay out of live child work. */
-  hidesBackgroundTaskFromChildWork(taskId: string): boolean {
-    return this.backgrounded.hidesFromChildWork(taskId)
-  }
-
-  /** Settle in-turn background tasks that did not report before an abnormal or cancelled turn end. */
-  settleInTurnBackgrounded(
-    turn: string,
-    state: 'idle' | 'unverifiable',
-    at: number
-  ): AcpBackgroundTaskUpdate[] {
-    return this.backgrounded.settleInTurn(turn, state, at)
-  }
-
-  /** Remove live-dock visibility for in-turn tasks still running when a normal turn ends. */
-  demoteInTurnBackgrounded(turn: string): string[] {
-    return this.backgrounded.demoteInTurn(turn)
-  }
+  backgrounds = (toolCallId: string): boolean => this.backgrounded.has(toolCallId)
 
   /** The call belongs to a turn that already ended. */
   ended(toolCallId: string): boolean {
@@ -153,9 +180,12 @@ export class AcpToolTimeline {
   backgroundTask(
     raw: ToolCallUpdate,
     dialect: AcpDialect,
-    at: number
+    at: number,
+    isKnownTask?: (taskId: string) => boolean
   ): AcpBackgroundTaskUpdate | undefined {
-    return this.backgrounded.update(raw, dialect, at, outputText)
+    const readOutput = (update: ToolCallUpdate) =>
+      outputOrResources(outputText(update), contentText(update))
+    return this.backgrounded.update(raw, dialect, at, readOutput, isKnownTask)
   }
 
   join(toolCallId: string): ProviderTimelineJoin {
@@ -179,20 +209,14 @@ export class AcpToolTimeline {
     const update = dialect.normalizeToolUpdate?.(raw) ?? raw
     const previous = this.tools.get(update.toolCallId)
     const held = this.whole.get(update.toolCallId)
-    const input = update.rawInput === undefined ? held?.input : update.rawInput
+    const input = update.rawInput ?? held?.input
     const suppliedOutput = outputText(update)
     const output = suppliedOutput ?? held?.output
-    const exitCode = rawExitCodeSchema.safeParse(update.rawOutput).data?.exitCode
-    const state =
-      update.status === 'completed'
-        ? 'completed'
-        : update.status === 'failed'
-          ? 'failed'
-          : update.status === 'pending' || update.status === 'in_progress'
-            ? 'running'
-            : (previous?.body.state ?? 'running')
+    const suppliedResources = hasTextBlock(update) ? undefined : contentText(update)
+    const resources = suppliedResources ?? held?.resources
+    const state = toolCallState(update.status, previous)
     if (state === 'running' && retain) {
-      this.whole.set(update.toolCallId, { input, output })
+      this.whole.set(update.toolCallId, { input, output, resources })
     } else {
       this.whole.delete(update.toolCallId)
     }
@@ -206,38 +230,25 @@ export class AcpToolTimeline {
         update.title ??
         update.kind ??
         'tool',
-      input:
-        input === undefined
-          ? (previous?.body.input ?? null)
-          : state === 'running'
-            ? update.rawInput === undefined && previous
-              ? previous.body.input
-              : boundToolInput(input, JOURNAL_RUNNING_PREVIEW_LIMITS)
-            : input,
+      input: toolCallInput(input, update.rawInput != null, state, previous),
       state,
-      ...(exitCode === undefined ? {} : { exitCode }),
-      ...(output === undefined
-        ? previous?.body.output
-          ? { output: previous.body.output }
-          : {}
-        : {
-            output:
-              state === 'running' && suppliedOutput === undefined && previous?.body.output
-                ? previous.body.output
-                : journalToolPayload(output, state === 'running')
-          })
+      ...toolCallExitCode(update.rawOutput),
+      ...toolCallOutput(
+        outputOrResources(output, resources),
+        suppliedOutput !== undefined || suppliedResources !== undefined,
+        state,
+        previous
+      )
     }
     // Content replaces the call's snapshot; an update without it keeps the images it had.
-    // A read's file already previews by its path.
+    // A read's image is saved too: its file may be on the agent's own machine, or deleted later.
     const imagePaths =
       update.content == null
-        ? previous?.body.outputImagePaths
-        : this.storeImages && nativeChatToolImageReadPath(body) === null
+        ? (previous?.body.readImagePaths ?? previous?.body.outputImagePaths)
+        : this.storeImages
           ? acpToolImagePaths(update.content)
           : undefined
-    if (imagePaths?.length) {
-      body.outputImagePaths = imagePaths
-    }
+    Object.assign(body, nativeChatToolSavedImages(body, imagePaths))
     if (turn !== undefined) {
       this.owners.remember(`tool:${update.toolCallId}`, turn)
     }
@@ -257,51 +268,38 @@ export class AcpToolTimeline {
     } else {
       this.tools.delete(update.toolCallId)
     }
+    const isUpdate = raw.sessionUpdate === 'tool_call_update'
     // A call this run never saw start (a cut replay; its row is saved): every update keeps that row.
-    if (!previous && 'sessionUpdate' in raw && raw.sessionUpdate === 'tool_call_update') {
+    if (!previous && isUpdate) {
       this.unseen.add(update.toolCallId)
     }
     const unseen = this.unseen.has(update.toolCallId)
     if (state !== 'running') {
       this.unseen.delete(update.toolCallId)
     }
-    const events: ProviderTimelineEvent[] = [
+    const keepsOpenText =
+      isUpdate &&
+      previous !== undefined &&
+      !previous.pending &&
+      !unseen &&
+      !pending &&
+      state === 'running'
+    return [
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${update.toolCallId}`,
         body,
         join,
+        ...(keepsOpenText ? { keepsOpenText } : {}),
         ...(unseen ? { keepsSavedCall: true as const } : {})
-      }
+      },
+      ...toolCompanionEvents(update, body, dialect, join, keepsOpenText)
     ]
-    for (const content of update.content ?? []) {
-      if (content.type === 'diff') {
-        events.push({
-          type: 'item.update',
-          item: `diff:${JSON.stringify([update.toolCallId, content.path])}`,
-          body: {
-            kind: 'diff',
-            path: content.path,
-            patch: journalPayload(
-              boundedPatch(content.path, content.oldText ?? '', content.newText)
-            )
-          },
-          join
-        })
-      } else if (
-        content.type === 'terminal' ||
-        (content.content.type !== 'text' && content.content.type !== 'image')
-      ) {
-        events.push({
-          type: 'provider.frame',
-          frameKind: `tool-content:${content.type}`,
-          payload: content,
-          join
-        })
-      }
-    }
-    return events
   }
+
+  callState = (
+    toolCallId: string
+  ): Pick<ToolSnapshot, 'body' | 'pending' | 'execute'> | undefined => this.tools.get(toolCallId)
 
   running(turn: string): boolean {
     for (const snapshot of this.tools.values()) {
@@ -329,6 +327,7 @@ export class AcpToolTimeline {
         this.endedCalls.set(key.slice(5), true)
       }
     }
+    this.backgrounded.endTurn()
   }
 
   dispose(): void {
@@ -337,5 +336,6 @@ export class AcpToolTimeline {
     this.unseen.clear()
     this.backgrounded.clear()
     this.endedCalls.clear()
+    this.subagentIds.clear()
   }
 }

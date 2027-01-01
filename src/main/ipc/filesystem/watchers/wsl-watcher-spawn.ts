@@ -16,3 +16,37 @@ export function spawnWslWatcherProcess(
     cwd: resolveWslInteropSpawnCwd()
   })
 }
+
+const POLL_INTERVAL_SECONDS = 2
+
+function quoteSafeFindName(name: string): string {
+  if (!/^[A-Za-z0-9_.-]+$/.test(name)) {
+    throw new Error(`Unsupported WSL watcher ignore name: ${name}`)
+  }
+  return `'${name}'`
+}
+
+function buildPruneExpression(ignoreDirs: readonly string[]): string {
+  if (ignoreDirs.length === 0) {
+    return ''
+  }
+  const names = ignoreDirs.map((name) => `-name ${quoteSafeFindName(name)}`).join(' -o ')
+  return `\\( -type d \\( ${names} \\) -prune \\) -o`
+}
+
+/** The in-distro poll: one NUL-framed snapshot of the root every POLL_INTERVAL_SECONDS. */
+export function buildSnapshotScript(ignoreDirs: readonly string[]): string {
+  const prune = buildPruneExpression(ignoreDirs)
+  return [
+    'set -efu',
+    'root=$1',
+    'while :; do',
+    "  printf '\\000\\036\\000'",
+    '  if [ -d "$root" ]; then',
+    `    find "$root" -mindepth 1 -maxdepth 2 ${prune} -printf '%y\\t%T@\\t%p\\0' 2>/dev/null || true`,
+    '  fi',
+    "  printf '\\000\\037\\000'",
+    `  sleep ${POLL_INTERVAL_SECONDS} || exit 0`,
+    'done'
+  ].join('\n')
+}

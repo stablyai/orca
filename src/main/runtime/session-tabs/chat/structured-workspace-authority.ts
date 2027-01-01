@@ -1,24 +1,24 @@
 import { dirname } from 'node:path'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredSessionRemovedWorkspaceKind } from '../../../../shared/agent-session/view/open-structured-agent-session'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredSessionRemovedWorkspaceKind } from '#shared/agent-session/view/open-structured-agent-session'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { resolveQualifiedFolderWorkspaceResult } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import { worktreeRetentionPathComparisonKey } from '../../../workspaces/catalog/worktree-retention-path-comparison'
 import { resolveFloatingWorkspacePath } from '../../../persistence/restoring-sessions/floating-workspace-normalization'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { resolveLocalProjectRuntimeForRepo } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { localWorktreePathPresence } from '../../../workspaces/catalog/local-worktree-path-presence'
 import {
@@ -31,6 +31,7 @@ import {
 } from '../../workspaces/catalog/runtime-folder-workspace'
 import { scanRuntimeWorktreesUntilNotOvertaken } from '../../workspaces/catalog/runtime-witnessed-worktree-scan'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import type { RuntimeWorktreeScanResult } from '../../workspaces/catalog/repo-worktree-resolution-scan'
 
 export class StructuredWorkspaceUnavailable extends Error {
@@ -61,6 +62,18 @@ function workspacePathsMatch(
   )
 }
 
+/** A moved project's workspace, from the moved-chat record where its row can't say. */
+function movedChatWorkspace(
+  store: RuntimeStore,
+  { executionHostId, workspaceId }: AgentSessionExecutionLocation
+): { path: string; registered: () => boolean } | null {
+  const path =
+    executionHostId === LOCAL_EXECUTION_HOST_ID ? wslMovedChatFolder(store, workspaceId) : null
+  return path === null
+    ? null
+    : { path, registered: () => wslMovedChatFolder(store, workspaceId) !== null }
+}
+
 // A retained record addresses a resource; only that resource's owner can admit publication.
 export async function prepareStructuredWorkspaceAuthority(
   store: RuntimeStore,
@@ -74,15 +87,16 @@ export async function prepareStructuredWorkspaceAuthority(
   let registered: () => boolean
   let repo: Repo | undefined
   let affirmative = false
-  if (folder?.type === 'folder') {
-    if (!store.getFolderWorkspaces || !store.getProjectGroups) {
-      throw new StructuredWorkspaceUnavailable('unknown')
-    }
+  const moved = movedChatWorkspace(store, location)
+  if (moved) {
+    // Its chats stay here; the host, not a scan here, owns its files.
+    ;({ path, registered } = moved)
+  } else if (folder?.type === 'folder') {
     const folderNow = () =>
       resolveQualifiedFolderWorkspaceResult(
         {
-          folderWorkspaces: store.getFolderWorkspaces?.(),
-          projectGroups: store.getProjectGroups?.(),
+          folderWorkspaces: store.getFolderWorkspaces(),
+          projectGroups: store.getProjectGroups(),
           repos: store.getRepos()
         },
         folder.folderWorkspaceId,

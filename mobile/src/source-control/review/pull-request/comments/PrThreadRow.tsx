@@ -8,34 +8,44 @@ import {
   type HostInstance
 } from 'react-native'
 import { ExternalLink, MoreHorizontal, Pencil, Trash2 } from 'lucide-react-native'
-import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import {
   getPRCommentGroupRoot,
   type PRCommentGroup
-} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { isBotPRComment } from '../../../../../../src/shared/source-control/review-comments/pr-comment-audience'
+} from '#shared/source-control/review-comments/pr-comment-groups'
+import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import { pressedStyle, spacing, type, type MobilePalette } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { canEditComment, isResolvableComment } from './pr-comment-actions'
+import {
+  canEditComment,
+  isResolvableComment,
+  prCommentAuthorName,
+  prCommentLocation
+} from './pr-comment-actions'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { PRCommentComposer } from './PRCommentComposer'
 import { PrCommentAvatar } from './PrCommentAvatar'
+import { PrHiddenCommentReason } from './PrHiddenCommentReason'
 import { PrTextLink } from '../PrTextLink'
 import { PrMarkdown } from '../PrMarkdown'
 import { commentRelativeTime } from './pr-comment-relative-time'
 import { prCommentSeverity, type PrCommentSeverity } from './pr-comment-severity'
 import { prCommentPreview, type PrCommentPreview } from './pr-comment-preview'
+import type { PendingPrPost } from './use-pending-pr-posts'
 
-export type PRCommentRepoSlug = { owner: string; repo: string; host?: string }
+export { prCommentAuthorName, prCommentLocation }
+
+type PRCommentRepoSlug = { owner: string; repo: string; host?: string }
 
 // Stable hook callbacks, so a row re-renders only when its own thread changes.
 export type PrThreadActions = {
+  provider?: 'github' | 'gitlab'
   reply: (comment: PRComment, body: string) => Promise<boolean>
   toggleResolve: (comment: PRComment) => Promise<boolean>
   editComment: (commentId: number, body: string) => Promise<boolean>
@@ -46,6 +56,9 @@ export type PrThreadActions = {
   isDeleteBusy: (commentId: number) => boolean
   // Where a reply to a comment waits until it is posted.
   draftKey: (replyTo: number) => string | null
+  // The person's own new comments and replies, oldest first.
+  postedIds: readonly number[]
+  pendingPosts: readonly PendingPrPost[]
   // Repo slug for the slug-addressed edit/delete RPCs; gates the affordances when absent.
   prRepo: PRCommentRepoSlug | null
 }
@@ -55,7 +68,7 @@ export type PrAskToFix = { label: string; onPress: () => void; busy: boolean; di
 export const PR_COMMENT_AVATAR = 32
 export const PR_COMMENT_INDENT = PR_COMMENT_AVATAR + spacing.md
 /** Where a comment's text starts on the page, and where the hairline under it starts. */
-export const PR_COMMENT_TEXT_INSET = LIST_ROW_PADDING + PR_COMMENT_INDENT
+const PR_COMMENT_TEXT_INSET = LIST_ROW_PADDING + PR_COMMENT_INDENT
 /** A touch target's real size; small controls reach it with negative margins, as pages ignore hitSlop. */
 export const PR_TOUCH_TARGET = 44
 const MORE_ICON = 18
@@ -63,19 +76,6 @@ const BODY_LINES = 3
 const NO_PREVIEW: PrCommentPreview = { text: '', wordless: null }
 // Draws a text action at its line's height while its touch box is 44 tall.
 const LINK_OVERHANG = -(PR_TOUCH_TARGET - type.buttonCompact.lineHeight) / 2
-
-export function prCommentLocation(comment: PRComment): string | null {
-  if (!comment.path) {
-    return null
-  }
-  const file = comment.path.split('/').pop() ?? comment.path
-  return comment.line ? `${file}:${comment.line}` : file
-}
-
-// The severity word marks a bot, so "[bot]" would repeat it.
-export function prCommentAuthorName(login: string): string {
-  return login.replace(/\[bot\]$/i, '')
-}
 
 // One thread as a list row: who and when, where, three lines of what they said, the latest reply, then text actions.
 export function PrThreadRow({
@@ -86,7 +86,8 @@ export function PrThreadRow({
   onOpenFile,
   onOpenThread,
   askToFix,
-  atLine = false
+  atLine = false,
+  timeLabel
 }: {
   group: PRCommentGroup
   actions?: PrThreadActions
@@ -99,6 +100,8 @@ export function PrThreadRow({
   askToFix?: PrAskToFix
   /** Drawn under its own line in the diff: no file line (it would repeat the line), and the full comment. */
   atLine?: boolean
+  /** In place of the comment's age, e.g. "Sending…". */
+  timeLabel?: string
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -115,16 +118,22 @@ export function PrThreadRow({
   const location = atLine ? null : prCommentLocation(root)
   const filePath = root.path
   const canResolve = actions !== undefined && isResolvableComment(root)
-  const resolveBusy = canResolve && root.threadId ? actions.isResolveBusy(root.threadId) : false
+  const resolveBusy = Boolean(canResolve && root.threadId && actions.isResolveBusy(root.threadId))
+  const isGitLab = actions?.provider === 'gitlab'
   const canMutate =
-    actions !== undefined && group.kind === 'standalone' && canEditComment(root, actions.prRepo)
-  // Every row opens its page, so a clamped comment can always be read in full; only threads take replies.
+    !isGitLab &&
+    actions !== undefined &&
+    group.kind === 'standalone' &&
+    canEditComment(root, actions.prRepo)
   const openThread = onOpenThread && !editing ? () => onOpenThread(false) : undefined
   const ask =
     askToFix && bot && group.kind === 'thread' && root.isResolved !== true ? askToFix : null
-  const replyInThread =
-    group.kind === 'thread' && onOpenThread ? () => onOpenThread(true) : undefined
-  // Under its own line in a diff the comment reads in full; the clamp is for the Comments list.
+  const primaryLink =
+    onOpenThread && !editing
+      ? !isGitLab && actions !== undefined && group.kind === 'thread'
+        ? { label: t('pullRequest.commentCard.reply', 'Reply'), onPress: () => onOpenThread(true) }
+        : { label: t('common.open', 'Open'), onPress: () => onOpenThread(false) }
+      : null
   const rootPreview = useMemo(
     () => (atLine ? NO_PREVIEW : prCommentPreview(root.body, severity !== null)),
     [atLine, root.body, severity]
@@ -140,15 +149,12 @@ export function PrThreadRow({
         : text
   const preview = shown(rootPreview)
   const replyPreview = shown(lastReplyPreview)
+  const openOnWebLabel = isGitLab
+    ? t('pullRequest.menu.openOnGitLab', 'Open on GitLab')
+    : t('pullRequest.screens.openOnGitHub', 'Open on GitHub')
   const menuGroups: ActionSheetAction[][] = [
     root.url
-      ? [
-          {
-            label: t('pullRequest.screens.openOnGitHub', 'Open on GitHub'),
-            icon: ExternalLink,
-            onPress: () => openExternalLink(root.url)
-          }
-        ]
+      ? [{ label: openOnWebLabel, icon: ExternalLink, onPress: () => openExternalLink(root.url) }]
       : [],
     canMutate
       ? [
@@ -169,7 +175,7 @@ export function PrThreadRow({
         ]
       : []
   ].filter((items) => items.length > 0)
-  const showLinks = actions !== undefined && !editing && (replyInThread || canResolve)
+  const showLinks = !editing && Boolean(primaryLink || canResolve || ask)
   const content = (
     <>
       <PrCommentAvatar login={root.author} size={PR_COMMENT_AVATAR} />
@@ -181,7 +187,7 @@ export function PrThreadRow({
               {prCommentAuthorName(root.author)}
             </Text>
             <Text style={styles.time} numberOfLines={1}>
-              {commentRelativeTime(root.createdAt, now, t)}
+              {timeLabel ?? commentRelativeTime(root.createdAt, now, t)}
             </Text>
           </View>
           {severity ? <SeverityWord severity={severity} /> : null}
@@ -200,6 +206,7 @@ export function PrThreadRow({
             </Pressable>
           ) : null}
         </View>
+        <PrHiddenCommentReason comment={root} />
         {location ? (
           <PrCommentFileLink
             location={location}
@@ -226,7 +233,7 @@ export function PrThreadRow({
           </View>
         ) : atLine ? (
           <View style={styles.markdown}>
-            <PrMarkdown content={root.body} url={root.url} />
+            <PrMarkdown content={root.body} imageUrls={root.bodyImageUrls} url={root.url} compact />
           </View>
         ) : preview ? (
           <Text style={styles.body} numberOfLines={BODY_LINES}>
@@ -246,10 +253,10 @@ export function PrThreadRow({
         ) : null}
         {showLinks ? (
           <View style={styles.links}>
-            {replyInThread ? (
+            {primaryLink ? (
               <PrTextLink
-                label={t('pullRequest.commentCard.reply', 'Reply')}
-                onPress={replyInThread}
+                label={primaryLink.label}
+                onPress={primaryLink.onPress}
                 style={styles.linkTarget}
               />
             ) : null}
@@ -282,9 +289,11 @@ export function PrThreadRow({
   )
   return (
     <>
-      {/* Touch only: a button role would hide the links and ⋯ inside from VoiceOver; Reply opens the thread. */}
+      {/* Touch only: accessible={false} keeps links and ⋯ reachable in VoiceOver; Reply or Open drills in. */}
       {openThread ? (
         <Pressable
+          accessible={false}
+          tabIndex={-1}
           style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
           onPress={openThread}
         >
@@ -343,7 +352,7 @@ export function PrCommentFileLink({
   )
 }
 
-export function severityColor(severity: PrCommentSeverity, colors: MobilePalette): string {
+function severityColor(severity: PrCommentSeverity, colors: MobilePalette): string {
   return severity === 'critical'
     ? colors.statusRed
     : severity === 'major'
@@ -381,7 +390,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   hairline: {
     position: 'absolute',
     left: PR_COMMENT_TEXT_INSET,
-    right: 0,
+    right: spacing.lg,
     bottom: 0,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator

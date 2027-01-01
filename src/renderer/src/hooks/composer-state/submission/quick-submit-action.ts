@@ -1,5 +1,4 @@
 import { useCallback } from 'react'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import { findPendingLinkedWorkItemCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -12,73 +11,50 @@ import {
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
+import { getComposerMemberDraft } from '@/lib/workspace/creation/composer-member-base-branches-draft'
 
-import type { ComposerModel } from '../composer-model'
+import type { ComposerGroups } from '../composer-groups'
 
-type QuickSubmitActionInput = Pick<
-  ComposerModel,
-  | 'effectiveLinkedPR'
-  | 'executeQuickCreation'
-  | 'fallbackCreatureName'
-  | 'isProjectGroupTarget'
-  | 'isSubmissionCancelled'
-  | 'linkedPR'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'onCreated'
-  | 'parsedLinkedIssueNumber'
-  | 'repoId'
-  | 'requiresExplicitSetupChoice'
-  | 'resolvePendingSmartGitHubSubmit'
-  | 'selectedRepo'
-  | 'selectedRepoRequiresConnection'
-  | 'selectedTargetNeedsVisibleHost'
-  | 'selectedWorkspaceTarget'
-  | 'revealSetupChoice'
-  | 'setCreateError'
-  | 'setCreating'
-  | 'setupDecision'
-  | 'showProjectRequiredError'
-  | 'sourceIntentBlocksCreate'
-  | 'sparseError'
-  | 'submitFolderTarget'
-  | 'taskSourceContext'
-  | 'telemetrySource'
->
-
-export function useQuickSubmitAction(input: QuickSubmitActionInput) {
+export function useQuickSubmitAction(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'derivedComposerState'
+    | 'setupScript'
+    | 'sparseCheckout'
+    | 'githubSubmitResolution'
+    | 'branchStartPointActions'
+    | 'folderSubmitOrchestration'
+    | 'quickCreationExecution'
+  >
+) {
+  const { draftScopeKey, isInFront, isSubmissionCancelled, onCreated } = groups.composerTargetStore
   const {
-    effectiveLinkedPR,
-    executeQuickCreation,
-    fallbackCreatureName,
     isProjectGroupTarget,
-    isSubmissionCancelled,
-    linkedPR,
-    linkedWorkItem,
-    name,
-    onCreated,
-    parsedLinkedIssueNumber,
     repoId,
-    requiresExplicitSetupChoice,
-    resolvePendingSmartGitHubSubmit,
     selectedRepo,
     selectedRepoRequiresConnection,
     selectedTargetNeedsVisibleHost,
-    selectedWorkspaceTarget,
-    revealSetupChoice,
-    setCreateError,
-    setCreating,
-    setupDecision,
-    showProjectRequiredError,
-    sourceIntentBlocksCreate,
-    sparseError,
-    submitFolderTarget,
-    taskSourceContext,
-    telemetrySource
-  } = input
+    selectedWorkspaceTarget
+  } = groups.runtimeTargetSelection
+  const { name } = groups.sourceContextState
+  const { linkedGitLabMR, linkedPR, sourceIntentBlocksCreate } = groups.workspaceIdentityState
+  const { setCreateError, setCreating, stopForSetupChoice } = groups.asyncComposerState
+  const { effectiveLinkedPR, fallbackCreatureName, parsedLinkedIssueNumber } =
+    groups.derivedComposerState
+  const { decision: setupDecision, needsChoice } = groups.setupScript
+  const { error: sparseError } = groups.sparseCheckout
+  const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
+  const { showProjectRequiredError } = groups.branchStartPointActions
+  const { submitFolderTarget } = groups.folderSubmitOrchestration
+  const { executeQuickCreation } = groups.quickCreationExecution
 
   const submitQuick = useCallback(
-    async (requestedAgent: TuiAgent | null, options?: QuickSubmitOptions): Promise<void> => {
+    async (requestedAgent: string | null, options: QuickSubmitOptions): Promise<void> => {
       if (isProjectGroupTarget) {
         await submitFolderTarget(requestedAgent, options)
         return
@@ -86,9 +62,9 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
 
       const workspaceNameSeed = getWorkspaceSeedName({
         explicitName: name,
-        prompt: '',
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
+        linkedGitLabMR,
         fallbackName: fallbackCreatureName
       })
 
@@ -132,49 +108,65 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       )
 
       if (pendingCreationId) {
-        liveStore.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
-        liveStore.setActivePendingWorktreeCreation(pendingCreationId)
-        liveStore.setActiveView('terminal')
-        liveStore.setSidebarOpen(true)
-        onCreated?.()
+        if (isInFront?.() !== false) {
+          liveStore.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
+          liveStore.setActivePendingWorktreeCreation(pendingCreationId)
+          liveStore.setActiveView('terminal')
+          liveStore.setSidebarOpen(true)
+        }
+        onCreated?.('elsewhere')
         return
       }
 
-      if (requiresExplicitSetupChoice && !setupDecision) {
+      if (needsChoice) {
         // The Run/Skip choice lives in Advanced; reveal it rather than refuse silently.
-        revealSetupChoice()
+        stopForSetupChoice()
         return
       }
 
       setCreateError(null)
 
+      // Snapshot per-member base-branch overrides synchronously before scheduling the 1.5s handoff,
+      // which can close & unmount the composer while resolvePendingSmartGitHubSubmit() is still in flight.
+      const activeProjectId =
+        workspaceRunContext?.projectId ??
+        (selectedWorkspaceTarget.status === 'ready'
+          ? selectedWorkspaceTarget.target.projectId
+          : null) ??
+        useAppStore.getState().projectHostSetups.find((entry) => entry.repoId === repoId)
+          ?.projectId ??
+        null
+      const memberDraft = getComposerMemberDraft(draftScopeKey, activeProjectId)
+
       setCreating(true)
+      const startPageDraft = options.startPageDraft
       const handoff = scheduleComposerCreateHandoff({
         stagingRequest: {
           repoId,
           workspaceRunContext,
           name: workspaceNameSeed,
+          nameWasGenerated: !name.trim() && workspaceNameSeed === fallbackCreatureName,
           ...(parsedLinkedIssueNumber != null ? { linkedIssue: parsedLinkedIssueNumber } : {}),
           ...(effectiveLinkedPR != null ? { linkedPR: effectiveLinkedPR } : {}),
           setupDecision: setupDecision ?? 'inherit',
           agent: requestedAgent,
+          showChatWhilePreparing: options.launchChoice?.route === 'structured-native-chat',
           pendingFirstAgentMessageRename: false,
           note: '',
           startupPlan: null,
           quickPrompt: '',
-          quickTelemetry: null
+          quickTelemetry: null,
+          ...(startPageDraft ? { startPageDraft } : {})
         },
         // Why: closing (even under "Create more") keeps a later dismiss from cancelling this submit.
-        onHandOff: () => onCreated?.(),
+        onHandOff: () => onCreated?.('creating'),
         isCancelled: isSubmissionCancelled,
-        reopenComposer: () =>
-          useAppStore.getState().openModal('new-workspace-composer', {
-            prefilledName: name,
-            initialRepoId: repoId,
-            linkedWorkItem,
-            taskSourceContext,
-            telemetrySource
-          })
+        isInFront,
+        reopenComposer: () => {
+          if (!options.onReopen?.()) {
+            options.openForm()
+          }
+        }
       })
       try {
         const smartGitHubSettlement = await settleComposerSubmit(
@@ -191,7 +183,17 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           workspaceRunContext,
           repoId,
           options,
-          handoff
+          startPageDraft
+            ? {
+                ...handoff,
+                start: (request) => handoff.start({ ...request, startPageDraft })
+              }
+            : handoff,
+          memberDraft,
+          {
+            activeWorkspaceKey: liveStore.activeWorkspaceKey,
+            activeWorkspaceExecutionHostId: liveStore.activeWorkspaceExecutionHostId
+          }
         )
       } catch (error) {
         if (isSubmissionCancelled()) {
@@ -209,33 +211,33 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       }
     },
     [
+      draftScopeKey,
       effectiveLinkedPR,
       executeQuickCreation,
       fallbackCreatureName,
+      isInFront,
       isProjectGroupTarget,
       isSubmissionCancelled,
+      linkedGitLabMR,
       linkedPR,
-      linkedWorkItem,
       name,
       onCreated,
       parsedLinkedIssueNumber,
       repoId,
-      requiresExplicitSetupChoice,
+      needsChoice,
       resolvePendingSmartGitHubSubmit,
       selectedRepo,
       selectedRepoRequiresConnection,
       selectedTargetNeedsVisibleHost,
       selectedWorkspaceTarget,
-      revealSetupChoice,
+      stopForSetupChoice,
       setCreateError,
       setCreating,
       setupDecision,
       showProjectRequiredError,
       sourceIntentBlocksCreate,
       sparseError,
-      submitFolderTarget,
-      taskSourceContext,
-      telemetrySource
+      submitFolderTarget
     ]
   )
 

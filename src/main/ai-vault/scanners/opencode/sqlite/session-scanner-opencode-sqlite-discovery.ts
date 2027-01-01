@@ -1,8 +1,8 @@
 import { basename, dirname, extname, join } from 'node:path'
-import type { AiVaultScanIssue } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import { discoverFiles } from '../../../discovery/session-scanner-discovery'
-import { splitOpenCodeSqliteCandidate } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
-import { isOpenCodeV2DatabaseName } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-database-name'
+import { splitOpenCodeSqliteCandidate } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { isOpenCodeV2DatabaseName } from '#shared/agent-session/lifecycle/provider-handles/opencode-database-name'
 import {
   listForHost,
   listOpenCodeSqliteSessionsViaWorker,
@@ -15,7 +15,7 @@ import {
   scanIssueTextFromError
 } from '../../../parsing/session-scan-issues'
 import { throwIfAiVaultScanCancelled } from '../../../scan-lifecycle/ai-vault-scan-cancellation'
-import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type {
   AiVaultScanOptions,
   FileWithMtime,
@@ -50,7 +50,7 @@ export async function discoverStandaloneSqliteSessions(
     return empty
   }
   const dbIssues: AiVaultScanIssue[] = []
-  const skipRecent = agent === 'devin' && scopeOnlyScan(options)
+  const skipRecent = scopeOnlyScan(options)
   const list = (scopePaths?: readonly string[]) =>
     listForHost({
       agent,
@@ -114,10 +114,12 @@ export async function discoverOpenCodeSessions(args: {
   limitPerAgent: number
   issues: AiVaultScanIssue[]
   scopePaths?: readonly string[]
+  scopeOnly?: boolean
   statCache?: AiVaultScanOptions['statCache']
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
   const walksScope = scopeWalksAgentFiles('opencode', args.scopePaths)
+  const skipRecent = scopeOnlyScan(args)
   // Beta databases hold only v2 sessions, so v1 listings skip them.
   const v1DbPaths = args.dbPaths.filter((path) => !isOpenCodeV2DatabaseName(basename(path)))
   const listSqlite = (scopePaths?: readonly string[]) =>
@@ -142,7 +144,7 @@ export async function discoverOpenCodeSessions(args: {
     await Promise.all([
       legacyDiscovery,
       legacyDiscovery.then((legacy) => storedLegacySessionIds(args.dbPaths, legacy, args.signal)),
-      listSqlite(),
+      skipRecent ? [] : listSqlite(),
       walksScope ? listSqlite(args.scopePaths) : undefined,
       args.opencode2Discovery
     ])

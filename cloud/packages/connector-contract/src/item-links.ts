@@ -1,7 +1,7 @@
 // An agent points at a piece of its tracked work with a Markdown link to `item:<number>`. The machine
 // and the connector each decide what becomes of those links before text goes out, on the same
 // CommonMark tree, so code, images and escaped brackets are never touched. The machine imports this
-// file as is (src/main/connector-cloud/connector-item-links.ts); both run test-fixtures/item-links.json.
+// file as is (src/main/connector-cloud/connector-item-links.ts).
 
 /** Listed by a cloud that signs item links into Open in Orca links, and by a machine that sends
  *  only the ones it can open. Kept out of CONNECTOR_CLOUD_FEATURES: only the code that signs lists it. */
@@ -60,7 +60,9 @@ export function rewriteItemLinks(
     if ('keep' in decided) {
       continue
     }
-    const written = 'url' in decided ? `[${link.label}](${decided.url})` : link.label
+    // A blank label would leave no text, which the contract refuses. Not `#N`: GitHub would link that.
+    const label = link.label.trim() ? link.label : `item ${link.number}`
+    const written = 'url' in decided ? `[${label}](${decided.url})` : label
     out = out.slice(0, link.start) + written + out.slice(link.end)
   }
   return out

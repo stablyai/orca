@@ -1,25 +1,29 @@
-import { useMemo, useRef, useState } from 'react'
-import { FlatList, Platform, Text, View, type ViewStyle } from 'react-native'
+import { useCallback, useMemo, useState } from 'react'
+import { Platform, Text, View, VirtualizedList, type ViewStyle } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { MobileHighlightedDiffLine } from '../session-documents/mobile-file-syntax'
 import type { MobileDiffLine } from '../../source-control/review/diff-state/mobile-diff-lines'
 import {
   MobileDiffReviewCharWidthProbe,
   MobileDiffReviewLine,
-  mobileCodeLineColumns,
   mobileCodeRowWidth,
   mobileDiffReviewGutterWidth,
   mobileDiffReviewNumberWidth
 } from '../../source-control/review/diff-screen/MobileDiffReviewLine'
+import {
+  EXPAND_LINE_BUTTON_WIDTH,
+  computeExpandedCodeColumns,
+  nextExpandedLineLimits
+} from '../session-documents/mobile-code-line-display'
+import { useCodeLineMetrics } from '../session-documents/use-code-line-metrics'
 import { formatPreviewByteLength } from './mobile-file-preview-response'
 import {
-  MOBILE_FILE_PREVIEW_LINE_HEIGHT,
-  scrollOffsetForPreviewLine
-} from './mobile-file-preview-line-column'
-import { buildMobileFilePreviewLines } from './mobile-file-preview-syntax'
+  createMobileFilePreviewDocument,
+  type MobileFilePreviewDocument
+} from './mobile-file-preview-syntax'
 import { filePreviewStylesSheet } from './mobile-file-preview-styles'
+import { PREVIEW_LIST_BOTTOM, usePreviewScroll } from './use-preview-scroll'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 type PreviewLine = MobileHighlightedDiffLine<MobileDiffLine>
@@ -27,75 +31,118 @@ type PreviewLine = MobileHighlightedDiffLine<MobileDiffLine>
 const NO_NOTES: readonly never[] = []
 const NO_STALE: ReadonlySet<string> = new Set()
 const noop = () => {}
-// codeListContent's top padding: room above line 1, so it doesn't sit against the bar.
-const LIST_TOP = spacing.sm
+const getPreviewLineCount = (document: MobileFilePreviewDocument): number => document.lineCount
+const getPreviewLine = (document: MobileFilePreviewDocument, index: number): PreviewLine =>
+  document.getLine(index)
+const keyExtractor = (line: PreviewLine): string => String(line.newLineNumber)
 
 /** Source on the diff screen's renderer: a pinned line-number gutter, lines that scroll sideways, the target line tinted. */
 export function MobileFilePreviewSourceText({
   relativePath,
   content,
+  language,
   truncated,
   byteLength,
-  initialLine
+  initialLine,
+  accessibilityLabel
 }: {
   relativePath: string
   content: string
+  language?: string
   truncated?: boolean
   byteLength?: number
   initialLine?: number
+  accessibilityLabel?: string
 }) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const insets = useSafeAreaInsets()
-  const lines = useMemo(
-    () => buildMobileFilePreviewLines(relativePath, content),
-    [content, relativePath]
+  const document = useMemo(
+    () => createMobileFilePreviewDocument(relativePath, content, language),
+    [content, language, relativePath]
   )
-  const [charWidth, setCharWidth] = useState(0)
+  const { charWidth, lineHeight: measuredLineHeight, measure } = useCodeLineMetrics()
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
-  const numberWidth = mobileDiffReviewNumberWidth(String(lines.length).length, charWidth)
-  const codeColumns = useMemo(
-    () => lines.reduce((widest, line) => Math.max(widest, mobileCodeLineColumns(line.text)), 0),
-    [lines]
+  const [expanded, setExpanded] = useState<{
+    doc: MobileFilePreviewDocument
+    limits: ReadonlyMap<number, number>
+  }>(() => ({ doc: document, limits: new Map() }))
+  const expandedLimits = expanded.doc === document ? expanded.limits : null
+  const expandLine = useCallback(
+    (lineIndex: number) =>
+      setExpanded((cur) => ({
+        doc: document,
+        limits: nextExpandedLineLimits(cur.doc === document ? cur.limits : undefined, lineIndex)
+      })),
+    [document]
   )
-  const rowFrame: ViewStyle =
-    Platform.OS === 'web' && charWidth > 0
-      ? {
-          width: Math.max(
-            viewport.width,
-            mobileCodeRowWidth(
-              mobileDiffReviewGutterWidth(numberWidth, 'file'),
-              codeColumns,
-              charWidth
+  const numberWidth = mobileDiffReviewNumberWidth(String(document.lineCount).length, charWidth)
+  const displayColumns = useMemo(
+    () =>
+      computeExpandedCodeColumns(
+        document.maxColumns,
+        expandedLimits,
+        (index) => document.getLine(index).text
+      ),
+    [document, expandedLimits]
+  )
+  const rowFrame = useMemo<ViewStyle>(
+    () =>
+      Platform.OS === 'web'
+        ? {
+            minWidth: '100%',
+            width: Math.max(
+              viewport.width,
+              mobileCodeRowWidth(
+                mobileDiffReviewGutterWidth(numberWidth, 'file'),
+                displayColumns,
+                charWidth
+              ) + (document.hasLongLines ? EXPAND_LINE_BUTTON_WIDTH : 0)
             )
-          )
-        }
-      : {}
+          }
+        : {},
+    [charWidth, displayColumns, document.hasLongLines, numberWidth, viewport.width]
+  )
   const t = useMobileTranslation()
-  const target = initialLine && initialLine <= lines.length ? initialLine : null
+  const target = initialLine && initialLine <= document.lineCount ? initialLine : null
   // A line past what loaded (a truncated file, or one that shrank since the link) opens at the end, saying so.
-  const pastEnd = initialLine !== undefined && initialLine > lines.length
-  const bottomPadding = insets.bottom + spacing.xl
+  const pastEnd = initialLine !== undefined && initialLine > document.lineCount
+  const renderLine = useCallback(
+    ({ item: line, index }: { item: PreviewLine; index: number }) => (
+      <View style={rowFrame}>
+        <MobileDiffReviewLine
+          line={line}
+          comments={NO_NOTES}
+          staleCommentIds={NO_STALE}
+          numberWidth={numberWidth}
+          selected={line.newLineNumber === target}
+          onEditNote={noop}
+          lineIndex={index}
+          displayLimit={expandedLimits?.get(index)}
+          onExpandLine={expandLine}
+          variant="file"
+        />
+      </View>
+    ),
+    [expandLine, expandedLimits, numberWidth, rowFrame, target]
+  )
 
-  // One jump per file and target, once the list knows its height.
-  const listRef = useRef<FlatList<PreviewLine>>(null)
-  const revealedRef = useRef<string | null>(null)
-  const revealKey = initialLine ? `${relativePath}:${initialLine}` : null
-  const reveal = (viewportHeight: number) => {
-    if (!revealKey || viewportHeight === 0 || revealedRef.current === revealKey) {
-      return
-    }
-    revealedRef.current = revealKey
-    const listEnd = LIST_TOP + lines.length * MOBILE_FILE_PREVIEW_LINE_HEIGHT + bottomPadding
-    listRef.current?.scrollToOffset({
-      offset: target
-        ? scrollOffsetForPreviewLine(target, { topInset: LIST_TOP, viewportHeight })
-        : Math.max(0, listEnd - viewportHeight),
-      animated: false
+  const { listRef, highlightRevision, getItemLayout, initialScrollIndex, handleScroll } =
+    usePreviewScroll({
+      relativePath,
+      document,
+      initialLine,
+      target,
+      viewport,
+      measuredLineHeight
     })
-  }
+
+  const listExtraData = useMemo(
+    () => ({ highlightRevision, expandedLimits, numberWidth, rowFrame, target }),
+    [expandedLimits, highlightRevision, numberWidth, rowFrame, target]
+  )
 
   return (
-    <View style={styles.scroll}>
+    <View style={[styles.scroll, { paddingBottom: insets.bottom }]}>
       {truncated ? (
         <MobileFilePreviewTruncatedNote byteLength={byteLength ?? content.length} bar />
       ) : null}
@@ -114,36 +161,31 @@ export function MobileFilePreviewSourceText({
               )}
         </Text>
       ) : null}
-      <MobileDiffReviewCharWidthProbe onCharWidth={setCharWidth} />
-      <FlatList<PreviewLine>
+      <MobileDiffReviewCharWidthProbe onMeasure={measure} />
+      <VirtualizedList
         ref={listRef}
-        data={lines}
+        data={document}
+        extraData={listExtraData}
+        getItemCount={getPreviewLineCount}
+        getItem={getPreviewLine}
+        initialNumToRender={32}
+        maxToRenderPerBatch={32}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === 'android'}
+        onScroll={handleScroll}
+        accessibilityLabel={accessibilityLabel}
         style={styles.scroll}
-        contentContainerStyle={[styles.codeListContent, { paddingBottom: bottomPadding }]}
-        keyExtractor={(line) => String(line.newLineNumber)}
-        getItemLayout={(_data, index) => ({
-          length: MOBILE_FILE_PREVIEW_LINE_HEIGHT,
-          offset: LIST_TOP + index * MOBILE_FILE_PREVIEW_LINE_HEIGHT,
-          index
-        })}
+        contentContainerStyle={[styles.codeListContent, { paddingBottom: PREVIEW_LIST_BOTTOM }]}
+        keyExtractor={keyExtractor}
+        getItemLayout={getItemLayout}
+        initialScrollIndex={initialScrollIndex}
         onLayout={(event) => {
           const { width, height } = event.nativeEvent.layout
-          setViewport({ width, height })
-          reveal(height)
+          setViewport((current) =>
+            current.width === width && current.height === height ? current : { width, height }
+          )
         }}
-        renderItem={({ item: line }) => (
-          <View style={rowFrame}>
-            <MobileDiffReviewLine
-              line={line}
-              comments={NO_NOTES}
-              staleCommentIds={NO_STALE}
-              numberWidth={numberWidth}
-              selected={line.newLineNumber === target}
-              onEditNote={noop}
-              variant="file"
-            />
-          </View>
-        )}
+        renderItem={renderLine}
       />
     </View>
   )

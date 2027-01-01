@@ -17,6 +17,7 @@ import {
   type PaletteExtraSlot
 } from './worktree-jump-palette-extra-list-entries'
 import { appendMultiPrimaryPaletteSections } from './worktree-jump-palette-multi-primary-entries'
+import { TYPED_QUERY_LEADING_PREVIEW } from '@/components/cmd-j/palette-section-render-cap'
 import type { WorktreeJumpPaletteSections } from './use-worktree-jump-palette-sections'
 import type { WorktreeJumpPaletteWorktrees } from '../workspaces/use-worktree-jump-palette-worktrees'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
@@ -35,6 +36,7 @@ export function useWorktreeJumpPaletteListEntries({
   hasQuery,
   openTabsLeadSections,
   paletteSections,
+  chatPlacement,
   showCreateAction,
   autoSelectedItemIdRef,
   taskSourceUrl,
@@ -45,7 +47,11 @@ export function useWorktreeJumpPaletteListEntries({
 }: WorktreeJumpPaletteListEntriesInput) {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const { listEntries, defaultSelectionStart } = useMemo(() => {
+  const {
+    listEntries,
+    defaultSelectionStart,
+    chatSlotEnd = 0
+  } = useMemo(() => {
     if (botScopeEntries) {
       return { listEntries: botScopeEntries, defaultSelectionStart: 0 }
     }
@@ -72,7 +78,26 @@ export function useWorktreeJumpPaletteListEntries({
           )
         : undefined
     const visibleMiddleItems = middleItems.filter((item) => item !== browserNavigationItem)
-    const pushTasks = (): void => {
+    const extraSections = [...visibleExtraSections, chatPlacement.slot, chatPlacement.end]
+    // Where the next past chat would go, whether or not one is listed yet.
+    let chatSlotEnd = 0
+    let chatSlotRows = 0
+    const bestMiddleItem = visibleMiddleItems[0]
+    // Settings pages found only by their settings' keywords must not take Enter from a task.
+    const tasksLeadMiddle =
+      bestMiddleItem?.type === 'settings' && bestMiddleItem.result.qualityClass === 'fuzzy-evidence'
+    const pushCreate = (): void => {
+      if (showCreateAction) {
+        entries.push({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
+      }
+    }
+    const pushTasksAndCreate = (): void => {
+      // Keep the lone Create row in place when asynchronous task results or chats arrive.
+      const createFirst = entries.length === chatSlotRows && !tasksLeadMiddle
+      if (createFirst && showCreateAction) {
+        entries.unshift({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
+        chatSlotEnd += 1
+      }
       if (taskItems.length) {
         entries.push({
           id: '__header_tasks__',
@@ -81,6 +106,13 @@ export function useWorktreeJumpPaletteListEntries({
         })
         appendPaletteListEntries(entries, taskItems)
       }
+      if (tasksLeadMiddle) {
+        pushMiddleSection()
+      }
+      if (!createFirst) {
+        pushCreate()
+      }
+      pushExtras('list-end')
     }
     const pushOverflowHint = (id: string, overflowCount: number, onSeeMore?: () => void): void => {
       if (overflowCount > 0) {
@@ -95,9 +127,14 @@ export function useWorktreeJumpPaletteListEntries({
       }
     }
     const pushExtras = (slot: PaletteExtraSlot): void => {
-      entries.push(
-        ...buildPaletteExtraSectionEntries(visibleExtraSections, slot, t, handleExpandSection)
-      )
+      const start = entries.length
+      entries.push(...buildPaletteExtraSectionEntries(extraSections, slot, t, handleExpandSection))
+      if (slot === (chatPlacement.slot.leads ? 'leading' : 'after-tabs')) {
+        chatSlotRows = entries.length - start
+        // New rows go above the slot's own "See more", so a selected one is not above them.
+        const endsInHint = chatSlotRows > 0 && entries.at(-1)?.type === 'hint'
+        chatSlotEnd = entries.length - Number(endsInHint)
+      }
     }
     const showWorktreeHeader = visibleWorktreeItems.length > 0
     const showOpenTabsHeader = visibleOpenTabItems.length > 0
@@ -150,6 +187,21 @@ export function useWorktreeJumpPaletteListEntries({
         handleExpandSection('open-tabs')
       )
     }
+    const pushMiddleSection = (): void => {
+      if (visibleMiddleItems.length > 0) {
+        if (showMiddleHeader) {
+          entries.push({
+            id: '__header_actions_settings__',
+            type: 'section-header',
+            label: t('auto.components.WorktreeJumpPalette.088d66d980', 'Actions & Settings')
+          })
+        }
+        appendPaletteListEntries(entries, visibleMiddleItems)
+        pushOverflowHint('__hint_middle_overflow__', middleOverflowCount, () =>
+          handleExpandSection('middle')
+        )
+      }
+    }
     const pushProjectAndMiddleSections = (): void => {
       if (visibleProjectTargetItems.length > 0) {
         if (showProjectTargetHeader) {
@@ -167,18 +219,8 @@ export function useWorktreeJumpPaletteListEntries({
           handleExpandSection('projects')
         )
       }
-      if (visibleMiddleItems.length > 0) {
-        if (showMiddleHeader) {
-          entries.push({
-            id: '__header_actions_settings__',
-            type: 'section-header',
-            label: t('auto.components.WorktreeJumpPalette.088d66d980', 'Actions & Settings')
-          })
-        }
-        appendPaletteListEntries(entries, visibleMiddleItems)
-        pushOverflowHint('__hint_middle_overflow__', middleOverflowCount, () =>
-          handleExpandSection('middle')
-        )
+      if (!tasksLeadMiddle) {
+        pushMiddleSection()
       }
     }
     // Issue/PR URLs put linked worktrees first for Enter-to-jump while keeping create underneath.
@@ -186,9 +228,7 @@ export function useWorktreeJumpPaletteListEntries({
       if (visibleWorktreeItems.length > 0) {
         pushWorktreeSection()
       }
-      if (showCreateAction) {
-        entries.push({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
-      }
+      pushCreate()
       if (browserNavigationItem) {
         entries.push(browserNavigationItem)
       }
@@ -206,7 +246,11 @@ export function useWorktreeJumpPaletteListEntries({
     if (browserNavigationItem) {
       entries.push(browserNavigationItem)
     }
-    if (multiPrimaryFirstScreen && multiPrimaryLayout) {
+    if (multiPrimaryLayout) {
+      const middleFirst = middleLeadsSections && !multiPrimaryFirstScreen
+      if (middleFirst) {
+        pushProjectAndMiddleSections()
+      }
       pushExtras('leading')
       appendMultiPrimaryPaletteSections({
         entries,
@@ -219,22 +263,28 @@ export function useWorktreeJumpPaletteListEntries({
         pushExtras
       })
       pushExtras('after-workspaces')
-      pushProjectAndMiddleSections()
-      pushTasks()
-      if (showCreateAction) {
-        entries.push({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
+      if (!middleFirst) {
+        pushProjectAndMiddleSections()
       }
-      return { listEntries: entries, defaultSelectionStart: 0 }
+      pushTasksAndCreate()
+      return { listEntries: entries, defaultSelectionStart: 0, chatSlotEnd }
     }
     if (middleLeadsSections) {
       pushProjectAndMiddleSections()
     }
     pushExtras('leading')
+    const liveStart = entries.length
     if (openTabsLeadSections) {
       pushOpenTabSection()
+      pushExtras('after-tabs')
     }
     pushExtras('before-workspaces')
     pushWorktreeSection()
+    if (!openTabsLeadSections) {
+      pushExtras('after-tabs')
+    }
+    // Chats that arrive late make room in a single long list after its first rows.
+    chatSlotEnd = Math.min(chatSlotEnd, liveStart + 1 + TYPED_QUERY_LEADING_PREVIEW)
     pushExtras('after-workspaces')
     if (!middleLeadsSections) {
       pushProjectAndMiddleSections()
@@ -242,14 +292,12 @@ export function useWorktreeJumpPaletteListEntries({
     if (!openTabsLeadSections) {
       pushOpenTabSection()
     }
-    pushTasks()
-    if (showCreateAction) {
-      entries.push({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
-    }
-    return { listEntries: entries, defaultSelectionStart: 0 }
+    pushTasksAndCreate()
+    return { listEntries: entries, defaultSelectionStart: 0, chatSlotEnd }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
   }, [
     botScopeEntries,
+    chatPlacement,
     handleExpandSection,
     hasQuery,
     middleLeadsSections,
@@ -298,7 +346,8 @@ export function useWorktreeJumpPaletteListEntries({
     listEntryRenderKeys,
     selectableItems,
     selectionItemIds,
-    defaultSelectionItemId
+    defaultSelectionItemId,
+    chatSlotEnd
   }
 }
 

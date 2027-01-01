@@ -1,21 +1,51 @@
+import { structuredAgentSessionTurnFailureLine } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   automationRunResultNotRecorded,
-  resolveChatAutomationRun
+  resolveChatAutomationRun,
+  withProviderDetail
 } from './automation-chat-run-observation'
 
-import type { JournalPublication } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import {
-  readAgentJournalTurn,
-  readAgentJournalTurnOutcome
-} from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  observeStructuredSend,
+  structuredSendEvidenceChanged,
+  type StructuredSendObservationHost
+} from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
+import { structuredAgentSessionSendTurn } from '#shared/structured-agent-session-send-turn'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readAutomationRunReceipt } from '../launch/automation-run-receipt'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
+import { createLimitFollower, reportLimitRun, sendTakenBack } from './limit-continuation'
+import { ownerNoticeDatabaseLoading, runtimeNoticeDeps } from './automation-run-owner-notice'
+
+export type ObserveAutomationChatRunOptions = {
+  automation?: Automation
+  quietMs?: number
+}
+
+/** The run's prompt message id: run-derived for self-sent runs, or from its accepted chat receipt. */
+export function resolveAutomationChatRunMessageId(
+  store: Parameters<typeof readAutomationRunReceipt>[0] | undefined,
+  run: Pick<AutomationRun, 'id' | 'createdAt' | 'chatSessionId'>,
+  sentByRun: boolean
+): string | null {
+  if (sentByRun) {
+    return automationRunOperationId(run, 'run-message')
+  }
+  const receipt = store ? readAutomationRunReceipt(store, run) : null
+  return receipt?.kind === 'chat' && receipt.sessionId === run.chatSessionId && receipt.accepted
+    ? receipt.messageId
+    : null
+}
 
 /** `sentByRun`: the run sent its prompt into an existing or new chat itself, under its run-derived
  *  message id, rather than through a launch that leaves a receipt. */
@@ -23,55 +53,71 @@ export async function observeAutomationChatRun(
   runtime: OrcaRuntimeService,
   run: AutomationRun,
   signal: AbortSignal,
-  sentByRun = false
+  sentByRun = false,
+  options?: ObserveAutomationChatRunOptions
 ): Promise<AutomationRunCompletionObservation> {
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!host || !run.chatSessionId) {
     throw new Error('Chat session unavailable')
   }
-  const store = await runtime.openAgentSessionRecordStore()
-  const receipt = readAutomationRunReceipt(store, run)
-  const agent =
-    tuiAgentDisplayName(store.getConversation(run.chatSessionId)?.provider ?? 'Agent') ?? 'Agent'
-  const messageId = sentByRun
-    ? automationRunOperationId(run, 'run-message')
-    : receipt?.kind === 'chat' && receipt.sessionId === run.chatSessionId && receipt.accepted
-      ? receipt.messageId
-      : null
-  if (!messageId) {
+  const store = await runtime.parts.host.openAgentSessionRecordStore()
+  const provider = store.getConversation(run.chatSessionId)?.provider
+  const agent = tuiAgentDisplayName(provider ?? 'Agent') ?? 'Agent'
+  const originalId = resolveAutomationChatRunMessageId(store, run, sentByRun)
+  if (!originalId) {
     return {
       status: 'dispatch_failed',
-      error: `${agent} could not confirm this run's prompt. Open the chat before running again.`
+      ...automationRunFailure('agentCouldNotConfirmPromptOpenChat', { agent })
     }
   }
   const sessionId = run.chatSessionId
+  const automation =
+    options?.automation ??
+    runtime.parts.host
+      .requireStore()
+      .listAutomations()
+      .find((entry) => entry.id === run.automationId)
+  await ownerNoticeDatabaseLoading(run, automation, runtime.parts.bots.records.list())
   return new Promise((resolve, reject) => {
     let release: (() => void) | undefined
     let stopTurnEnds: (() => void) | undefined
-    let settled = false
-    let reading = false
-    let dirty = false
-    let fingerprint = ''
-    let observed = Promise.resolve()
-    let source: JournalPublication['source'] = null
-    let currentJournal: JournalPublication['journal'] = null
-    let cursor: JournalPublication['cursor']
-    let revision = 0
-    let submissionId = messageId
-    let providerItemId: string | null = null
-    let turnItemId: string | null = null
+    const state: ChatRunState = { settled: false, turnItemId: null }
+    let epoch = ''
+    const limit = createLimitFollower(host, sessionId)
+    let stopLimit: (() => void) | undefined
+    const noticeWatcher = createAutomationChatRunNoticeWatcher({
+      run,
+      sessionId,
+      automation,
+      bots: runtime.parts.bots.records.list(),
+      host,
+      deps: runtimeNoticeDeps(runtime),
+      getTurnItemId: () => state.turnItemId,
+      quietMs: options?.quietMs
+    })
     const finish = (result?: AutomationRunCompletionObservation, error?: unknown): void => {
-      if (settled) {
+      if (state.settled) {
         return
       }
-      settled = true
-      source = null
-      currentJournal = null
-      cursor = undefined
+      state.settled = true
+      noticeWatcher?.dispose()
       clearTimeout(deadline)
       signal.removeEventListener('abort', abort)
       release?.()
+      stopLimit?.()
+      if (result && limit.followed) {
+        reportLimitRun(
+          provider,
+          'chat',
+          result.status === 'completed'
+            ? 'completed'
+            : result.errorCode === 'agentNoResultWithin6h'
+              ? 'timed_out'
+              : 'failed',
+          limit.followed
+        )
+      }
       stopTurnEnds?.()
       if (error) {
         reject(error)
@@ -80,118 +126,51 @@ export async function observeAutomationChatRun(
       }
     }
     const abort = (): void => finish(undefined, new Error('request_aborted'))
-    const deadline = setTimeout(
-      () =>
-        finish({
-          status: 'dispatch_failed',
-          error: `${agent} did not report a result within 6 hours. Open the chat before running again.`
-        }),
-      Math.max(1, (run.dispatchedAt ?? run.createdAt) + 6 * 60 * 60 * 1000 - Date.now())
-    )
-    // Keys and reads start when called, so a later turn id cannot change an earlier hint's answer.
-    const interest = async (): Promise<string> => {
-      const journal = currentJournal
-      const card = await journal?.queuedMessages.get(messageId)
-      const turnId = turnItemId
-      const [entry, root] = await Promise.all([
-        journal?.reads.submission(card?.consumedAs ?? submissionId),
-        journal && turnId
-          ? journal.reads.canonicalItemId(turnId).then((id) => journal.reads.item(id))
-          : null
-      ])
-      const turn = root ? readAgentJournalTurn(root.body) : null
-      return JSON.stringify([
-        card?.state,
-        card?.consumedAs,
-        entry?.clientMessageId,
-        entry?.dispatchState,
-        entry?.providerItemId,
-        entry?.answeredInTurn,
-        root && turn
-          ? [root.itemId, turn.userItemId, turn.state, readAgentJournalTurnOutcome(turn)]
-          : null
-      ])
-    }
-    const read = async (): Promise<void> => {
-      if (settled) {
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    let armedSince: number | null | undefined
+    // A usage-limit wait has its own end, and its continue gets the full time again.
+    const armDeadline = (since: number | null = run.dispatchedAt ?? run.createdAt): void => {
+      if (since === armedSince) {
         return
       }
-      if (reading) {
+      armedSince = since
+      clearTimeout(deadline)
+      if (since === null || state.settled) {
         return
       }
-      reading = true
-      try {
-        do {
-          dirty = false
-          const version = revision
-          const readingSource = source
-          const current = () => !settled && version === revision && readingSource === source
-          const snapshot = await host.automationRun(sessionId, messageId, [submissionId])
-          if (!current()) {
-            continue
-          }
-          const queued = await host.queuedSendAnswer(sessionId, messageId)
-          if (!current()) {
-            continue
-          }
-          const { submission, turnItem, observation } = resolveChatAutomationRun(
-            snapshot,
-            messageId,
-            agent,
-            queued
-          )
-          // A dispatched run's prompt was already taken, so a chat without it holds a run sent before
-          // prompts had derived ids. Decide only once the chat is idle, so a running turn can finish.
-          if (sentByRun && !submission && !queued) {
-            const work = await host.currentWork(sessionId)
-            if (!current()) {
-              continue
-            }
-            if (!work || (!work.working() && !work.hasActionablePrompt())) {
-              finish({ status: 'dispatch_failed', error: automationRunResultNotRecorded(agent) })
-              return
-            }
-            continue
-          }
-          if (submission) {
-            submissionId = submission.clientMessageId
-            providerItemId = submission.providerItemId
-            turnItemId = turnItem?.itemId ?? null
-          }
-          const semantic = interest()
-          const recorded = observed
-            .then(() => semantic)
-            .then((value) => {
-              fingerprint = value
-            })
-          observed = recorded.catch(() => {})
-          await recorded
-          if (observation) {
-            finish(observation)
-            return
-          }
-        } while (dirty && !settled)
-      } catch (error) {
-        if (!dirty) {
-          finish(undefined, error)
-        }
-      } finally {
-        reading = false
-        if (dirty && !settled) {
-          queueMicrotask(() => void read())
-        }
-      }
+      deadline = setTimeout(
+        () =>
+          finish({
+            status: 'dispatch_failed',
+            ...automationRunFailure('agentNoResultWithin6h', { agent })
+          }),
+        // An overdue run gets a minute after a restart for its chat's saved result to be read.
+        Math.max(60_000, since + 6 * 60 * 60 * 1000 - Date.now())
+      )
     }
-    const reread = (): void => {
-      revision++
-      dirty = true
-      queueMicrotask(() => void read())
-    }
+    armDeadline()
+    const reread = createChatRunReader({
+      host,
+      sessionId,
+      originalId,
+      agent,
+      sentByRun,
+      limit,
+      state,
+      finish,
+      noticeWatcher,
+      armDeadline
+    })
     signal.addEventListener('abort', abort, { once: true })
     if (signal.aborted) {
       abort()
       return
     }
+    stopLimit = host.usageLimitContinue.onDispositionChange((id) => {
+      if (!id || id === sessionId) {
+        reread()
+      }
+    })
     // A chat's turn end is when an unmatched run's chat goes idle.
     stopTurnEnds = sentByRun
       ? host.subscribeTurnCompletions({
@@ -205,64 +184,206 @@ export async function observeAutomationChatRun(
       : undefined
     release = host.observeConversationPublications(sessionId, {
       next: (hint) => {
-        if (settled) {
+        if (state.settled) {
           return
         }
         if (hint.kind === 'end') {
           finish(undefined, new Error('Chat session host stopped'))
           return
         }
-        currentJournal = hint.journal
-        const commit = hint.commit
-        const publication = commit?.publication
-        const currentCursor = cursor
-        const contiguous =
-          currentCursor &&
-          commit &&
-          hint.cursor?.epoch === currentCursor.epoch &&
-          hint.cursor.sequence >= currentCursor.sequence
-        const linked =
-          publication?.cards.some(
-            (card) =>
-              card.messageId === messageId &&
-              card.consumedAs !== undefined &&
-              card.consumedAs !== submissionId
-          ) ||
-          publication?.items.some((item) => {
-            const turn = readAgentJournalTurn(item.body)
-            return (
-              (item.body.kind === 'message' && item.body.role === 'user') ||
-              (turn &&
-                !turnItemId &&
-                !item.agentId &&
-                (providerItemId === null ||
-                  turn.userItemId === providerItemId ||
-                  turn.userItemId === agentJournalSubmissionKey(submissionId)))
-            )
-          })
-        const structural = source !== hint.source || hint.kind !== 'commit' || !contiguous || linked
-        source = hint.source
-        cursor = hint.cursor
-        if (structural) {
+        // Decided as each change arrives, so one that lands during a read always leads to another.
+        const changed = structuredSendEvidenceChanged(hint, epoch)
+        epoch = hint.cursor?.epoch ?? ''
+        if (changed) {
           reread()
         }
-        // Chained so each hint compares against the fingerprint recorded before it.
-        const semantic = interest()
-        observed = observed
-          .then(() => semantic)
-          .then((value) => {
-            const changed = value !== fingerprint
-            fingerprint = value
-            if (changed && !structural && !settled) {
-              reread()
-            }
-          })
-          .catch((error: unknown) => finish(undefined, error))
+        noticeWatcher?.onPublication(hint.kind, hint.commit?.publication)
       },
       error: (error) => finish(undefined, error)
     })
-    if (settled) {
+    if (state.settled) {
       release()
     }
   })
+}
+
+type ChatRunState = { settled: boolean; turnItemId: string | null }
+
+function chatRunDeadlineSince(
+  followed: ReturnType<typeof createLimitFollower>['followed'],
+  submission: ReturnType<typeof resolveChatAutomationRun>['submission']
+): number | undefined {
+  return followed ? (submission?.handedOverAt ?? submission?.submittedAt ?? Date.now()) : undefined
+}
+
+/** Another message in the turn shares its usage, which the run's own snapshot can't show. */
+async function isSoleInput(
+  host: StructuredSendObservationHost,
+  sessionId: string,
+  submission: AgentJournalSubmission,
+  turnItemId: string | undefined
+): Promise<boolean> {
+  const { clientMessageId, payloadFingerprint: fingerprint } = submission
+  const observed = await observeStructuredSend(
+    host,
+    { sessionId, clientMessageId },
+    { caller: 'automation-watch', withoutToolOutput: true }
+  ).catch(() => null)
+  const placed =
+    observed && structuredAgentSessionSendTurn(observed.journal, { clientMessageId, fingerprint })
+  return placed?.kind === 'turn' && placed.itemId === turnItemId
+}
+
+function createChatRunReader({
+  host,
+  sessionId,
+  originalId,
+  agent,
+  sentByRun,
+  limit,
+  state,
+  finish,
+  noticeWatcher,
+  armDeadline
+}: {
+  host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
+  sessionId: string
+  originalId: string
+  agent: string
+  sentByRun: boolean
+  limit: ReturnType<typeof createLimitFollower>
+  state: ChatRunState
+  finish: (result?: AutomationRunCompletionObservation, error?: unknown) => void
+  noticeWatcher: ReturnType<typeof createAutomationChatRunNoticeWatcher>
+  armDeadline: (resumedAt?: number | null) => void
+}) {
+  let reading = false
+  let dirty = false
+  let messageId = originalId
+  let submissionId = messageId
+  const read = async (): Promise<void> => {
+    if (state.settled) {
+      return
+    }
+    if (reading) {
+      return
+    }
+    reading = true
+    try {
+      do {
+        dirty = false
+        const current = () => !state.settled && !dirty
+        const snapshot = await host.reads.automationRun(sessionId, messageId, [submissionId])
+        if (!current()) {
+          continue
+        }
+        const queued = await host.reads.queuedSendAnswer(sessionId, messageId)
+        if (!current()) {
+          continue
+        }
+        const { submission, turnItem, observation } = resolveChatAutomationRun(
+          snapshot,
+          messageId,
+          agent,
+          queued
+        )
+        // The snapshot was read without this handed-over message's id, so it may lack its turn.
+        if (submission && submission.clientMessageId !== submissionId) {
+          submissionId = submission.clientMessageId
+          dirty = true
+          continue
+        }
+        // A dispatched run's prompt was already taken, so a chat without it holds a run sent before
+        // prompts had derived ids. Decide only once the chat is idle, so a running turn can finish.
+        if (sentByRun && !submission && !queued) {
+          const work = await host.currentWork(sessionId)
+          if (!current()) {
+            continue
+          }
+          if (!work || (!work.working() && !work.hasActionablePrompt())) {
+            finish({ status: 'dispatch_failed', ...automationRunResultNotRecorded(agent) })
+            return
+          }
+          continue
+        }
+        if (submission) {
+          const prevTurnItemId = state.turnItemId
+          state.turnItemId = turnItem?.itemId ?? null
+          if (!observation && state.turnItemId && state.turnItemId !== prevTurnItemId) {
+            noticeWatcher?.onTurnChanged()
+          }
+        }
+        if (observation?.status === 'dispatch_failed') {
+          const next = await limit.after(turnItem?.itemId, submissionId)
+          if (!current()) {
+            continue
+          }
+          if (next === 'waiting') {
+            armDeadline(null)
+            continue
+          }
+          if (next) {
+            messageId = submissionId = next.clientMessageId
+            dirty = true
+            continue
+          }
+          if (!turnItem && limit.lastTurn && limit.followed) {
+            // A refused Continue says nothing about whether the original prompt ran.
+            const { items } = await (
+              await host.journalReads(sessionId)
+            ).requestFailure('turn', limit.lastTurn)
+            if (current()) {
+              const error =
+                structuredAgentSessionTurnFailureLine(items, limit.lastTurn) ??
+                agentSessionFailureSentence(
+                  agentSessionFailureFact('usageLimitReached', { usageLimit: {} }),
+                  'row'
+                )
+              finish({ status: 'dispatch_failed', error })
+            }
+            continue
+          }
+        }
+        if (!observation) {
+          if (!turnItem && (await sendTakenBack(host, snapshot, submissionId))) {
+            const failure = automationRunFailure('agentDidNotComplete', { agent })
+            finish({ status: 'dispatch_failed', ...failure })
+            return
+          }
+          armDeadline(chatRunDeadlineSince(limit.followed, submission))
+          continue
+        }
+        const { claudeChatTurn, ...ended } = await withProviderDetail(
+          observation,
+          turnItem,
+          host,
+          sessionId
+        )
+        const ownsUsage =
+          claudeChatTurn &&
+          !limit.followed &&
+          submission &&
+          (await isSoleInput(host, sessionId, submission, turnItem?.itemId))
+        if (!current()) {
+          continue
+        }
+        finish(ownsUsage ? { ...ended, claudeChatTurn } : ended)
+        return
+      } while (dirty && !state.settled)
+    } catch (error) {
+      if (!dirty) {
+        finish(undefined, error)
+      }
+    } finally {
+      reading = false
+      if (dirty && !state.settled) {
+        queueMicrotask(() => void read())
+      }
+    }
+  }
+  const reread = (): void => {
+    dirty = true
+    queueMicrotask(() => void read())
+  }
+  return reread
 }

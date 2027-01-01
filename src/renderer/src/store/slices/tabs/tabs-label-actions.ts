@@ -1,8 +1,10 @@
-import { emitNativeChatToggled } from '@/components/native-chat/telemetry/native-chat-telemetry'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
+import { emitNativeChatToggled } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AppState } from '../../types'
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
-import { findTabAndWorktree, patchTab, updateGroup } from './tab-group-state'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TabsSlice } from './tabs-slice-contract'
+import { findTabAndWorktree, patchTab, patchTabLabels, updateGroup } from './tab-group-state'
 import {
   dedupeTabOrder,
   reorderProjectedTabOrder
@@ -10,7 +12,6 @@ import {
 import { mirrorTabViewModeToHost, patchTerminalTabRow } from './tabs-host-mirroring'
 import { sendTabChangeToLayoutOwner } from '../../terminals/tabs/presentation/tab-change-through-layout-owner'
 import { sendTabOrderToLayoutOwner } from './tab-order-layout-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 // oxfmt-ignore
 import { replaceRecordEntries, replaceTabBuckets } from '../../record-transitions/keyed-record-transitions'
 
@@ -19,12 +20,13 @@ function oppositeViewMode(mode: 'terminal' | 'chat'): 'terminal' | 'chat' {
 }
 
 export function createTabsLabelActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   TabsSlice,
   | 'reorderUnifiedTabs'
   | 'setTabLabel'
+  | 'setTabLabels'
   | 'setTabViewMode'
   | 'toggleTabViewMode'
   | 'setTabCustomLabel'
@@ -157,10 +159,15 @@ export function createTabsLabelActions(
 
   return {
     reorderUnifiedTabs: (groupId, tabIds, opts) => {
+      // Two workspaces can hold one group id, so only a caller naming a viewed one reaches it.
+      const searched = ({ groupsByWorktree }: AppState): [string, TabGroup[]][] =>
+        opts?.worktreeId
+          ? [[opts.worktreeId, groupsByWorktree[opts.worktreeId] ?? []]]
+          : ownWorkspaceEntries(groupsByWorktree)
       const reorderHere = (): void => {
         let reordered = false
         set((state) => {
-          for (const [worktreeId, groups] of Object.entries(state.groupsByWorktree)) {
+          for (const [worktreeId, groups] of searched(state)) {
             const group = groups.find((candidate) => candidate.id === groupId)
             if (!group) {
               continue
@@ -195,10 +202,10 @@ export function createTabsLabelActions(
           get().recordFeatureInteraction?.('terminal-tabs')
         }
       }
-      // Switch point: main reorders the group first and its frame draws the new order.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && !opts?.layoutOwnerHandled) {
+      // Main reorders the group first and its frame draws the new order.
+      if (!opts?.layoutOwnerHandled) {
         const state = get()
-        for (const [worktreeId, groups] of Object.entries(state.groupsByWorktree)) {
+        for (const [worktreeId, groups] of searched(state)) {
           const group = groups.find((candidate) => candidate.id === groupId)
           if (!group) {
             continue
@@ -234,17 +241,24 @@ export function createTabsLabelActions(
       set((state) => patchTab(state.unifiedTabsByWorktree, tabId, { label }) ?? state)
     },
 
+    setTabLabels: (updates) => {
+      if (updates.length === 0) {
+        return
+      }
+      set((state) => patchTabLabels(state.unifiedTabsByWorktree, updates) ?? state)
+    },
+
     setTabViewMode: (tabId, mode) => {
       const local = (): void => setTabViewModeHere(tabId, mode)
-      // Switch point: main switches its copy first, then the window shows the same mode.
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN || !sendViewMode(tabId, mode, local)) {
+      // Main switches its copy first, then the window shows the same mode.
+      if (!sendViewMode(tabId, mode, local)) {
         local()
       }
     },
 
     toggleTabViewMode: (tabId) => {
-      // Switch point: as setTabViewMode, with the mode chosen before main is asked.
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN || !sendViewModeToggle(tabId)) {
+      // As setTabViewMode, with the mode chosen before main is asked.
+      if (!sendViewModeToggle(tabId)) {
         toggleTabViewModeHere(tabId)
       }
     },

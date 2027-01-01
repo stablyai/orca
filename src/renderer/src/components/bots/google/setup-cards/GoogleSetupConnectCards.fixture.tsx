@@ -1,4 +1,4 @@
-import type { GoogleSetupRun } from '../../../../../../shared/google/google-setup-run'
+import type { GoogleSetupRun } from '#shared/google/google-setup-run'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../../dismiss/confirmation/confirmation-dialog'
 import { GoogleSetupConnectCard } from './GoogleSetupConnectCards'

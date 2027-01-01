@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readOrchestrationCompatibilityEvidence } from '../../../shared/orchestration/orchestration-compatibility-evidence'
-import { BOT_ITEM_WRITE_METHOD_NAMES } from '../../../shared/bots/bot-items'
-import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connector-action-contract'
+import {
+  BOT_ITEM_READ_METHOD_NAMES,
+  BOT_ITEM_WRITE_METHOD_NAMES
+} from '../../../shared/bots/items/bot-items'
+import { memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
+import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connectors/connector-action-metadata'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function createOrchestrationCompatibilityEnvelope(
@@ -29,20 +33,58 @@ export function createChatCallerEvidence(
   return { agentSessionId }
 }
 
-/** Methods whose calling agent session the host verifies: a launch, which it records in the caller's
- *  chat (older hosts ignore the evidence), and automation, item and connector post writes, which act
- *  for that session. */
+/** Methods whose calling agent session the host reads: a launch, which it records in the caller's
+ *  chat (older hosts ignore the evidence), a send, which must not start a stopped WSL distro for an
+ *  agent, a bot's worker asking for its GitHub sign-in, the list of a bot's connectors, which says
+ *  more in its owner's turn, and automation, item and connector post writes, which act for that
+ *  session. */
 const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'agent.launch',
   'agent.launchReplay',
+  'agent.send',
   'automation.create',
   'automation.update',
+  'bots.connectors',
+  'bots.github.signIn',
+  'bots.wishes.ask',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
 ])
 
+const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
+  'automation.runNow',
+  'folderWorkspace.delete',
+  'projectHostSetup.clone',
+  'projectHostSetup.setupExistingFolder',
+  'repo.add',
+  'terminal.create',
+  'terminal.split',
+  'worktree.create',
+  'worktree.rm',
+  'bots.update',
+  'settings.update'
+])
+
+const NAMES_CHAT_OR_TERMINAL: ReadonlySet<string> = new Set([
+  'automation.cancelRun',
+  'automation.create',
+  'automation.delete',
+  'automation.rerun',
+  'automation.update',
+  ...BOT_ITEM_READ_METHOD_NAMES
+])
+
 function namesChatCaller(method: string): boolean {
   return SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.')
+}
+
+function namesDesktopBridgeCaller(method: string): boolean {
+  return (
+    method.startsWith('browser.') ||
+    method === 'agent.launch' ||
+    method === 'agent.launchReplay' ||
+    method === 'bots.googleSetup.write'
+  )
 }
 
 /** The caller evidence one request carries, read from this process's environment once. */
@@ -51,6 +93,9 @@ export class OrchestrationRequestEvidence {
   // A chat's session id means nothing on another server, so reads there go like a shell's.
   private readonly remoteRead: RuntimeOrchestrationEnvelope
   private readonly chatCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
+  private readonly bridgeCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
+
+  private readonly linearCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
 
   constructor(env: NodeJS.ProcessEnv) {
     this.orchestration = createOrchestrationCompatibilityEnvelope(env)
@@ -61,6 +106,17 @@ export class OrchestrationRequestEvidence {
       orchestrationCompatibilityEvidence: Object.keys(shell).length > 0 ? shell : undefined
     }
     this.chatCaller = createChatCallerEvidence(env)
+    // Only same-host terminals carry routing identity; host-stamped (WSL) shells belong to another host.
+    const terminalHandle = shell.host ? undefined : shell.terminalHandle
+    this.bridgeCaller =
+      this.chatCaller || terminalHandle
+        ? { ...this.chatCaller, ...(terminalHandle ? { terminalHandle } : {}) }
+        : undefined
+    const { paneKey } = shell.host ? {} : shell
+    this.linearCaller =
+      this.bridgeCaller || paneKey
+        ? { ...this.bridgeCaller, ...(paneKey ? { paneKey } : {}) }
+        : undefined
   }
 
   envelopeFor(
@@ -74,14 +130,41 @@ export class OrchestrationRequestEvidence {
         compatibilityInvocationId: request.requestId ?? base.compatibilityInvocationId
       }
     }
-    // A worker's own terminal or chat names itself, so the terminal it creates closes with it.
-    if ((method === 'terminal.create' || method === 'terminal.split') && !request.remote) {
+    // A worker's own terminal or chat names itself, so the terminal it creates closes with it, and
+    // so what only the owner may change is never taken for a call from the owner's shell.
+    if (NAMES_ANY_CALLER.has(method) && !request.remote) {
       return {
         orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
       }
     }
-    return namesChatCaller(method) && !request.remote && this.chatCaller
+    // An item read names its chat, or its worker's terminal, so it reaches only what that caller may;
+    // a saved automation, so it is kept for whom that caller works.
+    if (NAMES_CHAT_OR_TERMINAL.has(method) && !request.remote) {
+      const evidence = { ...this.remoteRead.orchestrationCompatibilityEvidence, ...this.chatCaller }
+      return Object.keys(evidence).length > 0
+        ? { orchestrationCompatibilityEvidence: evidence }
+        : {}
+    }
+    // For whose name it uses: its chat, or its worker's terminal on this computer.
+    if (method.startsWith('linear.') && !request.remote && this.linearCaller) {
+      return { orchestrationCompatibilityEvidence: this.linearCaller }
+    }
+    // Closing a bot's chats is the owner's; a terminal names itself so the host can tell whose it is.
+    if (method === 'bots.chats.close' && !request.remote) {
+      return {
+        orchestrationCompatibilityEvidence: this.remoteRead.orchestrationCompatibilityEvidence
+      }
+    }
+    if (namesDesktopBridgeCaller(method) && !request.remote && this.bridgeCaller) {
+      return { orchestrationCompatibilityEvidence: this.bridgeCaller }
+    }
+    if (request.remote || !this.chatCaller) {
+      return {}
+    }
+    return namesChatCaller(method)
       ? { orchestrationCompatibilityEvidence: this.chatCaller }
-      : {}
+      : memberMayNotRun(method)
+        ? { memberCheckChat: this.chatCaller.agentSessionId }
+        : {}
   }
 }

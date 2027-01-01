@@ -1,12 +1,16 @@
 import type { SFTPWrapper } from 'ssh2'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import type { FileUploadSession } from '../../providers/filesystem/provider-contract'
+import type { SshExecOptions } from '../connection/ssh-exec-options'
+import { isWindowsRemoteHost } from '../remote-host/ssh-remote-platform'
 import { resolveSftpTransferPathIfMapped } from './sftp/sftp-namespace-resolution'
 import {
   createLinkedSshFileTransferSignal,
   raceSftpFileTransferWithAbort,
   sftpSessionClosedError
 } from './ssh-file-transfer-abort'
+import { tryUploadDirectoryViaSsh2Tar } from './ssh-tar-exec-transfer'
 import {
   downloadFileViaSystemSsh,
   uploadFileViaSystemSsh,
@@ -24,10 +28,15 @@ export type { SshRemoteFileOptions }
 /** What a transfer reads from its connection; getters so each read sees the live transport. */
 export type SshFileTransferHost = {
   target: SshTarget
+  /** Connection instance identity used to scope per-connection transfer capability caches. */
+  connectionKey?: object
   usesSystemSshTransport: () => boolean
+  requestsSsh2Compression: () => boolean
+  getConnectGeneration?: () => number
   systemOperationSignal: () => AbortSignal
   systemSshBuildArgsOptions: () => SystemSshBuildArgsOptions
   sftp: (signal?: AbortSignal) => Promise<SFTPWrapper>
+  exec?: (command: string, options?: SshExecOptions) => Promise<RemoteCommandChannel>
 }
 
 export async function uploadSshDirectory(
@@ -36,10 +45,46 @@ export async function uploadSshDirectory(
   remoteDir: string,
   options?: SshRemoteFileOptions & { signal?: AbortSignal }
 ): Promise<void> {
+  if (
+    !host.usesSystemSshTransport() &&
+    host.exec &&
+    options?.hostPlatform &&
+    !isWindowsRemoteHost(options.hostPlatform)
+  ) {
+    const linkedSignal = createLinkedSshFileTransferSignal(
+      [host.systemOperationSignal(), options.signal].filter(
+        (signal): signal is AbortSignal => signal !== undefined
+      )
+    )
+    try {
+      const uploaded = await tryUploadDirectoryViaSsh2Tar(
+        {
+          connectionKey: host.connectionKey,
+          exec: host.exec,
+          usesSystemSshTransport: host.usesSystemSshTransport,
+          getConnectGeneration: host.getConnectGeneration
+        },
+        localDir,
+        remoteDir,
+        options.hostPlatform,
+        linkedSignal.signal
+      )
+      if (uploaded) {
+        return
+      }
+    } finally {
+      linkedSignal.dispose()
+    }
+  }
   await withLinkedSftpTransfer(host, remoteDir, options, {
     sftp: async (sftp, targetDir, signal, endSession) => {
       const { uploadDirectory } = await import('./sftp/sftp-upload')
-      await uploadDirectory(sftp, localDir, targetDir, localDir, { signal, endSession })
+      const { sftpUploadWindowBytes } = await import('./sftp/sftp-file-upload')
+      await uploadDirectory(sftp, localDir, targetDir, localDir, {
+        signal,
+        endSession,
+        windowBytes: sftpUploadWindowBytes(host.requestsSsh2Compression())
+      })
     },
     system: (signal) =>
       uploadDirectoryViaSystemSsh(host.target, localDir, remoteDir, {
@@ -79,10 +124,11 @@ export async function createSshFileUploadSession(
 ): Promise<FileUploadSession> {
   if (!host.usesSystemSshTransport()) {
     const sftp = await host.sftp()
-    const { uploadFile } = await import('./sftp/sftp-file-upload')
+    const { sftpUploadWindowBytes, uploadFileWithWindow } = await import('./sftp/sftp-file-upload')
+    const windowBytes = sftpUploadWindowBytes(host.requestsSsh2Compression())
     return {
       uploadFile: (localPath, remotePath, uploadOptions) =>
-        uploadFile(sftp, localPath, remotePath, uploadOptions),
+        uploadFileWithWindow(sftp, localPath, remotePath, windowBytes, uploadOptions),
       close: () => sftp.end()
     }
   }

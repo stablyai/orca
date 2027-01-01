@@ -4,7 +4,10 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList, CommandOption } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
+import {
+  FilePathCursorTooltip,
+  splitTrailingSegment
+} from '@/components/file-actions/file-path-cursor-tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -13,7 +16,10 @@ import {
   useCommandInputActiveDescendant
 } from '@/lib/list-interaction/windowed-command-navigation'
 import { useWindowedCommandVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
-import type { SkillInstallWorkspaceChoice } from './skill-install-workspace-choices'
+import {
+  searchSkillInstallWorkspaceChoices,
+  type SkillInstallWorkspaceChoice
+} from './skill-install-workspace-choices'
 
 // Why: `py-2` around a 20px text line; fixed so rows never need measuring.
 const CHOICE_OPTION_HEIGHT = 36
@@ -21,7 +27,7 @@ const CHOICE_OPTION_OVERSCAN = 8
 // Why: matches `max-h-72`; seeds the first paint before the popover measures.
 const CHOICE_LIST_MAX_HEIGHT = 288
 
-export type SkillInstallWorkspaceComboboxProps = {
+type SkillInstallWorkspaceComboboxProps = {
   id?: string
   value: string
   onValueChange: (value: string) => void
@@ -43,20 +49,47 @@ function choiceKey(choice: SkillInstallWorkspaceChoice): string {
   return `${choice.kind}:${choice.id}`
 }
 
-function searchChoices(
-  choices: readonly SkillInstallWorkspaceChoice[],
-  query: string
-): readonly SkillInstallWorkspaceChoice[] {
-  const trimmed = query.trim().toLowerCase()
-  if (!trimmed) {
-    return choices
+function choiceFullLabel(choice: SkillInstallWorkspaceChoice, kindLabel: string): string {
+  return [choice.label, choice.path, kindLabel].filter(Boolean).join(' · ')
+}
+
+/** A folder named like the choice would only repeat its name, so show where it is instead. */
+function choiceVisiblePath({ label, path }: SkillInstallWorkspaceChoice): string | undefined {
+  if (!path) {
+    return undefined
   }
-  const terms = trimmed.split(/\s+/)
-  return choices.filter((choice) => {
-    const kindLabel = choice.kind === 'worktree' ? 'git worktree' : 'folder'
-    const searchTarget = `${choice.label} ${kindLabel}`.toLowerCase()
-    return terms.every((term) => searchTarget.includes(term))
-  })
+  const { directory, filename } = splitTrailingSegment(path)
+  return filename.replace(/[\\/]$/, '') === label ? directory : path
+}
+
+function ChoiceLabel({
+  choice,
+  kindLabel
+}: {
+  choice: SkillInstallWorkspaceChoice
+  kindLabel: string
+}): React.JSX.Element {
+  const visiblePath = choiceVisiblePath(choice)
+  return (
+    <span className="flex min-w-0 gap-1 whitespace-nowrap">
+      {/* Long names and paths share the width evenly; a short one leaves its rest to the other. */}
+      <span className="grid min-w-0 auto-cols-[minmax(0,max-content)] grid-flow-col gap-1">
+        <span className="truncate">{choice.label}</span>
+        {visiblePath ? (
+          <>
+            <span>·</span>
+            {/* rtl cuts the start, so the end of the path stays visible. */}
+            <span className="truncate text-left text-muted-foreground" dir="rtl">
+              <bdi dir="ltr">{visiblePath}</bdi>
+            </span>
+          </>
+        ) : null}
+      </span>
+      <span className="shrink-0">
+        · <span className="text-muted-foreground">{kindLabel}</span>
+      </span>
+    </span>
+  )
 }
 
 function SkillInstallWorkspaceChoiceList({
@@ -83,7 +116,10 @@ function SkillInstallWorkspaceChoiceList({
   const listRef = useRef<HTMLDivElement | null>(null)
   const optionIdPrefix = `${useId()}option`
 
-  const filteredChoices = useMemo(() => searchChoices(choices, query), [choices, query])
+  const filteredChoices = useMemo(
+    () => searchSkillInstallWorkspaceChoices(choices, query),
+    [choices, query]
+  )
   const choiceKeys = useMemo(() => filteredChoices.map(choiceKey), [filteredChoices])
   const indexByKey = useMemo(
     () => new Map(choiceKeys.map((key, index) => [key, index])),
@@ -186,7 +222,7 @@ function SkillInstallWorkspaceChoiceList({
                         'Git worktree'
                       )
                     : t('auto.components.skills.SkillInstallTargetFields.7a366323e7', 'Folder')
-                const fullLabel = `${choice.label} · ${kindLabel}`
+                const fullLabel = choiceFullLabel(choice, kindLabel)
 
                 return (
                   <CommandOption
@@ -205,7 +241,7 @@ function SkillInstallWorkspaceChoiceList({
                       transform: `translateY(${virtualRow.start}px)`
                     }}
                   >
-                    <FilePathCursorTooltip path={fullLabel}>
+                    <FilePathCursorTooltip path={choice.path ?? fullLabel}>
                       <div
                         title={fullLabel}
                         className="flex w-full min-w-0 items-center gap-2 px-3 py-2"
@@ -216,10 +252,7 @@ function SkillInstallWorkspaceChoiceList({
                             isSelected ? 'opacity-100' : 'opacity-0'
                           )}
                         />
-                        <span className="truncate flex-1">
-                          {choice.label} ·{' '}
-                          <span className="text-muted-foreground">{kindLabel}</span>
-                        </span>
+                        <ChoiceLabel choice={choice} kindLabel={kindLabel} />
                       </div>
                     </FilePathCursorTooltip>
                   </CommandOption>
@@ -357,7 +390,7 @@ export function SkillInstallWorkspaceCombobox({
       ? t('auto.components.skills.SkillInstallTargetFields.d628c416a2', 'Git worktree')
       : t('auto.components.skills.SkillInstallTargetFields.7a366323e7', 'Folder')
   const selectedFullLabel = selectedChoice
-    ? `${selectedChoice.label} · ${selectedKindLabel}`
+    ? choiceFullLabel(selectedChoice, selectedKindLabel)
     : undefined
 
   return (
@@ -378,10 +411,7 @@ export function SkillInstallWorkspaceCombobox({
           )}
         >
           {selectedChoice ? (
-            <span className="truncate">
-              {selectedChoice.label} ·{' '}
-              <span className="text-muted-foreground">{selectedKindLabel}</span>
-            </span>
+            <ChoiceLabel choice={selectedChoice} kindLabel={selectedKindLabel} />
           ) : (
             <span className="truncate text-muted-foreground">
               {placeholder ?? defaultPlaceholder}

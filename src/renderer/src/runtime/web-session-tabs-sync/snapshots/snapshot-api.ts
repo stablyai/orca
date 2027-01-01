@@ -1,5 +1,6 @@
+import { createDraftOverlay } from '../../../store/status-transaction/draft-overlay'
 import { publishPresentationRecords } from './presentation-record-drafts'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   WebSessionTabsBatchContext,
   WebSessionTabsSnapshotApplyOptions,
@@ -56,7 +57,7 @@ export function applyWebSessionTabsSnapshots(
   changedAgentPaneKeys?: Set<string>,
   options?: WebSessionTabsSnapshotApplyOptions
 ): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> {
-  const nextState = { ...state }
+  const nextState = createDraftOverlay(state, {})
   const batchContext: WebSessionTabsBatchContext = {
     changedAgentPaneKeys,
     changedRecords: new Set(),
@@ -85,17 +86,6 @@ export function applyWebSessionTabsSnapshots(
   }
   publishPresentationRecords(batchContext, mergedPatch)
   return Object.keys(mergedPatch).length === 0 ? state : mergedPatch
-}
-
-export function applyFreshWebSessionTabsSnapshot(
-  state: WebSessionTabsSyncState,
-  snapshot: RuntimeMobileSessionTabsResult,
-  environmentId: string,
-  now = Date.now()
-): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> {
-  return shouldApplyWebSessionTabsSnapshot(snapshot, environmentId)
-    ? applyWebSessionTabsSnapshot(state, snapshot, environmentId, now)
-    : state
 }
 
 export function applyFreshWebSessionTabsSnapshots(
@@ -138,7 +128,7 @@ export function applyWebSessionTabsSnapshotOperations(
   operations: readonly DecidedWebSessionTabsSnapshotOperation[],
   changedAgentPaneKeys?: Set<string>
 ): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> {
-  const nextState = { ...state }
+  const nextState = createDraftOverlay(state, {})
   const batchContext: WebSessionTabsBatchContext = {
     changedAgentPaneKeys,
     changedRecords: new Set(),

@@ -1,19 +1,20 @@
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_ROWS_CLIENT_CAPABILITY
 } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import type { ClientHostedBrowserRow } from '../../../../../shared/browser/client-hosting/client-hosted-browser-rows'
-import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { RuntimeMobileSessionClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabMove,
   RuntimeMobileSessionTabGroup,
   RuntimeMobileSessionTabsResult
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  sessionTabTopLevelId,
+  withoutSessionTabs
+} from '../../../../../shared/remote-runtime/session-graph/session-tabs-without'
 
-export function clientCanObserveClientHostedBrowserPages(
+function clientCanObserveClientHostedBrowserPages(
   clientCapabilities: readonly RuntimeCapability[] | undefined
 ): boolean {
   return clientCapabilities?.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY) === true
@@ -63,38 +64,6 @@ export function projectSessionTabBrowserPlacements(
   }
 }
 
-/** Hides tabs from a client, keeping its groups, layout and active tab consistent. */
-export function withoutSessionTabs(
-  payload: RuntimeMobileSessionTabsResult,
-  removedIds: ReadonlySet<string>
-): RuntimeMobileSessionTabsResult {
-  const retainedTabs = payload.tabs.filter((tab) => !removedIds.has(tab.id))
-  const active = selectProjectedActiveTab(payload.activeTabId, retainedTabs)
-  const tabs = retainedTabs.map((tab) => ({ ...tab, isActive: tab.id === active?.id }))
-  const tabGroups = projectTabGroups(payload.tabGroups, removedIds)
-  const groupIds = new Set(tabGroups?.map((group) => group.id) ?? [])
-  const activeTopLevelId = active ? topLevelTabId(active) : null
-  const activeGroupId =
-    payload.activeGroupId && groupIds.has(payload.activeGroupId)
-      ? payload.activeGroupId
-      : (tabGroups?.find((group) =>
-          activeTopLevelId ? group.tabOrder.includes(activeTopLevelId) : false
-        )?.id ??
-        tabGroups?.[0]?.id ??
-        null)
-  return {
-    ...payload,
-    activeGroupId,
-    activeTabId: active?.id ?? null,
-    activeTabType: active?.type ?? null,
-    ...(tabGroups ? { tabGroups } : { tabGroups: undefined }),
-    ...(payload.tabGroupLayout === undefined
-      ? {}
-      : { tabGroupLayout: pruneTabGroupLayout(payload.tabGroupLayout, groupIds) }),
-    tabs
-  }
-}
-
 export function assertProjectedSessionTabVisible(
   snapshot: RuntimeMobileSessionTabsResult,
   tabId: string
@@ -121,13 +90,24 @@ export function translateProjectedSessionTabMove(
   if (move.kind === 'split') {
     return { ...move, tabId }
   }
+  // Rows only this viewer sees are in no saved order, so neither an order nor an index may count them.
+  const viewerOnly = new Set(
+    raw.tabs.flatMap((tab) => (tab.type === 'agent-session' && tab.viewerOnly ? [tab.id] : []))
+  )
   if (move.kind === 'move-to-group') {
     return {
       ...move,
       tabId,
       ...(move.index === undefined
         ? {}
-        : { index: translateProjectedInsertionIndex(rawTarget, visibleTarget, move.index) })
+        : {
+            index: translateProjectedInsertionIndex(
+              rawTarget,
+              visibleTarget,
+              move.index,
+              viewerOnly
+            )
+          })
     }
   }
   assertExactVisibleOrder(visibleTarget.tabOrder, move.tabOrder)
@@ -141,7 +121,7 @@ export function translateProjectedSessionTabMove(
     visibleIndex += 1
     return next!
   })
-  return { ...move, tabId, tabOrder }
+  return { ...move, tabId, tabOrder: tabOrder.filter((id) => !viewerOnly.has(id)) }
 }
 
 function resolveProjectedTopLevelTabId(
@@ -154,23 +134,24 @@ function resolveProjectedTopLevelTabId(
       (candidate.type === 'terminal' && candidate.parentTabId === tabId) ||
       (candidate.type === 'browser' && candidate.browserWorkspaceId === tabId)
   )
-  return tab ? topLevelTabId(tab) : null
+  return tab ? sessionTabTopLevelId(tab) : null
 }
 
 function translateProjectedInsertionIndex(
   raw: RuntimeMobileSessionTabGroup,
   projected: RuntimeMobileSessionTabGroup,
-  requestedIndex: number
+  requestedIndex: number,
+  viewerOnly: ReadonlySet<string>
 ): number {
   const index = Math.max(0, Math.min(requestedIndex, projected.tabOrder.length))
-  if (index === projected.tabOrder.length) {
-    return raw.tabOrder.length
-  }
-  const rawIndex = raw.tabOrder.indexOf(projected.tabOrder[index]!)
+  const rawIndex =
+    index === projected.tabOrder.length
+      ? raw.tabOrder.length
+      : raw.tabOrder.indexOf(projected.tabOrder[index]!)
   if (rawIndex === -1) {
     throw new Error('invalid_tab_order')
   }
-  return rawIndex
+  return raw.tabOrder.slice(0, rawIndex).filter((id) => !viewerOnly.has(id)).length
 }
 
 function assertExactVisibleOrder(current: readonly string[], requested: readonly string[]): void {
@@ -181,64 +162,4 @@ function assertExactVisibleOrder(current: readonly string[], requested: readonly
   ) {
     throw new Error('invalid_tab_order')
   }
-}
-
-function selectProjectedActiveTab(
-  activeTabId: string | null,
-  tabs: readonly RuntimeMobileSessionClientTab[]
-): RuntimeMobileSessionClientTab | null {
-  return (
-    tabs.find((tab) => tab.id === activeTabId) ??
-    tabs.find((tab) => tab.isActive) ??
-    tabs[0] ??
-    null
-  )
-}
-
-function topLevelTabId(tab: RuntimeMobileSessionClientTab): string {
-  return tab.type === 'terminal' ? tab.parentTabId : tab.id
-}
-
-function projectTabGroups(
-  groups: readonly RuntimeMobileSessionTabGroup[] | undefined,
-  removedIds: ReadonlySet<string>
-): RuntimeMobileSessionTabGroup[] | undefined {
-  const projected = groups
-    ?.map((group): RuntimeMobileSessionTabGroup | null => {
-      const tabOrder = group.tabOrder.filter((id) => !removedIds.has(id))
-      if (tabOrder.length === 0) {
-        return null
-      }
-      return {
-        ...group,
-        activeTabId:
-          group.activeTabId && tabOrder.includes(group.activeTabId)
-            ? group.activeTabId
-            : (tabOrder[0] ?? null),
-        tabOrder,
-        ...(group.recentTabIds
-          ? { recentTabIds: group.recentTabIds.filter((id) => tabOrder.includes(id)) }
-          : {})
-      }
-    })
-    .filter((group): group is RuntimeMobileSessionTabGroup => group !== null)
-  return projected && projected.length > 0 ? projected : undefined
-}
-
-function pruneTabGroupLayout(
-  layout: TabGroupLayoutNode | null | undefined,
-  groupIds: ReadonlySet<string>
-): TabGroupLayoutNode | null {
-  if (!layout) {
-    return null
-  }
-  if (layout.type === 'leaf') {
-    return groupIds.has(layout.groupId) ? layout : null
-  }
-  const first = pruneTabGroupLayout(layout.first, groupIds)
-  const second = pruneTabGroupLayout(layout.second, groupIds)
-  if (first && second) {
-    return { ...layout, first, second }
-  }
-  return first ?? second
 }

@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -6,23 +7,45 @@ import {
   runtimeTargetEnvironmentId,
   runtimeTargetForOwnerEnvironment
 } from '@/runtime/rpc/targets/runtime-client-target'
-import { onWorkspaceCleanupRunFinished } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { onWorkspaceCleanupRunFinished } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   hasEnabledWorkspaceCleanupRule,
   type WorkspaceCleanupRules
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import { serializeWorkspaceCleanupRulesForHost } from './use-workspace-cleanup-host-rules'
 import type {
   WorkspaceCleanupPreview,
   WorkspaceCleanupReport
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 
 // The host reads Git state for every workspace before it answers; matches the CLI's wait.
 const EVALUATE_TIMEOUT_MS = 10 * 60 * 1000
 const REPORT_TIMEOUT_MS = 30_000
+
+export function useWorkspaceCleanupRulesPreview(
+  owner: RuntimeClientTarget,
+  supportsBotWorkspaces = true
+): (rules: WorkspaceCleanupRules) => Promise<WorkspaceCleanupPreview> {
+  return useCallback(
+    (rules: WorkspaceCleanupRules) =>
+      callRuntimeRpc(
+        owner,
+        'workspaceCleanup.preview',
+        {
+          rules: serializeWorkspaceCleanupRulesForHost(rules, supportsBotWorkspaces)
+        },
+        { timeoutMs: EVALUATE_TIMEOUT_MS }
+      ),
+    [owner, supportsBotWorkspaces]
+  )
+}
+
+export type WorkspaceCleanupMatchesCheck = {
+  state: 'loading' | 'error'
+  onRetry: () => void
+}
 
 export type WorkspaceCleanupHostReport =
   | { state: 'loading' }
@@ -40,6 +63,7 @@ export function useWorkspaceCleanupHostActivity(
   hostReport: WorkspaceCleanupHostReport
   /** What the host's current rules match now; null until read or while no rule is on. */
   preview: WorkspaceCleanupPreview | null
+  matchesCheck?: WorkspaceCleanupMatchesCheck
   cleaningUp: boolean
   cleanUpNow: () => Promise<void>
   previewRules: (rules: WorkspaceCleanupRules) => Promise<WorkspaceCleanupPreview>
@@ -54,16 +78,18 @@ export function useWorkspaceCleanupHostActivity(
   const [reportState, setReportState] = useState<{
     ownerKey: string
     hostReport: WorkspaceCleanupHostReport
+    retry?: () => void
   } | null>(null)
   // Keyed by the rules it evaluated, so a rule change never shows the old rules' matches.
   const [previewState, setPreviewState] = useState<{
     ownerKey: string
     rulesKey: string
     revision: number
-    preview: WorkspaceCleanupPreview
+    preview: WorkspaceCleanupPreview | 'loading' | 'error'
   } | null>(null)
   const [cleaningUp, setCleaningUp] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [reportAttempt, setReportAttempt] = useState(0)
 
   useEffect(
     () =>
@@ -82,7 +108,7 @@ export function useWorkspaceCleanupHostActivity(
     }
     let current = true
     const target = runtimeTargetForOwnerEnvironment(environmentId)
-    void callRuntimeRpc<WorkspaceCleanupReport>(target, 'workspaceCleanup.report', undefined, {
+    void callRuntimeRpc(target, 'workspaceCleanup.report', undefined, {
       timeoutMs: REPORT_TIMEOUT_MS
     }).then(
       (report) => {
@@ -94,7 +120,13 @@ export function useWorkspaceCleanupHostActivity(
         if (current) {
           setReportState({
             ownerKey,
-            hostReport: hasRuntimeRpcErrorCode(error, 'method_not_found')
+            retry: () => {
+              if (current) {
+                setReportState(null)
+                setReportAttempt((value) => value + 1)
+              }
+            },
+            hostReport: isMethodMissing(error, HOSTS_BEFORE.v1_4_259)
               ? { state: 'unsupported' }
               : { state: 'error', message: errorMessage(error) }
           })
@@ -105,12 +137,14 @@ export function useWorkspaceCleanupHostActivity(
       current = false
     }
     // A rule change reschedules the next run, so the report is read again with the rules.
-  }, [environmentId, ownerKey, rulesKey, revision])
+  }, [environmentId, ownerKey, rulesKey, revision, reportAttempt])
 
+  const scopedPreview =
+    anyRuleOn && previewState?.ownerKey === ownerKey && previewState.rulesKey === rulesKey
+      ? previewState
+      : null
   const previewIsCurrent =
-    previewState?.ownerKey === ownerKey &&
-    previewState.rulesKey === rulesKey &&
-    previewState.revision === revision
+    scopedPreview?.revision === revision && scopedPreview.preview !== 'loading'
   useEffect(() => {
     // A rule change already previewed its rules before saving them.
     if (!anyRuleOn || !rulesKey || previewIsCurrent) {
@@ -118,7 +152,7 @@ export function useWorkspaceCleanupHostActivity(
     }
     let current = true
     const target = runtimeTargetForOwnerEnvironment(environmentId)
-    void callRuntimeRpc<WorkspaceCleanupPreview>(
+    void callRuntimeRpc(
       target,
       'workspaceCleanup.preview',
       {},
@@ -131,7 +165,11 @@ export function useWorkspaceCleanupHostActivity(
           setPreviewState({ ownerKey, rulesKey, revision, preview })
         }
       },
-      (error: unknown) => console.warn('[workspace-cleanup] preview failed', error)
+      () => {
+        if (current) {
+          setPreviewState({ ownerKey, rulesKey, revision, preview: 'error' })
+        }
+      }
     )
     return () => {
       current = false
@@ -158,23 +196,23 @@ export function useWorkspaceCleanupHostActivity(
     setCleaningUp(false)
   }, [owner, t])
 
-  const previewRules = useCallback(
-    (nextRules: WorkspaceCleanupRules): Promise<WorkspaceCleanupPreview> =>
-      callRuntimeRpc<WorkspaceCleanupPreview>(
-        owner,
-        'workspaceCleanup.preview',
-        { rules: serializeWorkspaceCleanupRulesForHost(nextRules, supportsBotWorkspaces) },
-        { timeoutMs: EVALUATE_TIMEOUT_MS }
-      ),
-    [owner, supportsBotWorkspaces]
-  )
+  const previewRules = useWorkspaceCleanupRulesPreview(owner, supportsBotWorkspaces)
 
   return {
     hostReport: reportState?.ownerKey === ownerKey ? reportState.hostReport : { state: 'loading' },
-    preview:
-      anyRuleOn && previewState?.ownerKey === ownerKey && previewState.rulesKey === rulesKey
-        ? previewState.preview
-        : null,
+    preview: typeof scopedPreview?.preview === 'object' ? scopedPreview.preview : null,
+    matchesCheck:
+      scopedPreview?.revision === revision && typeof scopedPreview.preview === 'string'
+        ? {
+            state: scopedPreview.preview,
+            onRetry: () => {
+              setPreviewState({ ...scopedPreview, preview: 'loading' })
+              if (reportState?.hostReport.state === 'error') {
+                reportState.retry?.()
+              }
+            }
+          }
+        : undefined,
     cleaningUp,
     cleanUpNow,
     previewRules,

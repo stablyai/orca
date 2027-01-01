@@ -1,5 +1,6 @@
 // The frame-apply oracles compare titles as the tab bar shows them: a live title layer entry over the store row.
 
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import type { AppState } from '@/store/types'
 import {
   shownLiveTitleStore,
@@ -82,12 +83,12 @@ function withShownTitles(
 /** A live entry outlives only a store write that left the row's text as `before` had it. */
 function keptOver(before: AppState): Shown {
   const textBefore = new Map<string, string>()
-  for (const tabs of Object.values(before.tabsByWorktree)) {
+  for (const tabs of ownWorkspaceValues(before.tabsByWorktree)) {
     for (const tab of tabs) {
       textBefore.set(tab.id, tab.title)
     }
   }
-  for (const entries of Object.values(before.unifiedTabsByWorktree)) {
+  for (const entries of ownWorkspaceValues(before.unifiedTabsByWorktree)) {
     for (const entry of entries) {
       textBefore.set(entry.id, entry.label)
     }

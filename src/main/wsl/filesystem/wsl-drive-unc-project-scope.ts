@@ -1,25 +1,24 @@
 /**
  * Projects kept as a distro's UNC path into a Windows drive (`\\wsl.localhost\<d>\mnt\c\x`), which
- * the mover refuses: D1c converts each in place to the same folder's drive path (`C:\x`) on this
+ * the mover refuses: each is converted in place to the same folder's drive path (`C:\x`) on this
  * computer. This is the scope and the path map; nothing here writes.
  */
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { resolveFolderWorkspaceHost } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { rewriteWorktreeIdPath } from '../../../shared/worktree/id'
-import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
+} from '#shared/execution-host/execution-host'
+import { resolveFolderWorkspaceHost } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
 
-import { wslMoveRepoPaths } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
+import { wslMoveRepoPaths } from '#shared/wsl-move/wsl-move-repo-folders'
 import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 import { wslUncPathIsWindowsDriveFolder } from './wsl-drive-unc-mounts'
 
-export type WslDriveUncRefusal =
+type WslDriveUncRefusal =
   /** Some of its paths are inside the distro or elsewhere, so no single drive path holds it. */
   | 'mixed-locations'
   /** It already runs on another host. */
@@ -31,7 +30,7 @@ export type WslDriveUncRefusal =
   /** A folder of it nests with one of a refused project, whose paths would then be split. */
   | 'overlaps-refused-project'
 
-export type WslDriveUncScope = {
+type WslDriveUncScope = {
   repoIds: string[]
   folderWorkspaceIds: string[]
   refused: { kind: 'repo' | 'folder-workspace'; id: string; reason: WslDriveUncRefusal }[]
@@ -64,6 +63,19 @@ export function isLocalRepo(repo: Repo): boolean {
   return getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
 }
 
+/** Only another host's: rows carry this id, and none is local (a same-id twin never hides a local row). */
+export function isOtherHostsRepoId(repos: readonly Repo[], id: string): boolean {
+  const rows = repos.filter((repo) => repo.id === id)
+  return rows.length > 0 && !rows.some(isLocalRepo)
+}
+
+/** The reason of the first check that applies; later ones are not run. */
+function firstRefusal(
+  checks: readonly (readonly [WslDriveUncRefusal, () => boolean])[]
+): WslDriveUncRefusal | null {
+  return checks.find(([, applies]) => applies())?.[0] ?? null
+}
+
 export function collectWslDriveUncScope(
   state: WslDriveUncScopeState,
   distro: string,
@@ -78,9 +90,7 @@ export function collectWslDriveUncScope(
   // Drive paths already taken; each accepted conversion claims its own, so a second spelling of
   // the same folder (`\\wsl$` vs `\\wsl.localhost`, `\mnt\C` vs `\mnt\c`) is a duplicate.
   const claimedRepoPaths = new Set(
-    state.repos
-      .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
-      .map((repo) => normalizeRuntimePathForComparison(repo.path))
+    state.repos.filter(isLocalRepo).map((repo) => normalizeRuntimePathForComparison(repo.path))
   )
   for (const repo of state.repos) {
     const target = wslUncDrivePathToWindows(repo.path, distro)
@@ -89,17 +99,13 @@ export function collectWslDriveUncScope(
     }
     const key = normalizeRuntimePathForComparison(target)
     const paths = wslMoveRepoPaths(repo)
-    const reason =
-      getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
-        ? 'not-local'
-        : // A relative worktree base comes back joined onto the repo's UNC path.
-          !paths.every((path) => wslUncDrivePathToWindows(path, distro))
-          ? 'mixed-locations'
-          : !paths.every(onDriveMount)
-            ? 'not-windows-drive-mount'
-            : claimedRepoPaths.has(key)
-              ? 'duplicate-windows-project'
-              : null
+    const reason = firstRefusal([
+      ['not-local', () => !isLocalRepo(repo)],
+      // A relative worktree base comes back joined onto the repo's UNC path.
+      ['mixed-locations', () => !paths.every((path) => wslUncDrivePathToWindows(path, distro))],
+      ['not-windows-drive-mount', () => !paths.every(onDriveMount)],
+      ['duplicate-windows-project', () => claimedRepoPaths.has(key)]
+    ])
     if (reason) {
       scope.refused.push({ kind: 'repo', id: repo.id, reason })
     } else {
@@ -120,13 +126,11 @@ export function collectWslDriveUncScope(
     }
     const key = normalizeRuntimePathForComparison(target)
     // One path, so its mount check is the mixed-location check repos get.
-    const reason = !isLocal(workspace)
-      ? 'not-local'
-      : !onDriveMount(workspace.folderPath)
-        ? 'not-windows-drive-mount'
-        : claimedFolderPaths.has(key)
-          ? 'duplicate-windows-project'
-          : null
+    const reason = firstRefusal([
+      ['not-local', () => !isLocal(workspace)],
+      ['not-windows-drive-mount', () => !onDriveMount(workspace.folderPath)],
+      ['duplicate-windows-project', () => claimedFolderPaths.has(key)]
+    ])
     if (reason) {
       scope.refused.push({ kind: 'folder-workspace', id: workspace.id, reason })
     } else {
@@ -304,9 +308,4 @@ function nests(left: string, right: string): boolean {
 // Why: a drive root normalizes to `c:/`, which already ends in the separator.
 function isInside(path: string, folder: string): boolean {
   return path.startsWith(folder.endsWith('/') ? folder : `${folder}/`)
-}
-
-/** The worktree id a converted project's worktree gets: same repo id, drive path. */
-export function wslDriveUncWorktreeId(worktreeId: string, distro: string): string {
-  return rewriteWorktreeIdPath(worktreeId, (path) => wslUncDrivePathToWindows(path, distro) ?? path)
 }

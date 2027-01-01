@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { MotionView } from '../../components/motion/css-transition'
 import { ChevronRight, X } from 'lucide-react-native'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
@@ -40,6 +41,7 @@ export function SidebarRow({
   const reduceMotion = useReduceMotion()
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   const rowRef = useRef<HostInstance>(null)
+  const closeIcon = <X size={13} color={colors.textMuted} strokeWidth={2.2} />
   return (
     <Pressable
       ref={rowRef}
@@ -70,20 +72,23 @@ export function SidebarRow({
         >
           {children}
           {onClose ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={closeLabel}
-              style={({ pressed: closePressed }) => [
-                sidebarRowStyles.close,
-                closePressed && sidebarRowStyles.closePressed
-              ]}
-              onPress={(event) => {
-                event.stopPropagation()
-                onClose()
-              }}
-            >
-              <X size={13} color={colors.textMuted} strokeWidth={2.2} />
-            </Pressable>
+            // Another row's comes under the finger when a tab closes on the computer.
+            <ReadFirst>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={closeLabel}
+                style={({ pressed: closePressed }) => [
+                  sidebarRowStyles.close,
+                  closePressed && sidebarRowStyles.closePressed
+                ]}
+                onPress={(event) => {
+                  event.stopPropagation()
+                  onClose()
+                }}
+              >
+                {closeIcon}
+              </Pressable>
+            </ReadFirst>
           ) : opensPage ? (
             <View style={sidebarRowStyles.close}>
               <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
@@ -143,36 +148,53 @@ export function SidebarRowText({
   )
 }
 
-/** A waiting agent's ask: the state word in the needs-you colour, then what it wants. */
+/**
+ * A waiting agent's ask: its lead ("Allow Bash?") and what it wants. The mark already says it needs
+ * you, so a bare state ("Waiting for input") is not drawn; "Needs you" stands in only for an empty line.
+ */
 export function SidebarRowAsk({
   row
 }: {
-  row: Pick<MobileSessionTabRow, 'stateWord' | 'content' | 'dotState'>
+  row: Pick<MobileSessionTabRow, 'stateWord' | 'askWord' | 'content' | 'dotState'>
 }) {
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   const t = useMobileTranslation()
   if (!row.stateWord && !row.content) {
     return null
   }
+  const failed = row.dotState === 'failed'
+  const lead = failed
+    ? row.stateWord
+    : row.askWord || (row.content ? '' : t('session.sidebar.needsYou', 'Needs you'))
   return (
     <Text style={sidebarRowStyles.detail} numberOfLines={1}>
-      <Text style={row.dotState === 'failed' ? sidebarRowStyles.failed : sidebarRowStyles.ask}>
-        {row.stateWord || t('session.sidebar.needsYou', 'Needs you')}
-      </Text>
-      {row.content ? ` ${row.content}` : ''}
+      {lead ? (
+        <Text style={failed ? sidebarRowStyles.failed : sidebarRowStyles.ask}>{lead}</Text>
+      ) : null}
+      {lead && row.content ? ' ' : ''}
+      {row.content}
     </Text>
   )
 }
 
-/** A section's label, the list's 13 pt label lined up with the rows' marks, with its count. */
-export function SidebarLabel({ title, count }: { title: string; count?: number }) {
+/** A section's label: small and semibold so it reads as a divider, not a row; its count lighter beside it, its action at the end. */
+export function SidebarLabel({
+  title,
+  count,
+  action
+}: {
+  title: string
+  count?: number
+  action?: ReactNode
+}) {
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   return (
     <View style={sidebarRowStyles.label}>
       <Text style={sidebarRowStyles.labelText} numberOfLines={1}>
         {title}
       </Text>
-      {count ? <Text style={sidebarRowStyles.labelText}>{count}</Text> : null}
+      {count ? <Text style={sidebarRowStyles.labelCount}>{count}</Text> : null}
+      {action}
     </View>
   )
 }
@@ -184,7 +206,7 @@ export const sidebarRowStylesSheet = themedStyleSheet((colors, scheme) => {
   const ground = scheme === 'dark' ? colors.bgPanel : colors.bgRaised
   return {
     row: {
-      minHeight: 44,
+      minHeight: 52,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
@@ -224,21 +246,46 @@ export const sidebarRowStylesSheet = themedStyleSheet((colors, scheme) => {
       borderRadius: radii.pill,
       backgroundColor: ground
     },
-    // ListGroup's SectionHeader type and spacing.
+    // Sidebar type has three steps only: 13 pt semibold labels, rowTitle rows, 13 pt secondary text.
+    // Fixed at 13 so a label always sits clearly under the rows, whatever rowTitle is.
     label: {
       flexDirection: 'row',
-      alignItems: 'baseline',
+      alignItems: 'center',
       gap: spacing.xsm,
       paddingLeft: spacing.md,
-      paddingTop: spacing.lg,
-      paddingBottom: spacing.xsm
+      paddingTop: spacing.lg + spacing.xs,
+      paddingBottom: spacing.xs
     },
-    labelText: { ...type.sectionHeader, color: colors.textSecondary },
+    labelText: {
+      flexShrink: 1,
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: '600',
+      color: colors.textMuted
+    },
+    labelCount: { fontSize: 13, lineHeight: 18, fontWeight: '400', color: colors.textMuted },
     text: { flex: 1, minWidth: 0 },
-    // rowTitle at the content weight: a tab is a thing in a list, 600 while unread.
-    title: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
+    // Every row title, place, tab or workspace, at one regular weight; only unread steps up.
+    title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
     titleUnread: { fontWeight: '600' },
     detail: { ...type.rowSubtitle, color: colors.textSecondary },
+    // A secondary action in the list ("3 older"): small text on the title rail.
+    quietAction: {
+      minHeight: 36,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      paddingLeft: spacing.md + SIDEBAR_MARK_SIZE + spacing.md,
+      borderRadius: ROW_RADIUS
+    },
+    quietActionText: {
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: '500',
+      color: colors.textSecondary
+    },
+    // Trailing meta such as "2m", on the row's right edge.
+    trailingMeta: { ...type.meta, fontSize: 13, color: colors.textMuted },
     ask: { fontWeight: '600', color: colors.agentQuestionText },
     failed: { fontWeight: '600', color: colors.statusRed }
   }

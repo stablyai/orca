@@ -1,10 +1,11 @@
-import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
-import { isDelayedUpdatePending } from '../../../../../shared/updater/update-delay'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import { isDelayedUpdatePending } from '#shared/updater/update-delay'
 
 export type UpdateStatusLine =
   | { kind: 'none' }
   | { kind: 'checking' }
   | { kind: 'up-to-date' }
+  | { kind: 'release-not-ready' }
   | { kind: 'held'; version: string; availableAt: number }
   | { kind: 'held-ready'; version: string }
   | { kind: 'unsupported-system' }
@@ -16,7 +17,7 @@ export type UpdateStatusLine =
   | { kind: 'install-blocked' }
   | { kind: 'failed'; phase: 'check' | 'update' }
 
-export type UpdateStatusActionKind =
+type UpdateStatusActionKind =
   | 'check'
   | 'skip-delay'
   | 'download'
@@ -27,10 +28,10 @@ export type UpdateStatusActionKind =
   | 'quit'
   | 'none'
 
-export type UpdateStatusAction = { kind: UpdateStatusActionKind; busy: boolean; disabled: boolean }
+type UpdateStatusAction = { kind: UpdateStatusActionKind; busy: boolean; disabled: boolean }
 
 /** Text kept behind "Show details" so the status line stays one short line. */
-export type UpdateStatusDetails =
+type UpdateStatusDetails =
   | 'message'
   | 'install-block'
   | 'unsupported-system'
@@ -210,6 +211,23 @@ function getPrimaryModel(
           line: { kind: 'install-blocked' },
           action,
           details: 'install-block',
+          notesVersion: null
+        }
+      }
+      if (status.recovery?.kind === 'linux-package-install') {
+        return {
+          line: { kind: 'ready', version: status.recovery.version },
+          // Distro packages install outside Orca, so Settings offers Check rather than Restart.
+          action: act('check'),
+          details: 'message',
+          notesVersion: notesFor(status, status.recovery.version)
+        }
+      }
+      if (status.messageCode === 'releaseNotReady') {
+        return {
+          line: { kind: 'release-not-ready' },
+          action: act('check'),
+          details: 'message',
           notesVersion: null
         }
       }

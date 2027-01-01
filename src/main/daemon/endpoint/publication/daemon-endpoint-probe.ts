@@ -1,5 +1,7 @@
 import { connect } from 'node:net'
-import { lstatSync } from 'node:fs'
+import { lstat } from 'node:fs/promises'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { daemonSocketConnectPath } from './daemon-socket-endpoint-path'
 
 const ENDPOINT_PROBE_TIMEOUT_MS = 500
 
@@ -11,24 +13,19 @@ export function endpointIsProvenDead(outcome: SocketProbeOutcome): boolean {
   return outcome === 'refused' || outcome === 'missing'
 }
 
-function isMissingFileError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
-
-export function probeSocketConnect(socketPath: string): Promise<SocketProbeOutcome> {
-  return new Promise((resolve) => {
-    let occupiedUnixEntry = false
-    if (process.platform !== 'win32') {
-      try {
-        // lstat sees dangling symlinks that still occupy the endpoint name.
-        lstatSync(socketPath)
-        occupiedUnixEntry = true
-      } catch (error) {
-        resolve(isMissingFileError(error) ? 'missing' : 'unknown')
-        return
-      }
+export async function probeSocketConnect(socketPath: string): Promise<SocketProbeOutcome> {
+  let occupiedUnixEntry = false
+  if (process.platform !== 'win32') {
+    try {
+      // lstat sees dangling symlinks that still occupy the endpoint name.
+      await lstat(socketPath)
+      occupiedUnixEntry = true
+    } catch (error) {
+      return isFileMissing(error) ? 'missing' : 'unknown'
     }
-    const sock = connect({ path: socketPath })
+  }
+  return await new Promise((resolve) => {
+    const sock = connect({ path: daemonSocketConnectPath(socketPath) })
     let settled = false
     const cleanup = (): void => {
       clearTimeout(timer)

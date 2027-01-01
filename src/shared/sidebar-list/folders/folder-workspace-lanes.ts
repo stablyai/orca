@@ -1,6 +1,7 @@
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
+import { createFolderProjectGroupLookup } from '../../folder-workspaces/folder-project-group-lookup'
 import { getFolderWorkspaceHostId } from '../../folder-workspaces/folder-workspace-host-id'
 import type { WorkspaceStatusDefinition } from '../../worktree/types'
 import {
@@ -9,7 +10,6 @@ import {
 } from '../../workspace/status/workspace-statuses'
 import { ALL_GROUP_KEY } from '../sections/group-keys'
 import { getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
-import { compareCodePoints, compareSidebarText } from '../sorting/text-order'
 import type { WorktreeGroupBy } from '../row-types'
 
 /** Carry the owning ProjectGroup through emission: FolderWorkspaceRow requires it and emitters cannot resolve owners. */
@@ -23,10 +23,10 @@ export function getRenderableFolderWorkspaces(
   folderWorkspaces: readonly FolderWorkspace[],
   projectGroups: readonly ProjectGroup[]
 ): RenderableFolderWorkspace[] {
-  const projectGroupsById = new Map(projectGroups.map((group) => [group.id, group]))
+  const projectGroupOf = createFolderProjectGroupLookup(projectGroups)
   const renderable: RenderableFolderWorkspace[] = []
   for (const folderWorkspace of folderWorkspaces) {
-    const projectGroup = projectGroupsById.get(folderWorkspace.projectGroupId)
+    const projectGroup = projectGroupOf(folderWorkspace)
     // A group filtered out for host visibility legitimately hides its workspaces.
     if (!projectGroup) {
       continue
@@ -62,24 +62,4 @@ export function getFolderWorkspaceLaneKey(
     case 'none':
       return ALL_GROUP_KEY
   }
-}
-
-type FolderWorkspaceDisplayOrder = Pick<
-  FolderWorkspace,
-  'id' | 'name' | 'sortOrder' | 'manualOrder' | 'executionHostId'
->
-
-/** Match project-group ordering: user rank, then name. */
-export function compareFolderWorkspacesForDisplay(
-  left: FolderWorkspaceDisplayOrder,
-  right: FolderWorkspaceDisplayOrder
-): number {
-  const leftOrder = left.manualOrder ?? left.sortOrder
-  const rightOrder = right.manualOrder ?? right.sortOrder
-  return (
-    rightOrder - leftOrder ||
-    compareSidebarText(left.name, right.name) ||
-    compareCodePoints(left.executionHostId ?? '', right.executionHostId ?? '') ||
-    compareCodePoints(left.id, right.id)
-  )
 }

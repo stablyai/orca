@@ -1,17 +1,14 @@
 // A bot automation's places (each rule's in=, project= and subject, and where its results post) as refs, where
 // the host's Orca Cloud takes them; else as the ids and keys an older cloud matches by name.
 import {
-  isConnectorTrigger,
-  type AutomationConnectorEventTrigger,
+  isCloudEventTrigger,
+  type AutomationCloudEventTrigger,
   type AutomationEventTrigger
-} from '../../shared/automation-event-triggers'
-import { withTriggerNames } from '../../shared/automation-trigger-filters'
-import { assertWorkflowRepoRef, needsWorkflows } from '../../shared/automation-github-triggers'
-import type { AutomationBotResultsTo } from '../../shared/automation-bot-target'
-import type {
-  Automation,
-  AutomationUpdateInput
-} from '../../shared/automations/automation-definition'
+} from '#shared/automation-event-triggers'
+import { withTriggerNames } from '#shared/automation-trigger-filters'
+import { assertWorkflowRepoRef, needsWorkflows } from '#shared/automation-github-triggers'
+import type { AutomationBotResultsTo } from '#shared/automation-bot-target'
+import type { Automation, AutomationUpdateInput } from '#shared/automations/automation-definition'
 import {
   isRefOf,
   LEGACY_PLACE_WORDS,
@@ -19,13 +16,18 @@ import {
   legacyPlaceOf,
   legacyResultPlaceOf,
   legacySubjectOf
-} from '../../shared/connector-place-names'
+} from '#shared/connector-place-names'
 import {
   ConnectorRefNotFoundError,
   type ConnectorRefResolver,
   type ConnectorRefRole
 } from '../connector-cloud/connector-ref-resolution'
 
+/** Finds a result's channel, in whichever chat app it is; `inSlack` looks it up there. */
+export type ChannelLookup = (
+  written: string,
+  inSlack: () => Promise<ResultPlace>
+) => Promise<ResultPlace>
 export type BotPlaces = { on?: AutomationEventTrigger[]; resultsTo?: AutomationBotResultsTo }
 type ResultPlace = Extract<AutomationBotResultsTo, object>
 
@@ -81,11 +83,12 @@ export async function withPlaceRefs(
   resolve: ConnectorRefResolver | null,
   botId: string,
   next: BotPlaces,
-  saved: BotPlaces = {}
+  saved: BotPlaces = {},
+  findChannel: ChannelLookup = (_written, inSlack) => inSlack()
 ): Promise<BotPlaces> {
-  const savedRules = (saved.on ?? []).flatMap((rule) => (isConnectorTrigger(rule) ? [rule] : []))
+  const savedRules = (saved.on ?? []).flatMap((rule) => (isCloudEventTrigger(rule) ? [rule] : []))
   const placeKey = (
-    source: AutomationConnectorEventTrigger['source'],
+    source: AutomationCloudEventTrigger['source'],
     role: ConnectorRefRole,
     value: string
   ) => `${source}\0${role}\0${value}`
@@ -115,7 +118,7 @@ export async function withPlaceRefs(
     })
   )
   const ruleRef = async (
-    rule: AutomationConnectorEventTrigger,
+    rule: AutomationCloudEventTrigger,
     role: ConnectorRefRole,
     value: string
   ): Promise<{ ref: string; label?: string }> => {
@@ -157,7 +160,7 @@ export async function withPlaceRefs(
   }
   // A pull request watch names one subject on every rule: look each one up once.
   const looked = new Map<string, Promise<{ ref: string; label?: string }>>()
-  const lookUp = (rule: AutomationConnectorEventTrigger, role: ConnectorRefRole, value: string) => {
+  const lookUp = (rule: AutomationCloudEventTrigger, role: ConnectorRefRole, value: string) => {
     const key = JSON.stringify([rule.source, needsWorkflows(rule), role, value])
     const known = looked.get(key)
     if (known) {
@@ -171,7 +174,7 @@ export async function withPlaceRefs(
     next.on &&
     (await Promise.all(
       next.on.map(async (rule): Promise<AutomationEventTrigger> => {
-        if (!isConnectorTrigger(rule)) {
+        if (!isCloudEventTrigger(rule)) {
           return rule
         }
         const places =
@@ -200,7 +203,7 @@ export async function withPlaceRefs(
     ))
   const resultsTo =
     typeof next.resultsTo === 'object'
-      ? await resultRef(resolve, botId, next.resultsTo, saved.resultsTo)
+      ? await resultRef(resolve, botId, next.resultsTo, saved.resultsTo, findChannel)
       : next.resultsTo
   return { ...(on ? { on } : {}), ...(resultsTo === undefined ? {} : { resultsTo }) }
 }
@@ -231,25 +234,42 @@ async function resultRef(
   resolve: ConnectorRefResolver | null,
   botId: string,
   next: ResultPlace,
-  saved: AutomationBotResultsTo | undefined
+  saved: AutomationBotResultsTo | undefined,
+  findChannel: ChannelLookup
 ): Promise<ResultPlace> {
   const channel = 'channel' in next
-  const value = resultPlaceValue(next)
   // An older client sends back only the id or key it shows, so the saved ref stays; a newer one, or
   // the refs pass, may send the ref with it.
   if (
     typeof saved === 'object' &&
     'channel' in saved === channel &&
-    resultPlaceValue(saved) === value
+    resultPlaceValue(saved) === resultPlaceValue(next) &&
+    (!channel || !next.ref || next.ref === saved.ref)
   ) {
     return next.ref ? next : saved
   }
+  if (!channel) {
+    return await cloudResultRef(resolve, botId, next)
+  }
+  // Another ref is another place, whatever the words beside it.
+  const asked = next.ref ?? next.channel
+  return await findChannel(asked, () => cloudResultRef(resolve, botId, { channel: asked }))
+}
+
+/** A Slack channel or Linear issue as a ref; the id or key itself where no cloud can say. */
+async function cloudResultRef(
+  resolve: ConnectorRefResolver | null,
+  botId: string,
+  next: ResultPlace
+): Promise<ResultPlace> {
+  const channel = 'channel' in next
+  const value = resultPlaceValue(next)
   const legacy = legacyResultPlaceOf(channel ? 'channel' : 'linearIssue', value)
   if (resolve) {
     try {
       return await resolvedResultPlace(resolve, botId, next)
     } catch (error) {
-      if (legacy === null) {
+      if (legacy === null || error instanceof ConnectorRefNotFoundError) {
         throw error
       }
     }
@@ -269,13 +289,15 @@ export async function withPatchPlaceRefs(
   resolve: ConnectorRefResolver | null,
   botId: string,
   patch: Pick<AutomationUpdateInput, 'on' | 'bot'>,
-  saved?: Pick<Automation, 'on' | 'bot'>
+  saved?: Pick<Automation, 'on' | 'bot'>,
+  findChannel?: ChannelLookup
 ): Promise<Pick<AutomationUpdateInput, 'on' | 'bot'>> {
   const placed = await withPlaceRefs(
     resolve,
     botId,
     { on: patch.on, resultsTo: patch.bot?.resultsTo },
-    { on: saved?.on, resultsTo: saved?.bot?.resultsTo }
+    { on: saved?.on, resultsTo: saved?.bot?.resultsTo },
+    findChannel
   )
   return {
     ...(placed.on ? { on: placed.on } : {}),

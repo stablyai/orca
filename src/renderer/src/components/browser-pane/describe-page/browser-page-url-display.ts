@@ -1,6 +1,6 @@
-import { issueBrowserGuestNavigation } from '../host-guest/metadata/browser-guest-metadata-cache'
+import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
+import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import '../../../../../shared/orca-profiles/constants'
 import {
   normalizeBrowserNavigationUrl,
   normalizeExternalBrowserUrl,
@@ -10,12 +10,24 @@ import {
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { forwardedUrlForRemoteUrl } from '@/lib/workspace-ports/workspace-port-urls'
 import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { setWebviewAddress } from '../navigate/set-webview-address'
 import { browserFileUrlToAbsolutePath } from './browser-artifact-upload'
 import type { BrowserTabPageState } from './browser-page-types'
 
 /** A blank tab shows an empty bar, so typing never merges into placeholder text. */
 export function toDisplayUrl(url: string): string {
   return isBlankBrowserUrl(url) ? '' : redactKagiSessionToken(url)
+}
+
+/** A page that failed to load never commits its address; the one it tried is in the failure. */
+export function getBrowserPageAddress(page: Pick<BrowserPageState, 'url' | 'loadError'>): string {
+  // A crashed guest's error keeps the address from before the crash, also after the next navigation.
+  // Code 0 is Orca's own refusal of typed text: nothing was loaded, so the page's address still holds.
+  return page.loadError &&
+    page.loadError.code !== 0 &&
+    page.loadError.code !== BROWSER_GUEST_RECOVERY_ERROR_CODE
+    ? page.loadError.validatedUrl
+    : page.url
 }
 
 export { getBrowserDisplayTitle } from '../../../../../shared/browser/browser-display-title'
@@ -53,6 +65,24 @@ export function getSshRoutedOpenableExternalUrl(
   return forwarded ? normalizeExternalBrowserUrl(forwarded) : null
 }
 
+export function createBrowserPageExternalOpeners(
+  sshRouted: boolean,
+  sshPortForwards: readonly PortForwardEntry[],
+  openExternalUrl: (url: string) => void
+): {
+  sshRoutedExternalUrl: ((url: string) => string | null) | undefined
+  resolveOpenExternal: (url: string) => (() => void) | null
+} {
+  const sshRoutedExternalUrl = sshRouted
+    ? (url: string) => getSshRoutedOpenableExternalUrl(url, sshPortForwards)
+    : undefined
+  const resolveOpenExternal = (url: string): (() => void) | null => {
+    const resolved = (sshRoutedExternalUrl ?? getOpenableExternalUrl)(url)
+    return resolved ? () => openExternalUrl(resolved) : null
+  }
+  return { sshRoutedExternalUrl, resolveOpenExternal }
+}
+
 export function retryBrowserTabLoad(
   webview: Electron.WebviewTag | null,
   browserTab: BrowserPageState,
@@ -74,7 +104,5 @@ export function retryBrowserTabLoad(
     loading: true,
     title: retryUrl
   })
-  issueBrowserGuestNavigation(webview, () => {
-    webview.src = retryUrl
-  })
+  issueBrowserGuestNavigation(webview, () => setWebviewAddress(webview, retryUrl))
 }

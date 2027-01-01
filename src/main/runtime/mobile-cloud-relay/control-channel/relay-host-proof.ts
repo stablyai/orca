@@ -7,6 +7,7 @@ import {
   parseHostChallengeTranscript,
   readTranscriptUint64
 } from '../../hosts/identity/host-challenge-envelope'
+import type { RelayServerClock } from '../director/relay-server-clock'
 
 const HOST_PROOF_TRANSCRIPT_DOMAIN = 'orca-relay-host-proof/v1'
 const HOST_CHALLENGE_PLAINTEXT_DOMAIN = 'orca-relay-host-challenge/v1'
@@ -17,6 +18,13 @@ const MAX_HOST_PROOF_CHALLENGE_WINDOW_MS = 10_000
 export class RelayHostProofClockSkewError extends Error {
   constructor(readonly clockOffsetMs: number) {
     super(`invalid host challenge: clock_skew(offset=${clockOffsetMs}ms)`)
+  }
+}
+
+/** Relay knows this account under another team than the one this connection was opened with. */
+export class RelayHostProofTeamChangedError extends Error {
+  constructor() {
+    super('invalid host challenge: transcript:organizationId')
   }
 }
 
@@ -40,7 +48,9 @@ export type RelayHostProofContext = {
   previousGeneration?: number
   resumeRequested: boolean
   now?: () => number
-  onInvalid?: (reason: string, error?: RelayHostProofClockSkewError) => void
+  /** Second opinion on freshness, asked only when the local clock rejects. */
+  serverClock?: RelayServerClock
+  onInvalid?: (reason: string, error?: Error) => void
 }
 
 function validateTranscript(
@@ -96,17 +106,18 @@ function validateTranscript(
     ]
   ]
   const failed = checks.filter(([, ok]) => !ok).map(([name]) => name)
-  if (failed.length > 0) {
-    context.onInvalid?.(`transcript:${failed.join('+')}`)
+  if (failed.length > 0 || issuedAt === null) {
+    const teamChanged = failed.length === 1 && failed[0] === 'organizationId'
+    context.onInvalid?.(
+      `transcript:${failed.join('+')}`,
+      teamChanged ? new RelayHostProofTeamChangedError() : undefined
+    )
     return false
   }
-  if (
-    issuedAt !== null &&
-    !(
-      issuedAt - RELAY_HOST_PROOF_CLOCK_SKEW_MS <= now &&
-      now - RELAY_HOST_PROOF_CLOCK_SKEW_MS <= challenge.expiresAt
-    )
-  ) {
+  const isFresh = (at: number): boolean =>
+    issuedAt - RELAY_HOST_PROOF_CLOCK_SKEW_MS <= at &&
+    at - RELAY_HOST_PROOF_CLOCK_SKEW_MS <= challenge.expiresAt
+  if (!isFresh(now) && !context.serverClock?.confirms(isFresh)) {
     // Diagnose time only after the transcript's identity and signed window pass.
     const error = new RelayHostProofClockSkewError(now - issuedAt)
     context.onInvalid?.(error.message, error)

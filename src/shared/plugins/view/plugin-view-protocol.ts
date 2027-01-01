@@ -7,9 +7,18 @@
 import type { PluginDeclarativeNode } from '../declarative/plugin-declarative-catalog'
 import type { PluginShotAct, PluginShotActResult } from './plugin-shot-acts'
 import type { PluginCommandAliasActionId } from '../contributions/plugin-command-actions'
+import type { PluginPanelActionCall } from '../frames/plugin-frame-bridge'
 
 export const PLUGIN_VIEW_REQUEST_CHANNEL = 'plugins:viewRequest'
 export const PLUGIN_VIEW_REPLY_CHANNEL = 'plugins:viewReply'
+/** A consented http(s) URL from a click on a plugin's Link or Markdown link control, for the
+ *  window's link setting to route. */
+export const PLUGIN_OPEN_HTTP_LINK_CHANNEL = 'plugins:openHttpLink'
+
+/** The modifier keys of a click on a plugin's Link or Markdown link control. */
+export type PluginLinkClick = NonNullable<PluginPanelActionCall['click']>
+
+export type PluginOpenHttpLinkRequest = { url: string; click: PluginLinkClick }
 
 export type PluginViewColorScheme = 'light' | 'dark'
 
@@ -47,6 +56,9 @@ export type PluginViewEditorCapture = {
   timeoutMs: number
 }
 
+/** A WSL host of this computer, as main knows it: an idle-stopped one is not running. */
+export type PluginViewWslHost = { environmentId: string; running: boolean }
+
 export type PluginViewRequestBody =
   | { kind: 'open-panel'; pluginKey: string; panelId: string; capture?: PluginViewCapture }
   | {
@@ -72,13 +84,28 @@ export type PluginViewRequestBody =
   /** Puts back the width and theme a capture changed, and undoes editor capture `captureId`. */
   | { kind: 'end-capture'; captureId?: string }
   /** A plugin worker's `editor.open`: a workspace file, by path inside the workspace. */
-  | { kind: 'open-file'; worktreeId: string; relativePath: string }
+  | {
+      kind: 'open-file'
+      worktreeId: string
+      relativePath: string
+      wslHosts: readonly PluginViewWslHost[] | null
+    }
   /** A plugin worker's `commands.run`: always the built-in action, never a plugin's override. */
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
-  | { kind: 'open-folder-workspace'; folderWorkspaceId: string }
+  | {
+      kind: 'open-folder-workspace'
+      folderWorkspaceId: string
+      wslHosts: readonly PluginViewWslHost[] | null
+    }
+  /** A plugin worker's `workspace.open` of a WSL host's workspace, by its `workspace.list` id. */
+  | {
+      kind: 'open-wsl-host-workspace'
+      workspaceId: string
+      wslHosts: readonly PluginViewWslHost[] | null
+    }
 
-export type PluginViewReplay = {
+type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
   /** CSS pixels; absent takes the right sidebar's current width. */
   width?: number
@@ -124,3 +151,6 @@ export const PLUGIN_EDITOR_SUBSCRIBE_TIMEOUT_MS = 5_000
 
 /** An `ifShown` capture found another tab, a closed sidebar or another view on screen. */
 export const PLUGIN_VIEW_NOT_SHOWN_CODE = 'not_shown'
+
+/** A capture named a full page, which no shot can take. */
+export const PLUGIN_VIEW_PAGE_CAPTURE_CODE = 'page_capture_unsupported'

@@ -1,4 +1,5 @@
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
+import { TERMINAL_HISTORY_LOG_MAX_BYTES } from './terminal-history-file-limits'
 
 // Length-prefixed frames let recovery stop at a torn append while retaining complete records.
 
@@ -11,7 +12,10 @@ const FRAME_OUTPUT = 0x02
 const FRAME_RESIZE = 0x03
 const FRAME_CLEAR = 0x04
 
-export type TerminalHistoryLogBatch = {
+// On Bun, writing unpaired surrogates directly costs more than copying encoded bytes.
+const WRITE_OUTPUT_DIRECTLY = !('bun' in process.versions)
+
+type TerminalHistoryLogBatch = {
   seq: number
   records: PendingOutputRecord[]
 }
@@ -21,6 +25,10 @@ export type TerminalHistoryLogContents = {
   batches: TerminalHistoryLogBatch[]
   /** A torn final frame leaves the complete prefix safe to replay. */
   truncatedTail: boolean
+  /** The batch that lost its end to the cut. */
+  cutBatchSeq?: number
+  /** What follows the complete prefix is the start of a record, as an append that stopped halfway leaves it. */
+  endsInRecordStart?: boolean
 }
 
 export function encodeLogHeader(generation: number): Buffer {
@@ -47,12 +55,14 @@ export function decodeLogHeader(buffer: Buffer): number | null {
 
 export function encodeLogBatch(seq: number, records: PendingOutputRecord[]): Buffer {
   let byteLength = 9
-  const outputPayloads: Buffer[] = []
+  const outputPayloads: (string | Buffer)[] = []
   for (const record of records) {
     if (record.kind === 'output') {
-      const payload = Buffer.from(record.data, 'utf8')
+      const data = record.data
+      const payload =
+        WRITE_OUTPUT_DIRECTLY && typeof data === 'string' ? data : Buffer.from(data, 'utf8')
       outputPayloads.push(payload)
-      byteLength += 5 + payload.length
+      byteLength += 5 + (typeof payload === 'string' ? Buffer.byteLength(payload) : payload.length)
     } else {
       byteLength += record.kind === 'resize' ? 9 : 5
     }
@@ -67,9 +77,12 @@ export function encodeLogBatch(seq: number, records: PendingOutputRecord[]): Buf
     if (record.kind === 'output') {
       batch.writeUInt8(FRAME_OUTPUT, offset)
       const payload = outputPayloads[outputIndex++]
-      batch.writeUInt32LE(payload.length, offset + 1)
-      payload.copy(batch, offset + 5)
-      offset += 5 + payload.length
+      const length =
+        typeof payload === 'string'
+          ? batch.write(payload, offset + 5)
+          : payload.copy(batch, offset + 5)
+      batch.writeUInt32LE(length, offset + 1)
+      offset += 5 + length
     } else if (record.kind === 'resize') {
       batch.writeUInt8(FRAME_RESIZE, offset)
       batch.writeUInt32LE(4, offset + 1)
@@ -85,6 +98,50 @@ export function encodeLogBatch(seq: number, records: PendingOutputRecord[]): Buf
   return batch
 }
 
+/** What an append that stopped halfway left after the complete prefix. */
+type CutTail = { batchSeq: number | undefined; startsRecord: boolean }
+
+/** The frame at `offset` if it runs past the end of the log. */
+function readCutTail(
+  buffer: Buffer,
+  offset: number,
+  openBatchSeq: number | undefined
+): CutTail | undefined {
+  const kind = buffer.readUInt8(offset)
+  const batchSeq = kind === FRAME_BATCH ? undefined : openBatchSeq
+  if (offset + 5 > buffer.length) {
+    return { batchSeq, startsRecord: isFrameKind(kind) }
+  }
+  const payloadLength = buffer.readUInt32LE(offset + 1)
+  if (offset + 5 + payloadLength <= buffer.length) {
+    return undefined
+  }
+  const startsRecord =
+    kind === FRAME_OUTPUT
+      ? payloadLength <= TERMINAL_HISTORY_LOG_MAX_BYTES
+      : (kind === FRAME_BATCH || kind === FRAME_RESIZE) && payloadLength === 4
+  return { batchSeq, startsRecord }
+}
+
+function decodeRecord(
+  buffer: Buffer,
+  kind: number,
+  start: number,
+  end: number
+): PendingOutputRecord | null {
+  if (kind === FRAME_OUTPUT) {
+    return { kind: 'output', data: buffer.toString('utf8', start, end) }
+  }
+  if (kind === FRAME_RESIZE && end - start === 4) {
+    return {
+      kind: 'resize',
+      cols: buffer.readUInt16LE(start),
+      rows: buffer.readUInt16LE(start + 2)
+    }
+  }
+  return kind === FRAME_CLEAR && end === start ? { kind: 'clear' } : null
+}
+
 /** Reject malformed logs and sequence gaps; replaying across missing bytes would corrupt recovery. */
 export function decodeTerminalHistoryLog(buffer: Buffer): TerminalHistoryLogContents | null {
   const generation = decodeLogHeader(buffer)
@@ -93,26 +150,20 @@ export function decodeTerminalHistoryLog(buffer: Buffer): TerminalHistoryLogCont
   }
 
   const batches: TerminalHistoryLogBatch[] = []
-  let current: TerminalHistoryLogBatch | null = null
+  let current: TerminalHistoryLogBatch | undefined
   let offset = LOG_HEADER_BYTES
-  let truncatedTail = false
+  let cut: CutTail | undefined
 
   while (offset < buffer.length) {
-    if (offset + 5 > buffer.length) {
-      truncatedTail = true
+    cut = readCutTail(buffer, offset, current?.seq)
+    if (cut) {
       break
     }
     const kind = buffer.readUInt8(offset)
-    const payloadLength = buffer.readUInt32LE(offset + 1)
     const payloadStart = offset + 5
-    const payloadEnd = payloadStart + payloadLength
-    if (payloadEnd > buffer.length) {
-      truncatedTail = true
-      break
-    }
-
+    const payloadEnd = payloadStart + buffer.readUInt32LE(offset + 1)
     if (kind === FRAME_BATCH) {
-      if (payloadLength !== 4) {
+      if (payloadEnd - payloadStart !== 4) {
         return null
       }
       const seq = buffer.readUInt32LE(payloadStart)
@@ -124,33 +175,32 @@ export function decodeTerminalHistoryLog(buffer: Buffer): TerminalHistoryLogCont
     } else if (!current) {
       // Records without a preceding batch cannot be attributed safely.
       return null
-    } else if (kind === FRAME_OUTPUT) {
-      current.records.push({
-        kind: 'output',
-        data: buffer.toString('utf8', payloadStart, payloadEnd)
-      })
-    } else if (kind === FRAME_RESIZE) {
-      if (payloadLength !== 4) {
-        return null
-      }
-      current.records.push({
-        kind: 'resize',
-        cols: buffer.readUInt16LE(payloadStart),
-        rows: buffer.readUInt16LE(payloadStart + 2)
-      })
-    } else if (kind === FRAME_CLEAR) {
-      if (payloadLength !== 0) {
-        return null
-      }
-      current.records.push({ kind: 'clear' })
     } else {
-      return null
+      const record = decodeRecord(buffer, kind, payloadStart, payloadEnd)
+      if (!record) {
+        return null
+      }
+      current.records.push(record)
     }
-
     offset = payloadEnd
   }
 
-  return { generation, batches, truncatedTail }
+  // No append writes a batch without records.
+  if (!cut && current?.records.length === 0) {
+    cut = { batchSeq: current.seq, startsRecord: true }
+  }
+
+  return {
+    generation,
+    batches,
+    truncatedTail: cut !== undefined,
+    ...(cut?.batchSeq ? { cutBatchSeq: cut.batchSeq } : {}),
+    ...(cut?.startsRecord ? { endsInRecordStart: true } : {})
+  }
+}
+
+function isFrameKind(kind: number): boolean {
+  return kind >= FRAME_BATCH && kind <= FRAME_CLEAR
 }
 
 function clampU16(value: number): number {

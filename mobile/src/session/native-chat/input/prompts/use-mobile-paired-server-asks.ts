@@ -7,19 +7,18 @@ import {
 import { rpcResultVariant } from '../../../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { subscribeSharedClientEvents } from '../../../../transport/connection/shared-client-events'
-import { toSafeDisplayLine } from '../../../../../../src/shared/text/display-text-safety'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { useOptionalHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
-import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../../src/shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   PairedServerAskList,
-  type PairedServerAskCard
-} from '../../../../../../src/shared/rpc-contract/paired-server-asks-params'
-import {
-  readBotChangeScope,
-  botChangeConcerns
-} from '../../../../../../src/shared/bots/bot-change-scope'
+  type PairedServerAskCard,
+  type PairedServerAskDecideParams
+} from '#shared/rpc-contract/paired-server-asks-params'
+import { readBotChangeScope, botChangeConcerns } from '#shared/bots/core/bot-change-scope'
+import { errorMessage } from '#shared/errors/error-message'
 
-export type MobilePairedServerDecision = 'once' | 'always' | 'deny'
+export type MobilePairedServerDecision = z.infer<typeof PairedServerAskDecideParams>['decision']
 
 export type MobilePairedServerAsks = {
   /** Asks from paired servers' agents to this chat's agent, oldest first. */
@@ -125,7 +124,7 @@ export function useMobilePairedServerAsks({
         )
         return true
       } catch (error) {
-        onAnswerError(error instanceof Error ? error.message : String(error))
+        onAnswerError(errorMessage(error))
         return false
       }
     },

@@ -1,4 +1,4 @@
-import WebSocket from 'ws'
+import { unrefTimer } from '../../timers/unref-timer'
 import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import { SharedControlAppHeartbeat } from './remote-runtime-shared-control-app-heartbeat'
@@ -13,16 +13,16 @@ import type {
  * Well above the host's 10s pre-auth reaper and one 15s caller wait, so a slow older host is not cut off. */
 const SHARED_CONTROL_READY_DEADLINE_MS = 30_000
 
-export function scheduleSharedControlStableReset(args: {
+function scheduleSharedControlStableReset(args: {
   delayMs: number
   getState: () => SharedControlConnectionState
-  getSocket: () => WebSocket | null
+  isOpen: () => boolean
   reset: () => void
   clearCurrent: () => void
 }): ReturnType<typeof setTimeout> {
   // Reset only after stable readiness so authenticate/close loops retain their accumulated backoff.
   const timer = setTimeout(() => {
-    if (args.getState() === 'ready' && args.getSocket()?.readyState === WebSocket.OPEN) {
+    if (args.getState() === 'ready' && args.isOpen()) {
       args.reset()
     }
     args.clearCurrent()
@@ -50,7 +50,7 @@ export class SharedControlReadinessTimer {
     >,
     private readonly args: {
       getState: () => SharedControlConnectionState
-      getSocket: () => WebSocket | null
+      isOpen: () => boolean
       resetAttempt: () => void
       retire: SharedControlSocketClosed
       probe?: (timeoutMs: number) => Promise<RuntimeRpcResponse<unknown>>
@@ -95,6 +95,11 @@ export class SharedControlReadinessTimer {
     this.heartbeat?.noteAnswer()
   }
 
+  /** Immediately check app-level liveness after wake/resume using the configured heartbeat timeout. */
+  probeNow(): void {
+    this.heartbeat?.probeNow()
+  }
+
   armReadyDeadline(generation: number): void {
     this.clear()
     const timer = setTimeout(() => {
@@ -107,7 +112,7 @@ export class SharedControlReadinessTimer {
         'ready_timeout'
       )
     }, this.options.readyDeadlineMs ?? SHARED_CONTROL_READY_DEADLINE_MS)
-    timer.unref?.()
+    unrefTimer(timer)
     this.timer = timer
   }
 
@@ -119,7 +124,7 @@ export class SharedControlReadinessTimer {
     this.timer = scheduleSharedControlStableReset({
       delayMs: this.options.reconnectStableResetMs ?? 30_000,
       getState: this.args.getState,
-      getSocket: this.args.getSocket,
+      isOpen: this.args.isOpen,
       // Why: a runtime that readies but never answers must keep its accumulated reconnect backoff.
       reset: () => {
         if (this.unresponsiveSince === null) {

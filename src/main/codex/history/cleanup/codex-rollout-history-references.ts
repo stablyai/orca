@@ -1,12 +1,17 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
 import { codexRolloutThreadId } from './codex-rollout-names'
 import { readRolloutHeader } from './codex-rollout-history-base-header'
-import { createCodexRolloutForkLinks, type FreedForkParents } from './codex-rollout-fork-links'
+import { createCodexRolloutForkLinks } from './codex-rollout-fork-links'
+import type {
+  CodexForkIndexIncompleteReason,
+  CodexRolloutHistoryReferences
+} from './codex-rollout-history-references-contract'
 import {
   createCodexRolloutFolderRelists,
+  isStaleEmptyRollout,
   isStaleUnfinishedRollout,
   readNewRolloutEntries,
   recentRolloutFolders,
@@ -25,32 +30,6 @@ import {
   type ResolvedRoot
 } from './codex-rollout-archive-snapshot'
 
-export type CodexForkIndexIncompleteReason =
-  | 'readError'
-  | 'emptyPlainWithCompressedSibling'
-  | 'archiveRestoredDuringScan'
-
-/**
- * Fork/attached-child reference index for a single sweep.
- * Snapshots existing `archived_sessions/` filenames before walking `sessions/`, walks
- * `sessions/` to completion before resolving and walking `archived_sessions/`, ignores symlinks,
- * caches settled headers, and marks the scan incomplete whenever directory/header reads fail, an
- * empty/partial `.jsonl` sits beside a `.jsonl.zst` sibling, or archive state is unfinished or
- * restored mid-scan.
- */
-export type CodexRolloutHistoryReferences = {
-  /** Walks any root in `homes` not yet scanned in this sweep. False if scan is incomplete. */
-  scan(homes: readonly string[]): Promise<boolean>
-  /** Backfill only. Rechecks folders where Codex may have published a fork since the scan. */
-  refresh?(homes: readonly string[], verifyOnly?: boolean): Promise<boolean>
-  /** Why `scan` returned false, so cleanup can record and log the exact keep reason. */
-  getIncompleteReasons?(): Promise<readonly CodexForkIndexIncompleteReason[]>
-  isReferenced(rolloutId: string): Promise<boolean>
-  hasAttachedChild(threadId: string): Promise<boolean>
-  forget(rolloutId: string, threadId?: string | null): Promise<FreedForkParents>
-  save(): Promise<void>
-}
-
 export function createCodexRolloutHistoryReferences(
   cachePath: string,
   signal?: AbortSignal,
@@ -67,8 +46,10 @@ export function createCodexRolloutHistoryReferences(
   // Caches existing/failed root resolutions; absent roots are never cached so newly created
   // `archived_sessions/` dirs are still discovered after walking `sessions/`.
   const resolvedRoots = new Map<string, ResolvedRoot>()
-  const topLevelNonFilesByRoot = new Map<string, ReadonlySet<string>>()
+  const linklessTopLevelNamesByRoot = new Map<string, ReadonlySet<string>>()
   const forks = createCodexRolloutForkLinks()
+  // What the import folder needs: Orca deletes nothing there, so a delete never releases it.
+  const importedForks = createCodexRolloutForkLinks()
   const relists = createCodexRolloutFolderRelists(signal)
   const onReadError = () => incompleteReasons.add('readError')
 
@@ -76,11 +57,12 @@ export function createCodexRolloutHistoryReferences(
     rootPath: string,
     isArchivedRoot: boolean,
     watchedFolders?: ReadonlySet<string>,
-    refreshedEntries?: RolloutDirectoryEntry[]
+    refreshedEntries?: RolloutDirectoryEntry[],
+    links = forks
   ) => {
     let complete = true
     let topLevelReadFailed = false
-    const nonFileTopLevelNames = new Set<string>()
+    const linklessTopLevelNames = new Set<string>()
     const incompleteRolloutIds = new Set<string>()
     const stack: string[] = [rootPath]
     while (stack.length > 0) {
@@ -110,7 +92,7 @@ export function createCodexRolloutHistoryReferences(
         if (entry.isFile()) {
           files.add(entry.name)
         } else if (dir === rootPath) {
-          nonFileTopLevelNames.add(entry.name)
+          linklessTopLevelNames.add(entry.name)
         }
       }
       for (const entry of entries) {
@@ -129,14 +111,14 @@ export function createCodexRolloutHistoryReferences(
           continue
         }
         const rolloutId = codexPhysicalRolloutId(entry.name)
-        if (!rolloutId || seen.has(rolloutId)) {
+        if (!rolloutId || (seen.has(rolloutId) && links === forks)) {
           continue
         }
         const threadId = codexRolloutThreadId(entry.name)
         const cached = cache!.get(rolloutId)
         if (cached !== undefined) {
           seen.add(rolloutId)
-          forks.link(rolloutId, cached.base, cached.attachedTo, threadId)
+          links.link(rolloutId, cached.base, cached.attachedTo, threadId)
           continue
         }
         const header = await readRolloutHeader(fullPath, signal)
@@ -153,6 +135,11 @@ export function createCodexRolloutHistoryReferences(
             complete = false
             incompleteReasons.add('emptyPlainWithCompressedSibling')
             incompleteRolloutIds.add(rolloutId)
+          } else if (isArchivedRoot && (await isStaleEmptyRollout(fullPath))) {
+            // Track the name, not the id: another copy of this rollout may hold a fork link.
+            if (dir === rootPath) {
+              linklessTopLevelNames.add(entry.name)
+            }
           } else if (isArchivedRoot) {
             // Archived entries that vanish or are unfinished after readdir may have been restored.
             complete = false
@@ -169,7 +156,7 @@ export function createCodexRolloutHistoryReferences(
           continue
         }
         seen.add(rolloutId)
-        forks.link(rolloutId, header.base, header.attachedTo, threadId)
+        links.link(rolloutId, header.base, header.attachedTo, threadId)
         await cache!.set(rolloutId, header.base, header.attachedTo)
       }
       // A header can finish without changing its directory stamp.
@@ -182,24 +169,22 @@ export function createCodexRolloutHistoryReferences(
     return {
       complete,
       topLevelReadFailed,
-      nonFileTopLevelNames,
+      linklessTopLevelNames,
       incompleteRolloutIds
     }
   }
 
   const scanSubdirPhase = async (
     homes: readonly string[],
+    imported: readonly string[],
     subdir: 'sessions' | 'archived_sessions',
     seenRootsInCall: Set<string>,
     archiveSnapshot?: PreScanArchiveSnapshots
   ): Promise<boolean> => {
-    const resolved = await resolveCodexSubdirRoots({
-      homes,
-      subdir,
-      resolvedRoots,
-      onReadError,
-      signal
-    })
+    const resolve = (from: readonly string[]) =>
+      resolveCodexSubdirRoots({ homes: from, subdir, resolvedRoots, onReadError, signal })
+    const own = await resolve(homes)
+    const resolved = await resolve([...homes, ...imported])
     let complete = resolved.complete
     const isArchived = subdir === 'archived_sessions'
     const reconciledArchivedRoots = new Set<string>()
@@ -214,9 +199,10 @@ export function createCodexRolloutHistoryReferences(
         continue
       }
       const watched = isArchived ? new Set([rootPath]) : recentRolloutFolders(rootPath)
-      const outcome = await walkRoot(rootPath, isArchived, watched)
-      if (outcome.nonFileTopLevelNames.size > 0) {
-        topLevelNonFilesByRoot.set(rootPath, outcome.nonFileTopLevelNames)
+      const links = own.paths.has(rootPath) ? forks : importedForks
+      const outcome = await walkRoot(rootPath, isArchived, watched, undefined, links)
+      if (outcome.linklessTopLevelNames.size > 0) {
+        linklessTopLevelNamesByRoot.set(rootPath, outcome.linklessTopLevelNames)
       }
       let ok = outcome.complete
       if (isArchived) {
@@ -228,7 +214,7 @@ export function createCodexRolloutHistoryReferences(
           !outcome.topLevelReadFailed &&
           hasMissingPreScanArchivedRollout({
             before: archiveSnapshot?.snapshotsByPath.get(rootPath),
-            nonFileTopLevelNames: outcome.nonFileTopLevelNames,
+            linklessTopLevelNames: outcome.linklessTopLevelNames,
             incompleteRolloutIds: outcome.incompleteRolloutIds,
             seen
           })
@@ -247,7 +233,7 @@ export function createCodexRolloutHistoryReferences(
       const unseenUnwalked = findUnseenUnwalkedArchiveRoots({
         archiveSnapshot,
         reconciledArchivedRoots,
-        topLevelNonFilesByRoot,
+        linklessTopLevelNamesByRoot,
         seen
       })
       for (const prePath of unseenUnwalked) {
@@ -261,13 +247,13 @@ export function createCodexRolloutHistoryReferences(
   }
 
   return {
-    scan: async (homes) => {
+    scan: async (homes, imported = []) => {
       try {
         signal?.throwIfAborted()
         cache ??= await loadCodexRolloutHistoryBaseCache(cachePath)
         const seenRootsInCall = new Set<string>()
         const archiveSnapshot = await snapshotArchivedRolloutRoots({
-          homes,
+          homes: [...homes, ...imported],
           resolvedRoots,
           scannedRoots,
           onIncomplete: (reason) => incompleteReasons.add(reason),
@@ -278,9 +264,10 @@ export function createCodexRolloutHistoryReferences(
         }
         // Resolve and walk `sessions/` to completion BEFORE resolving `archived_sessions/`, so a
         // fork moved into a newly created `archived_sessions/` dir mid-scan is still discovered.
-        const sessionsComplete = await scanSubdirPhase(homes, 'sessions', seenRootsInCall)
+        const sessionsComplete = await scanSubdirPhase(homes, imported, 'sessions', seenRootsInCall)
         const archivedComplete = await scanSubdirPhase(
           homes,
+          imported,
           'archived_sessions',
           seenRootsInCall,
           archiveSnapshot
@@ -313,8 +300,10 @@ export function createCodexRolloutHistoryReferences(
         return entries !== null && (await walkRoot(path, archive, undefined, entries)).complete
       }),
     getIncompleteReasons: async () => [...incompleteReasons],
-    isReferenced: async (rolloutId) => forks.isReferenced(rolloutId),
-    hasAttachedChild: async (threadId) => forks.hasAttachedChild(threadId),
+    isReferenced: async (rolloutId) =>
+      forks.isReferenced(rolloutId) || importedForks.isReferenced(rolloutId),
+    hasAttachedChild: async (threadId) =>
+      forks.hasAttachedChild(threadId) || importedForks.hasAttachedChild(threadId),
     forget: async (rolloutId, threadId) => {
       cache?.delete(rolloutId)
       seen.delete(rolloutId)

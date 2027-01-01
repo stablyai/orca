@@ -1,23 +1,26 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { currentRemoteAttempt } from '../../../../orchestration/db/remote-owned/remote-placements'
+import { remoteWorkerShow } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
-  authorizeDispatchBriefAccess,
-  buildStoredDispatchBriefPreamble,
-  buildWindowsDispatchBriefPointer,
-  resolveBriefPointerCliCommand,
+  buildWindowsDispatchBriefPointerForTarget,
   shouldUseWindowsDispatchBriefPointer
 } from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
-import { resolveDispatchCliTarget } from '../../../../orchestration/workers/launch/orchestration-cli-command'
+import { ORCHESTRATION_BRIEF_METHOD } from './dispatch-brief-method'
+import {
+  localOrchestrationCliCommand,
+  resolveDispatchCliTarget
+} from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
-import { resolveDispatchCreator } from './dispatch-creator'
+import { isEditorOpenRefusal } from '../../../../terminal/input/occupied-agent-composer'
+import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
 import {
   injectRejectedError,
   taskNotStartableError
 } from '../../../../orchestration/coordinator/dispatch/task-dispatch-refusal'
 import {
-  BriefParams,
   DispatchParams,
   DispatchShowParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
@@ -28,17 +31,23 @@ import {
 } from '../../../../orchestration/addressing/orchestration-party'
 import {
   admitChatAssignee,
+  refuseChatInStoppedDistro,
   chatAssigneeOf,
   refuseChatSelfAssignment
 } from '../chat-assignee-admission'
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
+import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.dispatch',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DispatchParams,
     access: {
       kind: 'writes',
@@ -48,22 +57,26 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     },
     handler: async (
       params,
-      { orchestrationCaller, runtime, revalidateLegacyCoordinator, orchestrationMutation },
+      {
+        orchestrationCaller,
+        runtime,
+        revalidateLegacyCoordinator,
+        orchestrationMutation,
+        callerScope
+      },
       { task }
     ) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const assigneeParty = params.to ? resolveDispatchAssigneeParty(params.to, db) : undefined
       const assignee = assigneeParty?.address
       // A chat has no pane, process or agent to probe: it is reached as mail to it is.
       const chatAssignee = assigneeParty ? chatAssigneeOf(assigneeParty) : null
-      if (chatAssignee) {
-        await admitChatAssignee(runtime, chatAssignee, db)
-      }
+      const chatSession = chatAssignee ? await admitChatAssignee(runtime, chatAssignee, db) : null
 
       // Dry-run previews without state changes; skip readiness and use a placeholder Dispatch id.
       if (params.dryRun) {
-        const maxDepth = runtime.getNestedWorkerMaxDepth()
-        const previewDepth = db.resolveChildDispatchDepth(
+        const maxDepth = runtime.parts.orchestration.getNestedWorkerMaxDepth()
+        const previewDepth = db.dispatchDepth.resolveChildDispatchDepth(
           resolveDispatchCreator(runtime, params.from, orchestrationCaller),
           maxDepth
         )
@@ -75,7 +88,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
           workerHandle: assignee ? orcaSessionIdOrHandle(assignee, db) : 'worker',
           devMode: params.devMode,
-          ...(assignee ? runtime.getTerminalOrchestrationCliTarget(assignee) : {})
+          ...(assignee
+            ? runtime.parts.orchestration.getTerminalOrchestrationCliTarget(assignee)
+            : { cliCommand: localOrchestrationCliCommand() })
         })
         return { dispatch: null, injected: false, dryRun: true, preamble }
       }
@@ -95,18 +110,20 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
 
       // A structured worker's chat keeps the pane and process its custody is held under.
       const sessionOnly = assigneeParty?.terminalHandle === null
-      const dispatchAuthority = sessionOnly ? null : runtime.getOrchestrationDispatchAuthority(to)
+      const dispatchAuthority = sessionOnly
+        ? null
+        : runtime.parts.orchestration.getOrchestrationDispatchAuthority(to)
       const assigneePaneKey = sessionOnly
         ? undefined
-        : (dispatchAuthority?.paneKey ?? runtime.getTerminalPaneKey(to) ?? undefined)
+        : (dispatchAuthority?.paneKey ?? runtime.parts.records.getTerminalPaneKey(to) ?? undefined)
       const processIncarnation =
         dispatchAuthority?.paneKey && dispatchAuthority.processIncarnation
           ? dispatchAuthority.processIncarnation
           : undefined
       // Resolve dispatch authority on both sides; pane lookup alone misses window-graph-only handles.
       const callerPane = params.from
-        ? (runtime.getOrchestrationDispatchAuthority(params.from)?.paneKey ??
-          runtime.getTerminalPaneKey(params.from) ??
+        ? (runtime.parts.orchestration.getOrchestrationDispatchAuthority(params.from)?.paneKey ??
+          runtime.parts.records.getTerminalPaneKey(params.from) ??
           null)
         : null
       if (params.inject && chatAssignee) {
@@ -129,10 +146,15 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         )
       }
 
+      const startedFor = await startedWorkIsFor(
+        runtime,
+        sessionCallerOf(orchestrationCaller)?.sessionId,
+        true
+      )
       // Require a detected agent before injection so a bare shell cannot execute the preamble.
       let observedAgent: TerminalAgent | null = null
       if (params.inject && !chatAssignee) {
-        const hasAgent = await runtime.isTerminalRunningAgent(to, {
+        const hasAgent = await runtime.parts.agents.isTerminalRunningAgent(to, {
           onObservedAgent: (agent) => {
             observedAgent = agent
           }
@@ -149,8 +171,12 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         )
       }
 
+      if (params.inject && chatSession) {
+        await refuseChatInStoppedDistro(chatSession.sessionId)
+      }
+
       revalidateLegacyCoordinator?.()
-      const ctx = db.createDispatchContext({
+      const ctx = db.dispatches.createDispatchContext({
         taskId: params.task,
         assigneeHandle: to,
         assigneePaneKey,
@@ -159,19 +185,25 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         hostScope: dispatchAuthority?.hostScope
           ? JSON.stringify(dispatchAuthority.hostScope)
           : null,
-        creator: resolveDispatchCreator(runtime, params.from, orchestrationCaller),
-        maxDepth: runtime.getNestedWorkerMaxDepth()
+        creator: startingDispatchCreator(
+          runtime,
+          params.from,
+          orchestrationCaller,
+          callerScope,
+          startedFor
+        ),
+        maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth()
       })
 
       // Build after ctx so worker_done carries this Dispatch's real id.
       const cliTarget = resolveDispatchCliTarget(
-        runtime.getTerminalOrchestrationCliTarget(to),
+        runtime.parts.orchestration.getTerminalOrchestrationCliTarget(to),
         observedAgent
       )
       const preamble = buildDispatchPreamble({
         taskId: task.id,
         dispatchId: ctx.id,
-        canDispatchSubWorkers: ctx.depth < runtime.getNestedWorkerMaxDepth(),
+        canDispatchSubWorkers: ctx.depth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
         taskSpec: task.spec,
         coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
         workerHandle: orcaSessionIdOrHandle(to, db),
@@ -189,7 +221,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
               dispatch: ctx,
               from: params.from,
               senderSnapshot: (party, reported) =>
-                runtime.orchestrationSenderNames.snapshotOf(party, reported)
+                runtime.parts.mail.orchestrationSenderNames.snapshotOf(party, reported)
             })
             await sendChatTask({ db, dispatch: ctx, from, preamble })
           } else {
@@ -197,16 +229,18 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
               runsOnNativeWindows: cliTarget.runsOnNativeWindows
             })
             if (usesBriefPointer && cliTarget.runsInAntigravity !== undefined) {
-              db.recordDispatchBriefContext(ctx.id, {
+              db.dispatchBriefs.recordDispatchBriefContext(ctx.id, {
                 runsInAntigravity: cliTarget.runsInAntigravity
               })
             }
             const turn = usesBriefPointer
               ? {
                   purpose: 'dispatch-brief-pointer' as const,
-                  body: buildWindowsDispatchBriefPointer(
+                  body: buildWindowsDispatchBriefPointerForTarget(
                     ctx.id,
-                    resolveBriefPointerCliCommand(cliTarget, params.devMode)
+                    cliTarget,
+                    params.devMode,
+                    runtime.parts.host
                   ),
                   operationId: orchestrationMutation?.requestId ?? ctx.id
                 }
@@ -217,8 +251,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
                 }
             prompt = await sendAgentTurn({
               kind: 'terminal',
-              runtime,
+              input: runtime.parts.input,
               handle: to,
+              refuseComposerDraft: true,
               turn
             })
           }
@@ -226,7 +261,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         } catch (err) {
           // Unknown delivery may still be running; keep Dispatch open for its report or explicit abandon.
           if (!(err instanceof OrchestrationError && err.code === 'operation_unknown')) {
-            db.failDispatch(ctx.id, err instanceof Error ? err.message : String(err))
+            db.dispatchCompletion.failDispatch(ctx.id, errorMessage(err), {
+              uncounted: isEditorOpenRefusal(err)
+            })
           }
           throw err
         }
@@ -248,18 +285,30 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.dispatchShow',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DispatchShowParams,
     access: { kind: 'reads', targets: { task: 'task' } },
-    handler: (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+    handler: async (params, { runtime }) => {
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       if (!params.task) {
         throw new Error('Missing --task')
       }
-      const ctx = db.getDispatchContext(params.task)
+      // A paired retry can supersede a failed local dispatch. Preamble previews stay local.
+      const remote = !params.preamble && currentRemoteAttempt(db, params.task)
+      if (remote) {
+        const { dispatch } = await remoteWorkerShow(runtime, remote)
+        return { dispatch }
+      }
+      const ctx = db.dispatches.getDispatchContext(params.task)
+      const task = db.tasks.getTask(params.task)
+      // Why: "no Dispatch" for a mistyped Task, or one of another Orca, invites a second worker.
+      if (!ctx && !task) {
+        throw new OrchestrationError('task_not_found', `Task ${params.task} was not found.`)
+      }
 
       // Why: the preamble is derived from the current task spec, so it can be regenerated deterministically even after dispatch completes.
       if (params.preamble) {
-        const task = db.getTask(params.task)
         if (!task) {
           throw new Error(`Task not found: ${params.task}`)
         }
@@ -272,12 +321,15 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           taskId: task.id,
           // Use the real Dispatch id for matching previews; use a placeholder before dispatch.
           dispatchId: ctx?.id ?? 'ctx_preview',
-          canDispatchSubWorkers: (ctx?.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
+          canDispatchSubWorkers:
+            (ctx?.depth ?? 1) < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
           taskSpec: task.spec,
           coordinatorHandle,
           workerHandle: orcaSessionIdOrHandle(workerHandle, db),
           devMode: params.devMode,
-          ...(ctx ? runtime.getTerminalOrchestrationCliTarget(workerHandle) : {})
+          ...(ctx
+            ? runtime.parts.orchestration.getTerminalOrchestrationCliTarget(workerHandle)
+            : { cliCommand: localOrchestrationCliCommand() })
         })
         return { dispatch: ctx ?? null, preamble }
       }
@@ -286,42 +338,5 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     }
   }),
 
-  defineOrchestrationMethod({
-    name: 'orchestration.brief',
-    permission: 'workspace',
-    params: BriefParams,
-    access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
-    handler: (params, ctx) => {
-      const { runtime } = ctx
-      const db = runtime.getOrchestrationDb()
-      const dispatch = db.getDispatchContextById(params.dispatch)
-      if (!dispatch) {
-        throw new OrchestrationError(
-          'dispatch_not_found',
-          `Dispatch ${params.dispatch} was not found.`
-        )
-      }
-      const task = db.getTask(dispatch.task_id)
-      if (!task) {
-        throw new OrchestrationError('task_not_found', `Task ${dispatch.task_id} was not found.`)
-      }
-      const { stampFetched } = authorizeDispatchBriefAccess({ dispatch, db, runtime, ctx })
-      const preamble = buildStoredDispatchBriefPreamble({
-        runtime,
-        db,
-        dispatch,
-        task,
-        devMode: params.devMode
-      })
-      const fetchedAt = stampFetched
-        ? db.recordDispatchBriefFetched(dispatch.id)
-        : dispatch.brief_fetched_at
-      return {
-        dispatchId: dispatch.id,
-        taskId: task.id,
-        fetchedAt,
-        preamble
-      }
-    }
-  })
+  ORCHESTRATION_BRIEF_METHOD
 ]

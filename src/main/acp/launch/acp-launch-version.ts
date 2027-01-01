@@ -1,7 +1,11 @@
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { StructuredAgentResolutionOperation } from '../../native-chat/agent-launch/structured-agent-command-resolution'
-import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
+import {
+  keptRunningProviderRelayPid,
+  settleListedEndedProviderRelay
+} from '../../provider-relay/app-provider-relays'
 import {
   checkAgentCliVersion,
   type AgentCliVersionCheck,
@@ -29,9 +33,12 @@ export async function checkAcpLaunchVersion(
   wantVersion: boolean,
   read?: AgentCliVersionReader
 ): Promise<AgentCliVersionCheck> {
-  if (launch.chat !== undefined && keptRunningProviderRelayPid(launch.chat) !== null) {
-    skippedForKept.add(launch.chat)
-    return { status: 'unknown', version: null }
+  if (launch.chat !== undefined) {
+    if (keptRunningProviderRelayPid(launch.chat) !== null) {
+      skippedForKept.add(launch.chat)
+      return { status: 'unknown', version: null }
+    }
+    await settleListedEndedProviderRelay(launch.chat)
   }
   // A launch that skipped and then stopped before spawning left its mark; this one checks.
   if (launch.chat !== undefined) {
@@ -43,6 +50,7 @@ export async function checkAcpLaunchVersion(
   }
   const result = await checkAgentCliVersion(
     {
+      agent: spec.agent,
       program: launch.command,
       prefixArgs: [...launch.prefixArgs, ...(spec.versionArgs ?? [])],
       cwd: (await spec.processCwd?.({ cwd: launch.cwd, env: launch.env })) ?? launch.cwd,
@@ -90,7 +98,7 @@ export async function resolveAcpVersionedSpec(
           context.wantVersion || spec.permissionModeConfig?.minimumVersion !== undefined,
           read
         )
-  if (checked.status === 'tooOld') {
+  if (checked.status === 'tooOld' && isTuiAgent(spec.agent)) {
     throw AgentCliInstallationError.tooOld(spec.agent, checked)
   }
   const launchedVersion = invocation.version ?? checked.version

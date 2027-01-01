@@ -1,3 +1,10 @@
+import { BoundedMap } from '#shared/collections/bounded-map'
+import {
+  diffCommentOwnerKey,
+  type DiffCommentOwner
+} from '@/store/slices/diff-comments/diff-comment-owner'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import {
   useDiffCommentView,
   useOwnedDiffCommentTarget
@@ -5,6 +12,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -13,11 +21,11 @@ import {
   type SetStateAction
 } from 'react'
 import type { editor } from 'monaco-editor'
-import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
   formatMarkdownReviewNotes,
@@ -33,15 +41,83 @@ import {
   getMonacoMarkdownSelectionAnnotationTarget,
   type MonacoMarkdownSelectionAnnotationTarget
 } from './monaco-markdown-selection-annotation'
+import { findNearestQuotedLines } from './nearest-quoted-lines'
+import { appStoreActions } from '@/store/actions'
+import { useNoteBoxInUseRef } from '@/components/diff-comments/use-note-box-in-use'
 
 export type MarkdownCommentPopoverState = Omit<
   MonacoMarkdownSelectionAnnotationTarget,
   'selectedText'
 > & {
   selectedText?: string
+  body?: string
+  /** That text was being typed when the view left, so the box takes the keyboard back. */
+  inUse?: boolean
+  onBodyChange?: (body: string) => void
 }
 
-export type MonacoMarkdownAnnotations = {
+// Session memory, like the rich editor's unmounted notes: one per view, reopened once.
+type KeptNote = MarkdownCommentPopoverState & { owner: DiffCommentOwner }
+const keptNotes = new BoundedMap<string, KeptNote>({ maxEntries: 50 })
+const noteKey = (viewStateKey: string, owner: DiffCommentOwner): string =>
+  `${viewStateKey}\0${diffCommentOwnerKey(owner)}`
+
+function useMarkdownCommentTarget(
+  params: Parameters<typeof useMonacoMarkdownAnnotations>[0],
+  owner: DiffCommentOwner | null
+) {
+  const { viewStateKey, mountedEditor, editorContainerRef, worktreeId, noteSource } = params
+  const target = useOwnedDiffCommentTarget<MarkdownCommentPopoverState>(worktreeId, noteSource)
+  const [popover, show, ownerRef] = target
+  const bodyRef = useRef('')
+  const savingRef = useRef(0)
+  const inUseRef = useNoteBoxInUseRef(editorContainerRef)
+  const initialBody = useEffectEvent(() => popover?.body ?? '')
+  const startLine = popover?.startLine ?? popover?.lineNumber
+  useEffect(() => {
+    bodyRef.current = initialBody()
+  }, [popover?.lineNumber, startLine])
+  const keepNote = useEffectEvent(() => {
+    const captured = ownerRef.current
+    if (popover && captured && !savingRef.current && bodyRef.current.trim()) {
+      const draft = {
+        ...popover,
+        owner: captured,
+        body: bodyRef.current,
+        inUse: inUseRef.current
+      }
+      keptNotes.set(noteKey(viewStateKey, captured), draft)
+    }
+  })
+  useEffect(() => () => keepNote(), [])
+  useEffect(() => {
+    const model = mountedEditor?.getModel()
+    const key = owner && noteKey(viewStateKey, owner)
+    const kept = key && keptNotes.get(key)
+    if (!mountedEditor || !model || !key || !kept) {
+      return
+    }
+    keptNotes.delete(key)
+    if (!popover) {
+      const quote = kept.selectedText?.replaceAll('\r\n', '\n') ?? ''
+      const start = kept.startLine ?? kept.lineNumber
+      const lines = model.getLinesContent()
+      const inPlace = lines.slice(start - 1, kept.lineNumber).join('\n')
+      const nearest = inPlace.includes(quote)
+        ? undefined
+        : findNearestQuotedLines(lines, quote, start)
+      const lineNumber = Math.min(nearest?.endLine ?? kept.lineNumber, lines.length)
+      const first = Math.min(nearest?.startLine ?? start, lineNumber)
+      const top = getDiffCommentPopoverTop(mountedEditor, lineNumber, undefined) ?? 0
+      const left = getDiffCommentPopoverLeft(mountedEditor, editorContainerRef.current) ?? undefined
+      show({ ...kept, lineNumber, startLine: first === lineNumber ? undefined : first, top, left })
+      ownerRef.current = kept.owner
+    }
+  }, [editorContainerRef, mountedEditor, owner, ownerRef, popover, show, viewStateKey])
+  return { target, bodyRef, savingRef }
+}
+
+type MonacoMarkdownAnnotations = {
   shouldShowMarkdownAnnotations: boolean
   shouldShowMarkdownAnnotationsRef: MutableRefObject<boolean>
   commentPopover: MarkdownCommentPopoverState | null
@@ -55,6 +131,7 @@ export type MonacoMarkdownAnnotations = {
 }
 
 export function useMonacoMarkdownAnnotations(params: {
+  viewStateKey: string
   mountedEditor: editor.IStandaloneCodeEditor | null
   editorContainerRef: MutableRefObject<HTMLDivElement | null>
   relativePath: string
@@ -80,20 +157,22 @@ export function useMonacoMarkdownAnnotations(params: {
     worktreeId,
     noteSource
   )
-  const addDiffComment = useAppStore((s) => s.addDiffComment)
-  const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
-  const updateDiffComment = useAppStore((s) => s.updateDiffComment)
-  const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
-  const setScrollToDiffCommentId = useAppStore((s) => s.setScrollToDiffCommentId)
+  const addDiffComment = appStoreActions.addDiffComment
+  const deleteDiffComment = appStoreActions.deleteDiffComment
+  const updateDiffComment = appStoreActions.updateDiffComment
+  const scrollToDiffCommentId = useAppStoreKey('scrollToDiffCommentId')
+  const setScrollToDiffCommentId = appStoreActions.setScrollToDiffCommentId
 
-  const markdownComments = useMemo(
-    () =>
-      (allDiffComments ?? []).filter((c) => c.filePath === relativePath && isMarkdownComment(c)),
-    [allDiffComments, relativePath]
-  )
+  const markdownComments = useMemo(() => {
+    const matchesPath = pathSpellingMatcher(
+      relativePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(worktreeId ?? null)
+    )
+    return (allDiffComments ?? []).filter((c) => isMarkdownComment(c) && matchesPath(c.filePath))
+  }, [allDiffComments, relativePath, worktreeId])
 
-  const [commentPopover, setCommentPopover, commentPopoverOwnerRef] =
-    useOwnedDiffCommentTarget<MarkdownCommentPopoverState>(worktreeId, noteSource)
+  const { target, bodyRef, savingRef } = useMarkdownCommentTarget(params, commentOwner)
+  const [commentPopover, setCommentPopover, commentPopoverOwnerRef] = target
   const [selectionAnnotationTarget, setSelectionAnnotationTarget] =
     useState<MonacoMarkdownSelectionAnnotationTarget | null>(null)
   // Why: claim drafts synchronously so a same-tick second chord can't remount the composer before React commits state.
@@ -212,6 +291,7 @@ export function useMonacoMarkdownAnnotations(params: {
       return
     }
     const owner = commentPopoverOwnerRef.current
+    savingRef.current += owner ? 1 : 0
     const result = await (owner
       ? addDiffComment(owner, {
           worktreeId,
@@ -222,9 +302,10 @@ export function useMonacoMarkdownAnnotations(params: {
           selectedText: commentPopover.selectedText,
           body,
           side: 'modified'
-        })
+        }).finally(() => --savingRef.current)
       : null)
     if (result) {
+      bodyRef.current = ''
       setCommentPopover(null)
     } else {
       // The draft stays open for retry.
@@ -235,7 +316,12 @@ export function useMonacoMarkdownAnnotations(params: {
   return {
     shouldShowMarkdownAnnotations,
     shouldShowMarkdownAnnotationsRef,
-    commentPopover,
+    commentPopover: commentPopover && {
+      ...commentPopover,
+      onBodyChange: (body) => {
+        bodyRef.current = body
+      }
+    },
     setCommentPopover,
     commentPopoverRef,
     selectionAnnotationTarget,

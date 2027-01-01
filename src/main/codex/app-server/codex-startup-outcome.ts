@@ -1,9 +1,11 @@
 import {
+  AgentSessionStartFailure,
   agentSessionAcquireFailure,
   agentSessionStartFailure,
-  type AgentSessionStartAnswer,
-  type AgentSessionStartFailure
+  type AgentSessionStartAnswer
 } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { ProviderRelayFrontMovedError } from '../../provider-relay/provider-relay-front-pins'
 import { CodexAppServerRequestError } from './codex-app-server-request-error'
 import { CodexAppServerUnsupportedError } from './codex-app-server-session'
 import { CodexAppServerExitError } from './codex-app-server-exit-error'
@@ -11,7 +13,7 @@ import { CodexAppServerFrameSizeError } from './codex-app-server-frame-size-erro
 
 /** Codex's answer to a start request is final unless Codex declared it temporary; its transport
  *  ending with no answer once output drained is an unanswered start. */
-export const codexStartupAnswer: AgentSessionStartAnswer = (cause) => {
+const codexStartupAnswer: AgentSessionStartAnswer = (cause) => {
   if (cause instanceof CodexAppServerRequestError) {
     return temporaryCodexStartupAnswer(cause) ? 'temporary' : 'final'
   }
@@ -36,7 +38,7 @@ export function codexAcquireFailure(error: unknown): unknown {
 }
 
 /** Only declarations whose provider contract permits replay of a start. */
-export function temporaryCodexStartupAnswer(error: CodexAppServerRequestError): boolean {
+function temporaryCodexStartupAnswer(error: CodexAppServerRequestError): boolean {
   const message = error.providerDiagnostic?.text ?? error.message
   if (error.code === -32001 && message === 'Server overloaded; retry later.') {
     return true
@@ -77,4 +79,20 @@ export function temporaryCodexStartupAnswer(error: CodexAppServerRequestError): 
     error.code === -32603 &&
     /^error creating thread: .*thread-store retryable error: /s.test(message)
   )
+}
+
+export function codexUnsentAcquireFailure(
+  error: unknown,
+  account: AgentSessionAccountHome | undefined
+): unknown {
+  return account && error instanceof ProviderRelayFrontMovedError && error.noSpawnReason
+    ? new AgentSessionStartFailure(
+        error,
+        'safe',
+        undefined,
+        'codex-relay-no-spawn',
+        account,
+        error.noSpawnReason
+      )
+    : error
 }

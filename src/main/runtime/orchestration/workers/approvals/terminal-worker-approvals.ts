@@ -4,14 +4,14 @@ import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent
 import type {
   ClaudePermissionHold,
   ClaudePermissionHolds
-} from '../../../../agent-hooks/server/claude-permission-hook-hold'
-import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
+} from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type {
-  WorkerApprovalDecision,
+  WorkerApprovalAnswerDecision,
   WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import type { RuntimeTerminalRowMetadata } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+} from '#shared/orchestration/approvals/worker-approval-payload'
+import type { RuntimeTerminalRowMetadata } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { RuntimeTerminalWriteOptions } from '../../../terminal/input/runtime-terminal-writer'
 import { redactWorkerTerminalLines } from '../../terminal-authority/views/worker-terminal-redaction'
 import {
@@ -30,17 +30,14 @@ import type {
 } from './terminal-worker-approval-hold'
 import { TerminalWorkerApprovalHolds } from './terminal-worker-approval-holds'
 
-export type TerminalWorkerApprovalsDeps = Omit<
-  TerminalWorkerApprovalHoldsDeps,
-  'readToolRecord' | 'now'
-> &
+type TerminalWorkerApprovalsDeps = Omit<TerminalWorkerApprovalHoldsDeps, 'readToolRecord' | 'now'> &
   Partial<Pick<TerminalWorkerApprovalHoldsDeps, 'readToolRecord' | 'now'>> &
   Pick<
     AntigravityTerminalApprovalHoldsDeps,
     'readAgentType' | 'isPaneWorking' | 'sendKey' | 'readRuledScreen'
   >
 
-export type RuntimeTerminalApprovalsHost = {
+type RuntimeTerminalApprovalsHost = {
   workerTurnStopReportDeps: WorkerTurnStopReportDeps
   terminalWorkerResolution: Pick<
     TerminalWorkerTurnStopsDeps,
@@ -171,10 +168,14 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
     return this.claude.isHeld(approvalId) || this.antigravity.isHeld(approvalId)
   }
 
+  hasOpenApproval(paneKey?: string): boolean {
+    return this.claude.hasOpenApproval(paneKey) || this.antigravity.hasOpenApproval(paneKey)
+  }
+
   answer(input: {
     dispatchId: string
     approvalId: string
-    decision: WorkerApprovalDecision
+    decision: WorkerApprovalAnswerDecision
     message: string
   }): Promise<TerminalWorkerApprovalAnswer> {
     return this.antigravity.isHeld(input.approvalId)

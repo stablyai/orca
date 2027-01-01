@@ -4,10 +4,10 @@ import {
   agentSessionFailureFact,
   providerDiagnostic,
   readProviderRetry
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import {
   boundPayload,
   PROVIDER_FRAME_PAYLOAD_LIMITS
@@ -29,7 +29,10 @@ export function isCodexProviderRetryFrame(event: CodexStructuredSessionEvent): b
   )
 }
 
-export function codexProviderRetryRowBody(payload: unknown): AgentJournalStatusItem {
+export function codexProviderRetryRowBody(
+  payload: unknown,
+  options?: { liveRetryShown?: boolean }
+): AgentJournalStatusItem {
   const message = readCodexErrorMessage(payload)
   const detail = message ? providerDiagnostic(message, 'person') : undefined
   const additionalDetails = readCodexErrorAdditionalDetails(payload)
@@ -51,6 +54,7 @@ export function codexProviderRetryRowBody(payload: unknown): AgentJournalStatusI
     kind: 'status',
     tone: 'warning',
     ...words,
+    ...(options?.liveRetryShown ? { liveRetryShown: true as const } : {}),
     providerFrame: {
       provider: 'codex',
       kind: 'notification:error',

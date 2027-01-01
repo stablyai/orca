@@ -5,10 +5,15 @@ import {
   getDiffCommentSource
 } from '@/lib/source-control/review/comments/diff-comment-compat'
 import { formatDiffComment } from '../../../../../../shared/file-review/diff-comments-format'
+import { cn } from '@/lib/class-names'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import { useIsSourceControlCard } from '../panel/worktree-scope'
 import { useCopyFeedbackState } from './copy-feedback'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
+import { listedPathSpelling } from '../../../../../../shared/git/status/git-path-decoration'
 
 function getLocalizedDiffCommentLineLabel(
   comment: Pick<DiffComment, 'lineNumber' | 'startLine'>,
@@ -38,39 +43,50 @@ function getLocalizedDiffCommentLineLabel(
 
 export function DiffCommentsInlineList({
   comments,
+  worktreeId,
   onDelete,
   onClearFile,
   onOpen
 }: {
   comments: DiffComment[]
+  worktreeId: string
   onDelete: (commentId: string) => void
-  onClearFile: (filePath: string) => void
+  onClearFile: (filePath: string, ids: string[]) => void
   // Open its diff/editor and reveal the note through scrollToDiffCommentId.
   onOpen: (comment: DiffComment) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // A folder card's page already scrolls as a whole.
+  const isCard = useIsSourceControlCard()
   const groups = useMemo(() => {
+    const foldsUnicodeSpellings = lazyWorktreeHostFoldsUnicodeSpellings(worktreeId)
     const map = new Map<string, DiffComment[]>()
+    const isGrouped = (path: string): boolean => map.has(path)
     for (const c of comments) {
-      const list = map.get(c.filePath) ?? []
+      const key = listedPathSpelling(c.filePath, isGrouped, foldsUnicodeSpellings)
+      const list = map.get(key) ?? []
       list.push(c)
-      map.set(c.filePath, list)
+      map.set(key, list)
     }
     for (const list of map.values()) {
       list.sort((a, b) => a.lineNumber - b.lineNumber)
     }
     return Array.from(map.entries())
-  }, [comments])
+  }, [comments, worktreeId])
 
   const [copiedId, showCopiedId] = useCopyFeedbackState<string | null>(null)
 
   const handleCopyOne = useCallback(
     async (c: DiffComment): Promise<void> => {
-      try {
-        await window.api.ui.writeClipboardText(formatDiffComment(c))
+      const copied = await copyClipboardText({
+        text: formatDiffComment(c),
+        failureMessage: translate(
+          'auto.components.right.sidebar.SourceControl.diffCommentNotesCopyFailed',
+          'Failed to copy notes'
+        )
+      })
+      if (copied) {
         showCopiedId(c.id)
-      } catch {
-        // Clipboard writes may fail when the window lacks focus; keep copying retryable.
       }
     },
     [showCopiedId]
@@ -88,7 +104,7 @@ export function DiffCommentsInlineList({
   }
 
   return (
-    <div className="bg-muted/20">
+    <div className={cn('bg-muted/20', !isCard && 'max-h-[40vh] overflow-y-auto scrollbar-sleek')}>
       {groups.map(([filePath, list]) => (
         <div key={filePath} className="px-3 py-1.5">
           <div className="group/file flex items-center gap-1">
@@ -112,7 +128,12 @@ export function DiffCommentsInlineList({
             <button
               type="button"
               className="shrink-0 rounded p-0.5 text-muted-foreground can-hover:opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover/file:opacity-100"
-              onClick={() => onClearFile(filePath)}
+              onClick={() =>
+                onClearFile(
+                  filePath,
+                  list.map((comment) => comment.id)
+                )
+              }
               title={t(
                 'auto.components.right.sidebar.SourceControl.59654650d3',
                 'Clear notes for {{value0}}',

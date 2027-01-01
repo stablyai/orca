@@ -22,6 +22,7 @@ export type TabContentType =
   | 'conflict-review'
   | 'check-details'
   | 'git-graph'
+  | 'pull-request'
   | 'agent-session'
   | 'browser'
   | 'simulator'
@@ -52,6 +53,7 @@ export const TAB_CONTENT_TRAITS: Record<
   'conflict-review': { renderableWithoutRecord: false, visibleType: 'editor' },
   'check-details': { renderableWithoutRecord: false, visibleType: 'editor' },
   'git-graph': { renderableWithoutRecord: false, visibleType: 'editor' },
+  'pull-request': { renderableWithoutRecord: true, visibleType: 'editor' },
   'agent-session': { renderableWithoutRecord: true, visibleType: 'agent-session' },
   browser: { renderableWithoutRecord: false, visibleType: 'browser' },
   simulator: { renderableWithoutRecord: true, visibleType: 'simulator' },
@@ -83,11 +85,14 @@ export type Tab = {
   isPreview?: boolean // preview tabs get replaced by next single-click open
   isPinned?: boolean // pinned tabs survive "close others"
   /** Provider backing a structured agent-session tab. */
+  sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
   /** Chat overlays retain the mounted terminal; missing/legacy mode uses raw xterm. */
   viewMode?: 'terminal' | 'chat'
   /** Timestamp when the tab was last focused / activated by the user. */
   lastFocusedAt?: number
+  /** The entity a paired server's frame drew this tab with. In memory only: a tab opened or renamed since does not match. */
+  serverEntityId?: string
 }
 
 export type TabGroup = {

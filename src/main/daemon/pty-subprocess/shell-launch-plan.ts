@@ -22,7 +22,7 @@ import {
   ORCA_CODEX_LAUNCH_PREFLIGHT_CMD_QUOTE_ENV,
   resolveWindowsShellLaunchArgs
 } from '../../providers/shell-launch/windows/shell-args'
-import { resolveUnixShellPath } from '../../providers/local-pty/local-pty-executable-spawn'
+import { resolveUnixShell } from '../../providers/local-pty/local-pty-executable-spawn'
 import { selectShellStartupFeatures } from '../../pty/shell-startup/shell-startup-features'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { addTerminalHandleToWslEnv, addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
@@ -35,8 +35,12 @@ import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
-import { WINDOWS_GIT_BASH_SHELL } from '../../../shared/shell/launch/windows-terminal-shell'
-import { getShellLaunchConfig, resolvePtyShellPath } from '../shell-readiness/shell-ready'
+import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
+import {
+  addWslShellReadyFeatureEnv,
+  getShellLaunchConfig,
+  resolvePtyShellPath
+} from '../shell-readiness/shell-ready'
 import { resolveWslSessionContext } from './wsl-session-context'
 import { finalizeDaemonPtyEnvironment, rescrubDaemonPtyEnvironment } from './spawn-environment'
 import type { PtySubprocessOptions } from './pty-subprocess'
@@ -63,7 +67,9 @@ export function createPtyShellLaunchPlan(
   const startupAgentRecognition = recognizeAgentProcessFromCommandLine(opts.command)
   const requestedCwd = opts.cwd || resolveSafePtyDefaultCwd()
   if (opts.command && startupAgentRecognition) {
-    assertSafeAgentStartupCwd(requestedCwd, opts.command)
+    assertSafeAgentStartupCwd(requestedCwd, opts.command, {
+      allowExplicitWindowsDriveRoot: Boolean(opts.cwd?.trim())
+    })
   }
   let spawnCwd = requestedCwd
   let validationCwd = spawnCwd
@@ -75,7 +81,7 @@ export function createPtyShellLaunchPlan(
       pathWin32.basename(shellPath) === shellPath
     if (resolvedGitBashPath) {
       shellPath = resolvedGitBashPath
-    } else if (shellPath.trim() === WINDOWS_GIT_BASH_SHELL) {
+    } else if (isWindowsGitBashShell(shellPath)) {
       shellPath = 'powershell.exe'
     } else {
       shellPath = shouldResolvePowerShellFamily
@@ -96,6 +102,7 @@ export function createPtyShellLaunchPlan(
       defaultCwd: resolveSafePtyDefaultCwd(),
       wslContext: resolvedWslContext,
       startupCommand: opts.command,
+      launchAgent: opts.launchAgent,
       resolveOptions: { env }
     })
     const primaryAttempt = windowsFallbackAttempts[0]
@@ -126,7 +133,10 @@ export function createPtyShellLaunchPlan(
     if (pathWin32.basename(shellPath).toLowerCase() === 'wsl.exe') {
       if (codexHomeWslInfo) {
         const launchWslDistro = resolvedWslContext?.distro
-        if (launchWslDistro && launchWslDistro !== codexHomeWslInfo.distro) {
+        if (
+          launchWslDistro &&
+          launchWslDistro.toLowerCase() !== codexHomeWslInfo.distro.toLowerCase()
+        ) {
           delete env.CODEX_HOME
           delete env.ORCA_CODEX_HOME
         } else {
@@ -173,13 +183,15 @@ export function createPtyShellLaunchPlan(
     }
     if (pathWin32.basename(shellPath).toLowerCase() === 'wsl.exe') {
       addOrcaWslInteropEnv(env)
+      addWslShellReadyFeatureEnv(env, Boolean(opts.command))
     }
     addTerminalHandleToWslEnv(env)
   } else {
     rescrubDaemonPtyEnvironment(env, opts)
     const preferredShellPath = shellPath
-    shellPath = resolveUnixShellPath(shellPath)
-    if (shellPath !== preferredShellPath) {
+    const shell = resolveUnixShell(shellPath, env.PATH)
+    shellPath = shell.path
+    if (shell.isFallback) {
       env.SHELL = shellPath
       console.warn(
         `[daemon/pty] Preferred shell "${preferredShellPath}" is unavailable, fell back to "${shellPath}"`
@@ -187,7 +199,9 @@ export function createPtyShellLaunchPlan(
     }
     const waitsForShellReady = Boolean(opts.command)
     delete env.ORCA_SHELL_FEATURES
-    const userShellArgs = !opts.command && !opts.launchAgent ? opts.terminalShellArgs : undefined
+    // Why: custom args belong to the chosen shell; a fallback shell may reject them (e.g. bash's `--rcfile` in zsh).
+    const userShellArgs =
+      !opts.command && !opts.launchAgent && !shell.isFallback ? opts.terminalShellArgs : undefined
     const shellLaunch = getShellLaunchConfig(
       shellPath,
       selectShellStartupFeatures({

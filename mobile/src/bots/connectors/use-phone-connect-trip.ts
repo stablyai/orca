@@ -18,7 +18,6 @@ import { sessionBrowserTabCreate } from '../../browser/tab-navigation/mobile-ses
 import { openConnectorLink } from './connector-link'
 import { signInHere } from './connect-in-phone-browser'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { connectCancel } from './bot-connector-account-operations'
 import {
   beginConnect,
   beginGoogle,
@@ -47,7 +46,7 @@ export const CONNECT_NOT_ROUTED = 'not_routed'
 type PhoneConnectTrips = {
   current: { source: ConnectSource; trip: PhoneConnectTrip } | null
   start: (ask: ConnectAsk) => void
-  cancel: (source: ConnectSource) => void
+  cancel: () => void
   /** A setup page left: its ended trip goes, so the next setup starts fresh. */
   release: (source: ConnectSource) => void
   /** The shown setup page: its account is read again once the trip linked, before it shows. */
@@ -58,6 +57,14 @@ type PhoneConnectTrips = {
   cancelSignIn: () => void
   /** Google's sign-in in this phone's browser: the address it ended on, pasted. */
   finish: ((address: string) => Promise<void>) | null
+}
+
+/** Where a cancelled sign-in returns: a page that opened on it would start it again, so its opener. */
+function beforeSignIn(back: ConnectorPage): ConnectorPage {
+  return back.kind === 'google-sign-in' ||
+    ((back.kind === 'linear-setup' || back.kind === 'github-setup') && back.signIn)
+    ? back.from
+    : back
 }
 
 export const PhoneConnectTripContext = createContext<PhoneConnectTrips | null>(null)
@@ -74,6 +81,8 @@ export function usePhoneConnectTrips(
   const [current, setCurrent] = useState<PhoneConnectTrips['current']>(null)
   // The newest start; a cancel or unmount bumps it, and an older wait stops.
   const latest = useRef(0)
+  // The last start and whether it was cancelled; the same source started again replaces it on the host.
+  const newest = useRef<{ source: ConnectSource; cancelled: boolean } | null>(null)
   // The current trip's side on the host, once it answered.
   const running = useRef<HostTripCancel | null>(null)
   // The last Google start: the next waits for it, so it never resumes a flow that one is ending.
@@ -105,6 +114,13 @@ export function usePhoneConnectTrips(
       const { source } = ask
       const request = ++latest.current
       const current = () => request === latest.current
+      if (newest.current?.source === source) {
+        // An older host would end this start by the late cancel of the last one.
+        newest.current.cancelled = false
+      }
+      const mine = { source, cancelled: false }
+      newest.current = mine
+      const cancelled = () => mine.cancelled
       away.current = null
       // A newer start ends any sign-in this phone owns (Google, or a phone-browser trip).
       if (running.current?.own) {
@@ -122,7 +138,7 @@ export function usePhoneConnectTrips(
           setCurrent({ source, trip })
         } else if (back) {
           setCurrent({ source, trip })
-          callbacks.current.reopen(back)
+          callbacks.current.reopen(trip.status === 'idle' ? beforeSignIn(back) : back)
         } else {
           // Nobody is looking: the next setup starts fresh, as it did before the trip.
           setCurrent(null)
@@ -143,12 +159,19 @@ export function usePhoneConnectTrips(
         }
         if (!started.ok) {
           if (current()) {
-            end(started.error === CANCELLED ? IDLE : { status: 'failed', error: started.error })
+            end(
+              started.error === CANCELLED
+                ? IDLE
+                : { status: 'failed', error: started.error, errorCode: started.errorCode }
+            )
           }
           return
         }
         // Cancelled or replaced while the host answered: no page for a trip nobody waits on.
         if (!current()) {
+          if (cancelled()) {
+            started.trip.cancel()
+          }
           return
         }
         let host = started.trip
@@ -167,7 +190,7 @@ export function usePhoneConnectTrips(
           if (!current()) {
             return
           }
-          const here = await signInHere(client, ask, host, current)
+          const here = await signInHere(client, ask, host, current, cancelled)
           if (!current()) {
             return
           }
@@ -213,22 +236,18 @@ export function usePhoneConnectTrips(
     [client, worktreeId]
   )
 
-  const cancel = useCallback(
-    (source: ConnectSource) => {
-      latest.current += 1
-      away.current = null
-      const host = running.current
-      running.current = null
-      setCurrent(null)
-      if (host) {
-        host.cancel()
-      } else if (client && source !== 'google') {
-        // Before the host answered: Google's start ends its own flow once it answers.
-        void connectCancel.request(client, { source }).catch(() => {})
-      }
-    },
-    [client]
-  )
+  const cancel = useCallback(() => {
+    if (newest.current) {
+      newest.current.cancelled = true
+    }
+    latest.current += 1
+    away.current = null
+    const host = running.current
+    running.current = null
+    setCurrent(null)
+    // Before the host answered, the start ends its own trip once it does.
+    host?.cancel()
+  }, [])
 
   const release = useCallback((source: ConnectSource) => {
     setCurrent((shown) =>
@@ -243,15 +262,9 @@ export function usePhoneConnectTrips(
       return
     }
     if (current) {
-      cancel(current.source)
+      cancel()
     }
-    // A page that opened on the sign-in would start it again, so Cancel returns where it came from.
-    callbacks.current.reopen(
-      back.kind === 'google-sign-in' ||
-        ((back.kind === 'linear-setup' || back.kind === 'github-setup') && back.signIn)
-        ? back.from
-        : back
-    )
+    callbacks.current.reopen(beforeSignIn(back))
   }, [cancel, current])
 
   const page = current?.trip.status === 'waiting' ? current.trip.page : null
@@ -308,7 +321,7 @@ export function usePhoneConnectTrip(
           ? { source, ...(typeof ask === 'object' ? ask : {}) }
           : { source, switchAccount: ask === true }
       ),
-    cancel: () => trips?.cancel(source),
+    cancel: () => trips?.cancel(),
     showSignIn: mine.status === 'waiting' ? (trips?.showSignIn ?? null) : null,
     here: mine.status === 'waiting' && mine.here !== undefined,
     finish: mine.status === 'waiting' ? (trips?.finish ?? null) : null

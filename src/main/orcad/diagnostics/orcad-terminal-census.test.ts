@@ -1,19 +1,14 @@
 import '../../daemon/pty-subprocess/testing/mock-descendant-sweep'
+import { spawnSync } from 'node:child_process'
+import { rm } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { rename } from 'node:fs/promises'
-import { DaemonClient } from '../../daemon/transport/client/daemon-client'
-import { ProviderRelay } from '../../daemon/provider-relay/provider-relay'
 import { providerRelayChannel } from '../../provider-relay/provider-relay-channel'
-import { registerReattachableProviderRelayAgent } from '../../provider-relay/provider-relay-launch-inventory'
 import {
-  retainProviderRelay,
+  providerRelayStartsCovered,
   trackManagedProviderRelayOwnership
 } from '../../provider-relay/provider-relay-ownership'
 import { spawnSettlingUnanswered } from '../../provider-relay/provider-relay-unanswered-spawn'
 import { installProviderRelayRoute } from '../../provider-relay/provider-relay-route'
-import { providerRelayRunLiveness } from '../../provider-relay/provider-relay-run-liveness'
-import { readProcessStartTimeMs } from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { collectOrcadTerminalCensus } from './orcad-terminal-census'
 import { createRelayCensusDaemon } from '../daemon/orcad-relay-census.test-fixture'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
@@ -28,9 +23,12 @@ import {
 import { planOrcadUpdate } from '../../managed-server/activation/orcad-update-plan'
 import { emptyOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
 import { rollbackRecountRefusal } from '../../managed-server/lifecycle/orcad-rollback-admission'
-import { countOrcadTerminals } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { countOrcadTerminals } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { retireOrcadDaemonIfIdle } from '../daemon/orcad-daemon-retirement'
 import type { ProviderRelayListResult } from '../../daemon/protocol/daemon-provider-relay-protocol'
+import { DaemonRequestTimeoutError } from '../../daemon/protocol/daemon-errors'
+import { cleanupDaemonForProtocol } from '../../daemon/launch/daemon-protocol-cleanup'
+import { getDaemonPidPath } from '../../daemon/launch/daemon-spawner'
 
 const cleanups: (() => Promise<void>)[] = []
 async function daemon(...options: Parameters<typeof createRelayCensusDaemon>) {
@@ -68,30 +66,30 @@ afterEach(async () => {
   }
 })
 
+function stubSubprocess() {
+  let onExit: ((code: number) => void) | undefined
+  const exit = () => onExit?.(0)
+  return {
+    pid: 44_446,
+    getForegroundProcess: () => null,
+    write() {},
+    resize() {},
+    signal() {},
+    onData() {},
+    dispose() {},
+    kill: exit,
+    forceKill: exit,
+    terminateOwnedTree: () => 'unavailable' as const,
+    onExit(callback: (code: number) => void) {
+      onExit = callback
+    }
+  }
+}
+
 describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => {
   it('refuses a legacy split census when a new PTY replaces one of two relays between reads', async () => {
     const current = await (await daemon()).start()
-    const legacy = await (
-      await daemon(PROTOCOL_VERSION - 1, () => {
-        let onExit: ((code: number) => void) | undefined
-        const exit = () => onExit?.(0)
-        return {
-          pid: 44_446,
-          getForegroundProcess: () => null,
-          write() {},
-          resize() {},
-          signal() {},
-          onData() {},
-          dispose() {},
-          kill: exit,
-          forceKill: exit,
-          terminateOwnedTree: () => 'unavailable',
-          onExit(callback) {
-            onExit = callback
-          }
-        }
-      })
-    ).start()
+    const legacy = await (await daemon(PROTOCOL_VERSION - 1, stubSubprocess)).start()
     replaceDaemonProvider(
       new DaemonPtyRouter({ current: current.adapter, legacy: [legacy.adapter] })
     )
@@ -221,194 +219,66 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
   })
 
-  it('holds the original start through reconnect to an empty successor and local sink release', async () => {
+  it('censuses the replacement of a retired daemon that lost a spawn reply', async () => {
     const ownership = trackManagedProviderRelayOwnership()
     cleanups.unshift(async () => ownership())
-    const fixture = await daemon()
-    const original = await fixture.start()
-    replaceDaemonProvider(original.adapter)
-    const relay = await original.spawn('owned-by-original')
-    const witness = new DaemonClient(original.client)
-    await witness.ensureConnected()
-    cleanups.unshift(async () => witness.disconnect())
-    const unbind = providerRelayChannel(original.client).bind(relay.relayId, {
-      line() {},
-      exit() {},
-      ackWanted() {},
-      disconnected() {},
-      unbound() {}
-    })
+    const retiring = await daemon()
+    const first = await retiring.start()
+    replaceDaemonProvider(first.adapter)
+    await expect(
+      spawnSettlingUnanswered(providerRelayChannel(first.client), 'lost-reply', async () => {
+        throw new DaemonRequestTimeoutError('spawn reply lost')
+      })
+    ).rejects.toThrow()
+    let stopped: Promise<void> | undefined
+    const retire = () =>
+      cleanupDaemonForProtocol(retiring.dir, PROTOCOL_VERSION, undefined, {
+        idleOnly: true,
+        existingClient: first.client,
+        keepClientOnBusy: true,
+        onShutdownAccepted: () => {
+          stopped = first
+            .stop()
+            .then(() => rm(getDaemonPidPath(retiring.dir, PROTOCOL_VERSION), { force: true }))
+        }
+      })
+    const busy = await first.spawn('busy')
+    await expect(retire()).resolves.toMatchObject({ idleOutcome: 'busy' })
+    expect(providerRelayStartsCovered(new Set())).toBe(false)
 
-    original.client.disconnect()
-    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveRelays: 1 })
-    // The fixture owns both names. Moving the listener leaves the old authenticated pair alive.
-    await rename(original.client.socketPath, `${original.client.socketPath}.old`)
-    original.client.disconnect()
-    const successor = await fixture.start()
-    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
-    successor.client.disconnect()
-    expect(original.client.getDaemonIdentity()?.launchNonce).toBe(successor.launchNonce)
-    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
-
-    unbind()
-    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
-    await expect(witness.request('relayList', {})).resolves.toMatchObject({
-      daemonInstance: original.launchNonce,
-      relays: [{ relayId: relay.relayId, exit: null }]
-    })
-    await expect(providerRelayChannel(witness).close(relay.relayId)).resolves.toEqual({
-      closed: true
-    })
+    await first.client.request('relayClose', { relayId: busy.relayId })
+    await expect(retire()).resolves.toMatchObject({ idleOutcome: 'retired' })
+    await stopped
+    replaceDaemonProvider((await retiring.start()).adapter)
     await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
-    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'retired' })
   })
 
-  it('rechecks an uncovered binding after the adapter awaits its final connection', async () => {
+  it('stays unverifiable when a daemon with a chat agent dies before answering idle retirement', async () => {
     const ownership = trackManagedProviderRelayOwnership()
     cleanups.unshift(async () => ownership())
-    const current = await (await daemon()).start()
-    const legacy = await (await daemon(PROTOCOL_VERSION - 1)).start()
-    replaceDaemonProvider(
-      new DaemonPtyRouter({ current: current.adapter, legacy: [legacy.adapter] })
-    )
-    const older = await (await daemon()).start()
-    const relay = await older.spawn('late-captured-owner')
-    const connect = current.client.ensureConnected.bind(current.client)
-    const retire = current.adapter.requestIdleRetirement.bind(current.adapter)
-    vi.spyOn(current.adapter, 'requestIdleRetirement').mockImplementationOnce((...args) => {
-      vi.spyOn(current.client, 'ensureConnected').mockImplementationOnce(async () => {
-        await connect()
-        retainProviderRelay(older.launchNonce, relay.relayId)
+    const crashing = await daemon()
+    const first = await crashing.start()
+    replaceDaemonProvider(first.adapter)
+    await spawnSettlingUnanswered(providerRelayChannel(first.client), 'orphaned', async () => {
+      const { relayId } = await first.spawn('orphaned')
+      return { relayId, pid: process.pid, daemonInstance: first.launchNonce }
+    })
+    const request = first.client.request.bind(first.client)
+    vi.spyOn(first.client, 'request').mockImplementationOnce(async (...args) => {
+      await first.stop()
+      await rm(getDaemonPidPath(crashing.dir, PROTOCOL_VERSION), { force: true })
+      return request(...args)
+    })
+    await expect(
+      cleanupDaemonForProtocol(crashing.dir, PROTOCOL_VERSION, undefined, {
+        idleOnly: true,
+        existingClient: first.client,
+        // The fixture daemon shares this live process, so an exited process stands in for its pid.
+        observedPid: spawnSync(process.execPath, ['--version']).pid
       })
-      return retire(...args)
-    })
-    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
-    await expect(current.spawn('still-accepting')).resolves.toHaveProperty('relayId')
-  })
-
-  it('keeps an accepted target receipt separate from the late global retirement verdict', async () => {
-    const ownership = trackManagedProviderRelayOwnership()
-    cleanups.unshift(async () => ownership())
-    const current = await (await daemon()).start()
-    const legacy = await (await daemon(PROTOCOL_VERSION - 1)).start()
-    const router = new DaemonPtyRouter({ current: current.adapter, legacy: [legacy.adapter] })
-    replaceDaemonProvider(router)
-    const outside = await (await daemon()).start()
-    const kept = await outside.spawn('newly-observed-owner')
-    const controller = new AbortController()
-    const bothAccepted = Promise.withResolvers<void>()
-    let accepted = 0
-    for (const { client } of [current, legacy]) {
-      const request = client.request.bind(client)
-      vi.spyOn(client, 'request').mockImplementation(async (type, ...args) => {
-        const reply = await request(type, ...args)
-        if (type === 'shutdownIfIdle') {
-          expect(reply).toMatchObject({ retiring: true })
-          if (++accepted === 2) {
-            retainProviderRelay(outside.launchNonce, kept.relayId)
-            controller.abort()
-            bothAccepted.resolve()
-          }
-          await bothAccepted.promise
-        }
-        return reply
-      })
-    }
-    const outcome = await retireOrcadDaemonIfIdle({ signal: controller.signal })
-    expect(outcome.retirement).toBe('unverifiable')
-    await expect(outcome.lateRetirement).resolves.toBe(false)
-    expect(current.adapter.hasRetiredForIdle()).toBe(true)
-    expect(router.retirement.admissionClosed).toBe(true)
-    await expect(outside.client.request('relayList', {})).resolves.toMatchObject({
-      relays: [{ relayId: kept.relayId }]
-    })
-  })
-
-  it('retains an unreachable owner observed from a restored run until its relay closes', async () => {
-    const ownership = trackManagedProviderRelayOwnership()
-    cleanups.unshift(async () => ownership())
-    const original = await (await daemon()).start()
-    const relay = await original.spawn('restored-observer')
-    const replacement = await (await daemon()).start()
-    replaceDaemonProvider(replacement.adapter)
-    registerReattachableProviderRelayAgent('restored-observer-test', { provider: 'codex' })
-    installProviderRelayRoute({
-      current: async () => replacement.client,
-      all: async () => [replacement.client],
-      appVersion: 'test',
-      idleStopMs: () => null
-    })
-    const startedAtMs = await readProcessStartTimeMs(process.pid)
-    if (startedAtMs === null) {
-      throw new Error('Cannot prove that the original fixture host is live')
-    }
-    const record = {
-      sessionId: 'restored-observer',
-      provider: 'codex',
-      location: { executionHostId: LOCAL_EXECUTION_HOST_ID },
-      lastRunPlacement: {
-        fence: 1,
-        kind: 'relayed',
-        relayId: relay.relayId,
-        daemon: { instance: original.launchNonce, pid: process.pid, startedAtMs },
-        agent: {
-          hostId: LOCAL_EXECUTION_HOST_ID,
-          pid: process.pid,
-          processStartTimeMs: startedAtMs,
-          spawnToken: 'fixture-spawn'
-        }
-      }
-    }
-    await expect(providerRelayRunLiveness(record, { observe: true })).resolves.toBe('unknown')
+    ).resolves.toMatchObject({ idleOutcome: 'retired' })
+    replaceDaemonProvider((await crashing.start()).adapter)
     await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
-    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
-    await expect(providerRelayChannel(original.client).close(relay.relayId)).resolves.toEqual({
-      closed: true
-    })
-    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'retired' })
-  })
-
-  it('keeps a finished relay recorded until the same daemon inventory is empty', async () => {
-    const current = await (await daemon()).start()
-    replaceDaemonProvider(current.adapter)
-    const relay = await current.spawn('finished-retained-relay')
-    // Seed a retained row while its exit is delivered and its output drains.
-    const release = vi.spyOn(ProviderRelay.prototype, 'finished', 'get').mockReturnValue(false)
-    try {
-      await current.client.request('relayAttach', { relayId: relay.relayId, fromSeq: 0 })
-      relay.exit()
-      relay.endOutput()
-      await current.client.request('relayDetach', { relayId: relay.relayId })
-    } finally {
-      release.mockRestore()
-    }
-    await expect(
-      current.client.request<ListSessionsResult>('listSessions', undefined)
-    ).resolves.toMatchObject({ liveRelays: 1, outstandingRelays: 0 })
-    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({
-      liveSessions: 0,
-      liveRelays: 0
-    })
-    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
-    await expect(
-      current.client.request<ProviderRelayListResult>('relayList', {})
-    ).resolves.toMatchObject({
-      daemonInstance: current.launchNonce,
-      relays: [{ relayId: relay.relayId, exitDelivered: true, outputEnded: true }]
-    })
-
-    await expect(current.client.request('relayClose', { relayId: relay.relayId })).resolves.toEqual(
-      {
-        closed: true
-      }
-    )
-    await expect(
-      current.client.request<ProviderRelayListResult>('relayList', {})
-    ).resolves.toMatchObject({
-      daemonInstance: current.launchNonce,
-      relays: []
-    })
-    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'retired' })
   })
 
   it('refuses atomic retirement for a relay admitted after the stop census', async () => {
@@ -433,13 +303,5 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     await expect(current.client.request('relayList', {})).resolves.toMatchObject({
       relays: [{ relayId: admitted, exit: null }]
     })
-  })
-
-  it('does not count a relay-capable owner whose hello lost its identity', async () => {
-    const current = await (await daemon()).start()
-    replaceDaemonProvider(current.adapter)
-    vi.spyOn(current.client, 'getDaemonIdentity').mockReturnValue(null)
-    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
-    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
   })
 })

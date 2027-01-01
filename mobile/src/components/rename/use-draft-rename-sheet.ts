@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ClockFading, CloudOff } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { loadErrorLine } from '../feedback/load-error-description'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { isHostRouteUnreachableError, type HostMutationPhase } from '../../query/host-mutation'
 import { readHostMutationDraft, setHostMutationDraft } from '../../query/host-mutation-drafts'
@@ -21,7 +22,8 @@ export function useDraftRenameSheet({
   hostName,
   failureMessage,
   rename,
-  onRenamed
+  onRenamed,
+  onUnsavedChange
 }: {
   /** The open target's draft slot, or null while the sheet is closed. */
   draftKey: string | null
@@ -32,21 +34,32 @@ export function useDraftRenameSheet({
   rename: (name: string, onPhase: (phase: HostMutationPhase) => void) => Promise<void>
   /** Called after an accepted rename while this sheet is still mounted. */
   onRenamed?: () => void
+  /** For a drawer that outlives this sheet: whether it holds typed text, and false once the sheet goes. */
+  onUnsavedChange?: (unsaved: boolean) => void
 }) {
   const t = useMobileTranslation()
   const [shownKey, setShownKey] = useState(draftKey)
   const [value, setValue] = useState(
     () => (draftKey ? readHostMutationDraft(draftKey) : undefined) ?? currentName
   )
+  const [openingValue, setOpeningValue] = useState(value)
   const [attempt, setAttempt] = useState<RenameAttempt | null>(null)
   // Each opening starts from the current name, or the text the desktop never took; closing keeps the text for the exit animation.
   if (draftKey !== shownKey) {
     setShownKey(draftKey)
     if (draftKey) {
-      setValue(readHostMutationDraft(draftKey) ?? currentName)
+      const opening = readHostMutationDraft(draftKey) ?? currentName
+      setValue(opening)
+      setOpeningValue(opening)
       setAttempt(null)
     }
   }
+  // Typed text away from what the sheet opened with, so a backdrop tap or Back can keep it.
+  const dirty = value !== openingValue
+  useLayoutEffect(() => {
+    onUnsavedChange?.(dirty)
+    return () => onUnsavedChange?.(false)
+  }, [dirty, onUnsavedChange])
 
   // Offline wins over an older refusal: Save is off, and the notice says why.
   const error = blockedOffline ? null : (attempt?.error ?? null)
@@ -94,6 +107,13 @@ export function useDraftRenameSheet({
       mountedRef.current = false
     }
   }, [])
+  const activeTokenRef = useRef<object | null>(null)
+  useLayoutEffect(() => {
+    activeTokenRef.current = null
+    return () => {
+      activeTokenRef.current = null
+    }
+  }, [draftKey])
 
   async function submit(name: string) {
     if (!draftKey) {
@@ -101,6 +121,7 @@ export function useDraftRenameSheet({
     }
     const key = draftKey
     const token = {}
+    activeTokenRef.current = token
     setAttempt({ token, error: null, phase: 'pending' })
     triggerSelection()
     try {
@@ -117,25 +138,30 @@ export function useDraftRenameSheet({
       if (sent(readHostMutationDraft(key))) {
         setHostMutationDraft(key, null)
       }
+      if (activeTokenRef.current === token) {
+        activeTokenRef.current = null
+      }
       setAttempt((latest) => (latest?.token === token ? null : latest))
       if (mountedRef.current) {
         onRenamed?.()
       }
     } catch (failure) {
+      // A late reply after unmount, close, target change, or a newer attempt must neither buzz nor mark failed.
+      if (activeTokenRef.current !== token) {
+        return
+      }
+      activeTokenRef.current = null
       // Offline before it was sent: the offline notice says why, and the text waits.
       const failed = isHostNotConnectedError(failure)
         ? null
         : failureMessage(
             isHostRouteUnreachableError(failure)
               ? t('hostMutation.serverUnreachable', "Its server can't be reached.")
-              : failure instanceof Error
-                ? failure.message
-                : ''
-          ).trim()
+              : loadErrorLine(failure, t)
+          )
       if (failed) {
         triggerError()
       }
-      // A late reply must not mark a newer attempt or opening as failed.
       setAttempt((latest) =>
         latest?.token === token ? (failed ? { token, error: failed, phase: 'idle' } : null) : latest
       )
@@ -144,6 +170,7 @@ export function useDraftRenameSheet({
 
   return {
     value,
+    dirty,
     submit,
     sheetProps: {
       value,

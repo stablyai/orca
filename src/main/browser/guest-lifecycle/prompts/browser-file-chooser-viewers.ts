@@ -3,19 +3,19 @@ import type { WebContents } from 'electron'
 import type {
   BrowserFileChooserAnswerResult,
   BrowserFileChooserRequest
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
 import type { OpenedFileChooser } from '../../cdp/input/guest-file-chooser'
 import { readRecord, readString } from '../../cdp/input/guest-frame-input-sessions'
-import { withTimeout as rejectAfterTimeout } from '../../cdp/commands/cdp-screenshot'
+import { withTimeout as rejectAfterTimeout } from '../../cdp/commands/cdp-command-timeout'
 
 // A hung page must not wedge the input queue on cleanup.
 const PAGE_REPLY_TIMEOUT_MS = 2_000
 
 /** A device streaming a server page that opens the page's file pickers on itself. */
-export type BrowserFileChooserViewer = {
+type BrowserFileChooserViewer = {
   pairedDeviceId: string
   ask: (request: BrowserFileChooserRequest) => void
 }

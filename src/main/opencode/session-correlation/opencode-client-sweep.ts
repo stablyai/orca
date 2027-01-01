@@ -18,9 +18,10 @@ export type ProcessIdentityRow = {
 
 const SWEEP_TIMEOUT_MS = 5_000
 const SWEEP_MAX_BYTES = 10 * 1024 * 1024
+const PS_IDENTITY_ARGS = ['-e', '-o', 'pid=', '-o', 'ppid=', '-o', 'etime=', '-o', 'args=']
 
 /** Convert ps elapsed time ([[dd-]hh:]mm:ss) to epoch start milliseconds; null for unknown formats. */
-export function parsePsElapsedToMs(etime: string, nowMs: number): number | null {
+function parsePsElapsedToMs(etime: string, nowMs: number): number | null {
   const match = etime.trim().match(/^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/)
   if (!match) {
     return null
@@ -74,7 +75,7 @@ export function parsePsArgsLine(line: string, nowMs: number): ProcessIdentityRow
 }
 
 /** Keep all text after pid: kernel executable names can contain spaces. */
-export function parsePsCommLine(line: string): { pid: number; executable: string } | null {
+function parsePsCommLine(line: string): { pid: number; executable: string } | null {
   const match = line.trim().match(/^(\S+)\s+([\s\S]*\S)\s*$/)
   if (!match) {
     return null
@@ -88,9 +89,7 @@ export function parsePsCommLine(line: string): { pid: number; executable: string
 }
 
 /** Skip rows without kernel creation times because session bracketing requires them. */
-export function nativeWindowsRowToIdentity(
-  row: NativeWindowsProcessRow
-): ProcessIdentityRow | null {
+function nativeWindowsRowToIdentity(row: NativeWindowsProcessRow): ProcessIdentityRow | null {
   if (!Number.isFinite(row.pid) || !Number.isFinite(row.ppid)) {
     return null
   }
@@ -117,10 +116,6 @@ function executableBaseName(value: string): string {
 
 function argvZeroBase(argv: readonly string[]): string {
   return executableBaseName(argv[0] ?? '')
-}
-
-export function isOpenCodeClientArgv(argv: readonly string[]): boolean {
-  return isOpenCodeClientProcess({ executable: '', argv })
 }
 
 /** Prefer kernel executable names: reconstructed argv[0] may truncate paths containing spaces. */
@@ -160,14 +155,15 @@ export async function sweepProcessIdentities(
         .map((row) => nativeWindowsRowToIdentity(row))
         .filter((row): row is ProcessIdentityRow => row !== null)
     }
-    const stdout = await execFileText(run, 'ps', ['-eo', 'pid=,ppid=,etime=,args='])
+    // One -o per column: procps-ng 3.3.10 (CentOS 7) reads `-eo pid=,ppid=` as pid titled ",ppid=".
+    const stdout = await execFileText(run, 'ps', PS_IDENTITY_ARGS)
     const rows = stdout
       .split('\n')
       .map((line) => parsePsArgsLine(line, nowMs))
       .filter((row): row is ProcessIdentityRow => row !== null)
     // Read comm separately to preserve executable spaces; failures fall back to argv[0].
     try {
-      const commOut = await execFileText(run, 'ps', ['-eo', 'pid=,comm='])
+      const commOut = await execFileText(run, 'ps', ['-e', '-o', 'pid=', '-o', 'comm='])
       const executables = new Map<number, string>()
       for (const line of commOut.split('\n')) {
         const parsed = parsePsCommLine(line)
@@ -204,6 +200,9 @@ async function execFileText(
   })
   if (result.timedOut || result.code !== 0) {
     throw new Error(`${program} exited ${result.code ?? 'on timeout'}`)
+  }
+  if (result.outputTruncated) {
+    throw new Error(`${program} output was truncated`)
   }
   return result.stdout
 }

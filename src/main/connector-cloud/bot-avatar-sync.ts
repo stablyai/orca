@@ -4,14 +4,15 @@
 // its look (today's art, with its tile color and outfit or neither). Until one is drawn it goes as the
 // mascot id, unless the cloud already took a drawing: that one stays, since the id shows older art.
 import { createHash } from 'node:crypto'
-import { parseBotAvatar } from '../../shared/bot-avatar'
-import { botSlackIconLegacyLook } from '../../shared/bots/bot-slack-icon'
-import { type BotLookupIndex, createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
-import type { Bot } from '../../shared/bot-types'
-import type { ConnectorBotAvatarRequest } from '../../shared/connector-bot-slack-contract'
-import type { BotController } from '../bots/bot-controller'
-import type { BotSlackIcons } from '../bots/bot-slack-icon-store'
-import type { BotSlackIconShownRecords } from '../bots/bot-slack-icon-shown'
+import { parseBotAvatar } from '#shared/bot-avatar'
+import { botSlackIconLegacyLook } from '#shared/bots/connectors/bot-slack-icon'
+import { type BotLookupIndex, createBotLookupIndex } from '#shared/bots/core/bot-lookup-index'
+import { botHasSyncedConnector } from '#shared/bots/connectors/bot-synced-connector'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorBotAvatarRequest } from '#shared/connector-bot-slack-contract'
+import type { BotController } from '../bots/core/bot-controller'
+import type { BotSlackIcons } from '../bots/connectors/bot-slack-icon-store'
+import type { BotSlackIconShownRecords } from '../bots/connectors/bot-slack-icon-shown'
 import { BotAvatarOwed } from './bot-avatar-owed'
 import { connectorStopNeedsSignIn, SIGNED_OUT } from './connector-cloud-request'
 import { BotAvatarSent, lookOf, pictureKey } from './bot-avatar-sent'
@@ -21,7 +22,15 @@ import type { ConnectorCloud } from './connector-cloud'
 
 type SyncedBot = Pick<
   Bot,
-  'id' | 'folderWorkspaceId' | 'avatar' | 'avatarColor' | 'avatarOutfit' | 'slack' | 'github'
+  | 'id'
+  | 'folderWorkspaceId'
+  | 'avatar'
+  | 'avatarColor'
+  | 'avatarOutfit'
+  | 'slack'
+  | 'github'
+  | 'discordServers'
+  | 'teamsCompanies'
 >
 
 // A failed send tries again after this, unless a bot write retries it first.
@@ -122,7 +131,7 @@ export class BotAvatarSync {
       return
     }
     const bot = this.lookup.byId(botId)
-    if (bot && (bot.slack || bot.github) && bot.avatar) {
+    if (bot && botHasSyncedConnector(bot) && bot.avatar) {
       this.queued.set(bot.id, bot)
       this.pump()
     }
@@ -146,10 +155,11 @@ export class BotAvatarSync {
       present.add(bot.id)
       // A bot that no longer needs its drawn icon (unlinked, or another kind of picture) lets its bytes go;
       // only a bot write changes that, so the retry timer's passes skip it.
-      if (!fromTimer && (!(bot.slack || bot.github) || !bot.avatar || !lookOf(bot))) {
+      const linked = botHasSyncedConnector(bot)
+      if (!fromTimer && (!linked || !bot.avatar || !lookOf(bot))) {
         this.prepared.delete(bot.id)
       }
-      if (!(bot.slack || bot.github) || !bot.avatar || (fromTimer && this.owed.has(bot.id))) {
+      if (!linked || !bot.avatar || (fromTimer && this.owed.has(bot.id))) {
         this.queued.delete(bot.id)
         continue
       }

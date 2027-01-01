@@ -16,11 +16,22 @@ import {
   revokeAgentSessionStatusLiveInPlace,
   type AgentSessionStatusSnapshot
 } from '../../../../../shared/agent-session/view/agent-session-status-snapshot-fold'
+import { executionHostIdForStructuredTarget } from '../session-ownership/structured-agent-session-owner'
+import { publishMovedChats } from './moved-chats'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
 import { agentSessionStatusSleptAt } from '../../../../../shared/agent-session/view/agent-session-status-slept-at'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeStructuredAgentSessionStatus } from '../requests/structured-agent-session-subscriptions'
+import { holdUntilRelayedHostFollowable } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-follow-hold'
+import {
+  onRuntimeEnvironmentRevisionsChanged,
+  onRuntimeEnvironmentsRetired
+} from '../../rpc/environment-revisions/runtime-environment-revision'
+import {
+  createStructuredAgentSessionChatPlaces,
+  type StructuredAgentSessionChatPlaces
+} from './structured-agent-session-chat-places'
 import {
   createStructuredAgentSessionStatusDispatch,
   membershipChanges,
@@ -34,6 +45,10 @@ export type StructuredAgentSessionStatusFeedOwner = {
   /** Updated in place alongside `getNamingRevision`; read entries, compare `getNamingRevision` for changes. */
   getNamingSnapshot: () => AgentSessionConversationNames
   getNamingRevision: () => number
+  /** Saved chats' workspaces and ages; null until the host sends them. */
+  getChatPlaces: () => StructuredAgentSessionChatPlaces | null
+  /** Wakes when a saved chat arrives, leaves, moves or is renamed, never for its age alone. */
+  subscribeChatPlaces: StructuredAgentSessionStatusFeedOwner['subscribe']
   getAssociationRevision: () => number
   getSessionSleepState: (sessionId: string) => number | null | undefined
   getNamingActive: (sessionId: string) => boolean | null
@@ -46,8 +61,11 @@ export type StructuredAgentSessionStatusFeedOwner = {
 
 const RECONNECT_MAX_DELAY_MS = 5_000
 
-/** `stop` is the map's own teardown, not part of the owner contract callers hold. */
-type OwnedStatusFeed = StructuredAgentSessionStatusFeedOwner & { stop: () => void }
+/** `stop` and `dropChatPlaces` are the map's own, not part of the owner contract callers hold. */
+type OwnedStatusFeed = StructuredAgentSessionStatusFeedOwner & {
+  stop: () => void
+  dropChatPlaces: () => void
+}
 
 const owners = new Map<string, OwnedStatusFeed>()
 
@@ -60,6 +78,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   const snapshot = new Map<string, AgentSessionStatusSummary>()
   const names = new Map<string, AgentSessionConversationName>()
   let namingRevision = 0
+  const places = createStructuredAgentSessionChatPlaces()
   const associations = new AgentSessionAssociationObservation()
   let namingActiveSessionIds: Set<string> | null = null
   const confirmedSessions = new Set<string>()
@@ -73,9 +92,17 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   let handle: { unsubscribe: () => void } | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let reconnectAttempt = 0
+  let held: (() => void) | null = null
 
-  const applyEvent = (event: AgentSessionStatusEvent): void => {
-    const touched = new Set<string>()
+  const applyEvent = (event: AgentSessionStatusEvent, runtimeId?: string): void => {
+    if (places.refuses(event)) {
+      return
+    }
+    if (event.type === 'place') {
+      places.apply(event, [], runtimeId)
+      return
+    }
+    const touched = dispatch.hasReaders() ? new Set<string>() : null
     let wholeHost = false
     if (event.type === 'snapshot') {
       // Naming metadata precedes the full status snapshot and says nothing about Sleep.
@@ -88,13 +115,15 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
         const next = new Set(event.namingActiveSessionIds)
         const moved = membershipChanges(namingActiveSessionIds, next)
         wholeHost ||= moved === null
-        moved?.forEach((sessionId) => touched.add(sessionId))
+        moved?.forEach((sessionId) => touched?.add(sessionId))
         namingActiveSessionIds = next
       }
       // Paired-host frames are unchecked; the names fold ignores a malformed list, so must this.
-      for (const note of Array.isArray(event.conversationNames) ? event.conversationNames : []) {
+      for (const note of touched && Array.isArray(event.conversationNames)
+        ? event.conversationNames
+        : []) {
         if (typeof note?.sessionId === 'string') {
-          touched.add(note.sessionId)
+          touched?.add(note.sessionId)
         }
       }
       for (const session of event.sessions) {
@@ -114,16 +143,32 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     }
     associations.observe(event)
     // Mutate in place with a revision counter so a single rename never clones tens of thousands of entries.
-    if (applyAgentSessionConversationNames(names, event)) {
+    const changed = applyAgentSessionConversationNames(names, event)
+    const renamed: string[] = []
+    if (changed.length > 0) {
       namingRevision += 1
+      publishMovedChats(executionHostIdForStructuredTarget(target), changed)
+      const visible = places.get()?.byId
+      if (visible) {
+        for (const note of changed) {
+          if (visible.has(note.sessionId)) {
+            renamed.push(note.sessionId)
+          }
+        }
+      }
     }
     for (const sessionId of applyAgentSessionStatusEvent(snapshot, event)) {
-      touched.add(sessionId)
+      touched?.add(sessionId)
     }
-    emit(wholeHost ? null : touched)
+    if (touched) {
+      emit(wholeHost ? null : touched)
+    }
+    places.apply(event, renamed, runtimeId)
   }
   const active = (candidate: number): boolean => activations.size > 0 && candidate === generation
   const clearReconnect = (): void => {
+    held?.()
+    held = null
     if (reconnectTimer) {
       clearTimeout(reconnectTimer)
       reconnectTimer = null
@@ -153,6 +198,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       return
     }
     generation += 1
+    places.cutList()
     namingActiveSessionIds = null
     confirmedSessions.clear()
     revokeAgentSessionStatusLiveInPlace(snapshot)
@@ -163,7 +209,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   const subscribeToHost = (candidate: number): void => {
     void subscribeStructuredAgentSessionStatus(
       target,
-      (event) => {
+      (event, runtimeId) => {
         if (!active(candidate)) {
           return
         }
@@ -171,7 +217,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
           loseConnection(candidate)
           return
         }
-        applyEvent(event)
+        applyEvent(event, runtimeId)
       },
       () => {
         if (active(candidate)) {
@@ -203,6 +249,17 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       return
     }
     const environmentId = target.environmentId
+    held?.()
+    // Asleep on its machine: reopen once it is listed awake, not on a timer that is only refused.
+    held = holdUntilRelayedHostFollowable(environmentId, () => {
+      held = null
+      if (active(candidate)) {
+        open()
+      }
+    })
+    if (held) {
+      return
+    }
     void Promise.all([
       runtimeEnvironmentSupportsCapability(
         environmentId,
@@ -226,6 +283,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
           subscribeToHost(candidate)
           return
         }
+        places.clear()
         console.warn('[structured-session-status] host too old for the status feed', environmentId)
       })
       .catch(() => loseConnection(candidate))
@@ -238,6 +296,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     // Teardown has no active readers; next subscription owns re-confirmation.
     const observed = confirmedSessions.size > 0 || namingActiveSessionIds !== null
     namingActiveSessionIds = null
+    places.cutList()
     confirmedSessions.clear()
     // Readers that outlive activation (hooks that activate conditionally) must see lost observation too.
     if (revokeAgentSessionStatusLiveInPlace(snapshot).length > 0 || observed) {
@@ -262,6 +321,8 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     getSnapshot: () => snapshot,
     getNamingSnapshot: () => names,
     getNamingRevision: () => namingRevision,
+    getChatPlaces: places.get,
+    subscribeChatPlaces: places.subscribe,
     getAssociationRevision: () => associations.revision,
     getSessionSleepState: (sessionId) => {
       const known = knownSleep.get(sessionId)
@@ -272,9 +333,18 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       confirmedSessions.has(sessionId) ? 'live' : 'unverifiable',
     subscribe: dispatch.subscribe,
     subscribeSession: dispatch.subscribeSession,
-    stop
+    stop,
+    dropChatPlaces: places.clear
   }
 }
+
+function dropEnvironmentChatPlaces(environmentIds: readonly string[]): void {
+  for (const id of environmentIds) {
+    owners.get(`environment:${id}`)?.dropChatPlaces()
+  }
+}
+onRuntimeEnvironmentsRetired(dropEnvironmentChatPlaces)
+onRuntimeEnvironmentRevisionsChanged(dropEnvironmentChatPlaces)
 
 export function getStructuredAgentSessionStatusFeed(
   target: RuntimeClientTarget

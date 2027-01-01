@@ -19,8 +19,9 @@ export type AiVaultDeleteSessionResult =
   | { outcome: 'failed'; agent: AiVaultAgent; error: string }
 
 // Agents whose transcript is a discoverable file or directory under the scanned roots.
-export const AI_VAULT_FILE_DELETABLE_AGENTS = [
+const AI_VAULT_FILE_DELETABLE_AGENTS = [
   'antigravity',
+  'gemini',
   'copilot',
   'cursor',
   'devin',
@@ -28,6 +29,7 @@ export const AI_VAULT_FILE_DELETABLE_AGENTS = [
   'droid',
   'pi',
   'omp',
+  'muse',
   'claude',
   'codebuddy',
   'rovo',
@@ -99,8 +101,13 @@ export type AiVaultSessionDeleteRemoval = {
   roots: readonly string[]
 }
 
+// On-disk transcript witness candidate: either a specific file or a directory whose `.jsonl` chunk files qualify.
+export type AiVaultSessionDeleteWitness =
+  | { path: string; kind: 'file'; roots: readonly string[] }
+  | { path: string; kind: 'chunk-directory'; roots: readonly string[] }
+
 // CALLER CONTRACT: allowed is path-only. Before removal recheck kind and realpath containment in roots to reject same-named directories/symlinks.
-export type AiVaultSessionDeleteAllowedResult = {
+type AiVaultSessionDeleteAllowedResult = {
   allowed: true
   agent: AiVaultFileDeletableAgent
   // The transcript path (also the last `removals` entry); cache invalidation
@@ -108,11 +115,11 @@ export type AiVaultSessionDeleteAllowedResult = {
   resolvedPath: string
   // Remove companions before the transcript so failures leave an on-screen row to retry instead of stranding companions.
   removals: readonly AiVaultSessionDeleteRemoval[]
-  // On-disk transcript witness that must exist as a real file inside its root before deleting any target.
-  witness?: AiVaultSessionDeleteRemoval
+  // On-disk transcript witness candidates; at least one must exist as a contained real file before deleting any target.
+  witnesses?: readonly AiVaultSessionDeleteWitness[]
 }
 
-export type AiVaultSessionDeleteRejectedResult = {
+type AiVaultSessionDeleteRejectedResult = {
   allowed: false
   agent: AiVaultAgent
   reason: AiVaultSessionDeleteRejectionCode

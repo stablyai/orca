@@ -10,11 +10,14 @@ import {
 } from '../../codex/configuration/toml/config-toml-line-scan'
 
 const isBlank = (line: string): boolean => line.trim() === ''
-const isCommentOrBlank = (line: string): boolean => isBlank(line) || line.trim().startsWith('#')
+const isComment = (line: string): boolean => line.trim().startsWith('#')
+const isCommentOrBlank = (line: string): boolean => isBlank(line) || isComment(line)
 
 /**
  * Removes the `<root>.<name>` servers' tables, dotted keys and inline entries as a text splice, so
- * every other byte (comments, order, CRLF) stays. Comments just above the next table stay with it.
+ * every other byte (comments, order, CRLF) stays. Comments after a removed table stay, even at the
+ * end of the file, except a run directly above the next table (no blank line between) when both it
+ * and the table before it are removed.
  * Null when a server lives inside an inline `<root> = { … }` table, which no line splice can edit.
  */
 export function removeTomlMcpServers(
@@ -26,6 +29,8 @@ export function removeTomlMcpServers(
   const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? []
   const bare = lines.map((line) => line.replace(/\r?\n$/, ''))
   const removed: boolean[] = lines.map(() => false)
+  // Comments and blanks outside multiline values; only these can be handed back.
+  const restorable: boolean[] = lines.map(() => false)
   let table: string[] | null = []
   let tableRemoved = false
   let state = createTomlLineScanState()
@@ -36,34 +41,23 @@ export function removeTomlMcpServers(
       state = updateTomlLineScanState(state, line)
       continue
     }
+    restorable[index] = isCommentOrBlank(line)
     const header = getTomlTableHeader(line)
     if (header) {
-      if (tableRemoved) {
-        // Comments and blanks right above the next table belong to it.
-        for (
-          let back = index - 1;
-          back >= 0 && removed[back] && isCommentOrBlank(bare[back]!);
-          back--
-        ) {
-          removed[back] = false
-        }
-      }
       table = parseTomlTableHeaderPath(header)?.segments ?? null
-      tableRemoved = table?.[0] === root && names.has(table[1] ?? '')
+      const nextTableRemoved = table?.[0] === root && names.has(table[1] ?? '')
+      if (tableRemoved) {
+        const last = nextTableRemoved ? lineAboveAttachedComments(bare, index) : index - 1
+        keepTrailingComments(last, removed, restorable)
+      }
+      tableRemoved = nextTableRemoved
+    }
+    if (header || tableRemoved) {
       removed[index] = tableRemoved
       state = updateTomlLineScanState(state, line)
       continue
     }
-    if (tableRemoved) {
-      removed[index] = true
-      state = updateTomlLineScanState(state, line)
-      continue
-    }
-    const key = parseTomlKeyPath(line)
-    const path =
-      table && key && line.slice(key.end).trimStart().startsWith('=')
-        ? [...table, ...key.segments]
-        : []
+    const path = assignedKeyPath(table, line)
     if (path[0] === root && path.length === 1) {
       return null
     }
@@ -78,12 +72,38 @@ export function removeTomlMcpServers(
     }
   }
   if (tableRemoved) {
-    for (let back = lines.length - 1; back >= 0 && removed[back] && isBlank(bare[back]!); back--) {
-      removed[back] = false
-    }
+    keepTrailingComments(lines.length - 1, removed, restorable)
   }
   absorbBlankLinesAboveRemovedRuns(bare, removed)
   return lines.filter((_, index) => !removed[index]).join('')
+}
+
+/** The full path a `key = value` line sets, or `[]` for any other line. */
+function assignedKeyPath(table: readonly string[] | null, line: string): string[] {
+  const key = parseTomlKeyPath(line)
+  return table && key && line.slice(key.end).trimStart().startsWith('=')
+    ? [...table, ...key.segments]
+    : []
+}
+
+/** Comments right above a header belong to it, so they go when it goes. */
+function lineAboveAttachedComments(bare: readonly string[], header: number): number {
+  let above = header - 1
+  while (above >= 0 && isComment(bare[above]!)) {
+    above--
+  }
+  return above
+}
+
+/** Hands back the comments and blanks that end a removed table at line `last`. */
+function keepTrailingComments(
+  last: number,
+  removed: boolean[],
+  restorable: readonly boolean[]
+): void {
+  for (let back = last; back >= 0 && removed[back] && restorable[back]; back--) {
+    removed[back] = false
+  }
 }
 
 // A removed run between blank lines (or at the end) would leave a double gap behind.

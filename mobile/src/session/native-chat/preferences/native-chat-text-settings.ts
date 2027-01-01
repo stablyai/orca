@@ -4,10 +4,11 @@ import { Dimensions } from 'react-native'
 import { getResponsiveLayoutMetrics } from '../../../layout/responsive-layout-metrics'
 import { useShellStorage } from '../../../platform/shell-storage/shell-storage'
 import { persistMirrored, subscribeMirroredKey } from '../../../storage/mirrored-storage-keys'
-import { type, typography } from '../../../theme/mobile-theme'
+import { typography } from '../../../theme/mobile-theme'
 import { serifFontFamily } from '../../../theme/mobile-serif-font'
+import { createListenerSet } from '#shared/collections/listener-set'
 
-export const NATIVE_CHAT_TEXT_KEY = 'orca:nativeChatText'
+const NATIVE_CHAT_TEXT_KEY = 'orca:nativeChatText'
 // Builds from the serif-default change honor a saved `font: 'system'` only with this mark, so saves keep it.
 const SETTINGS_VERSION = 2
 // The font the reader picked, or null while the chat follows the default. Saves write `font` only when one
@@ -17,7 +18,7 @@ let pickedFont: NativeChatFont | null = null
 
 export type NativeChatFont = 'system' | 'serif' | 'mono'
 export type NativeChatLineSpacing = 'compact' | 'default' | 'relaxed'
-export type NativeChatTextSettings = {
+type NativeChatTextSettings = {
   /** Points; 14 is the chat's original type scale. */
   size: number
   font: NativeChatFont
@@ -25,7 +26,7 @@ export type NativeChatTextSettings = {
 }
 
 export const NATIVE_CHAT_TEXT_SIZE_MIN = 11
-export const NATIVE_CHAT_TEXT_SIZE_MAX = 24
+export const NATIVE_CHAT_TEXT_SIZE_MAX = 28
 const BASE_TEXT_SIZE = 14
 const DEFAULT_FONT: NativeChatFont = 'system'
 const TABLET_TEXT_SIZE = 16
@@ -101,7 +102,7 @@ let snapshot: Snapshot = {
 let changeCount = 0
 let writes: Promise<void> = Promise.resolve()
 let watchingScreen = false
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function adopt(settings: NativeChatTextSettings | null): void {
   const next = settings ?? defaultNativeChatTextSettings()
@@ -116,9 +117,7 @@ function adopt(settings: NativeChatTextSettings | null): void {
     return
   }
   snapshot = { settings: next, stored }
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 // A foldable's default follows the screen it is on, until a size is saved.
@@ -135,7 +134,7 @@ function watchScreen(): void {
 }
 
 /** Rereads storage; the page calls it when the app republishes storage after a Settings change. */
-export function reloadNativeChatTextSettings(): Promise<void> {
+function reloadNativeChatTextSettings(): Promise<void> {
   const readAt = changeCount
   // Read after this runtime's queued saves land, so a reread never adopts storage from before them.
   return writes
@@ -206,20 +205,20 @@ export function updateNativeChatTextSettings(
   return hydrated ? save() : hydration.then(save)
 }
 
-export function resetNativeChatTextSettings(): Promise<void> {
-  return persist(null, null)
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
+/** Puts the defaults back; returns what puts the person's choices back, or null when there are none. */
+export function resetNativeChatTextSettings(): (() => void) | null {
+  const { settings, stored } = snapshot
+  if (!stored) {
+    return null
   }
+  const font = pickedFont
+  void persist(null, null)
+  return () => void persist(settings, font)
 }
 
 /** The settings, and whether any are saved (Reset has nothing to do otherwise). */
 export function useNativeChatTextSettingsSnapshot(): Snapshot {
-  return useSyncExternalStore(subscribe, () => snapshot)
+  return useSyncExternalStore(listeners.subscribe, () => snapshot)
 }
 
 export function useNativeChatTextSettings(): NativeChatTextSettings {
@@ -241,12 +240,14 @@ export function nativeChatFontScale(size: number): number {
   return size / BASE_TEXT_SIZE
 }
 
+/** The saved text size as a scale, for what sits outside the transcript's pinch. */
+export function useNativeChatFontScale(): number {
+  return nativeChatFontScale(useNativeChatTextSettings().size)
+}
+
 export function nativeChatFontFamily(font: NativeChatFont): string | undefined {
   return font === 'serif' ? serifFontFamily : font === 'mono' ? typography.monoFamily : undefined
 }
-
-// The serif reads a size smaller than the system face, so replies set in it take 17 pt at the default size.
-const SERIF_PROSE_SCALE = 17 / type.chatBody.fontSize
 
 /** Markdown props for message prose: the chat's type roles at the reader's size, the chosen face and
  *  spacing. The face is for agent replies; your own messages keep the system face, as the composer does. */
@@ -263,7 +264,8 @@ export function useNativeChatProseText(
   const face = mine ? 'system' : font
   return {
     ramp: 'chat',
-    textScale: (face === 'serif' ? SERIF_PROSE_SCALE : 1) * fontScale,
+    // Every face reads at the chat ramp's one size.
+    textScale: fontScale,
     fontFamily: nativeChatFontFamily(face),
     lineSpacing: LINE_SPACING[lineSpacing]
   }

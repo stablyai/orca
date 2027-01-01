@@ -1,15 +1,7 @@
 import * as z from 'zod'
-import { normalizeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { salvagedOptional, salvagingArray } from '../../../src/shared/validation/zod-salvage'
+import { normalizedExecutionHostIdSchema as hostId } from '#shared/execution-host/execution-host-id-schema'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 
-const hostId = z.string().transform((value, ctx) => {
-  const parsed = normalizeExecutionHostId(value)
-  if (parsed) {
-    return parsed
-  }
-  ctx.addIssue({ code: 'custom', message: 'Invalid execution host' })
-  return z.NEVER
-})
 export const ownerSelectorSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('self') }),
   z.object({
@@ -35,6 +27,9 @@ export const automationSchema = z.looseObject({
   rrule: z.string(),
   dtstart: z.number(),
   nextRunAt: z.number(),
+  bot: salvagedOptional('bot', z.looseObject({ botId: z.string() })),
+  once: salvagedOptional('once', z.looseObject({ by: z.number().optional() })),
+  createdAt: salvagedOptional('createdAt', z.number()),
   baseBranch: z.string().nullable(),
   reuseSession: z.boolean(),
   precheck: z.object({ command: z.string(), timeoutSeconds: z.number() }).nullable(),
@@ -85,6 +80,9 @@ export const runSchema = z.looseObject({
   status: z.string(),
   trigger: z.string(),
   scheduledFor: z.number(),
+  // Repeats fold into one run; absent when it happened once.
+  occurrenceCount: z.number().optional().catch(undefined),
+  lastOccurrenceAt: z.number().optional().catch(undefined),
   createdAt: z.number(),
   startedAt: z.number().nullable(),
   dispatchedAt: z.number().nullable(),
@@ -99,7 +97,12 @@ export const runSchema = z.looseObject({
     .object({ content: z.string(), capturedAt: z.number(), truncated: z.boolean() })
     .nullable(),
   precheckResult: z
-    .object({ stdout: z.string(), stderr: z.string(), command: z.string() })
+    .object({
+      stdout: z.string(),
+      stderr: z.string(),
+      command: z.string(),
+      exitCode: z.number().nullish()
+    })
     .nullable(),
   usage: z.object({ unavailableMessage: z.string().nullish() }).nullable(),
   // Only their sources are read, so a malformed event still lists the run. Older hosts omit triggeredBy.
@@ -155,7 +158,12 @@ export const sshInventorySchema = z.object({
   )
 })
 export type MobileAutomation = z.output<typeof automationSchema>
-export type MobileAutomationRow = z.output<typeof automationListSchema>[number]
+export type MobileAutomationRow = z.output<typeof automationListSchema>[number] & {
+  /** The name of the paused bot stopping it; see `useRowsWithBots`. */
+  pausedBot?: string
+  /** The bot it runs as: missing until its computer lists its bots, null once that leaves it out. */
+  botName?: string | null
+}
 export type MobileAutomationRun = z.output<typeof runSchema>
 export type AutomationSetup = z.output<typeof setupInventorySchema>['setups'][number]
 export type AutomationWorkspace = z.output<typeof workspaceSchema>

@@ -1,28 +1,31 @@
 import { selectWorkspaceLastActivityAt } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import type { CheckDetailsReadOptions } from '../../checks-panel/refresh/use-checks-list-state'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { getAttachedWorktreesForFolderWorkspace } from '../../folder-workspaces/folder-workspace-attached-worktrees'
 import { FolderWorkspacePrChecksRow } from './FolderWorkspacePrChecksRow'
 import type { ParentPrChecksRefreshOutcome, ParentPrChecksRow } from './parent-pr-checks-row-types'
 import {
+  createChangedReviewChecksReader,
   getParentPrChecksRefreshCandidates,
+  reviewFetchOwner,
   runLimitedParentPrChecksRefreshes
 } from './parent-pr-checks-refresh'
 import { createParentPrChecksProjectionSelector } from './parent-pr-checks-projection-selector'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { FolderWorkspaceEmptyState } from '../../folder-workspaces/folder-workspace-empty-state'
+import { appStoreActions } from '@/store/actions'
 
 type FolderWorkspacePrChecksPanelProps = {
   isVisible?: boolean
@@ -32,20 +35,37 @@ export default function FolderWorkspacePrChecksPanel({
   isVisible = true
 }: FolderWorkspacePrChecksPanelProps): React.JSX.Element {
   const t = useTranslate()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
+  const executionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceKey = useAppStoreKey('activeWorkspaceKey')
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const childrenByParentIdentity = useAppStoreWithHostStatuses(
     selectSidebarChildrenByParentIdentity
   )
-  const repos = useAppStore((s) => s.repos)
-  const settings = useAppStore((s) => s.settings)
-  const fetchHostedReviewForBranch = useAppStore((s) => s.fetchHostedReviewForBranch)
-  const fetchPRChecks = useAppStore((s) => s.fetchPRChecks)
-  const fetchPRCheckDetails = useAppStore((s) => s.fetchPRCheckDetails)
+  const repos = useAppStoreKey('repos')
+  const settings = useAppStoreKey('settings')
+  const fetchHostedReviewForBranch = appStoreActions.fetchHostedReviewForBranch
+  const fetchPRChecks = appStoreActions.fetchPRChecks
+  const fetchPRCheckDetails = appStoreActions.fetchPRCheckDetails
   const [refreshOutcomes, setRefreshOutcomes] = useState<
     ReadonlyMap<string, ParentPrChecksRefreshOutcome>
   >(() => new Map())
+  const [readingContextKeys, setReadingContextKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const [readChangedReviewChecks] = useState(() =>
+    createChangedReviewChecksReader({
+      fetchPRChecks,
+      onReadingChange: (contextKey, isReading) =>
+        setReadingContextKeys((current) => {
+          const next = new Set(current)
+          if (isReading) {
+            next.add(contextKey)
+          } else {
+            next.delete(contextKey)
+          }
+          return next
+        })
+    })
+  )
   const [expandedRowIds, setExpandedRowIds] = useState<ReadonlySet<string>>(() => new Set())
   const [manualRefreshGeneration, setManualRefreshGeneration] = useState(0)
   const lastForcedManualRefreshGenerationRef = useRef(0)
@@ -53,12 +73,19 @@ export default function FolderWorkspacePrChecksPanel({
   const { folderWorkspace, childWorktrees } = useMemo(
     () =>
       getAttachedWorktreesForFolderWorkspace({
+        executionHostId,
         activeWorkspaceKey,
         activeWorktreeId,
         folderWorkspaces,
         childrenByParentIdentity
       }),
-    [activeWorkspaceKey, activeWorktreeId, folderWorkspaces, childrenByParentIdentity]
+    [
+      executionHostId,
+      activeWorkspaceKey,
+      activeWorktreeId,
+      folderWorkspaces,
+      childrenByParentIdentity
+    ]
   )
   const projectionSelector = useMemo(
     () =>
@@ -71,7 +98,9 @@ export default function FolderWorkspacePrChecksPanel({
     [childWorktrees, repos, settings, refreshOutcomes]
   )
   const projection = useAppStore(projectionSelector)
-  const folderWorkspaceId = folderWorkspace?.id ?? null
+  const folderWorkspaceIdentity = folderWorkspace
+    ? getFolderWorkspaceHostIdentity(folderWorkspace)
+    : null
   const headerSummary = useMemo(
     () => formatReviewChecksHeaderSummary(projection.summary),
     [projection.summary]
@@ -113,7 +142,7 @@ export default function FolderWorkspacePrChecksPanel({
         ? candidate
         : { ...candidate, worktree: { ...candidate.worktree, lastActivityAt } }
     })
-    if (!isVisible || !folderWorkspaceId || childWorktrees.length === 0) {
+    if (!isVisible || !folderWorkspaceIdentity || childWorktrees.length === 0) {
       return
     }
     if (candidates.length === 0) {
@@ -143,13 +172,19 @@ export default function FolderWorkspacePrChecksPanel({
     }
   }, [
     isVisible,
-    folderWorkspaceId,
+    folderWorkspaceIdentity,
     childWorktrees.length,
     fetchHostedReviewForBranch,
     fetchPRChecks,
     refreshCandidateSignature,
     manualRefreshGeneration
   ])
+
+  useEffect(() => {
+    if (isVisible) {
+      readChangedReviewChecks(projection.rows, refreshOutcomes, repos)
+    }
+  }, [isVisible, projection.rows, refreshOutcomes, repos, readChangedReviewChecks])
 
   const currentRefreshIdentities = useMemo(
     () => new Set(refreshCandidates.map((candidate) => candidate.identity)),
@@ -180,7 +215,11 @@ export default function FolderWorkspacePrChecksPanel({
   }, [])
 
   const loadCheckDetails = useCallback(
-    (row: ParentPrChecksRow, check: PRCheckDetail): Promise<PRCheckRunDetails | null> => {
+    (
+      row: ParentPrChecksRow,
+      check: PRCheckDetail,
+      options?: CheckDetailsReadOptions
+    ): Promise<PRCheckRunDetails | null> => {
       if (!row.repo) {
         return Promise.resolve(null)
       }
@@ -193,10 +232,13 @@ export default function FolderWorkspacePrChecksPanel({
           url: check.url,
           prRepo: row.githubRepository ?? null
         },
-        { repoId: row.repo.id }
+        {
+          ...reviewFetchOwner(repos, row.repo),
+          ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+        }
       )
     },
-    [fetchPRCheckDetails]
+    [fetchPRCheckDetails, repos]
   )
 
   if (!folderWorkspace) {
@@ -264,15 +306,16 @@ export default function FolderWorkspacePrChecksPanel({
           )}
         />
       ) : (
-        <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <div className="worktree-sidebar-scrollbar min-h-0 flex-1 overflow-y-auto py-2 pl-2">
           <div className="space-y-1">
             {projection.rows.map((row) => (
               <FolderWorkspacePrChecksRow
                 key={row.id}
                 row={row}
                 expanded={expandedRowIds.has(row.id)}
-                onToggle={() => toggleRowExpanded(row.id)}
-                onLoadCheckDetails={(check) => loadCheckDetails(row, check)}
+                isReadingChecks={readingContextKeys.has(row.checkDetailsContextKey)}
+                onToggle={toggleRowExpanded}
+                onLoadCheckDetails={loadCheckDetails}
               />
             ))}
           </div>

@@ -1,10 +1,13 @@
 import {
   GRAB_BUDGET,
   type BrowserGrabPayload
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
+import { browserGrabTargetFrame } from '#shared/browser/element-grab/browser-grab-target-frame'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export function elementSelectionKey(payload: BrowserGrabPayload): string {
-  return `${payload.page.sanitizedUrl}\n${payload.target.selector}`
+  const frame = browserGrabTargetFrame(payload)
+  return [payload.page.sanitizedUrl, ...(frame ? [frame] : []), payload.target.selector].join('\n')
 }
 
 export function toggleSelectedPayload(
@@ -73,5 +76,5 @@ export function selectedElementChipLabel(payload: BrowserGrabPayload): string {
     payload.target.textSnippet ||
     payload.target.selector
   const compact = raw.replace(/\s+/g, ' ').trim()
-  return compact.length > 32 ? `${compact.slice(0, 29)}...` : compact
+  return compact.length > 32 ? `${sliceAtGraphemeCodeUnitLimit(compact, 29)}...` : compact
 }

@@ -1,4 +1,5 @@
-import { isCompletePRCheckOwner } from '../../../../../shared/github/checks/complete-pr-check-owner'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import { getPRCheckRerunHeadSha } from '#shared/github/checks/pr-check-head'
 import { usePRCheckRefreshOwner } from '@/lib/work-items/github/use-pr-check-refresh-owner'
 import { getChecksTabSummaryPresentation } from '@/components/github-item-dialog/inspect-pull-request/checks-tab-summary'
 import React, {
@@ -10,8 +11,6 @@ import React, {
   useRef,
   useState
 } from 'react'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
   createGitHubChecksTabState,
@@ -26,23 +25,19 @@ import {
   getOverallCheckCounts,
   getChecksSummaryLabel
 } from '@/components/github/pr-check-counts'
-import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
-import { sortChecksBySeverity } from '../../../../../shared/source-control/checks/pr-check-severity-order'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import { getBrokenChecks } from '#shared/source-control/checks/pr-checks-fix-prompt'
+import { sortChecksBySeverity } from '#shared/source-control/checks/pr-check-severity-order'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
 import {
   canUseGitHubRepoContext,
   getGitHubSourceRuntimeHost
 } from '@/lib/work-items/github/github-source-runtime-context'
-import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
-import { resolveRepoExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
-import { resolveSourceControlActionRecipe } from '../../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import { refreshPullRequestChecks } from './refresh'
 import { rerunPullRequestChecks } from './rerun'
 import { requestPullRequestCheckDetails } from './details-request'
@@ -55,8 +50,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+} from '#shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
 export function ChecksTab({
   item,
@@ -85,18 +80,10 @@ export function ChecksTab({
   onFixRequestHandled?: () => void
   /** Mirrors the fix launch's in-flight state to the page's status bar. */
   onFixingChange?: (fixing: boolean) => void
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const targetRepoId = repoId ?? item.repoId
-  const settings = useAppStore((s) => s.settings)
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
-  const updateRepo = useAppStore((s) => s.updateRepo)
-  const repo = useAppStore((s) =>
-    targetRepoId ? (s.repos.find((candidate) => candidate.id === targetRepoId) ?? null) : null
-  )
-  const repos = useAppStore((s) => s.repos)
-  const projects = useAppStore((s) => s.projects)
   const { checkOwner, onOwnerUpdated } = usePRCheckRefreshOwner(item, sourceContext)
   const [fixingChecks, setFixingChecks] = useState(false)
   const [fixChecksComposerPrompt, setFixChecksComposerPrompt] = useState<string | null>(null)
@@ -139,59 +126,13 @@ export function ChecksTab({
   }
   const { localChecks, expandedCheckKey, detailsByCheckKey } = resolvedChecksState
   const list = useMemo(() => localChecks ?? checks ?? [], [checks, localChecks])
-  const fixChecksRecipe = useMemo(
-    () =>
-      resolveSourceControlActionRecipe({
-        settings,
-        repo,
-        actionId: 'fixChecks'
-      }),
-    [repo, settings]
-  )
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const sshStateByEnvironment = useAppStore((s) => s.sshStateByEnvironment)
-  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
-  // Why: the fix agent runs on the repo's execution host, so its OS decides quoting (#27971).
-  const fixChecksLaunchPlatform = useMemo(() => {
-    if (!repo) {
-      return undefined
-    }
-    const fact = resolveRepoExecutionHostPlatform(
-      { sshConnectionStates, sshStateByEnvironment },
-      runtimeStatusByEnvironmentId,
-      repo,
-      () =>
-        getLocalRepoProjectExecutionRuntimeContext(
-          // Why: repo-scoped resolution only reads repos/projects/settings, and subscribing keeps the launch platform fresh.
-          {
-            activeRepoId: null,
-            activeWorktreeId: null,
-            projects,
-            repos,
-            settings,
-            worktreesByRepo: {}
-          },
-          repo.id,
-          CLIENT_PLATFORM
-        )
-    )
-    return fact.kind === 'known' ? fact.platform : undefined
-  }, [
-    projects,
-    repo,
-    repos,
-    runtimeStatusByEnvironmentId,
-    settings,
-    sshConnectionStates,
-    sshStateByEnvironment
-  ])
   // Why: parses a fresh host object per call, so memoize to keep the check action callbacks stable.
   const runtimeHost = useMemo(() => getGitHubSourceRuntimeHost(sourceContext), [sourceContext])
   const canUseChecksRepoContext = canUseGitHubRepoContext(repoPath, sourceContext)
-  const sorted = sortChecksBySeverity(list)
-  const failedChecks = getBrokenChecks(list)
-  const counts = getCheckCounts(list)
-  const overallCounts = getOverallCheckCounts(list, checkOwner)
+  const sorted = useMemo(() => sortChecksBySeverity(list), [list])
+  const failedChecks = useMemo(() => getBrokenChecks(list), [list])
+  const counts = useMemo(() => getCheckCounts(list), [list])
+  const overallCounts = useMemo(() => getOverallCheckCounts(list, checkOwner), [list, checkOwner])
   const summaryLabel = getChecksSummaryLabel(list, checkOwner, t)
   const { SummaryIcon, summaryColor } = getChecksTabSummaryPresentation(overallCounts)
   const canFixBrokenChecks = Boolean((repoId ?? item.repoId) && failedChecks.length > 0)
@@ -244,6 +185,7 @@ export function ChecksTab({
         repoPath,
         item: checkOwner,
         headSha: checkOwner.headSha,
+        expectedHeadSha: getPRCheckRerunHeadSha(list, checkOwner.headSha),
         prRepo,
         failedOnly,
         mountedRef,
@@ -253,6 +195,7 @@ export function ChecksTab({
       canUseChecksRepoContext,
       handleRefresh,
       checkOwner,
+      list,
       mountedRef,
       prRepo,
       runtimeHost,
@@ -310,7 +253,11 @@ export function ChecksTab({
       fixingChecks,
       failedChecks,
       item,
+      repoPath,
+      prRepo,
+      sourceContext,
       list,
+      mountedRef,
       setFixingChecks: (fixing: boolean) => {
         setFixingChecks(fixing)
         onFixingChange?.(fixing)
@@ -368,19 +315,16 @@ export function ChecksTab({
     />
   )
 
-  const fixChecksAgentDialog = (
-    <ChecksFixDialog
-      fixChecksComposerPrompt={fixChecksComposerPrompt}
-      setFixChecksComposerPrompt={setFixChecksComposerPrompt}
-      fixChecksRecipe={fixChecksRecipe}
-      fixChecksLaunchPlatform={fixChecksLaunchPlatform}
-      repoConnectionId={repo?.connectionId ?? null}
-      targetRepoId={targetRepoId}
-      item={item}
-      updateSettings={updateSettingsOrThrow}
-      updateRepo={updateRepo}
-    />
-  )
+  // Why: ChecksTab stays forceMounted on PR pages; mount the fix dialog only when opened so its store subscriptions stay idle.
+  const fixChecksAgentDialog =
+    fixChecksComposerPrompt !== null ? (
+      <ChecksFixDialog
+        fixChecksComposerPrompt={fixChecksComposerPrompt}
+        setFixChecksComposerPrompt={setFixChecksComposerPrompt}
+        targetRepoId={targetRepoId}
+        item={item}
+      />
+    ) : null
 
   const renderCheckRow = (check: PRCheckDetail): React.JSX.Element => {
     const key = getCheckDetailsKey(check)

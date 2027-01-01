@@ -6,14 +6,14 @@ import {
   parsePluginLockfile,
   serializePluginLockfile,
   type PluginLockfile
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
+} from '#shared/plugins/installation/plugin-install-lockfile'
 import { writePluginFileAtomically } from './plugin-atomic-file-write'
 import { recoverPluginLockfile } from './plugin-install-provenance'
 
-export const PLUGIN_LOCKFILE_MAX_BYTES = 5 * 1024 * 1024
+const PLUGIN_LOCKFILE_MAX_BYTES = 5 * 1024 * 1024
 const lockfileAccessChains = new Map<string, Promise<void>>()
 
-export function pluginLockfilePath(pluginsDir: string): string {
+function pluginLockfilePath(pluginsDir: string): string {
   return join(pluginsDir, 'plugins.lock.json')
 }
 
@@ -37,12 +37,25 @@ async function serializeLockfileAccess<T>(
   }
 }
 
-/** Cap index reads so corrupt files cannot force unbounded main-process allocation on refresh. */
-export async function readPluginLockfile(pluginsDir: string): Promise<PluginLockfile> {
-  return serializeLockfileAccess(pluginsDir, () => readPluginLockfileUnserialized(pluginsDir))
+type ReadPluginLockfileOptions = {
+  /** Persist provenance/prune recovery back to plugins.lock.json (default true). */
+  persistRecovery?: boolean
 }
 
-async function readPluginLockfileUnserialized(pluginsDir: string): Promise<PluginLockfile> {
+/** Cap index reads so corrupt files cannot force unbounded main-process allocation on refresh. */
+export async function readPluginLockfile(
+  pluginsDir: string,
+  options?: ReadPluginLockfileOptions
+): Promise<PluginLockfile> {
+  return serializeLockfileAccess(pluginsDir, () =>
+    readPluginLockfileUnserialized(pluginsDir, options)
+  )
+}
+
+async function readPluginLockfileUnserialized(
+  pluginsDir: string,
+  options?: ReadPluginLockfileOptions
+): Promise<PluginLockfile> {
   let lock = emptyPluginLockfile()
   try {
     const chunks: Buffer[] = []
@@ -60,7 +73,7 @@ async function readPluginLockfileUnserialized(pluginsDir: string): Promise<Plugi
     // Missing/corrupt global indexes can be reconstructed from current-version provenance.
   }
   const recovered = await recoverPluginLockfile(pluginsDir, lock)
-  if (recovered.changed) {
+  if (recovered.changed && options?.persistRecovery !== false) {
     await writePluginLockfileUnserialized(pluginsDir, recovered.lock).catch(() => undefined)
   }
   return recovered.lock

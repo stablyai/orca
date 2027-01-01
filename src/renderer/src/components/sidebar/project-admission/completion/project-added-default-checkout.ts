@@ -1,16 +1,13 @@
 import { useAppStore } from '@/store/index'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import type { AddRepoDefaultCheckoutHandoffSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { EventProps } from '../../../../../../shared/telemetry/telemetry-event-classification'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
-import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
-import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
+import type { AddRepoDefaultCheckoutHandoffSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { markOnboardingProjectAdded } from '@/store/onboarding/onboarding-project-checklist'
 import { finalizeImportedRepoAfterSkip } from './add-repo-skip-finalization'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -131,7 +128,7 @@ function resolveInitialCwdForDefaultCheckout(
   return relativePath && relativePath.length > 0 ? selectedPath : undefined
 }
 
-export async function openProjectDefaultCheckout({
+async function openProjectDefaultCheckout({
   repoId,
   source,
   selectedPath,

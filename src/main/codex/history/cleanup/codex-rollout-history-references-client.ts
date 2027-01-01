@@ -1,6 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -11,7 +12,7 @@ import type { FreedForkParents } from './codex-rollout-fork-links'
 import type {
   CodexForkIndexIncompleteReason,
   CodexRolloutHistoryReferences
-} from './codex-rollout-history-references'
+} from './codex-rollout-history-references-contract'
 import type {
   CodexRolloutReferencesRequest,
   CodexRolloutReferencesResponse,
@@ -140,7 +141,7 @@ export function createCodexRolloutHistoryReferencesClient(
     return started
   }
 
-  const onAbort = (): void => worker?.postMessage({ op: 'abort' })
+  const onAbort = (): void => fail(abortSignalReason(signal))
   signal.addEventListener('abort', onAbort, { once: true })
 
   const call = (body: CallBody): Promise<unknown> => {
@@ -148,9 +149,7 @@ export function createCodexRolloutHistoryReferencesClient(
       return Promise.reject(failure)
     }
     try {
-      if (body.op !== 'save') {
-        signal.throwIfAborted()
-      }
+      signal.throwIfAborted()
       worker ??= start()
     } catch (error) {
       return Promise.reject(error)
@@ -164,9 +163,10 @@ export function createCodexRolloutHistoryReferencesClient(
   }
 
   return {
-    scan: async (homes) => {
+    scan: async (homes, imported = []) => {
       signal.throwIfAborted()
-      const key = homes.join('\0')
+      const roots = [...homes, ...imported]
+      const key = roots.join('\0')
       const cached = scannedHomes.get(key)
       if (cached !== undefined) {
         if (cached.absentRoots.length === 0 || !(await anyRootAppeared(cached.absentRoots))) {
@@ -174,13 +174,13 @@ export function createCodexRolloutHistoryReferencesClient(
         }
         scannedHomes.delete(key)
       }
-      const absentBefore = await findAbsentRoots(homes)
+      const absentBefore = await findAbsentRoots(roots)
       cachedReasons = null
-      let complete = (await call({ op: 'scan', homes })) === true
-      const absentAfter = await findAbsentRoots(homes)
+      let complete = (await call({ op: 'scan', homes, imported })) === true
+      const absentAfter = await findAbsentRoots(roots)
       // If a root was absent before scan and appeared during scan, re-scan once so the worker walks it.
       if (absentBefore.some((root) => !absentAfter.includes(root))) {
-        complete = (await call({ op: 'scan', homes })) === true && complete
+        complete = (await call({ op: 'scan', homes, imported })) === true && complete
       }
       scannedHomes.set(key, { complete, absentRoots: absentAfter })
       return complete
@@ -203,7 +203,7 @@ export function createCodexRolloutHistoryReferencesClient(
       return isFreedForkParents(freed) ? freed : { base: null, attachedParent: null }
     },
     save: async () => {
-      if (worker && !failure) {
+      if (worker && !failure && !signal.aborted) {
         await call({ op: 'save' }).catch((error: unknown) => {
           console.warn('[workspace-cleanup] Could not save the Codex fork scan:', error)
         })
@@ -213,7 +213,7 @@ export function createCodexRolloutHistoryReferencesClient(
       signal.removeEventListener('abort', onAbort)
       const active = worker
       worker = null
-      failure ??= new Error('Codex rollout references closed')
+      fail(new Error('Codex rollout references closed'))
       await active?.terminate()
     }
   }

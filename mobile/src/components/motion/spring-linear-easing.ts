@@ -1,17 +1,24 @@
 // A spring as a CSS `linear()` easing, so a page can hand a release to the compositor: WAAPI has
-// no spring. Same { duration, dampingRatio } spring as Reanimated 4 runs natively: `duration` is
-// perceptual, the spring settles at 1.5x it, so one spec moves alike on both.
+// no spring. Same { duration, dampingRatio } or { stiffness, damping, mass } spring as Reanimated 4
+// runs natively: `duration` is perceptual, the spring settles at 1.5x it, so one spec moves alike on
+// both.
 
 export type SpringSpec = {
-  /** Reanimated's perceptual duration in ms; the motion settles at 1.5x it. */
-  duration: number
-  dampingRatio: number
   /** Release speed in progress per second (finger speed over the distance left). */
   velocity?: number
   overshootClamping?: boolean
-}
+  /** Settled once the energy left is this fraction of the start's; Reanimated's own default without it. */
+  energyThreshold?: number
+} & (
+  | {
+      /** Reanimated's perceptual duration in ms; the motion settles at 1.5x it. */
+      duration: number
+      dampingRatio: number
+    }
+  | { stiffness: number; damping: number; mass: number }
+)
 
-// Reanimated's defaults: settled once the energy left is this fraction of the start's.
+// Reanimated's defaults.
 const ENERGY_THRESHOLD = 6e-9
 const PERCEPTUAL_COEFFICIENT = 1.5
 const STEP_S = 1 / 120
@@ -40,7 +47,7 @@ function springMotion(omega: number, zeta: number, v0: number) {
 }
 
 // Reanimated's calculateNewStiffnessToMatchDuration, solved for ω instead of stiffness (mass cancels).
-function omegaForDuration(durationMs: number, zeta: number, v0: number): number {
+function omegaForDuration(durationMs: number, zeta: number, v0: number, threshold: number): number {
   const settle = (durationMs * PERCEPTUAL_COEFFICIENT) / 1000
   const energyLeft = (omega: number) => {
     const w = omega * zeta
@@ -54,7 +61,7 @@ function omegaForDuration(durationMs: number, zeta: number, v0: number): number 
   let high = 500
   for (let i = 0; i < 60; i++) {
     const mid = Math.sqrt(low * high)
-    if (energyLeft(mid) > ENERGY_THRESHOLD) {
+    if (energyLeft(mid) > threshold) {
       low = mid
     } else {
       high = mid
@@ -64,9 +71,16 @@ function omegaForDuration(durationMs: number, zeta: number, v0: number): number 
 }
 
 export function springLinearEasing(spec: SpringSpec): { easing: string; duration: number } {
-  const zeta = Math.min(Math.max(spec.dampingRatio, 0.05), 1)
   const v0 = spec.velocity ?? 0
-  const omega = omegaForDuration(Math.max(spec.duration, 1), zeta, v0)
+  const threshold = spec.energyThreshold ?? ENERGY_THRESHOLD
+  const physical = 'stiffness' in spec
+  const ratio = physical
+    ? spec.damping / (2 * Math.sqrt(spec.stiffness * spec.mass))
+    : spec.dampingRatio
+  const zeta = Math.min(Math.max(ratio, 0.05), 1)
+  const omega = physical
+    ? Math.sqrt(spec.stiffness / spec.mass)
+    : omegaForDuration(Math.max(spec.duration, 1), zeta, v0, threshold)
   const at = springMotion(omega, zeta, v0)
   const startEnergy = omega * omega + v0 * v0
 
@@ -78,7 +92,7 @@ export function springLinearEasing(spec: SpringSpec): { easing: string; duration
       break
     }
     samples.push([t, 1 + y])
-    if ((omega * omega * y * y + v * v) / startEnergy <= ENERGY_THRESHOLD) {
+    if ((omega * omega * y * y + v * v) / startEnergy <= threshold) {
       break
     }
   }

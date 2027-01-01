@@ -1,3 +1,4 @@
+import type { PluginDevRequestResult } from '#shared/plugins/events/plugin-dev-replies'
 import {
   PLUGIN_INVALID_CODE,
   PLUGIN_REQUEST_FAILED_CODE,
@@ -15,16 +16,14 @@ import {
 import type { PluginPanelRequest } from '../panels/plugin-panel-bridge'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 
-export type PluginDevRequestService = PluginDevFolderLookup & {
+type PluginDevRequestService = PluginDevFolderLookup & {
   options: { isPluginSystemEnabled: () => boolean }
   findApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   panelBridge: { request(request: PluginPanelRequest): Promise<PluginJsonValue> }
 }
 
-export type PluginDevRequestResult = { pluginKey: string; name: string; result: PluginJsonValue }
-
 /** Panel id the handler sees when `--panel` is not passed. */
-export const PLUGIN_DEV_REQUEST_PANEL_ID = 'orca-cli'
+const PLUGIN_DEV_REQUEST_PANEL_ID = 'orca-cli'
 
 const LOGS_HINT =
   'Worker errors appear in `orca plugin logs <plugin-key>` and `orca plugin dev watch`.'
@@ -39,7 +38,9 @@ function requestNextStep(code: PluginErrorCode, name: string): string {
   if (code === 'unavailable') {
     return `The worker did not start or stopped. ${LOGS_HINT}`
   }
-  return code === 'too_large' ? 'Answer with less than 1 MiB of JSON.' : LOGS_HINT
+  return code === 'too_large'
+    ? 'Return plain JSON and reduce the size, number of objects or nesting depth as indicated.'
+    : LOGS_HINT
 }
 
 /** `orca plugin dev request`: one `plugin.request` through the real panel → worker bridge. */

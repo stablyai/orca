@@ -4,18 +4,24 @@ import { useAppStore } from '@/store/index'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import type { WindowLayoutCommand } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
-import { mirrorWebRuntimeTabMove } from '../../web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
+import { isPaneColumnSplitDropNoOp } from '#shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
+import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import {
+  mirrorWebRuntimeTabMove,
+  noteWebSessionTerminalUserMove
+} from '../../web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 import {
   expectMovedTabSelection,
   type MovedTabSelection
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { tabSelectionKey } from '@/store/slices/tabs/moved-tab-selection'
 import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-frame-position'
-import { splitRatioIntentAt } from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
+import { splitRatioIntentAt } from '#shared/workspace-layout/tab-groups/split-ratio-intents'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { serverTabCount } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
-import { tabOrderAnchor } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
+import { tabOrderAnchor } from '#shared/workspace-layout/tab-groups/tab-order'
 
 export type TabDrop =
   | { kind: 'reorder'; tabId: string; groupId: string; tabOrder: string[] }
@@ -33,17 +39,33 @@ type TabReorder = Extract<TabDrop, { kind: 'reorder' }>
 
 /** Reorder within one group via main when it owns layout, else locally with the web-runtime mirror; true means main took it. */
 export function reorderTabInGroup(worktreeId: string, reorder: TabReorder): boolean {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && dropTabThroughLayoutOwner(worktreeId, reorder)) {
+  if (dropTabThroughLayoutOwner(worktreeId, reorder)) {
     return true
   }
-  useAppStore.getState().reorderUnifiedTabs(reorder.groupId, reorder.tabOrder)
-  mirrorWebRuntimeTabMove({
-    kind: 'reorder',
-    worktreeId,
-    tabId: reorder.tabId,
-    targetGroupId: reorder.groupId,
-    tabOrder: reorder.tabOrder
-  })
+  const { groupId, tabId, tabOrder } = reorder
+  const orderNow = (): string[] | undefined =>
+    useAppStore.getState().groupsByWorktree[worktreeId]?.find(({ id }) => id === groupId)?.tabOrder
+  const before = orderNow()
+  useAppStore.getState().reorderUnifiedTabs(groupId, tabOrder, { worktreeId })
+  const drawn = orderNow()
+  mirrorWebRuntimeTabMove(
+    { kind: 'reorder', worktreeId, tabId, targetGroupId: groupId, tabOrder },
+    () => {
+      // A viewed workspace's order is its person's: what their host refused is not left drawn.
+      if (
+        isPersonWorkspaceKey(worktreeId) &&
+        before &&
+        drawn &&
+        sameStringArray(orderNow() ?? [], drawn)
+      ) {
+        useAppStore.getState().reorderUnifiedTabs(groupId, before, {
+          worktreeId,
+          layoutOwnerHandled: true,
+          recordInteraction: false
+        })
+      }
+    }
+  )
   return false
 }
 
@@ -51,35 +73,55 @@ export function reorderTabInGroup(worktreeId: string, reorder: TabReorder): bool
 export function dropTabThroughLayoutOwner(
   worktreeId: string,
   drop: TabDrop,
-  completion?: TabDropCompletion
+  completion?: TabDropCompletion,
+  pending?: { moves: Map<string, { forget: () => void }>; key: string; current: () => boolean }
 ): boolean {
-  const command = commandFor(worktreeId, drop)
+  const command = tabDropCommandFor(worktreeId, drop)
   if (!command) {
     return false
   }
   const forget = completion ? () => {} : expectSelectionAfterMove(worktreeId, drop)
+  const previous = pending?.moves.get(pending.key)
+  if (previous) {
+    previous.forget = forget
+    return true
+  }
+  const entry = { forget }
+  pending?.moves.set(pending.key, entry)
+  const settle = (clearSelection = true) => {
+    if (pending?.moves.get(pending.key) === entry) {
+      pending.moves.delete(pending.key)
+    }
+    if (clearSelection) {
+      entry.forget()
+    }
+  }
   const sent = sendLayoutCommandToOwner(worktreeId, command, {
     // Forget after the answering frame; without a stream, retain selection intent for the reconnect snapshot.
     apply: (_result, origin) => {
-      if (layoutFramesFlowing(origin.framesKey)) {
-        forget()
-      }
+      settle(layoutFramesFlowing(origin.framesKey))
     },
     asToday: () => {
-      forget()
+      settle()
+      if (pending && !pending.current()) {
+        return
+      }
       if (completion) {
-        completion.moveHere(() => moveAsToday(worktreeId, drop))
+        completion.moveHere(() => applyTabDropAsToday(worktreeId, drop))
       } else {
-        moveAsToday(worktreeId, drop)
+        applyTabDropAsToday(worktreeId, drop)
       }
     },
     refused: () => {
-      forget()
+      settle()
       completion?.refused()
     }
   })
-  if (!sent) {
-    forget()
+  if (sent) {
+    // Note on dispatch, not apply, to close the in-flight RPC/frame window.
+    noteWebSessionTerminalUserMove(worktreeId, drop.tabId)
+  } else {
+    settle()
   }
   return sent
 }
@@ -102,7 +144,7 @@ function expectSelectionAfterMove(worktreeId: string, drop: TabDrop): () => void
   return forget
 }
 
-function commandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | null {
+export function tabDropCommandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | null {
   const { tabId, groupId } = drop
   const state = useAppStore.getState()
   const groups = state.groupsByWorktree[worktreeId] ?? []
@@ -143,12 +185,12 @@ function commandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | nu
 }
 
 /** Apply the window-owned fallback and mirror it to the web runtime. */
-function moveAsToday(worktreeId: string, drop: TabDrop): boolean {
+export function applyTabDropAsToday(worktreeId: string, drop: TabDrop): boolean {
   const state = useAppStore.getState()
   const { tabId, groupId: targetGroupId } = drop
   if (drop.kind === 'reorder') {
     // Mark ownership handled to avoid submitting the same reorder again.
-    state.reorderUnifiedTabs(targetGroupId, drop.tabOrder, { layoutOwnerHandled: true })
+    state.reorderUnifiedTabs(targetGroupId, drop.tabOrder, { worktreeId, layoutOwnerHandled: true })
     mirrorWebRuntimeTabMove({
       kind: 'reorder',
       worktreeId,
@@ -160,7 +202,11 @@ function moveAsToday(worktreeId: string, drop: TabDrop): boolean {
   }
   if (drop.kind === 'split') {
     const splitDirection = drop.direction
-    const moved = state.dropUnifiedTab(tabId, { groupId: targetGroupId, splitDirection })
+    const moved = state.dropUnifiedTab(tabId, {
+      worktreeId,
+      groupId: targetGroupId,
+      splitDirection
+    })
     if (moved) {
       mirrorWebRuntimeTabMove({ kind: 'split', worktreeId, tabId, targetGroupId, splitDirection })
     }
@@ -168,6 +214,7 @@ function moveAsToday(worktreeId: string, drop: TabDrop): boolean {
   }
   const { index } = drop
   const moved = state.dropUnifiedTab(tabId, {
+    worktreeId,
     groupId: targetGroupId,
     ...(index === undefined ? {} : { index })
   })
@@ -177,18 +224,50 @@ function moveAsToday(worktreeId: string, drop: TabDrop): boolean {
   return moved
 }
 
-/** Draw the ratio locally, then ask main to persist it. */
+type GroupSplit = Extract<TabGroupLayoutNode, { type: 'split' }>
+
+function shareGroup(left: TabGroupLayoutNode, right: TabGroupLayoutNode): boolean {
+  const leftIds = collectTabGroupLayoutGroupIds(left)
+  return [...collectTabGroupLayoutGroupIds(right)].some((groupId) => leftIds.has(groupId))
+}
+
+/** Closing a group promotes its sibling split to this path, so each side must keep a group it was drawn with. */
+function isDrawnSplitAt(
+  layout: TabGroupLayoutNode,
+  drawnSplit: GroupSplit,
+  nodePath: string
+): boolean {
+  let node = layout
+  for (const segment of nodePath.length > 0 ? nodePath.split('.') : []) {
+    if (node.type !== 'split') {
+      return false
+    }
+    node = segment === 'first' ? node.first : node.second
+  }
+  return (
+    node.type === 'split' &&
+    node.direction === drawnSplit.direction &&
+    shareGroup(node.first, drawnSplit.first) &&
+    shareGroup(node.second, drawnSplit.second)
+  )
+}
+
+/** Draw the ratio locally, then ask main to persist it; false when `drawnSplit` no longer sits at `nodePath`. */
 export function setGroupRatioThroughLayoutOwner(
   worktreeId: string,
+  drawnSplit: GroupSplit,
   nodePath: string,
   ratio: number
-): void {
+): boolean {
   const state = useAppStore.getState()
+  const layout = state.layoutByWorktree[worktreeId]
+  if (!layout || !isDrawnSplitAt(layout, drawnSplit, nodePath)) {
+    return false
+  }
   state.setTabGroupSplitRatio(worktreeId, nodePath, ratio)
-  const layout = useAppStore.getState().layoutByWorktree[worktreeId]
   // Send split identity with the ratio so main refuses it if this path now names another split.
-  const intent = layout && splitRatioIntentAt(layout, nodePath, ratio)
-  if (intent && layout !== state.layoutByWorktree[worktreeId]) {
+  const intent = splitRatioIntentAt(layout, nodePath, ratio)
+  if (intent && layout !== useAppStore.getState().layoutByWorktree[worktreeId]) {
     const keep = (): void => {}
     sendLayoutCommandToOwner(
       worktreeId,
@@ -196,4 +275,5 @@ export function setGroupRatioThroughLayoutOwner(
       { apply: keep, asToday: keep, drawn: true }
     )
   }
+  return true
 }

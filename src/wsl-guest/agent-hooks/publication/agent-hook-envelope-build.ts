@@ -1,11 +1,11 @@
 // Build SSH hook envelopes from parsed events/raw bodies; publication owns shedding and redelivery.
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type {
   AgentHookRelayEnvelope,
   AgentHookSource
-} from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { hasSeparateHookSessionAdmission } from '../../../shared/agent-hook-listener/pane-provider-session'
-import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import { hasSeparateHookSessionAdmission } from '#shared/agent-hook-listener/pane-provider-session'
+import { pickHostTurnEnd } from '#shared/agent-status/contracts/agent-status-types'
 
 // Why: cap metadata to prevent a misbehaving CLI growing the cache unboundedly.
 const MAX_HOOK_META_LEN = 64
@@ -15,7 +15,11 @@ export function buildRelayHookEnvelope(
   source: AgentHookSource,
   env?: string,
   version?: string,
-  options: { isReplay?: boolean } = {}
+  options: {
+    isReplay?: boolean
+    continuesOwnerSession?: true
+    continuesFromSession?: string
+  } = {}
 ): AgentHookRelayEnvelope {
   return {
     source,
@@ -30,6 +34,7 @@ export function buildRelayHookEnvelope(
         }
       : event.agentPresence,
     paneKey: event.paneKey,
+    ...(event.endedByUser ? { endedByUser: true } : {}),
     ...(event.hostTurnRevision ? { hostTurnRevision: event.hostTurnRevision } : {}),
     ...(event.launchToken ? { launchToken: event.launchToken } : {}),
     tabId: event.tabId,
@@ -38,9 +43,18 @@ export function buildRelayHookEnvelope(
     hasExplicitPrompt: event.hasExplicitPrompt,
     promptInteractionKey: event.promptInteractionKey,
     hookEventName: event.hookEventName,
+    ...(event.unboundCodexStop ? { unboundCodexStop: true } : {}),
     providerPromptId: event.providerPromptId,
     grokPromptBoundary: event.grokPromptBoundary,
     ...(event.opensTurn ? { opensTurn: true } : {}),
+    ...(options.continuesOwnerSession && options.isReplay !== true
+      ? {
+          continuesOwnerSession: true,
+          ...(options.continuesFromSession
+            ? { continuesFromSession: options.continuesFromSession }
+            : {})
+        }
+      : {}),
     compactTrigger: event.compactTrigger,
     toolUseId: event.toolUseId,
     // A live batch end carries the requests it resolved; replays attach retained history separately.

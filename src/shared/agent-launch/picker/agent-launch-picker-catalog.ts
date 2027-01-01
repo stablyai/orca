@@ -10,6 +10,7 @@ import type {
   CatalogOption
 } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
+import { optionCatalogAgent } from '../../agent-session/options/option-catalog-agent'
 import { sourceControlActionOptions } from '../../source-control/ai/recipes/source-control-action-options'
 import {
   agentPermissionChoices,
@@ -24,7 +25,10 @@ import { classifyAgentModels } from '../../agent-session/options/model-catalog/l
 
 type ModelMenuEntry = Pick<AgentPickerEntry, 'agent' | 'catalog'> &
   Partial<
-    Pick<AgentPickerEntry, 'defaultSurface' | 'textGeneration' | 'catalogRead' | 'coherentCatalog'>
+    Pick<
+      AgentPickerEntry,
+      'defaultSurface' | 'textGeneration' | 'catalogRead' | 'coherentCatalog' | 'ownProviders'
+    >
   >
 
 export function agentPickerOptions(
@@ -75,7 +79,7 @@ export function agentPickerEntryOptions(
         (model !== undefined || !option.apply.composedIntoModel)
     )
   }
-  if (entry.agent === 'claude') {
+  if (optionCatalogAgent(entry.agent) === 'claude') {
     options = createClaudeCatalogOptions({
       effortLevelIds: live.efforts.map((choice) => choice.value),
       supportsFastMode:
@@ -153,6 +157,7 @@ export function agentPickerModelMenu(
     coherentCatalog: entry.coherentCatalog,
     newLaunch: true,
     seedsModel: true,
+    ownProviders: entry.ownProviders,
     saved
   })
 }

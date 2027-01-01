@@ -1,19 +1,20 @@
-import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { isAntigravityReferenceSession } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 // Native resume requires provider conversation lookup, unlike terminal resume's PTY-hosting gate.
 
-import { isWslStoredAiVaultSessionFile } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
+import { isGrokLegacySummaryPath } from '#shared/ai-vault/session-display/ai-vault-session-log-resource'
+import { isWslStoredAiVaultSessionFile } from '#shared/ai-vault/resume/ai-vault-resume-target'
 import {
   createNormalizedPathInsideOrEqualMatcher,
   normalizeRuntimePathForComparison
-} from '../../../../../../shared/file-access/cross-platform-path'
-import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { adoptsCliConversations } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+} from '#shared/file-access/cross-platform-path'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
+import { adoptsCliConversations } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
   isAiVaultSessionResumableContent,
   type AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 
-export type AiVaultResumeInChatBlockedReason =
+type AiVaultResumeInChatBlockedReason =
   | 'agent'
   | 'remote'
   | 'empty'
@@ -34,6 +35,7 @@ export function aiVaultSessionResumeInChatWorkspaceMatters(
 ): boolean {
   return (
     agent === 'claude' ||
+    agent === 'copilot' ||
     // Droid loads a session only in the folder it was saved in.
     agent === 'droid' ||
     // DSH ACP's session/resume refuses a session saved in another folder.
@@ -43,10 +45,13 @@ export function aiVaultSessionResumeInChatWorkspaceMatters(
     agent === 'hermes' ||
     // Kimi's own resume refuses a session saved in another folder.
     agent === 'kimi' ||
+    // Muse sessions are scoped to their recorded workspace_root.
+    agent === 'muse' ||
     agent === 'omp' ||
     agent === 'opencode' ||
     agent === 'opencode2' ||
-    agent === 'pi'
+    agent === 'pi' ||
+    agent === 'zcode'
   )
 }
 
@@ -88,7 +93,12 @@ export function resolveAiVaultSessionResumeInChatEligibility(args: {
   structuredRouteAvailable: boolean
 }): AiVaultResumeInChatEligibility {
   const { session } = args
-  if (isAntigravityReferenceSession(session) || !adoptsCliConversations(session.agent)) {
+  if (
+    isAntigravityReferenceSession(session) ||
+    !adoptsCliConversations(session.agent) ||
+    // Grok adoption reads only the legacy sessions/ store.
+    (session.agent === 'grok' && !isGrokLegacySummaryPath(session.filePath))
+  ) {
     return { available: false, reason: 'agent' }
   }
   // Already-adopted rows reopen their owner; a second adoption would conflict.

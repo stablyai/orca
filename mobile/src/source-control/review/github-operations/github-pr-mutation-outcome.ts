@@ -1,9 +1,24 @@
-import type { RpcMethodName } from '../../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import { translate } from '../../../i18n/mobile-i18n'
+import { lostWriteText } from '../../../query/offline-refusal'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { GitHubPrMutationStatus } from './github-pr-mutation-reply-schema'
 
-export type GitHubPrMutationOutcome = { ok: true } | { ok: false; error: string }
+export type GitHubPrMutationOutcome =
+  | { ok: true; commentId?: number; queued?: boolean }
+  | { ok: false; error: string; bodyNotSent?: boolean }
+
+function requestFailedFallback(method: string): string {
+  return translate('session.githubPrRpc.requestFailed', 'Request failed: {{method}}', { method })
+}
+
+export function unableToLoadPrDetailsMessage(): string {
+  return translate(
+    'sourceControl.reviewErrors.unableToLoadPrDetails',
+    'Unable to load pull request details.'
+  )
+}
 
 // PR mutations return error strings; project slug mutations return message objects. Preserve either host explanation.
 function extractMutationError(error: unknown, method: string): string {
@@ -16,7 +31,7 @@ function extractMutationError(error: unknown, method: string): string {
       return message
     }
   }
-  return `Request failed: ${method}`
+  return requestFailedFallback(method)
 }
 
 export type GitHubPrSettleableOperation<Value> = {
@@ -30,12 +45,15 @@ export async function settleGithubPrMutation(
   send: () => Promise<RpcResponse>
 ): Promise<GitHubPrMutationOutcome> {
   const method = mutation.operation.method
-  const fallback = `Request failed: ${method}`
+  const fallback = requestFailedFallback(method)
   let reply: RpcResponse
   try {
     reply = await send()
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : fallback }
+    return {
+      ok: false,
+      error: lostWriteText(error) ?? (error instanceof Error ? error.message : fallback)
+    }
   }
   let status: GitHubPrMutationStatus
   try {
@@ -43,10 +61,17 @@ export async function settleGithubPrMutation(
   } catch (error) {
     return { ok: false, error: refusedRpcMessageOrFallback(error, fallback) }
   }
-  if (!status.structured || status.ok === true) {
+  if (!status.structured) {
     return { ok: true }
   }
-  return { ok: false, error: extractMutationError(status.error, method) }
+  if (status.ok === true) {
+    return { ok: true, commentId: status.commentId, queued: status.queued }
+  }
+  return {
+    ok: false,
+    error: extractMutationError(status.error, method),
+    bodyNotSent: status.bodyNotSent
+  }
 }
 
 // Boolean-confirmation methods retain the legacy fallback for empty transport/refusal messages.
@@ -55,12 +80,15 @@ export async function settleGithubPrConfirmation(
   send: () => Promise<RpcResponse>,
   unconfirmed: string
 ): Promise<GitHubPrMutationOutcome> {
-  const fallback = `Request failed: ${mutation.operation.method}`
+  const fallback = requestFailedFallback(mutation.operation.method)
   let reply: RpcResponse
   try {
     reply = await send()
   } catch (error) {
-    return { ok: false, error: refusedRpcMessageOrFallback(error, fallback) }
+    return {
+      ok: false,
+      error: lostWriteText(error) ?? refusedRpcMessageOrFallback(error, fallback)
+    }
   }
   let confirmation: unknown
   try {

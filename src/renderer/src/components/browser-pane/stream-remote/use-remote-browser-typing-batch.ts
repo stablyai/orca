@@ -9,8 +9,8 @@ import type {
 import {
   isRemoteBrowserInputOpenedDialogError,
   isRemoteBrowserPageMissingError
-} from './remote-browser-stream-errors'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-errors'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
@@ -36,6 +36,7 @@ export type RemoteKeyboardInput =
       command: RemoteBrowserClipboardCommand
       chord: RemoteBrowserClipboardChord | null
       fallbackKey: string
+      onGrabEligible?: () => void
     }
   | { method: 'execCommand'; command: 'undo' | 'redo' | 'selectAll' }
 

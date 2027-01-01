@@ -33,6 +33,7 @@ const LINUX_MUSL_TARGETS = {
 }
 
 const SHARED_FINGERPRINT_FILES = [
+  'native/rust-toolchain.toml',
   'config/scripts/native-build/rust-binary-build.mjs',
   'config/scripts/native-build/rustup-target.mjs',
   'config/scripts/native-build/native-binary-format.mjs',
@@ -56,12 +57,15 @@ function collectRustSourceFiles(dir, prefix = '') {
   return files
 }
 
-function resolveLinuxMuslTarget(arch, { allowInstall = true } = {}) {
+function resolveLinuxMuslTarget(arch, { cwd, allowInstall = true }) {
   const muslTarget = LINUX_MUSL_TARGETS[arch]
   if (!muslTarget) {
     return null
   }
-  const installed = spawnSync('rustup', ['target', 'list', '--installed'], { encoding: 'utf8' })
+  const installed = spawnSync('rustup', ['target', 'list', '--installed'], {
+    cwd,
+    encoding: 'utf8'
+  })
   if (installed.status !== 0) {
     return null
   }
@@ -76,7 +80,7 @@ function resolveLinuxMuslTarget(arch, { allowInstall = true } = {}) {
   if (!allowInstall) {
     return null
   }
-  const add = spawnSync('rustup', ['target', 'add', muslTarget], { stdio: 'inherit' })
+  const add = spawnSync('rustup', ['target', 'add', muslTarget], { cwd, stdio: 'inherit' })
   return add.status === 0 ? muslTarget : null
 }
 
@@ -93,8 +97,8 @@ function detectLinuxHostLibc() {
   return 'host-musl'
 }
 
-function detectRustHostTriple() {
-  const probe = spawnSync('rustc', ['-vV'], { encoding: 'utf8' })
+function detectRustHostTriple(cwd) {
+  const probe = spawnSync('rustc', ['-vV'], { cwd, encoding: 'utf8' })
   if (probe.status !== 0) {
     return null
   }
@@ -153,17 +157,50 @@ function appendStaticCrtEnv(baseEnv) {
   }
 }
 
+function resolveGlibcFloorProfile(floorName = 'desktop') {
+  if (floorName === 'server') {
+    return glibcVerification.SERVER_SLOT_GLIBC_FLOOR
+  }
+  if (floorName === 'compat') {
+    return glibcVerification.COMPAT_SLOT_GLIBC_FLOOR
+  }
+  if (floorName === 'desktop') {
+    return glibcVerification.DESKTOP_GLIBC_FLOOR
+  }
+  throw new Error(
+    `Unknown --glibc-floor value '${floorName}' (expected desktop, server, or compat)`
+  )
+}
+
+export function parseGlibcFloorArg(argv = process.argv.slice(2)) {
+  const flag = argv.find((arg) => arg.startsWith('--glibc-floor='))
+  if (flag) {
+    return flag.slice('--glibc-floor='.length)
+  }
+  const idx = argv.indexOf('--glibc-floor')
+  if (idx !== -1) {
+    const next = argv[idx + 1]
+    if (!next || next.startsWith('-')) {
+      throw new Error('Missing value for --glibc-floor (expected desktop, server, or compat)')
+    }
+    return next
+  }
+  return 'desktop'
+}
+
 export function rustBinaryFingerprint(
   { crateName, wrapperScript },
   root,
   platform,
   arch,
-  targetTriple = 'host'
+  targetTriple = 'host',
+  glibcFloor = 'desktop'
 ) {
   const deployTag = platform === 'darwin' ? `:macos=${MACOS_DEPLOYMENT_TARGET}` : ''
+  const floorTag = platform === 'linux' ? `:glibc-floor=${glibcFloor}` : ''
   const rustflagsTag = cargoRustflagsTag(targetTriple, platform, arch)
   const hash = createHash('sha256').update(
-    `${platform}:${arch}:${targetTriple}${deployTag}${rustflagsTag}`
+    `${platform}:${arch}:${targetTriple}${deployTag}${floorTag}${rustflagsTag}`
   )
   const staticFiles = [
     `native/${crateName}/Cargo.toml`,
@@ -202,9 +239,11 @@ export function buildRustBinary(
   spec,
   output,
   arch = process.arch,
-  { platform = process.platform, optional = false } = {}
+  { platform = process.platform, optional = false, glibcFloor = 'desktop' } = {}
 ) {
   const { crateName, fallbackLabel } = spec
+  const validatedFloorProfile = resolveGlibcFloorProfile(glibcFloor)
+  const glibcFloorProfile = platform === 'linux' ? validatedFloorProfile : undefined
   const root = resolve(import.meta.dirname, '../../..')
   const crateRoot = join(root, 'native', crateName)
   mkdirSync(dirname(output), { recursive: true })
@@ -216,7 +255,7 @@ export function buildRustBinary(
     throw new Error(`Unsupported ${crateName} cross-build target: ${platform}/${arch}`)
   }
   const expectedStampLine = (targetTriple) => {
-    const fp = rustBinaryFingerprint(spec, root, platform, arch, targetTriple)
+    const fp = rustBinaryFingerprint(spec, root, platform, arch, targetTriple, glibcFloor)
     const outSha = existsSync(output)
       ? createHash('sha256').update(readFileSync(output)).digest('hex')
       : ''
@@ -256,7 +295,10 @@ export function buildRustBinary(
       }
       verifyBuiltRustBinary(crateName, output, platform, arch)
       if (platform === 'linux') {
-        glibcVerification.verifyLinuxGlibcFloor(output, { targetArch: arch })
+        glibcVerification.verifyLinuxGlibcFloor(output, {
+          targetArch: arch,
+          glibcFloor: glibcFloorProfile
+        })
       }
       return true
     } catch {
@@ -271,7 +313,7 @@ export function buildRustBinary(
     platform === 'linux' && isHostBuild && hostLibc === 'host-gnu' && tryCacheHit(['host-gnu'])
   const muslTarget =
     platform === 'linux' && isHostBuild
-      ? resolveLinuxMuslTarget(arch, { allowInstall: !hasValidHostFallback })
+      ? resolveLinuxMuslTarget(arch, { cwd: crateRoot, allowInstall: !hasValidHostFallback })
       : null
   const target = muslTarget ?? defaultTarget
   const resolvedTargetLabel = target ?? hostLibc
@@ -281,14 +323,21 @@ export function buildRustBinary(
   if (tryCacheHit([resolvedTargetLabel])) {
     return output
   }
-  const fingerprint = rustBinaryFingerprint(spec, root, platform, arch, resolvedTargetLabel)
+  const fingerprint = rustBinaryFingerprint(
+    spec,
+    root,
+    platform,
+    arch,
+    resolvedTargetLabel,
+    glibcFloor
+  )
 
   const removeOwnedOutput = () => {
     rmSync(output, { force: true })
     rmSync(stamp, { force: true })
   }
 
-  const cargoCheck = spawnSync('cargo', ['--version'], { stdio: 'ignore' })
+  const cargoCheck = spawnSync('cargo', ['--version'], { cwd: crateRoot, stdio: 'ignore' })
   if (cargoCheck.status !== 0) {
     if (optional) {
       removeOwnedOutput()
@@ -302,7 +351,7 @@ export function buildRustBinary(
   // On Alpine (host-musl without rustup), pass explicit --target <host triple> so RUSTFLAGS
   // +crt-static applies only to target binaries and never breaks host proc-macros (serde_derive).
   const isHostMuslFallback = !target && hostLibc === 'host-musl'
-  const buildTarget = target ?? (isHostMuslFallback ? detectRustHostTriple() : null)
+  const buildTarget = target ?? (isHostMuslFallback ? detectRustHostTriple(crateRoot) : null)
   // Why: rustup installs only the host std, so x64 packaging on arm64 Mac runners fails with E0463.
   if (buildTarget && platform === 'darwin') {
     ensureRustupTarget(buildTarget, { cwd: crateRoot })
@@ -346,7 +395,10 @@ export function buildRustBinary(
 
   if (platform === 'linux') {
     try {
-      glibcVerification.verifyLinuxGlibcFloor(output, { targetArch: arch })
+      glibcVerification.verifyLinuxGlibcFloor(output, {
+        targetArch: arch,
+        glibcFloor: glibcFloorProfile
+      })
     } catch (error) {
       rmSync(output, { force: true })
       if (optional) {

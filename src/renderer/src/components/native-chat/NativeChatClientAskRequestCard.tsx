@@ -6,11 +6,16 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { onPeerMailReturned } from '@/lib/peer-mail-returned-window-event'
-import { useOwnInstallation } from '@/components/bots/use-paired-server-client-mentions'
-import { useHeldPairedServerAsk } from '@/components/bots/use-paired-server-asks'
-import { BotMentionHostText } from '@/components/bots/BotMentionHostBadge'
-import { useNativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
+import { usePairedServerHosts } from '@/components/bots/hosts/use-paired-server-client-mentions'
+import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
+import { useBots } from '@/lib/bot-catalog'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { useHeldPairedServerAskState } from '@/components/bots/hosts/use-paired-server-asks'
+import { BotMentionHostText } from '@/components/bots/hosts/BotMentionHostBadge'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { botRequestAnswerDetails } from './bot-request-answer-details'
 import { foldBotRequestMail } from './bot-request-folded-mail'
+import { clientAskCardTarget } from './client-ask-card-target'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 import { REQUEST_ICON } from './messages/events/NativeChatSentSessionRequest'
 import {
@@ -21,9 +26,15 @@ import {
   botRequestCardRereads,
   type BotRequestCard,
   type BotRequestCardReading
-} from '../../../../shared/bots/bot-request-card'
+} from '#shared/bots/requests/bot-request-card'
+import { BoundedMap } from '#shared/collections/bounded-map'
 
 const NOT_READ: BotRequestCardReading = { outcome: null, answer: null, mailIds: [] }
+const lastReadings = new BoundedMap<string, BotRequestCardReading>({
+  maxEntries: 256,
+  maxBytes: 4_000_000,
+  sizeOf: (reading) => (reading.answer?.length ?? 0) * 2
+})
 
 /** Read from the chat's host while it is still open; each bot change there may be its answer. */
 function useClientAskReading(
@@ -31,21 +42,24 @@ function useClientAskReading(
   sentAt: number | null
 ): BotRequestCardReading {
   const target = useNativeChatVisualOwner()?.target ?? null
-  const [reading, setReading] = useState<BotRequestCardReading>(NOT_READ)
-  const settled = reading.outcome !== null
+  const readingKey = `${target ? getRuntimeTargetHostId(target) : ''}:${messageId}`
+  const kept = lastReadings.peek(readingKey) ?? NOT_READ
+  const [reading, setReading] = useState<BotRequestCardReading | null>(null)
+  const settled = reading !== null && reading.outcome !== null
   useEffect(() => {
     if (!target || !messageId || !botRequestCardRereads(settled, sentAt, Date.now())) {
       return
     }
     let live = true
     const read = () =>
-      void callRuntimeRpc<BotRequestCardReading>(target, 'bots.request.outcome', {
+      void callRuntimeRpc(target, 'bots.request.outcome', {
         messageId,
         onClient: true
       })
         .then((result) => {
           foldBotRequestMail(result.mailIds ?? [])
           if (live) {
+            lastReadings.set(readingKey, result)
             setReading(result)
           }
         })
@@ -58,8 +72,8 @@ function useClientAskReading(
       live = false
       stops.forEach((stop) => stop())
     }
-  }, [target, messageId, settled, sentAt])
-  return reading
+  }, [target, messageId, readingKey, settled, sentAt])
+  return reading ?? kept
 }
 
 export function NativeChatClientAskRequestCard({
@@ -75,13 +89,28 @@ export function NativeChatClientAskRequestCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const reading = useClientAskReading(card.messageId, timestamp)
-  const here = useOwnInstallation() === client.installationId
-  const computer = here
+  const chatTarget = useNativeChatVisualOwner()?.target ?? null
+  const { hostId, name, sameComputer } = clientAskCardTarget({
+    card,
+    client,
+    reading,
+    reads: usePairedServerHosts(true),
+    chatHostId: chatTarget ? getRuntimeTargetHostId(chatTarget) : null,
+    bots: useBots()
+  })
+  const here = hostId !== null
+  const hostLabel = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
+  // Relative to the computer the asking chat runs on, not to the window showing it.
+  const computer = sameComputer
     ? t('bots.groups.thisComputer', 'This computer')
-    : client.computer.trim() ||
+    : hostLabel ||
+      client.computer.trim() ||
       t('components.native-chat.clientAsk.pairedComputer', 'Paired computer')
   const sent = Boolean(card.messageId)
-  const held = useHeldPairedServerAsk(card.messageId, here && reading.outcome === null)
+  const askState = useHeldPairedServerAskState(
+    card.messageId,
+    reading.outcome === null ? hostId : null
+  )
   const heading = !sent
     ? t('components.native-chat.botRequest.notSentTo', 'Not sent to')
     : card.purpose === 'question'
@@ -90,40 +119,49 @@ export function NativeChatClientAskRequestCard({
   const state = !sent
     ? t('components.native-chat.clientAsk.notConnected', 'Wasn’t connected')
     : reading.outcome === 'dropped'
-      ? // A notice that it went unanswered shows as its details instead.
-        reading.answer
+      ? t('components.native-chat.clientAsk.declined', 'Declined')
+      : reading.outcome === 'unanswered'
+        ? t('components.native-chat.clientAsk.notAnswered', 'Not answered')
+        : reading.outcome === null
+          ? here
+            ? askState === 'held'
+              ? t('components.native-chat.clientAsk.waitingForYou', 'Waiting for you')
+              : askState === 'delivered'
+                ? t('components.native-chat.clientAsk.delivered', 'Delivered')
+                : null
+            : t(
+                'components.native-chat.clientAsk.waitingOn',
+                'Waiting for approval on {{computer}}',
+                // The name with its fallback, so a nameless computer never reads "on ".
+                { computer }
+              )
+          : null
+  const badge =
+    !sent || reading.outcome === 'dropped'
+      ? 'failed'
+      : reading.outcome
         ? null
-        : t('components.native-chat.clientAsk.declined', 'Declined')
-      : reading.outcome === null
-        ? here
-          ? held
-            ? t('components.native-chat.clientAsk.waitingForYou', 'Waiting for you')
-            : null
-          : t(
-              'components.native-chat.clientAsk.waitingOn',
-              'Waiting for approval on {{computer}}',
-              // The name with its fallback, so a nameless computer never reads "on ".
-              { computer }
-            )
-        : null
+        : here && askState === 'delivered'
+          ? 'done'
+          : 'running'
+  const answer = reading.answer ? botRequestAnswerDetails(reading.answer, cardId) : null
   return (
     <NativeChatEventRow
       icon={REQUEST_ICON}
-      badge={!sent || reading.outcome === 'dropped' ? 'failed' : reading.outcome ? null : 'running'}
-      label={[`${heading} ${card.toBotName}`, card.subject, state].filter(Boolean).join(' · ')}
+      badge={badge}
+      label={[`${heading} ${name}`, card.subject, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
+      defaultOpen={answer !== null && reading.outcome === 'answered'}
+      detailsPreview={answer?.detailsPreview}
       details={
-        reading.answer ? (
-          <p className="whitespace-pre-wrap">{reading.answer}</p>
-        ) : card.subject ? (
-          <p className="text-chat-foreground-faint">{card.subject}</p>
-        ) : null
+        answer?.details ??
+        (card.subject ? <p className="text-chat-foreground-faint">{card.subject}</p> : null)
       }
     >
       <span className="shrink-0">{heading}</span>
-      <span className={NATIVE_CHAT_INLINE_NAME} title={card.toBotName}>
-        {card.toBotName}
+      <span className={NATIVE_CHAT_INLINE_NAME} title={name}>
+        {name}
       </span>
       <BotMentionHostText label={computer} />
       {card.subject ? (

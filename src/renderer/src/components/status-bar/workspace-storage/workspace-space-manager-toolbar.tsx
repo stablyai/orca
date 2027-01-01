@@ -2,7 +2,7 @@ import { Check, Trash2 } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceSpaceSortKey } from './manager/workspace-space-presentation'
 import type { useWorkspaceSpaceManagerPanel } from './manager/use-workspace-space-manager-panel'
@@ -15,6 +15,10 @@ export function WorkspaceSpaceManagerToolbar({
   model: WorkspaceSpaceManagerModel
 }): React.JSX.Element {
   const t = useTranslate()
+  const filterLabel = t(
+    'auto.components.status.bar.WorkspaceSpaceManagerPanel.6f8f6a6b04',
+    'Filter workspaces'
+  )
   const {
     allVisibleSelected,
     deleteSelected,
@@ -82,15 +86,13 @@ export function WorkspaceSpaceManagerToolbar({
       ) : null}
 
       {hasRows ? (
-        <div className="flex min-w-0 items-center gap-2">
-          <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <div className="min-w-40 flex-1">
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={t(
-                'auto.components.status.bar.WorkspaceSpaceManagerPanel.6f8f6a6b04',
-                'Filter workspaces'
-              )}
+              aria-label={filterLabel}
+              placeholder={filterLabel}
               className="h-8"
             />
           </div>
@@ -99,7 +101,11 @@ export function WorkspaceSpaceManagerToolbar({
             value={sortKey}
             onValueChange={(value) => selectSortKey(value as WorkspaceSpaceSortKey)}
           >
-            <SelectTrigger size="sm" className="w-28">
+            <SelectTrigger
+              size="sm"
+              className="w-28"
+              aria-label={t('components.workspace.cleanup.browse.sortBy', 'Sort by')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -125,7 +131,8 @@ export function WorkspaceSpaceManagerToolbar({
             variant={onlyDeletable ? 'secondary' : 'outline'}
             size="sm"
             onClick={() => setOnlyDeletable((current) => !current)}
-            className="w-24"
+            aria-pressed={onlyDeletable}
+            className="min-w-24"
             aria-label={t(
               'auto.components.status.bar.WorkspaceSpaceManagerPanel.81aaf1de65',
               'Show only deletable workspaces'
@@ -141,7 +148,7 @@ export function WorkspaceSpaceManagerToolbar({
             size="sm"
             onClick={toggleVisibleSelection}
             disabled={visibleDeletableIds.length === 0}
-            className="w-24"
+            className="min-w-24"
             aria-label={
               allVisibleSelected
                 ? t(

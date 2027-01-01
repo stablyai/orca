@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 import { enrichFrameMetadata, readFrameMetadata } from './browser-screencast-frame-metadata'
 import { readBrowserScreencastImageSize } from './browser-screencast-image-size'
 import type {
@@ -8,7 +8,7 @@ import type {
   PendingScreencastFrame
 } from './browser-screencast-stream-types'
 import { isLiveFrameCompatibleWithViewport } from './browser-screencast-viewport-fit'
-import type { BrowserJavaScriptDialogPrompt } from '../../../../shared/browser/prompts/browser-javascript-dialog'
+import type { BrowserJavaScriptDialogPrompt } from '#shared/browser/prompts/browser-javascript-dialog'
 
 export function browserScreencastDialogEvent(
   dialog: BrowserJavaScriptDialogPrompt
@@ -73,6 +73,7 @@ type BrowserScreencastFrameHandlerDeps = {
     rawMetadata: BrowserScreencastFrameMetadata
   ) => boolean
   ackScreencastFrame: (sessionId: number | undefined) => void
+  ackDuplicateScreencastFrame?: (sessionId: number | undefined) => void
   scheduleNavigationFrameCapture: (reason?: 'navigation' | 'viewport-recovery') => void
   clearNavigationCaptureTimer: () => void
   bumpSnapshotGeneration: () => void
@@ -83,8 +84,15 @@ type BrowserScreencastFrameHandlerDeps = {
 export function createBrowserScreencastFrameHandler(
   deps: BrowserScreencastFrameHandlerDeps
 ): (params: unknown) => void {
-  const { options, isClosed, isStopping, queueFrame, isDuplicateRawLiveFrame, ackScreencastFrame } =
-    deps
+  const {
+    options,
+    isClosed,
+    isStopping,
+    queueFrame,
+    isDuplicateRawLiveFrame,
+    ackScreencastFrame,
+    ackDuplicateScreencastFrame
+  } = deps
   const { scheduleNavigationFrameCapture, clearNavigationCaptureTimer, bumpSnapshotGeneration } =
     deps
   const { observeGuestViewSize } = deps
@@ -114,9 +122,9 @@ export function createBrowserScreencastFrameHandler(
         return
       }
       if (isDuplicateRawLiveFrame?.(data, metadata)) {
-        bumpSnapshotGeneration()
+        // A repaint of the same pixels must not cancel a sharper capture of them.
         clearNavigationCaptureTimer()
-        ackScreencastFrame(sessionId)
+        ;(ackDuplicateScreencastFrame ?? ackScreencastFrame)(sessionId)
         return
       }
       const decoded = Buffer.from(data, 'base64')

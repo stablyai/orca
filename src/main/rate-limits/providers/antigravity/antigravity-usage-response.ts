@@ -1,11 +1,12 @@
 import type {
-  AntigravityQuotaReading,
   ProviderRateLimits,
   RateLimitBucket,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { stripPoolDirectionSuffix } from '../../../../shared/agent-usage/display/grouped-usage-pool'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { stripPoolDirectionSuffix } from '#shared/agent-usage/display/grouped-usage-pool'
+import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { deriveMostConstrainedWindow } from '../../rate-limit-bucket-summary'
+import { isRecord } from '#shared/validation/record'
 
 /** Parse command.data from agy print envelopes (verified 1.2.11); response text rounds fractions and loses ids/disabled flags. */
 
@@ -22,20 +23,19 @@ export type AntigravityUsageReading = {
   session: RateLimitWindow | null
   weekly: RateLimitWindow | null
   buckets: AntigravityUsageBucket[]
-  description: string | null
-  quota?: AntigravityQuotaReading
+  /** Managed-account group notes shown when agy reports groups without buckets. */
+  emptyQuotaNote: string | null
 }
 
 export function projectAntigravityUsageLimits(
   reading: AntigravityUsageReading,
-  updatedAt: number,
-  ownsQuotaCredential: boolean
+  updatedAt: number
 ): ProviderRateLimits {
   return {
     provider: 'antigravity',
     session: reading.session,
     weekly: reading.weekly,
-    buckets: reading.buckets.map(({ id: _id, ...bucket }) => bucket),
+    buckets: reading.buckets,
     updatedAt,
     error: null,
     status: 'ok',
@@ -43,8 +43,7 @@ export function projectAntigravityUsageLimits(
       source: 'cli',
       attemptedSources: ['cli'],
       lastSuccessfulSource: 'cli',
-      credentialSource: 'antigravity-cli',
-      ...(reading.quota && ownsQuotaCredential ? { antigravityQuota: reading.quota } : {})
+      credentialSource: 'antigravity-cli'
     }
   }
 }
@@ -56,10 +55,6 @@ type RawBucket = {
   remaining_fraction?: unknown
   reset_time?: unknown
   disabled?: unknown
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function readString(value: unknown): string | null {
@@ -83,7 +78,8 @@ function parseResetsAt(value: unknown): number | null {
     return null
   }
   const parsed = new Date(text).getTime()
-  return Number.isFinite(parsed) ? parsed : null
+  // agy sends a zero-value timestamp (1970-01-01) for windows with no reset scheduled.
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
 }
 
 /** Group names distinguish identical quota labels; append bucket names only for multiple windows. */
@@ -95,34 +91,87 @@ function formatBucketName(groupName: string, bucketName: string | null, siblings
   return `${groupName} · ${label}`
 }
 
-function parseBucket(
-  raw: RawBucket,
+function buildBucket(
+  id: string,
   groupName: string,
-  siblings: number
-): AntigravityUsageBucket | null {
-  const id = readString(raw.id)
-  const fraction = raw.remaining_fraction
-  if (!id || typeof fraction !== 'number' || !Number.isFinite(fraction)) {
-    return null
-  }
-  // Disabled means unmetered; drawing it as unused could invent headroom beside an exhausted pool (#22511).
-  if (raw.disabled === true) {
-    return null
-  }
-  const usedPercent = Math.min(100, Math.max(0, Math.round((1 - fraction) * 100)))
-  const windowName = readString(raw.name)
+  windowName: string | null,
+  usedPercent: number,
+  windowMinutes: number,
+  resetsAt: number | null
+): AntigravityUsageBucket {
   return {
     id,
-    name: formatBucketName(groupName, windowName, siblings),
+    name: groupName,
     // Structured fields let renderers label without parsing display names.
     group: groupName,
     ...(windowName ? { windowName } : {}),
     usedPercent,
-    // Preserve unknown-window quota as a named bucket; RateLimitWindow requires numeric duration.
-    windowMinutes: windowMinutesFor(readString(raw.window)) ?? 0,
-    resetsAt: parseResetsAt(raw.reset_time),
+    windowMinutes,
+    resetsAt,
     resetDescription: null
   }
+}
+
+function parseEnabledBucket(raw: RawBucket, groupName: string): AntigravityUsageBucket | null {
+  const id = readString(raw.id)
+  const fraction = raw.remaining_fraction
+  if (!id || typeof fraction !== 'number' || !Number.isFinite(fraction) || raw.disabled === true) {
+    return null
+  }
+  return buildBucket(
+    id,
+    groupName,
+    readString(raw.name),
+    Math.min(100, Math.max(0, Math.round((1 - fraction) * 100))),
+    // Preserve unknown-window quota as a named bucket; RateLimitWindow requires numeric duration.
+    windowMinutesFor(readString(raw.window)) ?? 0,
+    parseResetsAt(raw.reset_time)
+  )
+}
+
+function parseDisabledSessionBucket(
+  raw: RawBucket,
+  groupName: string,
+  exhaustedWeekly: AntigravityUsageBucket
+): AntigravityUsageBucket | null {
+  const id = readString(raw.id)
+  const fraction = raw.remaining_fraction
+  const hasFraction = fraction !== undefined && fraction !== null
+  if (
+    !id ||
+    raw.disabled !== true ||
+    windowMinutesFor(readString(raw.window)) !== SESSION_WINDOW_MINUTES ||
+    (hasFraction && (typeof fraction !== 'number' || !Number.isFinite(fraction)))
+  ) {
+    return null
+  }
+  return buildBucket(
+    id,
+    groupName,
+    readString(raw.name),
+    100,
+    SESSION_WINDOW_MINUTES,
+    exhaustedWeekly.resetsAt
+  )
+}
+
+function findExhaustedWeekly(
+  entries: readonly { bucket: AntigravityUsageBucket | null }[]
+): AntigravityUsageBucket | null {
+  let exhausted: AntigravityUsageBucket | null = null
+  for (const { bucket } of entries) {
+    if (!bucket || bucket.windowMinutes !== WEEKLY_WINDOW_MINUTES || bucket.usedPercent < 100) {
+      continue
+    }
+    if (
+      !exhausted ||
+      (bucket.resetsAt !== null &&
+        (exhausted.resetsAt === null || bucket.resetsAt > exhausted.resetsAt))
+    ) {
+      exhausted = bucket
+    }
+  }
+  return exhausted
 }
 
 function parseGroups(groups: unknown[]): AntigravityUsageBucket[] {
@@ -132,61 +181,67 @@ function parseGroups(groups: unknown[]): AntigravityUsageBucket[] {
       continue
     }
     const groupName = readString(group.name)
-    const buckets = Array.isArray(group.buckets) ? group.buckets : []
+    const rawBuckets = Array.isArray(group.buckets) ? group.buckets : []
     if (!groupName) {
       continue
     }
-    const enabled = buckets.filter(
-      (bucket): bucket is RawBucket => isRecord(bucket) && bucket.disabled !== true
-    )
-    for (const bucket of enabled) {
-      const result = parseBucket(bucket, groupName, enabled.length)
-      if (result) {
-        parsed.push(result)
+    const records = rawBuckets.filter(isRecord)
+    const entries = records.map((raw) => ({ raw, bucket: parseEnabledBucket(raw, groupName) }))
+    // agy marks a group's 5h bucket disabled while its weekly cap is spent (#22511, #56466);
+    // keep it spent until the weekly reset so cached readings keep 5h after weekly resets.
+    const exhaustedWeekly = findExhaustedWeekly(entries)
+    let hasSession = entries.some(({ bucket }) => bucket?.windowMinutes === SESSION_WINDOW_MINUTES)
+    const groupBuckets: AntigravityUsageBucket[] = []
+    for (const { raw, bucket } of entries) {
+      if (bucket) {
+        groupBuckets.push(bucket)
+      } else if (exhaustedWeekly && !hasSession) {
+        const disabledSession = parseDisabledSessionBucket(raw, groupName, exhaustedWeekly)
+        if (disabledSession) {
+          groupBuckets.push(disabledSession)
+          hasSession = true
+        }
       }
+    }
+    const siblings = groupBuckets.length
+    for (const bucket of groupBuckets) {
+      bucket.name = formatBucketName(groupName, bucket.windowName ?? null, siblings)
+      parsed.push(bucket)
     }
   }
   return parsed
 }
 
-function readIncludedGeminiQuota(groups: unknown[]): AntigravityQuotaReading | undefined {
-  let quota: AntigravityQuotaReading | undefined
+function readEmptyGroupDescriptions(groups: unknown[]): string | null {
+  const descriptions: string[] = []
   for (const group of groups) {
-    if (!isRecord(group) || !Array.isArray(group.buckets) || group.buckets.length === 0) {
-      return undefined
+    if (!isRecord(group) || !Array.isArray(group.buckets) || group.buckets.length !== 0) {
+      return null
     }
-    for (const bucket of group.buckets) {
-      if (!isRecord(bucket)) {
-        return undefined
-      }
-      if (group.name !== 'Gemini models' && (bucket.id === '3p-5h' || bucket.id === '3p-weekly')) {
-        continue
-      }
-      const fraction = bucket.remaining_fraction
-      const resetsAt = parseResetsAt(bucket.reset_time)
-      if (
-        quota ||
-        group.name !== 'Gemini models' ||
-        bucket.id !== 'gemini-weekly' ||
-        bucket.window !== 'weekly' ||
-        bucket.disabled !== false ||
-        typeof fraction !== 'number' ||
-        !(fraction >= 0 && fraction <= 1) ||
-        resetsAt === null
-      ) {
-        return undefined
-      }
-      quota = { pool: 'gemini-weekly', remainingFraction: fraction, resetsAt }
+    const name = readString(group.name)?.trim()
+    const description = readString(group.description)?.trim()
+    if (!name || !description) {
+      return null
     }
+    descriptions.push(`${name}: ${description}`)
   }
-  return quota
+  return descriptions.length > 0 ? descriptions.join(' ') : null
+}
+
+export function summarizeAntigravityBuckets(
+  buckets: readonly RateLimitBucket[]
+): Pick<AntigravityUsageReading, 'session' | 'weekly'> {
+  const summaryBuckets = selectAntigravitySummaryBuckets(buckets)
+  const windowsOf = (minutes: number): RateLimitBucket[] =>
+    summaryBuckets.filter((bucket) => bucket.windowMinutes === minutes)
+  return {
+    session: deriveMostConstrainedWindow(windowsOf(SESSION_WINDOW_MINUTES)),
+    weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES))
+  }
 }
 
 /** Null means no valid usage reply, distinct from a successful empty quota payload. */
-export function parseAntigravityUsageEnvelope(
-  value: unknown,
-  includeEvidence = false
-): AntigravityUsageReading | null {
+export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageReading | null {
   if (!isRecord(value)) {
     return null
   }
@@ -206,18 +261,11 @@ export function parseAntigravityUsageEnvelope(
     return null
   }
   const buckets = parseGroups(data.groups)
-  if (data.groups.length > 0 && buckets.length === 0) {
+  const emptyQuotaNote = buckets.length === 0 ? readEmptyGroupDescriptions(data.groups) : null
+  if (data.groups.length > 0 && buckets.length === 0 && !emptyQuotaNote) {
     return null
   }
-  const windowsOf = (minutes: number): AntigravityUsageBucket[] =>
-    buckets.filter((bucket) => bucket.windowMinutes === minutes)
-  return {
-    session: deriveMostConstrainedWindow(windowsOf(SESSION_WINDOW_MINUTES)),
-    weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES)),
-    buckets,
-    description: readString(data.description),
-    ...(includeEvidence ? { quota: readIncludedGeminiQuota(data.groups) } : {})
-  }
+  return { ...summarizeAntigravityBuckets(buckets), buckets, emptyQuotaNote }
 }
 
 /** Allow CLI log noise around the JSON envelope. */
@@ -239,13 +287,8 @@ function findInStdoutEnvelopes<T>(stdout: string, read: (value: unknown) => T | 
   return null
 }
 
-export function parseAntigravityUsageStdout(
-  stdout: string,
-  includeEvidence = false
-): AntigravityUsageReading | null {
-  return findInStdoutEnvelopes(stdout, (value) =>
-    parseAntigravityUsageEnvelope(value, includeEvidence)
-  )
+export function parseAntigravityUsageStdout(stdout: string): AntigravityUsageReading | null {
+  return findInStdoutEnvelopes(stdout, (value) => parseAntigravityUsageEnvelope(value))
 }
 
 /** agy's own error text from a `{"status":"ERROR","error":…}` print envelope. */
@@ -262,6 +305,10 @@ export function didRunModelTurn(value: unknown): boolean {
   }
   const turns = value.num_turns
   if (typeof turns === 'number' && turns > 0) {
+    return true
+  }
+  // Older agy builds (e.g. 1.3.3 on Windows) misroute /usage as a prompt that auto-denies tool calls (#13023).
+  if (Array.isArray(value.denied_actions) && value.denied_actions.length > 0) {
     return true
   }
   return readString(value.conversation_id) !== null

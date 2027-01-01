@@ -5,14 +5,15 @@
 
 import { link, lstat, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
-import { resolveOpenCodeConfigDirectory } from '../../shared/agent-launch/plugins/opencode/opencode-config-directory'
-import { copyPath } from '../../shared/copy-path'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { resolveOpenCodeConfigDirectory } from '#shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { copyPath } from '#shared/copy-path'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 
 const GLOBAL_INSTRUCTIONS_FILE = 'AGENTS.md'
 
 /** The first release line that drops config `instructions` and reads its config folder's AGENTS.md. */
-export const OPENCODE_CONFIG_DIR_INSTRUCTIONS_FIRST_VERSION = '2.0.0'
+const OPENCODE_CONFIG_DIR_INSTRUCTIONS_FIRST_VERSION = '2.0.0'
 
 export function openCodeTakesConfigDirInstructions(version: string | null): boolean {
   return (
@@ -23,7 +24,10 @@ export function openCodeTakesConfigDirInstructions(version: string | null): bool
 
 /** The config folder the child would read without Orca: its own OPENCODE_CONFIG_DIR, else the XDG one. */
 export function openCodeSourceConfigDirectory(env: Readonly<Record<string, string>>): string {
-  return env.OPENCODE_CONFIG_DIR?.trim() || resolveOpenCodeConfigDirectory(env)
+  return (
+    readEnvironmentVariable(env, 'OPENCODE_CONFIG_DIR')?.trim() ||
+    resolveOpenCodeConfigDirectory(env)
+  )
 }
 
 /** Links a user's entry, never copying through a link of theirs: as `mirrorEntry`, without blocking. */

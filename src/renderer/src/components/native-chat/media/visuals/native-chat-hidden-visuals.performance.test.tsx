@@ -5,7 +5,7 @@
 import { Activity } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, waitFor } from '@testing-library/react'
-import { ORCA_EDITOR_FILE_SAVED_EVENT } from '@/components/editor/autosave/editor-autosave'
+import { ORCA_EDITOR_FILE_SAVED_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatPaneLifetime } from '../../pane/ownership/native-chat-pane-lifetime'
 import { NativeChatInlineVisual } from './NativeChatInlineVisual'
@@ -18,6 +18,8 @@ vi.mock('../images/native-chat-image-visibility', () => ({
 }))
 
 vi.mock('./native-chat-visual-read-client', () => ({
+  nativeChatVisualKey: (id: { sessionId: string; file: string }) =>
+    JSON.stringify(['local', id.sessionId, id.file]),
   peekCachedNativeChatVisual: (id: { file: string }) => ({
     path: `/repo/${id.file}`,
     html: '<p>chart</p>',
@@ -112,7 +114,7 @@ describe('hidden native-chat visuals perf contract', () => {
     async (count) => {
       const tracked = trackWindowListeners(['message', ORCA_EDITOR_FILE_SAVED_EVENT])
       try {
-        const { container, rerender } = render(<VisualBatch count={count} isVisible={true} />)
+        const { container, rerender } = render(<VisualBatch count={count} isVisible />)
         await waitFor(() => {
           expect(container.querySelectorAll('iframe').length).toBe(count)
         })

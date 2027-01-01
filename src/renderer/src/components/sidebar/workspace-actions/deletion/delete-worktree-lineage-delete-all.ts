@@ -1,7 +1,7 @@
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
+import type { HostScopedWorktreeKey } from '#shared/worktree/host-qualified-identity'
 import type { WorktreeDeleteIdentity } from './worktree-delete-request'
-import './delete-worktree-flow'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 
@@ -9,11 +9,15 @@ import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown
 export function runLineageDeleteAll(args: {
   deleteAllTargetCount: number
   lineageDeleteIdentities: readonly WorktreeDeleteIdentity[]
+  lineageParentIdentityByIdentity: ReadonlyMap<HostScopedWorktreeKey, HostScopedWorktreeKey>
   resolveConfirmedTargets: (
     identities: readonly WorktreeDeleteIdentity[],
     expectedCount: number
   ) => Worktree[] | null
   forceOnConfirm: boolean
+  mayForce: (
+    target: Pick<Worktree, 'id' | 'hostId' | 'repoId' | 'runtimeOwnerEnvironmentId'>
+  ) => boolean
   onForceDeleted: (target: WorktreeRemovalTarget) => void
   closeModal: () => void
   onDeleted: ((deleted: WorktreeRemovalTarget[]) => void) | null | undefined
@@ -29,11 +33,16 @@ export function runLineageDeleteAll(args: {
   if (!currentTargets) {
     return
   }
-  const deletePromise = runWorktreeDeletesInParallel(currentTargets, {
-    force: args.forceOnConfirm,
-    onForceDeleted: args.onForceDeleted,
-    confirmedDiscards: args.confirmedDiscards
-  })
+  const deletePromise = runWorktreeDeletesInParallel(
+    currentTargets,
+    {
+      force: args.forceOnConfirm,
+      mayForce: args.mayForce,
+      onForceDeleted: args.onForceDeleted,
+      confirmedDiscards: args.confirmedDiscards
+    },
+    args.lineageParentIdentityByIdentity
+  )
   args.closeModal()
   void deletePromise.then((deletedTargets) => {
     if (deletedTargets.length > 0) {

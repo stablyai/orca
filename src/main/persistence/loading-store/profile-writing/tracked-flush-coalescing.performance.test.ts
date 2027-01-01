@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { createAutomationRunWriter } from '../../../automations/run-history/run-writer'
 import { fixture } from './profile-state-delayed-authority-fixture'
 
@@ -58,7 +58,7 @@ it('saves a created and a committed automation run without re-saving the rest of
   authority.captures.length = 0
   const writer = createAutomationRunWriter(store, null)
   const run = await writer.createRun(automation, NOW, 'manual')
-  expect(wholeDomains()).toEqual(['automations', 'featureInteractionTelemetryBuckets', 'ui'])
+  expect(wholeDomains()).toEqual(['featureInteractionTelemetryBuckets', 'ui'])
 
   authority.captures.length = 0
   await writer.commitRun({ runId: run.id, status: 'completed' })

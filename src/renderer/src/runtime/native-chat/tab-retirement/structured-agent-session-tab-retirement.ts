@@ -1,11 +1,11 @@
 import type { StructuredLaunchSlotOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-slot'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { hasStructuredAgentSessionLaunchCancellationTombstone } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import { markStructuredAgentSessionLaunchCancelled } from '@/lib/agent-session/launch/structured-agent-session-launch-cancel'
 import { forgetUnlistedCreatedChat } from '@/lib/agent-session/launch/pane/structured-agent-session-unlisted-created-chats'
 import { discardStructuredAgentSessionChatSends } from '@/lib/agent-session/launch/structured-agent-session-staged-prompt'
 import { cancelPendingBotThreadChatClose } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import { stopStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { stopStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import {
   executionHostIdForStructuredTarget,
   structuredAgentSessionFocusOwner
@@ -17,7 +17,8 @@ import {
 import type { WebSessionIntentOwner } from '../../web-session-tabs-sync/identity/web-session-intent-owner'
 import { captureWebSessionIntentOwner } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { forgetDirectlyOpenedChat } from '../../web-session-tabs-sync/tracking/directly-opened-chat-tabs'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { resolveHostSessionTabIdForWebSessionTab } from '../../web-session-tabs-sync/identity/tracking-mappings'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   resolveStructuredSessionHostTabId,
   retireStructuredAgentSessionTab
@@ -71,6 +72,7 @@ export function beginStructuredAgentSessionTabClose(args: {
   sessionId: string
   tabId?: string
   provisional: boolean
+  pinConfirmed?: boolean
   layoutOwner: StructuredLaunchSlotOwner
   onError?: (error: unknown) => void
   /** Main dropped the tab before the host answered: a host still listing the chat shows it again. */
@@ -97,13 +99,22 @@ export function beginStructuredAgentSessionTabClose(args: {
     // Withdraw unsent sends back to draft; in-flight work settles from its own answer.
     stopStructuredAgentSessionSends(args.sessionId)
   }
+  const { environmentId } = structuredAgentSessionFocusOwner(args.target)
   // Pinned to the pairing at close start, so a re-pair mid-close can't miss the clear.
-  const intentOwner = captureWebSessionIntentOwner(
-    structuredAgentSessionFocusOwner(args.target).environmentId
+  const intentOwner = captureWebSessionIntentOwner(environmentId)
+  // A reopened chat's host row keeps its own id; this window's tab id only maps to it.
+  const hostTabId = resolveStructuredSessionHostTabId(
+    args.sessionId,
+    args.tabId &&
+      (resolveHostSessionTabIdForWebSessionTab({
+        environmentId,
+        worktreeId: args.worktreeId,
+        tabId: args.tabId
+      }) ??
+        args.tabId)
   )
-  const hostTabId = resolveStructuredSessionHostTabId(args.sessionId, args.tabId)
   // Hold close intent until a host frame omits the chat; pre-close frames would otherwise reappend it.
-  recordWebSessionCloseIntent(intentOwner, args.worktreeId, hostTabId, Date.now())
+  recordWebSessionCloseIntent(intentOwner, args.worktreeId, hostTabId, Date.now(), args.sessionId)
   void retireStructuredAgentSessionTab({ ...args, hostTabId }).then((hostTabClosed) => {
     if (!hostTabClosed) {
       // The host may still have the chat: let its list show it again.

@@ -1,14 +1,14 @@
 // Connectors' Linear, GitHub, Google and Composio pages and their setups, as the list opens them.
-import { useEffect, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { botLinearWorkspaces, type BotMember } from '../../../../src/shared/bot-types'
-import { composioAppName } from '../../../../src/shared/composio/composio-curated-apps'
-import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
+import { useContext, useEffect, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { botLinearWorkspaces, type BotMember } from '#shared/bot-types'
+import { composioAppName } from '#shared/composio/composio-curated-apps'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { answerMobileGoogleSetup } from '../../session/native-chat/transcript/bot-cards/mobile-google-setup-store'
 import type { MobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import type { BotAccessRequests } from '../use-bot-access-requests'
+import type { PhoneBot } from '../core/host-bots-operations'
+import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { githubOrgsOf } from './connector-entry-rows'
 import type { AccountConnectorPage, ConnectorPage } from './connector-pages'
 import { MobileBotComposioConnect, MobileBotComposioFixKey } from './MobileBotComposio'
@@ -22,9 +22,11 @@ import { MobileBotLinearPage } from './MobileBotLinearPage'
 import { MobileBotLinearSetup } from './MobileBotLinearSetup'
 import type { useConnectorPeople } from './MobileConnectorAccountParts'
 import type { PhoneGoogle } from './phone-google-accounts'
+import { PhoneConnectTripContext } from './use-phone-connect-trip'
 import type { PhoneGitHubView, PhoneLinearView } from './use-phone-connector-account'
+import type { TeammateConnection } from './use-teammate-connection'
 
-export type AccountPagesContext = {
+type AccountPagesContext = {
   client: RpcClient | null
   bot: PhoneBot
   accessBot: Parameters<typeof useConnectorPeople>[0]['accessBot']
@@ -36,6 +38,7 @@ export type AccountPagesContext = {
   banner: ReactNode
   showToast: (message: string, durationMs?: number) => void
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
+  setConnection: TeammateConnection | null
   removeMember: (member: BotMember) => void
   onAskInChat?: ((draft: string) => void) | null
   linear: { view: PhoneLinearView; refresh: () => Promise<void> }
@@ -52,6 +55,7 @@ export function MobileBotConnectorAccountPage(
 ) {
   const t = useMobileTranslation()
   const { page, setPage, bot } = props
+  const trips = useContext(PhoneConnectTripContext)
   const list = () => setPage({ kind: 'list' })
   // A setup opens only from the page still showing: Reconnect's unlink may answer after Back.
   const openFromHere = (next: ConnectorPage) =>
@@ -95,6 +99,7 @@ export function MobileBotConnectorAccountPage(
     hostBots: props.hostBots,
     access: props.access,
     save: props.save,
+    setConnection: props.setConnection,
     removeMember: props.removeMember
   }
 
@@ -138,9 +143,13 @@ export function MobileBotConnectorAccountPage(
           installation={shown.find((entry) => entry.installationId === page.installationId) ?? null}
           github={props.github}
           onBack={list}
-          onSetUp={(signIn) =>
+          onSetUp={(signIn) => {
+            // Started by the tap, not by the page: that one also reopens on a sign-in still running.
+            if (signIn) {
+              trips?.start({ source: 'github', switchAccount: true })
+            }
             openFromHere({ kind: 'github-setup', from: page, ...(signIn ? { signIn: true } : {}) })
-          }
+          }}
         />
       )
     case 'github-setup':
@@ -182,7 +191,13 @@ export function MobileBotConnectorAccountPage(
           onSignedIn={() =>
             setPage(
               page.next
-                ? { kind: 'google-connect', from: page.from, signedIn: page.next }
+                ? {
+                    kind: 'google-connect',
+                    from: page.from,
+                    signedIn: page.next,
+                    setupRunId: page.setupRunId,
+                    account: page.ask.account
+                  }
                 : page.from
             )
           }
@@ -190,20 +205,30 @@ export function MobileBotConnectorAccountPage(
       )
     case 'google-connect': {
       const askInChat = props.onAskInChat
-      // After the chat's setup signed in here: its step is answered once Google is on, or left off.
+      // From the chat's setup: its step is answered once Google is on, or left off after signing in here.
       const answerSetup = (on: boolean) => {
-        if (page.signedIn === 'setup' && props.client) {
-          void answerMobileGoogleSetup(props.client, props.hostKey, bot.id, 'step', [
-            'done',
-            'connect',
-            ...(on ? [] : ['google-off'])
-          ]).catch(() => {})
+        if ((on || page.signedIn === 'setup') && page.setupRunId && props.client) {
+          void answerMobileGoogleSetup(
+            props.client,
+            props.hostKey,
+            bot.id,
+            'step',
+            ['done', 'connect', ...(on ? [] : ['google-off'])],
+            page.setupRunId
+          ).catch(() =>
+            props.showToast(
+              t('bots.google.continuesInChat', 'Google’s setup continues in {{name}}’s chat.', {
+                name: bot.name
+              })
+            )
+          )
         }
       }
       return (
         <MobileBotGoogleConnect
           {...scope}
           google={props.google}
+          setup={page.setupRunId ? { account: page.account } : null}
           onClose={() => {
             answerSetup(false)
             setPage(page.from)
@@ -217,7 +242,15 @@ export function MobileBotConnectorAccountPage(
           onSignIn={
             page.signedIn
               ? null
-              : (ask) => setPage({ kind: 'google-sign-in', ask, from: page.from, next: 'connect' })
+              : (ask) =>
+                  setPage(
+                    page.setupSignIn ?? {
+                      kind: 'google-sign-in',
+                      ask,
+                      from: page.from,
+                      next: 'connect'
+                    }
+                  )
           }
           // An empty draft opens the bot's chat as it is, where the setup's cards carry on.
           onOpenChat={askInChat ? () => askInChat('') : null}

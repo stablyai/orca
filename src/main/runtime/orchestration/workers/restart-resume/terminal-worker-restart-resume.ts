@@ -1,17 +1,26 @@
 // A terminal worker whose terminal a reboot or a terminal daemon crash took keeps its Dispatch, as a cut
 // chat worker does. Under "Resume work on restart" its agent resumes once in its own conversation and the
 // Dispatch follows it; without it, the resume is offered to a person beside the cut chats. Only a failed
-// or dismissed resume reaches the coordinator, as today's lost-worker alert.
+// or dismissed resume reaches the coordinator, as a lost-worker alert.
 
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   claimLostWorkerRestart,
   claimWorkerRestartResume,
   isWorkerRestartOffered,
+  isWorkerRestartResumeOpen,
   openWorkerRestartStage,
+  readReplacedWorkerRestartClaim,
   WORKER_RESTART_OFFERED_STAGE,
   WORKER_RESTART_RESUMED_STAGE
 } from '../../db/worker-dispatch/worker-restart-resume'
-import { RestartResumeHolds, type HeldWorker } from './restart-resume-holds'
+import {
+  RESTART_RESUME_REOPEN_WAIT_MS,
+  RestartResumeHolds,
+  type HeldWorker,
+  type PaneRestartOwner
+} from './restart-resume-holds'
 
 export {
   RESTART_RESUME_REOPEN_WAIT_MS,
@@ -21,7 +30,7 @@ export {
 /** How long a pane started again in place has to show its agent before the worker is reported lost. */
 export const IN_PLACE_RESTART_RESUME_WAIT_MS = 120_000
 /** Held reboot workers reopen once restored terminals are placed, or after this when no window places them. */
-export const RESTART_RESUME_STARTUP_WAIT_MS = 120_000
+const RESTART_RESUME_STARTUP_WAIT_MS = 120_000
 
 export class TerminalWorkerRestartResume extends RestartResumeHolds {
   private startupSettled = false
@@ -38,7 +47,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
   }
 
   /** The terminal is gone with the run that ended: the conversation reopens in a new terminal once
-   *  startup has settled. False leaves today's outcome to the caller. */
+   *  startup has settled. False: nothing is held, and the caller handles the lost worker. */
   holdForReopen(dispatchId: string, fail: () => void): boolean {
     // A pane already starting again in place resumes there; a second terminal would run it twice.
     if (this.held.get(dispatchId)?.inPlace) {
@@ -63,32 +72,135 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     return true
   }
 
-  /** The pane is starting again in place after its process vanished with the daemon; the window's
-   *  restore resumes the conversation there, which `observePaneAgents` then binds. */
+  /** The pane is starting again in place after its process vanished with the daemon or was
+   *  replaced with resume; the replacement resumes the conversation there, which
+   *  `observePaneAgents` then binds. */
   holdInPlace(
+    dispatchId: string,
+    paneKey: string,
+    lostIncarnation: string | null,
+    fail: () => void,
+    options: { replaced?: boolean; restart?: HeldWorker['restart'] } = {}
+  ): boolean {
+    if (this.held.has(dispatchId)) {
+      return true
+    }
+    if (options.replaced === true) {
+      const claim = readReplacedWorkerRestartClaim(this.deps.getDb(), dispatchId)
+      if (!claim) {
+        return false
+      }
+      this.held.set(dispatchId, { claim, fail, replaced: true })
+    } else {
+      const offered = !this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)
+      if (!this.hold(dispatchId, fail, offered)) {
+        return false
+      }
+    }
+    const worker = this.held.get(dispatchId)!
+    if (options.restart) {
+      worker.restart = options.restart
+      worker.settled = options.restart.owner?.settled
+    }
+    worker.inPlace = { paneKey, lostIncarnation, timer: this.inPlaceExpiry(dispatchId, worker) }
+    this.indexInPlaceHold(dispatchId, worker)
+    // Its agent may have reported before this hold began.
+    this.recheckHeldPane(paneKey)
+    return true
+  }
+
+  /** The pane's terminal host crashed under a running app. Main starts the pane again, since a window
+   *  does so only once the pane is shown. False with the setting off: the caller reports the loss. */
+  restartInPlace(
     dispatchId: string,
     paneKey: string,
     lostIncarnation: string | null,
     fail: () => void
   ): boolean {
+    if (!this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)) {
+      return false
+    }
+    // Crashed again before its agent came back: the first start's wait reports it, with no second start.
     if (this.held.has(dispatchId)) {
       return true
     }
-    const offered = !this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)
-    if (!this.hold(dispatchId, fail, offered)) {
+    if (!this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail)) {
       return false
     }
-    const worker = this.held.get(dispatchId)!
-    // An offer outlives a pane that never shows its agent: Resume then reopens it in a new terminal.
-    const expire = () => (worker.offered ? this.held.delete(dispatchId) : this.giveUp(dispatchId))
-    worker.inPlace = {
-      paneKey,
-      lostIncarnation,
-      timer: this.deps.setTimer(expire, IN_PLACE_RESTART_RESUME_WAIT_MS)
+    const worker = this.held.get(dispatchId)
+    if (worker) {
+      void this.startHeldPane(dispatchId, paneKey, worker)
     }
-    // Its agent may have reported before this hold began.
-    this.recheckHeldPanes()
     return true
+  }
+
+  /** Main's restart of a pane stops `lostIncarnation`, the process its worker `dispatchId` runs in:
+   *  the worker waits from the stop on for the agent the restart resumes, whichever of that
+   *  process's exit and the replacement's bind comes first. Returns the release for a stop that did
+   *  not land. */
+  holdAcrossPaneRestart(
+    dispatchId: string,
+    paneKey: string,
+    lostIncarnation: string,
+    fail: () => void,
+    owner?: PaneRestartOwner
+  ): (() => void) | null {
+    const worker = this.held.get(dispatchId)
+    if (worker) {
+      return !owner &&
+        worker.restart &&
+        !worker.restart.owner &&
+        worker.inPlace &&
+        isEquivalentPaneKey(worker.inPlace.paneKey, paneKey)
+        ? this.restartAgain(dispatchId, worker, worker.restart, lostIncarnation, fail)
+        : null
+    }
+    const restart = { stopped: new Set([lostIncarnation]), startPending: true, owner }
+    return this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail, { replaced: true, restart })
+      ? () => {
+          if (this.held.get(dispatchId)?.restart === restart) {
+            this.forget(dispatchId)
+          }
+        }
+      : null
+  }
+
+  /** The exit of a process whose stop already handed its worker to a hold: the hold reports the
+   *  worker with this exit's `fail` if its agent never comes back. */
+  takeLostProcessExit(processIncarnation: string, fail: () => void): boolean {
+    let taken = false
+    for (const dispatchId of this.heldByLostProcess.get(processIncarnation) ?? []) {
+      const worker = this.held.get(dispatchId)
+      if (worker) {
+        if (worker.restart?.owner) {
+          worker.restart.owner.exited = true
+        }
+        worker.fail = fail
+        taken = true
+      }
+    }
+    return taken
+  }
+
+  /** Main's start of a pane a restart stopped resumed `resumedSessionId` (null: none): a worker held
+   *  for that restart comes back only in its own conversation, so any other is lost now, not after
+   *  the wait. Holds no pending restart start waits on are left alone. */
+  releaseReplacedPane(
+    paneKey: string,
+    resumedSessionId: string | null,
+    owner?: PaneRestartOwner
+  ): void {
+    for (const dispatchId of this.heldForPane(paneKey)?.ids ?? []) {
+      const worker = this.held.get(dispatchId)
+      if (!worker?.restart?.startPending || worker.restart.owner !== owner) {
+        continue
+      }
+      if (worker.claim.session.providerSession.id === resumedSessionId) {
+        worker.restart.startPending = false
+      } else {
+        this.giveUp(dispatchId)
+      }
+    }
   }
 
   /** A person chose Resume on an offered worker: the same once-only resume Resume work on restart runs.
@@ -114,13 +226,17 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     }
     const worker: HeldWorker = { claim, fail }
     this.held.set(dispatchId, worker)
-    const dispatch = db.getDispatchContextById(dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     const paneKey = dispatch?.assignee_pane_key ?? ''
     const handle = paneKey ? this.deps.handleForPane(paneKey) : null
-    const live = handle ? this.deps.terminalAuthority(handle)?.processIncarnation : undefined
+    const authority = handle ? this.deps.terminalAuthority(handle) : null
+    const live = authority?.processIncarnation
     const bound = live !== undefined && live === dispatch?.process_incarnation
     // Its pane runs its own conversation, bound or restored late: never a second copy, nor another's.
-    const inPane = this.deps.paneConversation(paneKey, claim.session.providerSession.id)
+    const inPane = this.deps.paneConversation(
+      authority?.paneKey ?? paneKey,
+      claim.session.providerSession.id
+    )
     const own = inPane === 'own' || (bound && inPane === 'unknown')
     // A repeat Resume while this one runs shares its answer.
     worker.answer =
@@ -148,41 +264,124 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
   /** A pane's process changed: an agent that reported its conversation before then is bound now,
    *  since its hooks report a conversation only when it changes. */
   recheckHeldPanes(): void {
-    // Runs on every PTY registration and graph sync; nearly always nothing waits.
-    if (this.held.size === 0) {
-      return
+    for (const { paneKey } of this.heldByPaneKey.values()) {
+      this.recheckHeldPane(paneKey)
     }
-    const panes = new Set(
-      [...this.held.values()].flatMap((worker) => worker.inPlace?.paneKey ?? [])
-    )
+  }
+
+  private recheckHeldPane(paneKey: string): void {
     this.observePaneAgents(
-      [...panes].flatMap((paneKey) =>
-        this.deps.paneSessions(paneKey).map((sessionId) => ({ paneKey, sessionId }))
-      )
+      this.deps.paneSessions(paneKey).map((sessionId) => ({ paneKey, sessionId }))
     )
   }
 
   /** Panes whose agent reported its conversation; a held pane's new process takes its Dispatch. */
   observePaneAgents(sessions: readonly { paneKey: string; sessionId: string }[]): void {
     // Runs on every hook status change; nearly always nothing waits.
-    if (this.held.size === 0) {
+    if (this.heldByPaneKey.size === 0 || sessions.length === 0) {
       return
     }
-    const reported = new Set(sessions.map(({ paneKey, sessionId }) => `${paneKey}\0${sessionId}`))
-    for (const [dispatchId, worker] of this.held) {
-      const inPlace = worker.inPlace
-      // Only the worker's own conversation in its own pane takes the Dispatch, not another agent there.
-      const own = inPlace && `${inPlace.paneKey}\0${worker.claim.session.providerSession.id}`
-      if (!inPlace || !own || !reported.has(own)) {
+    for (const { paneKey, sessionId } of sessions) {
+      const pane = this.heldForPane(paneKey)
+      if (!pane) {
         continue
       }
-      const handle = this.deps.handleForPane(inPlace.paneKey)
-      const authority = handle ? this.deps.terminalAuthority(handle) : null
-      if (!handle || !authority || authority.processIncarnation === inPlace.lostIncarnation) {
-        continue
+      for (const dispatchId of pane.ids) {
+        const worker = this.held.get(dispatchId)
+        const inPlace = worker?.inPlace
+        // Only the worker's own conversation in its own pane takes the Dispatch, not another agent there.
+        if (!worker || !inPlace || worker.claim.session.providerSession.id !== sessionId) {
+          continue
+        }
+        // A report can precede registration. Recheck the hook row at its current address.
+        pane.paneKey = paneKey
+        const handle = this.deps.handleForPane(paneKey)
+        const authority = handle ? this.deps.terminalAuthority(handle) : null
+        if (
+          !handle ||
+          !authority ||
+          authority.processIncarnation === inPlace.lostIncarnation ||
+          worker.restart?.stopped.has(authority.processIncarnation)
+        ) {
+          continue
+        }
+        const allowed = worker.restart?.owner?.canBind(authority.processIncarnation)
+        if (allowed === 'pending') {
+          continue
+        }
+        if (allowed === false) {
+          this.giveUp(dispatchId)
+          continue
+        }
+        inPlace.timer.cancel()
+        void this.bind(dispatchId, worker, handle).catch(() => this.giveUp(dispatchId))
       }
-      inPlace.timer.cancel()
-      void this.bind(dispatchId, worker, handle).catch(() => this.giveUp(dispatchId))
+    }
+  }
+
+  /** Restarted again before its agent came back: the hold also covers this stopped process and
+   *  waits for this restart's start. The release puts the hold back as it was. */
+  private restartAgain(
+    dispatchId: string,
+    worker: HeldWorker,
+    restart: NonNullable<HeldWorker['restart']>,
+    stopped: string,
+    fail: () => void
+  ): () => void {
+    const previous = { fail: worker.fail, startPending: restart.startPending }
+    restart.stopped.add(stopped)
+    this.indexLostProcess(dispatchId, stopped)
+    restart.startPending = true
+    worker.fail = fail
+    if (worker.inPlace) {
+      worker.inPlace.timer.cancel()
+      worker.inPlace.timer = this.inPlaceExpiry(dispatchId, worker)
+    }
+    return () => {
+      restart.stopped.delete(stopped)
+      if (this.held.get(dispatchId) === worker && worker.inPlace?.lostIncarnation !== stopped) {
+        this.unindexLostProcess(dispatchId, stopped)
+      }
+      restart.startPending = previous.startPending
+      worker.fail = previous.fail
+    }
+  }
+
+  /** A pane started again in place has a while to show its agent. An offer outlives a pane that
+   *  never shows it: Resume then reopens it in a new terminal. */
+  private inPlaceExpiry(dispatchId: string, worker: HeldWorker): { cancel: () => void } {
+    const expire = () => (worker.offered ? this.removeHeld(dispatchId) : this.giveUp(dispatchId))
+    return this.deps.setTimer(expire, IN_PLACE_RESTART_RESUME_WAIT_MS)
+  }
+
+  private async startHeldPane(
+    dispatchId: string,
+    paneKey: string,
+    worker: HeldWorker
+  ): Promise<void> {
+    const { worktreeId, session } = worker.claim
+    const started = await this.inReopenSlot(async () => {
+      const db = this.deps.getDb()
+      // Back already, stopped or released while it waited for its turn: nothing starts.
+      if (
+        this.held.get(dispatchId) !== worker ||
+        !db ||
+        !isWorkerRestartResumeOpen(db, dispatchId)
+      ) {
+        return false
+      }
+      const start = this.deps.startPane(worktreeId, paneKey, session).catch((error: unknown) => {
+        console.warn('[orchestration] restarting a worker pane after a host crash failed', {
+          dispatchId,
+          error
+        })
+        return false
+      })
+      // A start that never answers must not keep its turn from the other workers.
+      return withTimeout(start, RESTART_RESUME_REOPEN_WAIT_MS, false)
+    })
+    if (!started && this.held.get(dispatchId) === worker) {
+      this.giveUp(dispatchId)
     }
   }
 

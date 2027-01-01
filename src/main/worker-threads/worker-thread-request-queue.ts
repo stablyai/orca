@@ -1,53 +1,21 @@
 import { LazyWorkerThreadHost } from './lazy-worker-thread-host'
-import type { WorkerRequestTransport, WorkerThreadFactory } from './worker-thread-transport'
-import { UTILITY_WORKER_HOST_PAUSED } from '../utility-worker-host/utility-worker-host-protocol'
+import type {
+  WorkerQueueOwnerFailures as OwnerFailures,
+  WorkerQueuePendingCall as PendingCall,
+  WorkerThreadRequestOwner,
+  WorkerThreadRequestQueueOptions
+} from './worker-thread-transport'
+
+export type { WorkerThreadRequestOwner }
 
 /** Serialize worker calls; failures must never move their work onto the main thread. */
-
-export type WorkerThreadRequestQueueOptions<TRequest> = {
-  factory: WorkerThreadFactory
-  idleTeardownMs: number
-  /** Consecutive deaths after which the remaining queue is failed rather than respawned. */
-  maxConsecutiveDeaths: number
-  /** Omit for an unbounded queue. */
-  queueCap?: { maxQueuedCalls: number; describeFull: (request: TRequest) => string }
-  /** Progress messages restart the active call deadline without settling it. */
-  isProgress?: (message: { id: number }) => boolean
-  createUnavailableError: (message: string) => Error
-  describeTimeout: (timeoutMs: number) => string
-  describeExit: (code: number) => string
-  describeCrashLoop: (lastError: string) => string
-  /** Called only on the first spawn failure. */
-  onUnavailable: (error: unknown) => void
-  /** Refuse new work until the terminated worker exits; native calls can delay its exit. */
-  awaitRetirement?: boolean
-}
-
-export type WorkerThreadRequestOwner = { readonly signal: AbortSignal }
-
-type OwnerFailures = { consecutiveDeaths: number; refused: Error | null }
-
-type PendingCall<TRequest, TResponse> = {
-  request: TRequest
-  timeoutMs: number
-  resolve: (value: TResponse) => void
-  reject: (error: Error) => void
-  timer: NodeJS.Timeout | null
-  signal?: AbortSignal
-  owner?: WorkerThreadRequestOwner
-  /** An abort only withdraws the call while it waits; a running one finishes, so no thread retires. */
-  abortWhileQueuedOnly?: boolean
-  /** Send only if this exact worker instance is still live; never spawn a replacement. */
-  targetWorker?: WorkerRequestTransport
-  cleanupAbort: () => void
-}
 
 export class WorkerThreadRequestQueue<
   TRequest extends { id: number },
   TResponse extends { id: number }
 > {
   private active: PendingCall<TRequest, TResponse> | null = null
-  private queue: PendingCall<TRequest, TResponse>[] = []
+  private readonly queue = new Map<number, PendingCall<TRequest, TResponse>>()
   private consecutiveDeaths = 0
   private readonly ownerFailures = new WeakMap<WorkerThreadRequestOwner, OwnerFailures>()
   private nextId = 1
@@ -56,14 +24,16 @@ export class WorkerThreadRequestQueue<
 
   constructor(private readonly options: WorkerThreadRequestQueueOptions<TRequest>) {
     this.host = new LazyWorkerThreadHost<TResponse>({
+      name: options.name,
       factory: options.factory,
       idleTeardownMs: options.idleTeardownMs,
       onMessage: (response) => this.onMessage(response),
       onError: (error) => this.onWorkerFault(error),
       onExit: (code) => this.onWorkerExit(code),
-      isIdle: () => !this.active && this.queue.length === 0,
+      isIdle: () => !this.active && this.queue.size === 0,
       onUnavailable: options.onUnavailable,
-      awaitRetirement: options.awaitRetirement
+      awaitRetirement: options.awaitRetirement,
+      gracefulClose: options.gracefulClose
     })
   }
 
@@ -96,19 +66,21 @@ export class WorkerThreadRequestQueue<
         return
       }
       // Build before checking capacity so a rejection can identify the dropped work.
-      const request = buildRequest(this.nextId++)
+      const callId = this.nextId++
+      const request = buildRequest(callId)
       const cap = this.options.queueCap
-      if (cap && this.queue.length >= cap.maxQueuedCalls) {
+      if (cap && this.queue.size >= cap.maxQueuedCalls) {
         reject(new Error(cap.describeFull(request)))
         return
       }
       // A new unowned burst must not inherit the previous burst's crash count.
-      if (!owner && !this.active && this.queue.length === 0) {
+      if (!owner && !this.active && this.queue.size === 0) {
         this.consecutiveDeaths = 0
       }
       const call: PendingCall<TRequest, TResponse> = {
         request,
         timeoutMs,
+        deadlineAt: this.options.deadlineIncludesQueue ? Date.now() + timeoutMs : undefined,
         resolve,
         reject,
         timer: null,
@@ -124,14 +96,24 @@ export class WorkerThreadRequestQueue<
         }
         if (this.active === call) {
           this.host.destroy()
-        } else {
-          this.queue = this.queue.filter((queued) => queued !== call)
+        } else if (!this.queue.delete(callId)) {
+          return
         }
         this.settle(call, () => reject(signal?.reason ?? new Error('Worker request aborted')))
         this.afterSettle()
       }
       signal?.addEventListener('abort', abort, { once: true })
-      this.queue.push(call)
+      if (call.deadlineAt !== undefined) {
+        call.timer = setTimeout(() => {
+          if (this.active === call || !this.queue.delete(callId)) {
+            return
+          }
+          this.settle(call, () => reject(new Error(this.options.describeTimeout(call.timeoutMs))))
+          this.afterSettle()
+        }, timeoutMs)
+        call.timer.unref?.()
+      }
+      this.queue.set(callId, call)
       this.pump()
     })
   }
@@ -139,8 +121,8 @@ export class WorkerThreadRequestQueue<
   dispose(): void {
     this.disposed = true
     this.host.destroy()
-    const pending = this.active ? [this.active, ...this.queue] : this.queue
-    this.queue = []
+    const pending = this.active ? [this.active, ...this.queue.values()] : [...this.queue.values()]
+    this.queue.clear()
     for (const call of pending) {
       this.settle(call, () => call.reject(new Error('Worker request queue disposed')))
     }
@@ -155,45 +137,85 @@ export class WorkerThreadRequestQueue<
     return this.host.isRetiring
   }
 
+  get isWarm(): boolean {
+    return this.host.current !== null
+  }
+
+  /** True when a request is currently running or queued on this worker. */
+  get isBusy(): boolean {
+    return this.active !== null || this.queue.size > 0
+  }
+
+  isActive(signal: AbortSignal): boolean {
+    return this.active?.signal === signal
+  }
+
+  private peekHead(): [number, PendingCall<TRequest, TResponse>] | undefined {
+    return this.queue.entries().next().value
+  }
+
   private pump(): void {
-    if (this.disposed || this.active || this.queue.length === 0) {
+    if (this.disposed || this.active || this.queue.size === 0) {
       return
     }
     // A shared signal is already aborted before its remaining listeners run.
-    while (this.queue[0]) {
-      const head = this.queue[0]
-      if (head.signal?.aborted) {
-        this.queue.shift()
+    let entry = this.peekHead()
+    while (entry) {
+      const [callId, head] = entry
+      if (head.signal?.aborted || this.options.stillWanted?.(head.request) === false) {
+        this.queue.delete(callId)
         this.settle(head, () =>
           head.reject(head.signal?.reason ?? new Error('Worker request aborted'))
         )
+        entry = this.peekHead()
+        continue
+      }
+      if (head.deadlineAt !== undefined && head.deadlineAt <= Date.now()) {
+        this.queue.delete(callId)
+        this.settle(head, () =>
+          head.reject(new Error(this.options.describeTimeout(head.timeoutMs)))
+        )
+        entry = this.peekHead()
         continue
       }
       if (head.targetWorker && this.host.current !== head.targetWorker) {
-        this.queue.shift()
+        this.queue.delete(callId)
         this.settle(head, () => head.reject(new Error('Worker is not running')))
+        entry = this.peekHead()
         continue
       }
       break
     }
-    if (this.queue.length === 0) {
+    if (!entry) {
       this.host.scheduleIdleTeardown()
       return
     }
-    const worker = this.queue[0]?.targetWorker ?? this.host.ensure()
+    const [nextId, nextCall] = entry
+    const worker = nextCall.targetWorker ?? this.host.ensure()
     if (!worker) {
+      if (this.host.isRetiring) {
+        this.host.waitForRetirement(
+          () => this.pump(),
+          () => this.failQueuedAsUnavailable()
+        )
+        return
+      }
       this.failQueuedAsUnavailable()
       return
     }
-    const call = this.queue.shift()
-    if (!call) {
+    if (!this.queue.delete(nextId)) {
       return
     }
-    this.active = call
+    this.active = nextCall
     this.host.clearIdleTimer()
-    this.armDeadline(call)
+    this.armDeadline(nextCall)
     try {
-      worker.postMessage(call.request)
+      const transfer = this.options.getTransferList?.(nextCall.request)
+      if (transfer && transfer.length > 0) {
+        worker.postMessage(nextCall.request, transfer)
+      } else {
+        worker.postMessage(nextCall.request)
+      }
     } catch (error) {
       this.onWorkerFault(error instanceof Error ? error : new Error(String(error)))
     }
@@ -203,7 +225,9 @@ export class WorkerThreadRequestQueue<
     if (call.timer) {
       clearTimeout(call.timer)
     }
-    call.timer = setTimeout(() => this.onTimeout(call), call.timeoutMs)
+    const delayMs =
+      call.deadlineAt !== undefined ? Math.max(1, call.deadlineAt - Date.now()) : call.timeoutMs
+    call.timer = setTimeout(() => this.onTimeout(call), delayMs)
     call.timer.unref?.()
   }
 
@@ -213,7 +237,11 @@ export class WorkerThreadRequestQueue<
       return
     }
     if (this.options.isProgress?.(response)) {
-      this.armDeadline(call)
+      if (call.deadlineAt === undefined) {
+        this.armDeadline(call)
+      } else if (call.deadlineAt <= Date.now()) {
+        this.onTimeout(call)
+      }
       return
     }
     if (call.owner) {
@@ -234,7 +262,7 @@ export class WorkerThreadRequestQueue<
 
   private onWorkerExit(code: number): void {
     // Drop cleanly exited handles so the next call cannot post to a dead worker.
-    if (code === 0 && !this.active && this.queue.length === 0) {
+    if (code === 0 && !this.active && this.queue.size === 0) {
       this.host.destroy()
       return
     }
@@ -256,14 +284,19 @@ export class WorkerThreadRequestQueue<
       this.drainQueueAfterCrashLoop(error, failed.owner)
       return
     }
-    if (this.queue.length > 0) {
+    if (this.queue.size > 0) {
       this.pump()
     }
   }
 
   private drainQueueAfterCrashLoop(error: Error, owner?: WorkerThreadRequestOwner): void {
-    const pending = this.queue.filter((call) => call.owner === owner)
-    this.queue = this.queue.filter((call) => call.owner !== owner)
+    const pending: PendingCall<TRequest, TResponse>[] = []
+    for (const [callId, call] of this.queue) {
+      if (call.owner === owner) {
+        this.queue.delete(callId)
+        pending.push(call)
+      }
+    }
     const drainError = new Error(this.options.describeCrashLoop(error.message))
     if (owner) {
       this.failuresFor(owner).refused = drainError
@@ -286,16 +319,12 @@ export class WorkerThreadRequestQueue<
   }
 
   private failQueuedAsUnavailable(): void {
-    const pending = this.queue
-    this.queue = []
-    const failure = this.host.spawnFailure
-    const paused =
-      failure instanceof Error && 'code' in failure && failure.code === UTILITY_WORKER_HOST_PAUSED
-    const reason = this.host.isRetiring
-      ? 'previous worker still exiting'
-      : paused
-        ? failure.message
-        : 'worker spawn failed'
+    const pending = [...this.queue.values()]
+    this.queue.clear()
+    if (pending.length === 0) {
+      return
+    }
+    const reason = this.host.warnUnavailable(pending.length)
     for (const call of pending) {
       this.settle(call, () => call.reject(this.options.createUnavailableError(reason)))
     }
@@ -314,7 +343,7 @@ export class WorkerThreadRequestQueue<
   }
 
   private afterSettle(): void {
-    if (this.queue.length > 0) {
+    if (this.queue.size > 0) {
       this.pump()
     } else {
       this.host.scheduleIdleTeardown()

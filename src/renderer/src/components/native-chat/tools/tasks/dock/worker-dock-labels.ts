@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import { sliceAtCodeUnitLimit } from '../../../../../../../shared/text/surrogate-safe-text-slice'
 
 export function workerDockStateLabel(t: Translate, state: WorkerDockEntry['state']): string {
   switch (state) {
@@ -48,7 +49,7 @@ export function workerDockIsSubagentKind(kind: string | undefined): boolean {
 }
 
 /** Agents sit in the top group: orchestration workers (whose identities carry no kind) and subagents.
- *  Commands, monitors, workflows (whose agents are listed on their own) and unclassified tasks are
+ *  Commands, monitors, workflows (whose agents are listed inside the run) and unclassified tasks are
  *  background work, listed in their own group. */
 export function workerDockIsAgentKind(kind: string | undefined): boolean {
   return kind === undefined || kind === 'worker' || kind === 'agent'
@@ -88,6 +89,27 @@ export function workerDockCommandCount(t: Translate, count: number): string {
     count,
     defaultValue_one: '{{count}} command'
   })
+}
+
+/** "1 workflow", "2 workflows": counted apart from commands in the chip and its spoken form. */
+export function workerDockWorkflowCount(t: Translate, count: number): string {
+  return t('components.native-chat.workerDock.workflowCount', '{{count}} workflows', {
+    count,
+    defaultValue_one: '{{count}} workflow'
+  })
+}
+
+/** "4/6 agents": done of dispatched, across every open workflow. */
+export function workerDockWorkflowAgentCount(t: Translate, done: number, total: number): string {
+  return t('components.native-chat.workerDock.workflowAgentCount', '{{done}}/{{total}} agents', {
+    done,
+    total
+  })
+}
+
+/** "5 done": agents that finished, however they were started. */
+export function workerDockDoneCount(t: Translate, count: number): string {
+  return t('components.native-chat.workerDock.doneCount', '{{count}} done', { count })
 }
 
 /** Both counts as one message, so a language can order and join them its own way. */
@@ -134,11 +156,27 @@ export function workerDockAgentGroupLabel(
   return t('components.native-chat.workerDock.workersRegion', 'Workers')
 }
 
+/** The background group's name: commands, only workflows, or both kinds together. */
+export function workerDockBackgroundGroupLabel(
+  t: Translate,
+  commands: number,
+  workflows: number
+): string {
+  if (!workflows) {
+    return t('components.native-chat.workerDock.commandsRegion', 'Background commands')
+  }
+  return workflows === commands
+    ? t('components.native-chat.workerDock.workflowsRegion', 'Workflows')
+    : t('components.native-chat.workerDock.tasksRegion', 'Background tasks')
+}
+
 export function workerDockRegionLabel(
   t: Translate,
   workers: number,
   subagents: number,
-  commands: number
+  commands: number,
+  /** Among `commands`. */
+  workflows = 0
 ): string {
   if (commands) {
     if (workers && subagents) {
@@ -156,7 +194,7 @@ export function workerDockRegionLabel(
         'Subagents and background commands'
       )
     }
-    return t('components.native-chat.workerDock.commandsRegion', 'Background commands')
+    return workerDockBackgroundGroupLabel(t, commands, workflows)
   }
   return workerDockAgentGroupLabel(t, workers, subagents)
 }
@@ -190,6 +228,6 @@ const SPOKEN_COMMAND_MAX = 60
  *  chip's "latest"): a command line is cut near 60 characters. */
 export function workerDockSpokenTitle(kind: string | undefined, title: string): string {
   return kind === 'command' && title.length > SPOKEN_COMMAND_MAX
-    ? `${title.slice(0, SPOKEN_COMMAND_MAX - 1).trimEnd()}…`
+    ? `${sliceAtCodeUnitLimit(title, SPOKEN_COMMAND_MAX - 1).trimEnd()}…`
     : title
 }

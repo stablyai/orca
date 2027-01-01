@@ -19,6 +19,11 @@ import { hookIdOfActor, hookIdOfRule } from './webhook-names.js'
 import { WEBHOOK_NOTICE_CONDITIONS, WebhookHookIdSchema } from './webhook-messages.js'
 import { PrEventSchema } from './pr-event-messages.js'
 import {
+  ConnectorItemAskConversationSchema,
+  ItemAnswerFields,
+  isValidItemAnswer
+} from './item-ask-messages.js'
+import {
   ShareAcceptFields,
   ShareDeclinedFields,
   ShareResolvedFields,
@@ -121,7 +126,10 @@ export const ConnectorAskerSchema = z.object({
   // Orca's own lines for the agent on where it was asked (GitHub: the branch, how to post there),
   // which the chat doesn't show. Only to a machine that lists askerNote; any other reads it in text.
   note: z.string().min(1).max(CONNECTOR_LIMITS.maxAskerNoteLength).optional(),
-  viaAccount: ViaAccountSchema
+  viaAccount: ViaAccountSchema,
+  // Never beside viaAccount: the Orca account of a person added by hand under Who can ask, whose login
+  // is linked to it and whom the bot is shared with too. Never the owner's; an older machine drops it.
+  sharedAccount: ViaAccountSchema
 })
 
 // A hook's call comes only in a webhook conversation, from the hook its rule names; no other event
@@ -176,6 +184,15 @@ const BareMention = z.literal(true).optional()
 // tell the agent how long it waited. An older machine ignores it.
 const AskedAt = EpochMsSchema.optional()
 
+// A choice button pressed on a bot's reply: its postId and 0-based choice index.
+// Sent only by a cloud listing `reply.choices.ref`; an older machine ignores it.
+export const ConnectorChoiceRefSchema = z.object({
+  postId: z.string().min(1).max(128),
+  index: z.number().int().nonnegative()
+})
+export type ConnectorChoiceRef = z.infer<typeof ConnectorChoiceRefSchema>
+const ChoiceRef = ConnectorChoiceRefSchema.optional()
+
 // What the cloud sends. The machine settles a kind or shape it cannot read as {outcome:'unsupported'}.
 export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
   z.object({
@@ -191,7 +208,8 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     // bot, so a machine can distinguish it from a legacy start.
     mentioned: z.boolean().optional(),
     bareMention: BareMention,
-    askedAt: AskedAt
+    askedAt: AskedAt,
+    choice: ChoiceRef
   }),
   z.object({
     ...DeliveryBase,
@@ -204,6 +222,7 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     // ignores it.
     mentioned: z.literal(true).optional(),
     askedAt: AskedAt,
+    choice: ChoiceRef,
     // Resume pressed on the failed turn `turnId` (its turn-started `at`): the machine continues the
     // chat only while its newest turn is still failed, else refuses NOT_FAILED_REFUSAL. Sent only
     // to a machine that lists resume.
@@ -217,7 +236,9 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
       kind: z.literal('answer'),
       promptId: OpaqueIdSchema,
       optionId: OpaqueIdSchema.optional(),
-      text: z.string().min(1).max(CONNECTOR_LIMITS.maxAnswerTextChars).optional()
+      text: z.string().min(1).max(CONNECTOR_LIMITS.maxAnswerTextChars).optional(),
+      asker: ConnectorAskerSchema.optional(),
+      askedAt: AskedAt
     })
     .refine((answer) => (answer.optionId === undefined) !== (answer.text === undefined)),
   z.object({
@@ -259,6 +280,16 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     kind: z.literal('pr_event'),
     event: PrEventSchema
   }),
+  // Sent only to a machine that lists files.offered: somebody accepted a file its bot offered. The machine
+  // PUTs the bytes to url with the ticket as its bearer credential, or DELETEs there when the file is gone.
+  // Without url and ticket they declined, and the machine forgets the file.
+  z.object({
+    ...DeliveryBase,
+    kind: z.literal('file_wanted'),
+    offerId: OpaqueIdSchema,
+    url: z.string().url().max(2_048).optional(),
+    ticket: z.string().min(1).max(8_192).optional()
+  }),
   // Sent only to a machine that lists bots.shares, on the share's conversation (share-messages.ts).
   z
     .object({ ...ShareDelivery, kind: z.literal('share_resolved'), ...ShareResolvedFields })
@@ -271,7 +302,17 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     .refine(isOnItsShare),
   z
     .object({ ...ShareDelivery, kind: z.literal('share_declined'), ...ShareDeclinedFields })
-    .refine(isOnItsShare)
+    .refine(isOnItsShare),
+  // Sent only to a machine that lists item.ask.card, on an isolated Slack delivery conversation key
+  // with the real Slack thread/DM carried in originConversation (item-ask-messages.ts).
+  z
+    .object({
+      ...DeliveryBase,
+      conversation: ConnectorItemAskConversationSchema,
+      kind: z.literal('item_answer'),
+      ...ItemAnswerFields
+    })
+    .refine(isValidItemAnswer)
 ])
 
 const absent = z.never().optional()
@@ -292,6 +333,8 @@ export const ConnectorPollResponseSchema = z.object({
     .array(z.object({ deliveryId: OpaqueIdSchema, conversation: ConnectorInboxConversationSchema }))
     .optional(),
   deliveries: z.array(ConnectorDeliverySchema).max(CONNECTOR_LIMITS.maxDeliveriesPerPoll),
+  // Cloud asked the host to re-send open Slack question cards.
+  refillItemAsks: z.literal(true).optional(),
   control: PollControlSchema.optional()
 })
 

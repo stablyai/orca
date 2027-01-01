@@ -1,14 +1,15 @@
 import {
   MAX_REMOTE_TAB_FAVICON_URL_LENGTH,
   remoteTabFaviconUrl
-} from '../../../../shared/browser/browser-favicon-url'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/browser/browser-favicon-url'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { iconDataUrl, type IconPngEncoder } from '../../sidebar-inputs/repo-icons/icon-data-url'
 import {
   fetchRemoteRepoIcon,
   type RepoIconFetch
 } from '../../sidebar-inputs/repo-icons/repo-icon-remote-fetch'
 import { isBlockedHost } from '../../../link-preview/link-preview-address-guard'
+import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 
 const FAVICON_LIMITS = {
@@ -24,7 +25,7 @@ const MAX_ENTRIES = 1024
  * Tab favicons as small data URLs, because the phone's page shell loads no https image. A miss
  * publishes the https URL and republishes the waiting workspaces once the icon is inlined.
  */
-export class BrowserTabFaviconDataUrls {
+class BrowserTabFaviconDataUrls {
   // Insertion order is recency: a hit moves its entry to the end.
   private readonly inlined = new Map<string, { dataUrl: string | null; expiresAt: number }>()
   private readonly waiting = new Map<string, Set<string>>()
@@ -120,22 +121,24 @@ export class BrowserTabFaviconDataUrls {
   }
 }
 
-const runtimeFavicons = new WeakMap<object, BrowserTabFaviconDataUrls>()
+const faviconsByTabs = new WeakMap<object, BrowserTabFaviconDataUrls>()
 
-/** Inline with this runtime's cache; a finished icon republishes at a new version, since viewers drop same-version republishes. */
+/** Inline with this tabs part's cache; a finished icon republishes at a new version, since viewers drop same-version republishes. */
 export function inlineRuntimeBrowserTabFavicons(
-  runtime: { touchMobileSessionTabsForWorktree(worktreeId: string): void },
+  tabs: Pick<SessionTabLists, 'touchSessionTabList'>,
   snapshot: RuntimeMobileSessionTabsSnapshot
 ): RuntimeMobileSessionTabsSnapshot {
-  let favicons = runtimeFavicons.get(runtime)
+  let favicons = faviconsByTabs.get(tabs)
   if (!favicons) {
     favicons = new BrowserTabFaviconDataUrls({
       fetchFor: (browserPageId) =>
         getRuntimeDesktopSurface().browserTabFaviconFetch?.(browserPageId) ?? null,
       encoder: () => getRuntimeDesktopSurface().encodeRepoIconPng,
-      onInlined: (worktreeId) => runtime.touchMobileSessionTabsForWorktree(worktreeId)
+      // Icons are inlined into the host's snapshot as it is projected: its list re-reads them.
+      onInlined: (worktreeId) =>
+        tabs.touchSessionTabList({ workspaceId: worktreeId, holder: undefined })
     })
-    runtimeFavicons.set(runtime, favicons)
+    faviconsByTabs.set(tabs, favicons)
   }
   return favicons.inline(snapshot)
 }

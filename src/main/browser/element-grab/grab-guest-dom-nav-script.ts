@@ -1,16 +1,16 @@
-import { KEYBOARD_NAV_POINTER_THRESHOLD_PX } from '../../../shared/browser/element-grab/browser-dom-navigation'
+import { KEYBOARD_NAV_POINTER_THRESHOLD_PX } from '#shared/browser/element-grab/browser-dom-navigation'
 
 const MAX_DESCENT_HISTORY = 64
 
 /** DOM hierarchy navigator injected into the guest grab overlay script scope. */
 export const GRAB_GUEST_DOM_NAV_SCRIPT = `  var NAV_SKIP_TAGS = { HTML: 1, BODY: 1, HEAD: 1, SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1, LINK: 1, META: 1 };
   var NAV_POINTER_THRESHOLD_SQ = ${KEYBOARD_NAV_POINTER_THRESHOLD_PX * KEYBOARD_NAV_POINTER_THRESHOLD_PX};
-  var navActive = false;
+  var navEl = null;
   var navPointerAnchor = null;
   var navDescentHistory = [];
 
   function isSelectableNavEl(el) {
-    if (!el || !el.isConnected || el.nodeType !== 1) return false;
+    if (!el || !pickerFrameDom.isConnected(el) || el.nodeType !== 1) return false;
     var tag = el.tagName ? el.tagName.toUpperCase() : '';
     if (NAV_SKIP_TAGS[tag]) return false;
     if (el.id === '__orca-grab-host' || (el.hasAttribute && el.hasAttribute('data-orca-browser-annotation-overlay'))) return false;
@@ -29,11 +29,13 @@ export const GRAB_GUEST_DOM_NAV_SCRIPT = `  var NAV_SKIP_TAGS = { HTML: 1, BODY:
   function findFirstSelectableChild(el) {
     var lists = [];
     try {
-      if (el.shadowRoot && el.shadowRoot.children && el.shadowRoot.children.length > 0) {
-        lists.push(el.shadowRoot.children);
+      var shadow = pickerFrameDom.shadowRoot(el);
+      if (shadow && shadow.children && shadow.children.length > 0) {
+        lists.push(shadow.children);
       }
     } catch (e) {}
-    if (el.children) lists.push(el.children);
+    var children = pickerFrameDom.children(el);
+    if (children) lists.push(children);
     var fallback = null;
     for (var l = 0; l < lists.length; l++) {
       var list = lists[l];
@@ -61,19 +63,20 @@ export const GRAB_GUEST_DOM_NAV_SCRIPT = `  var NAV_SKIP_TAGS = { HTML: 1, BODY:
   }
 
   function resetDomNav() {
-    navActive = false;
+    navEl = null;
     navPointerAnchor = null;
     navDescentHistory = [];
   }
 
   function stepDomNav(direction, seedEl) {
-    var base = (currentEl && isSelectableNavEl(currentEl)) ? currentEl : (isSelectableNavEl(seedEl) ? seedEl : null);
+    var base = [navEl, currentEl, seedEl].find(isSelectableNavEl);
     if (!base) return null;
     var next = null;
     if (direction === 'up') {
       var parent = composedParent(base);
       while (parent && !isSelectableNavEl(parent)) {
-        if (parent === document.body || parent === document.documentElement) {
+        var parentDoc = pickerFrameDom.ownerDocument(parent);
+        if (parentDoc && (parent === parentDoc.body || parent === parentDoc.documentElement)) {
           parent = null;
           break;
         }
@@ -97,11 +100,11 @@ export const GRAB_GUEST_DOM_NAV_SCRIPT = `  var NAV_SKIP_TAGS = { HTML: 1, BODY:
       next = findSelectableSibling(base, direction);
       if (next) navDescentHistory = [];
     }
-    if (!navActive && lastPointer) {
+    if (!navEl && lastPointer) {
       navPointerAnchor = { x: lastPointer.x, y: lastPointer.y };
     }
-    navActive = true;
-    return next || base;
+    navEl = next || base;
+    return navEl;
   }
 
   function isGuestTypingFocus() {

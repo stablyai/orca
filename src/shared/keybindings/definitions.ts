@@ -1,3 +1,4 @@
+import { platformBindings } from './definitions-support'
 import {
   ALL_TUI_AGENTS,
   TUI_AGENT_DISPLAY_NAMES
@@ -43,6 +44,24 @@ export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] = [
   ...KEYBINDING_DEFINITION_CORE_2,
   ...KEYBINDING_DEFINITION_CORE_3,
   ...KEYBINDING_DEFINITION_CORE_4,
+  {
+    id: 'chat.moveEarlier',
+    title: 'Move chat before previous pane',
+    group: 'Chat',
+    scope: 'chat',
+    conflictGroups: ['global', 'tabs', 'chat', 'terminal'],
+    searchKeywords: ['chat', 'split', 'move', 'pane'],
+    defaultBindings: platformBindings(['Mod+Alt+Shift+BracketLeft'])
+  },
+  {
+    id: 'chat.moveLater',
+    title: 'Move chat after next pane',
+    group: 'Chat',
+    scope: 'chat',
+    conflictGroups: ['global', 'tabs', 'chat', 'terminal'],
+    searchKeywords: ['chat', 'split', 'move', 'pane'],
+    defaultBindings: platformBindings(['Mod+Alt+Shift+BracketRight'])
+  },
   ...buildAgentTabKeybindingDefinitions()
 ]
 
@@ -70,7 +89,6 @@ const DEFINITION_IDS = new Set<KeybindingActionId>(
 )
 
 export {
-  DIGIT_INDEX_ACTION_IDS,
   DIGIT_INDEX_KEY_PATTERN,
   isDigitIndexActionId,
   getKeybindingPlatform
@@ -80,7 +98,7 @@ export function isKeybindingActionId(value: string): value is KeybindingActionId
   return DEFINITION_IDS.has(value as KeybindingActionId) || isPluginKeybindingActionId(value)
 }
 
-export function isPluginKeybindingActionId(value: string): value is PluginKeybindingActionId {
+function isPluginKeybindingActionId(value: string): value is PluginKeybindingActionId {
   return (
     value.length <= 400 &&
     /^plugin:[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]+(?:-[a-z0-9]+)*\/[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/.test(

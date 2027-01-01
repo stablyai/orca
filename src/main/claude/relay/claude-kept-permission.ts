@@ -1,7 +1,7 @@
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { claudePermissionModeFor } from '../structured/launch/claude-structured-permission-options'
 import {
   claudeInPlan,
@@ -163,7 +163,7 @@ export async function sendKeptPickMadeLeavingPlan(
  *  the replay has shown whether the agent is in Plan. The launch-seeded choices are forgotten, so
  *  that message writes them. */
 export function noteKeptClaudeReattach(session: ClaudeSession): void {
-  for (const key of ['model', 'effort', 'fastMode']) {
+  for (const key of ['model', 'effort', 'ultracode', 'fastMode']) {
     session.appliedInputOptions.delete(key)
   }
   const launched = session.launchIntent?.permissionMode
@@ -257,6 +257,22 @@ export function runningMode(sessions: Sessions): NonNullable<Adapter['runningPer
     const session = keptSession(sessions, sessionId)
     const applied = session?.appliedInputOptions.get('buildPermissionMode')
     return applied === undefined ? undefined : CHOICE_OF_MODE[applied]
+  }
+}
+
+/** Settings/restricted refusals persist across restarts; `not-launched` Full access clears on restart. */
+export function refusedByPolicy(
+  sessions: Sessions
+): NonNullable<Adapter['permissionModeRefusedByPolicy']> {
+  return (sessionId, mode) => {
+    const session = sessions.get(sessionId)
+    if (!session) {
+      return false
+    }
+    if (mode === 'full-access') {
+      return session.bypassDisabled === true && session.bypassRefusal !== 'not-launched'
+    }
+    return mode === 'auto' && session.autoDisabled === true
   }
 }
 

@@ -1,18 +1,20 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import React, { useEffect, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import React, { useEffect, useState, useSyncExternalStore } from 'react'
+import { useShallow } from '@/store/shallow'
 import { CircleDot } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
+import {
+  lookupReposBySlugFromCache,
+  subscribeRepoSlugCache
+} from '@/lib/workspace/catalog/repo-slug-cache'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  GitHubIssueType,
-  GitHubProjectRow
-} from '../../../../../shared/github/projects/project-types'
-import { chipStyle, colorHex, singleSelectChipColors } from './project-cell-chip-colors'
+import type { GitHubIssueType, GitHubProjectRow } from '#shared/github/projects/project-types'
+import { chipStyle, colorHex, singleSelectChipColors } from '../../github/github-chip-colors'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export function ProjectIssueTypeCell({
   row,
@@ -30,16 +32,21 @@ export function ProjectIssueTypeCell({
   const t = useTranslate()
   const issueType = row.content.issueType
   const [open, setOpen] = useState(false)
-  const [options, setOptions] = useState<GitHubIssueType[]>([])
+  // null until a load succeeds: a failed load must not read as a repo without Issue Types.
+  const [options, setOptions] = useState<GitHubIssueType[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [owner, repo] = (row.content.repository ?? '').split('/')
-  const { lookupSlug } = useRepoSlugIndex()
-  const matchedRepo = useMemo(
-    () => lookupSlug(row.content.repository, sourceHost)[0] ?? null,
-    [lookupSlug, row.content.repository, sourceHost]
+  // Closed cells stay unsubscribed: a table mounts one per row, and only the open popover needs the owner.
+  const repos = useAppStoreKeyWhen(open, 'repos', (value) => value, null)
+  const matchedRepoId = useSyncExternalStore(
+    repos ? subscribeRepoSlugCache : subscribeToNothing,
+    () =>
+      repos
+        ? (lookupReposBySlugFromCache(repos, row.content.repository, sourceHost)[0]?.id ?? null)
+        : null
   )
   const ownerTarget = useAppStore(
-    useShallow((state) => (matchedRepo ? runtimeTargetForRepoOwner(state, matchedRepo.id) : null))
+    useShallow((state) => (matchedRepoId ? runtimeTargetForRepoOwner(state, matchedRepoId) : null))
   )
 
   useEffect(() => {
@@ -48,6 +55,7 @@ export function ProjectIssueTypeCell({
     }
     let cancelled = false
     setLoading(true)
+    setOptions(null)
     const target = ownerTarget ?? sourceTarget
     const request = gitHubSlugApiForTarget(target).listIssueTypesBySlug({
       owner,
@@ -60,6 +68,7 @@ export function ProjectIssueTypeCell({
           setOptions(result.types)
         }
       })
+      .catch(() => {})
       .finally(() => {
         if (!cancelled) {
           setLoading(false)
@@ -114,7 +123,7 @@ export function ProjectIssueTypeCell({
             <ProjectIssueTypeMessage
               message={t('auto.components.github.project.ProjectCell.2219e945ef', 'Loading…')}
             />
-          ) : options.length === 0 ? (
+          ) : options?.length === 0 ? (
             <ProjectIssueTypeMessage
               message={t(
                 'auto.components.github.project.ProjectCell.943b3dadc9',
@@ -122,7 +131,7 @@ export function ProjectIssueTypeCell({
               )}
             />
           ) : (
-            options.map((option) => (
+            options?.map((option) => (
               <button
                 key={option.id}
                 type="button"

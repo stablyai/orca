@@ -1,3 +1,4 @@
+import { botDeleteReply, rememberBotCleanupWarning } from '../../bots/bot-cleanup-warning'
 import { classifyExactGitHubOperation } from '../../../../src/shared/github/work-items/exact-work-item-operation'
 import {
   captureGitHubInvocation,
@@ -7,6 +8,7 @@ import {
 } from '../../source-control/review/github-operations/github-target-invocation'
 import { openRpcRequestBudget } from '../../transport/rpc/rpc-request-budget'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { sendHostStatusRead } from '../../query/host-status-query'
 import { markRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { bridgePendingRequestCap } from '../bridge/protocol/bridge-caps'
@@ -20,8 +22,9 @@ type RequestMessage = Extract<BridgeClientMessage, { type: 'request' }>
 // Suppress cancelled requests’ late replies so an id the page abandoned cannot receive an old answer.
 type PendingRequest = { live: boolean; retire?: () => void }
 
-export type BridgeHostRequestDeps = {
+type BridgeHostRequestDeps = {
   client: RpcClient
+  hostId: string | undefined
   isIdTaken: (id: string) => boolean
   sendReply: (id: string, payload: RpcResponse) => void
   sendError: (id: string, error: unknown) => void
@@ -59,7 +62,7 @@ export class BridgeHostRequests {
     return true
   }
 
-  // Replay the exact argument arity for the golden recorder. Fence native requests here; native subscriptions are fenced separately in handleSubscribe.
+  // Fence native requests here; native subscriptions are fenced separately in handleSubscribe.
   private forward(message: RequestMessage, record: PendingRequest): Promise<RpcResponse> {
     const { client } = this.deps
     if (isBridgeNativeMethod(message.method)) {
@@ -78,12 +81,10 @@ export class BridgeHostRequests {
     if (bound) {
       return this.forwardExact(message, params, record)
     }
-    if (options !== undefined) {
-      return client.sendRequest(message.method, params, options)
+    if (message.method === 'status.get' && params === undefined && message.envelope === undefined) {
+      return sendHostStatusRead(client, options)
     }
-    return 'params' in message
-      ? client.sendRequest(message.method, params)
-      : client.sendRequest(message.method)
+    return client.sendRequest(message.method, params, options)
   }
 
   private async forwardExact(
@@ -129,13 +130,13 @@ export class BridgeHostRequests {
   }
 
   open(message: RequestMessage): void {
-    const { id } = message
+    const { id, method } = message
     // Refuse a colliding newcomer without settling the existing request under that id.
     if (this.pending.has(id) || this.deps.isIdTaken(id)) {
       this.deps.sendError(id, this.deps.capExceeded('that id is already in flight'))
       return
     }
-    const cap = bridgePendingRequestCap(isBridgeNativeMethod(message.method))
+    const cap = bridgePendingRequestCap(isBridgeNativeMethod(method))
     if (this.inFlight >= cap) {
       this.deps.sendError(id, this.deps.capExceeded(`over ${cap} requests`))
       return
@@ -154,6 +155,15 @@ export class BridgeHostRequests {
     void answer.then(
       (payload) => {
         this.inFlight -= 1
+        // A closed page loses its reply, but the host still needs the cleanup warning.
+        if (
+          method === 'bots.delete' &&
+          this.deps.hostId &&
+          payload.ok &&
+          botDeleteReply.safeParse(payload.result).data?.googleSetupCleanupUnconfirmed
+        ) {
+          rememberBotCleanupWarning(this.deps.hostId)
+        }
         if (this.settle(id, record)) {
           this.deps.sendReply(id, payload)
         }

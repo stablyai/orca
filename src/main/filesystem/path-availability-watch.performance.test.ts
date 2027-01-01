@@ -1,80 +1,71 @@
-import { resolve } from 'node:path'
-import { EventEmitter } from 'node:events'
-import { afterEach, expect, it, vi } from 'vitest'
+// Incident (#91260): folders on a dead network mount never answer. Four of them held all four Node
+// file threads and stopped every file read.
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setImmediate as nextTurn } from 'node:timers/promises'
+import type { Worker } from 'node:worker_threads'
+import { expect, it, vi } from 'vitest'
+import type * as WorkerThreadSpawn from '../worker-threads/worker-thread-spawn'
 import { watchForPathAvailability } from './path-availability-watch'
 
-const { close, stat, watch } = vi.hoisted(() => ({ close: vi.fn(), stat: vi.fn(), watch: vi.fn() }))
-vi.mock('node:fs', async (original) => ({ ...(await original<object>()), watch }))
-vi.mock('node:fs/promises', async (original) => ({ ...(await original<object>()), stat }))
-
-afterEach(() => {
-  vi.useRealTimers()
-  vi.clearAllMocks()
+const mainLooks = vi.hoisted((): string[] => [])
+const threads: Worker[] = []
+vi.mock('node:fs/promises', async (original) => {
+  const actual = await original<typeof FsPromises>()
+  return {
+    ...actual,
+    stat: (path: string) => {
+      mainLooks.push(path)
+      return actual.stat(path)
+    }
+  }
+})
+// Blocks the look's own thread the way a dead mount does.
+const HANG = 'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)'
+vi.mock('../worker-threads/worker-thread-spawn', async (original) => {
+  const actual = await original<typeof WorkerThreadSpawn>()
+  return {
+    ...actual,
+    spawnWorkerThread: (
+      source: string,
+      options: Parameters<typeof actual.spawnWorkerThread>[1]
+    ) => {
+      // An async stat there would use the same four file threads as the app.
+      expect(source).toContain('statSync(path)')
+      const look = `(/dead-\\d$/.test(path) && ${HANG}, statSync(path))`
+      const thread = actual.spawnWorkerThread(source.replace('statSync(path)', look), options)
+      threads.push(thread)
+      return thread
+    }
+  }
 })
 
-it.each([12, 120])(
-  'bounds idle probes and closes the shared parent watch for %i paths',
-  async (count) => {
-    vi.useFakeTimers()
-    const parent = resolve('unavailable-paths')
-    const ready = vi.fn()
-    watch.mockImplementation(() => Object.assign(new EventEmitter(), { close }))
-    stat.mockImplementation(async (path: string) => {
-      if (path === parent) {
-        return { isDirectory: () => true }
-      }
-      throw Object.assign(new Error('offline'), { code: 'ENOENT' })
-    })
-    const stop = Array.from({ length: count }, (_, i) =>
-      watchForPathAvailability(resolve(parent, `worktree-${i}`), ready)
-    )
-    try {
-      await vi.advanceTimersByTimeAsync(30_000)
-      // Seven batches including the initial probe, at most eight unavailable leaves per batch.
-      const leaves = stat.mock.calls.filter(([path]) => path !== parent)
-      expect(leaves.length).toBeLessThanOrEqual(56)
-      expect(leaves.length).toBeGreaterThanOrEqual(8)
-      expect(watch).toHaveBeenCalledTimes(1)
-      expect(ready).not.toHaveBeenCalled()
-    } finally {
-      stop.forEach((dispose) => dispose())
-    }
-    expect(close).toHaveBeenCalledTimes(1)
-    const settledProbes = stat.mock.calls.length
-    await vi.advanceTimersByTimeAsync(60_000)
-    expect(stat.mock.calls).toHaveLength(settledProbes)
-  }
-)
-
-it('admits a successor when eight canceled owners leave unsettled stats', async () => {
-  vi.useFakeTimers()
-  const parent = resolve('unavailable-paths')
-  const successor = resolve(parent, 'ready')
-  const abandoned: (() => void)[] = []
-  const ready = vi.fn()
-  watch.mockImplementation(() => Object.assign(new EventEmitter(), { close }))
-  stat.mockImplementation(async (path: string) => {
-    if (path === parent || path === successor) {
-      return { isDirectory: () => true }
-    }
-    return new Promise((settle) => abandoned.push(() => settle({ isDirectory: () => true })))
-  })
-  const stop = Array.from({ length: 8 }, (_, i) =>
-    watchForPathAvailability(resolve(parent, `offline-${i}`), ready)
+it('sees a returning folder and uses no file thread while four others hang', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const root = mkdtempSync(join(tmpdir(), 'orca-missing-path-'))
+  const deadReady = vi.fn()
+  const stops = [0, 1, 2, 3].map((i) =>
+    watchForPathAvailability(join(root, `dead-${i}`), deadReady)
   )
-  let stopSuccessor: (() => void) | undefined
+  const back = join(root, 'back')
+  const seen = vi.fn()
+  stops.push(watchForPathAvailability(back, seen))
+  mkdirSync(back)
   try {
-    await vi.advanceTimersByTimeAsync(16_000)
-    expect(abandoned).toHaveLength(8)
-    stop.forEach((dispose) => dispose())
-    stopSuccessor = watchForPathAvailability(successor, ready)
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(ready).toHaveBeenCalledTimes(1)
-    expect(abandoned).toHaveLength(8)
+    for (let turns = 0; seen.mock.calls.length === 0 && turns < 100_000; turns++) {
+      await vi.advanceTimersByTimeAsync(1)
+      await nextTurn()
+    }
+    expect(seen).toHaveBeenCalledOnce()
+    expect(threads).toHaveLength(5)
+    expect(mainLooks).toEqual([])
+    expect(deadReady).not.toHaveBeenCalled()
   } finally {
-    stop.forEach((dispose) => dispose())
-    stopSuccessor?.()
-    abandoned.forEach((settle) => settle())
-    await vi.advanceTimersByTimeAsync(0)
+    stops.forEach((stop) => stop())
+    vi.useRealTimers()
+    await Promise.all(threads.map((thread) => thread.terminate()))
+    rmSync(root, { recursive: true, force: true })
   }
 })

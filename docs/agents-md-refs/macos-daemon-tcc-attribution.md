@@ -49,6 +49,50 @@ Only Developer ID builds exercise the helper path in practice. A local ad hoc bu
 requirement is a cdhash, which the helper (a different binary) cannot match, so it falls back to the
 fork.
 
+## The Bun helper
+
+`macos-daemon-v5`, and `macos-daemon-v5-x64` on Intel (both off by default), run the daemon on Bun AOT instead of Node. Names with `jit`
+are historical: the first version had a JIT. The provider
+relay stays on Node, and so does every install the switch does not select.
+
+- **Same identity.** `macos-daemon-jit-host-bundle.cjs` builds a second `Orca Agents.app` from the release's
+  own Node helper: the same Info.plist, signed native helpers, identifier, team, entitlements and executable
+  UUID. The sealed `OrcaAgentsRuntime` key tells the two apart. Any other difference fails the build.
+- **Separate download.** It is a release asset, not part of the app. Selected installs fetch it in the
+  background for the running version, and for the next one as soon as an update is offered
+  (`daemon-jit-delivery.ts`). It lands beside the Node copies, so macOS sees the same kind of path.
+- **Hourlies.** `publish-hourly-mac-daemon-jit-runtime.yml` compiles the helper beside each hourly. The hourly's app job
+  signs it like the Node helper and notarizes both in one submission, because Apple asks for at most 75 a day. If the
+  helper is late or refused, the app is notarized alone and that hourly stays on Node. Set the repository variable
+  `ORCA_HOURLY_MAC_DAEMON` to `off` to stop all of this.
+- **Nothing downloaded runs early.** `macos-daemon-jit-install.ts` checks the size limits and checksums, unpacks
+  regular files only, requires the running app's designated requirement plus notarization, then the sealed
+  version and kind. Only then does the self-check run. The `ready-for` file marks a copy that passed.
+- **A terminal never waits for it.** A launch uses a ready copy of the running version or starts Node as
+  before, and nothing replaces a running daemon. A copy that passes its checks and still fails under launchd
+  falls back to Node after at most 15 s, and turns the switch off for that version.
+- **Node's copy is ready too.** Verifying it takes 9 to 18 s on Intel, time a launch may not have before it forks. So once
+  the Bun helper is ready, the same background task copies and verifies Node's. Its `standby-for` file keeps it
+  for as long as that version's Bun helper. The first start after an update comes before this task.
+
+## How starts end in the field
+
+`mac_daemon_start` is one start of the terminal daemon in a packaged app, sent once it answers. A start that
+throws is `daemon_start_failed` instead. Forks, declined handovers and every start that tried Bun are always
+sent; launchd starts on Node are a 10% sample with `sample_rate`, so weight them when working out a fork rate.
+
+- `outcome`: `launchd`, `fork`, or `handover_declined` (an update kept the old daemon, because the new one could not
+  use launchd). `reason` says why launchd was not used.
+- `runtime`: `node_after_bun` means Bun was tried first and failed. A fork runs on Node too.
+- `node_copy`: `ready` (checked before this start), `made` (checked during it) or `unfinished` (it failed or
+  ran out of time first).
+- `first_after_update`: absent on the first start that keeps this record, such as a new install.
+- `duration_ms` runs from the first launch step until the daemon answers, including a failed Bun attempt.
+
+`daemon_start_failed` names a `cause` and the `stage` it failed in, on every platform. `startup_timeout` means the
+60 s limit ended the start, so read its `stage`. `duration_ms` runs from the start itself, not from the app's:
+a first terminal can ask for it much later (`on_demand`).
+
 ## Why the helper is `com.stablyai.orca`
 
 TCC records grants against the designated requirement, which for Orca is the identifier plus team.
@@ -73,6 +117,28 @@ probe keeps the existing direct launch before any hosted spawn is sent. Confirme
 uses the same folder-access notice as terminals when the app itself can read the folder. A later
 successful host read clears stale denial evidence. This checks the working folder at launch time;
 it cannot predict access to other folders a tool might later open or a grant revoked after launch.
+
+## Why the terminal host answers for its terminals
+
+Terminals belong to `orca-terminal-host`, which outlives the daemon that started it. macOS keeps
+naming that daemon as their responsible process, and Local Network access looks the responsible
+process up by PID on every connection, so once the daemon exited (an update, a crash) every terminal
+under that host lost the local network until the host itself exited (#63342).
+
+So the detached host restarts itself in place, with the same PID, files and environment, as its own
+responsible process (`native/orca-terminal-host/src/mac_responsibility.rs`), asked to by
+`--own-terminal-identity`. A running host never changes: handovers and updates keep it as it started.
+
+- **Same identity.** macOS then judges terminals by the host's signature, so it is signed with the app's
+  identifier, the app's privacy entitlements and its executable UUID. It sits in the helper's
+  `Contents/MacOS`, so prompts use the helper's name and usage descriptions and no second bundle can
+  register with LaunchServices. `verifyMacTerminalHost` fails the build when any of this drifts.
+- **Failure leaves the old behaviour.** The call it uses, `responsibility_spawnattrs_setdisclaim`, is
+  private. The host stays under the daemon when that call is missing or fails, or when the process
+  answering for it has another identifier or team, as in unsigned builds and the fork fallback.
+- **Why not a launchd job of its own.** That uses only public API, but it can stop half way: a job that
+  is registered and not running, or two hosts racing for one endpoint.
+- Terminals under a host from before this change keep the old behaviour until that host exits.
 
 ## macOS floor
 
@@ -134,7 +200,7 @@ Do not register copies explicitly (`lsregister -f` or `LSRegisterURL`).
 
 ## Executable UUID
 
-Terminal processes' responsible process is the helper, and macOS Local Network privacy maps a
+Terminal processes' responsible process is the terminal host, or the helper that started it, and macOS Local Network privacy maps a
 responsible process to an app by its main executable's `LC_UUID` (TN3179). Stock Node's UUID is
 shared by every install of that Node build, so with it Orca's terminals and any other program on
 that Node shared Local Network decisions in both directions, and LAN access was blocked while System
@@ -143,7 +209,7 @@ Settings showed Orca allowed (#21988).
 Local Network also caches one UUID per bundle id, and the helper shares `com.stablyai.orca` with
 the app. A helper UUID of its own keeps replacing the app's cached UUID and back: in testing it
 flip-flopped, blocked some terminal and app connections, and prompted again after an update. So
-packaging gives the helper exactly the main executable's UUID per CPU type (#41676: derived from
+packaging gives both exactly the main executable's UUID per CPU type (#41676: derived from
 the app id, the app's executable name and the CPU type), stable across releases.
 `verifyMacTerminalHost` and the release check fail if it drifts. The designated requirement is
 unchanged, so file-access grants are unaffected.

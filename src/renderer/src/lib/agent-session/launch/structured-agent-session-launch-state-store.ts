@@ -28,6 +28,8 @@ export type StructuredLaunchState = StructuredLaunchRecoveryState & {
   selection: StructuredLaunchSelection
   /** A host list showed the chat, so its create reply needs no protection from older lists. */
   hostListed?: true
+  /** Read back after a restart or reload, so its chat may already hold a conversation. */
+  restored?: true
   /** The bounded caller finished; this identity may still observe exact late evidence. */
   operationEnded?: true
 }
@@ -36,15 +38,6 @@ const structuredLaunchesBySessionId = new Map<string, StructuredLaunchState>()
 /** Null when the writer can't name its sessions, so subscribers re-read every launch. */
 type StructuredLaunchListener = (sessionIds: readonly string[] | null) => void
 const structuredLaunchListeners = new Set<StructuredLaunchListener>()
-
-export function structuredLaunchSessionIds(): IterableIterator<string> {
-  return structuredLaunchesBySessionId.keys()
-}
-
-export function clearStructuredLaunchStateStoreForTests(): void {
-  structuredLaunchesBySessionId.clear()
-  structuredLaunchListeners.clear()
-}
 
 export function notifyStructuredLaunchListeners(sessionIds?: string | readonly string[]): void {
   function* changes(): Generator<readonly [string, StructuredAgentLaunchPersistedRecord | null]> {

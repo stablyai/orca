@@ -1,9 +1,9 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FolderOpen, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
-import type { CliInstallStatus } from '../../../../../../shared/cli/cli-install-types'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
@@ -26,7 +26,7 @@ import { GENERAL_SETTING_ANCHORS } from '../../general/general-setting-anchors'
 import { useCliRegistrationActions } from './use-cli-registration-actions'
 import { useLocalCliSkillFreshnessName } from '../../../../hooks/skills/freshness/use-local-cli-skill-freshness-name'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
 import { getShowInFileManagerLabel } from '@/lib/files/os-open/local-file-manager-label'
 
@@ -38,17 +38,29 @@ type CliSectionProps = {
   wslCapabilitiesLoading?: boolean
 }
 
-function getInstallDescription(platform: string): string {
+function getInstallDescription(platform: string, t: Translate = translate): string {
   if (platform === 'darwin') {
-    return 'Register `orca` in /usr/local/bin.'
+    return t(
+      'auto.components.settings.CliSection.installDescription.darwin',
+      'Register `orca` in /usr/local/bin.'
+    )
   }
   if (platform === 'linux') {
-    return 'Register `orca-ide` in ~/.local/bin.'
+    return t(
+      'auto.components.settings.CliSection.installDescription.linux',
+      'Register `orca-ide` in ~/.local/bin.'
+    )
   }
   if (platform === 'win32') {
-    return 'Register `orca` in your user PATH.'
+    return t(
+      'auto.components.settings.CliSection.installDescription.win32',
+      'Register `orca` in your user PATH.'
+    )
   }
-  return 'CLI registration is not yet available on this platform.'
+  return t(
+    'auto.components.settings.CliSection.installDescription.unsupported',
+    'CLI registration is not yet available on this platform.'
+  )
 }
 
 function getFallbackCommandName(platform: string): string {
@@ -102,7 +114,7 @@ export function CliSection({
 
   const closeDialog = useCallback((): void => setDialogOpen(false), [])
   const commandName = status?.commandName ?? getFallbackCommandName(currentPlatform)
-  const { busyAction, installFailure, clearInstallFailure, install, remove } =
+  const { busyAction, statusRegion, installFailure, clearInstallFailure, install, remove } =
     useCliRegistrationActions({
       commandName,
       mountedRef,
@@ -110,34 +122,44 @@ export function CliSection({
       onSettled: closeDialog
     })
 
-  const refreshStatus = useCallback(async (): Promise<void> => {
-    setLoading(true)
-    clearInstallFailure()
-    try {
-      handleStatusChange(await window.api.cli.getInstallStatus())
-    } catch (error) {
-      if (mountedRef.current) {
-        toast.error(
-          error instanceof Error
-            ? formatCliUserFacingDetail(error.message) || error.message
-            : translate(
-                'auto.components.settings.CliSection.7baec27029',
-                'Failed to load CLI status.'
-              )
+  // Mount reads reuse the cached shell PATH; the refresh button re-probes the login shell.
+  const refreshStatus = useCallback(
+    async (refreshShellPath = false): Promise<void> => {
+      setLoading(true)
+      clearInstallFailure()
+      try {
+        const nextStatus = await window.api.cli.getInstallStatus(
+          refreshShellPath ? { refreshShellPath: true } : undefined
         )
+        handleStatusChange(nextStatus)
+      } catch (error) {
+        if (mountedRef.current) {
+          toast.error(
+            error instanceof Error
+              ? formatCliUserFacingDetail(error.message) || error.message
+              : translate(
+                  'auto.components.settings.CliSection.7baec27029',
+                  'Failed to load CLI status.'
+                )
+          )
+        }
+      } finally {
+        if (mountedRef.current) {
+          setLoading(false)
+        }
       }
-    } finally {
-      if (mountedRef.current) {
-        setLoading(false)
-      }
-    }
-  }, [clearInstallFailure, handleStatusChange, mountedRef])
+    },
+    [clearInstallFailure, handleStatusChange, mountedRef]
+  )
 
   useEffect(() => {
     void refreshStatus()
   }, [refreshStatus])
 
   const pathStatusUnknown = currentPlatform === 'win32' && status?.pathConfigured === null
+  // A registration of the user's own stays removable and repairable.
+  const packagedCommandPath =
+    status?.state === 'not_installed' ? status.packagedCommandPath : undefined
   const isEnabled = status?.state === 'installed' && !pathStatusUnknown
   const isSupported = status?.supported ?? false
   const isBrowserManaged = status?.unsupportedReason === 'launch_mode_unavailable'
@@ -176,12 +198,17 @@ export function CliSection({
                     )
                   : showDiagnostics
                     ? formatCliUserFacingDetail(status?.detail) ||
-                      getInstallDescription(currentPlatform)
-                    : t(
-                        'settings.general.cli.description',
-                        'Orca’s own terminals already have it.'
-                      )}
+                      getInstallDescription(currentPlatform, t)
+                    : packagedCommandPath
+                      ? t('auto.lib.cli.detail.registeredAt', 'Registered at {{path}}.', {
+                          path: packagedCommandPath
+                        })
+                      : t(
+                          'settings.general.cli.description',
+                          'Orca’s own terminals already have it.'
+                        )}
               </p>
+              {statusRegion}
             </div>
             <div className="flex items-center gap-2">
               <TooltipProvider>
@@ -190,7 +217,7 @@ export function CliSection({
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      onClick={() => void refreshStatus()}
+                      onClick={() => void refreshStatus(true)}
                       disabled={loading || busyAction !== null}
                       aria-label={t(
                         'auto.components.settings.CliSection.52e640f3a0',
@@ -208,8 +235,14 @@ export function CliSection({
               {!isBrowserManaged ? (
                 <Switch
                   aria-label={shellCommandLabel}
-                  checked={isEnabled}
-                  disabled={loading || !isSupported || pathStatusUnknown || busyAction !== null}
+                  checked={isEnabled || Boolean(packagedCommandPath)}
+                  disabled={
+                    loading ||
+                    !isSupported ||
+                    pathStatusUnknown ||
+                    Boolean(packagedCommandPath) ||
+                    busyAction !== null
+                  }
                   onCheckedChange={() => setDialogOpen(true)}
                   className="disabled:opacity-60"
                 />
@@ -240,12 +273,6 @@ export function CliSection({
                 'auto.components.settings.CliSection.7f2747f7dd',
                 'is not currently visible on PATH for this shell.'
               )}
-            </p>
-          ) : null}
-
-          {!loading && !isSupported && !isBrowserManaged && status?.detail ? (
-            <p className="text-xs text-muted-foreground">
-              {formatCliUserFacingDetail(status.detail)}
             </p>
           ) : null}
 

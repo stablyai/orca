@@ -1,13 +1,15 @@
 import { StyleSheet } from 'react-native'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { glassSurface } from '../../components/glass/glass-surface'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 const FLOATING_CONTROLS_BOTTOM = spacing.md
 const LOAD_EARLIER_HEIGHT = 44
-const RETRY_PILL_HEIGHT = 28
+const RETRY_PILL_HEIGHT = 36
 
-export const stylesSheet = themedStyleSheet((colors) => ({
-  hidden: { display: 'none' },
+export const stylesSheet = themedStyleSheet((colors, scheme) => ({
+  // The chat's ground, for where its column has ridden up with the keyboard.
+  gestureRoot: { flex: 1, backgroundColor: colors.chatCanvas },
   root: {
     flex: 1,
     backgroundColor: colors.chatCanvas
@@ -20,9 +22,13 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     paddingBottom: spacing.xs
   },
   inputLockStatus: {
+    ...type.chatMeta,
     flexShrink: 1,
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
+    color: colors.textSecondary
+  },
+  startFailure: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.xs
   },
   sendError: {
     alignItems: 'center',
@@ -35,9 +41,9 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm
   },
   sendErrorText: {
+    ...type.chatMeta,
     flexShrink: 1,
     color: colors.statusRed,
-    fontSize: typography.metaSize,
     fontWeight: '600'
   },
   floatingControls: {
@@ -48,13 +54,16 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm
   },
+  floatingControlsInRail: { display: 'none' },
   listWrap: {
     flex: 1,
     position: 'relative'
   },
+  listFill: { flex: 1 },
   // Clear of the edge fades at either end.
   listContent: {
-    paddingVertical: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xl,
     flexGrow: 1
   },
   fab: {
@@ -63,42 +72,46 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
+    ...glassSurface('control', scheme, {
+      backgroundColor: colors.bgRaised,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.borderSubtle
+    })
   },
   loadEarlier: {
     alignItems: 'center',
     justifyContent: 'center',
-    height: LOAD_EARLIER_HEIGHT
+    minHeight: LOAD_EARLIER_HEIGHT
   },
+  // Large text puts Try Again under the sentence.
   loadEarlierFailed: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md
   },
   retryPill: {
     justifyContent: 'center',
-    height: RETRY_PILL_HEIGHT,
+    minHeight: RETRY_PILL_HEIGHT,
+    paddingVertical: spacing.xxs,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
+    borderRadius: radii.button,
+    backgroundColor: colors.translucentFill
   },
   retryPillPressed: {
     opacity: feedback.pressedOpacity
   },
   retryPillLabel: {
+    ...type.chatMeta,
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
     fontWeight: '600'
   },
   loadEarlierFailedText: {
+    ...type.chatMeta,
     flexShrink: 1,
     color: colors.textMuted,
-    fontSize: typography.metaSize,
     textAlign: 'center'
   }
 }))

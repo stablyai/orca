@@ -1,35 +1,76 @@
+import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
+import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
+import { inheritedCodexEffort } from '../catalog/codex-structured-session-options'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import {
   codexMessageInputOptions,
   compileCodexMessageOptions
-} from '../../../../shared/agent-session/options/codex-message-compiler'
+} from '#shared/agent-session/options/codex-message-compiler'
 import { steerCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { turnInputFor } from './codex-structured-message-options'
+import { prepareCodexKickoffTurn, requestCodexTurn } from './codex-structured-message-options'
 import { reportedCodexPermissionMode } from '../threads/codex-structured-thread-open'
 import { admitCodexTurnPermission } from './codex-structured-turn-permission'
 import {
   agentSessionFailureFact,
   providerDiagnosticOf
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalTurnJoin } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentJournalTurnJoin } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
+import { codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
+import { codexTurnModel } from './codex-structured-turn-model'
+
+type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
+
+/** The effort carried from `last` to `model`: another model without it runs its own default, if listed. */
+function carriedEffort(
+  last: { model?: string; effort?: string } | undefined,
+  model: string | undefined,
+  models: ReturnType<typeof captureCodexMessageCompilerInputs>['models']
+): string | undefined {
+  if (!last?.effort || last.effort === 'none' || !last.model) {
+    return last?.effort
+  }
+  const listed = models.find((entry) => entry.id === model)
+  return !listed?.efforts?.length || listed.efforts.includes(last.effort)
+    ? last.effort
+    : listed.efforts.find((effort) => effort === listed.defaultEffort)
+}
+
+function reconcileCarriedEffort(
+  retained: Record<string, string>,
+  sameModel: boolean,
+  carried: string | undefined
+): string | undefined {
+  if (sameModel && retained.effort && retained.effort !== carried) {
+    // A failed write cannot confirm that the replacement ran.
+    delete retained.effort
+    return carried
+  }
+  if (retained.effort && carried) {
+    retained.effort = carried
+  } else {
+    delete retained.effort
+  }
+  return undefined
+}
 
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
   host: CodexTurnHost,
-  input: CodexTurnInput & {
+  input: TargetedTurnInput & {
     timeoutMs?: number
     onReply?: () => void
   }
 ): Promise<{ turnId: string | null; via: AgentJournalTurnJoin } | false> {
+  // Steering has no model override either; reject cross-provider input before it can be sent.
+  codexTurnModel(host, input.turnOptions ? input.turnOptions.model : host.options.get('model'))
   // Arm before writing: echoes and turn/started can arrive before the reply.
   if (!host.dispatchEchoes.arm(input.clientMessageId, input.requestedAt)) {
     return false
@@ -37,14 +78,18 @@ export async function startCodexTurn(
   // Interrupt-acknowledged turns cannot take steers while awaiting completion.
   const steerable = (turnId: string | null | undefined): turnId is string =>
     typeof turnId === 'string' && turnId !== '' && !host.abortedTurnIds?.has(turnId)
-  let runningTurnId: string | null
-  try {
-    runningTurnId = await codexRunningOrOpeningTurn(host, input.signal)
-  } catch (error) {
+  if (input.liveTurnId !== undefined) {
+    const id = input.liveTurnId
+    if (host.activeTurnIds?.has(id) && steerable(id)) {
+      const steered = await steerCodexTurn(host, id, input)
+      if (steered) {
+        return steered
+      }
+    }
     host.dispatchEchoes.disarm(input.clientMessageId)
-    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-    throw error
+    refuseLiveInput()
   }
+  const { runningTurnId, kickoffModels } = await prepareCodexKickoffTurn(host, input)
   let steered = steerable(runningTurnId) ? await steerCodexTurn(host, runningTurnId, input) : null
   // Retry steering once if another turn opened during the refused request.
   const runningSince = steered ? undefined : [...(host.activeTurnIds ?? [])].at(-1)
@@ -56,10 +101,12 @@ export async function startCodexTurn(
   }
   let previousApplied = host.appliedTurnOptions
   let previousInput = host.appliedTurnInputOptions
+  let retainedApplied: Record<string, string> = {}
   let previousOptions: Map<string, string> | null | undefined
   let requested: Readonly<Record<string, string>> = {}
   let inputChoices: Readonly<Record<string, string | undefined>> = {}
   let requestControls: Record<string, string> = {}
+  let replacementEffort: string | undefined
   let enqueued = false
   let discardSettingsAttempt: (() => void) | undefined
   const enqueue = (
@@ -81,6 +128,7 @@ export async function startCodexTurn(
     previousInput = host.appliedTurnInputOptions
     inputChoices = input.executionOptions ?? input.turnOptions ?? Object.fromEntries(host.options)
     previousOptions = input.turnOptions ? new Map(host.options) : null
+    const choices = input.turnOptions ?? Object.fromEntries(host.options)
     if (input.turnOptions) {
       host.options.clear()
       for (const [key, value] of Object.entries(
@@ -89,39 +137,52 @@ export async function startCodexTurn(
         host.options.set(key, value)
       }
     }
+    const compilerInputs = captureCodexMessageCompilerInputs(host, kickoffModels)
     requested = {
       interactionMode: 'default',
-      ...compileCodexMessageOptions(
-        captureCodexMessageCompilerInputs(host),
-        input.turnOptions ?? Object.fromEntries(host.options)
-      )
+      ...compileCodexMessageOptions(compilerInputs, choices)
     }
-    const { interactionMode, ...nativeOptions } = requested
+    const model = requested.model ?? previousApplied?.model ?? host.reportedOptions?.model
+    const sentModel = codexTurnModel(host, model)
+    const sent: Record<string, string> = {
+      ...requested,
+      ...(requested.model !== undefined && sentModel ? { model: sentModel } : {})
+    }
+    const { interactionMode, ...nativeOptions } = sent
+    const last = previousApplied?.effort ? previousApplied : host.reportedOptions
+    const sameModel = !!model && last?.model === model
+    let carried: string | undefined
+    if (inputChoices.effort === undefined && nativeOptions.effort === undefined) {
+      carried = sameModel
+        ? inheritedCodexEffort(host.catalogAccess, model, last?.effort)
+        : carriedEffort(last, model, compilerInputs.models)
+    }
     const collaborationMode = {
       mode: interactionMode,
       settings: {
-        model: nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model,
-        reasoning_effort:
-          nativeOptions.effort ?? previousApplied?.effort ?? host.reportedOptions?.effort ?? null,
+        model: sentModel,
+        // A pick dropped as unsupported must not bring back the thread's earlier effort.
+        reasoning_effort: nativeOptions.effort ?? carried ?? null,
         developer_instructions: null
       }
     }
     requestControls = {
       ...requested,
-      ...(collaborationMode.settings.model ? { model: collaborationMode.settings.model } : {}),
+      ...(model ? { model } : {}),
       ...(collaborationMode.settings.reasoning_effort
         ? { effort: collaborationMode.settings.reasoning_effort }
         : {})
     }
-    const known = { ...previousApplied }
+    retainedApplied = { ...previousApplied }
+    replacementEffort = reconcileCarriedEffort(retainedApplied, sameModel, carried)
     const knownInput = { ...previousInput }
     for (const key of new Set([...Object.keys(requested), ...Object.keys(inputChoices)])) {
-      delete known[key]
+      delete retainedApplied[key]
       delete knownInput[key]
     }
-    host.appliedTurnOptions = known
+    host.appliedTurnOptions = retainedApplied
     host.appliedTurnInputOptions = knownInput
-    discardSettingsAttempt = host.appliedSettings?.attempt(requested)
+    discardSettingsAttempt = host.appliedSettings?.attempt(sent)
     enqueued = true
     // turn/start can steer into a running turn, or one Codex answered but Orca has not yet seen
     // start: an echo in one of these joined it.
@@ -130,43 +191,39 @@ export async function startCodexTurn(
       host.dispatchEchoes.answeredUnopenedTurn(host.threadId, open),
       host.dispatchEchoes.answeredTurnLeftUnopened(host.threadId, open)
     ].filter((turnId): turnId is string => turnId !== null)
-    host.dispatchEchoes.expect(
-      input.clientMessageId,
-      host.threadId,
-      'start',
-      turnInputFor(host, body),
-      undefined,
-      [...open, ...opening]
-    )
+    host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'start', undefined, [
+      ...open,
+      ...opening
+    ])
     const previousMode = host.permissions?.appliedMode
     if (host.permissions && mode) {
       host.permissions.appliedMode = mode
     }
     return {
       kind: 'sent' as const,
-      response: host.connection
-        .request(
-          'turn/start',
-          {
-            threadId: host.threadId,
-            clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, body),
-            ...permission,
-            ...nativeOptions,
-            collaborationMode
-          },
-          {
-            timeoutMs: input.timeoutMs,
-            onReply: (reply) => {
-              // Record before the rest of the reply's stdout chunk is translated.
-              const turnId = readCodexTurnId(reply)
-              if (turnId) {
-                host.dispatchEchoes.repliedTurn(input.clientMessageId, host.threadId, turnId)
-              }
-              input.onReply?.()
+      response: requestCodexTurn(
+        host,
+        'turn/start',
+        { body, mcpAppContext: input.mcpAppContext },
+        {
+          threadId: host.threadId,
+          clientUserMessageId: input.clientMessageId,
+          ...permission,
+          ...nativeOptions,
+          collaborationMode
+        },
+        {
+          timeoutMs: input.timeoutMs,
+          onReply: (reply) => {
+            // Record before the rest of the reply's stdout chunk is translated.
+            const turnId = readCodexTurnId(reply)
+            if (turnId) {
+              host.dispatchEchoes.repliedTurn(input.clientMessageId, host.threadId, turnId)
             }
+            input.onReply?.()
           }
-        )
+        }
+      )
         .catch((error: unknown) => {
           if (
             host.permissions &&
@@ -210,7 +267,11 @@ export async function startCodexTurn(
     }
     throw error
   }
-  host.appliedTurnOptions = { ...previousApplied, ...requested }
+  host.appliedTurnOptions = {
+    ...retainedApplied,
+    ...requested,
+    ...(replacementEffort ? { effort: replacementEffort } : {})
+  }
   host.appliedTurnInputOptions = codexMessageInputOptions(
     inputChoices,
     {
@@ -227,7 +288,7 @@ export async function startCodexTurn(
 /** Replies establish admission; exact echoes establish identity. Timeouts cannot disprove delivery. */
 export async function dispatchCodexTurn(
   session: CodexTurnHost,
-  input: CodexTurnInput & { sessionId: string },
+  input: TargetedTurnInput & { sessionId: string },
   timeoutMs: number | undefined
 ): Promise<AgentSessionDispatchOutcome> {
   let answer: { turnId: string | null; via: AgentJournalTurnJoin } | false
@@ -236,8 +297,15 @@ export async function dispatchCodexTurn(
   const onReply = (): void => {
     answeredAt = session.dispatchEchoes.tick()
   }
+  // Taken only once the write may have reached Codex; a send admitted again carries it then.
+  const context = peekMcpAppModelContext(input.sessionId)
   try {
-    answer = await startCodexTurn(session, { ...input, timeoutMs, onReply })
+    answer = await startCodexTurn(session, {
+      ...input,
+      ...(context ? { mcpAppContext: context.text } : {}),
+      timeoutMs,
+      onReply
+    })
   } catch (error) {
     if (error instanceof StructuredAgentSessionInputNotAdmitted) {
       throw error
@@ -257,6 +325,7 @@ export async function dispatchCodexTurn(
       }
     }
     // Transport failure may follow a successful write; keep correlation for a later echo.
+    context?.delivered()
     session.dispatchEchoes.answered(
       input.clientMessageId,
       answeredAt ?? session.dispatchEchoes.tick()
@@ -266,6 +335,7 @@ export async function dispatchCodexTurn(
   if (!answer) {
     return { state: 'rejected', ...codexDispatchRejection(agentSessionFailureFact('queueFull')) }
   }
+  context?.delivered()
   // An answer read after the turn it names already ended is settled by that end.
   if (answer.turnId) {
     session.dispatchEchoes.bindTurn(

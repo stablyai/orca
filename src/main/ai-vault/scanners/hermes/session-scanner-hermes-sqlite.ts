@@ -1,15 +1,15 @@
-import type {
-  AiVaultScanIssue,
-  AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { buildOpenCodeSqliteCandidatePath } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import type { AiVaultScanIssue, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { buildOpenCodeSqliteCandidatePath } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import {
   createAccumulator,
   finalizeSession,
   updateTimeline
 } from '../../parsing/session-scanner-accumulator'
-import { addDecodedSessionMessage } from '../../parsing/session-scanner-messages'
+import {
+  addDecodedSessionMessage,
+  applyOrcaWorkerOpening
+} from '../../parsing/session-scanner-messages'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import {
@@ -179,7 +179,7 @@ export function listHermesSqliteSessions(args: {
             mtimeMs: activity.updatedMs,
             modifiedAt: new Date(activity.updatedMs).toISOString(),
             // Times alone miss rewinds and in-place rewrites; the revision moves with every one.
-            sizeBytes: activity.revision
+            revision: activity.revision
           },
           codexHome: null
         })
@@ -267,24 +267,34 @@ export function parseHermesSqliteSession(args: {
       accumulator.messageCount = turns.length
       updateTimeline(accumulator, activity.createdMs)
       updateTimeline(accumulator, activity.updatedMs)
-      // Most Hermes rows carry a title; only untitled rows and full-prompt reads need the first turn.
-      const fullPrompt = shouldCaptureFullFirstUserPrompt()
-      if (!accumulator.title || fullPrompt) {
-        const firstUser = firstUserTextParts(db, schema, turns, fullPrompt).join('\n')
-        accumulator.title ??= normalizeTitleText(firstUser)
-        if (fullPrompt) {
-          accumulator.firstUserPrompt = extractFullFirstUserPromptText(firstUser)
-        }
-      }
       const shown = includeTools ? displayed : turns.slice(-PREVIEW_TURNS)
       if (!includeTools && turns.length > shown.length) {
         accumulator.previewMessagesTruncated = true
+      }
+      // Read the first turn when untitled, copying the full prompt, or when the preview window omits it.
+      const fullPrompt = shouldCaptureFullFirstUserPrompt()
+      if (!accumulator.title || fullPrompt || accumulator.previewMessagesTruncated) {
+        const firstUser = firstUserTextParts(db, schema, turns, fullPrompt).join('\n')
+        const task = firstUser ? applyOrcaWorkerOpening(accumulator, firstUser) : null
+        accumulator.title ??= task ?? normalizeTitleText(firstUser)
+        if (fullPrompt) {
+          accumulator.firstUserPrompt = extractFullFirstUserPromptText(firstUser)
+        }
       }
       for (const row of readMessageBodies(db, schema, shown, {
         full: includeTools,
         tools: includeTools
       })) {
-        addDecodedSessionMessage(accumulator, decodeHermesMessage(row, includeTools), {
+        const decoded = decodeHermesMessage(row, includeTools)
+        if (!accumulator.sessionOrigin && decoded.role === 'user') {
+          const opening = decoded.blocks
+            .flatMap((block) => (block.kind === 'text' ? [block.text] : []))
+            .join('\n')
+          if (opening.trim()) {
+            applyOrcaWorkerOpening(accumulator, opening)
+          }
+        }
+        addDecodedSessionMessage(accumulator, decoded, {
           seedFirstUserPrompt: false
         })
       }
@@ -297,9 +307,13 @@ export function captureHermesSqliteSession(args: {
   dbPath: string
   sessionId: string
   platform: NodeJS.Platform
+  keepOrcaContext?: boolean
 }): { session: AiVaultSession | null; messages: TranscriptMessage[] } {
   const { result, messages } = captureWithTextBudget('Hermes', (sink) =>
-    parseHermesSqliteSession({ ...args, messages: sink })
+    parseHermesSqliteSession({
+      ...args,
+      messages: { ...sink, keepOrcaContext: args.keepOrcaContext }
+    })
   )
   return { session: result, messages }
 }

@@ -7,6 +7,9 @@ import type {
   GitCommitCompareSummary
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type {
   BranchCompareSnapshot,
   CombinedDiffAlternate,
@@ -15,7 +18,8 @@ import type {
   ConflictReviewState,
   DiffSource,
   OpenCheckRunDetailsState,
-  OpenConflictMetadata
+  OpenConflictMetadata,
+  PullRequestDiffSnapshot
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
 
 export type BranchCompareLike = Pick<
@@ -29,6 +33,21 @@ export type CommitCompareLike = Pick<
 > & {
   subject?: string
   message?: string
+}
+
+export type PullRequestFileDiffEntry = Pick<GitHubPRFile, 'path' | 'oldPath' | 'status'> & {
+  isBinary?: boolean
+}
+
+export type PullRequestDiffContext = {
+  provider?: 'github'
+  repoId: string
+  repoPath: string
+  sourceContext?: TaskSourceContext | null
+  prNumber: number
+  prRepo?: GitHubRepositoryIdentity | null
+  baseSha: string
+  headSha: string
 }
 
 // Check mode before filePath: OpenFile is not a discriminated union and conflict-review paths name roots, not files.
@@ -48,6 +67,7 @@ export type OpenFile = {
   /** Host grant for a file outside every workspace on `runtimeEnvironmentId`; never persisted. */
   terminalArtifactGrantId?: string
   /** Host provenance captured when the tab opened; mutations reject replacement owners. */
+  sourceControlOwnerHostId?: ExecutionHostId
   operationProvenance?: EditorFileOperationProvenance
   /** Why: preview tabs mirror a source file's live draft; storing its ID lets the preview follow unsaved edits without becoming editable. */
   markdownPreviewSourceFileId?: string
@@ -56,7 +76,9 @@ export type OpenFile = {
   diffSource?: DiffSource
   branchCompare?: BranchCompareSnapshot
   commitCompare?: CommitCompareSnapshot
+  pullRequestDiff?: PullRequestDiffSnapshot
   branchOldPath?: string
+  stagedInSubmodule?: boolean
   combinedAlternate?: CombinedDiffAlternate
   combinedAreaFilter?: string
   branchEntriesSnapshot?: GitBranchChangeEntry[]
@@ -69,6 +91,8 @@ export type OpenFile = {
   isPreview?: boolean
   isUntitled?: boolean
   deleteUntouchedOnClose?: boolean
+  /** Transient: true only for newly created blank untitled tabs in this session; never persisted or set on restore. */
+  newlyCreatedUntitled?: true
   // Why: external delete/rename of an open file keeps the tab (strikethrough label); 'changed' = rewritten on disk under unsaved edits → changed-on-disk banner (#7265).
   externalMutation?: 'deleted' | 'renamed' | 'changed'
   /** Signature of the disk content this tab's edits are based on; persisted so a restore detects a changed-on-disk conflict before autosave clobbers an agent write. */
@@ -85,25 +109,34 @@ export type OpenFile = {
   checkRunDetails?: OpenCheckRunDetailsState
   // Only host-mirrored tabs may be culled on omission; locally opened tabs survive.
   mirroredFromRuntimeSession?: boolean
+  /** Its unsaved text came with a project move; gone once that is saved or discarded. */
+  fromProjectMove?: true
   // Read-only is orthogonal to mode: logs cannot edit/autosave/rename; persist only true.
   readOnly?: boolean
   /** Transient: paged CSV data must never become an editable buffer. */
   csvPreviewOnly?: boolean
   /** Why: explicit live tail, only meaningful for a read-only local log. */
   liveTail?: boolean
-  mode: 'edit' | 'diff' | 'conflict-review' | 'markdown-preview' | 'check-details' | 'git-graph'
+  mode:
+    | 'edit'
+    | 'diff'
+    | 'conflict-review'
+    | 'markdown-preview'
+    | 'check-details'
+    | 'git-graph'
+    | 'pull-request'
 }
 
 export type MarkdownViewMode = 'source' | 'rich' | 'preview'
 
-// Why: orthogonal to MarkdownViewMode; 'changes' renders diff-vs-HEAD in place of the editor without a separate tab. See reviews/changes-view-mode-plan.md.
+// Why: orthogonal to MarkdownViewMode; 'changes' renders diff-vs-HEAD in place of the editor without a separate tab.
 export type EditorViewMode = 'edit' | 'changes'
 
 /** Enough state to restore a tab via `openFile` after `closeFile`. */
 // Why: omit mirroredFromRuntimeSession so a user-reopened tab isn't treated as host-owned and culled by the next web session sync.
 export type ClosedEditorTabSnapshot = Omit<
   OpenFile,
-  'id' | 'isDirty' | 'mirroredFromRuntimeSession'
+  'id' | 'isDirty' | 'mirroredFromRuntimeSession' | 'newlyCreatedUntitled'
 > & {
   reopenId?: string
   position?: RecentlyClosedTabPosition

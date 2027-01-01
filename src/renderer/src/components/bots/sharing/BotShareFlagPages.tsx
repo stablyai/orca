@@ -2,9 +2,10 @@
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
-import { botShareFlagLabel, botShareFlagPage, botShareFlagWhere } from './bot-share-flags'
-import { BOT_SHARE_MAX_PICKS } from '../../../../../shared/rpc-contract/bots-share-params'
-import { allMemory, toggled } from '../../../../../shared/bots/bot-share-pick-lists'
+import { BOT_SHARE_MAX_PICKS } from '#shared/rpc-contract/bots-share-params'
+import { botShareFlagLabel, botShareFlagWhere } from '#shared/bots/sharing/bot-share-flag-copy'
+import { botShareFlagPage } from '#shared/bots/sharing/bot-share-pages'
+import { allMemory, toggled } from '#shared/bots/sharing/bot-share-pick-lists'
 import type { BotShareContext } from './bot-share-pages'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
 import { BotShareFlagIcon, BotShareItem, BotShareMemoryRow } from './BotShareRows'
@@ -21,7 +22,10 @@ export function MemoryList({ ctx }: { ctx: BotShareContext }): React.JSX.Element
   const total = notes.reduce((sum, note) => sum + note.lines, 0)
   return (
     <SettingsInsetGroup>
-      <div className="flex min-h-10 items-center gap-2.5 py-2 pr-2.5 pl-3 text-sm">
+      <div
+        data-inset-row=""
+        className="flex min-h-10 items-center gap-2.5 py-2 pr-2.5 pl-3 text-sm"
+      >
         <span className="min-w-0 flex-1 font-medium">{t('bots.share.all', 'All')}</span>
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
           {notes.length > BOT_SHARE_MAX_PICKS
@@ -36,7 +40,7 @@ export function MemoryList({ ctx }: { ctx: BotShareContext }): React.JSX.Element
           onCheckedChange={(on) => ctx.select({ memory: on ? most : [] })}
         />
       </div>
-      <div className="p-1">
+      <div data-inset-row="" className="p-1">
         {notes.map((note) => (
           <BotShareMemoryRow
             key={note.topic}
@@ -49,7 +53,7 @@ export function MemoryList({ ctx }: { ctx: BotShareContext }): React.JSX.Element
               .map((spot) => ({
                 kind: spot.flag.kind === 'secret' ? 'secret' : 'warning',
                 text: t('bots.share.flagOnLine', '{{flag}} on line {{line}}', {
-                  flag: botShareFlagLabel(spot.flag.kind),
+                  flag: botShareFlagLabel(spot.flag.kind, t),
                   line: spot.flag.line ?? 1
                 })
               }))}
@@ -75,13 +79,13 @@ export function SafetyCheckList({ ctx }: { ctx: BotShareContext }): React.JSX.El
     <>
       {ctx.spots.map((spot) => {
         const secret = spot.flag.kind === 'secret'
-        const page = botShareFlagPage(spot)
+        const page = botShareFlagPage(spot, t)
         return (
           <BotShareItem
             key={`${spot.flag.where}:${spot.flag.line}:${spot.flag.kind}`}
             lead={<BotShareFlagIcon kind={secret ? 'secret' : 'warning'} />}
-            title={botShareFlagLabel(spot.flag.kind)}
-            detail={botShareFlagWhere(spot)}
+            title={botShareFlagLabel(spot.flag.kind, t)}
+            detail={botShareFlagWhere(spot, t)}
             trailing={
               spot.homePath && spot.flag.line !== null ? (
                 <Button

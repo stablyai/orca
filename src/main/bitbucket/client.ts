@@ -1,7 +1,7 @@
 import type {
   CheckStatus,
   ProviderCheckSummary
-} from '../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 import {
   deriveBitbucketBuildStatus,
   summarizeBitbucketBuildStatuses,
@@ -19,6 +19,7 @@ import {
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { mainSessionFetch } from '../network/main-session-fetch'
 import { authHeaders, getEnvAuthConfig, hasAuth } from './bitbucket-auth-config'
 import { accountNameFromUser, fetchBitbucketUserResult } from './user-request'
 import {
@@ -86,7 +87,7 @@ async function requestJson<T>(
     return null
   }
   try {
-    const response = await fetch(apiUrl(config.baseUrl, path, options.searchParams), {
+    const response = await mainSessionFetch(apiUrl(config.baseUrl, path, options.searchParams), {
       headers: {
         Accept: 'application/json',
         ...authHeaders(config)
@@ -120,19 +121,30 @@ function allStateFilter(): string {
   return `(${ALL_PULL_REQUEST_STATES.map((state) => `state = "${state}"`).join(' OR ')})`
 }
 
-async function getBuildStatus(
+function forkSourceRepo(
   repo: BitbucketRepoRef,
-  headSha: string | undefined
-): Promise<{
-  status: CheckStatus
-  checksSummary?: ProviderCheckSummary
-}> {
-  if (!headSha) {
-    return { status: 'neutral' }
+  raw: RawBitbucketPullRequest
+): BitbucketRepoRef | null {
+  const source = raw.source?.repository?.full_name?.trim()
+  const destination =
+    raw.destination?.repository?.full_name?.trim() || `${repo.workspace}/${repo.repoSlug}`
+  if (!source || source.toLowerCase() === destination.toLowerCase()) {
+    return null
   }
+  const [workspace, repoSlug] = source.split('/')
+  return workspace && repoSlug ? { workspace, repoSlug } : null
+}
+
+async function readBuildStatuses(
+  repo: BitbucketRepoRef,
+  headSha: string,
+  sourceBranch: string | undefined
+): Promise<{ statuses: RawBitbucketBuildStatus[]; complete: boolean }> {
   const path = `/repositories/${encodedRepoPath(repo)}/commit/${encodeURIComponent(headSha)}/statuses`
   const statuses: RawBitbucketBuildStatus[] = []
-  let searchParams: Record<string, string> = { pagelen: '100' }
+  // Other branches can have unrelated builds on the same commit.
+  const branchFilter: Record<string, string> = sourceBranch ? { refname: sourceBranch } : {}
+  let searchParams: Record<string, string> = { pagelen: '100', ...branchFilter }
   for (let page = 0; page < MAX_BUILD_STATUS_PAGES; page++) {
     const data = await requestJson<{ values?: RawBitbucketBuildStatus[]; next?: string }>(path, {
       searchParams
@@ -142,19 +154,43 @@ async function getBuildStatus(
     }
     statuses.push(...data.values)
     if (!data.next) {
-      return {
-        status: deriveBitbucketBuildStatus(statuses),
-        checksSummary: summarizeBitbucketBuildStatuses(statuses)
-      }
+      return { statuses, complete: true }
     }
     // Reuse only the cursor query so credentials never follow a response-supplied host or path.
     const next = URL.parse(data.next)
     if (!next) {
       break
     }
-    searchParams = Object.fromEntries(next.searchParams)
+    searchParams = { ...Object.fromEntries(next.searchParams), ...branchFilter }
   }
+  return { statuses, complete: false }
+}
+
+async function getBuildStatus(
+  repo: BitbucketRepoRef,
+  raw: RawBitbucketPullRequest
+): Promise<{
+  status: CheckStatus
+  checksSummary?: ProviderCheckSummary
+}> {
+  const headSha = raw.source?.commit?.hash?.trim()
+  if (!headSha) {
+    return { status: 'neutral' }
+  }
+  const sourceBranch = raw.source?.branch?.name
+  const fork = forkSourceRepo(repo, raw)
+  // CI for a fork's PR may post to either repository.
+  const [destination, source] = await Promise.all([
+    readBuildStatuses(repo, headSha, sourceBranch),
+    fork ? readBuildStatuses(fork, headSha, sourceBranch) : null
+  ])
+  const statuses = [...destination.statuses, ...(source?.statuses ?? [])]
   const status = deriveBitbucketBuildStatus(statuses)
+  // A fork the token cannot read must not hide the destination's result.
+  const sourceSettled = !source || source.complete || source.statuses.length === 0
+  if (destination.complete && sourceSettled) {
+    return { status, checksSummary: summarizeBitbucketBuildStatuses(statuses) }
+  }
   // Unread pages may contain failing checks, so a successful prefix is not a green build.
   return { status: status === 'success' ? 'neutral' : status }
 }
@@ -163,8 +199,7 @@ async function normalizePullRequest(
   repo: BitbucketRepoRef,
   raw: RawBitbucketPullRequest
 ): Promise<BitbucketPullRequestInfo | null> {
-  const headSha = raw.source?.commit?.hash?.trim()
-  const { status, checksSummary } = await getBuildStatus(repo, headSha)
+  const { status, checksSummary } = await getBuildStatus(repo, raw)
   return mapBitbucketPullRequest(raw, status, checksSummary)
 }
 
@@ -286,6 +321,12 @@ export async function getBitbucketPullRequestForBranch(
         localGitOptions
       })
       if (!isMergedImplicitMatch && !hideOnDefaultBranch) {
+        if (raw.isUnverifiedFork) {
+          if (throwOnFailure) {
+            throw new Error('Cannot establish the branch review source')
+          }
+          return null
+        }
         return normalizePullRequest(repo, raw)
       }
     }

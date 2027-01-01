@@ -1,14 +1,14 @@
-import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
-import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
-import type { AppState } from '../../../types'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import { discardKagiPrivateInitialNavigation } from '@/lib/browser/kagi-private-initial-navigation'
+import type { BrowserSlice } from '../browser-slice-contract'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import {
   assignBrowserPageLoadingOwner,
   preserveBrowserPageLoadingOwner,
   revokeBrowserPageLoadingOwner
 } from '@/lib/browser/browser-page-loading-ownership'
-import '../../../../../../shared/orca-profiles/constants'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
+import { forwardConversionAfterNavigation } from './browser-page-conversion'
 import {
   browserWorkspaceMirrorFieldsEqual,
   findPage,
@@ -17,7 +17,7 @@ import {
   normalizeBrowserTitle,
   normalizeUrl
 } from './browser-page-records'
-import { normalizeBrowserHistoryUrl } from '../../../../../../shared/workspace-session/workspace-session-browser-history'
+import { normalizeBrowserHistoryUrl } from '#shared/workspace-session/workspace-session-browser-history'
 import {
   linkRecordWrite,
   replaceTabBuckets
@@ -31,8 +31,8 @@ import {
 // change journal lets journal readers (the bot sidebar attention reader) skip a scan of every
 // browser workspace; the spread keeps surviving keys in order, as linkRecordWrite requires.
 export function createBrowserPageStateActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   BrowserSlice,
   | 'updateBrowserTabPageState'
@@ -58,6 +58,7 @@ export function createBrowserPageStateActions(
         }
         const nextPage = {
           ...page,
+          convertedTo: forwardConversionAfterNavigation(page, updates),
           title:
             updates.title === undefined
               ? page.title
@@ -77,7 +78,8 @@ export function createBrowserPageStateActions(
             : -1
         const unifiedLabelNeedsRepair =
           unifiedIndex !== -1 && unifiedTabs[unifiedIndex]?.label !== nextPage.title
-        const pageStateUnchanged = browserPageEqual(nextPage, page)
+        const pageStateUnchanged =
+          nextPage.convertedTo === page.convertedTo && browserPageEqual(nextPage, page)
         if (updates.loading === undefined) {
           preserveBrowserPageLoadingOwner(page, pageStateUnchanged ? page : nextPage)
         } else {
@@ -120,15 +122,17 @@ export function createBrowserPageStateActions(
         }
         const nextPages = currentPages.map((entry) => (entry.id === pageId ? nextPage : entry))
         const nextWorkspace = mirrorWorkspaceFromActivePage(workspace, nextPages)
-        const nextState: Partial<AppState> = {
-          browserPagesByWorkspace: {
-            ...s.browserPagesByWorkspace,
-            [workspace.id]: nextPages
-          }
+        const browserPagesByWorkspace = {
+          ...s.browserPagesByWorkspace,
+          [workspace.id]: nextPages
         }
-        if (updates.faviconUrl !== undefined && updates.faviconUrl !== page.faviconUrl) {
+        const nextState: Partial<AppState> = { browserPagesByWorkspace }
+        linkRecordWrite(browserPagesByWorkspace, s.browserPagesByWorkspace, [workspace.id])
+        // Leaving for another site clears the tab's icon while page.url is still the page being left.
+        if (updates.faviconUrl && updates.faviconUrl !== page.faviconUrl) {
+          const normalizedPageUrl = normalizeBrowserHistoryUrl(page.url)
           const historyIndex = s.browserUrlHistory.findIndex(
-            (entry) => entry.normalizedUrl === normalizeBrowserHistoryUrl(page.url)
+            (entry) => entry.normalizedUrl === normalizedPageUrl
           )
           const historyEntry = s.browserUrlHistory[historyIndex]
           if (historyEntry && historyEntry.faviconUrl !== updates.faviconUrl) {
@@ -151,18 +155,17 @@ export function createBrowserPageStateActions(
         if (
           workspace.activePageId === pageId &&
           updates.title !== undefined &&
-          unifiedIndex !== -1
+          unifiedIndex !== -1 &&
+          (unifiedLabelNeedsRepair || unifiedTabs[unifiedIndex]?.label !== nextWorkspace.title)
         ) {
-          if (unifiedLabelNeedsRepair || unifiedTabs[unifiedIndex]?.label !== nextWorkspace.title) {
-            nextState.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
-              [
-                workspace.worktreeId,
-                unifiedTabs.map((entry, index) =>
-                  index === unifiedIndex ? { ...entry, label: nextWorkspace.title } : entry
-                )
-              ]
-            ])
-          }
+          nextState.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
+            [
+              workspace.worktreeId,
+              unifiedTabs.map((entry, index) =>
+                index === unifiedIndex ? { ...entry, label: nextWorkspace.title } : entry
+              )
+            ]
+          ])
         }
         return nextState
       })

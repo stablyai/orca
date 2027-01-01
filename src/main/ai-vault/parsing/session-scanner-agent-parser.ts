@@ -4,19 +4,21 @@ import {
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { parseQoderSessionFile } from '../scanners/qoder/session-scanner-qoder-parser'
 import { parseCodebuddySessionFile } from '../scanners/codebuddy/session-scanner-codebuddy-parser'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { parseDevinSessionFile } from '../scanners/devin/session-scanner-devin-parser'
 import { parseAntigravitySessionFile } from '../scanners/antigravity/session-scanner-antigravity-parser'
 import { parseDroidSessionFile } from '../scanners/droid/session-scanner-droid-parser'
 import { parseClineSessionFile } from '../scanners/cline/session-scanner-cline-parser'
 import { parseGrokSessionFile } from '../scanners/grok/session-scanner-grok-parser'
+import { parseGrokAgentHostSessionFile } from '../scanners/grok/session-scanner-grok-agent-host-parser'
+import { grokAgentHostMetadataPath } from '../scanners/grok/session-scanner-grok-agent-host-paths'
 import {
   parseMessageGraphSessionFile,
   parseRovoSessionFile
 } from '../scanners/session-scanner-graph-parsers'
 import { parseKimiSessionFile } from '../scanners/kimi/session-scanner-kimi-parser'
 import { parseMuseSessionFile } from '../scanners/muse/session-scanner-muse-parser'
-import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { splitOpenCodeSqliteCandidate } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { parseJcodeSessionFile } from '../scanners/jcode/session-scanner-jcode-parser'
 import { parseKiroSessionFile } from '../scanners/kiro/session-scanner-kiro-parser'
 import { parseDshSessionFile } from '../scanners/dsh/session-scanner-dsh-parser'
@@ -29,12 +31,13 @@ import {
   parseForHost
 } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
 import { parseClaudeSessionFile } from '../scanners/claude/session-scanner-primary-parsers'
+import { parseGeminiSessionFile } from '../scanners/gemini/session-scanner-gemini-parsers'
 import { parseCodexSessionFile } from '../scanners/codex/session-scanner-codex-parser'
 import { parseCopilotSessionFile } from '../scanners/copilot/session-scanner-copilot-parser'
 import { parseCursorSessionFile } from '../scanners/cursor/session-scanner-cursor-parser'
 import { parseCursorAcpSessionFile } from '../scanners/cursor/session-scanner-cursor-acp-sessions'
-import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
-import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { isCursorAcpSessionStorePath } from '#shared/ai-vault/session-display/cursor-acp-session-path'
+import { splitOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
 import { parseOrcaJournalSession } from '../scanners/orca-journal/session-scanner-orca-journal-parser'
 import { parseOpenCodeSessionFile } from '../scanners/opencode/session-scanner-opencode-parser'
 import type { SqliteReaderAgent } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-protocol'
@@ -83,9 +86,9 @@ export async function parseAgentSessionFile(
     return parseOrcaJournalSession({
       ...orcaJournal,
       platform,
-      messages,
       signal,
-      folderWorkspacePathsById: candidate.folderWorkspacePathsById
+      folderWorkspacePathsById: candidate.folderWorkspacePathsById,
+      taskFolderRootsByWorkspaceId: candidate.taskFolderRootsByWorkspaceId
     })
   }
   switch (candidate.agent) {
@@ -103,6 +106,8 @@ export async function parseAgentSessionFile(
         undefined,
         messages
       )
+    case 'gemini':
+      return parseGeminiSessionFile(candidate.file, platform, messages, signal)
     case 'antigravity':
       return parseAntigravitySessionFile(
         candidate.file,
@@ -139,7 +144,9 @@ export async function parseAgentSessionFile(
         : null
     }
     case 'grok':
-      return parseGrokSessionFile(candidate.file, platform, messages, signal)
+      return grokAgentHostMetadataPath(candidate.file.path)
+        ? parseGrokAgentHostSessionFile(candidate.file, platform, messages, signal)
+        : parseGrokSessionFile(candidate.file, platform, messages, signal)
     case 'hermes': {
       const sqliteCandidate = splitOpenCodeSqliteCandidate(candidate.file.path, 'hermes')
       return sqliteCandidate
@@ -169,7 +176,7 @@ export async function parseAgentSessionFile(
     case 'kimi':
       return parseKimiSessionFile(candidate.file, platform, messages, signal)
     case 'muse':
-      return parseMuseSessionFile(candidate.file, platform, messages, signal)
+      return parseMuseSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
     case 'jcode':
       return parseJcodeSessionFile(candidate.file, platform, messages, signal)
     case 'kiro':
@@ -178,5 +185,7 @@ export async function parseAgentSessionFile(
         : parseKiroSessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
     case 'dsh':
       return parseDshSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
+    default:
+      return null
   }
 }

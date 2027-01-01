@@ -1,15 +1,12 @@
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   normalizeTerminalLayoutPtyOwnership,
   resolveTerminalLayoutPtyOwnershipTransfers
-} from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
-import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { DurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import { isWslMoveWorkspaceSessionFrozen } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { findWorktreeIdForTab } from '../../restoring-sessions/pane-identity-migration'
@@ -38,7 +35,7 @@ function boundByOtherTab(session: WorkspaceSessionState, tabId: string, ptyId: s
   )
 }
 
-export function planDuplicatePtyPaneRepair(
+function planDuplicatePtyPaneRepair(
   session: WorkspaceSessionState,
   /** Paused WSL sessions must keep their stored trees. */
   isFrozen: (worktreeId: string) => boolean = () => false
@@ -47,7 +44,7 @@ export function planDuplicatePtyPaneRepair(
   const transfers: DuplicatePtyPaneTransfer[] = []
   for (const [tabId, layout] of Object.entries(session.terminalLayoutsByTabId ?? {})) {
     const repaired = normalizeTerminalLayoutPtyOwnership(layout)
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && !repaired.changed) {
+    if (!repaired.changed) {
       continue
     }
     // Looked up only for a tree to repair: a scan per tab made every startup quadratic in tabs.
@@ -110,7 +107,7 @@ export function repairDuplicatePtyPanesMutation(
       .hostIds()
       // Paired-server partitions are display copies of server-owned layouts.
       .filter((hostId) => !hostId.startsWith('runtime:'))
-      .flatMap((hostId: ExecutionHostId) => {
+      .flatMap((hostId: WorkspaceSessionPartitionId) => {
         const plan = planDuplicatePtyPaneRepair(
           context.getSession(hostId),
           (worktreeId) =>

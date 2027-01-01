@@ -25,10 +25,21 @@ export async function releaseClaudeAcquisition(
     onEvent?: ClaudeStructuredSessionAdapterDeps['onEvent']
     logger?: ClaudeStructuredSessionAdapterDeps['logger']
     settledExitErrors?: Map<string, Error>
+    trackBackgroundWrite?: (write: Promise<void>) => void
   }
 ): Promise<boolean> {
-  const exit = input.exits.get(input.sessionId)
-  if (!exit || input.sessions.has(input.sessionId) || input.acquisitions.get(input.sessionId)) {
+  const session = input.sessions.get(input.sessionId)
+  const acquiring = input.acquisitions.get(input.sessionId)
+  const draining = session?.connection.drainingExit
+  let exit = input.exits.get(input.sessionId)
+  if (draining && !acquiring) {
+    // A quit during the last journal write must join the exit before close disposes delivery.
+    await draining
+    exit = input.exits.get(input.sessionId)
+    if (!exit || exit.session !== session) {
+      return false
+    }
+  } else if (!exit || session || acquiring) {
     return closeClaudeSession(input)
   }
   const firstProof = exit.closePromise ? await exit.closePromise : false

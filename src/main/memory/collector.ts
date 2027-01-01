@@ -1,12 +1,16 @@
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import os from 'node:os'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type {
   MemorySnapshot,
   SessionMemory,
   UsageValues,
   WorktreeMemory
-} from '../../shared/diagnostics/process-stats-types'
-import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
-import { listRegisteredPtys } from './pty-registry'
+} from '#shared/diagnostics/process-stats-types'
+import { ORPHAN_WORKTREE_ID } from '#shared/terminal/pty/orphan-worktree-id'
+import { countPtysWithoutPid, partitionRegisteredPtys, type PtyRegistration } from './pty-registry'
+import { applyLinuxProcessCpu } from './linux-process-cpu-collector'
+import { getLocalDaemonPid } from './local-daemon-pid'
+import { TeammateUsage } from './teammate-resource-usage'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
 import { enumerateHostProcesses } from './host-process-index'
@@ -39,9 +43,6 @@ import {
   optionalCommitField,
   snapshotCommitFields
 } from './memory-snapshot-values'
-
-export type { MemorySnapshotStore } from './memory-snapshot-buckets'
-export { collectSubtree, parsePsOutput } from './process-index'
 
 let inflight: Promise<MemorySnapshot> | null = null
 
@@ -86,27 +87,53 @@ function addUsage(target: RowTotals, usage: UsageValues): void {
 async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
-  const [processIndex, host] = await Promise.all([
+  const env = getAppEnvironment()
+  const [processIndex, host, desktop] = await Promise.all([
     enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
-    collectHostMemory()
+    collectHostMemory(),
+    env.readDesktopMetrics?.()
   ])
   // Orca itself is always running, so an empty process table means the ps/CIM sweep failed.
   if (processIndex.byPid.size === 0) {
     throw new Error('memory_snapshot_unavailable: host process list unavailable')
   }
   const { hasPrivateMemory } = processIndex
+  const agentRoots = listAgentProcessRoots(agentMark)
+  const registered = partitionRegisteredPtys()
+  const mainPid = desktop?.mainPid ?? process.pid
+  const daemonPid = getLocalDaemonPid()
+  if (desktop && !processIndex.byPid.has(mainPid)) {
+    throw new Error('memory_snapshot_unavailable: desktop process missing')
+  }
+  if (os.platform() === 'linux') {
+    // Before any row is read: procps reports CPU averaged over each process's whole life.
+    await applyLinuxProcessCpu(
+      processIndex,
+      [...registered.owner, ...registered.teammates, ...agentRoots].map(({ pid }) => pid),
+      [process.pid, daemonPid]
+    )
+  }
   const {
     app: appBuckets,
     browser: browserProcesses,
-    hasBrowserProcesses
-  } = readElectronAppMetrics(getAppEnvironment(), processIndex)
-  const claimed = new Set<number>()
-  const ptyTrees = claimPtyProcessTrees(processIndex, listRegisteredPtys(), claimed)
-  const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
+    hasBrowserProcesses,
+    claimed
+  } = readElectronAppMetrics(env, processIndex, desktop, daemonPid)
+  // Registered PTYs whose process already exited are dropped from rows and intentionally not counted as unmeasured.
+  const measured = ({ pty, rows }: { pty: PtyRegistration; rows: ProcRow[] }): boolean =>
+    rows.length > 0 || (pty.pid !== null && claimed.has(pty.pid))
+  const ptyTrees = claimPtyProcessTrees(processIndex, registered.owner, claimed).filter(measured)
+  const agentTrees = agentRoots.map((root) => ({
     ...root,
     // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
     rows: claimProcessTree(processIndex, root.pid, claimed, true)
   }))
+  // Claimed last, so a process the owner's terminals or agents also reach stays theirs.
+  const teammates = new TeammateUsage(hasPrivateMemory)
+  const teammateTrees = claimPtyProcessTrees(processIndex, registered.teammates, claimed)
+  for (const { pty, rows } of teammateTrees.filter(measured)) {
+    teammates.addTerminal(pty, sumRows(rows))
+  }
 
   const orphan = createEmptyWorktreeMemoryBucket(
     ORPHAN_WORKTREE_ID,
@@ -181,9 +208,14 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   let hasChatOnlyRows = false
   let hasChats = false
   for (const { agentSessionId, rows } of agentTrees) {
-    const usage = usageOf(sumRows(rows), hasPrivateMemory)
-    addUsage(agents, usage)
+    const rowTotals = sumRows(rows)
     const chat = agentSessionId === null ? null : readAgentProcessChat(agentSessionId)
+    // A teammate's chat in a shared Home is theirs, never the owner's Home row or Agents figure.
+    if (agentSessionId !== null && chat && teammates.takeChat(agentSessionId, chat, rowTotals)) {
+      continue
+    }
+    const usage = usageOf(rowTotals, hasPrivateMemory)
+    addUsage(agents, usage)
     if (agentSessionId !== null && chat) {
       const bucket = bucketFor(chat.worktreeId)
       if (bucket.sessions.length === 0) {
@@ -213,6 +245,9 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   // Write before reading history to include this sample and refresh active-worktree retention.
   const now = Date.now()
   pushAppMemoryHistory(appBuckets.memory, now)
+  const teammateRows = teammates.finish(registered.teammates, () => store.getBots?.() ?? [], now)
+  // Teammates' usage counts in every total, as the owner's terminals do.
+  addUsage(terminals, teammates.totals)
   const terminalSeries = recordWorkspaceMemorySeries(bucketList, terminalUsage, now, hasChats)
 
   // Without chats or a chat series still drawn, every row draws its terminal history, as it always did.
@@ -236,7 +271,9 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const snapshot: MemorySnapshot = {
     app: { ...appBuckets, history: readAppMemoryHistory() },
     worktrees,
+    unattributedTerminalCount: countPtysWithoutPid(),
     ...(asPaired ? {} : { agentProcesses }),
+    ...(teammateRows ? { teammates: teammateRows } : {}),
     ...(hasBrowserProcesses ? { browserProcesses } : {}),
     host,
     processMemoryMetric: processIndex.memoryMetric,

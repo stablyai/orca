@@ -1,4 +1,4 @@
-import type { BrowserGrabRect } from '../element-grab/browser-grab-types'
+import { GRAB_BUDGET, type BrowserGrabRect } from '../element-grab/browser-grab-types'
 import { isValidBrowserGrabRect } from './browser-annotation-viewport-report'
 
 export type BrowserAnnotationViewportBridgeMarker = {
@@ -9,6 +9,8 @@ export type BrowserAnnotationViewportBridgeMarker = {
   rectPage: BrowserGrabRect
   rectViewport: BrowserGrabRect
   isFixed: boolean
+  /** The pick's capturedAt, which the grab overlay tags on the element while it is selected. */
+  targetId?: string
 }
 
 export type BrowserSetAnnotationViewportBridgeArgs = {
@@ -66,6 +68,9 @@ export function isValidBrowserAnnotationViewportBridgeMarkers(
           candidate.kind === 'annotation' ||
           candidate.kind === 'selection') &&
         typeof candidate.isFixed === 'boolean' &&
+        (candidate.targetId === undefined ||
+          (typeof candidate.targetId === 'string' &&
+            candidate.targetId.length <= GRAB_BUDGET.capturedAtMaxLength)) &&
         isValidBrowserGrabRect(candidate.rectPage) &&
         isValidBrowserGrabRect(candidate.rectViewport)
       )
@@ -73,15 +78,56 @@ export function isValidBrowserAnnotationViewportBridgeMarkers(
   )
 }
 
-export const GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT = `  const findMarked = (root) =>
+export const GRAB_SELECTED_ELEMENT_LOOKUP_SCRIPT = `  const findMarked = (root, id) =>
     Array.from(root.querySelectorAll('[' + selectedAttribute + ']')).filter(
-      (candidate) => candidate.getAttribute(selectedAttribute) === selectionId
+      (candidate) => candidate.getAttribute(selectedAttribute) === id
     );
 
-  // Document queries stop at shadow roots, so open ones are walked when the light DOM has no match.
-  const findMarkedInShadowRoots = (root) =>
-    Array.from(root.querySelectorAll('*')).flatMap((element) =>
-      element.shadowRoot ? findMarked(element.shadowRoot).concat(findMarkedInShadowRoots(element.shadowRoot)) : []
-    );
+  const findMarkedInDescendants = (root, id, framesOnly) => {
+    const found = [];
+    // Fast path: inspect reachable light-DOM iframes without scanning all DOM nodes.
+    const frameDocs = [root];
+    const seenDocs = new Set([root]);
+    while (frameDocs.length > 0 && found.length < 2) {
+      const doc = frameDocs.pop();
+      if (doc !== root) {
+        found.push(...findMarked(doc, id).slice(0, 2 - found.length));
+        if (found.length >= 2) return found;
+      }
+      for (const frame of doc.querySelectorAll('iframe, frame')) {
+        const child = pickerFrameDom.childDocument(frame);
+        if (child && !seenDocs.has(child)) {
+          seenDocs.add(child);
+          frameDocs.push(child);
+        }
+      }
+    }
+    if (found.length > 0 || framesOnly) return found;
+    // Fallback for targets inside open shadow roots (or iframes nested inside shadow roots).
+    const pending = Array.from(seenDocs);
+    const seenScopes = new Set(pending);
+    while (pending.length > 0 && found.length < 2) {
+      const scope = pending.pop();
+      const ownerDoc = scope.nodeType === 9 ? scope : pickerFrameDom.ownerDocument(scope) || document;
+      const walker = ownerDoc.createTreeWalker(scope, 1);
+      for (let el = walker.nextNode(); el && found.length < 2; el = walker.nextNode()) {
+        const shadow = pickerFrameDom.shadowRoot(el);
+        if (shadow && !seenScopes.has(shadow)) {
+          seenScopes.add(shadow);
+          found.push(...findMarked(shadow, id).slice(0, 2 - found.length));
+          if (found.length >= 2) break;
+          pending.push(shadow);
+        }
+        const child = pickerFrameDom.childDocument(el);
+        if (child && !seenScopes.has(child)) {
+          seenScopes.add(child);
+          found.push(...findMarked(child, id).slice(0, 2 - found.length));
+          if (found.length >= 2) break;
+          pending.push(child);
+        }
+      }
+    }
+    return found;
+  };
 
 `

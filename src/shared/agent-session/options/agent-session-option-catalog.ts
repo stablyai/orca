@@ -1,5 +1,8 @@
 import { DSH_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-dsh'
-import { OPENCODE_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-opencode'
+import {
+  OPENCODE_LAUNCH_OPTION_CATALOG,
+  OPENCODE2_LAUNCH_OPTION_CATALOG
+} from './catalog-providers/agent-session-option-catalog-opencode'
 import { CODEBUDDY_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-codebuddy'
 import { COPILOT_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-copilot'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
@@ -8,7 +11,10 @@ import {
   CLAUDE_SESSION_OPTION_CATALOG,
   CODEX_SESSION_OPTION_CATALOG
 } from './catalog-providers/agent-session-option-catalog-claude-codex'
-import { CURSOR_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-cursor'
+import {
+  CURSOR_SESSION_OPTION_CATALOG,
+  GEMINI_SESSION_OPTION_CATALOG
+} from './catalog-providers/agent-session-option-catalog-gemini-cursor'
 import { GROK_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-grok'
 import { MUSE_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-muse'
 import { OMP_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-omp'
@@ -20,12 +26,14 @@ import type {
   CatalogOption
 } from './catalog-providers/agent-session-option-catalog-types'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
+import { optionCatalogAgent } from './option-catalog-agent'
 
 const CATALOGS: AgentSessionOptionCatalogMap = {
   antigravity: ANTIGRAVITY_SESSION_OPTION_CATALOG,
   claude: CLAUDE_SESSION_OPTION_CATALOG,
   codebuddy: CODEBUDDY_SESSION_OPTION_CATALOG,
   codex: CODEX_SESSION_OPTION_CATALOG,
+  gemini: GEMINI_SESSION_OPTION_CATALOG,
   cursor: CURSOR_SESSION_OPTION_CATALOG,
   grok: GROK_SESSION_OPTION_CATALOG,
   muse: MUSE_SESSION_OPTION_CATALOG,
@@ -33,7 +41,7 @@ const CATALOGS: AgentSessionOptionCatalogMap = {
 }
 
 export function getAgentSessionOptionCatalog(agent: AgentType): AgentSessionOptionCatalog | null {
-  return CATALOGS[agent] ?? null
+  return CATALOGS[optionCatalogAgent(agent)] ?? null
 }
 
 export function findCatalogModel(
@@ -90,13 +98,18 @@ export function sessionOptionValueIsValid(value: unknown): value is SessionOptio
 export function getAgentSessionOptionLaunchCatalog(
   agent: AgentType
 ): AgentSessionOptionCatalog | null {
+  if (agent === 'minimax-code' || agent === 'zcode') {
+    return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
+  }
   return agent === 'copilot'
     ? COPILOT_LAUNCH_OPTION_CATALOG
     : agent === 'opencode'
       ? OPENCODE_LAUNCH_OPTION_CATALOG
-      : agent === 'pi'
-        ? PI_LAUNCH_OPTION_CATALOG
-        : agent === 'dsh'
-          ? DSH_LAUNCH_OPTION_CATALOG
-          : getAgentSessionOptionCatalog(agent)
+      : agent === 'opencode2'
+        ? OPENCODE2_LAUNCH_OPTION_CATALOG
+        : agent === 'pi'
+          ? PI_LAUNCH_OPTION_CATALOG
+          : agent === 'dsh'
+            ? DSH_LAUNCH_OPTION_CATALOG
+            : getAgentSessionOptionCatalog(agent)
 }

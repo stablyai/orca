@@ -10,7 +10,7 @@ import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-sup
 import type { MobileEndpointHysteresis } from './mobile-endpoint-hysteresis'
 import type { RelayLeaseRotationTimer } from '../relay/mobile-relay-lease-rotation-timer'
 import type { DirectReturnProbe } from '../relay/mobile-direct-return-probe'
-import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { RelayRecoveryLog } from '../../diagnostics/connection/mobile-relay-recovery-log'
 
@@ -47,9 +47,11 @@ export function createSupervisorSessionEstablisher(args: {
     setRelayRouting: args.dependencies.setRelayRouting,
     bundle: args.bundle,
     adoptBundle: args.adoptBundle,
-    recordMigration: () => {
+    recordMigration: (fromLiveDirect) => {
+      args.controller.failureCount.handoffs.noteConnected()
+      args.controller.failureCount.resetSpareFailures()
       args.clearRotationPending()
-      args.hysteresis.recordMigration(args.dependencies.now())
+      args.hysteresis.recordRelayTakeover(args.dependencies.now(), fromLiveDirect)
       relayDiagnosticLog.logRelayConnected(args.logRelay)
     },
     scheduleLease: (expiry) =>
@@ -60,7 +62,9 @@ export function createSupervisorSessionEstablisher(args: {
     onBookkeepingError: (error) =>
       args.logRelay('relay bookkeeping failed after migration', error.message.slice(0, 80)),
     onDialFailure: (error) => relayDiagnosticLog.logRelayDialFailure(args.logRelay, error),
-    subscribeAbort: args.subscribeAbort
+    subscribeAbort: args.subscribeAbort,
+    setTimer: args.dependencies.setTimer,
+    clearTimer: args.dependencies.clearTimer
   })
 }
 
@@ -91,18 +95,27 @@ export function createSupervisorCredentialRotator(args: {
   })
 }
 
-export type RelayRecoveryDialOutcome = {
+type RelayRecoveryDialOutcome = {
   clearPendingReplace: boolean
   setPendingReplace: boolean
   retryAfterOperation: boolean
   withdrewWithoutDial: boolean
 }
 
+const withdrawn: RelayRecoveryDialOutcome = {
+  clearPendingReplace: false,
+  setPendingReplace: false,
+  retryAfterOperation: false,
+  withdrewWithoutDial: true
+}
+
 export async function executeRelayRecoveryDial(args: {
   getBundle: () => MobileRelayCredentialBundle | null
   forceReplacement: boolean
   ownsRecovery: boolean
-  extraAbort?: () => boolean
+  endsWithSession: boolean
+  isCancelled: () => boolean
+  extraAbort: () => boolean
   logical: StableLogicalRpcClient
   relayReconnect: RelayReconnectController
   sessionEstablisher: MobileRelaySessionEstablisher
@@ -127,6 +140,10 @@ export async function executeRelayRecoveryDial(args: {
     args.adoptBundle(selection.bundle)
   }
   if (selection.credentials.length === 0) {
+    // A pre-background miss must not put the queued foreground recovery on a slow reprobe.
+    if (args.isCancelled()) {
+      return withdrawn
+    }
     args.logical.setRecoveryPath(null)
     relayDiagnosticLog.logRelayCredentialUnavailable(args.logRelay, selection.bundle !== null)
     args.relayReconnect.armCredentialReprobe()
@@ -139,16 +156,19 @@ export async function executeRelayRecoveryDial(args: {
   }
   const recoveryNeeded =
     args.forceReplacement || args.relayReconnect.needsRecovery(args.logical.getState())
-  if (!args.isActive() || !recoveryNeeded || args.extraAbort?.()) {
-    return {
-      clearPendingReplace: false,
-      setPendingReplace: false,
-      retryAfterOperation: false,
-      withdrewWithoutDial: true
-    }
+  if (!args.isActive() || !recoveryNeeded || args.extraAbort()) {
+    return withdrawn
   }
-  args.logical.setRecoveryPath('relay', args.relayReconnect.getFailureCount())
-  const dialed = await args.sessionEstablisher.dialEligible(selection.credentials, args.extraAbort)
+  args.logical.setRecoveryPath('relay', args.relayReconnect.failureCount.current())
+  // A network spare leaves the handoff to the real recovery, whose waits stay as they are without a spare.
+  if (!args.endsWithSession) {
+    args.relayReconnect.failureCount.handoffs.beginDial()
+  }
+  const dialed = await args.sessionEstablisher.dialEligible(
+    selection.credentials,
+    args.extraAbort,
+    args.endsWithSession
+  )
   if (dialed.outcome === 'established') {
     return {
       clearPendingReplace: true,
@@ -157,17 +177,21 @@ export async function executeRelayRecoveryDial(args: {
       withdrewWithoutDial: false
     }
   }
-  if (dialed.outcome === 'aborted') {
+  // A network spare that failed as the session ended says nothing about the recovery that now follows.
+  if (
+    dialed.outcome === 'aborted' ||
+    (args.endsWithSession && args.logical.getState() !== 'connected')
+  ) {
     args.logical.setRecoveryPath(null)
-    return {
-      clearPendingReplace: false,
-      setPendingReplace: false,
-      retryAfterOperation: false,
-      withdrewWithoutDial: true
-    }
+    return withdrawn
   }
   const scheduleRetry = (!args.forceReplacement || args.ownsRecovery) && args.isActive()
-  args.relayReconnect.registerFailure(dialed.error, scheduleRetry, dialed)
+  const spare =
+    args.forceReplacement &&
+    !args.ownsRecovery &&
+    args.logical.getActivePath() === 'relay' &&
+    args.logical.getState() === 'connected'
+  args.relayReconnect.registerFailure(dialed.error, scheduleRetry, { ...dialed, spare })
   recoveryPresentation.clearIfCredentialBlocked(args.logical, args.relayReconnect)
   if (args.ownsRecovery) {
     suspendRelayIfStillConnected(args.relayReconnect, args.logical)

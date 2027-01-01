@@ -8,22 +8,20 @@ import {
   type WslMoveDroppedProject,
   type WslMoveRefusal,
   type WslMoveRequest
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import {
-  sameWslMappedDrives,
-  type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { sameWslMappedDrives, type WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   readWslMoveMappedDrives,
   wslMoveDriveLetterOf,
   wslMoveDriveLettersInUse
 } from '../manifest-scope/wsl-move-mapped-drives'
+import type { Repo } from '#shared/repository/repo-types'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 import type { WslMoveScopeDrives, WslMoveScopeRefusal } from '../manifest-scope/wsl-move-scope'
 import { findWindowsGitRefusals } from '../manifest-scope/wsl-move-windows-git-worktrees'
 import type { WslMoveCatalogRows, WslMoveDriverDeps } from './wsl-move-driver-ports'
 
-export type WslMoveSourceDrives = Required<WslMoveScopeDrives> & {
+type WslMoveSourceDrives = Required<WslMoveScopeDrives> & {
   mappedDrives: WslMappedDrive[]
   windowsGitRefusals: ReadonlyMap<string, WslMoveScopeRefusal>
 }
@@ -45,13 +43,13 @@ function namedLetters(
 }
 
 export async function readWslMoveSourceDrives(
-  deps: Pick<WslMoveDriverDeps, 'driveShares' | 'windowsGitVerdict'>,
+  deps: Pick<WslMoveDriverDeps, 'driveShares' | 'windowsGitVerdict' | 'isDistroRunning'>,
   catalog: WslMoveCatalogRows,
   request: WslMoveRequest
 ): Promise<WslMoveSourceDrives> {
   const read = deps.driveShares
     ? await readWslMoveMappedDrives(catalog, request.distro, deps.driveShares)
-    : { mappedDrives: [], unansweredDrives: [], unknownLetters: [] }
+    : { mappedDrives: [], unansweredDrives: [], unknownLetters: [], pendingLetters: [] }
   const named = namedLetters(catalog, request) ?? []
   // An unclassified drive (an offline share, say) is this distro's to list only when picked.
   const unverifiableLetters = [
@@ -60,16 +58,23 @@ export async function readWslMoveSourceDrives(
   ]
   // An unanswered drive's repos are checked through their last share, so a Git reason shows.
   const gitDrives = [...read.mappedDrives, ...read.unansweredDrives]
-  const windowsGitRefusals =
-    deps.windowsGitVerdict && gitDrives.length > 0
-      ? await findWindowsGitRefusals(
-          catalog.repos,
-          request.distro,
-          gitDrives,
-          deps.windowsGitVerdict
-        )
-      : new Map<string, WslMoveScopeRefusal>()
-  return { mappedDrives: read.mappedDrives, unverifiableLetters, windowsGitRefusals }
+  const verdict = deps.windowsGitVerdict
+  // A stopped distro reads nothing: its repos fail closed as unreadable, to check again later.
+  const running = verdict && (await (deps.isDistroRunning?.(request.distro) ?? true))
+  const windowsGitRefusals = verdict
+    ? await findWindowsGitRefusals(
+        catalog.repos,
+        request.distro,
+        gitDrives,
+        running ? verdict : () => Promise.reject(new Error('distro_not_running'))
+      )
+    : new Map<string, WslMoveScopeRefusal>()
+  return {
+    mappedDrives: read.mappedDrives,
+    unverifiableLetters,
+    pendingLetters: read.pendingLetters,
+    windowsGitRefusals
+  }
 }
 
 /** The drives a move journals: only those its exported paths named, so a UNC move stays v1. */
@@ -84,6 +89,17 @@ export function journaledWslMoveDrives(
   return mappedDrives.filter((drive) => named.has(drive.letter.toUpperCase()))
 }
 
+/** A Worktree location waits only for a lookup still running, not for a letter with no drive. */
+function withoutSettledLocation(
+  repo: Repo,
+  { pendingLetters }: Pick<WslMoveSourceDrives, 'pendingLetters'>
+): Repo {
+  const letter = wslMoveDriveLetterOf(repo.worktreeBasePath ?? '')
+  return letter === null || pendingLetters.includes(letter)
+    ? repo
+    : { ...repo, worktreeBasePath: undefined }
+}
+
 /**
  * At start: the drives this start will journal, and those of the rows it names, must map where
  * the preview showed. Hidden, retained, refused or unrelated rows never count.
@@ -91,13 +107,20 @@ export function journaledWslMoveDrives(
 export function wslMoveStartDriveRefusal(
   catalog: WslMoveCatalogRows,
   request: WslMoveRequest,
-  drives: Pick<WslMoveSourceDrives, 'mappedDrives' | 'unverifiableLetters'>,
+  drives: Pick<WslMoveSourceDrives, 'mappedDrives' | 'unverifiableLetters' | 'pendingLetters'>,
   journaled: readonly WslMappedDrive[],
   expected: readonly WslMappedDrive[]
 ): WslMoveRefusal | null {
   const named = namedLetters(catalog, request)
   // A drive the preview showed, or one a picked row uses, that no longer answers.
-  const needed = new Set([...expected.map((drive) => drive.letter.toUpperCase()), ...(named ?? [])])
+  const awaited = namedLetters(
+    { ...catalog, repos: catalog.repos.map((repo) => withoutSettledLocation(repo, drives)) },
+    request
+  )
+  const needed = new Set([
+    ...expected.map((drive) => drive.letter.toUpperCase()),
+    ...(awaited ?? [])
+  ])
   if (drives.unverifiableLetters.some((letter) => needed.has(letter))) {
     return {
       outcome: 'refused',

@@ -4,37 +4,13 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import { finishedMobileSessionTabs } from './mobile-session-tabs-sheet-sections'
-import type { AgentDotState } from '../../worktree/agent-lineage/agent-row-display'
+import type { MobileSessionTabStop } from './mobile-session-tab-stop'
 
-/** A close that asks first: one that would stop an agent mid-turn or mid-question, or a batch of finished tabs. */
-export type MobileSessionTabStop = {
-  tabs: readonly MobileSessionTab[]
-  title: string
-  kind: 'working' | 'waiting' | 'finished'
-}
-
-/** Whether closing an agent in this state stops it mid-turn or mid-question; failed or finished agents just close. */
-export function mobileSessionTabStopKind(
-  state: AgentDotState | undefined
-): 'working' | 'waiting' | null {
-  switch (state) {
-    case 'working':
-    case 'monitoring':
-      return 'working'
-    case 'waiting':
-    case 'blocked':
-    case 'permission':
-      return 'waiting'
-    case 'done':
-    case 'failed':
-    case 'idle':
-    case 'interrupted':
-    case 'unconfirmed':
-    case 'unverifiable':
-    case undefined:
-      return null
-  }
-}
+export {
+  mobileSessionTabStopPrompt,
+  useMobileSessionKeepRunningOnClose,
+  type MobileSessionTabStop
+} from './mobile-session-tab-stop'
 
 /** The confirm for a close that asks first; `ask` opens it, confirming closes every tab named. */
 export function useMobileSessionTabStopConfirm(
@@ -48,18 +24,24 @@ export function useMobileSessionTabStopConfirm(
   useEffect(() => {
     latestRef.current = { rows, activeTabId }
   })
-  const stillFinished = (tabIds: readonly string[]) =>
-    finishedMobileSessionTabs(latestRef.current.rows, latestRef.current.activeTabId)
-      .filter((row) => tabIds.includes(row.tab.id))
-      .map((row) => row.tab)
+  const stillFinished = (named: readonly MobileSessionTab[]) => {
+    const finished = finishedMobileSessionTabs(
+      latestRef.current.rows,
+      latestRef.current.activeTabId
+    )
+    return named.filter((tab) => finished.some((row) => row.tab.id === tab.id))
+  }
   // Kept after the confirm closes, so its words hold still while it slides away.
   const [stop, setStop] = useState<MobileSessionTabStop | null>(null)
-  const [open, setOpen] = useState(false)
+  const [confirmedClose, setConfirmedClose] = useState<typeof closeTab | null>(null)
   const ask = (next: MobileSessionTabStop) => {
     setStop(next)
-    setOpen(true)
+    setConfirmedClose(() => closeTab)
   }
   const title = stop?.title ?? ''
+  const unsentToo = stop?.unsent
+    ? t('session.tabsSheet.unsentToo', "Anything you haven't sent is deleted.")
+    : ''
   const count = stop?.tabs.length ?? 0
   const copy =
     stop?.kind === 'finished'
@@ -72,51 +54,62 @@ export function useMobileSessionTabStopConfirm(
               : t('session.tabsSheet.closeFinishedTitle_other', 'Close {{count}} finished tabs?', {
                   count
                 }),
-          message: undefined,
+          message: unsentToo,
           confirm:
             count === 1
               ? t('session.bulkTabClose.confirm_one', 'Close {{count}} tab', { count })
               : t('session.bulkTabClose.confirm_other', 'Close {{count}} tabs', { count })
         }
-      : {
-          title: t('session.tabsSheet.stopTitle', 'Stop and close?'),
-          message:
-            stop?.kind === 'waiting'
-              ? t(
-                  'session.tabsSheet.stopWaiting',
-                  '{{title}} is waiting for you. Closing the tab stops it.',
-                  { title }
-                )
-              : t(
-                  'session.tabsSheet.stopWorking',
-                  '{{title}} is still working. Closing the tab stops it.',
-                  { title }
-                ),
-          confirm: t('session.tabsSheet.stopConfirm', 'Stop and close')
-        }
+      : stop?.kind === 'unsent'
+        ? {
+            title: t('session.tabsSheet.unsentTitle', 'Close this chat?'),
+            message: t(
+              'session.tabsSheet.unsent',
+              "You have a message in {{title}} that you haven't sent. Closing the tab deletes it.",
+              { title }
+            ),
+            confirm: t('session.tabMenu.closeTab', 'Close tab')
+          }
+        : {
+            title: t('session.tabsSheet.stopTitle', 'Stop and close?'),
+            message: [
+              stop?.kind === 'waiting'
+                ? t(
+                    'session.tabsSheet.stopWaiting',
+                    '{{title}} is waiting for you. Closing the tab stops it.',
+                    { title }
+                  )
+                : t(
+                    'session.tabsSheet.stopWorking',
+                    '{{title}} is still working. Closing the tab stops it.',
+                    { title }
+                  ),
+              unsentToo
+            ].filter(Boolean),
+            confirm: t('session.tabsSheet.stopConfirm', 'Stop and close')
+          }
   const confirm = (
     <ConfirmModal
-      visible={open}
+      visible={confirmedClose !== null}
       title={copy.title}
       message={copy.message}
       confirmLabel={copy.confirm}
       destructive
       onConfirm={() => {
         const named = stop?.tabs ?? []
-        const closing =
-          stop?.kind === 'finished' ? stillFinished(named.map((tab) => tab.id)) : named
+        const closing = stop?.kind === 'finished' ? stillFinished(named) : named
         const ids = closing.map((tab) => tab.id)
         void (async () => {
           for (const tab of closing) {
             // Closes go one by one; skip a finished tab that was opened or restarted meanwhile.
-            if (stop?.kind === 'finished' && stillFinished([tab.id]).length === 0) {
+            if (stop?.kind === 'finished' && stillFinished([tab]).length === 0) {
               continue
             }
-            await closeTab(tab, ids)
+            await confirmedClose?.(tab, ids)
           }
         })()
       }}
-      onCancel={() => setOpen(false)}
+      onCancel={() => setConfirmedClose(null)}
     />
   )
   return { ask, confirm }

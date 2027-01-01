@@ -1,10 +1,11 @@
 import { lstat, readdir, realpath } from 'node:fs/promises'
-import { isAbsolute, join as pathJoin, relative, sep } from 'node:path'
-import { promisify } from 'node:util'
+import { join as pathJoin } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
+import { assertInsideLocalUploadRoot } from '../local-upload-root'
 import { SFTP_UPLOAD_IN_FLIGHT_BYTES, uploadFileWithWindow } from './sftp-file-upload'
 import { latchLateSftpStreamErrors } from './sftp-stream-late-error'
+import { SftpUploadWindow } from './sftp-upload-window'
 import {
   createLinkedSshFileTransferSignal,
   raceSftpFileTransferWithAbort
@@ -121,22 +122,22 @@ export async function uploadDirectory(
   localDir: string,
   remoteDir: string,
   root = localDir,
-  options?: { exclusive?: boolean; signal?: AbortSignal; endSession?: () => void }
+  options?: {
+    exclusive?: boolean
+    signal?: AbortSignal
+    endSession?: () => void
+    windowBytes?: number
+  }
 ): Promise<void> {
   options?.signal?.throwIfAborted()
   const failure = new AbortController()
   const linked = createLinkedSshFileTransferSignal(
     options?.signal ? [options.signal, failure.signal] : [failure.signal]
   )
-  const active = new Set<Promise<void>>()
-  let reservedBytes = 0
-  let capacityWaiter: (() => void) | undefined
-  const wakeProducer = (): void => {
-    const waiter = capacityWaiter
-    capacityWaiter = undefined
-    waiter?.()
-  }
-  linked.signal.addEventListener('abort', wakeProducer, { once: true })
+  const window = new SftpUploadWindow(
+    options?.windowBytes ?? SFTP_UPLOAD_IN_FLIGHT_BYTES,
+    linked.signal
+  )
   let firstError: Error | undefined
   let sessionClosed = false
   const onSessionClose = (): void => {
@@ -155,27 +156,19 @@ export async function uploadDirectory(
     size: number,
     rootRealPath: string
   ): Promise<void> => {
-    const window = Math.min(SFTP_UPLOAD_IN_FLIGHT_BYTES, Math.max(64 * 1024, size))
-    while (active.size >= 4 || reservedBytes + window > SFTP_UPLOAD_IN_FLIGHT_BYTES) {
+    const share = window.shareFor(size)
+    while (!window.hasRoomFor(share)) {
       linked.signal.throwIfAborted()
-      await new Promise<void>((resolve) => {
-        capacityWaiter = resolve
-      })
+      await window.nextChange()
     }
-    await assertLocalUploadPathInsideRoot(rootRealPath, localPath)
+    await assertInsideLocalUploadRoot(rootRealPath, localPath)
     linked.signal.throwIfAborted()
-    reservedBytes += window
-    const transfer = uploadFileWithWindow(sftp, localPath, remotePath, window, {
-      exclusive: options?.exclusive,
-      signal: linked.signal
-    })
-      .catch(fail)
-      .finally(() => {
-        reservedBytes -= window
-        active.delete(transfer)
-        wakeProducer()
-      })
-    active.add(transfer)
+    window.start(share, () =>
+      uploadFileWithWindow(sftp, localPath, remotePath, share, {
+        exclusive: options?.exclusive,
+        signal: linked.signal
+      }).catch(fail)
+    )
   }
   const run = (async (): Promise<void> => {
     try {
@@ -189,7 +182,7 @@ export async function uploadDirectory(
     } catch (error) {
       fail(error)
     }
-    await Promise.all(active)
+    await window.allSettled()
     linked.signal.throwIfAborted()
   })()
   try {
@@ -213,8 +206,7 @@ export async function uploadDirectory(
     )
   } finally {
     sftp.removeListener('close', onSessionClose)
-    linked.signal.removeEventListener('abort', wakeProducer)
-    wakeProducer()
+    window.dispose()
     linked.dispose()
   }
 }
@@ -231,13 +223,13 @@ async function uploadDirectoryWithinRoot(
   }
 ): Promise<void> {
   options.signal.throwIfAborted()
-  await assertLocalUploadPathInsideRoot(rootRealPath, localDir)
+  await assertInsideLocalUploadRoot(rootRealPath, localDir)
   const entries = await readdir(localDir, { withFileTypes: true })
   for (const entry of entries) {
     options.signal.throwIfAborted()
     const localPath = pathJoin(localDir, entry.name)
     const remotePath = `${remoteDir}/${entry.name}`
-    await assertLocalUploadPathInsideRoot(rootRealPath, localPath)
+    await assertInsideLocalUploadRoot(rootRealPath, localPath)
     const statResult = await lstat(localPath)
     options.signal.throwIfAborted()
 
@@ -252,34 +244,5 @@ async function uploadDirectoryWithinRoot(
     } else {
       await options.upload(localPath, remotePath, statResult.size)
     }
-  }
-}
-
-export async function removeDirectorySftp(sftp: SFTPWrapper, remoteDir: string): Promise<void> {
-  const entries = (await promisify(sftp.readdir.bind(sftp))(remoteDir)) ?? []
-  const normalizedRemoteDir = remoteDir.replace(/\/+$/, '')
-  for (const entry of entries) {
-    if (entry.filename === '.' || entry.filename === '..') {
-      continue
-    }
-    const childPath = `${normalizedRemoteDir}/${entry.filename}`
-    await (entry.attrs?.isDirectory?.()
-      ? removeDirectorySftp(sftp, childPath)
-      : promisify(sftp.unlink.bind(sftp))(childPath))
-  }
-  await promisify(sftp.rmdir.bind(sftp))(remoteDir)
-}
-
-async function assertLocalUploadPathInsideRoot(
-  rootRealPath: string,
-  candidatePath: string
-): Promise<void> {
-  const candidateRealPath = await realpath(candidatePath)
-  const relativeToRoot = relative(rootRealPath, candidateRealPath)
-  if (
-    relativeToRoot !== '' &&
-    (relativeToRoot === '..' || relativeToRoot.startsWith(`..${sep}`) || isAbsolute(relativeToRoot))
-  ) {
-    throw new Error(`Path escaped upload root: ${candidatePath}`)
   }
 }

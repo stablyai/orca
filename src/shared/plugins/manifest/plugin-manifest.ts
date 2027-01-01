@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   safePluginDisplayText,
   UNSAFE_PLUGIN_DISPLAY_TEXT_MESSAGE,
@@ -8,11 +9,15 @@ import { pluginCapabilitySchema } from '../capabilities/plugin-capabilities'
 import { orcaEngineRangeSchema } from './plugin-manifest-engine-range'
 import {
   pluginContributesFields,
-  pluginReservedContributesFields
+  pluginReservedContributesFields,
+  pluginSwitchedContributesFields
 } from '../contributions/plugin-contribution-points'
 import { pluginIdSchema, pluginRelativePathSchema } from './plugin-manifest-fields'
-import { pluginManifestDetailFields } from '../catalog/plugin-detail-fields'
-import { PLUGIN_ICON_RULE_TEXT, pluginManifestImageFields } from '../images/plugin-image-fields'
+import { createPluginManifestDetailFields } from '../catalog/plugin-detail-fields'
+import {
+  PLUGIN_ICON_RULE_TEXT,
+  createPluginManifestImageFields
+} from '../images/plugin-image-fields'
 import { validatePluginManifestContributions } from './plugin-manifest-contribution-validation'
 import { validatePluginEngineFloor } from './plugin-engine-floor'
 import {
@@ -25,6 +30,7 @@ import {
   pluginPanelIconEngineFloorError,
   withDrawablePluginPanelIcons
 } from './plugin-panel-icon-fallback'
+import { pluginPanelWhenHiddenWarnings } from './plugin-panel-when-hidden'
 import { formatPluginSchemaIssues } from './plugin-schema-issues'
 import { pluginApiMajorSchema } from '../workers/plugin-host-api-major'
 import {
@@ -52,12 +58,12 @@ import {
 const SEMVER_RE =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
 
-export { orcaEngineRangeSchema, satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
+export { satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
 
 const V1 = PLUGIN_SCHEMA_SINCE_V1
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 
-const authorFields = {
+const createAuthorFields = () => ({
   name: safePluginDisplayText(z.string().min(1).max(256)).meta(
     pluginFieldDoc('Author or organization name.', V1, ['Acme'])
   ),
@@ -66,9 +72,9 @@ const authorFields = {
     .max(2048)
     .optional()
     .meta(pluginFieldDoc('Author homepage.', V1, ['https://example.com']))
-}
+})
 const authorDoc = pluginFieldDoc('Who maintains the plugin.', V1)
-const enginesFields = {
+const createEnginesFields = () => ({
   orca: orcaEngineRangeSchema.meta(
     pluginFieldDoc(
       `Oldest Orca release this plugin runs on, as \`>=x.y.z\`. Raise it to the newest "Since" of any field you use; a format 2 manifest needs at least \`>=${NEXT}\`, because older Orca cannot read format 2.`,
@@ -76,14 +82,14 @@ const enginesFields = {
       [`>=${NEXT}`]
     )
   )
-}
+})
 const enginesDoc = pluginFieldDoc(
   'Host versions this plugin supports. Older hosts refuse to load it.',
   V1
 )
 
 // Why one field set: v1 and v2 differ only in the version, `execution` and `$schema`.
-const pluginManifestFields = {
+const createPluginManifestFields = () => ({
   id: pluginIdSchema.meta(
     pluginFieldDoc(
       'Plugin id, kebab-case. The install identity is `<publisher>.<id>`, where Orca derives the publisher from the repository owner. The reserved names `constructor` and `prototype` are refused.',
@@ -109,7 +115,7 @@ const pluginManifestFields = {
   description: safePluginDisplayText(z.string().max(4096))
     .optional()
     .meta(pluginFieldDoc('One or two sentences shown in the plugin list.', V1)),
-  author: z.object(authorFields).optional().meta(authorDoc),
+  author: z.object(createAuthorFields()).optional().meta(authorDoc),
   repository: z
     .string()
     .max(2048)
@@ -117,7 +123,7 @@ const pluginManifestFields = {
     .meta(
       pluginFieldDoc('Source repository URL.', V1, ['https://github.com/acme/orca-gleam-syntax'])
     ),
-  ...pluginManifestDetailFields,
+  ...createPluginManifestDetailFields(),
   icon: pluginRelativePathSchema
     .optional()
     .meta(
@@ -127,7 +133,7 @@ const pluginManifestFields = {
         ['assets/icon.png']
       )
     ),
-  engines: z.object(enginesFields).meta(enginesDoc),
+  engines: z.object(createEnginesFields()).meta(enginesDoc),
   main: pluginRelativePathSchema
     .optional()
     .meta(
@@ -138,7 +144,11 @@ const pluginManifestFields = {
       )
     ),
   contributes: z
-    .object({ ...pluginContributesFields, ...pluginReservedContributesFields })
+    .object({
+      ...pluginContributesFields,
+      ...pluginSwitchedContributesFields,
+      ...pluginReservedContributesFields
+    })
     .strict()
     // Why prefault: runs `{}` through the schema, so every family's own default applies.
     .prefault({})
@@ -148,71 +158,85 @@ const pluginManifestFields = {
     .max(32)
     .default([])
     .meta(pluginFieldDoc('Host APIs the plugin asks the user to grant. At most 32.', V1))
-}
+})
 
 const pluginApiDoc = 'Major version of the plugin host API this plugin targets.'
 
-const pluginManifestV1Object = z.object({
-  manifestVersion: z.literal(1),
-  ...pluginManifestFields,
-  pluginApi: pluginApiMajorSchema.meta(pluginFieldDoc(pluginApiDoc, V1))
-})
+const pluginManifestV1Object = lazyZodSchema(() =>
+  z.object({
+    manifestVersion: z.literal(1),
+    ...createPluginManifestFields(),
+    pluginApi: pluginApiMajorSchema.meta(pluginFieldDoc(pluginApiDoc, V1))
+  })
+)
 
 // Why strict: v2 declares its execution profile, so unknown keys must not smuggle in behavior.
-export const pluginManifestV2Object = z
-  .object({
-    $schema: z
-      .string()
-      .max(2048)
-      .optional()
-      .meta(pluginFieldDoc('JSON Schema URL for editor completion. Ignored by Orca.', NEXT)),
-    manifestVersion: z
-      .literal(2)
-      .meta(pluginFieldDoc('Manifest format. Use 2 for new plugins.', NEXT)),
-    execution: pluginExecutionProfileSchema.meta(
-      pluginFieldDoc(
-        'Most authority the plugin needs, least first: `data` (themes, syntaxes, translations), `declarative` (commands, shortcuts, recipes), `sandboxed-ui` (panels), `trusted-worker` (`main`, events and hooks). Contributions beyond it fail validation.',
-        NEXT,
-        ['data']
-      )
-    ),
-    ...pluginManifestFields,
-    // Why optional: Orca derives the publisher (plugin-publisher-derivation.ts), so a value is ignored.
-    publisher: pluginIdSchema.optional().meta({
-      deprecated: true,
-      ...pluginFieldDoc(
-        `Deprecated: leave it out. Orca derives the publisher from where the plugin comes from, the way a Go module is named by its repository path: the repository owner for the official and community catalogs and for Git URL installs (\`acme\` for \`github.com/acme/gleam-syntax\`), and \`local\` for a folder. A value here is ignored for catalog and Git installs. Leaving it out needs \`engines.orca\` of at least \`>=${PLUGIN_DERIVED_PUBLISHER_SINCE}\`, because older Orca requires it; if you keep it for older Orca, it must equal the repository owner. Reserved owners (\`stablyai\`, \`official\`, \`anthropic\`, \`openai\`, \`github\` and any starting \`orca\`) and ids starting \`orca-\` install only from Orca's official catalog.`,
-        V1,
-        ['acme']
-      )
-    }),
-    ...pluginManifestImageFields,
-    // Why strict here too: format 2 refuses unknown keys at every level; format 1 never did.
-    author: z.strictObject(authorFields).optional().meta(authorDoc),
-    engines: z.strictObject(enginesFields).meta(enginesDoc),
-    // Why optional: only code calls the host API, so data and declarative plugins leave it out.
-    pluginApi: pluginApiMajorSchema
-      .optional()
-      .meta(
+export const pluginManifestV2Object = lazyZodSchema(() =>
+  z
+    .object({
+      $schema: z
+        .string()
+        .max(2048)
+        .optional()
+        .meta(pluginFieldDoc('JSON Schema URL for editor completion. Ignored by Orca.', NEXT)),
+      manifestVersion: z
+        .literal(2)
+        .meta(pluginFieldDoc('Manifest format. Use 2 for new plugins.', NEXT)),
+      execution: pluginExecutionProfileSchema.meta(
         pluginFieldDoc(
-          `${pluginApiDoc} Optional (defaults to 1), and refused on \`data\` and \`declarative\` plugins, which never call it.`,
-          V1
+          'Most authority the plugin needs, least first: `data` (themes, syntaxes, translations), `declarative` (commands, shortcuts, recipes), `sandboxed-ui` (panels), `trusted-worker` (`main`, events and hooks). Contributions beyond it fail validation.',
+          NEXT,
+          ['data']
         )
-      )
-  })
-  .strict()
+      ),
+      ...createPluginManifestFields(),
+      // Why optional: Orca derives the publisher (plugin-publisher-derivation.ts), so a value is ignored.
+      publisher: pluginIdSchema.optional().meta({
+        deprecated: true,
+        ...pluginFieldDoc(
+          `Deprecated: leave it out. Orca derives the publisher from where the plugin comes from, the way a Go module is named by its repository path: the repository owner for the official and community catalogs and for Git URL installs (\`acme\` for \`github.com/acme/gleam-syntax\`), and \`local\` for a folder. A value here is ignored for catalog and Git installs. Leaving it out needs \`engines.orca\` of at least \`>=${PLUGIN_DERIVED_PUBLISHER_SINCE}\`, because older Orca requires it; if you keep it for older Orca, it must equal the repository owner. Reserved owners (\`stablyai\`, \`official\`, \`anthropic\`, \`openai\`, \`github\` and any starting \`orca\`) and ids starting \`orca-\` install only from Orca's official catalog.`,
+          V1,
+          ['acme']
+        )
+      }),
+      ...createPluginManifestImageFields(),
+      // Why strict here too: format 2 refuses unknown keys at every level; format 1 never did.
+      author: z.strictObject(createAuthorFields()).optional().meta(authorDoc),
+      engines: z.strictObject(createEnginesFields()).meta(enginesDoc),
+      // Why optional: only code calls the host API, so data and declarative plugins leave it out.
+      pluginApi: pluginApiMajorSchema
+        .optional()
+        .meta(
+          pluginFieldDoc(
+            `${pluginApiDoc} Optional (defaults to 1), and refused on \`data\` and \`declarative\` plugins, which never call it.`,
+            V1
+          )
+        )
+    })
+    .strict()
+)
 
 function buildPluginManifestSchema(enforceEngineFloor: boolean) {
+  const v1 = unwrapLazyZodSchema(pluginManifestV1Object)
+  const v2 = unwrapLazyZodSchema(pluginManifestV2Object)
   return z.preprocess(
     upgradePluginManifestV1Names,
     z.discriminatedUnion('manifestVersion', [
-      pluginManifestV1Object.superRefine(validatePluginManifestContributions),
-      pluginManifestV2Object.superRefine((manifest, ctx) => {
+      v1.superRefine((manifest, ctx) => {
+        validatePluginManifestContributions(manifest, ctx)
+        const { chatApps } = manifest.contributes
+        // Why only this field: format 1 never had a floor, and manifests of today must keep passing.
+        if (enforceEngineFloor && chatApps) {
+          const used = { engines: manifest.engines, contributes: { chatApps } }
+          validatePluginEngineFloor(v1, used, ctx)
+        }
+      }),
+      v2.superRefine((manifest, ctx) => {
         validatePluginManifestContributions(manifest, ctx)
         validatePluginExecutionProfile(manifest, ctx)
         validatePluginManifestV2Rules(manifest, ctx)
         if (enforceEngineFloor) {
-          validatePluginEngineFloor(pluginManifestV2Object, manifest, ctx)
+          validatePluginEngineFloor(v2, manifest, ctx)
           validateOmittedPublisherFloor(manifest, ctx)
           validateSourceModuleEntryFloor(manifest, ctx)
         }
@@ -222,35 +246,19 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
 }
 
 /** Authoring schema: also refuses an engines.orca below the newest field it uses. */
-export const pluginManifestSchema = buildPluginManifestSchema(true)
+export const pluginManifestSchema = lazyZodSchema(() => buildPluginManifestSchema(true))
 // Why no floor at runtime: the floor only lets older hosts say "requires Orca X"; a host that
 // parses every field and meets engines.orca runs the plugin fine, so refusing it strands installs.
-const hostPluginManifestSchema = buildPluginManifestSchema(false)
+const hostPluginManifestSchema = lazyZodSchema(() => buildPluginManifestSchema(false))
 
 /** The manifest file as written; format 2 may leave `publisher` out. */
 export type PluginManifest = z.infer<typeof pluginManifestSchema>
 /** A manifest whose `publisher` Orca derived from its source (withPluginPublisher). */
 export type PluginManifestWithPublisher = PluginManifest & { publisher: string }
 export {
-  PLUGIN_PANEL_LIMIT,
-  type PluginPanelContribution
-} from '../contributions/plugin-panel-contribution'
-export {
-  PLUGIN_COMMAND_LIMIT,
-  type PluginCommandContribution
-} from '../contributions/plugin-command-contribution'
-export {
   PLUGIN_EVENT_NAMES,
-  PLUGIN_EVENT_SUBSCRIPTION_LIMIT,
-  type PluginEventContribution,
   type PluginEventName
 } from '../contributions/plugin-event-contribution'
-
-export {
-  isSafePluginId,
-  PLUGIN_ID_MAX_LENGTH,
-  pluginCommandIdSchema
-} from './plugin-manifest-fields'
 
 export const PLUGIN_MANIFEST_FILENAME = 'orca-plugin.json'
 
@@ -260,7 +268,7 @@ export function qualifiedPluginKey(manifest: { publisher: string; id: string }):
   return `${manifest.publisher}.${manifest.id}`
 }
 
-export type PluginManifestParseResult =
+type PluginManifestParseResult =
   /** `warnings`: advice that did not stop the load, such as a panel icon shown as `puzzle`. */
   { ok: true; manifest: PluginManifest; warnings?: string[] } | { ok: false; error: string }
 
@@ -269,7 +277,12 @@ function parseWith(schema: typeof pluginManifestSchema, raw: unknown): PluginMan
   const parsed = schema.safeParse(drawable.raw)
   if (parsed.success) {
     // Why unique: panels sharing a title and an icon problem would repeat the same line.
-    const warnings = [...new Set(drawable.warnings)]
+    const warnings = [
+      ...new Set([
+        ...drawable.warnings,
+        ...pluginPanelWhenHiddenWarnings(parsed.data.contributes.panels)
+      ])
+    ]
     return { ok: true, manifest: parsed.data, ...(warnings.length > 0 ? { warnings } : {}) }
   }
   return { ok: false, error: formatPluginSchemaIssues(parsed.error.issues, raw) }
@@ -299,8 +312,4 @@ export function parseHostPluginManifest(raw: unknown): PluginManifestParseResult
   return parseWith(hostPluginManifestSchema, raw)
 }
 
-export {
-  isPluginPanelTabKey,
-  isQualifiedPluginKey,
-  pluginPanelTabKey
-} from '../frames/plugin-tab-key'
+export { isQualifiedPluginKey } from '../frames/plugin-tab-key'

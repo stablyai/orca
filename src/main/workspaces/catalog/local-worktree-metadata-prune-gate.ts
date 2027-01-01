@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { splitWorktreeId } from '#shared/worktree/id'
 import { getPersistedWorktreeOwnerId } from '../../persistence/restoring-sessions/session-worktree-ownership'
 import {
   recordLocalWorktreeMetadataPruneBump,
@@ -76,7 +76,7 @@ export function invalidateLocalWorktreeMetadataPruneInputsForOwners(
 export function recordLocalWorktreeListingForPruneGate(
   repoId: string,
   worktreePaths: readonly string[]
-): void {
+): boolean {
   const sorted = [...worktreePaths].sort()
   const hash = createHash('sha256')
   hash.update(String(sorted.length))
@@ -87,16 +87,18 @@ export function recordLocalWorktreeListingForPruneGate(
   const fingerprint = hash.digest('base64')
   const previous = listingFingerprintByRepo.get(repoId)
   if (previous === fingerprint) {
-    return
+    return false
   }
   listingFingerprintByRepo.set(repoId, fingerprint)
   // First listings are already due; rearming would duplicate their pass.
-  if (previous !== undefined) {
-    requireLocalWorktreeMetadataPrune(repoId)
+  if (previous === undefined) {
+    return false
   }
+  requireLocalWorktreeMetadataPrune(repoId)
+  return true
 }
 
-export function forgetLocalWorktreeMetadataPruneGate(repoId: string): void {
+function forgetLocalWorktreeMetadataPruneGate(repoId: string): void {
   observedGenerationByRepo.delete(repoId)
   listingFingerprintByRepo.delete(repoId)
 }

@@ -91,7 +91,7 @@ export function listAgentProcessRoots(
 }
 
 /** What the Resource Manager shows for a chat; null once its record is gone. */
-export type AgentProcessChat = { worktreeId: string; agent: string; name: string | null }
+type AgentProcessChat = { worktreeId: string; agent: string; name: string | null }
 
 // The chat host installs this, so the collector never imports the chat module graph.
 let readChat: (agentSessionId: string) => AgentProcessChat | null = () => null

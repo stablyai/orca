@@ -1,31 +1,39 @@
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../shared/concurrency/abort-signal-reason'
-import { mapSettledWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
-import { parsePtySessionId } from '../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
-import type { Repo } from '../../shared/repository/repo-types'
-import { splitWorktreeId, worktreeIdentityKey } from '../../shared/worktree/id'
+} from '#shared/concurrency/abort-signal-reason'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { composeWorktreeId, splitWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
+import {
+  homeOfPersonWorkspace,
+  isPersonWorkspaceKey
+} from '#shared/workspace/identity/person-workspace-key'
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import {
   getAllDaemonAdapters,
+  inventoriesCurrentDaemon,
   type DaemonProvider
 } from '../daemon/providers/lifecycle/daemon-provider-routing'
 import type { SessionInfo } from '../daemon/protocol/daemon-session-info'
-import { isFolderWorkspaceIdForRepo } from '../ipc/worktrees/folder-workspace-model'
+import { isFolderWorkspaceIdForRepo } from '../workspaces/catalog/folder-workspace-model'
 import type { Store } from '../persistence/loading-store/store'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
+import { listWslMovedProjectWorktreePaths } from '../workspaces/catalog/wsl-moved-project-worktrees'
+import { isWslMoveRepoHostOwned } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { listRegisteredPtys, registerPty } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type HydrationStore = Store
 
@@ -46,7 +54,12 @@ export const LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY = 4
 let hasHydrated = false
 let hydrationInFlight: Promise<void> | null = null
 
-export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<void> {
+export function hydrateLocalPtyRegistryAtBoot(
+  store: HydrationStore,
+  onHydratedPty?: (ptyId: string, worktreeId: string) => void,
+  /** A backend restart: a saved, unarchived local row proves a worktree without asking Git. */
+  trustSavedRows = false
+): Promise<void> {
   if (hasHydrated) {
     return Promise.resolve()
   }
@@ -60,7 +73,7 @@ export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<vo
   }, LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS)
   let attempt!: Promise<void>
   attempt = waitForPromiseWithSignal(
-    hydrateLocalPtyRegistry(store, controller.signal),
+    hydrateLocalPtyRegistry(store, controller.signal, trustSavedRows, onHydratedPty),
     controller.signal
   )
     .then((complete) => {
@@ -83,7 +96,9 @@ export function hydrateLocalPtyRegistryAtBoot(store: HydrationStore): Promise<vo
 
 async function hydrateLocalPtyRegistry(
   store: HydrationStore,
-  signal: AbortSignal
+  signal: AbortSignal,
+  trustSavedRows: boolean,
+  onHydratedPty?: (ptyId: string, worktreeId: string) => void
 ): Promise<boolean> {
   throwIfSignalAborted(signal)
   const provider = getDaemonProvider()
@@ -93,7 +108,7 @@ async function hydrateLocalPtyRegistry(
 
   const repoCatalog = getLocalRepoCatalog(store.getRepos())
   const reposById = repoCatalog.byId
-  const verifiedFolderWorktreeIds = getVerifiedFolderWorktreeIds(store, repoCatalog)
+  const verifiedSavedWorktreeIds = getVerifiedSavedWorktreeIds(store, repoCatalog, trustSavedRows)
   const liveGitWorktreeIdsByKey = new Map<string, string | null>()
   const resolvedRepoIds = new Set<string>()
   let inventory = await collectSessionInfos(provider, signal)
@@ -106,8 +121,13 @@ async function hydrateLocalPtyRegistry(
       if (alreadyRegistered.has(info.sessionId)) {
         continue
       }
-      const parsed = splitWorktreeId(parsePtySessionId(info.sessionId).worktreeId ?? '')
-      if (!parsed || resolvedRepoIds.has(parsed.repoId)) {
+      const worktreeId = workspaceOfPtyId(info.sessionId) ?? ''
+      const parsed = splitWorktreeId(worktreeId)
+      if (
+        !parsed ||
+        resolvedRepoIds.has(parsed.repoId) ||
+        verifiedSavedWorktreeIds.has(worktreeId)
+      ) {
         continue
       }
       const repo = reposById.get(parsed.repoId)
@@ -129,15 +149,26 @@ async function hydrateLocalPtyRegistry(
       LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY,
       async (repo) => {
         throwIfSignalAborted(signal)
+        if (isWslMoveRepoHostOwned(repo)) {
+          // Saved records can name one checkout twice, such as under wsl$ and wsl.localhost.
+          const paths = new Map(
+            listWslMovedProjectWorktreePaths(store, repo).map((path) => [
+              worktreeIdentityKey(composeWorktreeId(repo.id, path)),
+              path
+            ])
+          )
+          return { repo, paths: [...paths.values()] }
+        }
         const worktrees = await waitForPromiseWithSignal(
           listLocalRepoWorktreeGraphStrict(repo, {
             ...getLocalProjectWorktreeGitOptions(store, repo),
+            keepDistrosStopped: true,
             signal
           }),
           signal
         )
         throwIfSignalAborted(signal)
-        return { repo, worktrees }
+        return { repo, paths: worktrees.map((worktree) => worktree.path) }
       }
     )
     throwIfSignalAborted(signal)
@@ -151,9 +182,9 @@ async function hydrateLocalPtyRegistry(
         )
         continue
       }
-      const { repo, worktrees } = result.value
-      for (const worktree of worktrees) {
-        const worktreeId = `${repo.id}::${worktree.path}`
+      const { repo, paths } = result.value
+      for (const path of paths) {
+        const worktreeId = composeWorktreeId(repo.id, path)
         const key = worktreeIdentityKey(worktreeId)
         const existing = liveGitWorktreeIdsByKey.get(key)
         liveGitWorktreeIdsByKey.set(
@@ -179,10 +210,11 @@ async function hydrateLocalPtyRegistry(
     if (alreadyRegistered.has(info.sessionId)) {
       continue
     }
-    const { worktreeId } = parsePtySessionId(info.sessionId)
+    const worktreeId = workspaceOfPtyId(info.sessionId)
     if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
       continue
     }
+    onHydratedPty?.(info.sessionId, worktreeId)
     registerPty({
       ptyId: info.sessionId,
       worktreeId,
@@ -198,7 +230,11 @@ async function hydrateLocalPtyRegistry(
   return complete
 
   function isVerifiedLocalWorktree(worktreeId: string): boolean {
-    if (verifiedLocalFolderKeys.has(worktreeId) || verifiedFolderWorktreeIds.has(worktreeId)) {
+    if (isPersonWorkspaceKey(worktreeId)) {
+      const home = homeOfPersonWorkspace(worktreeId)
+      return home !== null && verifiedLocalFolderKeys.has(home)
+    }
+    if (verifiedLocalFolderKeys.has(worktreeId) || verifiedSavedWorktreeIds.has(worktreeId)) {
       return true
     }
     return typeof liveGitWorktreeIdsByKey.get(worktreeIdentityKey(worktreeId)) === 'string'
@@ -226,9 +262,10 @@ function getLocalRepoCatalog(repos: Repo[]): LocalRepoCatalog {
   return { byId, ownerCountById }
 }
 
-function getVerifiedFolderWorktreeIds(
+function getVerifiedSavedWorktreeIds(
   store: HydrationStore,
-  repoCatalog: LocalRepoCatalog
+  repoCatalog: LocalRepoCatalog,
+  trustSavedRows: boolean
 ): Set<string> {
   const verified = new Set<string>()
   const metadata = readAllWorktreeMetaForHost(store, LOCAL_EXECUTION_HOST_ID)
@@ -240,9 +277,10 @@ function getVerifiedFolderWorktreeIds(
       (meta.hostId === undefined && repoCatalog.ownerCountById.get(parsed?.repoId ?? '') === 1)
     if (
       repo &&
-      isFolderRepo(repo) &&
       hasLocalAuthority &&
-      isFolderWorkspaceIdForRepo(repo, worktreeId)
+      (isFolderRepo(repo)
+        ? isFolderWorkspaceIdForRepo(repo, worktreeId)
+        : trustSavedRows && !meta.isArchived && !meta.archivedCheckout)
     ) {
       verified.add(worktreeId)
     }
@@ -281,7 +319,26 @@ async function collectSessionInfos(
     }
   }
   return {
-    complete: results.length > 0 && results.every((result) => result.complete),
+    complete:
+      inventoriesCurrentDaemon(provider) &&
+      results.length > 0 &&
+      results.every((result) => result.complete),
     sessions
   }
+}
+
+export function hydrateDesktopPtyRegistry(
+  store: Store,
+  runtime: OrcaRuntimeService,
+  trustSavedRows = false
+): Promise<void> {
+  return hydrateLocalPtyRegistryAtBoot(
+    store,
+    (ptyId, worktreeId) =>
+      runtime.parts.window.windowOwnership.bindPty(
+        ptyId,
+        runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
+      ),
+    trustSavedRows
+  )
 }

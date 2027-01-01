@@ -1,7 +1,8 @@
 import type {
   CrashReportBreadcrumbData,
   CrashReportDetailValue
-} from '../../../shared/crash-reporting/crash-reporting'
+} from '#shared/crash-reporting/crash-reporting'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   recordCoalescedDurableCrashBreadcrumb,
   recordDurableCrashBreadcrumb
@@ -54,7 +55,7 @@ export function trackRendererSiblingAttribution(
 }
 
 // Amend late sibling evidence without delaying the initial crash-report write.
-export function siblingAttributionAttacher(
+function siblingAttributionAttacher(
   attachDetails: (reportId: string, details: AttributionDetails) => Promise<unknown>,
   recorded: Promise<{ id: string }>,
   breadcrumbData: CrashReportBreadcrumbData,
@@ -69,7 +70,7 @@ export function siblingAttributionAttacher(
           recordDurableCrashBreadcrumb(
             'sibling_attribution_attach_failed',
             breadcrumbData,
-            error instanceof Error ? error.message : String(error),
+            errorMessage(error),
             origin
           )
         })

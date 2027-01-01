@@ -8,10 +8,14 @@ import { AgentDefaultArgsInput } from './AgentLaunchDefaultsEditor'
 import { AgentPermissionMenu } from './AgentPermissionMenu'
 import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
 import { agentModelChoiceChips } from './agent-model-choice-chips'
-import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
+import {
+  useAgentLaunchFieldWrite,
+  useSaveLaunchFieldBeforeWindowClose
+} from './use-agent-launch-field-write'
 import { reconcileAgentChoiceArgs } from '../../../../../shared/agent-launch/choices/agent-choice-reconciliation'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { useTranslate } from '@/i18n/use-translate'
+import { useResetUndo } from '@/components/settings/form-controls/reset-undo'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AgentChoiceFields } from './AgentChoiceControls'
 import { useAgentSettingsModelCatalog } from './use-agent-settings-model-catalog'
@@ -36,28 +40,52 @@ export function AgentLaunchChoiceEditor({
   userArgs: string
   permission: AgentPermissionChoiceRow | undefined
   permissionControlRef?: Ref<HTMLDivElement>
-  save: (patch: AgentChoicePatch | undefined, userArgs: string) => Promise<void>
+  /** Without `userArgs` the host keeps its own stored text. */
+  save: (patch: AgentChoicePatch | undefined, userArgs?: string) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const { catalog: liveCatalog, usesSeedModels } = useAgentSettingsModelCatalog(
     agent,
-    catalogTarget
+    catalogTarget,
+    choices?.model
   )
   const menu = useRef({ open: false, committed: false })
   const editorRef = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<string | null>(null)
   const text = draft ?? userArgs
-  const { pending, write } = useAgentLaunchFieldWrite()
+  const { pending, settled, write } = useAgentLaunchFieldWrite()
+  const offerUndo = useResetUndo({
+    field: `${agent}:arguments`,
+    label: t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments'),
+    atDefault: text === ''
+  })
+  const writeArgs = (raw: string, onSaved?: () => void): void =>
+    write(JSON.stringify([null, raw]), () => save(undefined, raw), onSaved)
   const saveArgs = (raw: string): void => {
     if (raw === userArgs.trim()) {
       setDraft(null)
       return
     }
-    write(
-      JSON.stringify([null, raw]),
-      () => save(undefined, raw),
-      () => setDraft((current) => (current === raw ? null : current))
-    )
+    writeArgs(raw, () => setDraft((current) => (current === raw ? null : current)))
+  }
+  useSaveLaunchFieldBeforeWindowClose(
+    text,
+    () => {
+      // A reset or a picked choice still saving already replaces this text.
+      if (!pending) {
+        saveArgs(text.trim())
+      }
+    },
+    settled
+  )
+  const resetArgs = (): void => {
+    const previous = text.trim()
+    writeArgs('', () => {
+      setDraft(null)
+      if (previous) {
+        offerUndo(() => writeArgs(previous))
+      }
+    })
   }
   const onOpenChange = (open: boolean): void => {
     if (!open && !menu.current.committed) {
@@ -75,11 +103,13 @@ export function AgentLaunchChoiceEditor({
       keys: AGENT_LAUNCH_CHOICE_KEYS,
       patch
     })
-    setDraft(raw)
+    // Another client may have changed this text since it was read, so send only an edited one.
+    const edited = draft === null && raw === userArgs ? undefined : raw
+    setDraft(edited ?? null)
     write(
       JSON.stringify([patch, raw]),
-      () => save(patch, raw),
-      () => setDraft((current) => (current === raw ? null : current))
+      () => save(patch, edited),
+      () => setDraft((current) => (current === edited ? null : current))
     )
     return result.userArgs
   }
@@ -142,18 +172,19 @@ export function AgentLaunchChoiceEditor({
             menu.current.open ||
             (target instanceof Node && Boolean(editorRef.current?.contains(target)))
           }
-          onDiscardArgs={() => setDraft(null)}
+          onDiscardArgs={text === userArgs ? undefined : () => setDraft(null)}
           choiceChips={chips}
           note={
             permission?.argsSetPermission
               ? t(
                   'settings.agents.permissionArgsTerminalOnly',
-                  'These arguments may control {{agent}}’s terminal permissions, so Orca adds no flag. Chats use the Permissions choice above.',
+                  'These arguments may set {{agent}} permissions, so Orca adds no CLI flag. Chats use Permissions above.',
                   { agent: label }
                 )
               : undefined
           }
           onSaveArgs={saveArgs}
+          onResetArgs={resetArgs}
         />
       ) : null}
     </div>

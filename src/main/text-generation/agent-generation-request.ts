@@ -1,28 +1,37 @@
 import {
   generationArgumentText,
   type GenerationArgument
-} from '../../shared/source-control/ai/generation/generation-argument'
-import { conversationNameTaskPrompt } from '../../shared/source-control/ai/generation/conversation-name-generation'
+} from '#shared/source-control/ai/generation/generation-argument'
+import { conversationNameTaskPrompt } from '#shared/source-control/ai/generation/conversation-name-generation'
 import {
   textGenerationFailure,
   textGenerationFailureCodeFields
-} from '../../shared/text-generation/text-generation-failure-copy'
-import { runClaudeGenerationAttempts } from '../../shared/text-generation/launch/claude-background-run-isolation'
-import { stripPrefilledReasoningPreamble } from '../../shared/source-control/ai/generation/commit-message-agent-output'
-import type { CommandTemplateBackslash } from '../../shared/source-control/ai/generation/commit-message-prompt'
-import { isCustomAgentId } from '../../shared/source-control/ai/generation/commit-message-agent-spec'
+} from '#shared/text-generation/text-generation-failure-copy'
+import { runClaudeGenerationAttempts } from '#shared/text-generation/launch/claude-background-run-isolation'
+import { stripPrefilledReasoningPreamble } from '#shared/source-control/ai/generation/commit-message-agent-output'
+import type { CommandTemplateBackslash } from '#shared/source-control/ai/generation/commit-message-prompt'
+import { isCustomAgentId } from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import {
   planCommitMessageGeneration,
   type CommitMessagePlan
-} from '../../shared/source-control/ai/generation/commit-message-plan'
-import type { ResolvedSourceControlAiGenerationParams } from '../../shared/source-control/ai/source-control-ai-operation-resolution'
-import { openCodeVariantRetryPlan } from '../../shared/text-generation/launch/opencode-generation-command'
+} from '#shared/source-control/ai/generation/commit-message-plan'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import { openCodeVariantRetryPlan } from '#shared/source-control/ai/generation/opencode-generation-command'
+import { cursorUnsupportedTrustRetryPlan } from './failures/cursor-unsupported-trust-retry'
 import { copilotUnavailableModelRetryPlan } from './failures/copilot-unavailable-model-retry'
 import { codexUnavailableModelRetryPlan } from './failures/codex-unavailable-model-retry'
+import { planCodexDefaultModel } from './execution/codex-custom-provider-default-model'
+import { withClaudeAccountOverrideReason } from './failures/claude-account-override-failure'
+import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
 import { runLocalPlanForAgent } from './execution/source-control-local-generation'
-import { managedGenerationBinary } from './execution/managed-generation-binary'
-import { runCancelableLocalGeneration } from './execution/source-control-generation-lanes'
+import { sourceControlGenerationTimeoutMs } from './execution/source-control-generation-limits'
+import { resolveGenerationBinary } from './execution/managed-generation-binary'
+import {
+  CANCELED_GENERATION_RESULT,
+  runCancelableLocalGeneration
+} from './execution/source-control-generation-lanes'
 import { runOpenCodeTextTask } from '../opencode/text-tasks/opencode-text-task'
+import { selectsExternalOpenCodeServer } from '../opencode/text-tasks/opencode-text-task-input'
 import { cleanAgentAnswer, emptyResultFailure } from './failures/source-control-agent-failure'
 import { runRemoteSourceControlPlan } from './execution/source-control-remote-generation'
 import type {
@@ -44,6 +53,7 @@ export function commandBackslashMode(
 export async function runGenerationRequest(input: {
   params: GenerateParams
   prompt: string
+  systemPrompt?: string
   target: CommitMessageGenerationTarget
   operation: TextGenerationOperation
   spawnAgent: SpawnSourceControlAgent
@@ -52,7 +62,8 @@ export async function runGenerationRequest(input: {
   const params = {
     ...input.params,
     backslash: commandBackslashMode(input.target),
-    toolFree: input.operation === 'dictation-cleanup'
+    toolFree: input.operation === 'dictation-cleanup' || input.operation === 'prompt-suggestion',
+    ...(input.systemPrompt ? { systemPrompt: input.systemPrompt } : {})
   }
   const prompt =
     input.operation === 'conversation-name'
@@ -62,38 +73,78 @@ export async function runGenerationRequest(input: {
   if (!planned.ok) {
     return { success: false, error: planned.error, ...textGenerationFailureCodeFields(planned) }
   }
+  const codexDefaultModel = planCodexDefaultModel({ params, prompt, planned, target: input.target })
   // Chats already run Orca's copy of an agent the user hasn't installed; its text tasks must too.
   // The lookup awaits before the agent registers its cancel token, so the lane token covers it.
   const local = input.target.kind === 'local' ? input.target : null
-  const managedBinary =
-    local && !params.agentCommandOverride?.trim()
-      ? await runCancelableLocalGeneration(
-          input.operation,
-          local.cwd,
-          () => managedGenerationBinary(params.agentId, planned.plan, local),
-          local.laneId
-        )
-      : null
-  if (managedBinary !== null && typeof managedBinary !== 'string') {
-    return managedBinary
+  const openCodeArgs = planned.plan.openCodeTask?.runArgs
+  const lookupTarget = openCodeArgs && selectsExternalOpenCodeServer(openCodeArgs) ? null : local
+  const timeoutMs = sourceControlGenerationTimeoutMs(input.operation, params.agentId)
+  const lookupStartedAt = Date.now()
+  const resolvedBinary = lookupTarget
+    ? await runCancelableLocalGeneration(
+        input.operation,
+        lookupTarget.cwd,
+        (_isCanceled, signal) =>
+          // Waiting for the provider here keeps a cancel that arrives during the config read.
+          Promise.all([
+            resolveGenerationBinary({
+              agentId: params.agentId,
+              agentCommandOverride: params.agentCommandOverride,
+              plan: planned.plan,
+              target: lookupTarget,
+              useCwdForNative: true,
+              signal
+            }),
+            codexDefaultModel.firstPlan
+          ]).then(([binary]) => binary),
+        lookupTarget.laneId,
+        timeoutMs
+      )
+    : null
+  if (resolvedBinary !== null && typeof resolvedBinary !== 'string') {
+    return resolvedBinary
   }
+  // The lookup and the agent share one budget, so a timeout names all of it, never the remainder.
+  const timedOut = {
+    success: false as const,
+    ...textGenerationFailure('timedOut', { seconds: timeoutMs / 1000 })
+  }
+  const lookupElapsedMs = lookupTarget ? Math.max(0, Date.now() - lookupStartedAt) : 0
+  if (lookupElapsedMs >= timeoutMs) {
+    return timedOut
+  }
+  if (lookupTarget && resolvedBinary === null) {
+    return input.shouldExecute?.() === false
+      ? CANCELED_GENERATION_RESULT
+      : {
+          success: false,
+          ...textGenerationFailure('agentBinaryNotFound', {
+            binary: planned.plan.binary,
+            label: planned.plan.label
+          })
+        }
+  }
+  const remainingTimeoutMs = timeoutMs - lookupElapsedMs
   const localPlan = (result: Extract<typeof planned, { ok: true }>) =>
     input.target.kind === 'local'
-      ? { ...result.plan, args: result.localArgs, binary: managedBinary ?? result.plan.binary }
+      ? { ...result.plan, args: result.localArgs, binary: resolvedBinary ?? result.plan.binary }
       : result.plan
   const plainPlan = (plan: CommitMessagePlan<GenerationArgument>): CommitMessagePlan => ({
     ...plan,
     args: plan.args.map(generationArgumentText)
   })
-  const plan = localPlan(planned)
-  const execute = (
+  const firstPlan = await codexDefaultModel.firstPlan
+  const plan = localPlan(firstPlan)
+  const launch = (
     plan: CommitMessagePlan<GenerationArgument>
   ): Promise<InternalTextGenerationResult> =>
     input.target.kind === 'remote'
       ? runRemoteSourceControlPlan({
           plan: plainPlan(plan),
           target: input.target,
-          operation: input.operation
+          operation: input.operation,
+          timeoutMs
         })
       : plan.openCodeTask
         ? runOpenCodeTextTask({
@@ -102,6 +153,7 @@ export async function runGenerationRequest(input: {
             operation: input.operation,
             spawnAgent: input.spawnAgent,
             shouldExecute: input.shouldExecute,
+            timeoutMs: remainingTimeoutMs,
             legacyVariantFlag:
               input.params.agentId === 'opencode' && input.operation !== 'jira-issue-summary'
           })
@@ -111,20 +163,32 @@ export async function runGenerationRequest(input: {
             target: input.target,
             operation: input.operation,
             spawnAgent: input.spawnAgent,
-            shouldExecute: input.shouldExecute
+            shouldExecute: input.shouldExecute,
+            timeoutMs: remainingTimeoutMs
           })
+  const execute = (
+    plan: CommitMessagePlan<GenerationArgument>
+  ): Promise<InternalTextGenerationResult> =>
+    launch(plan).then((result) =>
+      !result.success && result.errorCode === 'timedOut' ? { ...result, ...timedOut } : result
+    )
   let result = await runClaudeGenerationAttempts({
     agentId: input.params.agentId,
     canOmitEffort: Boolean(params.thinkingLevel),
     run: (attempt): Promise<InternalTextGenerationResult> => {
-      if (attempt.strictMcp && !attempt.legacyToolPolicy && !attempt.omitEffort) {
+      if (
+        attempt.strictMcp &&
+        !attempt.legacyToolPolicy &&
+        !attempt.omitEffort &&
+        !attempt.omitSessionPersistence
+      ) {
         return execute(plan)
       }
       // Old CLIs can't deny MCP tools by pattern, so a tool-free task stops rather than load them.
       if (params.toolFree && !attempt.strictMcp && attempt.legacyToolPolicy) {
         return Promise.resolve({
           success: false,
-          error: 'This Claude CLI can’t run without tools under its MCP policy. Update Claude Code.'
+          ...textGenerationFailure('claudeCliCannotRunToolFree')
         })
       }
       const retry = planCommitMessageGeneration(
@@ -152,6 +216,12 @@ export async function runGenerationRequest(input: {
       result = await execute(retry)
     }
   }
+  if (!result.success && input.params.agentId === 'cursor') {
+    const retry = cursorUnsupportedTrustRetryPlan(plan, result.failureOutput)
+    if (retry) {
+      result = await execute(retry)
+    }
+  }
   if (!result.success && input.params.agentId === 'copilot') {
     const retry = copilotUnavailableModelRetryPlan(plan, result.failureOutput)
     if (retry) {
@@ -174,7 +244,14 @@ export async function runGenerationRequest(input: {
               // What Codex's own default then hit, for the details view.
               errorDetail: rerun.error
             }
+    } else {
+      const rerun = codexDefaultModel.planAfterUnroutedModel(firstPlan, result.failureOutput)
+      result = rerun ? await execute(localPlan(rerun)) : result
     }
+  }
+  if (!result.success && input.params.agentId === 'claude' && local && !local.wslDistro) {
+    const env = mergeCommandEnvironment(local.env, plan.env, process.platform)
+    result = withClaudeAccountOverrideReason(result, env)
   }
   // Custom raw models can omit the opening think tag; built-in replies may mention it literally. PR JSON strips only after parsing fails.
   if (

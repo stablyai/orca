@@ -1,11 +1,11 @@
-import { WebSocketServer, type WebSocket } from 'ws'
+import { WebSocket, WebSocketServer } from 'ws'
 import { createServer, type Server } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import type { WebContents } from 'electron'
+import type { WebContents, WebFrameMain } from 'electron'
 import { CdpClientResponseWriter } from './cdp-client-response-writer'
 import { CdpSyntheticSessionRegistry } from './cdp-synthetic-session-registry'
 import { CdpTargetDiscovery } from './cdp-target-discovery'
-import { CdpDebuggerChannel } from '../debugger/cdp-debugger-channel'
+import { CdpDebuggerChannel, type DevicePresetResult } from '../debugger/cdp-debugger-channel'
 import { CdpPageNavigationCommands } from '../commands/cdp-page-navigation-commands'
 import { CdpDomFocusReplay } from '../input/cdp-dom-focus-replay'
 import { CdpElementCapture } from '../commands/cdp-element-capture'
@@ -15,15 +15,22 @@ import type { AgentInputFocusGuard } from '../input/agent-input-focus-guard'
 import { CdpPageInputCommands, type ShowAgentPointer } from '../input/cdp-page-input-commands'
 import { admitCdpProxyRequest, verifyCdpProxyUpgrade } from './cdp-loopback-request-guard'
 import { parseCdpClientCommand } from './cdp-client-command'
+import { screenAgentCdpCommand } from './cdp-agent-storage-wipe-guard'
 import {
   assertRemoteCliPageAccess,
   runUnderRemoteCliPageAdmission
 } from '../../routing/input-ownership/remote-cli-page-admission'
+import { errorMessage } from '#shared/errors/error-message'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+
+const FRAME_STEP_TIMEOUT_MS = 2_000
 
 export class CdpWsProxy {
   private httpServer: Server | null = null
   private wss: WebSocketServer | null = null
   private client: WebSocket | null = null
+  private clientUsed = false
   private detachClientListeners: (() => void) | null = null
   private port = 0
   private readonly token = randomBytes(32).toString('hex')
@@ -37,13 +44,16 @@ export class CdpWsProxy {
   private readonly pageCapture: CdpPageCaptureCommands
   private readonly input: CdpPageInputCommands
   private pointAtNextResolvedNode = false
+  /** A cancelled command may leave the helper connected without the frames. */
+  framesOwed = false
   readonly elementCapture = new CdpElementCapture()
 
   constructor(
     private readonly webContents: WebContents,
     holdPaint: CapturePaintHold,
     guardFocus: AgentInputFocusGuard = async () => () => {},
-    showAgentPointer: ShowAgentPointer = async () => {}
+    showAgentPointer: ShowAgentPointer = async () => {},
+    private readonly onClientGone?: (used: boolean) => void
   ) {
     this.discovery = new CdpTargetDiscovery(webContents, this.responder, this.sessions, () =>
       this.getEndpoint()
@@ -80,6 +90,44 @@ export class CdpWsProxy {
     this.pointAtNextResolvedNode = enabled
   }
 
+  hasActiveClient(): boolean {
+    return !this.stopped && this.clientUsed && this.client?.readyState === WebSocket.OPEN
+  }
+
+  /** Whether the helper is about to connect to a page that already shows frames of other sites. */
+  missesFrames(): boolean {
+    return (this.framesOwed || !this.hasActiveClient()) && this.otherSiteFrames().length > 0
+  }
+
+  /** Attaches the page's frames again: the helper starts to listen only after its own attach has reported them. */
+  async announceFrames(signal?: AbortSignal): Promise<void> {
+    // The helper waits for every frame it knows, so one that hangs would hold up each snapshot.
+    const probes = this.otherSiteFrames().map((frame) => frame.executeJavaScript('0'))
+    const answers = withTimeout(Promise.allSettled(probes), FRAME_STEP_TIMEOUT_MS, null)
+    if (!(await waitForPromiseWithSignal(answers, signal))) {
+      return
+    }
+    // A blocked page or stale debugger may never answer.
+    const reattached = withTimeout(this.reattachFrames(), FRAME_STEP_TIMEOUT_MS, undefined)
+    await waitForPromiseWithSignal(reattached, signal)
+  }
+
+  /** Runs to the end even when the caller stops waiting, so auto-attach is not left off. */
+  private async reattachFrames(): Promise<void> {
+    const params = { flatten: true, waitForDebuggerOnStart: false }
+    const send = (autoAttach: boolean): Promise<unknown> =>
+      this.debuggerChannel.sendDebuggerCommand('Target.setAutoAttach', { ...params, autoAttach })
+    try {
+      await send(false)
+    } finally {
+      await send(true)
+    }
+  }
+
+  withDevicePreset<T>(run: () => Promise<T>): Promise<DevicePresetResult<T>> {
+    return this.debuggerChannel.withDevicePreset(run)
+  }
+
   async start(): Promise<string> {
     if (this.stopped) {
       throw new Error('CDP proxy has been stopped')
@@ -101,10 +149,11 @@ export class CdpWsProxy {
       })
       this.wss = new WebSocketServer({
         server: this.httpServer,
+        maxPayload: 100 * 1024 * 1024,
         verifyClient: ({ req }, done) => verifyCdpProxyUpgrade(req, this.port, this.token, done)
       })
       const failStart = (error: Error): void => {
-        this.httpServer?.removeListener('error', onListenError)
+        this.httpServer?.removeListener('error', failStart)
         this.wss?.close()
         this.wss = null
         this.httpServer?.close()
@@ -112,9 +161,6 @@ export class CdpWsProxy {
         // Failed startup has no caller-owned cleanup, so release the attached debugger here.
         this.debuggerChannel.detachDebugger()
         reject(error)
-      }
-      const onListenError = (error: Error): void => {
-        failStart(error)
       }
       this.wss.on('connection', (ws) => {
         this.closeClient()
@@ -145,7 +191,7 @@ export class CdpWsProxy {
         ws.on('close', onClose)
       })
       this.httpServer.listen(0, '127.0.0.1', () => {
-        this.httpServer?.removeListener('error', onListenError)
+        this.httpServer?.removeListener('error', failStart)
         const addr = this.httpServer!.address()
         if (typeof addr === 'object' && addr) {
           this.port = addr.port
@@ -154,7 +200,7 @@ export class CdpWsProxy {
           failStart(new Error('Failed to bind proxy server'))
         }
       })
-      this.httpServer.once('error', onListenError)
+      this.httpServer.once('error', failStart)
     })
   }
 
@@ -175,12 +221,26 @@ export class CdpWsProxy {
     }
   }
 
-  getPort(): number {
-    return this.port
-  }
-
   getEndpoint(): string {
     return `ws://127.0.0.1:${this.port}/${this.token}`
+  }
+
+  private otherSiteFrames(): WebFrameMain[] {
+    if (this.webContents.isDestroyed()) {
+      return []
+    }
+    try {
+      const { mainFrame } = this.webContents
+      if (mainFrame.isDestroyed()) {
+        return []
+      }
+      // A crashed frame stays listed, and reading its process throws.
+      return mainFrame.framesInSubtree.filter(
+        (frame) => !frame.isDestroyed() && frame.processId !== mainFrame.processId
+      )
+    } catch {
+      return []
+    }
   }
 
   private closeClient(): void {
@@ -197,10 +257,12 @@ export class CdpWsProxy {
 
   private clearClientState(): void {
     // Never carry session, focus, or capture state across client replacement.
-    this.debuggerChannel.releaseScreencastPaint()
+    this.debuggerChannel.clearClientState()
     this.domFocusReplay.clear()
     this.pageCapture.clear()
     this.sessions.clear()
+    this.onClientGone?.(this.clientUsed)
+    this.clientUsed = false
   }
 
   private handleClientMessage(client: WebSocket, raw: string): void {
@@ -217,20 +279,24 @@ export class CdpWsProxy {
       }
       return
     }
-    const msg = envelope.command
-    const clientId = msg.id
-    this.responder.recordRequestSessionId(client, clientId, msg)
+    const clientId = envelope.command.id
+    this.responder.recordRequestSessionId(client, clientId, envelope.command)
     // Refuse every step of a revoked helper, including reads.
     try {
       assertRemoteCliPageAccess(this.webContents.id)
     } catch (error) {
-      this.responder.sendError(
-        clientId,
-        error instanceof Error ? error.message : String(error),
-        client
-      )
+      this.responder.sendError(clientId, errorMessage(error), client)
       return
     }
+    // This socket only serves agents; a profile-wide cookie wipe signs the user out everywhere.
+    const screened = screenAgentCdpCommand(envelope.command.method, envelope.command.params)
+    if (screened.refusal !== null) {
+      this.responder.sendError(clientId, screened.refusal, client)
+      return
+    }
+    // The helper opens a short-lived version probe before connecting for real.
+    this.clientUsed ||= envelope.command.method !== 'Browser.getVersion'
+    const msg = { ...envelope.command, params: screened.params }
 
     if (this.discovery.handleCommand(client, clientId, msg)) {
       return
@@ -271,22 +337,13 @@ export class CdpWsProxy {
       void this.pageCapture.handlePrintToPdf(client, clientId, msg.params ?? {})
       return
     }
-    if (msg.method === 'IO.read') {
-      const params = msg.params ?? {}
-      if (this.pageCapture.ownsHandle(params)) {
-        this.pageCapture.handleStreamRead(client, clientId, params)
-        return
-      }
-      this.debuggerChannel.forwardCommand(client, clientId, msg.method, params, msg.sessionId)
+    // Other streams fall through to the debugger.
+    if (msg.method === 'IO.read' && this.pageCapture.ownsHandle(msg.params ?? {})) {
+      this.pageCapture.handleStreamRead(client, clientId, msg.params ?? {})
       return
     }
-    if (msg.method === 'IO.close') {
-      const params = msg.params ?? {}
-      if (this.pageCapture.ownsHandle(params)) {
-        this.pageCapture.handleStreamClose(client, clientId, params)
-        return
-      }
-      this.debuggerChannel.forwardCommand(client, clientId, msg.method, params, msg.sessionId)
+    if (msg.method === 'IO.close' && this.pageCapture.ownsHandle(msg.params ?? {})) {
+      this.pageCapture.handleStreamClose(client, clientId, msg.params ?? {})
       return
     }
     // Root-session input needs guest routing; frame sessions already target their frame.

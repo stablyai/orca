@@ -1,47 +1,30 @@
-import { randomUUID } from 'node:crypto'
-import { lstat, rename, rmdir } from 'node:fs/promises'
+import { lstat, mkdtemp, rename, rmdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import {
-  isMissingGitAdminEntry,
-  readGitAdminFile
-} from '../../../../shared/git/metadata/git-common-directory'
+} from '#shared/concurrency/abort-signal-reason'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { readGitAdminFile } from '#shared/git/metadata/git-common-directory'
 import {
   doesLinkedWorktreeAdminMatchPath,
   findLinkedWorktreeGitDirectory
-} from '../../../../shared/git/worktrees/git-worktree-admin'
-import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
-import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
+} from '#shared/git/worktrees/git-worktree-admin'
+import { isIncompleteChildOutput } from '#shared/process-streams/bounded-child-output-drain'
+import { SUBMODULE_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
-import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
+import { readWorktreeAdminHead } from '../catalog/worktree-list-reader'
+import { buildWorktreeAdminOptions } from '../catalog/worktree-admin-options'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import { isFullGitObjectId } from '../../refs/resolution/commit-object-ref'
+import { preserveDetachedHeadAfterWorktreeRemoval } from './detached-worktree-head-preservation'
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
-
-export function buildWorktreeAdminOptions(repoPath: string, options: GitWorktreeExecOptions) {
-  const wslRepo = parseWslPath(repoPath)
-  const wslDistro = wslRepo?.distro ?? options.wslDistro
-  return {
-    wslRepo,
-    adminOptions: {
-      ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-      ...(options.signal ? { signal: options.signal } : {}),
-      ...(wslDistro
-        ? {
-            translateGuestPath: (linuxPath: string) =>
-              translateWslOutputPath(linuxPath, repoPath, options)
-          }
-        : {})
-    }
-  }
-}
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export async function resolveLinkedWorktreeAdminDir(
   repoPath: string,
@@ -70,7 +53,7 @@ export async function assertWorktreeAdminUnlocked(
   try {
     await waitForPromiseWithSignal(lstat(lockedPath), signal)
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return
     }
     throw error
@@ -94,7 +77,7 @@ export async function assertWorktreeAdminHasNoSubmodules(
   try {
     await waitForPromiseWithSignal(lstat(join(adminDir, 'modules')), signal)
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return
     }
     throw error
@@ -112,6 +95,7 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   force: boolean
   verifyBeforeStage: () => Promise<void>
   verifyAfterStage?: () => Promise<void>
+  beforeDisposeStaged?: (stagedDir: string) => Promise<void>
 }): Promise<void> {
   const {
     repoPath,
@@ -121,7 +105,8 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
     options,
     force,
     verifyBeforeStage,
-    verifyAfterStage
+    verifyAfterStage,
+    beforeDisposeStaged
   } = args
   await verifyBeforeStage()
   if (!(await doesLinkedWorktreeAdminMatchPath(adminDir, worktreePath, adminOptions))) {
@@ -134,12 +119,15 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   throwIfSignalAborted(options.signal)
 
   const worktreesAdminParent = dirname(adminDir)
-  // Stage outside `worktrees/` so Git no longer lists it while we re-verify and dispose the private copy.
-  const stagedDir = join(dirname(worktreesAdminParent), `.orca-pruning-worktree-${randomUUID()}`)
+  // Keep the same depth outside worktrees/ so Git can resolve the staged entry's relative commondir.
+  const stagingRoot = await mkdtemp(join(dirname(worktreesAdminParent), '.orca-pruning-worktree-'))
+  const stagedDir = join(stagingRoot, 'admin')
   try {
+    throwIfSignalAborted(options.signal)
     await rename(adminDir, stagedDir)
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    await rmdir(stagingRoot).catch(() => {})
+    if (isDefinitiveAbsence(error)) {
       return
     }
     throw error
@@ -155,12 +143,17 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
     }
     await assertWorktreeAdminUnlocked(stagedDir, options.signal)
     await assertWorktreeAdminHasNoSubmodules(stagedDir, force, options.signal)
+    if (beforeDisposeStaged) {
+      await beforeDisposeStaged(stagedDir)
+      await verifyAfterStage?.()
+    }
   } catch (error) {
     // A concurrent checkout, repair, lock, or submodule appeared: put the admin entry back untouched.
     await rename(stagedDir, adminDir).catch(() => {})
+    await rmdir(stagingRoot).catch(() => {})
     throw error
   }
-  await removeTree(stagedDir, { signal: options.signal })
+  await removeTree(stagingRoot, { signal: options.signal })
   await rmdir(worktreesAdminParent).catch(() => {})
   invalidateSparseCheckoutState(repoPath, worktreePath)
   bumpWorktreeScanGeneration(repoPath)
@@ -180,11 +173,76 @@ export async function verifyRegistrationRemovedFromGit(
   }
 }
 
+export async function preserveStagedWorktreeDetachedHead(
+  stagedDir: string | null,
+  repoPath: string,
+  worktreePath: string,
+  fallback: { branch: string; head: string },
+  options: GitWorktreeExecOptions
+): Promise<RemoveWorktreeResult | undefined> {
+  const raw = stagedDir ? await readWorktreeAdminHead(stagedDir, options) : null
+  const head =
+    raw && !raw.startsWith('ref:') ? raw : !raw && !fallback.branch ? fallback.head.trim() : null
+  if (!head || !isFullGitObjectId(head) || /^0+$/.test(head)) {
+    return undefined
+  }
+  const preserved = await preserveDetachedHeadAfterWorktreeRemoval(
+    repoPath,
+    worktreePath,
+    { head },
+    options
+  )
+  if (preserved.unsavedDetachedHead) {
+    throw new Error(
+      preserved.warning ?? `Failed to preserve detached HEAD ${head} before unregistering.`
+    )
+  }
+  return preserved
+}
+
+export class MissingCheckoutReappearedError extends Error {
+  constructor(worktreePath: string) {
+    super(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
+    this.name = 'MissingCheckoutReappearedError'
+  }
+}
+
+/** Decide whether a removed Windows checkout still has a registration row to purge. */
+export async function needsWindowsWorktreeRegistrationRemoval(
+  repoPath: string,
+  worktreePath: string,
+  options: GitWorktreeExecOptions
+): Promise<boolean> {
+  try {
+    return (await listWorktreesStrict(repoPath, options)).some((row) =>
+      areWorktreePathsEqual(row.path, worktreePath)
+    )
+  } catch (error) {
+    if (
+      !isIncompleteChildOutput(error) ||
+      options.signal?.aborted ||
+      !(await isWorktreePathMissing(worktreePath))
+    ) {
+      throw error
+    }
+    // Prefer the admin-directory witness when a withheld EOF blocks listing after disk removal.
+    const { adminOptions } = buildWorktreeAdminOptions(repoPath, options)
+    try {
+      return (await findLinkedWorktreeGitDirectory(repoPath, worktreePath, adminOptions)) !== null
+    } catch {
+      throw error
+    }
+  }
+}
+
 /** Unregisters one missing worktree by removing only its admin directory, never touching files at worktreePath. */
 export async function removeMissingWorktreeRegistration(
   repoPath: string,
   worktreePath: string,
-  options: GitWorktreeExecOptions & { force?: boolean } = {}
+  options: GitWorktreeExecOptions & {
+    force?: boolean
+    beforeDisposeStaged?: (stagedDir: string) => Promise<void>
+  } = {}
 ): Promise<void> {
   const { adminDir, adminOptions } = await resolveLinkedWorktreeAdminDir(
     repoPath,
@@ -194,6 +252,11 @@ export async function removeMissingWorktreeRegistration(
   if (adminDir) {
     await assertWorktreeAdminUnlocked(adminDir, options.signal)
     const access = getLocalWorktreePathAccess(options, worktreePath)
+    const assertPathStillMissing = async (): Promise<void> => {
+      if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
+        throw new MissingCheckoutReappearedError(worktreePath)
+      }
+    }
     await stageAndDisposeLinkedWorktreeAdminDir({
       repoPath,
       worktreePath,
@@ -201,14 +264,17 @@ export async function removeMissingWorktreeRegistration(
       adminOptions,
       options,
       force: options.force === true,
-      verifyBeforeStage: async () => {
-        if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
-          throw new Error(
-            `Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`
-          )
-        }
-      }
+      verifyBeforeStage: assertPathStillMissing,
+      verifyAfterStage: assertPathStillMissing,
+      beforeDisposeStaged: options.beforeDisposeStaged
     })
   }
-  await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)
+  try {
+    await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)
+  } catch (error) {
+    // The admin directory was just disposed, so a withheld EOF cannot mean the row survived.
+    if (!adminDir || !isIncompleteChildOutput(error) || options.signal?.aborted) {
+      throw error
+    }
+  }
 }

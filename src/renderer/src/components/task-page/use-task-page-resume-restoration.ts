@@ -1,55 +1,64 @@
-import type { TaskPageJiraListStateModel } from './jira/use-task-page-jira-list-state'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { useEffect } from 'react'
 import { resolveVisibleTaskProvider } from '../../../../shared/work-items/task-providers'
 import { resolveGitHubLandingPreset } from '../../../../shared/work-items/task-github-search'
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
 import { loadLinearIssueView } from './linear/filters/linear-issue-view-storage'
 import { translate } from '@/i18n/i18n'
-export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) {
+export function useTaskPageResumeRestoration(
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'providerStatus'
+    | 'repoScope'
+    | 'listOptions'
+    | 'sourceState'
+    | 'sourceHosts'
+    | 'resumeState'
+    | 'githubModeState'
+    | 'githubSearch'
+    | 'linearIssueList'
+    | 'linearFilterState'
+    | 'linearProjectList'
+    | 'linearView'
+    | 'linearProject'
+    | 'linearRequests'
+    | 'linearCustomViews'
+    | 'jiraSearch'
+  >
+) {
+  const { settings, persistedUIReady, taskResumeState, pageData } = groups.taskPage
+  const { linearConnected } = groups.providerStatus
+  const { resolvedInitialSelection, setRepoSelection } = groups.repoScope
+  const { visibleTaskProviders } = groups.listOptions
+  const { taskSource, setTaskSource } = groups.sourceState
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { taskResumeAppliedRef, taskResumeApplied, setTaskResumeApplied } = groups.resumeState
+  const { setGithubMode } = groups.githubModeState
+  const { setTaskSearchInput, setAppliedTaskSearch, setActiveTaskPreset } = groups.githubSearch
+  const { setLinearSearchInput, setAppliedLinearSearch } = groups.linearIssueList
+  const { setLinearIssueFiltersByWorkspaceId } = groups.linearFilterState
+  const { setLinearProjectsError } = groups.linearProjectList
   const {
-    settings,
-    persistedUIReady,
-    taskResumeState,
-    setTaskResumeState,
-    pageData,
-    fetchLinearProject,
-    listLinearCustomViews,
-    fetchLinearCustomView,
-    linearConnected,
-    resolvedInitialSelection,
-    setRepoSelection,
-    visibleTaskProviders,
-    taskSource,
-    setTaskSource,
-    linearTaskSourceContext,
-    taskResumeAppliedRef,
-    taskResumeApplied,
-    setTaskResumeApplied,
-    setGithubMode,
-    setTaskSearchInput,
-    setAppliedTaskSearch,
-    setActiveTaskPreset,
     setLinearMode,
-    setLinearSearchInput,
-    setAppliedLinearSearch,
-    setLinearIssueFiltersByWorkspaceId,
     setLinearViewMode,
     setLinearGroupBy,
     setLinearOrderBy,
     setLinearDisplayProperties,
-    setLinearTeamPropertyTouched,
-    setLinearProjectsError,
-    setSelectedLinearProject,
-    setSelectedLinearProjectDetail,
+    setLinearTeamPropertyTouched
+  } = groups.linearView
+  const { setSelectedLinearProject, setSelectedLinearProjectDetail } = groups.linearProject
+  const { linearContextResumeAttemptedRef } = groups.linearRequests
+  const {
     setLinearCustomViewsLoading,
     setLinearCustomViewsError,
     setSelectedLinearCustomView,
-    setLinearProjectParentView,
-    linearContextResumeAttemptedRef,
-    setJiraSearchInput,
-    setAppliedJiraSearch,
-    setActiveJiraPreset
-  } = model
+    setLinearProjectParentView
+  } = groups.linearCustomViews
+  const { setJiraSearchInput, setAppliedJiraSearch, setActiveJiraPreset } = groups.jiraSearch
+  const { setTaskResumeState, fetchLinearProject, listLinearCustomViews, fetchLinearCustomView } =
+    appStoreActions
   useEffect(() => {
     if (taskResumeAppliedRef.current || !persistedUIReady || !settings) {
       return
@@ -255,6 +264,4 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
   ])
 
   // Fetch all teams; the current issue window may contain only a subset.
-  return model
 }
-export type TaskPageResumeRestorationModel = ReturnType<typeof useTaskPageResumeRestoration>

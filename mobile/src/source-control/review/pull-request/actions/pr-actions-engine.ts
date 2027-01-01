@@ -1,50 +1,21 @@
-import type {
-  GitHubPRMergeMethod,
-  PRState
-} from '../../../../../../src/shared/github/pull-requests/pull-request-types'
-import { githubRepoIdentityKey } from '../../../../../../src/shared/github/repositories/repository-identity-key'
+import type { GitHubPRMergeMethod, PRState } from '#shared/github/pull-requests/pull-request-types'
 import { classifyPrSidebarFailure } from '../mobile-pr-sidebar-state'
 import { createOptimisticField, type OptimisticField } from './optimistic-write-sequence'
 import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-mutation-outcome'
-import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
-import type { PrActionMutations } from './pr-action-mutation-contract'
+import {
+  busyKeyEquals,
+  prActionsIdentity,
+  reviewerLoginKey,
+  type PrActionBusyKey,
+  type PrActionsEngineConfig
+} from './pr-action-mutation-contract'
 import { translate } from '../../../../i18n/mobile-i18n'
 import * as haptics from '../../../../platform/haptics/haptics'
 
+export type { PrActionBusyKey }
+
 const mergeFailureMessage = (): string =>
   translate('session.prActionsEngine.mergeFailed', 'Failed to merge pull request.')
-
-export type PrActionBusyKey =
-  | { kind: 'merge' }
-  | { kind: 'autoMerge' }
-  | { kind: 'state' }
-  | { kind: 'reviewer'; login: string }
-  | { kind: 'rerun' }
-
-export function busyKeyEquals(a: PrActionBusyKey | null, b: PrActionBusyKey): boolean {
-  if (!a || a.kind !== b.kind) {
-    return false
-  }
-  if (a.kind === 'reviewer' && b.kind === 'reviewer') {
-    return a.login === b.login
-  }
-  return true
-}
-
-export type PrActionsEngineConfig = {
-  mutations: PrActionMutations
-  prNumber: number
-  headSha?: string | null
-  prRepo?: GitHubPrRepoSlug | null
-  /** Re-reads what the settled action changed. */
-  refetch: (action: PrActionBusyKey) => void | Promise<void>
-  onChange: () => void
-}
-
-function prActionsIdentity(cfg: PrActionsEngineConfig): string {
-  const repo = cfg.prRepo ? githubRepoIdentityKey(cfg.prRepo) : ''
-  return `${cfg.prNumber}:${repo}`
-}
 
 export class PrActionsEngine {
   private cfg: PrActionsEngineConfig
@@ -56,6 +27,8 @@ export class PrActionsEngine {
   private readonly autoMergeField: OptimisticField<boolean>
   private readonly stateField: OptimisticField<PRState>
   private readonly reviewerFields = new Map<string, OptimisticField<boolean>>()
+  private reviewerReread = 0
+  private reviewersAwaitingReread: (() => void)[] = []
 
   constructor(cfg: PrActionsEngineConfig) {
     this.cfg = cfg
@@ -93,10 +66,11 @@ export class PrActionsEngine {
   }
 
   private reviewerField(login: string): OptimisticField<boolean> {
-    let f = this.reviewerFields.get(login)
+    const key = reviewerLoginKey(login)
+    let f = this.reviewerFields.get(key)
     if (!f) {
       f = createOptimisticField<boolean>(this.cfg.onChange)
-      this.reviewerFields.set(login, f)
+      this.reviewerFields.set(key, f)
     }
     return f
   }
@@ -112,6 +86,7 @@ export class PrActionsEngine {
 
   // Late completions can clear only the busy state they still own. A failed response doesn't prove the host
   // kept the old state, so every attempted write then rereads; the write's outcome stays the only feedback.
+  // Optimistic values stay until then, or a button takes its old words back and changes again under the next tap.
   private async finish(identity: string, key: PrActionBusyKey): Promise<void> {
     if (this.identity !== identity) {
       return
@@ -123,6 +98,19 @@ export class PrActionsEngine {
       await this.cfg.refetch(key)
     } catch {
       // A failed reread keeps the shown PR and the write's own result.
+    }
+  }
+
+  // A newer reviewer reread cancels the one before it, so only the newest settles every pick that waits.
+  private async finishReviewer(identity: string, login: string, settle: () => void): Promise<void> {
+    if (this.identity !== identity) {
+      return
+    }
+    this.reviewersAwaitingReread.push(settle)
+    const reread = ++this.reviewerReread
+    await this.finish(identity, { kind: 'reviewer', login })
+    if (this.identity === identity && this.reviewerReread === reread) {
+      this.reviewersAwaitingReread.splice(0).forEach((settleWaiting) => settleWaiting())
     }
   }
 
@@ -154,6 +142,7 @@ export class PrActionsEngine {
     this.blocked = null
     changed = this.autoMergeField.reset() || changed
     changed = this.stateField.reset() || changed
+    this.reviewersAwaitingReread = []
     if (this.reviewerFields.size > 0) {
       this.reviewerFields.clear()
       changed = true
@@ -186,15 +175,35 @@ export class PrActionsEngine {
     this.setError(outcome.error)
   }
 
-  /** `expectedHeadSha`: the PR head the user saw when choosing to merge; GitHub refuses if it moved. */
-  async merge(method?: GitHubPRMergeMethod, expectedHeadSha?: string | null): Promise<boolean> {
+  /** `expectedHeadSha`: the PR head the user saw; the host refuses if it moved; a GitLab rebase checks just before.
+   *  `onDone` runs as the host says yes, to the merge or to a queued one; the promise also waits for the reread. */
+  async merge(
+    method?: GitHubPRMergeMethod,
+    expectedHeadSha?: string | null,
+    onDone?: (queued: boolean) => void,
+    expectedBaseRefName?: string | null,
+    methodChosen?: boolean
+  ): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg
     this.begin({ kind: 'merge' })
     try {
-      const outcome = await cfg.mutations.mergePR({ prNumber, method, prRepo, expectedHeadSha })
+      const outcome = await cfg.mutations.mergePR({
+        prNumber,
+        method,
+        methodChosen,
+        prRepo,
+        expectedHeadSha,
+        expectedBaseRefName
+      })
       // Landing a PR is one of the few outcomes that buzzes success.
-      this.settle(identity, outcome, { onSuccess: haptics.triggerSuccess, onRevert: () => {} })
+      this.settle(identity, outcome, {
+        onSuccess: () => {
+          haptics.triggerSuccess()
+          onDone?.(outcome.ok && outcome.queued === true)
+        },
+        onRevert: () => {}
+      })
       return outcome.ok
     } catch (err) {
       if (this.identity === identity) {
@@ -220,11 +229,12 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => this.autoMergeField.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => this.autoMergeField.settleFailure(seq)
       })
     } finally {
       await this.finish(identity, { kind: 'autoMerge' })
+      this.autoMergeField.settleSuccess(seq)
     }
   }
 
@@ -240,11 +250,12 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => this.stateField.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => this.stateField.settleFailure(seq)
       })
     } finally {
       await this.finish(identity, { kind: 'state' })
+      this.stateField.settleSuccess(seq)
     }
   }
 
@@ -259,11 +270,12 @@ export class PrActionsEngine {
         ? cfg.mutations.markDraft(args)
         : cfg.mutations.markReadyForReview(args))
       this.settle(identity, outcome, {
-        onSuccess: () => this.stateField.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => this.stateField.settleFailure(seq)
       })
     } finally {
       await this.finish(identity, { kind: 'state' })
+      this.stateField.settleSuccess(seq)
     }
   }
 
@@ -280,11 +292,11 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => field.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => field.settleFailure(seq)
       })
     } finally {
-      await this.finish(identity, { kind: 'reviewer', login })
+      await this.finishReviewer(identity, login, () => field.settleSuccess(seq))
     }
   }
 
@@ -301,22 +313,22 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => field.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => field.settleFailure(seq)
       })
     } finally {
-      await this.finish(identity, { kind: 'reviewer', login })
+      await this.finishReviewer(identity, login, () => field.settleSuccess(seq))
     }
   }
 
-  async rerunFailingChecks(): Promise<void> {
+  async rerunFailingChecks(heads: { headSha?: string; expectedHeadSha?: string }): Promise<void> {
     const cfg = this.cfg
     const identity = this.identity
     this.begin({ kind: 'rerun' })
     try {
       const outcome = await cfg.mutations.rerunChecks({
         prNumber: cfg.prNumber,
-        headSha: cfg.headSha,
+        ...heads,
         failedOnly: true,
         prRepo: cfg.prRepo
       })
@@ -335,7 +347,7 @@ export class PrActionsEngine {
   }
 
   resolveReviewerRequested(login: string, authoritative: boolean): boolean {
-    const f = this.reviewerFields.get(login)
+    const f = this.reviewerFields.get(reviewerLoginKey(login))
     return f ? f.resolve(authoritative) : authoritative
   }
 }

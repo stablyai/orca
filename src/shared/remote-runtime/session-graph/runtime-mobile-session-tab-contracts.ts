@@ -7,6 +7,7 @@ import type { RuntimeBrowserPlacement } from '../../browser/client-hosting/runti
 import type { TerminalColorOverrides } from '../../terminal-themes/terminal-color-overrides'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../../workspace-layout/terminal-tab-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { StructuredAgentId } from '../../agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 export type RuntimeMobileSessionTerminalTab = {
@@ -37,6 +38,8 @@ export type RuntimeMobileSessionTerminalTab = {
   /** Event-only lead-turn end time for paired clients; never persisted in AgentStatusEntry. */
   turnCompletedAt?: number
   launchAgent?: TuiAgent
+  /** Display only, resolved against the publishing host's custom CLI list. */
+  customCliAgentId?: string
   /** Whether the host's launch owner attests that the Orca launch it admitted still runs here; older hosts omit it. */
   launchAttested?: boolean
   startupCwd?: string
@@ -46,6 +49,8 @@ export type RuntimeMobileSessionTerminalTab = {
   viewMode?: 'terminal' | 'chat'
   launchDraft?: string
   launchDraftCreatedAt?: number
+  /** Options Orca launched this agent with, sent only until its process is typed into; older hosts omit it. */
+  appliedSessionOptions?: Record<string, SessionOptionValue>
   isActive: boolean
 }
 
@@ -88,6 +93,7 @@ export type RuntimeMobileSessionFileTab = {
   mode?: 'edit' | 'diff'
   diffSource?: 'staged' | 'unstaged'
   oldPath?: string
+  stagedInSubmodule?: boolean
   isDirty: boolean
   color?: string | null
   isPinned?: boolean
@@ -130,6 +136,7 @@ export type RuntimeMobileSessionBrowserTab = {
   audioMuted?: true
   /** An agent is using the page; absent otherwise and from older hosts. */
   agentDriving?: true
+  agentDrivingActivityId?: string
   color?: string | null
   isPinned?: boolean
   isActive: boolean
@@ -147,12 +154,17 @@ export type RuntimeMobileSessionAgentTab = {
   agent: StructuredAgentId
   /** The chat is a fork, so its title follows the fork mark. Old hosts omit it. */
   forked?: true
+  /** The host appended this chat with no anchor and no client has placed it yet. A chat-scoped
+   *  client, whose order omits its other tabs, appends it to the group's end. Old hosts omit it. */
+  appendToGroup?: true
   /** The host's structured status row for this chat. Optional: old hosts never send it. */
   chatStatus?: RuntimeMobileSessionAgentTabStatus
   /** The desktop Agents list says this tab's agent has an unread turn. Phones only; hosts with no verdict omit it. */
   unread?: true
   /** Turn timestamp the unread mark covers, so a late read ack cannot clear a newer turn. */
   unreadAt?: number
+  /** A row only this viewer's list shows; the list's saved tabs and their order never hold it. */
+  viewerOnly?: true
   color?: string | null
   isPinned?: boolean
   isActive: boolean

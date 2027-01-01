@@ -8,7 +8,7 @@ import {
 import {
   agentSessionAccountHomePath,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 const LISTING_EXIT_WAIT_MS = 5_000
 

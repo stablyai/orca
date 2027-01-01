@@ -1,29 +1,48 @@
-import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
-import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import type { ColdRestorePayload } from '../../history/restoration/cold-restore-payload-cache'
-import type { DaemonAuditObservation } from '../../observability/daemon-audit-classifier'
+import type { DaemonPtyEventRouting } from './daemon-pty-event-routing'
 import {
-  DaemonPtyRuntimeState,
-  type HistoryRecoveryContext,
-  type PendingDaemonSpawnOperation,
-  type SnapshotCheckpointResult
-} from './daemon-pty-runtime-state'
+  isDaemonRestartInFlight,
+  LocalPtyProviderChangedError
+} from '../lifecycle/daemon-restart-state'
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
+import { isNodeXtermFastPathOn } from '../../emulation/xterm-fast-path-switch'
+import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
+import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
+import type { SpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { CUSTOM_CLI_AGENT_ID_ENV } from '#shared/agent-launch/custom-cli-agents'
+import type {
+  HistoryRecoveryContext,
+  PendingDaemonSpawnOperation
+} from './daemon-pty-adapter-options'
+import type { DaemonPtyClosure } from './daemon-pty-closure'
+import type { DaemonPtyFocusTracker } from './daemon-pty-focus-tracker'
 import { isDaemonGoneError } from '../../endpoint/identity/daemon-endpoint-errors'
-import { HISTORY_SEED_TRANSFER_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import {
+  HISTORY_SEED_TRANSFER_PROTOCOL_VERSION,
+  supportsPtyStartupIngress
+} from '../../protocol/daemon-protocol-version'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
-import { NdjsonLineTooLongError } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { NdjsonLineTooLongError } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   iterateTerminalHistorySeedChunks,
   measureTerminalHistorySeed,
   TERMINAL_HISTORY_INLINE_SEED_CODE_UNITS
 } from '../../history/seed-transfer/terminal-history-seed-chunks'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
-import type { GetSnapshotResult } from '../../protocol/daemon-rpc-contract'
+import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
-import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { isMissingWorkingDirectoryError } from '../../../providers/working-directory/validation'
 import { resolveWindowsHostShellRequestAsync } from '../../../pty/shell-startup/windows-host-shell-request'
+
+function daemonSpawnEnv({ env, envToDelete }: PtySpawnOptions): PtySpawnOptions['env'] {
+  // A running daemon can inherit its own matching marker. Shadow it for the merge so that
+  // clearing the marker via envToDelete leaves the profile's explicitly supplied folder alone.
+  return env?.[CUSTOM_CLI_AGENT_ID_ENV] &&
+    env.CODEX_HOME &&
+    envToDelete?.includes('ORCA_CODEX_HOME')
+    ? { ...env, ORCA_CODEX_HOME: '' }
+    : env
+}
 
 /** A daemon kept running across an update trusts `interactive` even for a claimed resume. */
 function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent {
@@ -31,6 +50,7 @@ function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent 
 }
 
 export type DaemonPtySpawnContext = {
+  minted: boolean
   opts: PtySpawnOptions
   operation: PendingDaemonSpawnOperation
   historyRecovery: HistoryRecoveryContext
@@ -40,6 +60,8 @@ export type DaemonPtySpawnContext = {
   sessionId: string
   wslDistro: string | undefined
   restoreInfo: ColdRestoreInfo | null
+  /** The old rows on disk of a shell that still runs. */
+  runningShellHistory: ColdRestoreInfo | null
   restoreSkippedForLiveSession: boolean
   effectiveCwd: string | undefined
   effectiveCols: number
@@ -50,93 +72,18 @@ export type DaemonPtySpawnContext = {
   detectColdRestore(options?: { ignoreCleanEnd?: boolean }): Promise<ColdRestoreInfo | null>
 }
 
-export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
-  protected abstract takeSnapshotAndCheckpoint(
-    sessionId: string,
-    opts: {
-      teardown: boolean
-      forceLiveSnapshot?: boolean
-      requireContinuityProof?: boolean
-    }
-  ): Promise<SnapshotCheckpointResult>
-  protected abstract markSessionDirty(sessionId: string): void
-  protected abstract writeSessionCheckpoint(
-    sessionId: string,
-    opts: { final: boolean; teardown: boolean }
-  ): Promise<'done' | 'deferred'>
-  protected abstract releasePendingRespawnAdoptionLease(): void
-  protected abstract setupEventRouting(): void
-  protected abstract scheduleCheckpointTimer(): void
-  protected abstract stopCheckpointTimer(): void
-  protected abstract recordAuthenticatedIdentity(): void
-  protected abstract runExclusiveCheckpoint(
-    operation: () => Promise<void>,
-    options?: { rescheduleDirty?: boolean; callerDeadlineMs?: number }
-  ): Promise<boolean>
-  protected abstract checkpointAllSessions(): Promise<void>
-  protected abstract ensureConnected(deadlineMs?: number): Promise<void>
-  protected abstract withHistorySpawnLock<T>(
-    sessionId: string,
-    operation: () => Promise<T>
-  ): Promise<T>
-  protected abstract reconnectAfterWriteFailure(): void
-  protected abstract checkpointSessions(
-    sessionIds: Iterable<string>,
-    opts?: { final?: boolean; teardown?: boolean }
-  ): Promise<Set<string>>
-  protected abstract publishAuditObservation(observation: DaemonAuditObservation): void
-  protected abstract isRetiredEndpointTokenMissing(): boolean
-  protected abstract withDaemonRetry<T>(fn: () => Promise<T>): Promise<T>
-  protected abstract replaceUnhealthyMacResolverDaemonBeforeNewPty(): Promise<void>
-  protected abstract replaceStaleBundleDaemonBeforeNewPty(): Promise<void>
-  protected abstract replaceSeveredMacTccDaemonBeforeNewPty(): Promise<void>
-  abstract setPtyBackgrounded(id: string, background: boolean): void
-  abstract getAppliedSize(id: string): Promise<{ cols: number; rows: number } | null>
-  protected abstract resultForExitBeforeSpawnReply(
-    sessionId: string,
-    result: CreateOrAttachResult,
-    operation: PendingDaemonSpawnOperation
-  ): PtySpawnResult | null
-  protected abstract buildColdRestorePayload(
-    restoreInfo: ColdRestoreInfo
-  ): ColdRestorePayload | null
-  protected abstract overlayDurableRestoreSnapshot(
-    sessionId: string,
-    liveSnapshot: NonNullable<GetSnapshotResult['snapshot']>,
-    scrollbackRows?: number
-  ): Promise<NonNullable<GetSnapshotResult['snapshot']>>
+type SpawnRequestParts = {
+  routing: Pick<DaemonPtyEventRouting, 'screenFirst'>
+  client: DaemonClient
+  closure: Pick<DaemonPtyClosure, 'adoptionClosed'>
+  focusTracker: Pick<DaemonPtyFocusTracker, 'trackCreateOrAttach'>
+}
 
-  protected recoverCachedColdRestore(
-    sessionId: string,
-    result: CreateOrAttachResult,
-    historyRecovery: HistoryRecoveryContext
-  ) {
-    const cached = this.coldRestoreCache.resolveSpawn(
-      sessionId,
-      result,
-      this.sleepRestoreSessionIds.delete(sessionId)
-    )
-    if (!cached) {
-      return null
-    }
-    this.activeSessionIds.add(sessionId)
-    if (this.historyManager && !historyRecovery.identityChanged) {
-      const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
-      if (historyRecovery.unreadableSessionId === sessionId) {
-        this.historyManager.suspendSession(sessionId, recoveryFreeze)
-      } else {
-        this.historyManager.reopenSession(sessionId, recoveryFreeze)
-        if (result.isNew) {
-          // Commit the replacement's full screen before appending incremental output.
-          this.sessionsNeedingFullCheckpoint.add(sessionId)
-          this.lastFullCheckpointAt.delete(sessionId)
-        }
-      }
-    }
-    return cached
-  }
+/** Asks the daemon to create or attach a session, first handing it any recovered history. */
+export class DaemonPtySpawnRequest {
+  constructor(private readonly parts: SpawnRequestParts) {}
 
-  protected async createOrAttachSpawn(
+  async createOrAttachSpawn(
     context: DaemonPtySpawnContext,
     historySeedSegments: readonly string[] | null
   ): Promise<CreateOrAttachResult> {
@@ -151,17 +98,25 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
-    ): Promise<CreateOrAttachResult> => {
-      const { opts } = context
+    ): Promise<CreateOrAttachReply> => {
+      const { opts, sessionId } = context
+      if (isHostStoppingOrShuttingDown()) {
+        throw new Error('Terminal startup canceled during shutdown')
+      }
+      if (this.parts.closure.adoptionClosed || isDaemonRestartInFlight()) {
+        throw new LocalPtyProviderChangedError()
+      }
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
       }
       const payload = {
         sessionId: context.sessionId,
+        xtermFastPath: isNodeXtermFastPathOn(),
         cols: context.effectiveCols,
         rows: context.effectiveRows,
+        ...(!context.attachOnly && !context.restoreInfo && opts.cell ? { cell: opts.cell } : {}),
         cwd: context.effectiveCwd,
-        env: opts.env,
+        env: daemonSpawnEnv(opts),
         envToDelete: opts.envToDelete,
         command: context.attachOnly ? undefined : opts.command,
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
@@ -184,7 +139,9 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         ...(process.platform !== 'win32' && (historySeed || historySeedTransferId)
           ? { historySeedAfterContent: true }
           : {}),
-        ...(this.supportsStartupIngress && !context.attachOnly && opts.startupIngress
+        ...(supportsPtyStartupIngress(this.parts.client.protocolVersion) &&
+        !context.attachOnly &&
+        opts.startupIngress
           ? { startupIngress: opts.startupIngress }
           : {}),
         ...(!context.attachOnly && opts.spawnIntent
@@ -194,15 +151,26 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           ? { agentSessionEnsure: opts.agentSessionEnsure }
           : {})
       }
-      const created = await (opts.signal
-        ? this.client.request<CreateOrAttachResult>(
-            'createOrAttach',
-            payload,
-            undefined,
-            opts.signal
-          )
-        : this.client.request<CreateOrAttachResult>('createOrAttach', payload))
-      return created
+      // A reply settles only on the connection that carried its request.
+      const answeringConnection = daemonConnectionOrdinal(this.parts.client)
+      const request = () =>
+        opts.signal
+          ? this.parts.client.request<CreateOrAttachResult>(
+              'createOrAttach',
+              payload,
+              undefined,
+              opts.signal
+            )
+          : this.parts.client.request<CreateOrAttachResult>('createOrAttach', payload)
+      const { routing, focusTracker } = this.parts
+      const claim = !!opts.agentSessionEnsure
+      const created = await focusTracker.trackCreateOrAttach(
+        sessionId,
+        opts.isNewSession || context.minted
+          ? request
+          : () => routing.screenFirst(sessionId, answeringConnection, request, claim)
+      )
+      return { ...created, answeringConnection }
     }
 
     let historySeedUnavailable = false
@@ -210,8 +178,8 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       if (!historySeedSegments || historySeedSegments.length === 0) {
         return requestCreateOrAttach(undefined, undefined)
       }
-      const metrics = measureTerminalHistorySeed(historySeedSegments)
-      if (metrics.codeUnits <= TERMINAL_HISTORY_INLINE_SEED_CODE_UNITS) {
+      const codeUnits = historySeedSegments.reduce((sum, segment) => sum + segment.length, 0)
+      if (codeUnits <= TERMINAL_HISTORY_INLINE_SEED_CODE_UNITS) {
         try {
           return await requestCreateOrAttach(historySeedSegments.join(''), undefined)
         } catch (error) {
@@ -222,27 +190,30 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           return requestCreateOrAttach(undefined, undefined)
         }
       }
-      if (this.protocolVersion < HISTORY_SEED_TRANSFER_PROTOCOL_VERSION) {
+      if (this.parts.client.protocolVersion < HISTORY_SEED_TRANSFER_PROTOCOL_VERSION) {
         historySeedUnavailable = true
         return requestCreateOrAttach(undefined, undefined)
       }
 
+      const metrics = measureTerminalHistorySeed(historySeedSegments)
       let transferId: string | undefined
       try {
-        const started = await this.client.request<{ transferId: string }>(
+        const started = await this.parts.client.request<{ transferId: string }>(
           'startHistorySeedTransfer',
           metrics
         )
         transferId = started.transferId
         let index = 0
         for (const data of iterateTerminalHistorySeedChunks(historySeedSegments)) {
-          await this.client.request('appendHistorySeedTransfer', { transferId, index, data })
+          await this.parts.client.request('appendHistorySeedTransfer', { transferId, index, data })
           index += 1
         }
-        await this.client.request('finishHistorySeedTransfer', { transferId })
+        await this.parts.client.request('finishHistorySeedTransfer', { transferId })
       } catch (error) {
         if (transferId) {
-          await this.client.request('abortHistorySeedTransfer', { transferId }).catch(() => {})
+          await this.parts.client
+            .request('abortHistorySeedTransfer', { transferId })
+            .catch(() => {})
         }
         if (isDaemonGoneError(error)) {
           throw error
@@ -271,21 +242,5 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     return historySeedUnavailable && result.historySeeded === undefined
       ? { ...result, historySeeded: false }
       : result
-  }
-
-  /** Records a spawn result's WSL distro (and its boot id), or clears it when `clear`. */
-  protected noteSpawnWslDistro(
-    sessionId: string,
-    wslDistro: string | undefined,
-    clear: boolean,
-    incarnationId?: string
-  ): void {
-    if (wslDistro) {
-      this.wslDistrosBySessionId.set(sessionId, wslDistro)
-      this.wslBridgeBootIdentity.noteSpawn(sessionId, wslDistro, incarnationId)
-    } else if (clear) {
-      this.wslDistrosBySessionId.delete(sessionId)
-      this.wslBridgeBootIdentity.forget(sessionId)
-    }
   }
 }

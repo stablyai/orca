@@ -1,8 +1,8 @@
-import { net } from 'electron'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import { compareVersions, isValidVersion } from '../releases/updater-fallback'
 import { recordRolloutPayload } from '../rollout/rollout-flags'
 
-export type NudgeConfig = {
+type NudgeConfig = {
   id: string
   minVersion?: string
   maxVersion?: string
@@ -10,7 +10,7 @@ export type NudgeConfig = {
 
 export async function fetchNudge(): Promise<NudgeConfig | null> {
   try {
-    const res = await net.fetch('https://orca.dev/whats-new/nudge.json', {
+    const res = await mainSessionFetch('https://orca.dev/whats-new/nudge.json', {
       signal: AbortSignal.timeout(5000)
     })
     if (!res.ok) {
@@ -63,7 +63,7 @@ export async function fetchNudge(): Promise<NudgeConfig | null> {
   }
 }
 
-export function versionMatchesRange(
+function versionMatchesRange(
   appVersion: string,
   range: { minVersion?: string; maxVersion?: string }
 ): boolean {

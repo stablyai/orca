@@ -1,11 +1,9 @@
 import type { WorkerThreadFactory } from '../../../../worker-threads/worker-thread-transport'
-import { aiVaultScanIssueText } from '../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { aiVaultScanIssueText } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { WorkerThreadRequestQueue } from '../../../../worker-threads/worker-thread-request-queue'
+import type { AiVaultScanIssue, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
-  AiVaultScanIssue,
-  AiVaultSession
-} from '../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type {
+  AntigravitySummaryTitlesRequest,
   AntigravitySummaryWorkspacesRequest,
   OpenCodeForkCoverageRequest,
   OpenCodeNativeChatReadRequest,
@@ -19,7 +17,7 @@ import type {
 } from './session-scanner-opencode-sqlite-worker-protocol'
 import { parseOpenCodeSqliteCaptureValue } from './session-scanner-opencode-sqlite-worker-response'
 import type { SessionFileCandidate } from '../../../session-scanner-types'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { runOpenCodeSqliteScanRequest } from '../sqlite/session-scanner-opencode-sqlite-scan-scope'
 
 // Adapt OpenCode reads to the shared worker queue and lazy host; spawning is wired in sqlite-shared-client.
@@ -165,6 +163,7 @@ export class OpenCodeSqliteWorkerClient {
     sessionId: string
     platform: NodeJS.Platform
     agent?: SqliteReaderAgent
+    keepOrcaContext?: boolean
     signal?: AbortSignal
   }): Promise<OpenCodeSqliteCaptureValue> {
     try {
@@ -175,7 +174,8 @@ export class OpenCodeSqliteWorkerClient {
           dbPath: args.dbPath,
           sessionId: args.sessionId,
           platform: args.platform,
-          ...(args.agent ? { agent: args.agent } : {})
+          ...(args.agent ? { agent: args.agent } : {}),
+          ...(args.keepOrcaContext ? { keepOrcaContext: true } : {})
         }),
         CAPTURE_TIMEOUT_MS,
         args.signal,
@@ -239,6 +239,20 @@ export class OpenCodeSqliteWorkerClient {
       'antigravity'
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This build's bundled reader constructs the private [conversationId, path] pairs or null.
+    return value as [string, string][] | null
+  }
+
+  async readAntigravitySummaryTitles(
+    args: Omit<AntigravitySummaryTitlesRequest, 'id' | 'kind'>,
+    signal?: AbortSignal
+  ): Promise<[string, string][] | null> {
+    const value = await this.dispatch(
+      (id) => ({ ...args, id, kind: 'antigravity-summary-titles' }),
+      PARSE_TIMEOUT_MS,
+      signal,
+      'antigravity'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This build's bundled reader constructs the private [conversationId, title] pairs or null.
     return value as [string, string][] | null
   }
 

@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { TextInputInstance, TextInputKeyPressEvent } from 'react-native'
 import { reportedLiveInputComposing } from '../../platform/text-input/live-input-composing-range'
+import {
+  clearTerminalLiveInputFocusTimer,
+  focusTerminalLiveInputTarget,
+  scheduleTerminalLiveInputFocus
+} from '../../terminal/live-input/terminal-live-input'
 import { useTerminalTextFieldSubmitBinding } from '../../terminal/live-input/use-terminal-text-field-submit-binding'
 import type { MobileBrowserPageInput, PageInputStep } from './use-mobile-browser-page-input-queue'
 
@@ -64,13 +69,20 @@ function isHighSurrogate(code: number): boolean {
 
 type LiveTypingArgs = {
   disabled: boolean
+  getKeyboardHeight: () => number
+  reopenFocusedInputWhenKeyboardHidden: boolean
   pageInput: MobileBrowserPageInput
 }
 
 type LiveTypingChange = { nativeEvent: { text: string; isComposing?: boolean } }
 
 /** A hidden field that types straight into the page: every change is sent as it happens. */
-export function useMobileBrowserLiveTyping({ disabled, pageInput }: LiveTypingArgs) {
+export function useMobileBrowserLiveTyping({
+  disabled,
+  getKeyboardHeight,
+  reopenFocusedInputWhenKeyboardHidden,
+  pageInput
+}: LiveTypingArgs) {
   const inputRef = useRef<TextInputInstance | null>(null)
   const [value, setValue] = useState('')
   const [focused, setFocused] = useState(false)
@@ -79,44 +91,60 @@ export function useMobileBrowserLiveTyping({ disabled, pageInput }: LiveTypingAr
   // The hidden field's own text, including an IME word not yet picked (and so not sent).
   const fieldRef = useRef('')
 
+  // Letters were lost, so a Backspace meant for them would delete what the page had before.
+  const typingLostRef = useRef(false)
+
   const resetMirror = useCallback(() => {
     sentRef.current = ''
     fieldRef.current = ''
     setValue('')
   }, [])
   // A tap or navigation may move the page to another field, which holds none of what was typed.
-  useEffect(() => pageInput.onFocusMove(resetMirror), [pageInput, resetMirror])
+  useEffect(
+    () =>
+      pageInput.onFocusMove(() => {
+        resetMirror()
+        typingLostRef.current = false
+      }),
+    [pageInput, resetMirror]
+  )
+  useEffect(
+    () =>
+      pageInput.onTypingLost(() => {
+        // The field no longer matches the page. The keyboard stays, for what is typed next.
+        resetMirror()
+        typingLostRef.current = true
+      }),
+    [pageInput, resetMirror]
+  )
 
   const send = useCallback(
     (steps: PageInputStep[]) => {
       if (steps.length === 0) {
         return
       }
-      void pageInput.queue(steps).then((delivered) => {
-        // The field no longer matches the page; stop so a later Backspace can't delete what was there before.
-        if (!delivered) {
-          resetMirror()
-          inputRef.current?.blur()
-        }
-      })
+      void pageInput.queue(steps)
     },
-    [pageInput, resetMirror]
+    [pageInput]
   )
 
   const apply = useCallback(
     (next: string, composing: boolean) => {
       fieldRef.current = next
+      typingLostRef.current &&= next === ''
       setValue(next)
       // An IME's word goes to the page once picked, not letter by letter.
       if (composing) {
         return
       }
-      send(liveTypingSteps(sentRef.current, next))
+      const steps = liveTypingSteps(sentRef.current, next)
       if (next.length > MIRROR_RESET_LENGTH) {
         resetMirror()
-        return
+      } else {
+        sentRef.current = next
       }
-      sentRef.current = next
+      // Last: a refused send empties the field again.
+      send(steps)
     },
     [resetMirror, send]
   )
@@ -130,7 +158,11 @@ export function useMobileBrowserLiveTyping({ disabled, pageInput }: LiveTypingAr
   // An empty field has nothing for Backspace to change, so the key itself goes to the page.
   const onKeyPress = useCallback(
     (event: TextInputKeyPressEvent) => {
-      if (event.nativeEvent.key === 'Backspace' && fieldRef.current === '') {
+      if (
+        event.nativeEvent.key === 'Backspace' &&
+        fieldRef.current === '' &&
+        !typingLostRef.current
+      ) {
         send([{ key: 'Backspace' }])
       }
     },
@@ -140,8 +172,11 @@ export function useMobileBrowserLiveTyping({ disabled, pageInput }: LiveTypingAr
   // A word still composing goes to the page before the key, so the key never lands ahead of it or drops it.
   const sendAfterField = useCallback(
     (key: string) => {
-      send([...liveTypingSteps(sentRef.current, fieldRef.current), { key }])
+      const steps = [...liveTypingSteps(sentRef.current, fieldRef.current), { key }]
       resetMirror()
+      typingLostRef.current = false
+      // Last: a refused send marks the typing lost again.
+      send(steps)
     },
     [resetMirror, send]
   )
@@ -159,16 +194,40 @@ export function useMobileBrowserLiveTyping({ disabled, pageInput }: LiveTypingAr
   /** A key from the row above the keyboard; Tab and the arrows move the page away from what the field mirrors. */
   const pressKey = sendAfterField
 
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const focusContextRef = useRef({
+    disabled,
+    getKeyboardHeight,
+    reopenFocusedInputWhenKeyboardHidden
+  })
+  useLayoutEffect(() => {
+    focusContextRef.current = { disabled, getKeyboardHeight, reopenFocusedInputWhenKeyboardHidden }
+    if (disabled) {
+      clearTerminalLiveInputFocusTimer(focusTimerRef)
+    }
+  }, [disabled, getKeyboardHeight, reopenFocusedInputWhenKeyboardHidden])
+  useEffect(() => () => clearTerminalLiveInputFocusTimer(focusTimerRef), [])
+
   // Must run inside the tap: iOS raises the keyboard only for a focus the gesture made.
   const focus = useCallback(() => {
-    if (!disabled) {
-      inputRef.current?.focus()
+    const context = focusContextRef.current
+    if (context.disabled) {
+      return
     }
-  }, [disabled])
-  const blur = useCallback(() => inputRef.current?.blur(), [])
+    focusTerminalLiveInputTarget(inputRef.current, {
+      keyboardHeight: context.getKeyboardHeight(),
+      reopenFocusedInputWhenKeyboardHidden: context.reopenFocusedInputWhenKeyboardHidden,
+      refocus: () => scheduleTerminalLiveInputFocus(focusTimerRef, focus)
+    })
+  }, [])
+  const blur = useCallback(() => {
+    clearTerminalLiveInputFocusTimer(focusTimerRef)
+    inputRef.current?.blur()
+  }, [])
 
   const onFocus = useCallback(() => {
     resetMirror()
+    typingLostRef.current = false
     setFocused(true)
   }, [resetMirror])
   const onBlur = useCallback(() => {

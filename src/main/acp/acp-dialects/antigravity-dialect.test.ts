@@ -1,26 +1,41 @@
 import { expect, it } from 'vitest'
-import { ANTIGRAVITY_ACP_DIALECT, antigravityListedFamilySelection } from './antigravity-dialect'
-import { acpConcreteModelId } from '../options/acp-model-menu'
-import { AcpStructuredOptions } from '../options/acp-structured-options'
-import { applyAcpSessionOption } from '../options/acp-session-option-write'
-import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
+import {
+  ANTIGRAVITY_ACP_DIALECT,
+  antigravityListedFamilySelection,
+  antigravityModelChoices
+} from './antigravity-dialect'
+import { acpConcreteModelId, acpModelMenuModels } from '../options/acp-model-menu'
+import { acpConfiguredSelection } from '../options/acp-new-session-model'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
-import { parseAgyModelListing } from '../../antigravity/antigravity-model-listing'
-import { composeAntigravityLaunchModel } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
-import { structuredLaunchModelSeedOptions } from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { composeAntigravityLaunchModel } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { structuredLaunchModelSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 
 // `agy models` 1.5.14: gemini-3.5-flash is a model itself, so its levels stay their own rows.
-const LISTED = parseAgyModelListing(
-  [
-    'gemini-4-argon-high\tGemini 4 Argon (High)',
-    'gemini-4-argon-medium\tGemini 4 Argon (Medium)',
-    'gemini-4-argon-low\tGemini 4 Argon (Low)',
-    'gemini-3.5-flash-medium\tGemini 3.5 Flash (Medium)',
-    'gemini-3.5-flash\tGemini 3.5 Flash (High)',
-    'gemini-3.5-flash-low\tGemini 3.5 Flash (Low)',
-    'gpt-oss-120b-medium\tGPT-OSS 120B (Medium)'
-  ].join('\n')
-)
+const AVAILABLE_MODELS = [
+  { modelId: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' },
+  { modelId: 'gemini-4-argon-medium', name: 'Gemini 4 Argon (Medium)' },
+  { modelId: 'gemini-4-argon-low', name: 'Gemini 4 Argon (Low)' },
+  { modelId: 'gemini-3.5-flash-medium', name: 'Gemini 3.5 Flash (Medium)' },
+  { modelId: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash (High)' },
+  { modelId: 'gemini-3.5-flash-low', name: 'Gemini 3.5 Flash (Low)' },
+  { modelId: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)' }
+]
+const LISTED = acpModelMenuModels({
+  dialect: ANTIGRAVITY_ACP_DIALECT,
+  modelOption: {
+    type: 'select',
+    id: 'model',
+    name: 'Model',
+    currentValue: '',
+    options: antigravityModelChoices(AVAILABLE_MODELS).map(({ id, label }) => ({
+      value: id,
+      name: label
+    }))
+  },
+  effortOption: null,
+  state: { availableModels: AVAILABLE_MODELS, currentModelId: '' },
+  currentModel: undefined
+})
 
 it('folds only a level id the listing groups into its family', () => {
   const pick = (model: string, effort?: string) =>
@@ -34,74 +49,6 @@ it('folds only a level id the listing groups into its family', () => {
   expect(pick('gemini-4-argon-medium', 'xhigh')).toBeNull()
   expect(pick('gemini-3.5-flash-medium', 'medium')).toBeNull()
   expect(pick('gpt-oss-120b-medium', 'medium')).toBeNull()
-})
-
-it('keeps a listed level id even when its family row offers that level', () => {
-  // A live ACP menu with gemini-3.5-flash current gives that row the session's level picker.
-  const argon = LISTED.find((model) => model.id === 'gemini-4-argon')
-  const live = LISTED.map((model) =>
-    model.id === 'gemini-3.5-flash' ? { ...model, efforts: argon?.efforts ?? [] } : model
-  )
-  expect(
-    antigravityListedFamilySelection({ model: 'gemini-3.5-flash-medium', effort: 'medium' }, live)
-  ).toBeNull()
-})
-
-it('folds colon-suffixed gateway variants with or without a base id while keeping hyphen-with-base separate', () => {
-  const withBase = parseAgyModelListing(
-    [
-      'magpie/copilot/gemini-4-neon\tmagpie/copilot/gemini-4-neon',
-      'magpie/copilot/gemini-4-neon:low\tmagpie/copilot/gemini-4-neon:low',
-      'magpie/copilot/gemini-4-neon:medium\tmagpie/copilot/gemini-4-neon:medium',
-      'magpie/copilot/gemini-4-neon:high\tmagpie/copilot/gemini-4-neon:high',
-      'magpie/copilot/gemini-4-neon:xhigh\tmagpie/copilot/gemini-4-neon:xhigh'
-    ].join('\n')
-  )
-  expect(withBase.map((model) => ({ id: model.id, label: model.label }))).toEqual([
-    { id: 'magpie/copilot/gemini-4-neon', label: 'magpie/copilot/gemini-4-neon' }
-  ])
-  expect(withBase[0]?.efforts).toEqual([
-    { value: 'low', label: 'Low' },
-    { value: 'medium', label: 'Medium' },
-    { value: 'high', label: 'High' },
-    { value: 'xhigh', label: 'Extra high' }
-  ])
-  expect(
-    antigravityListedFamilySelection(
-      { model: 'magpie/copilot/gemini-4-neon:high', effort: 'high' },
-      withBase
-    )
-  ).toEqual({ model: 'magpie/copilot/gemini-4-neon', effort: 'high' })
-
-  const withoutBase = parseAgyModelListing(
-    [
-      'magpie/copilot/claude-opus-4-6:low\tmagpie/copilot/claude-opus-4-6:low',
-      'magpie/copilot/claude-opus-4-6:high\tmagpie/copilot/claude-opus-4-6:high'
-    ].join('\n')
-  )
-  expect(withoutBase.map((model) => ({ id: model.id, label: model.label }))).toEqual([
-    { id: 'magpie/copilot/claude-opus-4-6', label: 'magpie/copilot/claude-opus-4-6' }
-  ])
-  expect(withoutBase[0]?.efforts).toEqual([
-    { value: 'low', label: 'Low' },
-    { value: 'high', label: 'High' }
-  ])
-
-  const mixed = parseAgyModelListing(
-    [
-      'gateway/model\tgateway/model',
-      'gateway/model:low\tgateway/model:low',
-      'gateway/model:medium\tgateway/model:medium',
-      'gateway/model-high\tgateway/model-high',
-      'custom/only:high\tcustom/only:high'
-    ].join('\n')
-  )
-  expect(mixed.map((model) => model.id)).toEqual([
-    'gateway/model',
-    'gateway/model-high',
-    'custom/only:high'
-  ])
-  expect(mixed[0]?.efforts.map((effort) => effort.value)).toEqual(['low', 'medium'])
 })
 
 it('preserves colon and hyphen separators in concrete, launch, and seed model resolution', () => {
@@ -198,162 +145,128 @@ it('preserves colon and hyphen separators in concrete, launch, and seed model re
   ).toEqual({ model: 'magpie/copilot/gemini-4-neon:high' })
 })
 
-it('collapses flat agy acp colon variants and writes effort through the model config option', async () => {
-  const availableModels = [
-    { modelId: 'gemini-4-neon-low', name: 'Gemini 4 Neon (Low)' },
-    { modelId: 'gemini-4-neon-medium', name: 'Gemini 4 Neon (Medium)' },
-    { modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
-    { modelId: 'magpie/copilot/gemini-4-neon', name: 'magpie/copilot/gemini-4-neon' },
-    { modelId: 'magpie/copilot/gemini-4-neon:low', name: 'magpie/copilot/gemini-4-neon:low' },
-    { modelId: 'magpie/copilot/gemini-4-neon:high', name: 'magpie/copilot/gemini-4-neon:high' },
-    { modelId: 'magpie/copilot/gemini-4-neon:xhigh', name: 'magpie/copilot/gemini-4-neon:xhigh' },
-    { modelId: 'magpie/copilot/claude-opus-4-6:low', name: 'magpie/copilot/claude-opus-4-6:low' },
-    { modelId: 'magpie/copilot/claude-opus-4-6:high', name: 'magpie/copilot/claude-opus-4-6:high' }
-  ]
-  const rawModelOptions = [
-    { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
-    ...availableModels
-      .filter((entry) => entry.modelId.startsWith('magpie/'))
-      .map((entry) => ({ value: entry.modelId, name: entry.name }))
-  ]
-  const buildConfig = (modelValue: string, effortValue?: string): SessionConfigOption[] => [
+it('resolves unambiguous agy grouped selectors and rejects ambiguous or conflicting variants', () => {
+  const alias = 'gemini-4-neon-·-copilot'
+  const config: SessionConfigOption[] = [
     {
       id: 'model',
       name: 'Model',
       category: 'model',
       type: 'select',
-      currentValue: modelValue,
-      options: rawModelOptions
-    },
-    ...(modelValue === 'gemini-4-neon'
-      ? [
-          {
-            id: 'thought_level',
-            name: 'Thinking Level',
-            category: 'thought_level' as const,
-            type: 'select' as const,
-            currentValue: effortValue ?? 'low',
-            options: [
-              { value: 'low', name: 'Low' },
-              { value: 'medium', name: 'Medium' },
-              { value: 'high', name: 'High' }
-            ]
-          }
-        ]
-      : [])
-  ]
-
-  let currentRawModel = 'magpie/copilot/gemini-4-neon'
-  let currentThoughtLevel: string | undefined
-  const writes: { configId: string; value: string }[] = []
-  const options = new AcpStructuredOptions(ANTIGRAVITY_ACP_DIALECT)
-  options.adoptSession(
-    {
-      models: { currentModelId: currentRawModel, availableModels },
-      configOptions: buildConfig(currentRawModel)
-    },
-    'new'
-  )
-
-  const initial = options.read()
-  expect(initial.models.map((model) => model.id)).toEqual([
-    'gemini-4-neon',
-    'magpie/copilot/gemini-4-neon',
-    'magpie/copilot/claude-opus-4-6'
-  ])
-  expect(initial.models[1]?.efforts.map((effort) => effort.value)).toEqual(['low', 'high', 'xhigh'])
-  expect(initial.models[2]?.efforts.map((effort) => effort.value)).toEqual(['low', 'high'])
-  expect(options.offersEffort('xhigh')).toBe(true)
-  expect(options.offersEffort('max')).toBe(false)
-  expect(options.refusesEffort('max')).toBe(true)
-
-  const session = {
-    spec: { agent: 'antigravity', dialect: ANTIGRAVITY_ACP_DIALECT },
-    options,
-    connection: {
-      setConfigOption: async (configId: string, value: string) => {
-        writes.push({ configId, value })
-        if (configId === 'model') {
-          if (!rawModelOptions.some((choice) => choice.value === value)) {
-            throw new Error(`unknown model ${value}`)
-          }
-          currentRawModel = value
-          currentThoughtLevel = value === 'gemini-4-neon' ? 'low' : undefined
-        } else if (configId === 'thought_level') {
-          currentThoughtLevel = value
-        }
-        return { configOptions: buildConfig(currentRawModel, currentThoughtLevel) }
-      },
-      setModel: async () => ({})
+      currentValue: alias,
+      options: [
+        { value: alias, name: 'Gemini 4 Neon · Copilot' },
+        { value: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash' }
+      ]
     }
+  ]
+  const state = {
+    currentModelId: 'copilot/gemini-4-neon:low',
+    availableModels: [
+      { modelId: 'copilot/gemini-4-neon:low', name: 'Gemini 4 Neon · Copilot (Low)' },
+      { modelId: 'copilot/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' },
+      { modelId: 'other/gemini-4-neon:high', name: 'Gemini 4 Neon · Other (High)' },
+      { modelId: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash' },
+      { modelId: 'gw/gemini-3.5-flash:low', name: 'Gemini 3.5 Flash (Low)' }
+    ]
   }
-  const setOption = (key: string, value: string) =>
-    applyAcpSessionOption(session, { key, value }, { agent: 'antigravity', timeoutMs: 5_000 })
-  const runMessage = (requested: { model?: string; effort?: string }) =>
-    applyAcpMessageOptions(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: applyAcpMessageOptions reads only spec and options here.
-      session as unknown as Parameters<typeof applyAcpMessageOptions>[0],
-      requested,
-      setOption,
-      () => true
-    )
-
-  // Settings Model = Agent default with Reasoning effort = high applies directly to the active Magpie model.
-  await runMessage({ effort: 'high' })
-  expect(writes).toEqual([{ configId: 'model', value: 'magpie/copilot/gemini-4-neon:high' }])
-  expect(options.read().current).toMatchObject({
-    model: 'magpie/copilot/gemini-4-neon',
-    effort: 'high',
-    confirmed: ['model', 'effort']
-  })
-  expect(options.concreteModelId()).toBe('magpie/copilot/gemini-4-neon:high')
-
-  // Sending the family row again keeps the running variant instead of resetting to the base id.
-  writes.length = 0
-  await runMessage({ model: 'magpie/copilot/gemini-4-neon', effort: 'high' })
-  expect(writes).toEqual([])
-
-  // Switching to a colon family without an unsuffixed base never writes the nonexistent bare id.
-  writes.length = 0
-  await runMessage({ model: 'magpie/copilot/claude-opus-4-6', effort: 'high' })
-  expect(writes.every((write) => write.value !== 'magpie/copilot/claude-opus-4-6')).toBe(true)
-  expect(writes.at(-1)).toEqual({ configId: 'model', value: 'magpie/copilot/claude-opus-4-6:high' })
-  expect(options.read().current).toMatchObject({
-    model: 'magpie/copilot/claude-opus-4-6',
-    effort: 'high'
-  })
-
-  // Switching back to a built-in hyphen model uses model + thought_level as before.
-  writes.length = 0
-  await runMessage({ model: 'gemini-4-neon', effort: 'medium' })
-  expect(writes).toEqual([
-    { configId: 'model', value: 'gemini-4-neon' },
-    { configId: 'thought_level', value: 'medium' }
-  ])
-  expect(options.concreteModelId()).toBe('gemini-4-neon-medium')
-
-  // Resuming a session already running a colon variant issues no redundant writes.
-  writes.length = 0
-  const resumedOptions = new AcpStructuredOptions(ANTIGRAVITY_ACP_DIALECT)
-  resumedOptions.adoptSession(
+  expect(acpConcreteModelId(alias, 'low', state, ANTIGRAVITY_ACP_DIALECT, config)).toBe(
+    'copilot/gemini-4-neon:low'
+  )
+  expect(acpConcreteModelId(alias, 'high', state, ANTIGRAVITY_ACP_DIALECT, config)).toBe(
+    'copilot/gemini-4-neon:high'
+  )
+  // Concrete model IDs stay intact even when another variant shares their display name.
+  expect(
+    acpConcreteModelId('gemini-3.5-flash', 'low', state, ANTIGRAVITY_ACP_DIALECT, config)
+  ).toBe('gemini-3.5-flash')
+  // Concrete colon variant paired with a disagreeing thought_level cannot confirm either level.
+  expect(
+    acpConcreteModelId('copilot/gemini-4-neon:low', 'high', state, ANTIGRAVITY_ACP_DIALECT, config)
+  ).toBeUndefined()
+  // Display-name collisions across families or selectors stay unresolved instead of guessing.
+  const ambiguous = {
+    currentModelId: 'a/gemini-4-neon:low',
+    availableModels: [
+      { modelId: 'a/gemini-4-neon:low', name: 'Gemini 4 Neon · Copilot (Low)' },
+      { modelId: 'b/gemini-4-neon:high', name: 'Gemini 4 Neon · Copilot (High)' }
+    ]
+  }
+  expect(acpConcreteModelId(alias, 'low', ambiguous, ANTIGRAVITY_ACP_DIALECT, config)).toBe(alias)
+  const duplicateSelectors: SessionConfigOption[] = [
     {
-      models: { currentModelId: 'magpie/copilot/gemini-4-neon:xhigh', availableModels },
-      configOptions: buildConfig('magpie/copilot/gemini-4-neon:xhigh')
-    },
-    'loaded'
-  )
-  const resumedSession = { ...session, options: resumedOptions }
-  await applyAcpMessageOptions(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: applyAcpMessageOptions reads only spec and options here.
-    resumedSession as unknown as Parameters<typeof applyAcpMessageOptions>[0],
-    { model: 'magpie/copilot/gemini-4-neon', effort: 'xhigh' },
-    (key, value) =>
-      applyAcpSessionOption(
-        resumedSession,
-        { key, value },
-        { agent: 'antigravity', timeoutMs: 5_000 }
-      ),
-    () => true
-  )
-  expect(writes).toEqual([])
+      id: 'model',
+      name: 'Model',
+      category: 'model',
+      type: 'select',
+      currentValue: 'other-alias',
+      options: [
+        { value: alias, name: 'Gemini 4 Neon · Copilot' },
+        { value: 'other-alias', name: 'Gemini 4 Neon · Copilot' }
+      ]
+    }
+  ]
+  expect(
+    acpConcreteModelId('other-alias', 'low', state, ANTIGRAVITY_ACP_DIALECT, duplicateSelectors)
+  ).toBe('other-alias')
+})
+
+it('resolves configured labels from config-option catalogs without overriding ids or ambiguity', () => {
+  const modelOption: SessionConfigOption = {
+    id: 'model',
+    name: 'Model',
+    category: 'model',
+    type: 'select',
+    currentValue: 'gemini-4-carbon',
+    options: [
+      { value: 'gemini-4-carbon', name: 'Gemini Carbon' },
+      { value: 'gemini-pro-orchestrator', name: 'Orchestrator' },
+      { value: 'duplicate-a', name: 'Shared' },
+      { value: 'duplicate-b', name: 'Shared' },
+      { value: 'collision-label', name: 'Collision' },
+      { value: 'Collision', name: 'Exact id' }
+    ]
+  }
+  const listed = acpModelMenuModels({
+    dialect: ANTIGRAVITY_ACP_DIALECT,
+    modelOption,
+    effortOption: null,
+    state: null,
+    currentModel: undefined
+  })
+
+  expect(
+    acpConfiguredSelection(ANTIGRAVITY_ACP_DIALECT, 'Orchestrator', undefined, listed)
+  ).toEqual({ model: 'gemini-pro-orchestrator' })
+  expect(
+    acpConfiguredSelection(ANTIGRAVITY_ACP_DIALECT, 'gemini-pro-orchestrator', undefined, listed)
+  ).toEqual({ model: 'gemini-pro-orchestrator' })
+  expect(
+    acpConfiguredSelection(ANTIGRAVITY_ACP_DIALECT, 'Shared', undefined, listed)
+  ).toBeUndefined()
+  expect(acpConfiguredSelection(ANTIGRAVITY_ACP_DIALECT, 'Collision', undefined, listed)).toEqual({
+    model: 'Collision'
+  })
+
+  const legacy = [{ modelId: 'legacy-orchestrator', name: 'Orchestrator' }]
+  const legacyListed = acpModelMenuModels({
+    dialect: ANTIGRAVITY_ACP_DIALECT,
+    modelOption: null,
+    effortOption: null,
+    state: { currentModelId: 'legacy-orchestrator', availableModels: legacy },
+    currentModel: undefined
+  })
+  expect(
+    acpConfiguredSelection(ANTIGRAVITY_ACP_DIALECT, 'Orchestrator', legacy, legacyListed)
+  ).toEqual({
+    model: 'legacy-orchestrator'
+  })
+  expect(
+    acpConfiguredSelection(
+      ANTIGRAVITY_ACP_DIALECT,
+      'Orchestrator',
+      [{ modelId: 'other', name: 'Other' }],
+      listed
+    )
+  ).toBeUndefined()
 })

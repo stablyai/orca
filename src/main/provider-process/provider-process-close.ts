@@ -8,6 +8,7 @@ import {
 import type { ProviderProcessTeardownVerdict } from './provider-process-teardown'
 
 export type ProviderProcessTree = {
+  readonly verifySelfExit?: boolean
   capture(): Promise<void>
   refresh?: () => Promise<void>
   reap(): Promise<DescendantTreeVerdict>
@@ -15,6 +16,8 @@ export type ProviderProcessTree = {
   /** A live root targeted by a reap can no longer count as a voluntary exit. */
   readonly forcedReapAttempted?: boolean
   readonly killDelivered?: boolean
+  /** The root exited before its descendants were captured; no later reap can observe them. */
+  readonly treeUnobservable?: boolean
 }
 
 export type ProviderProcessClosePolicy = {
@@ -26,7 +29,9 @@ export type ProviderProcessClosePolicy = {
 }
 
 export type ProviderProcessCloseInput = {
-  child: Pick<ProviderChild, 'pid' | 'kill'> & { stdin?: ProviderChild['stdin'] | null }
+  child: Pick<ProviderChild, 'pid' | 'kill' | 'waitForClaudeRefresh'> & {
+    stdin?: ProviderChild['stdin'] | null
+  }
   exitPromise: Promise<void>
   rootVerdict: () => DescendantTreeVerdict
   supervised?: boolean
@@ -38,7 +43,7 @@ export type ProviderProcessCloseInput = {
 }
 
 /** 'brief' is for a stop the user is waiting on; providers without a SIGTERM ladder may ignore it. */
-export type ProviderProcessCloseOptions = { grace?: 'brief' }
+export type ProviderProcessCloseOptions = { grace?: 'brief'; forMove?: true }
 
 export type ProviderProcessCloseResult = {
   root: DescendantTreeVerdict
@@ -88,6 +93,10 @@ export async function closeProviderProcess(
   input: ProviderProcessCloseInput
 ): Promise<ProviderProcessCloseResult> {
   const { child, policy, tree } = input
+  const refresh = child.waitForClaudeRefresh?.()
+  if (refresh) {
+    await refresh
+  }
   if (tree) {
     await tree.capture()
   }
@@ -127,6 +136,9 @@ export async function closeProviderProcess(
     !tree?.forcedReapAttempted &&
     input.rootVerdict() === 'exited'
   ) {
+    if (tree?.verifySelfExit) {
+      await tree.reap()
+    }
     return { root: 'exited', tree: tree ? tree.treeVerdict : null, selfExit: true }
   }
   if (!reaped && input.rootVerdict() === 'exited' && tree && tree.treeVerdict !== 'exited') {

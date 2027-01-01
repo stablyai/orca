@@ -1,10 +1,12 @@
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { z } from 'zod'
-import { parseBotAddress } from '../../../../../../shared/bot-roster'
+import { parseBotAddress } from '#shared/bot-roster'
 import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
-} from '../../../../../bots/bot-request-pending-view'
+} from '../../../../../bots/requests/bot-request-pending-view'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -24,11 +26,14 @@ import {
   requireListeningClient
 } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
 import { queueClientItem } from '../../../../orchestration/federation/client-asks/client-ask-queue'
-import { clientAskRootSession } from '../../../../orchestration/federation/client-asks/client-ask-root-session'
+import {
+  clientAskCallerBotId,
+  clientAskRootSession
+} from '../../../../orchestration/federation/client-asks/client-ask-root-session'
 import {
   type ClientAskPayload,
   PeerMailMessageType
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import type { SendParams } from './send-params'
 import type { SendRecipientWarning } from './recipient-routing'
@@ -47,7 +52,7 @@ export async function sendClientAsk(args: {
   attestedCaller: OrchestrationCompatibilityCallerAuthority | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
-}): Promise<unknown> {
+}): Promise<OrchestrationSendResult> {
   const { params, runtime } = args
   const to = params.to
   if (params.on !== undefined) {
@@ -80,18 +85,33 @@ export async function sendClientAsk(args: {
     )
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
-  const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, { to })
-  const cardFor = (computer: { installationId: string; computer: string }) =>
+  const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
+  const { sendingFor, recordAsk } = await peerMailSendingAskers(
+    runtime,
+    args.orchestrationCaller,
+    caller,
+    { to }
+  )
+  const cardFor = (
+    computer: { installationId: string; computer: string },
+    bots?: readonly { id: string; name: string }[]
+  ) =>
     clientAskCard({
       asker: caller.address,
       to,
       type: params.type,
       subject: params.subject,
-      client: computer
+      client: computer,
+      bots
     })
   let client: ReturnType<typeof requireListeningClient>
   try {
-    client = requireListeningClient(runtime, params.onClient, 'Nothing was sent.')
+    client = requireListeningClient(
+      runtime,
+      params.onClient,
+      'Nothing was sent.',
+      clientAskCallerBotId(runtime, caller.address)
+    )
   } catch (error) {
     // Offline: the asking chat's card says it wasn't sent, naming the computer if it pulled here before.
     cardFor({
@@ -100,10 +120,13 @@ export async function sendClientAsk(args: {
     }).refused(error)
     throw error
   }
-  const card = cardFor({ installationId: client.installationId, computer: client.name })
-  const db = runtime.getOrchestrationDb()
+  const card = cardFor(
+    { installationId: client.installationId, computer: client.name },
+    client.bots
+  )
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const environmentId = clientEnvironmentId(client.deviceId, client.installationId)
-  const conversation = db.openHomePeerMailConversation({
+  const conversation = db.peerMail.openHomePeerMailConversation({
     environmentId,
     peerFingerprint: client.fingerprint,
     localParty: caller.address,
@@ -119,10 +142,13 @@ export async function sendClientAsk(args: {
     ...(params.priority ? { priority: params.priority } : {}),
     ...(params.threadId ? { threadId: params.threadId } : {}),
     sender: peerMailSender(runtime, caller.address),
-    ...(askers ? { askers } : {}),
+    ...sendingFor,
     rootSession: clientAskRootSession(db, caller.address)
   }
-  if (type.data === 'question') {
+  const bindGroupMail = await groupMailBinding
+  bindGroupMail(id)
+  const forgetAsk = recordAsk(id, type.data, conversation.conversation_id)
+  if (type.data === 'question' || type.data === 'handoff') {
     // Kept until its answer or notice comes back, so an ended pairing can tell the asker none will;
     // recorded first, as `send --on` does, and forgotten if the queue refuses it.
     recordPeerQuestionOut(db, {
@@ -131,7 +157,8 @@ export async function sendClientAsk(args: {
       environmentId,
       peerFingerprint: client.fingerprint,
       asker: caller.address,
-      threadId: params.threadId
+      threadId: params.threadId,
+      handoff: type.data === 'handoff'
     })
   }
   try {
@@ -143,6 +170,7 @@ export async function sendClientAsk(args: {
     })
   } catch (error) {
     forgetPeerQuestionOut(db, id)
+    forgetAsk()
     card.refused(error)
     throw error
   }

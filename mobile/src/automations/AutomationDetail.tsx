@@ -2,29 +2,26 @@ import { automationOrphanIssueText } from './automation-orphan-issue-copy'
 import type { Translate } from '../i18n/mobile-i18n'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useNavRail } from '../layout/nav-rail'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useEffect, useRef, useState } from 'react'
 import { View, type HostInstance } from 'react-native'
 import { Ellipsis, History, Pencil, Play, Trash2 } from 'lucide-react-native'
-import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import {
-  loadAutomationTargets,
-  automationSetupKey,
-  workspaceMatchesSetup,
-  type AutomationTargets
-} from './automation-target-inventory'
+import { automationSetupKey, workspaceMatchesSetup } from './automation-target-inventory'
+import type { HeldAutomationTargets } from './use-automation-targets'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListRow } from '../components/list/ListGroup'
 import type { AutomationHeaderBar } from './AutomationControls'
 import { automationNextRunShortLabel } from './automation-next-run-label'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
+import { RailMainAction } from '../components/nav-bar/RailMainAction'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobilePendingControl } from '../components/controls/use-mobile-pending-control'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
-import { automationScheduleText } from './automation-schedule-label'
+import { automationCadenceText, automationOtherTimeZone } from './automation-schedule-label'
 import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import type { AutomationEditorSection } from './AutomationEditor'
@@ -32,7 +29,9 @@ import { automationStylesSheet } from './automation-styles'
 
 export function AutomationDetail(props: {
   row: MobileAutomationRow
-  client: RpcClient | null
+  held: Pick<HeldAutomationTargets, 'targets' | 'refresh'>
+  enabled: boolean
+  connected: boolean
   disabled: boolean
   projectName: string | undefined
   onToggle: (enabled: boolean) => void
@@ -41,56 +40,10 @@ export function AutomationDetail(props: {
 }) {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const { targets, refresh } = props.held
+  // A workspace made since the page opened may be this one's.
+  useEffect(refresh, [refresh])
   const { automation, item } = props.row
-  const client = props.client
-  const [inventory, setInventory] = useState<{
-    client: RpcClient
-    generation: number | undefined
-    targets: AutomationTargets
-  } | null>(null)
-  useEffect(() => {
-    if (!client) {
-      return
-    }
-    let active = true
-    let readId = 0
-    const refresh = () => {
-      const id = ++readId
-      setInventory(null)
-      if (client.getState() !== 'connected') {
-        return
-      }
-      const generation = client.getGeneration?.()
-      const current = () =>
-        active &&
-        id === readId &&
-        generation === client.getGeneration?.() &&
-        client.getState() === 'connected'
-      void loadAutomationTargets(client)
-        .then((targets) => {
-          if (current()) {
-            setInventory({ client, generation, targets })
-          }
-        })
-        .catch(() => {
-          if (current()) {
-            setInventory(null)
-          }
-        })
-    }
-    refresh()
-    const stop = client.onStateChange(refresh)
-    return () => {
-      active = false
-      stop()
-    }
-  }, [client])
-  const targets =
-    inventory?.client === client &&
-    inventory?.generation === client?.getGeneration?.() &&
-    client?.getState() === 'connected'
-      ? inventory?.targets
-      : undefined
   const owner = item.selector
   const hostId =
     owner.kind === 'self' ? 'local' : owner.kind === 'ssh' ? `ssh:${owner.targetId}` : null
@@ -144,9 +97,9 @@ export function AutomationDetail(props: {
                 'Run {{name}} on schedule',
                 { name: automation.name }
               )}
-              value={automation.enabled}
+              value={props.enabled}
               onValueChange={props.onToggle}
-              disabled={props.disabled}
+              disabled={!props.connected}
             />
           }
         />
@@ -154,7 +107,8 @@ export function AutomationDetail(props: {
       <SettingsSection title={t('automations.mobile.schedule', 'Schedule')}>
         <ListRow
           title={t('automations.mobile.repeats', 'Repeats')}
-          value={automationScheduleText(automation, t, intlLocale)}
+          subtitle={automationOtherTimeZone(automation)}
+          value={automationCadenceText(automation, t, intlLocale)}
           {...drill('when')}
         />
         <ListRow
@@ -163,23 +117,37 @@ export function AutomationDetail(props: {
           valueIcon={<MobileAgentIcon agentId={automation.agentId} size={13} />}
           {...drill('where')}
         />
-        <ListRow
-          title={t('automations.mobile.project', 'Project')}
-          value={props.projectName ?? setup?.label ?? unavailable}
-          {...drill('where')}
-        />
-        <ListRow
-          title={t('automations.mobile.workspace', 'Workspace')}
-          value={
-            automation.workspaceMode === 'existing'
-              ? workspace?.displayName || unavailable
-              : t('automations.mobile.newEachRun', 'New each run')
-          }
-          {...drill('where')}
-        />
+        {automation.bot ? (
+          <ListRow
+            title={t('newWorkspace.launcher.bot', 'Bot')}
+            value={props.row.botName === null ? unavailable : props.row.botName}
+            {...drill('where')}
+          />
+        ) : (
+          <>
+            <ListRow
+              title={t('automations.mobile.project', 'Project')}
+              value={props.projectName ?? setup?.label ?? unavailable}
+              {...drill('where')}
+            />
+            <ListRow
+              title={t('automations.mobile.workspace', 'Workspace')}
+              value={
+                automation.workspaceMode === 'existing'
+                  ? workspace?.displayName || unavailable
+                  : t('automations.mobile.newEachRun', 'New each run')
+              }
+              {...drill('where')}
+            />
+          </>
+        )}
       </SettingsSection>
       <SettingsSection title={t('automations.mobile.instructions', 'Instructions')}>
-        <ListRow title={automation.prompt} wrapTitle {...drill('prompt')} />
+        <ListRow
+          title={automation.prompt}
+          wrapTitle
+          onPress={editable ? () => props.onEdit('prompt') : undefined}
+        />
       </SettingsSection>
     </>
   )
@@ -195,7 +163,7 @@ type DetailMenuActions = {
 /** The detail's bar: the automation's name over its next run, and ⋯. */
 export function automationDetailBar(
   row: MobileAutomationRow,
-  onBack: () => void,
+  onBack: (() => void) | null,
   actions: DetailMenuActions,
   t: Translate,
   intlLocale: string
@@ -203,7 +171,7 @@ export function automationDetailBar(
   return {
     page: {
       title: row.automation.name,
-      subtitle: automationNextRunShortLabel(row.automation, t, intlLocale),
+      subtitle: automationNextRunShortLabel(row.automation, t, intlLocale, row.pausedBot),
       onBack
     },
     trailing: <AutomationDetailMenu {...actions} name={row.automation.name} />
@@ -273,21 +241,25 @@ function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
     </>
   )
 }
+asNavBarButton(AutomationDetailMenu)
 
 /** Run now, the detail's one action, in the bar at the foot of the screen. */
 export function AutomationRunNowBar(props: { disabled: boolean; onRun: () => Promise<boolean> }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(automationStylesSheet)
   const control = useMobilePendingControl<'run'>()
-  return (
+  const run = {
+    label: t('automations.mobile.runNow', 'Run now'),
+    icon: Play,
+    busy: control.pending === 'run',
+    disabled: props.disabled,
+    onPress: () => void control.run('run', props.onRun)
+  }
+  return useNavRail() ? (
+    <RailMainAction {...run} />
+  ) : (
     <View style={styles.bottomBar}>
-      <SheetPrimaryButton
-        label={t('automations.mobile.runNow', 'Run now')}
-        icon={Play}
-        busy={control.pending === 'run'}
-        disabled={props.disabled}
-        onPress={() => void control.run('run', props.onRun)}
-      />
+      <SheetPrimaryButton {...run} />
     </View>
   )
 }

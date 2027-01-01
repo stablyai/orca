@@ -2,27 +2,29 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
   type AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import { HISTORY_CATCH_UP_MAX_OPERATIONS } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { AgentSessionJournalReads } from '../../native-chat/agent-session-journal/journal-reads'
-import { createJournalHistoryItems } from '../../native-chat/agent-session-journal/journal-history-items'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
+import { createJournalHistoryItems } from '../../native-chat/agent-session-journal/history/journal-history-items'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
-  claudeMessageIdentity,
   claudeRecord,
   claudeText,
-  claudeThinkingIdentity,
   claudeToolIdentity,
   claudeToolResults,
   claudeToolUses,
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
+import {
+  claudeTranscriptAssistantIdentities,
+  type ClaudeReusedMessageIds
+} from './claude-reused-message-ids'
 import { claudeTranscriptRowFrame } from './claude-local-command-reply'
 import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
-import { isWholeOfCutOutput } from '../../native-chat/agent-session-journal/journal-tool-output-cap'
+import { isAgentSessionCompactionRow } from '#shared/agent-session/conversation-context/agent-session-compaction'
+import { isWholeOfCutOutput } from '../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 
 /** Prompt UUID candidates for a transcript row; non-user rows never match native user prompts. */
 export function claudeTranscriptPromptUuids(row: Record<string, unknown>): string[] {
@@ -163,17 +165,41 @@ export async function createClaudeTranscriptItemReader(
   }
   const loadRow = (row: Record<string, unknown>, providerSessionId: string) =>
     loadRows([row], providerSessionId)
-  return { saved, localPrompt, scopeOf, promptScope, dependencies, load, loadRow, loadRows }
+  /** Reads a loaded item without making the commit depend on it. */
+  const peek = (key: string) => journal.item(key)
+  return { saved, peek, localPrompt, scopeOf, promptScope, dependencies, load, loadRow, loadRows }
 }
 
 export type ClaudeTranscriptItemReader = Awaited<
   ReturnType<typeof createClaudeTranscriptItemReader>
 >
 
+export type ClaudeTranscriptRowKeys = ReadonlyMap<Record<string, unknown>, readonly string[]>
+
+/** Each row's item keys, read in slices: decoding a stretch of inline images at once stalls main. */
+export async function readClaudeTranscriptRowKeys(
+  rows: readonly Record<string, unknown>[],
+  providerSessionId: string,
+  reusedIds: ClaudeReusedMessageIds,
+  yieldTurn: () => Promise<void>
+): Promise<ClaudeTranscriptRowKeys> {
+  const keys = new Map<Record<string, unknown>, readonly string[]>()
+  let sliceStartedAt = performance.now()
+  for (const row of rows) {
+    if (performance.now() - sliceStartedAt >= 4) {
+      await yieldTurn()
+      sliceStartedAt = performance.now()
+    }
+    keys.set(row, claudeTranscriptItemKeys(row, providerSessionId, reusedIds))
+  }
+  return keys
+}
+
 /** Source matches must be read before the synchronous transcript translator chooses its scope. */
 export function claudeTranscriptItemKeys(
   row: Record<string, unknown>,
-  providerSessionId: string
+  providerSessionId: string,
+  reusedIds?: ClaudeReusedMessageIds
 ): string[] {
   const frame = claudeTranscriptRowFrame(row)
   if (!frame) {
@@ -186,22 +212,11 @@ export function claudeTranscriptItemKeys(
   }
   const envelope = readClaudeMessageEnvelope(frame)
   if (envelope?.role === 'assistant') {
-    if (envelope.messageId && typeof row.apiBlockIndex === 'number') {
-      keys.push(
-        agentJournalItemKey({
-          provider: 'claude',
-          sessionId: envelope.sessionId,
-          uuid: claudeSourceBlockId(envelope.messageId, row.apiBlockIndex)
-        })
-      )
+    const { source, frame: own } = claudeTranscriptAssistantIdentities(envelope, row, reusedIds)
+    if (source) {
+      keys.push(agentJournalItemKey(source))
     }
-    keys.push(
-      agentJournalItemKey(
-        envelope.content.some((part) => claudeRecord(part)?.type === 'thinking')
-          ? claudeThinkingIdentity(envelope.sessionId, envelope.uuid)
-          : claudeMessageIdentity(envelope)
-      )
-    )
+    keys.push(agentJournalItemKey(own))
   }
   if (envelope) {
     for (const tool of claudeToolUses(envelope)) {
@@ -211,15 +226,15 @@ export function claudeTranscriptItemKeys(
       keys.push(agentJournalItemKey(claudeToolIdentity(envelope.sessionId, result.toolUseId)))
     }
   }
-  const { decoded } = claudeTranscriptPrompt(row, envelope, providerSessionId)
-  if (decoded) {
+  const { decoded, imageOnlyPrompt } = claudeTranscriptPrompt(row, envelope, providerSessionId)
+  if (decoded || imageOnlyPrompt) {
     const sourceUuid =
       row.type === 'attachment' ? claudeText(claudeRecord(row.attachment)?.source_uuid) : null
     keys.push(
       agentJournalItemKey({
         provider: 'claude',
         sessionId: providerSessionId,
-        uuid: sourceUuid ?? decoded.id
+        uuid: sourceUuid ?? String(row.uuid)
       })
     )
   }
@@ -243,6 +258,11 @@ export function claudeRestoredItemBody(
   }
   if (body.kind === 'message' && body.role === 'reasoning' && existing.kind === 'message') {
     return { ...existing, ...body }
+  }
+  // The live boundary can carry sizes the saved transcript omits.
+  if (isAgentSessionCompactionRow(existing) && existing.compaction) {
+    const saved = isAgentSessionCompactionRow(body) ? body.compaction : undefined
+    return { ...existing, compaction: { ...saved, ...existing.compaction } }
   }
   return body
 }

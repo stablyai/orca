@@ -5,9 +5,11 @@ import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-t
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   flattenTerminalQuickCommand,
+  flattenTerminalQuickCommandForReportedShell,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { quickCommandHostTarget } from './quick-command-host-platform'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 
 export type RunQuickCommandInNewTabArgs = {
@@ -42,17 +44,17 @@ function resolveQuickCommandLaunchGroupId(
   return requestedGroupId ?? useAppStore.getState().activeGroupIdByWorktree[worktreeId] ?? null
 }
 
-/** Queue terminal commands until shell readiness and always append Enter (run differs from right-click Insert). Agent prompts use their launch path; OpenCode2 submits after TUI readiness because --prompt can remain unsent. */
+/** Queue terminal commands until shell readiness and always append Enter (run differs from right-click Insert). Agent prompts use their launch path; OpenCode2 submits after TUI readiness because --prompt can remain unsent. Returns false when nothing opens. */
 export function runQuickCommandInNewTab({
   command,
   worktreeId,
   groupId,
   historyId = command.id
-}: RunQuickCommandInNewTabArgs): { tabId: string } | null {
+}: RunQuickCommandInNewTabArgs): boolean {
   const targetGroupId = groupId ?? undefined
   if (isTerminalAgentQuickCommand(command)) {
     if (!command.prompt.trim() || !supportsTerminalAgentQuickCommand(command.agent)) {
-      return null
+      return false
     }
     const result = launchAgentInNewTabWithOutcome({
       requestId: createNonSecureContextUuid(),
@@ -67,35 +69,37 @@ export function runQuickCommandInNewTab({
       quickCommandLabel: command.label
     })
     if (!result || 'refused' in result) {
-      return null
+      return false
     }
-    if (result?.surface.kind === 'local-terminal') {
+    if (result.surface.kind === 'local-terminal') {
       const launchedGroupId = resolveQuickCommandGroupId(worktreeId, result.surface.tabId, groupId)
       if (launchedGroupId) {
         useAppStore.getState().setRecentQuickCommandForGroup(launchedGroupId, historyId)
       }
-      return { tabId: result.surface.tabId }
-    }
-    if (result?.surface.kind === 'host-published') {
+    } else if (result.surface.kind === 'host-published') {
       const launchedGroupId = resolveQuickCommandLaunchGroupId(worktreeId, groupId)
       if (launchedGroupId) {
         useAppStore.getState().setRecentQuickCommandForGroup(launchedGroupId, historyId)
       }
     }
-    if (result) {
-      return null
-    }
-    return null
+    return true
   }
 
   // Reject whitespace-only input before spawning an unexplained empty terminal.
   if (!command.command.trim()) {
-    return null
+    return false
   }
   const store = useAppStore.getState()
+  const hostTarget = quickCommandHostTarget(worktreeId)
+  // The new tab always runs the command, so comment lines must stay out of it.
+  const commandToRun = { ...command, appendEnter: true }
+  const { hostPlatform, shellFamily } = hostTarget
+  const flattened = hostTarget.isReportedDefaultShell
+    ? flattenTerminalQuickCommandForReportedShell(commandToRun, hostPlatform, shellFamily)
+    : flattenTerminalQuickCommand(commandToRun, hostPlatform, shellFamily, false, false, true)
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
     quickCommandLabel: command.label,
-    pendingStartup: { command: flattenTerminalQuickCommand(command).command }
+    pendingStartup: { command: flattened.command }
   })
 
   // Switch to terminal view like the + button; otherwise an editor keeps the new tab invisible.
@@ -109,5 +113,5 @@ export function runQuickCommandInNewTab({
     useAppStore.getState().setRecentQuickCommandForGroup(launchedGroupId, historyId)
   }
 
-  return { tabId: tab.id }
+  return true
 }

@@ -1,16 +1,17 @@
 import { authHeaders, type BitbucketAuthConfig } from './bitbucket-auth-config'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 const USER_REQUEST_TIMEOUT_MS = 4000
 
-export type RawBitbucketUser = {
+type RawBitbucketUser = {
   username?: string | null
   display_name?: string | null
   account_id?: string | null
 }
 
 /** Network, server and decode failures do not prove the credentials are invalid. */
-export type BitbucketUserResult =
+type BitbucketUserResult =
   | { ok: true; user: RawBitbucketUser | null }
   | { ok: false; reason: 'rejected' | 'unreachable' }
 
@@ -25,7 +26,7 @@ export async function fetchBitbucketUserResult(
   let response: Response
   try {
     const base = config.baseUrl.replace(/\/+$/, '')
-    response = await fetch(`${base}/user`, {
+    response = await mainSessionFetch(`${base}/user`, {
       headers: {
         Accept: 'application/json',
         ...authHeaders(config)

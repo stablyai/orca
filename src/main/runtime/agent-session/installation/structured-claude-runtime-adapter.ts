@@ -1,4 +1,8 @@
-import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import {
+  agentSessionProviderHandleChainHead,
+  agentSessionProviderHandlesEqual
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ClaudeEnvDeps } from '../../../claude/structured/launch/claude-structured-child-env'
 import { ClaudeStructuredSessionAdapter } from '../../../claude/structured/claude-structured-session-adapter'
 import type { ClaudeStructuredSessionAdapterDeps } from '../../../claude/structured/claude-structured-session-state'
@@ -19,9 +23,14 @@ import {
   type ClaudeCliFlagSupport
 } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
+import { createNewerClaudeCheck } from '../../../claude/cli-capabilities/claude-newer-cli'
 import { prewarmClaudeCliFlags } from '../../../claude/cli-capabilities/claude-cli-flag-prewarm'
+import {
+  claudeCliLaunchOf,
+  learnClaudeMcpServersDeliveryRefusal
+} from '../../../claude/structured/launch/claude-structured-launch-flags'
 
-export type StructuredClaudeRuntimeAdapterDeps = {
+type StructuredClaudeRuntimeAdapterDeps = {
   store: AgentSessionRecordStore
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   resolveAccountHome?: ClaudeAtRestCommandsDeps['resolveAccountHome']
@@ -43,8 +52,10 @@ export type StructuredClaudeRuntimeAdapterDeps = {
   readProcessStartTime?: ClaudeStructuredSessionAdapterDeps['readProcessStartTime']
   onLifecycleEvent: (event: StructuredAgentSessionLifecycleEvent) => void
   onDispatchSettledLate?: ClaudeStructuredSessionAdapterDeps['onDispatchSettledLate']
+  onHeldSendsChanged?: ClaudeStructuredSessionAdapterDeps['onHeldSendsChanged']
   onUserRenamed?: ClaudeStructuredSessionAdapterDeps['onUserRenamed']
   onChildWorkEvidence?: ClaudeStructuredSessionAdapterDeps['onChildWorkEvidence']
+  backgroundCompaction?: ClaudeStructuredSessionAdapterDeps['backgroundCompaction']
   logger?: ClaudeStructuredSessionAdapterDeps['logger']
 }
 
@@ -69,6 +80,7 @@ export function structuredClaudeLifecycleEvent(
       ...(event.failure ? { failure: event.failure } : {}),
       cause: event.cause,
       ...(event.deathEvidenceKind ? { deathEvidenceKind: event.deathEvidenceKind } : {}),
+      ...(event.outcomeLost ? { outcomeLost: true as const } : {}),
       fence: event.fence,
       acquisitionGeneration: event.acquisitionGeneration,
       // The instant the translator ended the open turn at; the host reads the exit's turn by it.
@@ -82,19 +94,20 @@ export function createStructuredClaudeRuntimeAdapter(
   deps: StructuredClaudeRuntimeAdapterDeps
 ): ClaudeStructuredSessionAdapter {
   const { store } = deps
-  if (deps.claudeCliFlags) {
+  const cli = deps.claudeCliFlags && {
+    cliFlags: deps.claudeCliFlags,
+    ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
+    ...(deps.resolveClaudeLaunchEnv ? { resolveEnv: deps.resolveClaudeLaunchEnv } : {}),
+    ...(deps.resolveClaudeInheritedEnv
+      ? { resolveInheritedEnv: deps.resolveClaudeInheritedEnv }
+      : {})
+  }
+  if (cli) {
     // Before any chat launches, so the first one rarely waits on the version check.
-    void prewarmClaudeCliFlags({
-      cliFlags: deps.claudeCliFlags,
-      store,
-      ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
-      ...(deps.resolveClaudeLaunchEnv ? { resolveEnv: deps.resolveClaudeLaunchEnv } : {}),
-      ...(deps.resolveClaudeInheritedEnv
-        ? { resolveInheritedEnv: deps.resolveClaudeInheritedEnv }
-        : {})
-    })
+    void prewarmClaudeCliFlags({ ...cli, store })
   }
   return new ClaudeStructuredSessionAdapter({
+    ...(cli ? { newerCli: createNewerClaudeCheck(cli) } : {}),
     atRestCommands: new ClaudeAtRestCommandCatalog({
       resolveWorkspacePath: deps.resolveWorkspacePath,
       ...(deps.resolveAccountHome ? { resolveAccountHome: deps.resolveAccountHome } : {}),
@@ -102,6 +115,7 @@ export function createStructuredClaudeRuntimeAdapter(
       ...(deps.atRestDiscovery ? { discovery: deps.atRestDiscovery } : {})
     }),
     resolveLaunch: deps.resolveLaunch,
+    ...(deps.resolveClaudeLaunchEnv ? { resolveLaunchEnv: deps.resolveClaudeLaunchEnv } : {}),
     ...(deps.bindAccountRateLimits ? { bindAccountRateLimits: deps.bindAccountRateLimits } : {}),
     ...(deps.namingInputs
       ? {
@@ -110,7 +124,22 @@ export function createStructuredClaudeRuntimeAdapter(
         }
       : {}),
     persistHandle: async ({ sessionId, providerSessionId, leafUuid, fence }) => {
-      const currentFence = store.getRecord(sessionId)?.lease.runtimeFence ?? fence
+      const record = store.getRecord(sessionId)
+      const currentFence = record?.lease.runtimeFence ?? fence
+      const head = record ? agentSessionProviderHandleChainHead(record.providerHandleChain) : null
+      if (!head) {
+        // Only a start's created/adopted link opens a chain; nothing was committed, so there is no resume point to advance.
+        return
+      }
+      if (
+        agentSessionProviderHandlesEqual(
+          head.handle,
+          claudeProviderHandle(providerSessionId, leafUuid)
+        ) &&
+        (head.mintedAtFence === currentFence || record?.lease.provenHandleLinkId === head.linkId)
+      ) {
+        return
+      }
       const observedAt = Date.now()
       await store.updateRecord(sessionId, {
         kind: 'provider-handle',
@@ -144,8 +173,10 @@ export function createStructuredClaudeRuntimeAdapter(
       }
     },
     ...(deps.onDispatchSettledLate ? { onDispatchSettledLate: deps.onDispatchSettledLate } : {}),
+    ...(deps.onHeldSendsChanged ? { onHeldSendsChanged: deps.onHeldSendsChanged } : {}),
     ...(deps.onUserRenamed ? { onUserRenamed: deps.onUserRenamed } : {}),
     ...(deps.onChildWorkEvidence ? { onChildWorkEvidence: deps.onChildWorkEvidence } : {}),
+    ...(deps.backgroundCompaction ? { backgroundCompaction: deps.backgroundCompaction } : {}),
     ...(deps.logger ? { logger: deps.logger } : {}),
     ...openClaudeConnectionOf(deps),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {})
@@ -153,7 +184,7 @@ export function createStructuredClaudeRuntimeAdapter(
 }
 
 /** Watch flag-refusal exits so the next start omits the unsupported flag. */
-export function openClaudeConnectionOf(
+function openClaudeConnectionOf(
   deps: Pick<StructuredClaudeRuntimeAdapterDeps, 'openClaudeConnection' | 'claudeCliFlags'>
 ): Pick<ClaudeStructuredSessionAdapterDeps, 'openConnection'> {
   const support = deps.claudeCliFlags
@@ -162,22 +193,14 @@ export function openClaudeConnectionOf(
   }
   const open = deps.openClaudeConnection ?? openClaudeStreamJsonConnection
   return {
-    openConnection: (launch, handlers = {}, ...rest) =>
-      open(
+    openConnection: async (launch, handlers = {}, ...rest) => {
+      const connection = await open(
         launch,
         {
           ...handlers,
           // Every argument passes through, so one the connection adds later still reaches the session.
           onExit: (...args) => {
-            support.observeExit(
-              {
-                command: launch.pathToClaudeCodeExecutable,
-                prefixArgs: launch.prefixArgs,
-                cwd: launch.cwd,
-                env: launch.env ?? {}
-              },
-              args[0]
-            )
+            support.observeExit(claudeCliLaunchOf(launch), args[0])
             if (claudeManagedSettingsRefuse(args[0], CLAUDE_MCP_CONFIG_FLAG.option)) {
               noteClaudeMcpConfigRefused(true)
             }
@@ -186,5 +209,8 @@ export function openClaudeConnectionOf(
         },
         ...rest
       )
+      learnClaudeMcpServersDeliveryRefusal(support, launch, connection)
+      return connection
+    }
   }
 }

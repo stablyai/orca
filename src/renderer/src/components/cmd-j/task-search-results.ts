@@ -1,13 +1,14 @@
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
-import type { JiraIssue } from '../../../../shared/jira/jira-types'
-import type { LinearIssue } from '../../../../shared/linear/issue-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import { compareNumericLocaleText } from '#shared/i18n/locale-text-collators'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
-import { isWorktreePaletteQueryTooLarge } from '../../../../shared/palette-match/worktree-palette-query-bounds'
+import { isWorktreePaletteQueryTooLarge } from '#shared/palette-match/worktree-palette-query-bounds'
 
 export type CmdJTask =
   | { provider: 'linear'; issue: LinearIssue }
@@ -24,6 +25,10 @@ export type CmdJTaskSearchResult = {
   sourceContext: TaskSourceContext
   initialRepoId: string | null
   hostLabel: string
+  /** The repo a repo-backed result was read in; absent for account sources (Linear, Jira). */
+  repoPath?: string
+  /** The query is this issue's number, so the result ranks first and is never cut. */
+  matchesIssueNumber?: boolean
 }
 
 export function isCmdJTaskSearchQuery(query: string): boolean {
@@ -40,7 +45,8 @@ export function makeCmdJTaskSearchResult(
   task: CmdJTask,
   sourceContext: TaskSourceContext,
   initialRepoId: string | null,
-  hostLabel: string
+  hostLabel: string,
+  repoPath?: string
 ): CmdJTaskSearchResult {
   const identifier =
     task.provider === 'linear'
@@ -62,20 +68,30 @@ export function makeCmdJTaskSearchResult(
     status,
     sourceContext,
     initialRepoId,
-    hostLabel
+    hostLabel,
+    ...(repoPath ? { repoPath } : {}),
+    ...(task.provider === 'github' && task.issue.namedBySearch ? { matchesIssueNumber: true } : {})
   }
 }
 
 export function mergeCmdJTaskSearchResults(
-  groups: readonly (readonly CmdJTaskSearchResult[])[]
+  groups: readonly (readonly CmdJTaskSearchResult[])[],
+  typedQuery: string
 ): CmdJTaskSearchResult[] {
+  const typedKey = typedQuery.toLowerCase()
+  const isNamed = (result: CmdJTaskSearchResult): boolean =>
+    result.matchesIssueNumber || result.identifier.toLowerCase() === typedKey
   const results = new Map<string, CmdJTaskSearchResult>()
   for (const group of groups) {
     for (const result of group) {
       results.set(result.id, result)
     }
   }
-  return [...results.values()]
-    .sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id))
-    .slice(0, 30)
+  const sorted = [...results.values()].sort(
+    (a, b) =>
+      compareNumericLocaleText(a.title, b.title) ||
+      a.title.localeCompare(b.title) ||
+      a.id.localeCompare(b.id)
+  )
+  return [...sorted.filter(isNamed), ...sorted.filter((result) => !isNamed(result)).slice(0, 30)]
 }

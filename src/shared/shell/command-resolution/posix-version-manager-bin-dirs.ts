@@ -9,6 +9,7 @@ const POSIX_VERSION_MANAGER_BIN_DIRS = [
   '"$HOME/.bun/bin"',
   '"$HOME/.volta/bin"',
   '"$HOME/.asdf/shims"',
+  '"$HOME/.local/share/fnm/aliases/default/bin"',
   '"$HOME/.fnm/aliases/default/bin"',
   '"$HOME/.local/share/mise/shims"',
   '"$HOME"/.nvm/versions/node/*/bin',
@@ -17,10 +18,14 @@ const POSIX_VERSION_MANAGER_BIN_DIRS = [
   '"/home/linuxbrew/.linuxbrew/bin"',
   '"/nix/var/nix/profiles/default/bin"',
   '"$HOME/.nix-profile/bin"',
-  // Installer-owned defaults no version manager covers: opencode, Pi (#829), Grok (#17590).
+  // Installer-owned defaults no version manager covers: opencode, Pi (#829), Grok (#17590), MiniMax Code, Kimi, Kilo, MiMo Code.
   '"$HOME/.opencode/bin"',
   '"$HOME/.vite-plus/bin"',
-  '"$HOME/.grok/bin"'
+  '"$HOME/.grok/bin"',
+  '"$HOME/.minimax-code/bin"',
+  '"$HOME/.kimi-code/bin"',
+  '"$HOME/.kilo/bin"',
+  '"$HOME/.mimocode/bin"'
 ].join(' ')
 
 /** Append behind login PATH so stale fallback nvm installs cannot shadow the user’s selected binary. */

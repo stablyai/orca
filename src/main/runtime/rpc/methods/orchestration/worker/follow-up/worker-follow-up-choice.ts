@@ -2,6 +2,14 @@
  *  conversation once closed, or a fresh agent of the same kind. Effect-free except closing a pane Orca owns
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
+import {
+  cannotKeepGitHubApart,
+  dispatchWithoutGitHub,
+  keepsGitHubApart,
+  refuseChatOnComputersGitHub
+} from '../../../../../orchestration/workers/launch/worker-without-github-mark'
+import { customAcpLaunchSpecFor } from '../../../../../../acp/launch/custom-acp-launch-registry'
+import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
@@ -33,6 +41,7 @@ import {
   chatAssigneeSessionId,
   observeChatAssignee
 } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
+import { workerStartOptionsAgent } from '../../../../../orchestration/workers/launch/worker-launch-observation'
 import { completeWorkerTerminalRelease } from '../release/worker-release-completion'
 
 const RELEASE_SETTLE_WAIT_MS = 15_000
@@ -49,10 +58,13 @@ export type WorkerFollowUpPlacement = {
   agent?: string
   model?: string
   effort?: string
+  inheritedLaunchPreferences?: true
+  reopensTerminal?: true
   /** Earlier task and report, for a fresh agent that cannot reopen the conversation. */
   earlierWork?: string
   reopen?: WorkerFollowUp['reopen']
   retainedChat?: WorkerFollowUp['retainedChat']
+  assertReusable?: WorkerFollowUp['assertReusable']
 }
 
 export async function chooseWorkerFollowUpPlacement(
@@ -62,7 +74,7 @@ export async function chooseWorkerFollowUpPlacement(
   found: WorkerTerminalResourceRow | undefined,
   release: LeftoverShellRelease
 ): Promise<WorkerFollowUpPlacement> {
-  const worker = db.getWorkerDispatch(found?.origin_dispatch_id ?? latest.id)
+  const worker = db.workerDispatches.getWorkerDispatch(found?.origin_dispatch_id ?? latest.id)
   const worktreeId = found?.worktree_id ?? worker?.worktree_id
   if (!worker || !worktreeId) {
     throw notRestartable(latest.id)
@@ -70,12 +82,14 @@ export async function chooseWorkerFollowUpPlacement(
   const structured = !!found && isStructuredWorkerHandle(found.terminal_handle)
   const chat = chatAssigneeSessionId(found?.terminal_handle)
   if ((structured || chat) && !getStructuredAgentSessionHost()) {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
   assertWorkerFollowUpUnclaimed(db, latest.id)
   // A tab that appears during lookup may belong to the user; only a previously open tab can be reused.
   const wasOpen = structured && !released(found) && chatTabOpen(db, found)
-  const workspace = await runtime.showManagedTerminalWorkspace(`id:${worktreeId}`).catch(() => null)
+  const workspace = await runtime.parts.catalog
+    .showManagedTerminalWorkspace(`id:${worktreeId}`)
+    .catch(() => null)
   if (!workspace) {
     throw new OrchestrationError(
       'worker_workspace_gone',
@@ -98,18 +112,31 @@ export async function chooseWorkerFollowUpPlacement(
     refuseUnsettledWorkerTerminalRelease(resource)
     const handle = resource.terminal_handle
     const retainedChat = { resourceId: found.id, ownerDispatchId: found.owner_dispatch_id, handle }
+    const chatAgent = options.agent ?? workerStartOptionsAgent(worker.start_options) ?? undefined
+    const assertReusable = (isAway: boolean) => {
+      if (isAway && !keepsGitHubApart('structured', chatAgent)) {
+        throw cannotKeepGitHubApart(chatAgent)
+      }
+      refusePersonsRunningChat(db, handle, latest.id, isAway)
+    }
+    assertReusable(false)
     if (!released(resource) && wasOpen && chatTabOpen(db, resource)) {
       return {
         delivery: 'follow_up',
         worktreeId,
         terminal: handle,
+        assertReusable,
         ...(resource.ownership_state === 'owned' ? { retainedChat } : {})
       }
     }
+    // A follow-up into an open chat launches nothing, so only its effective launch names the agent.
     return {
       delivery: 'reopened',
       worktreeId,
-      ...(options.agent ? { agent: options.agent } : {}),
+      assertReusable,
+      ...(chatAgent && (isTuiAgent(chatAgent) || customAcpLaunchSpecFor(chatAgent))
+        ? { agent: chatAgent }
+        : {}),
       ...(released(resource) || resource.ownership_state !== 'owned'
         ? { reopen: () => reopenWorkerChat(runtime, db, handle, !released(resource)) }
         : { retainedChat })
@@ -123,7 +150,9 @@ export async function chooseWorkerFollowUpPlacement(
     return { delivery: 'follow_up', worktreeId, terminal: open }
   }
   // Read after any close above, which saves the conversation the pane last reported.
-  const session = readWorkerResumeSession(resource && db.getWorkerTerminalResource(resource.id))
+  const session = readWorkerResumeSession(
+    resource && db.workerTerminals.getWorkerTerminalResource(resource.id)
+  )
   if (session && isResumableTuiAgent(session.agent)) {
     const userTab = await userTabHoldingSession(runtime, session)
     return userTab
@@ -132,8 +161,20 @@ export async function chooseWorkerFollowUpPlacement(
           delivery: 'reopened',
           worktreeId,
           agent: session.agent,
+          ...inheritedLaunchPreferencesFor(session.agent, options),
+          reopensTerminal: true,
           earlierWork: earlierWork(db, latest),
-          reopen: (dispatchId) => reopenWorkerTerminal(runtime, worktreeId, session, dispatchId)
+          reopen: (dispatchId, launchPreferences) =>
+            reopenWorkerTerminal(
+              runtime.parts.mobileTerminals,
+              worktreeId,
+              // Only this follow-up carries work. A manual reopen or restart must not replay it.
+              session.agent === 'codebuddy'
+                ? { ...session, workerDispatchId: dispatchId }
+                : session,
+              dispatchId,
+              launchPreferences
+            )
         }
   }
   if (!options.agent) {
@@ -143,9 +184,22 @@ export async function chooseWorkerFollowUpPlacement(
     delivery: 'started_fresh',
     worktreeId,
     agent: options.agent,
+    ...inheritedLaunchPreferencesFor(options.agent, options),
+    earlierWork: earlierWork(db, latest)
+  }
+}
+
+function inheritedLaunchPreferencesFor(
+  agent: string,
+  options: ReturnType<typeof parseStartOptions>
+): Pick<WorkerFollowUpPlacement, 'model' | 'effort' | 'inheritedLaunchPreferences'> {
+  if (options.agent !== agent || (!options.model && !options.effort)) {
+    return {}
+  }
+  return {
     ...(options.model ? { model: options.model } : {}),
     ...(options.effort ? { effort: options.effort } : {}),
-    earlierWork: earlierWork(db, latest)
+    inheritedLaunchPreferences: true
   }
 }
 
@@ -164,7 +218,7 @@ async function openWorkerTerminal(
   if (['missing', 'unattached', 'identity_changed'].includes(inspected.status)) {
     // Before a restart restores its terminals, a worker that still runs has no handle yet.
     const process = resource.process_incarnation
-      ? await runtime.inspectTerminalProcessIncarnationLiveness(
+      ? await runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
           resource.process_incarnation,
           resource.host_scope
         )
@@ -175,7 +229,7 @@ async function openWorkerTerminal(
     return null
   }
   const live = inspected.status === 'live' ? inspected.terminalHandle : null
-  if (live && (await runtime.isTerminalRunningAgent(live))) {
+  if (live && (await runtime.parts.agents.isTerminalRunningAgent(live))) {
     return live
   }
   if ((live || inspected.status === 'exited') && resource.ownership_state === 'owned') {
@@ -192,7 +246,7 @@ async function releaseLeftoverShell(
   release: LeftoverShellRelease
 ): Promise<void> {
   release.admit()
-  const requested = db.requestWorkerTerminalRelease(dispatchId)
+  const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId)
   if (requested.disposition === 'requested') {
     release.requested(dispatchId)
     await completeWorkerTerminalRelease({
@@ -214,7 +268,7 @@ async function settledRelease(
   let current = resource
   while (releaseInProgress(current) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 250))
-    current = db.getWorkerTerminalResource(resource.id) ?? current
+    current = db.workerTerminals.getWorkerTerminalResource(resource.id) ?? current
   }
   return current
 }
@@ -225,6 +279,20 @@ function releaseInProgress(resource: WorkerTerminalResourceRow): boolean {
 
 function released(resource: WorkerTerminalResourceRow): boolean {
   return resource.ownership_state === 'released' || resource.release_state === 'released'
+}
+
+function refusePersonsRunningChat(
+  db: OrchestrationDb,
+  handle: string,
+  dispatchId: string,
+  isAway: boolean
+): void {
+  const identity =
+    (isAway || dispatchWithoutGitHub(db, dispatchId)) && resolveStructuredWorkerIdentity(handle, db)
+  const running = identity && structuredWorkerSession(identity)
+  if (running && running.kind === 'here') {
+    refuseChatOnComputersGitHub(running.sessionId, dispatchId)
+  }
 }
 
 function chatTabOpen(db: OrchestrationDb, resource: WorkerTerminalResourceRow): boolean {
@@ -239,7 +307,7 @@ export async function userTabHoldingSession(
   runtime: OrcaRuntimeService,
   session: WorkerResumeSession
 ): Promise<string | undefined> {
-  for (const row of runtime.getAgentRowsForProviderSession(
+  for (const row of runtime.parts.agents.getAgentRowsForProviderSession(
     session.agent,
     session.providerSession
   )) {
@@ -247,9 +315,9 @@ export async function userTabHoldingSession(
       row.agentType === session.agent &&
       !row.structuredHost &&
       agentProviderSessionsEqual(session.agent, row.providerSession, session.providerSession)
-        ? runtime.getTerminalHandleForPaneKey(row.paneKey)
+        ? runtime.parts.records.getTerminalHandleForPaneKey(row.paneKey)
         : null
-    if (handle && (await runtime.isTerminalRunningAgent(handle))) {
+    if (handle && (await runtime.parts.agents.isTerminalRunningAgent(handle))) {
       return handle
     }
   }

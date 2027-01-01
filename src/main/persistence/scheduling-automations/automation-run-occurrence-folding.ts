@@ -1,37 +1,34 @@
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
-} from '../../../shared/automations/history/automation-run'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/automations/history/automation-run'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   runHasEvent,
   withFoldedEvent,
   type AutomationRunEvent
-} from '../../../shared/automation-event-triggers'
+} from '#shared/automation-event-triggers'
+import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import type { AutomationRunOperations } from './automation-run-operations'
 
-export function touchAutomation(state: PersistedState, automationId: string, now: number): void {
+export function touchAutomation(state: PersistedState, automationId: string, now: number): boolean {
   if (!state.automations.some((entry) => entry.id === automationId)) {
-    return
+    return false
   }
   state.automations = state.automations.map((entry) =>
     entry.id === automationId ? { ...entry, lastRunAt: now, updatedAt: now } : entry
   )
+  return true
 }
 
 /** Count a repeat event on a thread, PR or issue into its unfinished run instead of starting another. */
 export function foldAutomationEvent(
   operations: AutomationRunOperations,
-  automationId: string,
+  runId: string,
   event: AutomationRunEvent
 ): AutomationRun | null {
   const active = (operations.state.automationRuns ?? []).find(
-    (run) =>
-      run.automationId === automationId &&
-      run.trigger === 'event' &&
-      event.subject !== undefined &&
-      run.event?.subject === event.subject &&
-      !isFinalAutomationRunStatus(run.status)
+    (run) => run.id === runId && !isFinalAutomationRunStatus(run.status)
   )
   return active ? foldOccurrence(operations, active, event.occurredAt, event) : null
 }
@@ -46,7 +43,7 @@ export function foldOccurrence(
   if (
     event ? runHasEvent(run, event.key) : (run.lastOccurrenceAt ?? run.scheduledFor) === occurredAt
   ) {
-    return run
+    return markAutomationRunResultIgnored(run)
   }
   const counted: AutomationRun = {
     ...run,
@@ -67,7 +64,7 @@ export function foldOccurrence(
     previousRuns,
     nextRuns
   )
-  touchAutomation(operations.state, run.automationId, Date.now())
-  operations.flush()
+  const touchedAutomations = touchAutomation(operations.state, run.automationId, Date.now())
+  operations.flush({ touchedAutomations })
   return updated
 }

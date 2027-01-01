@@ -8,11 +8,14 @@ import type {
   PairingProvisionRelayParams
 } from '../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
 import type { RelayHostCloseReason } from '../../../shared/remote-runtime/relay/relay-host-close-reason'
+import { isBackgroundRefreshSuspended } from '../../power/system-power-lifecycle'
 import { readRelayAuthContext } from './authentication/relay-auth-context'
 import { relayIdentityKey } from './authentication/relay-auth-identity'
+import { sameRelayAccount } from './authentication/same-relay-account'
 import { RelayAuthCoordinator } from './authentication/relay-auth-coordinator'
 import { RelayUnavailableError } from './authentication/relay-readiness'
 import { RelaySessionBroker } from './session-lifecycle/relay-session-broker'
+import type { ProxyLookupSession } from '../../network/electron-default-proxy-session'
 import type { MobileRelayStatusPublisher } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { PairingRelay } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
@@ -24,12 +27,14 @@ import { pairingAuthorizationForContext } from './pairing/relay-pairing-authoriz
 import { deriveRelayHostId } from './director/relay-http-client'
 import { RelayDemandLedger } from './demand/relay-demand-ledger'
 import { createRelayRegionPreferenceReader } from './region-selection/relay-region-preference-reader'
+import { createRelayNetworkRoutes } from './relay-network-routes'
 
 type DesktopRelayServiceOptions = {
   authConfig: OrcaCloudAuthConfig
   userDataPath: string
   appVersion: string
   runtimeRpc: OrcaRuntimeRpcServer
+  proxySession?: ProxyLookupSession
   onStatus: MobileRelayStatusPublisher
 }
 
@@ -56,15 +61,27 @@ export class DesktopRelayService {
     }
     this.runtimeRpc = options.runtimeRpc
     this.revokeOutbox = options.runtimeRpc.getRelayRevokeOutbox()
+    const phones = options.runtimeRpc.getDeviceRegistry()
+    const shares = options.runtimeRpc.getBotShareDevices()
+    this.revokeOutbox.dropLeftovers(
+      (deviceId) => {
+        const gone = [phones, shares].every(
+          (all) => all?.lookupDeviceKey(deviceId).kind === 'unknown'
+        )
+        return phones?.getDevice(deviceId) ?? shares?.get(deviceId) ?? (gone ? null : 'unsure')
+      },
+      (binding) => options.runtimeRpc.setRelayDeviceBinding(binding.relayDeviceId, binding)
+    )
     this.demandLedger = new RelayDemandLedger({
       deviceRegistry: options.runtimeRpc.getDeviceRegistry()!,
+      botShareDevices: () => options.runtimeRpc.getBotShareDevices()?.list() ?? [],
       revokeOutbox: this.revokeOutbox,
       relayHostId: deriveRelayHostId(keypair.publicKey)
     })
     const regionPreference = createRelayRegionPreferenceReader(options)
     this.coordinator = new RelayAuthCoordinator({
-      readContext: (authOrigin) =>
-        readRelayAuthContext(options.authConfig, options.userDataPath, authOrigin),
+      readContext: (rejectedAccessToken) =>
+        readRelayAuthContext(options.authConfig, options.userDataPath, rejectedAccessToken),
       hasDemand: ({ identity }) => this.demandLedger.hasDemand(relayIdentityKey(identity)),
       openBroker: async ({ context, isCurrent, refreshAccessToken }) => {
         const broker = await RelaySessionBroker.connect({
@@ -81,7 +98,8 @@ export class DesktopRelayService {
           resolvePreferredRegion: regionPreference.resolvePreferredRegion,
           measureRegionDecision: regionPreference.measureRegionDecision,
           onAssignedCellActive: regionPreference.noteAssignedCell,
-          onStatus: options.onStatus
+          onStatus: options.onStatus,
+          ...createRelayNetworkRoutes(options.proxySession)
         })
         void this.flushRevokeOutbox(broker)
         return broker
@@ -106,26 +124,26 @@ export class DesktopRelayService {
 
   fenceAndCloseNow(hostCloseReason?: RelayHostCloseReason): void {
     // Hard sign-out fences must stop ticks until the next auth mutation re-arms demand.
-    if (this.livenessTimer) {
-      clearInterval(this.livenessTimer)
-      this.livenessTimer = null
-    }
+    clearInterval(this.livenessTimer ?? undefined)
+    this.livenessTimer = null
     this.coordinator.fenceAndCloseNow(hostCloseReason)
   }
 
   async createPairingRelay(
     relayDeviceId: string
-  ): Promise<{ relay: PairingRelay; binding: RelayDeviceBinding }> {
+  ): Promise<{ relay: PairingRelay; binding: RelayDeviceBinding; now: () => number }> {
     return await this.withTransientDemand(`pairing:${relayDeviceId}`, async () => {
       const broker = await this.requireActiveBroker(PAIRING_MINT_READINESS_WAIT_MS)
-      const relay = await broker.createPairingRelay(relayDeviceId)
+      const { relay, now } = await broker.createPairingRelay(relayDeviceId)
       return {
         relay,
+        now,
         binding: {
           relayHostId: broker.hostId,
           relayDeviceId,
           ownerIdentityKey: broker.ownerIdentityKey,
-          inviteExpiresAt: relay.inviteExpiresAt
+          // On the local clock, which demand is judged by; the relay may have had to correct it.
+          inviteExpiresAt: relay.inviteExpiresAt - now() + Date.now()
         }
       }
     })
@@ -137,7 +155,7 @@ export class DesktopRelayService {
     if (
       broker instanceof RelaySessionBroker &&
       broker.hostId === item.relayHostId &&
-      broker.ownerIdentityKey === item.ownerIdentityKey
+      sameRelayAccount(broker.ownerIdentityKey, item.ownerIdentityKey)
     ) {
       void this.flushRevoke(broker, item)
     }
@@ -155,7 +173,8 @@ export class DesktopRelayService {
       return { v: 1, relay: null }
     }
     return await this.withTransientDemand(`endpoints:${context.deviceId}`, async () => {
-      const broker = await this.requireActiveBroker(PHONE_REQUEST_READINESS_WAIT_MS).catch(
+      // A reconnecting control answers relay:null now; the phone asks again rather than block.
+      const broker = await this.requireActiveBroker(PHONE_REQUEST_READINESS_WAIT_MS, false).catch(
         () => null
       )
       if (!broker?.endpoint) {
@@ -173,7 +192,9 @@ export class DesktopRelayService {
       if (params.resumeConfirmReqId) {
         if (
           context.transport.transport !== 'relay' ||
-          context.transport.credentialKind !== 'resume'
+          context.transport.credentialKind !== 'resume' ||
+          // Its connection is another share's, whose credential this would renew instead.
+          context.transport.carrier
         ) {
           throw new Error('resume_confirmation_unavailable')
         }
@@ -210,11 +231,11 @@ export class DesktopRelayService {
       }
       const relayDeviceId = this.resolveRelayBindingDeviceId(context.deviceId)
       if (
-        !this.runtimeRpc.setMobileRelayBinding(relayDeviceId, {
+        !(await this.runtimeRpc.setRelayDeviceBinding(relayDeviceId, {
           relayHostId: broker.hostId,
           relayDeviceId,
           ownerIdentityKey: broker.ownerIdentityKey
-        })
+        }))
       ) {
         throw new Error('mobile_device_not_found')
       }
@@ -226,11 +247,8 @@ export class DesktopRelayService {
   // Migrated mobile device-key rows inherit their parent token row's existing Relay credential family.
   private resolveRelayBindingDeviceId(deviceId: string): string {
     const registry = this.runtimeRpc.getDeviceRegistry()
-    const device = registry?.getDevice(deviceId)
-    if (device?.forkedFrom && registry?.getDevice(device.forkedFrom)?.relayBinding) {
-      return device.forkedFrom
-    }
-    return deviceId
+    const parent = registry?.getDevice(deviceId)?.forkedFrom
+    return parent && registry?.getDevice(parent)?.relayBinding ? parent : deviceId
   }
 
   demandStateChanged(): void {
@@ -239,14 +257,10 @@ export class DesktopRelayService {
 
   stop(): void {
     this.stopped = true
-    if (this.demandExpiryTimer) {
-      clearTimeout(this.demandExpiryTimer)
-      this.demandExpiryTimer = null
-    }
-    if (this.livenessTimer) {
-      clearInterval(this.livenessTimer)
-      this.livenessTimer = null
-    }
+    clearTimeout(this.demandExpiryTimer ?? undefined)
+    this.demandExpiryTimer = null
+    clearInterval(this.livenessTimer ?? undefined)
+    this.livenessTimer = null
     this.coordinator.stop()
   }
 
@@ -257,7 +271,7 @@ export class DesktopRelayService {
   }
 
   private requireMobileDevice(deviceId: string): void {
-    if (this.runtimeRpc.getDeviceRegistry()?.getDevice(deviceId)?.scope !== 'mobile') {
+    if (!this.runtimeRpc.isRelayClientDevice(deviceId)) {
       throw new Error('mobile_device_not_found')
     }
   }
@@ -298,8 +312,8 @@ export class DesktopRelayService {
     }
   }
 
-  private async requireActiveBroker(waitMs: number): Promise<RelaySessionBroker> {
-    const readiness = await this.coordinator.waitForReadiness(waitMs)
+  private async requireActiveBroker(waitMs: number, recover = true): Promise<RelaySessionBroker> {
+    const readiness = await this.coordinator.waitForReadiness(waitMs, recover)
     if (readiness.ready && readiness.broker instanceof RelaySessionBroker) {
       return readiness.broker
     }
@@ -308,23 +322,23 @@ export class DesktopRelayService {
     )
   }
 
-  private refreshDemand(): void {
+  private refreshDemand(background = false): void {
     if (this.stopped) {
       return
     }
-    if (!this.livenessTimer) {
-      this.livenessTimer = setInterval(() => this.ensureLive(), RELAY_LIVENESS_INTERVAL_MS)
-    }
-    if (this.demandExpiryTimer) {
-      clearTimeout(this.demandExpiryTimer)
-      this.demandExpiryTimer = null
-    }
-    this.coordinator.reconcile()
+    this.livenessTimer ??= setInterval(() => {
+      if (!isBackgroundRefreshSuspended()) {
+        this.ensureLive()
+      }
+    }, RELAY_LIVENESS_INTERVAL_MS)
+    clearTimeout(this.demandExpiryTimer ?? undefined)
+    this.demandExpiryTimer = null
+    this.coordinator.reconcile(background)
     const expiresAt = this.demandLedger.nextPendingExpiry()
     if (expiresAt !== null) {
       // Expired unscanned invites must release standing control even without a surviving renderer.
       const delay = Math.max(1, expiresAt - Date.now() + 1)
-      this.demandExpiryTimer = setTimeout(() => this.refreshDemand(), delay)
+      this.demandExpiryTimer = setTimeout(() => this.refreshDemand(true), delay)
     }
   }
 }

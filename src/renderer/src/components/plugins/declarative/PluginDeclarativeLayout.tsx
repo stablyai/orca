@@ -5,7 +5,7 @@ import type {
   PluginDeclarativeChild,
   PluginDeclarativeNode,
   PluginDeclarativeProps
-} from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+} from '#shared/plugins/declarative/plugin-declarative-catalog'
 import { usePluginDeclarativeHostValue } from './plugin-declarative-host-value'
 import { sendValue, type PluginDeclarativeEmit } from './PluginDeclarativeControls'
 import { PluginDeclarativeIconGlyph } from './plugin-declarative-icons'
@@ -52,7 +52,7 @@ export function PluginDeclarativeTabs({
         ))}
       </TabsList>
       {selected ? (
-        <TabsContent value={selected.props.value} className="min-w-0">
+        <TabsContent key={selected.props.value} value={selected.props.value} className="min-w-0">
           <div className="flex min-w-0 flex-col gap-3">{renderChildren(selected.children)}</div>
         </TabsContent>
       ) : null}

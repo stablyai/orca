@@ -1,8 +1,9 @@
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { BROWSER_FAMILY_LABELS } from '#shared/browser/browser-family-labels'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserCookieImportFailure,
   type BrowserCookieImportFailure
-} from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+} from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import { recordClientRouteCookieImportSource } from './client-route-cookie-import-source-store'
 import {
   browserCookieImportSource,
@@ -12,10 +13,16 @@ import {
 } from '../route-partition/browser-route-partition-cookie-import'
 import { currentBrowserRoutePartitionBindingStore } from '../../routing/partitions/browser-route-partition-binding-runtime'
 import { resolveBrowserRoutePartitionBinding } from '../../routing/partitions/browser-route-partition-migration'
+import { isBrowserRoutePartitionRetainedByAnyOwner } from '../../routing/partitions/browser-route-partition-retention'
+import { releaseEvictedBrowserRoutePartitionStorage } from '../../routing/partitions/browser-route-partition-storage-dependencies'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { validateBrowserRouteProfile } from '../../routing/sessions/browser-route-profile-validation'
-import { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
-import { getPairedRuntimeBrowserClientRouteIdentity } from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import {
+  getPairedRuntimeBrowserClientRouteIdentity,
+  nextTabClientRouteIdentity
+} from '../../client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import { browserClientPageCookieJar } from '../../client-pages/lifecycle/browser-client-page-cookie-jars'
 
 type ClientRouteCookieImportTarget = {
@@ -25,11 +32,15 @@ type ClientRouteCookieImportTarget = {
   profile?: unknown
   /** Fill this page's own jar (its profile and network host), not the profile's server jar. */
   browserPageId?: string
+  /** The computer Settings listed the chosen browser on. */
+  sourceMachine?: 'client' | 'remote'
+  browserFamily?: string
 }
 
 export type ClientRouteCookieImportRequest = ClientRouteCookieImportTarget & {
   browserFamily: string
   browserProfile?: string
+  cookieImportOptions?: CookieImportOptions
 }
 
 /** Main derives the destination partition; null delegates to the server-side import RPC. */
@@ -51,7 +62,17 @@ async function importIntoClientRoutePartition(
   target: ClientRouteCookieImportTarget,
   resolveSource: () => Promise<RouteCookieImportSource | BrowserCookieImportFailure>
 ): Promise<BrowserCookieImportResult | null> {
-  const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+  const routeIdentity =
+    target.browserPageId === undefined
+      ? await nextTabClientRouteIdentity(target.environmentId)
+      : getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+  // Both computers can have the same browser and profile folder, so only this tells them apart.
+  if (target.sourceMachine && target.sourceMachine !== (routeIdentity ? 'client' : 'remote')) {
+    const family = target.browserFamily ?? ''
+    return browserCookieImportFailure('sourceMachineChanged', {
+      browser: BROWSER_FAMILY_LABELS[family] ?? family
+    })
+  }
   if (!routeIdentity) {
     // A page's import never falls back to the server's own store.
     return target.browserPageId === undefined ? null : browserCookieImportFailure('connectionEnded')
@@ -223,16 +244,24 @@ export function bindRoutePartition(
   profile?: unknown
 ): string {
   validateBrowserRouteProfile(browserProfileId, profile)
-  const bindings = currentBrowserRoutePartitionBindingStore()
+  const bindings = currentBrowserRoutePartitionBindingStore({
+    isPartitionRetained: isBrowserRoutePartitionRetainedByAnyOwner
+  })
   const derived = deriveRoutePartition(routeIdentity, browserProfileId, bindings)
   const persisted = bindings.get(derived.partition)
   if (persisted === null) {
-    bindings.set(
+    const evicted = bindings.set(
       derived.partition,
       derived.bindingFingerprint,
       routeIdentity.storageScope,
       derived.aliasFingerprint
     )
+    if (evicted.length > 0) {
+      void releaseEvictedBrowserRoutePartitionStorage(
+        evicted,
+        isBrowserRoutePartitionRetainedByAnyOwner
+      )
+    }
   } else if (persisted !== derived.bindingFingerprint) {
     throw new Error('browser_route_partition_binding_conflict')
   }

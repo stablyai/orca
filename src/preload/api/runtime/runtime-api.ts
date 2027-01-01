@@ -1,3 +1,4 @@
+import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import type {
   RendererStatusPublication,
   RendererStatusAck
@@ -22,12 +23,15 @@ import type {
 import type { VerifyAndAddRuntimeEnvironmentResult } from '../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import type {
   BrowserClientHostPlacementPreparationRequest,
-  BrowserPageCreationPlacement
+  BrowserPageCreationPlacement,
+  BrowserClientHostLostEvent,
+  BrowserClientHostViewer,
+  BrowserClientHostViewerChangedEvent
 } from '../../../shared/browser/client-hosting/browser-client-host-placement'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
 import type { WslOrcadAccountNotAppliedEvent } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 
-export type RuntimeEnvironmentSubscriptionHandle = {
+type RuntimeEnvironmentSubscriptionHandle = {
   unsubscribe: () => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => void
   trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
@@ -99,14 +103,20 @@ export type RuntimeApi = {
     ) => () => void
     onPeerMailReturned?: (callback: () => void) => () => void
     onMcpServersChanged?: (callback: () => void) => () => void
+    onThreadsChanged?: (callback: () => void) => () => void
   }
   runtimeEnvironments: {
+    readonly previewOnly?: true
     desktopCreatedChatIds?: () => Promise<string[]>
     getStatusSnapshots: () => Promise<RuntimeHostStatusSnapshot[]>
     onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void) => () => void
     // Absent in the web client, whose catalog lives in the browser rather than a CLI-editable file.
     onCatalogChanged?: (callback: () => void) => () => void
     list: () => Promise<PublicKnownRuntimeEnvironment[]>
+    /** Paired machines' own WSL hosts this client reaches through them; absent where none are. */
+    listRelayedWslHosts?: (pairedEnvironmentId?: string) => Promise<RelayedWslHostMachine[]>
+    /** A paired machine's relayed-host socket is ready again: read its WSL host list on it. */
+    onRelayedWslHostListStale?: (callback: (pairedEnvironmentId: string) => void) => () => void
     addFromPairingCode: (args: {
       name: string
       pairingCode: string
@@ -121,6 +131,10 @@ export type RuntimeApi = {
       selector: string
       pairingCode: string
     }) => Promise<VerifyAndAddRuntimeEnvironmentResult>
+    /** Names the paired server hosting the agent of a teammate view this window opens. */
+    bindTeammateView: (args: { view: string; environmentId: string }) => Promise<void>
+    restoreTeammateViews?: () => void
+    releaseTeammateView?: (view: string) => void
     resolve: (args: { selector: string }) => Promise<PublicKnownRuntimeEnvironment>
     remove: (args: { selector: string }) => Promise<RuntimeEnvironmentRemoval>
     disconnect: (args: {
@@ -151,6 +165,12 @@ export type RuntimeApi = {
     prepareBrowserClientHostPlacement: (
       args: BrowserClientHostPlacementPreparationRequest
     ) => Promise<BrowserPageCreationPlacement>
+    // Absent in the web client, which hosts no browser pages.
+    browserClientHostViewer?: (environmentId: string) => Promise<BrowserClientHostViewer | null>
+    onBrowserClientHostViewerChanged?: (
+      callback: (event: BrowserClientHostViewerChangedEvent) => void
+    ) => () => void
+    onBrowserClientHostLost?: (callback: (event: BrowserClientHostLostEvent) => void) => () => void
     // Resume/online events advance only pending shared-control reconnect timers.
     retryConnectionsNow?: () => Promise<void>
     call: (args: {
@@ -158,12 +178,19 @@ export type RuntimeApi = {
       method: string
       params?: unknown
       timeoutMs?: number
+      /** Reply budget once the host is reachable; timeoutMs still bounds connect and handshake. */
+      responseTimeoutMs?: number
+      /** A chat picture: it waits in places of its own. */
+      chatImage?: boolean
       expectedEnvironmentPairingRevision?: number
       expectedEnvironmentRuntimeId?: string
       /** A poll: no use of an idle WSL host, and never wakes one Orca stopped idle. */
       background?: boolean
       /** The user asked for it: it may wake a WSL host Orca stopped idle. */
       wake?: boolean
+      /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
+      personAsked?: boolean
+      directSendQueuedAt?: number
       /** An orchestration write's retry key: the host keeps its receipt and replays it. */
       orchestrationRequestId?: string
     }) => Promise<RuntimeRpcResponse<unknown>>
@@ -179,6 +206,7 @@ export type RuntimeApi = {
         expectedEnvironmentRuntimeId?: string
         background?: boolean
         wake?: boolean
+        personAsked?: boolean
       },
       callbacks: {
         onResponse: (response: RuntimeRpcResponse<unknown>) => void
@@ -195,15 +223,11 @@ export type RuntimeApi = {
     wslHosts?: WslHostsPreloadApi
   }
   wsl: {
-    isAvailable: () => Promise<boolean>
-    listDistros: () => Promise<string[]>
+    /** wsl.exe refused this distro; true when the registry confirms it gone and main forgot it. */
+    confirmUnregisteredDistro: (distro: string) => Promise<boolean>
     /** The `\\wsl.localhost\<distro>` spelling of a path on a drive mapped to a distro share; else null. */
     resolveMappedDrivePath: (path: string) => Promise<string | null>
-  }
-  pwsh: {
-    isAvailable: () => Promise<boolean>
-  }
-  gitBash: {
-    isAvailable: () => Promise<boolean>
+    /** Only Linux paths verified against the distro's current Windows drive mounts. */
+    resolveDriveMountPaths: (distro: string, paths: string[]) => Promise<Record<string, string>>
   }
 }

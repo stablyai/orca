@@ -1,5 +1,5 @@
 import { createContext, type ReactNode } from 'react'
-import type { NativeChatRoomMemberMatch } from '../../../../shared/native-chat/input/native-chat-room-mentions'
+import type { NativeChatRoomMemberMatch } from '#shared/native-chat/input/native-chat-room-mentions'
 import type { NativeChatComposerRoom } from './composer/native-chat-composer-types'
 import type { NativeChatBotChatPicker } from './native-chat-mention-chats'
 import type { NativeChatMentionChatDrill } from './composer/pickers/use-native-chat-mention-chat-drill'
@@ -7,9 +7,10 @@ import type { NativeChatMentionChatDrill } from './composer/pickers/use-native-c
 /** The composer's room, if any: its reply control for this draft, its `@` members, and the matching
  *  members `@` shows but can't pick. */
 export const NativeChatRoomContext = createContext<{
-  replies: ReactNode
+  replies: ((focusComposer?: () => void) => ReactNode) | null
   mentions: NativeChatComposerRoom['mentions']
   withFiles: boolean
+  holdsContextUsage?: true
   unavailable: readonly string[]
   /** This chat's crew agents, listed above the bots; their values lead the `@` list. */
   agents?: NativeChatComposerRoom['mentions']
@@ -28,20 +29,26 @@ export type NativeChatBotChatRoom = NativeChatComposerRoom & {
   /** What picking the member with this `@` menu value puts in the draft. */
   token?: (value: string) => string | undefined
   opened?: () => void
-  /** A message the chat took: what it names is recorded now, not when it was picked. */
-  sent?: (text: string) => void
 }
 
 /** A bot a draft names, as the chat can reach it now: its current name, its picture sized for a
- *  pill, and whether it is paused. */
-export type NativeChatBotMentionTarget = { name: string; avatar: ReactNode; paused: boolean }
+ *  pill, whether it is paused, and its remote host label only when its name collides across hosts. */
+export type NativeChatBotMentionTarget = {
+  name: string
+  avatar: ReactNode
+  paused: boolean
+  hostLabel?: string
+}
 
-/** Looks a picked bot up by id, on the paired server `server` names if any: null once its computer
- *  has listed its bots without it (deleted), undefined while that isn't known (not listed yet, or no
- *  bots here). */
+/** Looks a picked bot up by id, on the paired server `server` or paired computer `client` names
+ *  if any: null once its computer has listed its bots without it (deleted), undefined while that
+ *  isn't known (not listed yet, or no bots here). */
 export const NativeChatBotMentionTargetContext = createContext<
-  (id: string, server?: string) => NativeChatBotMentionTarget | null | undefined
+  (id: string, server?: string, client?: string) => NativeChatBotMentionTarget | null | undefined
 >(() => undefined)
+
+// A launch can accept pasted bot tokens before the roster arrives or while its picker is held.
+export const NativeChatLaunchHostContext = createContext<string | null>(null)
 
 export const NativeChatBotChatRoomContext = createContext<NativeChatBotChatRoom | undefined>(
   undefined

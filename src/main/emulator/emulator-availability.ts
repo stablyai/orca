@@ -1,3 +1,7 @@
+import type {
+  EmulatorAvailability,
+  EmulatorToolchainCheck
+} from '#shared/emulator/emulator-device-contracts'
 import { platform } from 'node:os'
 import type { EmulatorBridge } from './emulator-bridge'
 import type { SimulatorDevice } from './simctl-simulator-devices'
@@ -6,24 +10,15 @@ import { emulatorErrorCodedMessage } from './emulator-errors'
 import {
   emulatorCodedMessage,
   type EmulatorCodedMessage
-} from '../../shared/emulator/emulator-failure-copy'
+} from '#shared/emulator/emulator-failure-copy'
 
-type ToolchainCheck = { ok: boolean } & Partial<EmulatorCodedMessage>
-
-export type EmulatorAvailability = EmulatorCodedMessage & {
-  platform: NodeJS.Platform
-  available: boolean
-  devices: SimulatorDevice[]
-  simctl: ToolchainCheck
-  serveSim: ToolchainCheck
-  android: EmulatorCodedMessage & { sdkFound: boolean; sdkPath?: string }
-}
+export type { EmulatorAvailability }
 
 type IosAvailability = {
   available: boolean
   devices: SimulatorDevice[]
-  simctl: ToolchainCheck
-  serveSim: ToolchainCheck
+  simctl: EmulatorToolchainCheck
+  serveSim: EmulatorToolchainCheck
 }
 
 async function inspectIosAvailability(bridge: EmulatorBridge): Promise<IosAvailability> {
@@ -56,6 +51,19 @@ function toSimulatorRow(device: EmulatorDevice): SimulatorDevice {
     state: device.state === 'booted' ? 'Booted' : 'Shutdown',
     runtime: 'Android',
     isAvailable: device.isAvailable
+  }
+}
+
+/** Answered without probing: a disabled emulator must not start adb or simctl. */
+export function disabledEmulatorAvailability(): EmulatorAvailability {
+  return {
+    platform: platform(),
+    available: false,
+    devices: [],
+    simctl: { ok: false },
+    serveSim: { ok: false },
+    android: { sdkFound: false, message: '' },
+    ...emulatorCodedMessage('disabled')
   }
 }
 

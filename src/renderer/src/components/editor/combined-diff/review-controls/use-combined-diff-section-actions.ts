@@ -3,16 +3,17 @@ import { useCallback } from 'react'
 import { useCombinedDiffSectionSave } from './use-combined-diff-section-save'
 import type React from 'react'
 import { useAppStore } from '@/store'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-import { joinPath } from '@/lib/path'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { joinGitFilePath } from '@/lib/path'
 import { openFilePreviewToSide } from '@/lib/browser/documents/file-preview'
-import { openMarkdownPreviewToSide } from '@/lib/files/open/markdown-preview-to-side'
+import { openMarkdownPreviewToSide } from '@/components/editor/combined-diff/review-controls/markdown-preview-to-side'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
 import { diffSectionPreviewTarget } from '../../diff/sections/diff-section-preview'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import type { DiffSectionItemProps } from '../../diff/sections/diff-section-item-props'
+import { appStoreActions } from '@/store/actions'
 
 export type CombinedDiffSectionActions = {
   handleSectionSaveRef: DiffSectionItemProps['handleSectionSaveRef']
@@ -33,8 +34,9 @@ export function useCombinedDiffSectionActions({
   isAllMode,
   isBranchMode,
   isCommitMode,
+  isVisible,
+  sections,
   sectionsRef,
-  setSectionHeights,
   setSections
 }: {
   activeGroupId: string | undefined
@@ -47,20 +49,22 @@ export function useCombinedDiffSectionActions({
   isAllMode: boolean
   isBranchMode: boolean
   isCommitMode: boolean
+  isVisible: boolean
   sections: DiffSection[]
   sectionsRef: React.RefObject<DiffSection[]>
-  setSectionHeights: React.Dispatch<React.SetStateAction<Record<number, number>>>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }): CombinedDiffSectionActions {
-  const openAllDiffs = useAppStore((s) => s.openAllDiffs)
-  const openBranchAllDiffs = useAppStore((s) => s.openBranchAllDiffs)
-  const openFile = useAppStore((s) => s.openFile)
-  const openBranchDiff = useAppStore((s) => s.openBranchDiff)
-  const openCommitDiff = useAppStore((s) => s.openCommitDiff)
+  const openAllDiffs = appStoreActions.openAllDiffs
+  const openBranchAllDiffs = appStoreActions.openBranchAllDiffs
+  const openFile = appStoreActions.openFile
+  const openDiff = appStoreActions.openDiff
+  const openBranchDiff = appStoreActions.openBranchDiff
+  const openCommitDiff = appStoreActions.openCommitDiff
   const { handleSectionSaveRef, modifiedEditorsRef } = useCombinedDiffSectionSave({
     file,
+    isVisible,
+    sections,
     sectionsRef,
-    setSectionHeights,
     setSections
   })
 
@@ -99,9 +103,19 @@ export function useCombinedDiffSectionActions({
         return
       }
 
+      const filePath = joinGitFilePath(file.filePath, section.path)
+      // A deleted file has nothing on disk to open.
+      if (section.status === 'deleted') {
+        openDiff(file.worktreeId, filePath, section.path, language, section.area === 'staged', {
+          ...placement,
+          runtimeEnvironmentId: file.runtimeEnvironmentId
+        })
+        return
+      }
+
       openFile(
         {
-          filePath: joinPath(file.filePath, section.path),
+          filePath,
           relativePath: section.path,
           worktreeId: file.worktreeId,
           runtimeEnvironmentId: file.runtimeEnvironmentId,
@@ -121,6 +135,7 @@ export function useCombinedDiffSectionActions({
       isCommitMode,
       openBranchDiff,
       openCommitDiff,
+      openDiff,
       openFile,
       sectionsRef
     ]
@@ -129,7 +144,7 @@ export function useCombinedDiffSectionActions({
   // Preview the on-disk working file beside this combined view: HTML as a page, Markdown rendered.
   const openSectionPreview = useCallback(
     (section: DiffSection) => {
-      const filePath = joinPath(file.filePath, section.path)
+      const filePath = joinGitFilePath(file.filePath, section.path)
       const target = diffSectionPreviewTarget({
         path: section.path,
         status: section.status,

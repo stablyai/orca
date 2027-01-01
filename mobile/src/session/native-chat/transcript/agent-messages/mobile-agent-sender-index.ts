@@ -1,18 +1,17 @@
-import { chatPaneKey } from '../../../../../../src/shared/agent-session/view/structured-agent-session-projection'
-import type { AgentMessageSenderView } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { AgentMessageSenderView } from '#shared/agent-session/view/messages/agent-message-presentation'
 import type {
   AgentSenderAssociation,
-  AgentSenderPublication,
-  AgentSenderRevision
-} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
+  AgentSenderPublication
+} from '#shared/orchestration/mailbox/agent-sender-associations'
 import {
   HostPartDraft,
   merge,
   wholeHostRowsFor,
   type HostPart,
   type LocatedRows
-} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-host-part'
-import type { AgentSenderPublications } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-publication-patch'
+} from '#shared/orchestration/mailbox/agent-sender-host-part'
+import type { AgentSenderPublications } from '#shared/orchestration/mailbox/agent-sender-publication-patch'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { resolveMobileTerminalTabAgentId } from '../../../tabs/mobile-terminal-tab-agent'
 
@@ -105,37 +104,11 @@ export function sameMobileAgentSenderLocation(
   )
 }
 
-export function isAgentSenderRevision(value: unknown): value is AgentSenderRevision {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'epoch' in value &&
-    'revision' in value &&
-    typeof value.epoch === 'string' &&
-    typeof value.revision === 'number' &&
-    Number.isFinite(value.revision)
-  )
-}
-
-export function isAgentSenderPublication(value: unknown): value is AgentSenderPublication {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('associations' in value) ||
-    !('principals' in value) ||
-    !('attachments' in value) ||
-    !('revision' in value)
-  ) {
-    return false
-  }
-  const { associations, principals, attachments, revision } = value
-  return (
-    Array.isArray(associations) &&
-    Array.isArray(principals) &&
-    Array.isArray(attachments) &&
-    isAgentSenderRevision(revision)
-  )
-}
+export {
+  isAgentSenderPublication,
+  isAgentSenderRevision,
+  isSafeSenderScope
+} from './mobile-agent-sender-validation'
 
 export function createMobileAgentSenderIndexCache() {
   const locatedRows = new WeakMap<AgentSenderPublication, MobileLocatedRows>()
@@ -256,6 +229,16 @@ export function createMobileAgentSenderIndexCache() {
       indexes.set(source, index)
       return index
     },
+    clearHost(host: string): void {
+      latestParts.delete(host)
+    },
+    clearHostMatching(matches: (host: string) => boolean): void {
+      for (const host of latestParts.keys()) {
+        if (matches(host)) {
+          latestParts.delete(host)
+        }
+      }
+    },
     lookup(index: MobileSenderIndex, host: string, identity: string): Located | undefined {
       const id = mobileSenderPairKey(host, identity)
       if (!index.results.has(id)) {
@@ -272,3 +255,5 @@ export function createMobileAgentSenderIndexCache() {
     }
   }
 }
+
+export type MobileAgentSenderIndexCache = ReturnType<typeof createMobileAgentSenderIndexCache>

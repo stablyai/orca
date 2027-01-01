@@ -10,9 +10,18 @@ import type { CodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 
 export type CodexTurnHost = {
   account?: AgentSessionAccountKind
+  modelProvider?: string
+  modelProviderDefaultEndpoint?: boolean
+  launchedCli?: Pick<NonNullable<CodexSession['launchedCli']>, 'runningVersion'>
+  /** The last SOUL.md and rules entries this thread was sent. */
+  sentStanding?: {
+    threadId: string
+    entries: Partial<Record<'orca_soul' | 'orca_rules', { value: string; kind: 'application' }>>
+  }
   skillReport?: Pick<CodexSkillReport, 'hasSkillPath'>
   connection: Pick<CodexAppServerConnection, 'request'>
   threadId: string
+  selectedModelProvider?: string
   permissions?: CodexSession['permissions']
   options: Map<string, string>
   appliedTurnOptions?: Readonly<Record<string, string>>
@@ -21,6 +30,7 @@ export type CodexTurnHost = {
   reportedOptions?: CodexSession['reportedOptions']
   catalogAccess?: CodexSession['catalogAccess']
   dispatchEchoes: CodexDispatchEchoes
+  ended?: boolean
   activeTurnIds?: ReadonlySet<string>
   /** Running turns whose interrupt Codex already answered: aborted, so never steered. */
   abortedTurnIds?: ReadonlySet<string>
@@ -36,4 +46,6 @@ export type CodexTurnInput = {
   signal?: AbortSignal
   isCurrent?: () => boolean
   admitFreshInput?: StructuredAgentSessionAdmitFreshInput
+  /** The chat's MCP App context, taken for this turn; it leads the input Codex reads. */
+  mcpAppContext?: string
 }

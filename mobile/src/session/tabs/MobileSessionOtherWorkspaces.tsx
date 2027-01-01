@@ -1,28 +1,15 @@
 import { useMemo } from 'react'
 import { Text } from 'react-native'
 import { FolderGit2 } from 'lucide-react-native'
-import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
+import { CountBadge } from '../../components/feedback/CountBadge'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { useCachedHostWorktrees } from './use-cached-host-worktrees'
-import { useNavigation } from 'expo-router'
-import {
-  HOST_SESSION_ROUTE,
-  type HostStackPopAction,
-  type HostStackSetParamsAction
-} from '../../navigation/host-stack-navigation'
-import { useRouteHandoff } from '../../navigation/route-handoff'
-import {
-  hostStackOf,
-  showsSession,
-  stringParams,
-  type StackNavigation
-} from '../agent-launch/launched-agent-opener'
-import { nextPaneIntent, SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
 import { holdSessionLeave } from '../session-leave-guard'
 import { otherWorkspaceRows } from './mobile-session-other-workspaces'
+import { useOpenOtherWorkspace } from './use-open-other-workspace'
 import type { MobileSessionSidebar } from './use-mobile-session-sidebar'
 import {
   SIDEBAR_MARK_SIZE,
@@ -30,7 +17,8 @@ import {
   SidebarRow,
   SidebarRowAsk,
   SidebarRowMark,
-  SidebarRowText
+  SidebarRowText,
+  sidebarRowStylesSheet
 } from './MobileSessionSidebarRow'
 
 /** Three other workspaces at the sidebar's foot, a waiting one first; a tap lands on the waiting tab. */
@@ -46,12 +34,9 @@ export function MobileSessionOtherWorkspaces({
   sidebar: MobileSessionSidebar
 }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const rowStyles = useThemedStyles(sidebarRowStylesSheet)
   const t = useMobileTranslation()
-  const router = useRouteHandoff()
-  const navigation = useNavigation<
-    StackNavigation & { dispatch: (action: HostStackPopAction | HostStackSetParamsAction) => void }
-  >()
+  const openWorkspace = useOpenOtherWorkspace(hostId)
   const worktrees = useCachedHostWorktrees(hostId)
   // Ranked when the catalog changes, not every minute: the clock only moves the times on the rows.
   const rows = useMemo(
@@ -77,52 +62,7 @@ export function MobileSessionOtherWorkspaces({
             if (!sidebar.docked) {
               sidebar.close()
             }
-            // A workspace already under this one is gone back to, as the shell does, so it is never mounted twice.
-            const host = hostStackOf(navigation)
-            const here = host.stack[host.current]
-            const hostKey = here && stringParams(here).hostId
-            const below =
-              hostKey === undefined
-                ? -1
-                : host.stack.findLastIndex(
-                    (entry, index) =>
-                      index < host.current &&
-                      entry.name === HOST_SESSION_ROUTE &&
-                      showsSession(entry, {
-                        hostId: hostKey,
-                        worktreeId: row.worktreeId,
-                        executionHost: undefined
-                      })
-                  )
-            const entry = host.stack[below]
-            if (entry?.key && here?.key && host.key) {
-              if (row.paneKey) {
-                navigation.dispatch({
-                  type: 'SET_PARAMS',
-                  target: host.key,
-                  source: entry.key,
-                  payload: {
-                    params: {
-                      paneKey: row.paneKey,
-                      botItem: '',
-                      [SESSION_PANE_INTENT_PARAM]: nextPaneIntent()
-                    }
-                  }
-                })
-              }
-              navigation.dispatch({
-                type: 'POP',
-                payload: { count: host.current - below },
-                target: host.key,
-                source: here.key
-              })
-              return
-            }
-            const pane = row.paneKey ? `&paneKey=${encodeURIComponent(row.paneKey)}` : ''
-            // Pushed so Back returns here.
-            router.push(
-              `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(row.worktreeId)}?name=${encodeURIComponent(row.name)}${pane}`
-            )
+            openWorkspace(row)
           }}
         >
           <SidebarRowMark
@@ -138,31 +78,22 @@ export function MobileSessionOtherWorkspaces({
           <SidebarRowText title={row.name} unread={row.needsYou > 0}>
             {row.needsYou > 0 ? (
               <SidebarRowAsk
-                row={{ stateWord: row.stateWord, content: row.ask, dotState: undefined }}
+                row={{
+                  stateWord: row.stateWord,
+                  askWord: row.askWord,
+                  content: row.ask,
+                  dotState: undefined
+                }}
               />
             ) : null}
           </SidebarRowText>
           {row.needsYou > 0 ? (
-            <NavBarBadge
-              count={row.needsYou}
-              color={colors.agentQuestion}
-              ringColor="transparent"
-              style={styles.badge}
-            />
+            <CountBadge count={row.needsYou} />
           ) : row.activityAt !== null ? (
-            <Text style={styles.time}>{formatTimeAgo(row.activityAt, now, t)}</Text>
+            <Text style={rowStyles.trailingMeta}>{formatTimeAgo(row.activityAt, now, t)}</Text>
           ) : null}
         </SidebarRow>
       ))}
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  badge: { position: 'relative', top: 0, right: 0 },
-  time: {
-    fontSize: 12,
-    color: colors.textMuted,
-    fontVariant: ['tabular-nums']
-  }
-}))
