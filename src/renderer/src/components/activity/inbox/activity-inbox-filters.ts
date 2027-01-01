@@ -17,6 +17,7 @@ import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 
 export type { ActivityInboxStatusFilter }
 
@@ -132,7 +133,11 @@ function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: string)
       ])
     }
     case 'question':
-      return includesQuery(searchQuery, [botItemAskText(entry.question.ask)])
+      return includesQuery(searchQuery, [
+        botItemAskText(entry.question.ask),
+        formatAgentTypeLabel(entry.question.agentType),
+        entry.where
+      ])
   }
 }
 
