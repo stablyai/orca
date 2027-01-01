@@ -252,6 +252,11 @@ function siblingHandoffReply(
   }
   const answer = db.inbox
     .getThreadMessagesFor(request.thread_id ?? id, request.from_handle)
-    .findLast((reply) => isBotAnswerTo(reply.payload, id))
-  return answer?.reply_to === id && answer.from_handle === request.to_handle ? answer.body : null
+    .findLast(
+      (reply) =>
+        reply.reply_to === id &&
+        reply.from_handle === request.to_handle &&
+        isBotAnswerTo(reply.payload, id)
+    )
+  return answer?.body ?? null
 }

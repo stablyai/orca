@@ -265,7 +265,7 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     }
   }
 
-  it('keeps a delayed sibling handoff result in its quiet Home only, without losing either reply', async () => {
+  it('shows only the latest quiet Home reply even when a sibling replies last before settlement', async () => {
     const { db } = mail
     vi.mocked(mail.runtime.parts.bots.getExternalConversationSeam).mockReturnValue(null)
     db.botConversationActsFor.recordBotConversationActsFor(RANGER_CHAT, {
@@ -293,10 +293,16 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(db.botRequestOutcomes.getBotRequestOutcomeEnd(id)?.endedAt).toBeNull()
     db.dispatchCompletion.completeDispatch(worker.id)
     await mail.reply(RANGER_THREAD, { id, body: 'Draft checked' })
+    await mail.reply(RANGER_THIRD_CHAT, {
+      id,
+      from: `orca_session_id:${RANGER_THIRD_CHAT}`,
+      body: 'Sibling update'
+    })
     await Promise.all([finish(id, 'worker_done'), finish(id, 'worker_done')])
     expect(db.inbox.getThreadMessagesFor(id, RANGER_CHAT_ADDRESS).map((row) => row.body)).toEqual([
       'Accepted',
-      'Draft checked'
+      'Draft checked',
+      'Sibling update'
     ])
     await finish(id, 'later')
 
