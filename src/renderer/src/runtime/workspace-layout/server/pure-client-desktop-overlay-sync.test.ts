@@ -581,6 +581,36 @@ describe('flushPureClientDesktopOverlays', () => {
     }
   })
 
+  it('saves edits made before the freeze arrives without rewriting restored text', async () => {
+    vi.useFakeTimers()
+    const typed = withTypedDraft(makeBaseState())
+    const restored = {
+      ...typed.openFiles[0]!,
+      id: 'b',
+      filePath: '/srv/ws-1/b.txt',
+      relativePath: 'b.txt'
+    }
+    const { store, patches, stop } = setup(makeBaseState(), {
+      get: async () => ({
+        openFilesByWorktree: { [WORKTREE_ID]: [{ ...restored, dirtyDraftContent: 'stored' }] }
+      })
+    })
+    try {
+      store.setState({
+        openFiles: [...typed.openFiles, restored],
+        editorDrafts: { ...typed.editorDrafts, b: 'stored' }
+      })
+      setPureClientPartitionFrozen(ENV_ID, true)
+      await vi.advanceTimersByTimeAsync(600)
+      expect(patches.flatMap((patch) => Object.values(patch.draftsSet ?? {}))).toMatchObject([
+        { filePath, dirtyDraftContent: 'typed' }
+      ])
+    } finally {
+      stop()
+      vi.useRealTimers()
+    }
+  })
+
   it('uses the current freeze when saving after installation and backend replacement', async () => {
     setPureClientPartitionFrozen(ENV_ID, true)
     let notify!: (e: { environmentId: string; frozen: boolean }) => void

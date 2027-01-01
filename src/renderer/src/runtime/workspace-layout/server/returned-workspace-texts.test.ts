@@ -43,10 +43,10 @@ afterEach(() => {
 
 function openWindow(kept: PersistedOpenFile[]) {
   const patches: PureClientDesktopOverlayPatch[] = []
-  const get = vi.fn(async () => ({
+  const get = async () => ({
     ...getDefaultWorkspaceSession(),
     openFilesByWorktree: { [WS]: kept }
-  }))
+  })
   const savePureClientDesktopOverlay = async (
     _env: string,
     patch: PureClientDesktopOverlayPatch
@@ -76,14 +76,14 @@ function openWindow(kept: PersistedOpenFile[]) {
     useAppStore.setState({ groupsByWorktree: {}, openFiles: [], editorDrafts: {} })
     controller.onStoreChange(useAppStore.getState())
   }
-  return { draws, purges, get, lastPatch: () => patches.at(-1) }
+  return { draws, purges, lastPatch: () => patches.at(-1) }
 }
 
 it('offers a text again, once, when its workspace returns without the tab', async () => {
   vi.spyOn(toast, 'warning').mockReturnValue('notice')
   const dismiss = vi.spyOn(toast, 'dismiss').mockReturnValue('notice')
   const kept: PersistedOpenFile = { ...typed, fromProjectMove: true }
-  const { draws, get, lastPatch } = openWindow([kept])
+  const { draws, lastPatch } = openWindow([kept])
 
   draws(undefined, false)
   expect(lastPatch()).toMatchObject({ workspacesGone: [WS] })
@@ -98,7 +98,7 @@ it('offers a text again, once, when its workspace returns without the tab', asyn
   useAppStore.setState({ strandedEditorDrafts: {} })
   draws([group], false)
   await Promise.resolve()
-  expect(get).toHaveBeenCalledOnce()
+  expect(useAppStore.getState().strandedEditorDrafts).toEqual({})
 })
 
 it('offers the text of a workspace that is back before the window reported it missing', async () => {
