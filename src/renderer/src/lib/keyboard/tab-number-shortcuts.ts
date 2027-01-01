@@ -1,4 +1,5 @@
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -68,6 +69,13 @@ export function resolveTabNumberShortcutTarget(
   return tabById.get(orderedIds[index] ?? '') ?? null
 }
 
+const tabNumberShortcutListeners = createListenerSet()
+
+/** Notifies subscribers whenever Cmd/Ctrl+1-9 selects a tab so pending sidebar previews cancel cleanly. */
+export function onTabNumberShortcutActivated(listener: () => void): () => void {
+  return tabNumberShortcutListeners.subscribe(listener)
+}
+
 export function activateTabNumberShortcut(index: number, workspaceId?: string): boolean {
   const store = useAppStore.getState()
   const target = resolveTabNumberShortcutTarget(store, index, undefined, workspaceId)
@@ -77,6 +85,7 @@ export function activateTabNumberShortcut(index: number, workspaceId?: string): 
 
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
+  tabNumberShortcutListeners.notify()
   const worktreeId = target.worktreeId
   const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId)
   store.focusGroup(worktreeId, target.groupId)

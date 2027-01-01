@@ -162,6 +162,11 @@ export type SidebarCycleOrigin = {
   executionHostId: ExecutionHostId | null
 }
 
+/** Pending held-key preview origin also tracks the front tab so sibling-tab switches in shared Home void it. */
+export type PendingSidebarPreviewOrigin = SidebarCycleOrigin & {
+  readonly frontTabId: string | null
+}
+
 export function shouldDropSidebarKeyboardPreview(args: {
   hasTarget: boolean
   isRepeat: boolean
@@ -177,6 +182,13 @@ export function isSidebarCycleOriginCurrent(
   now: SidebarCycleOrigin
 ): boolean {
   return from.worktreeId === now.worktreeId && from.executionHostId === now.executionHostId
+}
+
+export function isPendingSidebarPreviewOriginCurrent(
+  from: PendingSidebarPreviewOrigin,
+  now: PendingSidebarPreviewOrigin
+): boolean {
+  return isSidebarCycleOriginCurrent(from, now) && from.frontTabId === now.frontTabId
 }
 
 const PREVIEW_COMMIT_FIRST_REPEAT_MS = 120

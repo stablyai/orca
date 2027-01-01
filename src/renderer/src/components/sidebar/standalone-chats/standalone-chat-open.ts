@@ -66,7 +66,8 @@ export type StandaloneChatOpenDeps = {
     saved: SavedThread,
     cancelled: () => boolean,
     signal: AbortSignal,
-    confirm: ConfirmationDialogContextValue
+    confirm: ConfirmationDialogContextValue,
+    outerIntent: NavigationIntentWatch
   ) => Promise<void>
   readonly notifyError: (message: string) => void
   readonly beginOpenController: () => AbortController
@@ -90,7 +91,8 @@ export async function executeStandaloneChatOpen({
   const controller = deps.beginOpenController()
   const stale = deps.isOwnerStale(target.hostId)
   const intent = deps.watchNavigationIntent()
-  const superseded = (): boolean => controller.signal.aborted || stale() || intent.moved()
+  const abortedOrStale = (): boolean => controller.signal.aborted || stale()
+  const superseded = (): boolean => abortedOrStale() || intent.moved()
   onOpenChat()
   try {
     if (chat.isArchived && target.canArchive) {
@@ -122,15 +124,24 @@ export async function executeStandaloneChatOpen({
         return
       }
       deps.cancelPendingBotOpen()
+      let handedOff = false
+      const handoffIntent: NavigationIntentWatch = {
+        moved: () => intent.moved(),
+        stop: () => {
+          handedOff = true
+          intent.stop()
+        }
+      }
       try {
         await deps.reopenSavedThread(
           target.reopenableThread,
-          superseded,
+          abortedOrStale,
           controller.signal,
-          confirm
+          confirm,
+          handoffIntent
         )
       } catch (error) {
-        if (!superseded()) {
+        if (!(handedOff ? abortedOrStale() : superseded())) {
           deps.notifyError(
             error instanceof Error
               ? error.message
@@ -171,15 +182,22 @@ async function reopenThreadFromStore(
   saved: SavedThread,
   cancelled: () => boolean,
   signal: AbortSignal,
-  confirm: ConfirmationDialogContextValue
+  confirm: ConfirmationDialogContextValue,
+  outerIntent: NavigationIntentWatch
 ): Promise<void> {
   const initial = useAppStore.getState()
   const selection = captureWorkspaceSelection(initial)
   const frontTabId = selectFrontTab(initial)?.id
   const { reopenThread } = await loadReopener()
-  if (cancelled() || selectFrontTab(useAppStore.getState())?.id !== frontTabId) {
+  if (
+    cancelled() ||
+    outerIntent.moved() ||
+    selectFrontTab(useAppStore.getState())?.id !== frontTabId
+  ) {
     return
   }
+  // Hand off navigation-intent tracking before reopenThread starts its own watchChatOpenIntent().
+  outerIntent.stop()
   try {
     await reopenThread(saved, cancelled, signal, confirm)
   } catch (error) {

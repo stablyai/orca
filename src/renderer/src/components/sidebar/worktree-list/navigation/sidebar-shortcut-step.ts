@@ -84,18 +84,27 @@ function toTarget(
 ): SidebarStepTarget {
   if (stop.section === 'standalone-chats') {
     const { entry } = stop
+    const reveal = (): void => {
+      if (typeof document === 'undefined') {
+        return
+      }
+      const escapedKey =
+        typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+          ? CSS.escape(entry.entryKey)
+          : entry.entryKey
+      document
+        .querySelector<HTMLElement>(`[data-standalone-chat-key="${escapedKey}"]`)
+        ?.scrollIntoView({ block: 'nearest' })
+    }
     return {
       worktreeId: entry.worktreeId,
       executionHostId: entry.executionHostId,
       row: null,
       standaloneChatEntryKey: entry.entryKey,
-      reveal: () => {
-        document
-          .querySelector<HTMLElement>(`[data-standalone-chat-key="${CSS.escape(entry.entryKey)}"]`)
-          ?.scrollIntoView({ block: 'nearest' })
-      },
+      reveal,
       activate: () => {
         entry.open()
+        reveal()
       }
     }
   }

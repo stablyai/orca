@@ -39,7 +39,7 @@ function shortcutTargetKey(target: VisibleWorktreeShortcutTarget): string {
       )
 }
 
-function resolveCycledPublishedShortcutTarget(args: {
+export function resolveCycledPublishedShortcutTarget(args: {
   targets: readonly VisibleWorktreeShortcutTarget[]
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
@@ -51,14 +51,29 @@ function resolveCycledPublishedShortcutTarget(args: {
     return null
   }
   const workspaceTargets = args.targets.filter((target) => !target.focusWindowKey)
-  const anchorWorktreeId = resolveCycleAnchorWorktreeId({
-    activeWorktreeId: args.activeWorktreeId,
-    navHistory: args.navHistory,
-    navHistoryIndex: args.navHistoryIndex,
-    worktreeIds: workspaceTargets.map((target) => target.id)
-  })
-  let activeKey: string | null = null
-  if (anchorWorktreeId !== null) {
+  const explicitActiveTarget =
+    args.activeWorktreeId !== null
+      ? workspaceTargets.find(
+          (target) =>
+            target.isActive === true &&
+            target.id === args.activeWorktreeId &&
+            (!args.activeWorkspaceExecutionHostId ||
+              normalizeExecutionHostId(target.executionHostId) ===
+                normalizeExecutionHostId(args.activeWorkspaceExecutionHostId))
+        )
+      : undefined
+  const anchorWorktreeId = explicitActiveTarget
+    ? explicitActiveTarget.id
+    : resolveCycleAnchorWorktreeId({
+        activeWorktreeId: args.activeWorktreeId,
+        navHistory: args.navHistory,
+        navHistoryIndex: args.navHistoryIndex,
+        worktreeIds: workspaceTargets.map((target) => target.id)
+      })
+  let activeKey: string | null = explicitActiveTarget
+    ? shortcutTargetKey(explicitActiveTarget)
+    : null
+  if (activeKey === null && anchorWorktreeId !== null) {
     if (anchorWorktreeId === args.activeWorktreeId && args.activeWorkspaceExecutionHostId) {
       activeKey = composeWorktreeHostIdentity(args.activeWorkspaceExecutionHostId, anchorWorktreeId)
     } else {

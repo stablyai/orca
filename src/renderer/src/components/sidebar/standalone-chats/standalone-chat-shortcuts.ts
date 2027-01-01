@@ -67,6 +67,7 @@ export function buildStandaloneChatShortcutTargets(
     id: chat.workspaceKey,
     executionHostId: chat.hostId,
     entryKey: chat.key,
+    ...(chat.isActive ? { isActive: true } : {}),
     open: () => {
       void openChat(chat)
     }

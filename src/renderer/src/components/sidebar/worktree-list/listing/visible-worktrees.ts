@@ -57,6 +57,7 @@ import {
   selectSidebarFilterState,
   sidebarHasActiveFilters
 } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { NO_HIDDEN_PROJECTS } from '../../../../../../shared/project/catalog/hidden-projects'
 import { forEachRenderedWorkspaceRow } from '../navigation/worktree-sidebar-row-preference'
 
@@ -65,6 +66,8 @@ export type VisibleWorktreeShortcutTarget = {
   executionHostId?: Worktree['hostId']
   /** Optional unique key when multiple targets share one workspace id (e.g. legacy shared Home tabs). */
   entryKey?: string
+  /** True when this specific chat/tab entry is currently active within a shared workspace. */
+  isActive?: boolean
   lineageGroupKey?: string
   /** Present for collapsed popped-out project marker rows; selecting focuses that window. */
   focusWindowKey?: string
@@ -303,9 +306,12 @@ export function buildShortcutTargetsFromRenderedRows(
     rows,
     pinnedDisplayPolicy,
     (row) => {
+      const executionHostId =
+        row.worktree.hostId ??
+        (row.repo ? getWorktreeExecutionHostId(row.worktree, row.repo) : undefined)
       targets.push({
         id: row.worktree.id,
-        ...(row.worktree.hostId ? { executionHostId: row.worktree.hostId } : {}),
+        ...(executionHostId ? { executionHostId } : {}),
         ...(row.lineageGroupKey && row.lineageChildCount > 0
           ? { lineageGroupKey: row.lineageGroupKey }
           : {})

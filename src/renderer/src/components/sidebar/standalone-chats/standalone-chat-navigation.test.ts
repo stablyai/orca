@@ -1,16 +1,37 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resolveCycledPublishedShortcutTarget } from '@/app-shell/app-commands/unmounted-workspace-cycle-shortcut'
 import type { Translate } from '@/i18n/use-translate'
+import {
+  activateTabNumberShortcut,
+  onTabNumberShortcutActivated
+} from '@/lib/keyboard/tab-number-shortcuts'
+import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
+import type { Repo } from '#shared/repository/repo-types'
 import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Worktree } from '#shared/worktree/types'
 import type { SavedThread } from '../threads/thread-record'
+import { buildShortcutTargetsFromRenderedRows } from '../worktree-list/listing/visible-worktrees'
 import type { BotsKeyboardCycleEntry } from '../worktree-list/navigation/bots-keyboard-cycle-entries'
-import { resolveCycledSidebarStop } from '../worktree-list/navigation/sidebar-section-keyboard-cycle'
-import type { StandaloneChatKeyboardCycleEntry } from '../worktree-list/navigation/standalone-chats-keyboard-cycle-entries'
-import { openStandaloneChatFromShortcut } from './standalone-chat-shortcuts'
+import { readPendingSidebarPreviewOrigin } from '../worktree-list/navigation/sidebar-keyboard-cycle-state'
+import {
+  isPendingSidebarPreviewOriginCurrent,
+  resolveCycledSidebarStop
+} from '../worktree-list/navigation/sidebar-section-keyboard-cycle'
+import { stepSidebarWorkspace } from '../worktree-list/navigation/sidebar-shortcut-step'
+import {
+  clearStandaloneChatsKeyboardCycleEntries,
+  publishStandaloneChatsKeyboardCycleEntries,
+  type StandaloneChatKeyboardCycleEntry
+} from '../worktree-list/navigation/standalone-chats-keyboard-cycle-entries'
+import {
+  buildStandaloneChatShortcutTargets,
+  openStandaloneChatFromShortcut
+} from './standalone-chat-shortcuts'
 import {
   loadStandaloneProfileSavedThreads,
   readStandaloneSavedThreadsForProfile
@@ -404,5 +425,285 @@ describe('unmounted shortcut reopen for provider-only terminal-agent chats and C
     const resolvedB = readStandaloneSavedThreadsForProfile('profile-classic-b')
     expect(resolvedB.size).toBe(0)
     expect(readStandaloneSavedThreadsForProfile(null).size).toBe(0)
+  })
+})
+
+describe('unmounted workspace cycle anchoring, repo host preservation, and row reveal', () => {
+  afterEach(() => {
+    useAppStore.setState(useAppStore.getInitialState(), true)
+    vi.unstubAllGlobals()
+  })
+
+  it('anchors unmounted workspace cycle on the active shared-Home chat instead of the first matching workspace', () => {
+    const sharedWorkspaceKey = folderWorkspaceKey('home-shared')
+    const chatA = makeStandaloneChat({
+      folderWorkspaceId: 'home-shared',
+      workspaceKey: sharedWorkspaceKey,
+      key: `local|${sharedWorkspaceKey}|sess-a`,
+      kind: 'shared-home-tab',
+      tabId: 'tab-a',
+      sessionId: 'sess-a',
+      isOpen: true,
+      isActive: false
+    })
+    const chatB = makeStandaloneChat({
+      folderWorkspaceId: 'home-shared',
+      workspaceKey: sharedWorkspaceKey,
+      key: `local|${sharedWorkspaceKey}|sess-b`,
+      kind: 'shared-home-tab',
+      tabId: 'tab-b',
+      sessionId: 'sess-b',
+      isOpen: true,
+      isActive: true
+    })
+    const chatC = makeStandaloneChat({
+      folderWorkspaceId: 'home-shared',
+      workspaceKey: sharedWorkspaceKey,
+      key: `local|${sharedWorkspaceKey}|sess-c`,
+      kind: 'shared-home-tab',
+      tabId: 'tab-c',
+      sessionId: 'sess-c',
+      isOpen: true,
+      isActive: false
+    })
+
+    const targets = buildStandaloneChatShortcutTargets([chatA, chatB, chatC], () => {})
+
+    const nextFromB = resolveCycledPublishedShortcutTarget({
+      targets,
+      activeWorktreeId: sharedWorkspaceKey,
+      activeWorkspaceExecutionHostId: 'local',
+      navHistory: [],
+      navHistoryIndex: -1,
+      direction: 'down'
+    })
+    expect(nextFromB?.entryKey).toBe(chatC.key)
+
+    const prevFromB = resolveCycledPublishedShortcutTarget({
+      targets,
+      activeWorktreeId: sharedWorkspaceKey,
+      activeWorkspaceExecutionHostId: 'local',
+      navHistory: [],
+      navHistoryIndex: -1,
+      direction: 'up'
+    })
+    expect(prevFromB?.entryKey).toBe(chatA.key)
+  })
+
+  it('preserves repo-derived SSH host for unstamped worktrees in unmounted shortcut targets and cycle anchoring', () => {
+    const sshRepo: Repo = {
+      id: 'repo-ssh',
+      path: '/remote/repo',
+      displayName: 'Remote Repo',
+      badgeColor: '#3b82f6',
+      addedAt: 100,
+      connectionId: 'box-1',
+      executionHostId: 'ssh:box-1'
+    }
+    const unstampedSshWorktree: Worktree = {
+      id: 'wt-ssh-restored',
+      repoId: 'repo-ssh',
+      path: '/remote/repo/wt-ssh-restored',
+      head: 'abc123',
+      branch: 'refs/heads/main',
+      isBare: false,
+      isMainWorktree: true,
+      displayName: 'wt-ssh-restored',
+      comment: '',
+      linkedIssue: null,
+      linkedPR: null,
+      linkedLinearIssue: null,
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 200
+    }
+    const sshRow: HostSectionRow = {
+      type: 'item',
+      rowKey: 'row-ssh-wt-ssh-restored',
+      sectionKey: 'all',
+      worktree: unstampedSshWorktree,
+      repo: sshRepo,
+      depth: 0,
+      groupDepth: 0,
+      isLastLineageChild: false,
+      lineageChildCount: 0
+    }
+    const hostlessWithoutRepoRow: HostSectionRow = {
+      type: 'item',
+      rowKey: 'row-hostless',
+      sectionKey: 'all',
+      worktree: { ...unstampedSshWorktree, id: 'wt-ambiguous', repoId: 'repo-unknown' },
+      repo: undefined,
+      depth: 0,
+      groupDepth: 0,
+      isLastLineageChild: false,
+      lineageChildCount: 0
+    }
+
+    const targets = buildShortcutTargetsFromRenderedRows(
+      [makeWorktreeRow('wt-first', 'local'), sshRow, makeWorktreeRow('wt-after-ssh', 'local')],
+      'single-location'
+    )
+    expect(targets[1]?.executionHostId).toBe('ssh:box-1')
+
+    // Anchoring on the unstamped SSH row advances to wt-after-ssh instead of jumping to index 0.
+    const next = resolveCycledPublishedShortcutTarget({
+      targets,
+      activeWorktreeId: 'wt-ssh-restored',
+      activeWorkspaceExecutionHostId: 'ssh:box-1',
+      navHistory: [],
+      navHistoryIndex: -1,
+      direction: 'down'
+    })
+    expect(next?.id).toBe('wt-after-ssh')
+
+    // Rows without hostId AND without repo still omit executionHostId rather than guessing.
+    const hostlessTargets = buildShortcutTargetsFromRenderedRows(
+      [hostlessWithoutRepoRow],
+      'single-location'
+    )
+    expect(hostlessTargets[0]?.executionHostId).toBeUndefined()
+  })
+
+  it('scrolls the standalone Chats row into view during activate() as well as calling open()', () => {
+    const owner = Symbol('test-chats-cycle')
+    const open = vi.fn()
+    const scrollIntoView = vi.fn()
+    const querySelector = vi.fn(() => ({ scrollIntoView }))
+    vi.stubGlobal('CSS', { escape: (value: string) => value })
+    vi.stubGlobal('document', { querySelector })
+
+    publishStandaloneChatsKeyboardCycleEntries(owner, () => [
+      {
+        entryKey: 'local|folder:chat-reveal-1',
+        worktreeId: 'folder:chat-reveal-1',
+        executionHostId: 'local',
+        isActive: false,
+        open
+      }
+    ])
+
+    try {
+      const target = stepSidebarWorkspace({
+        withBots: true,
+        rows: [],
+        pinnedDisplayPolicy: 'single-location',
+        activeWorktreeId: null,
+        activeWorkspaceExecutionHostId: null,
+        lastActiveWorkspace: null,
+        navHistory: [],
+        navHistoryIndex: -1,
+        direction: 'down'
+      })
+      expect(target?.standaloneChatEntryKey).toBe('local|folder:chat-reveal-1')
+      target?.activate()
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(querySelector).toHaveBeenCalledWith(
+        '[data-standalone-chat-key="local|folder:chat-reveal-1"]'
+      )
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    } finally {
+      clearStandaloneChatsKeyboardCycleEntries(owner)
+    }
+  })
+
+  it('voids a pending sidebar preview origin when Cmd/Ctrl+1-9 selects a sibling tab in the same shared Home', () => {
+    const sharedWorkspaceKey = folderWorkspaceKey('home-shared-preview')
+    const groupId = 'group-shared-1'
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: sharedWorkspaceKey,
+      activeWorkspaceKey: sharedWorkspaceKey,
+      activeWorkspaceExecutionHostId: 'local',
+      activeGroupIdByWorktree: { [sharedWorkspaceKey]: groupId },
+      groupsByWorktree: {
+        [sharedWorkspaceKey]: [
+          {
+            id: groupId,
+            worktreeId: sharedWorkspaceKey,
+            activeTabId: 'tab-a',
+            tabOrder: ['tab-a', 'tab-b', 'tab-c']
+          }
+        ]
+      },
+      unifiedTabsByWorktree: {
+        [sharedWorkspaceKey]: [
+          {
+            id: 'tab-a',
+            entityId: 'sess-a',
+            groupId,
+            worktreeId: sharedWorkspaceKey,
+            contentType: 'agent-session',
+            label: 'Chat A',
+            customLabel: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 100
+          },
+          {
+            id: 'tab-b',
+            entityId: 'sess-b',
+            groupId,
+            worktreeId: sharedWorkspaceKey,
+            contentType: 'agent-session',
+            label: 'Chat B',
+            customLabel: null,
+            color: null,
+            sortOrder: 1,
+            createdAt: 200
+          },
+          {
+            id: 'tab-c',
+            entityId: 'sess-c',
+            groupId,
+            worktreeId: sharedWorkspaceKey,
+            contentType: 'agent-session',
+            label: 'Chat C',
+            customLabel: null,
+            color: null,
+            sortOrder: 2,
+            createdAt: 300
+          }
+        ]
+      }
+    })
+
+    const initialState = useAppStore.getState()
+    expect(selectFrontTab(initialState)?.id).toBe('tab-a')
+    const previewOrigin = readPendingSidebarPreviewOrigin(initialState)
+    expect(previewOrigin).toEqual({
+      worktreeId: sharedWorkspaceKey,
+      executionHostId: 'local',
+      frontTabId: 'tab-a'
+    })
+
+    let droppedPreviewCount = 0
+    const stopListening = onTabNumberShortcutActivated(() => {
+      droppedPreviewCount += 1
+    })
+    try {
+      // Selecting tab 3 (sibling chat C) via Cmd/Ctrl+3 immediately voids the pending preview
+      // and invalidates the preview origin even though workspace ID and host stay unchanged.
+      const activated = activateTabNumberShortcut(2)
+      expect(activated).toBe(true)
+      const afterState = useAppStore.getState()
+      expect(selectFrontTab(afterState)?.id).toBe('tab-c')
+      expect(droppedPreviewCount).toBe(1)
+      expect(
+        isPendingSidebarPreviewOriginCurrent(
+          previewOrigin,
+          readPendingSidebarPreviewOrigin(afterState)
+        )
+      ).toBe(false)
+
+      // Re-selecting the already active tab via Cmd/Ctrl+3 also voids any pending preview.
+      const reselected = activateTabNumberShortcut(2)
+      expect(reselected).toBe(true)
+      expect(droppedPreviewCount).toBe(2)
+    } finally {
+      stopListening()
+    }
   })
 })

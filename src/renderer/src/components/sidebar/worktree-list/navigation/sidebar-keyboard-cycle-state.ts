@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { AppState } from '@/store/types'
 import { sidebarSectionVisibility } from '../../sidebar-section-visibility'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
@@ -18,6 +19,7 @@ import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspac
 import { createListenerSet } from '#shared/collections/listener-set'
 import {
   isSidebarCycleOriginCurrent,
+  type PendingSidebarPreviewOrigin,
   type SidebarCycleOrigin
 } from './sidebar-section-keyboard-cycle'
 
@@ -63,6 +65,16 @@ export function readSidebarCycleOrigin(
   return {
     worktreeId: selectSidebarCycleOrigin(state),
     executionHostId: state.activeWorkspaceExecutionHostId ?? null
+  }
+}
+
+export function readPendingSidebarPreviewOrigin(
+  state: Parameters<typeof readSidebarCycleOrigin>[0] & Parameters<typeof selectFrontTab>[0],
+  origin: SidebarCycleOrigin = readSidebarCycleOrigin(state)
+): PendingSidebarPreviewOrigin {
+  return {
+    ...origin,
+    frontTabId: selectFrontTab(state)?.id ?? null
   }
 }
 
