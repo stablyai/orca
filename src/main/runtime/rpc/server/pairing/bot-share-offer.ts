@@ -4,7 +4,7 @@
 // second row.
 import type { BotTeamShareOffer } from '#shared/bots/sharing/bot-team-share-seal'
 import { isDevicePublicKeyB64 } from '#shared/remote-runtime/pairing/device-key-proof'
-import { sameRelayAccount } from '../../../mobile-cloud-relay/authentication/relay-auth-identity'
+import { sameRelayAccount } from '../../../mobile-cloud-relay/authentication/same-relay-account'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { MobileRelayPairingProvider } from '../runtime-rpc-pairing-types'
 import type { AccountPhone } from './device-entry'

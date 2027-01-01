@@ -1,5 +1,5 @@
 import { isTestRelayRuntimeDevice } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
-import { sameRelayAccount } from '../authentication/relay-auth-identity'
+import { sameRelayAccount } from '../authentication/same-relay-account'
 import type { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
 import type { RelayDeviceBinding, RelayRevokeOutbox } from '../pairing/relay-revoke-outbox'
 

@@ -6,7 +6,7 @@ import {
   isUnreadableError,
   writeSecureJsonFile
 } from '#shared/secure-storage/secure-file'
-import { sameRelayAccount } from '../authentication/relay-auth-identity'
+import { sameRelayAccount } from '../authentication/same-relay-account'
 
 export type RelayDeviceBinding = {
   relayHostId: string

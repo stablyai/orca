@@ -2,7 +2,7 @@ import {
   isTestRelayRuntimeDevice,
   runtimeRelayPairingTestSwitchOn
 } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
-import { sameRelayAccount } from '../../../mobile-cloud-relay/authentication/relay-auth-identity'
+import { sameRelayAccount } from '../../../mobile-cloud-relay/authentication/same-relay-account'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { HostPairingIdentity } from './host-pairing-identity'
 import type { RelayPairingLink } from './relay-pairing-link'
