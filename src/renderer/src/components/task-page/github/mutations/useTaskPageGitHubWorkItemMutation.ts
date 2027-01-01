@@ -5,11 +5,11 @@ import {
 } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-patches'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { ParsedTaskQuery } from '../../../../../../shared/work-items/task-query'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { useAppStore } from '@/store'
 import {
   beginTaskPageGitHubWorkItemMutation,
@@ -29,8 +29,9 @@ import {
 import { useMountedRef } from '../../../../hooks/useMountedRef'
 import { getPullRequestQueuedMessage } from '@/components/github/pull-request-confirmation-copy'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
-export type UseTaskPageGitHubWorkItemMutationArgs = {
+type UseTaskPageGitHubWorkItemMutationArgs = {
   queryKey: string
   query: ParsedTaskQuery
   viewerLogin: string | null
@@ -145,7 +146,7 @@ export function useTaskPageGitHubWorkItemMutation(args: UseTaskPageGitHubWorkIte
       const built = buildTaskPageGitHubWorkItemMutationPatch(currentItem, input.intent)
       let settle: ((success: boolean) => GitHubWorkItem) | undefined
       const settleAccepted =
-        common && binding && cache.canTrack(binding, input.item)
+        common && binding && cache.current(binding)
           ? (success: boolean) => settle?.(success) ?? currentItem
           : undefined
       const began = beginTaskPageGitHubWorkItemMutation({
@@ -244,7 +245,7 @@ export function useTaskPageGitHubWorkItemMutation(args: UseTaskPageGitHubWorkIte
           item: input.item
         })
         if (rolled === 'rolled_back' && mountedRef.current) {
-          toast.error(err instanceof Error ? err.message : input.errorToast)
+          toast.error(readIpcErrorDetail(err) ?? input.errorToast)
         }
         return rolled
       }

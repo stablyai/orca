@@ -2,7 +2,7 @@ import type { ExecutionHostId } from '../execution-host/execution-host'
 import { isPlainRecord } from '../validation/plain-record'
 import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
 
-export const MAIN_WINDOW_APP_VIEWS = [
+const MAIN_WINDOW_APP_VIEWS = [
   'settings',
   'tasks',
   'automations',
@@ -14,15 +14,15 @@ export const MAIN_WINDOW_APP_VIEWS = [
   'app-update'
 ] as const
 
-export type MainWindowAppView = (typeof MAIN_WINDOW_APP_VIEWS)[number]
+type MainWindowAppView = (typeof MAIN_WINDOW_APP_VIEWS)[number]
 
-export type MainWindowAutomationRunNavigation = {
+type MainWindowAutomationRunNavigation = {
   readonly automationId: string
   readonly runId: string | null
   readonly hostId: ExecutionHostId
 }
 
-export type MainWindowAutomationBotFilter = {
+type MainWindowAutomationBotFilter = {
   readonly workspaceId: string
   readonly name: string
   readonly hostId: ExecutionHostId
@@ -31,13 +31,15 @@ export type MainWindowAutomationBotFilter = {
 export type OpenInMainWindowRequest = {
   readonly view: MainWindowAppView
   readonly settingsTarget?: unknown
+  /** What Tasks opens on: a source, or one issue or review. */
+  readonly taskTarget?: unknown
   readonly automationRunNavigation?: MainWindowAutomationRunNavigation
   readonly automationBotFilter?: MainWindowAutomationBotFilter
 }
 
 const MAIN_WINDOW_APP_VIEW_SET: ReadonlySet<string> = new Set(MAIN_WINDOW_APP_VIEWS)
 
-export function isMainWindowAppView(value: unknown): value is MainWindowAppView {
+function isMainWindowAppView(value: unknown): value is MainWindowAppView {
   return typeof value === 'string' && MAIN_WINDOW_APP_VIEW_SET.has(value)
 }
 
@@ -76,6 +78,7 @@ export function parseOpenInMainWindowRequest(raw: unknown): OpenInMainWindowRequ
     return null
   }
   const settingsTarget: unknown = 'settingsTarget' in raw ? raw.settingsTarget : undefined
+  const taskTarget: unknown = 'taskTarget' in raw ? raw.taskTarget : undefined
   const automationRunNavigation =
     raw.automationRunNavigation !== undefined
       ? parseAutomationRunNavigation(raw.automationRunNavigation)
@@ -93,6 +96,7 @@ export function parseOpenInMainWindowRequest(raw: unknown): OpenInMainWindowRequ
   return {
     view,
     ...(settingsTarget !== undefined ? { settingsTarget } : {}),
+    ...(isPlainRecord(taskTarget) ? { taskTarget } : {}),
     ...(automationRunNavigation ? { automationRunNavigation } : {}),
     ...(automationBotFilter ? { automationBotFilter } : {})
   }

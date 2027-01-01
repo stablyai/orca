@@ -1,10 +1,9 @@
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { GITHUB_BODY_MEDIA_TYPE, githubBodyImageUrls } from '../attachments/body-image-urls'
 import { hiddenCommentFields } from '../comments/hidden-comment-fields'
-import type {
-  GitHubIssueTimelineItem,
-  PRComment
-} from '../../../shared/github/comments/comment-types'
-import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubIssueTimelineItem, PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import {
   ISSUE_COMMENTS_QUERY,
   ISSUE_DETAILS_QUERY,
@@ -22,7 +21,7 @@ import {
 } from '../repositories/github-repository-identity'
 
 import { githubHostExecOptions } from '../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import {
   collectIssueComments,
   laterCommentPageOptions,
@@ -100,7 +99,9 @@ export async function getIssueDetailsViaGraphQL(
             createdAt: comment.createdAt ?? '',
             url: comment.url ?? '',
             isBot: comment.author?.__typename === 'Bot',
-            ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {}),
+            ...(comment.viewerDidAuthor === true
+              ? ({ viewerDidAuthor: true } satisfies AddedReplyField<PRComment, 'viewerDidAuthor'>)
+              : {}),
             ...hiddenCommentFields(comment)
           }))
       )
@@ -243,7 +244,12 @@ export async function getIssueBodyAndComments(
       }
       return {
         body: issue.body ?? '',
-        ...(issueResult ? {} : { bodyUnavailable: true, commentsLoaded: true }),
+        ...(issueResult
+          ? {}
+          : ({ bodyUnavailable: true, commentsLoaded: true } satisfies AddedReplyField<
+              GitHubWorkItemDetails,
+              'bodyUnavailable' | 'commentsLoaded'
+            >)),
         bodyImageUrls: await githubBodyImageUrls(issue.body, issue.body_html),
         comments,
         assignees: (issue.assignees ?? []).map((assignee) => assignee.login),
@@ -276,7 +282,9 @@ export async function getIssueBodyAndComments(
       body: comment.body ?? '',
       createdAt: comment.createdAt,
       url: comment.url ?? '',
-      ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {})
+      ...(comment.viewerDidAuthor === true
+        ? ({ viewerDidAuthor: true } satisfies AddedReplyField<PRComment, 'viewerDidAuthor'>)
+        : {})
     }))
     return {
       body: data.body ?? '',

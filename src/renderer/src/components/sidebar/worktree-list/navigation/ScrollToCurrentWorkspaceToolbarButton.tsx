@@ -5,16 +5,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { useSidebarRevealUnavailableReason } from '../../sidebar-reveal-target-state'
-import type { SidebarRevealNoneReason } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
+import type { SidebarRevealNoneReason } from '#shared/sidebar-list/sidebar-reveal-target'
 import { revealCurrentReasonText } from './reveal-current-reason-text'
 
 function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
   const t = useTranslate()
-  return reason === null ? null : revealCurrentReasonText(reason, t)
+  const threadListOnly = useAppStoreKey('settings', showsThreadListOnly)
+  return reason === null ? null : revealCurrentReasonText(reason, threadListOnly, t)
 }
 
-export type RevealCurrentControl = {
+type RevealCurrentControl = {
   label: string
   /** Why nothing can be revealed right now; null when the control works. */
   reasonText: string | null
@@ -51,7 +54,7 @@ export function useRevealCurrentControl(): RevealCurrentControl {
   }
 }
 
-/** Shows what is in front in the sidebar, in Projects or in Bots; off, with its reason, when nothing lists it. */
+/** Shows what is in front in the sidebar, in the list or in Bots; off, with its reason, when nothing lists it. */
 export function ScrollToCurrentWorkspaceToolbarButton(): React.JSX.Element {
   const control = useRevealCurrentControl()
   const unavailable = control.reasonText !== null

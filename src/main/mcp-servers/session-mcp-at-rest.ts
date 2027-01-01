@@ -4,20 +4,20 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { onBotToolSignInChanged } from '../bots/tools/bot-tool-sign-in-changed'
-import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentSessionMcpOrcaServer,
   AgentSessionMcpResult,
   AgentSessionMcpServer,
   AgentSessionMcpServerStatus
-} from '../../shared/agent-session/options/protocol/agent-session-mcp'
-import { ORCA_MCP_SOURCE } from '../../shared/agent-session/view/agent-session-mcp-server-presentation'
-import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
+import { ORCA_MCP_SOURCE } from '#shared/agent-session/view/agent-session-mcp-server-presentation'
+import { mcpServerWorkspaceKeyOf } from '#shared/mcp-servers/mcp-servers'
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
-} from '../../shared/shell/launch/environment-overlay'
-import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+} from '#shared/shell/launch/environment-overlay'
+import { acpLaunchSpecFor } from '../agent-acp/acp-launch-registry'
 import { botOwnTools } from '../bots/tools/bot-tools-file'
 import { ompDefaultAgentDir, readOmpMcpServers } from '../omp/omp-mcp-servers'
 import { agentAccountHomeEnv } from './agent-account-home-env'
@@ -29,7 +29,7 @@ import { mcpHostListFolder } from './mcp-host-list-folder'
 import { mcpHostListAtEpoch, mcpServerEntriesForLaunch } from './mcp-host-list-launch'
 import { peekSessionHostMcpDelivered, sessionHostMcpDelivered } from './session-host-mcp-delivery'
 
-export type KnownMcpLaunch = {
+type KnownMcpLaunch = {
   sessionId: string
   agent: string
   workspaceId: string

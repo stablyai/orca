@@ -1,11 +1,8 @@
 // Scoped copy-mode sync for `.agents/skills` when a watcher reports specific changed skill folders.
 import { lstat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import {
-  BOT_AGENT_SKILLS_FOLDERS,
-  BOT_OWN_SKILLS_FOLDER
-} from '../../../shared/bots/sharing/bot-package'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { BOT_AGENT_SKILLS_FOLDERS, BOT_OWN_SKILLS_FOLDER } from '#shared/bots/sharing/bot-package'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
 import { pruneOrphanedSkillCopies, syncManagedAgentSkillsFolder } from './bot-own-skill-copies'
 import { createSkillLink } from './bot-own-skills-dir-link'

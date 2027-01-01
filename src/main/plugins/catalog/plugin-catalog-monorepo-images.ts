@@ -1,9 +1,10 @@
 import {
   isSameGitRepository,
   type PluginMarketplaceEntry
-} from '../../../shared/plugins/catalog/plugin-marketplace'
-import { catalogImagesFromManifest } from '../../../shared/plugins/images/plugin-manifest-catalog-images'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { pluginCatalogImagesSchema } from '#shared/plugins/images/plugin-image-fields'
+import { catalogImagesFromManifest } from '#shared/plugins/images/plugin-manifest-catalog-images'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   catalogImageDigest,
   catalogImageHeader,
@@ -55,11 +56,12 @@ export async function fillMonorepoReleaseImages(
     readHeader: (bytes) => catalogImageHeader(bytes, memo),
     ...(remainingBudget !== undefined ? { maxTotalBytes: remainingBudget } : {})
   })
-  if (!images) {
+  const validated = images ? pluginCatalogImagesSchema.safeParse(images) : null
+  if (!validated?.success) {
     return { entry, readBlob }
   }
   return {
-    entry: { ...entry, releases: [{ ...newest, images }, ...older] },
+    entry: { ...entry, releases: [{ ...newest, images: validated.data }, ...older] },
     // Why the size check: a pinned blob larger than `maxBytes` reads as null, as readBlob would.
     readBlob: async (path, maxBytes, expectedSha256) => {
       const bytes = read.get(path)

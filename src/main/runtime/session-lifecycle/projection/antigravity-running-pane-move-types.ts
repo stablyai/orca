@@ -1,6 +1,6 @@
 import type { AutomaticSwitchTerminalAdapter } from '../../../providers/accounts/automatic-switch-adapter'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { ClaudeAccountSwitchRunningSessions } from '#shared/agent-accounts/claude/claude-account-switch-settings'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 export type AgyTerminal = {

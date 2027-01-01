@@ -1,7 +1,6 @@
 import { RendererStatusBatches } from '../../session-graph/renderer-status-batches'
 import { RendererStatusMembership } from '../../session-graph/renderer-status-membership'
 import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { SavedConversationTitlePublisher } from '../chat/saved-conversation-title-publication'
 import { publishLaterCloseReasons } from '../terminal-retirement/closed-tab-reason-publication'
 import type { SessionTabLists, SessionTabListsDeps } from './session-tab-lists-contract'
@@ -10,24 +9,34 @@ import type { TabListTouches } from './tab-list-touches'
 
 /** Who names a tab, and the status and closing reason shown beside its name. */
 export function createTabListLabels(
-  deps: Pick<SessionTabListsDeps, 'window' | 'host' | 'records' | 'catalog' | 'sessions'>,
+  deps: Pick<
+    SessionTabListsDeps,
+    'mainSurfaces' | 'window' | 'host' | 'records' | 'catalog' | 'sessions'
+  >,
   tabs: SessionTabLists,
   touch: TabListTouches['touch']
 ) {
-  const { window, host, records, catalog, sessions } = deps
+  const { mainSurfaces, window, host, records, catalog, sessions } = deps
 
   const sessionTitles = new SessionTitlePublishers({
     getGraphStatus: () => window.graphStatus,
     getWindowId: () => window.authoritativeWindowId,
     getRendererGeneration: () => window.graphAuthority.rendererGeneration,
     hasAuthoritativeWindow: () => window.hasAuthoritativeWindow(),
+    readyWindowReports: (worktreeId) => {
+      const { entries, views } = window.graphAuthority.publishers
+      // A reloading window keeps its last views while another window holds the graph ready.
+      return [...entries.values()].some(
+        ({ windowId, status }) => status === 'ready' && views.windowReports(windowId, worktreeId)
+      )
+    },
     isCurrentPublisher: (...publisher) =>
       window.graphAuthority.publishers.isCurrentPublisher(...publisher),
     getRows: () => tabs.mobileSessionTabsByWorktree,
     getAcceptedWindowRows: () => tabs.acceptedWindowSnapshots,
     mainWritesRows: (worktreeId) => tabs.mainWritesSessionRows(worktreeId),
     captureMainOwnership: () => tabs.captureMainOwnership(),
-    mainHasStarted: () => startedMainTerminalSurfaces(host.service) !== null,
+    mainHasStarted: () => mainSurfaces.started !== null,
     touchTabList: touch
   })
 
@@ -52,7 +61,7 @@ export function createTabListLabels(
   const rendererStatusBatches = new RendererStatusBatches({
     authority: window.graphAuthority,
     snapshots: tabs.mobileSessionTabsByWorktree,
-    statusReplicas: () => windowStatusReplicaPool(host.service),
+    statusReplicas: () => windowStatusReplicaPool(host.key),
     hasTerminalStatusListeners: () => tabs.mobileSessionTabListeners.hearTerminalStatus(),
     scheduleTabsChanged: (worktreeId) => tabs.sessionTabsPublication.schedule(worktreeId)
   })
@@ -62,9 +71,9 @@ export function createTabListLabels(
     snapshots: tabs.mobileSessionTabsByWorktree,
     acceptedRendererSnapshots: tabs.acceptedWindowSnapshots,
     getLeafKey: (tabId, leafId) => records.getLeafKey(tabId, leafId),
-    statusReplicas: () => windowStatusReplicaPool(host.service),
+    statusReplicas: () => windowStatusReplicaPool(host.key),
     captureMainOwnership: () => tabs.captureMainOwnership(),
-    mainOwnedWorkspaces: () => startedMainTerminalSurfaces(host.service)?.ownedWorkspaces() ?? null
+    mainOwnedWorkspaces: () => mainSurfaces.started?.ownedWorkspaces() ?? null
   })
 
   return {

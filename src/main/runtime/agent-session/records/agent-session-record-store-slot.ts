@@ -2,8 +2,8 @@ import type { TeammateHomeBots } from './agent-session-record-home-names'
 import { sessionCrewChanges } from '../../orchestration/crew/crew-changes'
 // Launch admission opens the single-writer store before chat-host installation; both must reuse this instance.
 
-import { existsSync } from 'node:fs'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { lstatSync } from 'node:fs'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import { hasStartupJournalFiles } from './persisted-agent-session-database-file'
 import {
   journalDatabasePath,
@@ -246,14 +246,16 @@ function finishRetirement(slot: RecordStoreSlot): Promise<void> {
 /** Whether this profile holds a structured chat: a record or tab in the journal database. */
 export function hasPersistedStructuredAgentSessionStore(
   stateDirectory: string,
-  fileExists: (path: string) => boolean = existsSync
+  // Not following a link: one whose target is missing is unreadable, not empty.
+  fileExists: (path: string) => boolean = (path) =>
+    lstatSync(path, { throwIfNoEntry: false }) !== undefined
 ): boolean {
   const currentPath = journalDomainDatabasePath(stateDirectory)
-  const databasePath = fileExists(currentPath) ? currentPath : journalDatabasePath(stateDirectory)
-  if (!fileExists(databasePath)) {
-    return false
-  }
   try {
+    const databasePath = fileExists(currentPath) ? currentPath : journalDatabasePath(stateDirectory)
+    if (!fileExists(databasePath)) {
+      return false
+    }
     return journalDatabaseHoldsAgentSessions(databasePath)
   } catch {
     // A database that cannot be read cannot say it is empty.

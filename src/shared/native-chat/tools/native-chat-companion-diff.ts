@@ -4,7 +4,7 @@
 
 import { parseAgentJournalItemKey } from '../../agent-session/journal/agent-session-journal-item-key'
 import { spelledProviderTimelineItemKey } from '../../agent-session/journal/provider-timeline-item-key'
-import type { NativeChatToolCallBlock } from '../native-chat-types'
+import type { NativeChatBlock, NativeChatToolCallBlock } from '../native-chat-types'
 import { nativeChatToolCategory } from './native-chat-tool-icon'
 
 /** The provider key of the `diff` item repeating `path` from the call `toolCallId`. */
@@ -30,6 +30,13 @@ export function companionDiffCallId(block: NativeChatToolCallBlock): string | nu
     owners.set(block, owner)
   }
   return owner
+}
+
+/** The calls whose change a Diff row among `blocks` repeats. */
+export function callsWithDiffRow(blocks: readonly NativeChatBlock[]): ReadonlySet<NativeChatBlock> {
+  const calls = blocks.filter((block) => block.type === 'tool-call')
+  const owners = new Set(calls.map(companionDiffCallId))
+  return new Set(calls.filter(({ callId }) => callId !== undefined && owners.has(callId)))
 }
 
 /** The owning tool call id of an ACP companion diff journal item id, or null for any other row. */

@@ -3,9 +3,9 @@ import type { OrcadLaunchEnvEntry, OrcadLaunchOptions } from './orcad-host-trans
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -14,7 +14,7 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
-import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import {
   assertPosixOrcadHost as assertPosixHost,
   ORCAD_LOG_FILENAME,
@@ -37,7 +37,7 @@ import { settleLeftoversCommand } from './orcad-loopback-owner-gone-script'
 import { buildCompactSlotLaunchGuard, orcadProbeMode } from './orcad-cross-ns-probe'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { selectOrcadSlotRuntimeCommand } from './orcad-remote-runtime'
-import { ORCAD_STOP_REQUEST_FILENAME } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { ORCAD_STOP_REQUEST_FILENAME } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { orcadWindowsSlotOpCommand } from './orcad-remote-windows-node'
 import {
   captureOrcadLaunchSshSessionCommand,
@@ -48,8 +48,8 @@ import { orcadLaunchSshAuthSockParts } from './orcad-ssh-auth-sock'
 import {
   ORCAD_E2E_IDLE_TIMEOUT_ENV,
   readOrcadE2EIdleTimeoutMs
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 
 export type OrcadLaunchSpec = {
   remoteInstallDir: string
@@ -143,8 +143,8 @@ export function orcadLaunchCommand(
     ...(detach === 'setsid'
       ? setsidLaunchTail(spec, readiness, log, pidFile, launchEnv, hostEnv)
       : [
-          // Open redirects under 077 before restoring daemon login umask; child clears pre:flock while holding FD 9, then closes FD 9 before exec.
-          `{ trap - EXIT INT TERM && orcad_fin_boot && exec 9>&- && umask "$orcad_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
+          // Open redirects under 077 before restoring daemon login umask; child clears pre:flock while holding FD 9, then closes FD 9 and FD 7 before exec.
+          `{ trap - EXIT INT TERM && orcad_fin_boot && exec 9>&- 7>&- && umask "$orcad_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
           ...authSock.exportEnv,
           ...launchEnv,
           // exec keeps $! equal to runtime PID; in-place launcher loading also preserves older clients’ argv checks.
@@ -182,10 +182,10 @@ function setsidLaunchTail(
     ...hostEnv.map(launchEnvAssignment),
     'sh -c \'orcad_detach() { if setsid -f true >/dev/null 2>&1; then setsid -f "$@"; ' +
       'else setsid "$@" & fi; }; orcad_detach "$@"\' orcad-detach',
-    // Detached child writes its PID, finalizes .orcad-pid-boot while still holding FD 9, then closes FD 9 before exec.
+    // Detached child writes its PID, finalizes .orcad-pid-boot while still holding FD 9, then closes FD 9 and FD 7 before exec.
     'sh -c \'[ -e "$3" ] || exit 1; echo $$ > "$1.tmp" && mv -f "$1.tmp" "$1" && [ -e "$3" ] && ' +
       '{ [ -z "$4" ] || [ "$6" != flock ] || { printf "%s\\n%s\\n" "$4" "$5" > "$7.tmp.$$" 2>/dev/null && command mv -f "$7.tmp.$$" "$7" 2>/dev/null || { rm -f "$7.tmp.$$" 2>/dev/null; false; }; }; } && ' +
-      'exec 9>&- && umask "$2" && shift 7 && ' +
+      'exec 9>&- 7>&- && umask "$2" && shift 7 && ' +
       `${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS && exec "$@"' orcad-launch "$orcad_spid"`,
     '"$orcad_login_umask" "$orcad_ticket" "$orcad_lboot" "$orcad_lmid" "$orcad_flk" "$orcad_pid-boot" "$orcad_runtime" $orcad_runtime_flags $orcad_launch_v8_flags ${orcad_launch_entry:+"$orcad_launch_entry"}',
     `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)} > ${readiness} 2>> ${log} < /dev/null && { printf "%s\\n" ${ORCAD_LAUNCH_SPAWNED_MARKER};`,

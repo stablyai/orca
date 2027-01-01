@@ -1,11 +1,11 @@
 import { lstat, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { ModelManager } from './model-manager'
 import type { SpeechModelDownload } from './model-download-catalog'
-import type { SpeechModelDownloadFile, SpeechModelState } from '../../shared/speech/speech-types'
+import type { SpeechModelDownloadFile, SpeechModelState } from '#shared/speech/speech-types'
 
 export async function cacheEntry(path: string) {
   try {

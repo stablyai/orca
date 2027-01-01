@@ -1,10 +1,13 @@
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { isStructuredAgentSessionCommandEntry } from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { readWholeAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isAgentSessionContextClear } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
-import { currentAgentSessionThreadGoalSourceBySequence } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { isStructuredAgentSessionCommandEntry } from '#shared/agent-session/requests/structured-agent-session-command-entry'
+import {
+  failureRefusesLogin,
+  readWholeAgentSessionFailureFact
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isAgentSessionContextClear } from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import { currentAgentSessionThreadGoalSourceBySequence } from '#shared/agent-session/thread-goals/agent-session-thread-goal'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { claudeAgentRowFacts } from '../../../claude/subagents/claude-subagent-journaled-identities'
 import { journalDomainHistoryMetadata } from '../history/journal-domain-history-metadata'
 import { journalDomainOutlineSource } from '../outline/journal-domain-outline-source'
@@ -13,11 +16,11 @@ import {
   journalItemStatusMetadata
 } from './journal-item-status-metadata'
 import { lostLiveWorkJournalBody } from '../item-lifecycle/journal-subagent-liveness'
-import { isUnverifiedEndAgentJournalToolCall } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
-import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { spelledProviderTimelineItemKey } from '../../../../shared/agent-session/journal/provider-timeline-item-key'
+import { isUnverifiedEndAgentJournalToolCall } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { spelledProviderTimelineItemKey } from '#shared/agent-session/journal/provider-timeline-item-key'
 
-export function journalDomainItemLifecycleColumns(
+function journalDomainItemLifecycleColumns(
   item: AgentJournalRenderItem
 ): readonly [
   lifecycleState: string | null,
@@ -38,7 +41,7 @@ export function journalDomainItemLifecycleColumns(
 }
 
 /** Bound in item-read column order by the one item/import upsert. */
-export type JournalDomainItemReadColumns = readonly [
+type JournalDomainItemReadColumns = readonly [
   kind: string,
   messageRole: string | null,
   turnId: string | null,
@@ -53,9 +56,7 @@ export type JournalDomainItemReadColumns = readonly [
 ]
 
 /** Row-local facts only, written from each stored revision; no cross-row verdict. */
-export function journalDomainItemReadColumns(
-  item: AgentJournalRenderItem
-): JournalDomainItemReadColumns {
+function journalDomainItemReadColumns(item: AgentJournalRenderItem): JournalDomainItemReadColumns {
   const { body } = item
   const turn = readAgentJournalTurn(body)
   const producer = claudeAgentRowFacts(item)
@@ -76,8 +77,7 @@ export function journalDomainItemReadColumns(
         !isStructuredAgentSessionCommandEntry(body)
     ),
     Number(
-      body.kind === 'status' &&
-        readWholeAgentSessionFailureFact(body.failure)?.kind === 'notSignedIn'
+      body.kind === 'status' && failureRefusesLogin(readWholeAgentSessionFailureFact(body.failure))
     )
   ]
 }

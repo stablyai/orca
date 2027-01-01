@@ -1,5 +1,5 @@
 // Prefer live OSC 7 cwd, then provider /proc/lsof lookup, then replayed OSC 7/workspace fallback; both live sources may legitimately lack evidence.
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 
 export type PaneCwdEntry = {
   cwd: string
@@ -26,7 +26,7 @@ export function mergePaneCwdFromOsc7(
 }
 
 /** Drops the pre-bind lookup metadata once a split either binds or definitively fails. */
-export function clearPaneCwdDeferredSpawn(
+function clearPaneCwdDeferredSpawn(
   existing: PaneCwdEntry | undefined,
   expectedPendingCwd?: Promise<string>
 ): PaneCwdEntry | undefined {

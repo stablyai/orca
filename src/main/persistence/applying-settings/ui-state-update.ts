@@ -167,12 +167,18 @@ export function updatePersistedUI(
           ? sanitizedUpdates.sidebarBotsHeight
           : operations.state.ui?.sidebarBotsHeight
       ) ?? undefined,
+    sidebarBotsHeightIsExact:
+      (sanitizedUpdates.sidebarBotsHeightIsExact ??
+        operations.state.ui?.sidebarBotsHeightIsExact) === true,
     sidebarThreadsHeight:
       normalizeSidebarBotsHeight(
         sanitizedUpdates.sidebarThreadsHeight !== undefined
           ? sanitizedUpdates.sidebarThreadsHeight
           : operations.state.ui?.sidebarThreadsHeight
       ) ?? undefined,
+    sidebarThreadsSizedWithoutProjects:
+      (sanitizedUpdates.sidebarThreadsSizedWithoutProjects ??
+        operations.state.ui?.sidebarThreadsSizedWithoutProjects) === true,
     sidebarProjectsFirst:
       (sanitizedUpdates.sidebarProjectsFirst ?? operations.state.ui?.sidebarProjectsFirst) === true,
     sidebarThreadsPosition: normalizeSidebarThreadsPosition(

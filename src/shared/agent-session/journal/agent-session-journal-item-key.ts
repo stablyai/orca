@@ -76,6 +76,9 @@ function fnv1a32(value: string, seed: number): number {
 }
 
 function encodePart(value: string | number): string {
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
+    return String(value)
+  }
   const raw = String(value)
   const bounded = boundJournalKeyComponent(raw)
   const encoded = encodeURIComponent(bounded)
@@ -86,7 +89,7 @@ function encodePart(value: string | number): string {
 }
 
 function isBoundedComponentRepresentation(value: string): boolean {
-  return BOUNDED_COMPONENT_PATTERN.test(value)
+  return value.includes('~orca-oversized~') && BOUNDED_COMPONENT_PATTERN.test(value)
 }
 
 /** Codex resume renumbers item IDs: key by thread, turn and within-turn ordinal. Forks retain turn IDs, so keep thread identity; Claude forks copy UUIDs, so include session identity. Never key by text. */
@@ -97,30 +100,20 @@ export function agentJournalItemKey(identity: AgentJournalItemIdentity): string 
     return parsedKey
   }
   if (identity.provider === 'codex') {
-    return [
-      'codex',
-      encodePart(identity.threadId),
-      encodePart(identity.turnId),
-      encodePart(identity.ordinal)
-    ].join(KEY_DELIMITER)
+    return `codex:${encodePart(identity.threadId)}:${encodePart(identity.turnId)}:${encodePart(identity.ordinal)}`
   }
-  if (identity.provider === 'claude') {
-    return ['claude', encodePart(identity.sessionId), encodePart(identity.uuid)].join(KEY_DELIMITER)
+  if (identity.provider === 'claude' || identity.provider === 'zcode') {
+    return `${identity.provider}:${encodePart(identity.sessionId)}:${encodePart(identity.uuid)}`
   }
   if (identity.provider === 'orca') {
-    return ['orca', encodePart(identity.clientMessageId)].join(KEY_DELIMITER)
+    return `orca:${encodePart(identity.clientMessageId)}`
   }
-  return [
-    'legacy',
-    encodePart(identity.agent),
-    encodePart(identity.sessionId),
-    encodePart(identity.recordId)
-  ].join(KEY_DELIMITER)
+  return `legacy:${encodePart(identity.agent)}:${encodePart(identity.sessionId)}:${encodePart(identity.recordId)}`
 }
 
 /** Key for the pre-dispatch submission placeholder, before any provider echo. */
 export function agentJournalSubmissionKey(clientMessageId: string): string {
-  return agentJournalItemKey({ provider: 'orca', clientMessageId })
+  return `orca:${encodePart(clientMessageId)}`
 }
 
 /** Recover identity from a client-held key for revision upserts such as approval answers. Percent-encode components; tag raw values imitating bounded components in the encoded domain. */
@@ -147,7 +140,7 @@ export function parseAgentJournalItemKey(key: string): AgentJournalItemIdentity 
         )
       : null
   }
-  if (provider === 'claude' && rest.length === 2) {
+  if ((provider === 'claude' || provider === 'zcode') && rest.length === 2) {
     return parsedIdentity(
       { provider, sessionId: rest[0] as string, uuid: rest[1] as string },
       key,

@@ -21,7 +21,7 @@ function normalizeBoundedString(value: unknown, maxLength: number): string | nul
   return normalized
 }
 
-export function normalizeJiraSavedFilters(value: unknown): JiraSavedFilter[] {
+function normalizeJiraSavedFilters(value: unknown): JiraSavedFilter[] {
   if (!Array.isArray(value)) {
     return []
   }

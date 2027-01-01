@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import type { FileDocument } from '../../../../../shared/file-listing/file-document'
+import type { FileDocument } from '#shared/file-listing/file-document'
 import { revealFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-panel-reveal'
 import { openDocumentInFloatingWorkspace } from '@/components/floating-terminal/workspace/open-document-in-floating-workspace'
 import { translate } from '@/i18n/i18n'

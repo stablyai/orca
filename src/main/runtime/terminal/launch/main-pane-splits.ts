@@ -9,6 +9,8 @@ import { teammateTerminalStart } from '../../session-tabs/person/teammate-worksp
 import { runtimeSplitPlacement } from '../layout/runtime-terminal-spawn-placement'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { recordFreshLaunch } from './launch-evidence'
+import { readLiveTerminalFolder } from './live-terminal-folder'
+import { customCliAgentIdFromEnv } from '#shared/agent-launch/custom-cli-agents'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { paneStartFailure } from '../surface/pane-start-statuses'
@@ -22,16 +24,13 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
-import type { TerminalStartParts } from './terminal-start-parts'
+import type { TerminalStarts } from './terminal-starts'
 import type { RuntimeTerminalSplit } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
-// Allows a cold macOS lsof; past it the split starts in its fallback cwd.
-const SPLIT_CWD_LOOKUP_MS = 1000
+type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
 
-export type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
-
-export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
+type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
   direction: 'horizontal' | 'vertical'
   /** The caller's id for the new pane; main refuses one another pane holds. */
   newLeafId?: string
@@ -39,6 +38,7 @@ export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageV
   /** Without `cwd`: start in the source pane's live cwd, read after the pane shows, else `fallback`. */
   inheritCwd?: { ptyId?: string | null; fallback?: string }
   initialSize?: PtyGridSize
+  equalize?: boolean
   command?: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -52,7 +52,7 @@ export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageV
   preAllocatedHandle?: string
 }
 
-export type MainPaneSplitsHost = {
+type MainPaneSplitsHost = {
   getPtyController(): RuntimePtyController | null
   getStore(): RuntimeStore | null
   resolveLaunchScope: ResolveTerminalLaunchScope
@@ -66,7 +66,7 @@ export type MainPaneSplitsHost = {
 export class MainPaneSplits {
   constructor(
     private readonly host: MainPaneSplitsHost,
-    private readonly parts: TerminalStartParts
+    private readonly starts: TerminalStarts
   ) {}
 
   /** Whether main's layout holds the tab, so main writes and starts its splits. */
@@ -108,8 +108,9 @@ export class MainPaneSplits {
     const preAllocatedHandle = opts.preAllocatedHandle ?? this.host.createHandle()
     const launch: { workspace?: TerminalWorkspaceLaunchScope } = {}
     // Main writes the pane, and its frame draws it starting, before the slow launch and cwd lookups.
+    const launchStart = this.starts.launchRecords.startNow()
     const result = await spawnInAdmittedPane(this.host.getStore(), controller, {
-      ...this.parts.inputs.firstPaneSize({
+      ...this.starts.inputs.firstPaneSize({
         workspaceId: source.worktreeId,
         tabId: source.tabId,
         leafId,
@@ -126,8 +127,9 @@ export class MainPaneSplits {
       tabId: source.tabId,
       leafId,
       persistHostSessionBinding: true,
+      equalize: opts.equalize,
       placement: runtimeSplitPlacement(source.leafId, opts.direction),
-      ...this.parts.paneStarts.spawnArgs(
+      ...this.starts.paneStarts.spawnArgs(
         opts.keepPaneOnStartFailure ? { keepPaneOnStartFailure: true } : {}
       ),
       afterAdmission: async () => {
@@ -139,12 +141,12 @@ export class MainPaneSplits {
         )
         launch.workspace = workspace
         const cwd = opts.cwd ?? (await this.inheritedSplitCwd(source, opts.inheritCwd))
-        await this.parts.launches.checkFreshStart(workspace, cwd || workspace.path, source.tabId, {
+        await this.starts.launches.checkFreshStart(workspace, cwd || workspace.path, source.tabId, {
           command: opts.command
         })
         return {
           cwd: cwd || workspace.path,
-          env: this.parts.inputs.splitEnv(workspace, opts.env),
+          env: this.starts.inputs.splitEnv(workspace, opts.env),
           worktreeId: source.worktreeId,
           connectionId: workspace.connectionId,
           resolvedWorkspace: workspace
@@ -155,25 +157,30 @@ export class MainPaneSplits {
     if (!workspace) {
       throw new Error('terminal_exited')
     }
-    this.parts.spawned.bind(result, preAllocatedHandle, source.worktreeId, workspace.connectionId)
-    const createdPty = this.parts.spawned.record(result.id)
+    this.starts.spawned.bind(result, preAllocatedHandle, source.worktreeId, workspace.connectionId)
+    const createdPty = this.starts.spawned.record(result.id)
     if (!createdPty) {
       throw new Error('terminal_exited')
     }
     if (!result.isReattach) {
       recordFreshLaunch(createdPty)
+      this.starts.launchRecords.recordCustomCli(
+        createdPty,
+        customCliAgentIdFromEnv(opts.env),
+        launchStart
+      )
       awaitTerminalLaunchPaint(createdPty, opts.command)
     }
-    recordPtySurface(this.parts.identity, createdPty)
-    this.parts.sessionTabs.publish(source.worktreeId, createdPty, {
+    recordPtySurface(this.starts.identity, createdPty)
+    this.starts.sessionTabs.publish(source.worktreeId, createdPty, {
       tabId: source.tabId,
       leafId,
       title: null,
       activate: opts.activate !== false,
-      split: { splitFromLeafId: source.leafId, direction: opts.direction }
+      split: { splitFromLeafId: source.leafId, direction: opts.direction, equalize: opts.equalize }
     })
     return {
-      handle: this.parts.spawned.issueHandle(createdPty),
+      handle: this.starts.spawned.issueHandle(createdPty),
       tabId: source.tabId,
       paneRuntimeId: -1,
       leafId
@@ -194,6 +201,7 @@ export class MainPaneSplits {
           tabId: source.tabId,
           leafId: source.leafId,
           direction: opts.direction,
+          equalize: opts.equalize,
           newLeafId: opts.newLeafId
         })
         .catch((writeError: unknown) => {
@@ -202,7 +210,7 @@ export class MainPaneSplits {
           return null
         })
       if (reply?.ok) {
-        this.parts.paneStarts.startStatuses.set(
+        this.starts.paneStarts.startStatuses.set(
           makePaneKey(source.tabId, opts.newLeafId),
           paneStartFailure(error)
         )
@@ -211,7 +219,7 @@ export class MainPaneSplits {
     throw error
   }
 
-  /** The source pane's live cwd; empty when unknown. Bounded so a slow lookup cannot hold the start. */
+  /** The source pane's live cwd; empty when unknown. */
   private async inheritedSplitCwd(
     source: SplitPaneSource,
     inherit: SplitPaneInMainOptions['inheritCwd']
@@ -226,17 +234,7 @@ export class MainPaneSplits {
     if (!ptyId) {
       return inherit.fallback
     }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const live = await Promise.race([
-      this.host
-        .getPtyController()
-        ?.getCwd?.(ptyId)
-        .catch(() => null),
-      new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), SPLIT_CWD_LOOKUP_MS)
-      })
-    ]).finally(() => clearTimeout(timer))
-    return live || inherit.fallback
+    return (await readLiveTerminalFolder(this.host.getPtyController(), ptyId)) || inherit.fallback
   }
 
   private holdsLeaf(worktreeId: string, leafId: string): boolean {

@@ -3,9 +3,9 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as z from 'zod'
-import { isUnreadableError } from '../../shared/secure-storage/secure-file'
-import { writeSecureFileAsync } from '../../shared/secure-storage/secure-file-async-write'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { isUnreadableError } from '#shared/secure-storage/secure-file'
+import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const FILENAME = 'orca-account-phones.json'
 // Of each, the newest.

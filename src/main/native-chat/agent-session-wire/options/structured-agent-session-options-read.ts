@@ -1,3 +1,5 @@
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionRewindSupport } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../agent-model-catalog/agent-model-catalog-listing-waiters'
 import {
@@ -40,8 +42,27 @@ export async function readStructuredAgentSessionOptions(
     ? reader
     : { ...reader, deadline: reader.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS }
   const { adapter, agents, store } = context.deps
+  const providerStamp = () => {
+    const current = store.getConversation(sessionId)
+    return current
+      ? { provider: current.provider, switchFence: current.providerSwitchedAtFence ?? 0 }
+      : null
+  }
+  const initialStamp = providerStamp()
+  const assertSameProvider = (provider?: string) => {
+    const current = providerStamp()
+    if (
+      (initialStamp &&
+        (!current ||
+          current.provider !== initialStamp.provider ||
+          current.switchFence !== initialStamp.switchFence)) ||
+      (provider !== undefined && current !== null && current.provider !== provider)
+    ) {
+      throw new Error('agent_session_options_provider_changed')
+    }
+  }
   const operation = context.deps.modelCatalog?.captureRead({
-    agent: context.deps.store.getConversation(sessionId)?.provider ?? '',
+    agent: initialStamp?.provider ?? '',
     sessionId,
     savedOnly: reader.readsWithoutModel,
     deadline: reader.deadline
@@ -49,8 +70,10 @@ export async function readStructuredAgentSessionOptions(
   let read = await readStructuredAgentSessionLiveOptions(context, sessionId, operation, true)
   if (read.pending) {
     await read.pending.catch(() => undefined)
+    assertSameProvider()
     read = await readStructuredAgentSessionLiveOptions(context, sessionId, operation, false)
   }
+  assertSameProvider()
   const catalogScope = { records: read.records ?? null, operation }
   const live = read.options
   let rested: RestingOptions | undefined
@@ -63,7 +86,13 @@ export async function readStructuredAgentSessionOptions(
     ))
   let options: Omit<AgentSessionOptionsResult, 'rewind'>
   if (live) {
-    const { catalogListing, effortFixed: _fixed, projectCurrent: _project, ...answer } = live
+    const {
+      answeringFor: _answeringFor,
+      catalogListing,
+      effortFixed: _fixed,
+      projectCurrent: _project,
+      ...answer
+    } = live
     options = answer
     // Fill missing live listings from saved catalog state; absent records keep the child’s answer.
     if (!catalogListing && !answer.listedModelIds && store.getConversation(sessionId)) {
@@ -97,6 +126,7 @@ export async function readStructuredAgentSessionOptions(
   }
   const resting = live ? restingOptions : null
   const definition = agents.definition(agent)
+  assertSameProvider(agent)
   const record = store.getConversation(sessionId)
   const permissionMode = record
     ? structuredAgentSessionImmediatePermission(context.deps, record)
@@ -121,6 +151,13 @@ export async function readStructuredAgentSessionOptions(
       displayDefault,
       projectCurrent: live?.projectCurrent
     })
+  if (
+    live?.answeringFor &&
+    saved.model === live.answeringFor &&
+    current.model !== live.current.model
+  ) {
+    current.answeringModel = live.current.model
+  }
   if (independent) {
     const { inventory, fallback, listedModelIds } = restingOptions
     if (saved.model === undefined && current.model && inventory.origin !== 'unknown') {
@@ -157,6 +194,12 @@ export async function readStructuredAgentSessionOptions(
   }
   return {
     ...options,
+    ...(record
+      ? {
+          agent: record.provider,
+          providerSwitchedAtFence: record.providerSwitchedAtFence ?? 0
+        }
+      : {}),
     ...recovery,
     ...structuredAgentSessionCapabilityReport({
       agent,
@@ -188,17 +231,28 @@ export async function readStructuredAgentSessionOptions(
         ? { reportedPermissionMode: options.current.reportedPermissionMode }
         : { reportedPermissionMode: undefined })
     },
-    rewind:
+    rewind: rewindAfterMove(
       phase === 'prepared' || phase === 'provider-succeeded'
         ? { supported: false, reason: 'outcome-unknown' }
         : (adapter.rewindSupport?.(sessionId, agent) ?? {
             supported: false,
             reason: 'unsupported'
           }),
+      record?.movedFrom?.through,
+      session.journal.physicalCursor().epoch
+    ),
     ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
       ...contextFloor,
       afterFence: record?.providerContextBoundary?.afterFence
     }),
     ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
   }
+}
+
+function rewindAfterMove(
+  support: AgentSessionRewindSupport,
+  through: AgentJournalCursor | undefined,
+  epoch: string
+): AgentSessionRewindSupport {
+  return through?.epoch === epoch ? { ...support, inheritedThrough: through.sequence } : support
 }

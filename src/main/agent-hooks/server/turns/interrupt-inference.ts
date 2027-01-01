@@ -12,7 +12,7 @@ import {
 import { isClaudePluginToolUseId } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-tool-events'
 import { foldMainAgentWithRowChildWork } from '#shared/agent-hook-listener/state/agent-hook-row-child-work-fold'
 import type { RemoteAgentInterruptDispatch } from '#shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
-import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import {
   type AgentInterruptInferenceRequest,
   isAgentInterruptInputIntent,
@@ -49,6 +49,7 @@ export class InterruptInference {
       isStopping: (paneKey: string) => boolean | undefined
       inferQuestionAnswered: (request: AgentQuestionAnsweredInferenceRequest) => boolean
       claimedRunRestedWithoutResult: (paneKey: string) => boolean
+      landHeldStop: (paneKey: string) => boolean
       restate: AgentStatusApplier['restate']
     }
   ) {
@@ -74,7 +75,7 @@ export class InterruptInference {
             baselineUpdatedAt: row.receivedAt,
             baselineStateStartedAt: row.stateStartedAt,
             baselinePrompt: row.payload.prompt,
-            baselineAgentType: 'claude'
+            baselineAgentType: row.payload.agentType
           },
           true
         )
@@ -90,7 +91,7 @@ export class InterruptInference {
             baselineUpdatedAt: row.receivedAt,
             baselineStateStartedAt: row.stateStartedAt,
             baselinePrompt: row.payload.prompt,
-            baselineAgentType: 'claude',
+            baselineAgentType: row.payload.agentType,
             claudePermissionApproval: true
           })
         },
@@ -168,16 +169,16 @@ export class InterruptInference {
       return false
     }
     const payload = existing.payload
-    const agentType: AgentType | undefined = payload.agentType
-    if (shouldIgnoreInterruptIntent(agentType, request.intent)) {
+    const harness = statusHarnessOf(payload)
+    if (shouldIgnoreInterruptIntent(harness, request.intent)) {
       return false
     }
     // These TUIs use one Escape for navigation; only a double Escape proves cancel intent.
-    if (requiresDoubleEscapeInterrupt(agentType, request.intent) && request.inputCount !== 2) {
+    if (requiresDoubleEscapeInterrupt(harness, request.intent) && request.inputCount !== 2) {
       return false
     }
     const dismissesClaudeQuestion =
-      agentType === 'claude' &&
+      harness === 'claude' &&
       request.intent === 'plain-escape' &&
       payload.state === 'waiting' &&
       isAskUserQuestionTool(payload.toolName)
@@ -190,18 +191,22 @@ export class InterruptInference {
     }
     // Enforce navigation exclusions here too; direct requests can bypass the renderer.
     if (
-      isNavigationEscapeIntent(agentType, request.intent) &&
-      !(agentType === 'claude' && claudeNativeTitleConfirmed)
+      isNavigationEscapeIntent(harness, request.intent) &&
+      !(harness === 'claude' && claudeNativeTitleConfirmed)
     ) {
       return false
     }
     const childWorkEvidenced =
       payload.subagents?.some((subagent) => subagent.state !== 'idle') === true ||
-      (agentType === 'claude' &&
+      (harness === 'claude' &&
         (this.state.claudeRunningNonAgentTasksByPaneKey.has(existing.paneKey) ||
           this.state.claudeActiveSessionCronPaneKeys.has(existing.paneKey)))
     // Ctrl+C at an idle main prompt cannot cancel child work; older peers use the child-evidence guard.
     if (payload.mainAgent ? payload.mainAgent.state !== 'working' : childWorkEvidenced) {
+      return false
+    }
+    // The turn had ended; the interrupt only cut its Stop hooks short.
+    if (this.host.landHeldStop(existing.paneKey)) {
       return false
     }
     const inferred = this.settleTurnWithoutStop(existing, 'cancellation')
@@ -209,7 +214,7 @@ export class InterruptInference {
       return false
     }
     if (
-      agentType === 'claude' &&
+      harness === 'claude' &&
       request.intent === 'ctrl-c' &&
       existing.connectionId &&
       existing.hostTurnRevision &&
@@ -235,7 +240,7 @@ export class InterruptInference {
     }
     console.debug('[agent-hooks] inferred interrupted agent status', {
       paneKey: inferred.paneKey,
-      agentType,
+      agentType: payload.agentType,
       intent: request.intent
     })
     return true
@@ -267,14 +272,14 @@ export class InterruptInference {
       return undefined
     }
     const { payload } = existing
-    const agentType = payload.agentType
+    const harness = statusHarnessOf(payload)
     // Update local producer records too, or later child hooks revive stale work; remote records belong to the relay.
     const local =
-      agentType === 'claude' && !existing.connectionId
+      harness === 'claude' && !existing.connectionId
         ? markClaudeLeadTurnDone(this.state, existing.paneKey, outcome)
         : undefined
     const relayed =
-      agentType === 'claude' && existing.connectionId
+      harness === 'claude' && existing.connectionId
         ? foldMainAgentWithRowChildWork('done', existing)
         : undefined
     const state = local?.state ?? relayed?.stateName ?? 'done'
@@ -303,7 +308,8 @@ export class InterruptInference {
               : undefined,
           ...(workingMode ? { workingMode } : {}),
           prompt: payload.prompt,
-          agentType,
+          agentType: payload.agentType,
+          ...(payload.harness ? { harness: payload.harness } : {}),
           ...(payload.model ? { model: payload.model } : {}),
           // Older readers use interrupted on done rows; monitoring rows keep cancellation on mainAgent.outcome.
           ...(state === 'done' && outcome ? { interrupted: true } : {}),

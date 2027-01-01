@@ -1,12 +1,12 @@
-import { parsePtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
-import { normalizeColorQueryReplyColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
-import { recognizeAgentLaunchCommand } from '../../../shared/agent-launch/startup/agent-command-line-intent'
+import { parsePtyStartupIngressIntent } from '#shared/terminal/pty/ingress/pty-startup-ingress-intent'
+import { normalizeColorQueryReplyColors } from '#shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import { recognizeAgentLaunchCommand } from '#shared/agent-launch/startup/agent-command-line-intent'
 import {
   agentSuppressesOscColorQueryReplies,
   isTuiAgent
-} from '../../../shared/agent-launch/catalog/tui-agent-config'
-import { agentKindSchema } from '../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-launch/catalog/tui-agent-config'
+import { agentKindSchema } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 
 function isAgentLaunch(args: {
   launchAgent?: unknown
@@ -29,7 +29,7 @@ function isAgentLaunch(args: {
 }
 
 // jcode and agy paint early OSC 10/11 replies as composer text (#12112, #51192).
-export function agentSkipsStartupOscColorQueryReplies(args: {
+function agentSkipsStartupOscColorQueryReplies(args: {
   launchAgent?: unknown
   telemetry?: { agent_kind?: unknown } | undefined
   command?: string
@@ -50,6 +50,7 @@ export function getStartupTerminalIngressIntent(args: {
   terminalColorQueryReplies?: unknown
   launcherColorQueryReplies?: unknown
   launcherViewAttributes?: unknown
+  launcherColorKey?: string
   terminalKittyKeyboardProtocol?: boolean
 }) {
   const skipColors = agentSkipsStartupOscColorQueryReplies(args)
@@ -65,6 +66,7 @@ export function getStartupTerminalIngressIntent(args: {
     ...(skipColors ? { suppressColorQueryReplies: true } : {}),
     colors,
     ...(launcherColors ? { launcherColors, launcherAttributes: args.launcherViewAttributes } : {}),
+    launcherKey: args.launcherColorKey,
     deadlineMs: 5_000
   })
 }

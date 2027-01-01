@@ -1,6 +1,6 @@
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
-import type { HostScopedWorktreeKey } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
+import type { HostScopedWorktreeKey } from '#shared/worktree/host-qualified-identity'
 import type { WorktreeDeleteIdentity } from './worktree-delete-request'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
@@ -15,6 +15,9 @@ export function runLineageDeleteAll(args: {
     expectedCount: number
   ) => Worktree[] | null
   forceOnConfirm: boolean
+  mayForce: (
+    target: Pick<Worktree, 'id' | 'hostId' | 'repoId' | 'runtimeOwnerEnvironmentId'>
+  ) => boolean
   onForceDeleted: (target: WorktreeRemovalTarget) => void
   closeModal: () => void
   onDeleted: ((deleted: WorktreeRemovalTarget[]) => void) | null | undefined
@@ -34,6 +37,7 @@ export function runLineageDeleteAll(args: {
     currentTargets,
     {
       force: args.forceOnConfirm,
+      mayForce: args.mayForce,
       onForceDeleted: args.onForceDeleted,
       confirmedDiscards: args.confirmedDiscards
     },

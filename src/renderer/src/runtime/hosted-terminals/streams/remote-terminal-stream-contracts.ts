@@ -1,7 +1,7 @@
-import type { TerminalAttachmentLaunchResult } from '../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
-import type { TerminalStreamEndVerdict } from '../../../../../shared/terminal/stream/terminal-stream-end-verdict'
-import type { TerminalOutputCadence } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
-import type { TerminalInputAckKind } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import type { TerminalAttachmentLaunchResult } from '#shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
+import type { TerminalStreamEndVerdict } from '#shared/terminal/stream/terminal-stream-end-verdict'
+import type { TerminalOutputCadence } from '#shared/terminal/stream/terminal-multiplex-flow-control'
+import type { TerminalInputAckKind } from '#shared/terminal/stream/terminal-stream-protocol'
 import type {
   RemoteRuntimeSnapshotImage,
   RemoteRuntimeSnapshotOutcome,
@@ -20,6 +20,8 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
       terminalOwner?: 'shell'
       /** The host's tracked title when this image was taken; absent from older hosts. */
       lastTitle?: string
+      /** The program follows light/dark switches (mode 2031); absent means unknown. */
+      mode2031Subscribed?: boolean
       /** Grid the host serialized this image at. Absent from hosts that omit
        *  it, which must read as unknown so replay keeps the pane's own grid. */
       cols?: number

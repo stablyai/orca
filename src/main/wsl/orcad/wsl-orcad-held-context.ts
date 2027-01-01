@@ -11,8 +11,9 @@ import { LINUX_LIBC_FIRST_PROBE } from '../../node-runtime/linux-libc-probe'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { refuseMissingWslDistro, WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
-import { createWslOrcadConnectStateReader } from './wsl-orcad-connect-state-snapshot'
+import { createWslOrcadConnectStateReader } from './connection/wsl-orcad-connect-state-snapshot'
 import type { WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
+import { refuseReplacedDistro } from './wsl-orcad-replaced-distro'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
 import {
   readWslAccountFacts,
@@ -27,7 +28,7 @@ const KERNEL_MARKER = '__ORCA_WSL_KERNEL__ '
 const HOME_MARKER = '__ORCA_WSL_HOME__ '
 const LIBC_MARKER = '__ORCA_WSL_LIBC__'
 // The libc probe goes last: its output may span lines, so it takes everything after its marker.
-export const WSL_HOST_FACTS_COMMAND = `printf '${KERNEL_MARKER}%s\\n${HOME_MARKER}%s\\n' "$(uname -r)" "$HOME"; ${WSL_ACCOUNT_FACTS_COMMAND}; ${UNAME_PLATFORM_PROBE_COMMAND}; printf '\\n%s\\n' '${LIBC_MARKER}'; ${LINUX_LIBC_FIRST_PROBE}`
+const WSL_HOST_FACTS_COMMAND = `printf '${KERNEL_MARKER}%s\\n${HOME_MARKER}%s\\n' "$(uname -r)" "$HOME"; ${WSL_ACCOUNT_FACTS_COMMAND}; ${UNAME_PLATFORM_PROBE_COMMAND}; printf '\\n%s\\n' '${LIBC_MARKER}'; ${LINUX_LIBC_FIRST_PROBE}`
 
 type WslHostFacts = WslAccountFacts & {
   kernel: string
@@ -40,7 +41,7 @@ type WslHostFacts = WslAccountFacts & {
  * Accepts only the exact shape the facts command prints; anything else (startup noise, a HOME
  * with a newline) returns null so the caller probes each fact on its own.
  */
-export function readWslHostFacts(output: string): WslHostFacts | null {
+function readWslHostFacts(output: string): WslHostFacts | null {
   const lines = output.split('\n')
   const [
     kernelLine = '',
@@ -81,7 +82,7 @@ function withPlatform(platform: RemoteHostPlatform | null): { platform?: RemoteH
 }
 
 /** Refuses an unpinned host's unpaired account (#49180); true is only a hint the pinned account's key changed. */
-export function refuseUnpairedHostAccount(
+function refuseUnpairedHostAccount(
   distro: string,
   facts: WslAccountFacts,
   pairedKey: string | undefined
@@ -98,7 +99,7 @@ export function refuseUnpairedHostAccount(
 }
 
 /** WSL 1 runs no Linux kernel, so the pinned Node and its pty cannot run there. */
-export function isWsl1KernelRelease(release: string): boolean {
+function isWsl1KernelRelease(release: string): boolean {
   return /^\d+\.\d+\.\d+-\d+-Microsoft$/.test(release.trim())
 }
 
@@ -112,14 +113,19 @@ export async function holdWslDistroWithContext(
   target: WslOrcadHostTarget,
   conn: OrcadHostTransport,
   holder: WslDistroHolder,
-  { signal, pairedOffer }: Pick<WslOrcadDeployOptions, 'signal' | 'pairedOffer'>
+  {
+    signal,
+    pairedOffer,
+    recordedDistroId
+  }: Pick<WslOrcadDeployOptions, 'signal' | 'pairedOffer' | 'recordedDistroId'>,
+  registeredId: Promise<string | null>
 ) {
+  const read = (command: string): Promise<string> =>
+    execCommand(conn, command, { signal, readOnly: true }).catch(refuseMissingWslDistro(name))
   // One exec for the kernel, the login home and the platform the context would probe one by one.
-  const facts: WslHostFacts = readWslHostFacts(
-    await execCommand(conn, WSL_HOST_FACTS_COMMAND, { signal }).catch(refuseMissingWslDistro(name))
-  ) ??
+  const facts: WslHostFacts = readWslHostFacts(await read(WSL_HOST_FACTS_COMMAND)) ??
     // Unrecognized output proves nothing: read the kernel alone, as before, and let the context probe.
-    { kernel: await execCommand(conn, 'uname -r', { signal }).catch(refuseMissingWslDistro(name)) }
+    { kernel: await read('uname -r') }
   if (isWsl1KernelRelease(facts.kernel)) {
     throw new WslDistroVersion1Error(name)
   }
@@ -127,6 +133,10 @@ export async function holdWslDistroWithContext(
     noteWslOtherAccountServer(name, facts.otherServerAccount)
   }
   const pairedKeyChanged = refuseUnpairedHostAccount(name, facts, pairedOffer?.publicKeyB64)
+  if (recordedDistroId) {
+    const ids = { recordedId: recordedDistroId, registeredId }
+    await refuseReplacedDistro(name, facts, pairedOffer?.publicKeyB64, ids)
+  }
   // Once the hold fails, stop the probes: after dispose they fall back to fresh wsl.exe execs,
   // which would boot a distro that just went away.
   const probes = new AbortController()

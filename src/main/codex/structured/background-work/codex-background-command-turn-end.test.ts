@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import { CodexPromptRegistry } from '../prompts/codex-prompt-registry'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
+import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import { CodexBackgroundTaskTracker } from './codex-background-task-tracker'
 import { settleCodexUnprovenCommands } from './codex-background-terminals'
 
@@ -100,6 +103,120 @@ describe('Codex commands that outlive their turn', () => {
     expect(tracker.relayOpenWork(true).command).toEqual([[PRIMARY, 'late-approval']])
   })
 
+  it('asks about surviving processes again at each later primary turn end', async () => {
+    const CHILD = 'thread-child'
+    const requests: string[] = []
+    const lists: Record<string, string[]> = { [CHILD]: ['child', 'approved'], [PRIMARY]: ['late'] }
+    const tracker = new CodexBackgroundTaskTracker(PRIMARY)
+    const settle = settlerFor(
+      tracker,
+      Array.from({ length: 6 }, () => (threadId: string) => {
+        requests.push(threadId)
+        return {
+          data: (lists[threadId] ?? []).map((itemId) => ({ itemId, processId: `proc-${itemId}` })),
+          nextCursor: null
+        }
+      })
+    )
+    const endTurn = async (turnId: string, threadId = PRIMARY) => {
+      tracker.observe({ ...turnCompleted(turnId), threadId })
+      await settle()
+    }
+    tracker.observe({
+      ...started('child', { processId: 'proc-child' }, 'child-1'),
+      threadId: CHILD
+    })
+    tracker.observe({ ...started('approved', {}, 'child-1'), threadId: CHILD })
+    await endTurn('child-1', CHILD)
+    await endTurn('turn-1')
+    tracker.observe(started('late', { processId: 'proc-late' }))
+    tracker.observe(started('late-approval'))
+    await settle()
+    expect(requests).toEqual([CHILD, CHILD])
+
+    await endTurn('turn-2')
+    const open = () => tracker.relayOpenWork(false).command.map(([, itemId]) => itemId)
+    expect(open()).toEqual(['child', 'approved', 'late', 'late-approval'])
+
+    lists[CHILD] = []
+    lists[PRIMARY] = []
+    await endTurn('turn-3')
+    expect(open()).toEqual(['late-approval'])
+    expect(requests).toHaveLength(6)
+
+    await endTurn('turn-4')
+    expect(open()).toEqual(['late-approval'])
+    expect(requests).toHaveLength(6)
+  })
+
+  it('offers Stop on commands whose start named no process once Codex lists them', async () => {
+    const delivered: AgentChildWorkEvidence[] = []
+    const tracker = new CodexBackgroundTaskTracker(PRIMARY, undefined, {
+      deliver: (evidence) => delivered.push(...evidence),
+      now: () => 10
+    })
+    // A reattach restates a command from an earlier turn by its ID alone.
+    restateKeptCodexBackgroundWork(
+      tracker,
+      [{ threadId: PRIMARY, turnId: 'turn-1', status: 'completed', items: [] }],
+      [],
+      [[PRIMARY, 'carried']]
+    )
+    tracker.observe(started('approved', { command: "/bin/zsh -lc 'sleep 902'" }, 'turn-2'))
+    tracker.observe(turnCompleted('turn-2'))
+    const list = () => ({
+      data: [
+        { itemId: 'carried', processId: '11', command: 'sleep 901' },
+        { itemId: 'approved', processId: '12', command: 'sleep 902' }
+      ],
+      nextCursor: null
+    })
+
+    await settlerFor(tracker, [list])()
+
+    const rows = delivered.flatMap((edge) => (edge.type === 'live' ? [edge.child] : []))
+    expect(rows.slice(-2)).toMatchObject([
+      {
+        handle: { id: 'codex-command:primary:carried' },
+        description: 'sleep 901',
+        stoppable: true
+      },
+      {
+        handle: { id: 'codex-command:primary:approved' },
+        description: "/bin/zsh -lc 'sleep 902'",
+        stoppable: true
+      }
+    ])
+    expect(tracker.backgroundProcesses(['codex-command:primary:carried'])).toEqual([
+      { threadId: PRIMARY, processId: '11' }
+    ])
+  })
+
+  it('never points a command at the process of a later turn that reused its ID', async () => {
+    const tracker = new CodexBackgroundTaskTracker(PRIMARY)
+    tracker.observe(started('reused', { command: 'sleep 60' }))
+    tracker.observe(turnCompleted('turn-1'))
+    tracker.observe(started('reused', { command: 'sleep 900' }, 'turn-2'))
+    tracker.observe(started('other', { command: 'sleep 901', processId: '13' }, 'turn-2'))
+    tracker.beginTerminalStopProbe()
+    tracker.observe(turnCompleted('turn-2'))
+    const list = () => ({
+      data: [
+        { itemId: 'reused', processId: '12', command: 'sleep 900' },
+        { itemId: 'other', processId: '13', command: 'sleep 901' }
+      ],
+      nextCursor: null
+    })
+
+    await settlerFor(tracker, [list])()
+    // The probe times out, but the list already proved this Codex can stop terminals.
+    tracker.settleTerminalStopProbe('unknown')
+
+    expect(
+      tracker.backgroundProcesses(['codex-command:primary:reused', 'codex-command:primary:other'])
+    ).toEqual([{ threadId: PRIMARY, processId: '13' }])
+  })
+
   it('settles a processId command on failed turn end once Codex no longer lists it', async () => {
     const delivered: unknown[] = []
     const tracker = new CodexBackgroundTaskTracker(PRIMARY, undefined, {
@@ -158,10 +275,11 @@ describe('Codex commands that outlive their turn', () => {
     const listPromise = new Promise((resolve) => {
       resolveList = resolve
     })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only ended, backgroundTasks and connection.request.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only ended, backgroundTasks, prompts and connection.request.
     const session = {
       ended: false,
       backgroundTasks: tracker,
+      prompts: new CodexPromptRegistry(),
       connection: { request: () => listPromise }
     } as unknown as CodexSession
     const sessions = new Map([['session', session]])
@@ -200,13 +318,17 @@ describe('Codex commands that outlive their turn', () => {
 /** Settles against a fake connection answering each list request with the next reply. */
 function settlerFor(
   tracker: CodexBackgroundTaskTracker,
-  replies: (() => unknown)[]
+  replies: ((threadId: string) => unknown)[]
 ): () => Promise<void> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only ended, backgroundTasks and connection.request.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only ended, backgroundTasks, prompts and connection.request.
   const session = {
     ended: false,
     backgroundTasks: tracker,
-    connection: { request: async () => replies.shift()?.() }
+    prompts: new CodexPromptRegistry(),
+    connection: {
+      request: async (_method: string, { threadId }: { threadId: string }) =>
+        replies.shift()?.(threadId)
+    }
   } as unknown as CodexSession
   const sessions = new Map([['session', session]])
   return async () => {

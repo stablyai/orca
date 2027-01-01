@@ -5,7 +5,6 @@ import {
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { assertBrowserPageInventoryFrames } from '../session-tabs/inventory/mobile-session-inventory-base'
 import { composedGraphDeltaOf } from '../terminal/surface/incremental-main-surface-composer'
-import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
 import { FullGraphInstall } from './full-graph-install'
 import { GraphInstallSettlement } from './graph-install-settlement'
 import { GraphLeafTerminals } from './graph-leaf-terminals'
@@ -104,11 +103,11 @@ export class WindowGraphInstaller {
   }
 
   private compose(publisher: GraphPublisher, options: GraphInstallOptions): IncomingWindowGraph {
-    const { window, tabs, host } = this.deps
+    const { mainSurfaces, window, tabs } = this.deps
     const { windowId, rendererGraph, scopedTitleAuthority } = publisher
     const graph = tabs.withMainSurfaces(windowId, rendererGraph, options?.republishedByMain)
     const mainOwnership = new MainOwnershipWatch(
-      () => startedMainTerminalSurfaces(host.service)?.ownedWorkspaces() ?? null,
+      () => mainSurfaces.started?.ownedWorkspaces() ?? null,
       scopedTitleAuthority
     )
     const grids = window.graphAuthority.recordGrids(windowId, graph, options?.republishedByMain)

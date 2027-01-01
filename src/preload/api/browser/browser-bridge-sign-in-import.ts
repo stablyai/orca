@@ -5,7 +5,7 @@ import {
   BROWSER_SIGN_IN_IMPORT_OFFER_LIST_CHANNEL,
   BROWSER_SIGN_IN_IMPORT_OFFER_RESPOND_CHANNEL,
   type BrowserSignInImportOfferChangedEvent
-} from '../../../shared/browser/cookies/browser-sign-in-import-offer'
+} from '#shared/browser/cookies/browser-sign-in-import-offer'
 import type { PreloadApi } from '../../api-types'
 
 export const browserSignInImportApi = {

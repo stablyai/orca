@@ -1,21 +1,21 @@
 import {
   buildDictationCleanupPrompt,
   sanitizeDictationCleanupOutput
-} from '../../../shared/speech/dictation/dictation-cleanup'
-import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
-import { renderSourceControlActionCommandTemplate } from '../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import type { VoiceSettings } from '../../../shared/speech/speech-types'
+} from '#shared/speech/dictation/dictation-cleanup'
+import type { DictationTerm } from '#shared/speech/dictation/dictation-dictionary'
+import { renderSourceControlActionCommandTemplate } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import type { VoiceSettings } from '#shared/speech/speech-types'
 import {
   textGenerationFailure,
   textGenerationFailureCodeFields,
   type TextGenerationFailureFields
-} from '../../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/text-generation/text-generation-failure-copy'
 import { runGenerationRequest } from '../agent-generation-request'
 import { spawnSourceControlAgent } from '../execution/source-control-agent-launch'
 import type { CommitMessageGenerationTarget } from '../source-control-text-generation-types'
 
-export type GenerateDictationCleanupResult =
+type GenerateDictationCleanupResult =
   | { success: true; text: string; agentLabel?: string }
   | ({ success: false; canceled?: boolean } & TextGenerationFailureFields)
 

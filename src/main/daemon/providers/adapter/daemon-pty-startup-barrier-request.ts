@@ -3,10 +3,10 @@ import {
   resolvePtyShellPath,
   resolveWindowsBarrierShellPath
 } from '../../shell-readiness/shell-ready'
-import { shellReadyMarkerComesFromLineEditor } from '../../../../shared/terminal/output/shell-ready-marker-timing'
+import { shellReadyMarkerComesFromLineEditor } from '#shared/terminal/output/shell-ready-marker-timing'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 
-export type DaemonPtyStartupBarrierRequest = {
+type DaemonPtyStartupBarrierRequest = {
   /** The daemon should hold the startup command until the shell's ready marker. */
   shellReadySupported: boolean
   /** Spawn options, carrying the shell-ready delivery hint older daemons need for line-editor markers. */

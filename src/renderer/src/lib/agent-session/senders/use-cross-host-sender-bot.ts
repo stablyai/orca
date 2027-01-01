@@ -10,16 +10,17 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { SharedBotHostView } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import type { Bot } from '#shared/bot-types'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   buildCrossHostIndex,
   readCachedBotIndex,
   resolveCrossHostSenderBotWithIndex,
   type CrossHostIndex
 } from './resolve-cross-host-sender-bot'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const NO_ENVIRONMENTS: readonly { id: string; name?: string | null }[] = []
 const NO_REMOVED_IDS: ReadonlySet<string> = new Set()
@@ -69,7 +70,6 @@ function readCachedCrossHostIndex(): CrossHostIndex {
   return index
 }
 
-const subscribeToNothing = (): (() => void) => () => {}
 const readNoBot = (): Bot | null => null
 const hubListeners = new Set<() => void>()
 let stopHub: (() => void) | null = null

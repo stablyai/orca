@@ -14,7 +14,7 @@ import { readCursorAgentPasteDraft } from '#shared/terminal/input/cursor-agent-c
 import type { TerminalScreens } from '../output/terminal-screens'
 import type { AntigravityMailGuard } from '../wait/antigravity-mail-guard'
 
-export type HeldPromptDraftsHost = {
+type HeldPromptDraftsHost = {
   getPaneAgent(ptyId: string): TerminalAgent | null
   getPtyAgent(ptyId: string): TerminalAgent | null
   prefersProvider(ptyId: string): boolean
@@ -37,7 +37,7 @@ export class HeldPromptDrafts {
       return false
     }
     const draft = readCursorAgentPasteDraft(this.screens.readRuled(ptyId)?.lines ?? [])
-    return !isHeldAgentPromptDraft(draft ?? undefined, prompt, 0)
+    return !isHeldAgentPromptDraft(draft ?? undefined, prompt, 0, 'cursor')
   }
 
   /** Fail-closed synchronous check run after prepareScreenBeforeEnter on deferred mail Enters. */

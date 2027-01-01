@@ -11,7 +11,7 @@ export const TELEGRAM_NUMERIC_ID_PATTERN = /^\d{1,20}$/
 /** Telegram bot username rules: 5-32 Latin/digit/underscore chars ending in `bot`. */
 export const TELEGRAM_BOT_USERNAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{1,28}[bB][oO][tT]$/
 
-export const TELEGRAM_POLL_STATES = [
+const TELEGRAM_POLL_STATES = [
   'connecting',
   'connected',
   'reconnecting',
@@ -46,9 +46,7 @@ export type ConnectorTelegramBotStatus = {
   canReadAllGroupMessages?: boolean
   canJoinGroups?: boolean
   hasTopicsEnabled?: boolean
-  webhookConflictUrl?: string
   pollState: TelegramPollState
-  lastError?: string
 }
 
 export type ConnectorTelegramState = {
@@ -134,6 +132,8 @@ export type ConnectorTelegramPerson = {
   userId: string
   name: string
   username?: string
+  /** Another bot. */
+  app?: true
 }
 
 export type ConnectorTelegramPeopleResult = {

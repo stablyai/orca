@@ -2,19 +2,6 @@ import type { RuntimeWatcherPoolSupervisor } from './runtime-watcher-pool-state'
 
 type Attempt = { pending: Promise<void> | null; failure?: unknown }
 
-type Completion = { promise: Promise<void>; resolve: () => void; reject: (error: unknown) => void }
-
-// Relay bundles still target Node 18, which lacks Promise.withResolvers.
-function createCompletion(): Completion {
-  let resolve!: () => void
-  let reject!: (error: unknown) => void
-  const promise = new Promise<void>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
-
 export class RuntimeWatcherDisposalOwners {
   private readonly retained = new Map<RuntimeWatcherPoolSupervisor, Attempt>()
   private shutdown: Promise<void> | null = null
@@ -30,7 +17,7 @@ export class RuntimeWatcherDisposalOwners {
       return this.shutdown
     }
     const retry = [...this.retained].filter(([, attempt]) => !attempt.pending)
-    const completion = createCompletion()
+    const completion = Promise.withResolvers<void>()
     this.shutdown = completion.promise
     const failures: unknown[] = []
     try {
@@ -63,7 +50,7 @@ export class RuntimeWatcherDisposalOwners {
   }
 
   private start(owner: RuntimeWatcherPoolSupervisor): void {
-    const completion = createCompletion()
+    const completion = Promise.withResolvers<void>()
     const attempt: Attempt = { pending: completion.promise }
     this.retained.set(owner, attempt)
     void completion.promise.catch(() => {})

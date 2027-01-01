@@ -1,11 +1,9 @@
 // One file so these suites load the runtime once instead of once each.
+import { z } from 'zod'
 import { afterEach, expect, it, describe, vi } from 'vitest'
 import { resolveTabListTarget } from '../../runtime/session-tabs/person/person-workspace-target'
-import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import {
-  TEAMMATE_HOMES_SESSION_PARTITION as TEAM,
-  TEAMMATE_HOMES_SESSION_PARTITION
-} from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { TEAMMATE_HOMES_SESSION_PARTITION as TEAM } from '#shared/workspace-session/teammate-homes-session-partition'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import {
   OTHER,
@@ -13,13 +11,20 @@ import {
   SCOPE,
   settleTeammateRig,
   TEAMMATE,
+  B,
   C,
   O,
   sessions,
-  type Tabs
+  Tabs
 } from './teammate-tabs.test-support'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import {
+  configureRemoteAiVaultSessionDelete,
+  removeAiVaultSessionPathPermanently
+} from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
+import { botHomeFolder } from '../workspaces/bot-home'
+import { moveBotFolderToTrash } from '../workspaces/bot-home-removal'
 import type { TabListPerson } from './teammate-rules'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import {
@@ -29,11 +34,17 @@ import {
   type Rig
 } from './teammate-terminals.test-support'
 import { TEAMMATE_HOME_FIRST_WAIT_MS, teammateHomeFirstSettled } from './teammate-home-first'
-import { hostSnapshotAffirmsWorktreeContents } from '../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
   UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import {
+  answerTeammateViewCall,
+  setTeammateViewHost
+} from '../../runtime/environments/teammate-view/teammate-view-channel'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import {
@@ -43,9 +54,10 @@ import {
   servePagesHeadless,
   servePagesWithEngine
 } from './teammate-browser-pages.test-support'
-import { createPtyIpcSession, type PtyRendererDelivery } from '../../ipc/pty/session'
+import { createPtyIpcSession } from '../../ipc/pty/session'
+import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { wirePtyIpcSession } from '../../ipc/pty/delivery/wire-session'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 describe('teammate own workspace', () => {
@@ -81,7 +93,7 @@ describe('teammate own workspace', () => {
     const probe = ownerWindowProbe(r.runtime, r.profile, r.home)
     try {
       const before = await probe.ownerState()
-      const applied = await r.runtime.applyLayoutCommand({
+      const applied = await r.runtime.parts.layout.applyLayoutCommand({
         type: 'openBrowserTab',
         workspace: K,
         browserTabId: 'browser-1'
@@ -130,7 +142,7 @@ describe('teammate view tabs', () => {
 
   it('refuses the list of someone who declined the share', async () => {
     const r = await rig()
-    const bot = r.runtime.bots.list()[0]!
+    const bot = r.runtime.parts.bots.records.list()[0]!
     r.profile.saveBot({
       ...bot,
       shares: bot.shares?.map((share) =>
@@ -230,6 +242,21 @@ describe('teammate view tabs', () => {
   })
 })
 
+/** Holds the chat host's next start, and so a Home being made, until `unstick`. */
+function stickChatHost(r: Awaited<ReturnType<typeof rig>>) {
+  const { chatHost } = r.runtime.parts
+  const install = chatHost.ensureStructuredAgentSessionHost.bind(chatHost)
+  let unstick = (): void => {}
+  const stuck = new Promise<void>((resolve) => (unstick = resolve))
+  const opening = vi
+    .spyOn(chatHost, 'ensureStructuredAgentSessionHost')
+    .mockImplementationOnce(async () => {
+      await stuck
+      return install()
+    })
+  return { opening, unstick }
+}
+
 describe('teammate home first', () => {
   // A teammate's own list in their agent's Home is never published empty: their Home is in it, selected,
   // on every first read, so their computer's empty-workspace terminal seeder never fires. Through the
@@ -267,7 +294,7 @@ describe('teammate home first', () => {
   })
 
   it('keeps the list of a teammate who already had tabs as it was: nothing added, nothing selected', async () => {
-    const r = await rig({ firstOpen: true })
+    const r = await rig()
     await r.reveal('mate-desk', C)
     const before = r.mine()
 
@@ -280,18 +307,8 @@ describe('teammate home first', () => {
   it('joins the in-flight open on retry after timeout and withholds authority until Home lands', async () => {
     const r = await rig({ firstOpen: true })
     const ownerBefore = await r.ownerView()
-    const install = r.runtime.parts.chatHost.ensureStructuredAgentSessionHost.bind(
-      r.runtime.parts.chatHost
-    )
-    let unstick = (): void => {}
-    const stuck = new Promise<void>((resolve) => (unstick = resolve))
-    const assertEnabled = vi.spyOn(r.runtime.bots, 'assertEnabled')
-    vi.spyOn(r.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockImplementationOnce(
-      async () => {
-        await stuck
-        return install()
-      }
-    )
+    const assertEnabled = vi.spyOn(r.runtime.parts.bots.records, 'assertEnabled')
+    const { unstick } = stickChatHost(r)
     try {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const first = r.list('mate-desk')
@@ -334,22 +351,157 @@ describe('teammate home first', () => {
   })
 
   it('loads an older saved empty teammate list as authoritative empty without opening Home', async () => {
-    const r = await rig({ firstOpen: true })
+    const r = await rig()
     const ownerBefore = await r.ownerView()
-    const saved = r.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
-    r.profile.parts.sessionSnapshots.setWorkspaceSession(
-      {
-        ...saved,
-        unifiedTabs: { ...saved?.unifiedTabs, [r.listOf()]: [] }
-      },
-      TEAMMATE_HOMES_SESSION_PARTITION
-    )
-
     const frame = await r.list('mate-desk')
     expect(frame.tabs).toEqual([])
     expect(hostSnapshotAffirmsWorktreeContents(frame)).toBe(true)
     expect(r.homeOf()).toBeNull()
     expect(await r.ownerView()).toBe(ownerBefore)
+  })
+})
+
+describe('someone else’s view of a teammate’s workspace', () => {
+  // Looking at a teammate's workspace shows their Home Chat and never writes their saved tabs.
+  withTeamSharingOn()
+
+  afterEach(async () => {
+    setTeammateViewHost(null)
+    await settleTeammateRig()
+  })
+
+  /** Calls as the owner viewing the teammate's list. */
+  function viewOf(r: Awaited<ReturnType<typeof rig>>) {
+    const K = r.listOf()
+    setTeammateViewHost({
+      runtime: r.runtime,
+      dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+    })
+    return async (method: string, params: object = { worktree: `id:${K}` }) => {
+      const answer = await answerTeammateViewCall(
+        { selector: `teammate-view:${K}`, method, params },
+        true
+      )
+      expect(answer, JSON.stringify(answer)).toMatchObject({ ok: true })
+      return answer.ok ? answer.result : undefined
+    }
+  }
+
+  it('shows a Home Chat none of their tabs holds, and leaves their saved tabs as they were', async () => {
+    const r = await rig({ firstOpen: true })
+    const view = viewOf(r)
+    const saved = () => JSON.stringify(r.profile.getWorkspaceSession(TEAM))
+
+    // Never opened: an empty list the viewer may trust, and no Home made by looking.
+    const unopened = Tabs.parse(await view('session.tabs.list'))
+    expect(unopened.tabs).toEqual([])
+    expect(hostSnapshotAffirmsWorktreeContents(unopened)).toBe(true)
+    expect(r.homeOf()).toBeNull()
+
+    await r.list('mate-desk')
+    const home = r.homeOf()
+    // Seen open first: their close of the real tab must not hide the row that stands in for it.
+    expect(sessions(Tabs.parse(await view('session.tabs.list')))).toEqual([home])
+    await r.call('mate-desk', 'session.tabs.close', {
+      worktree: `id:${r.home}`,
+      tabId: `agent-session:${home}`,
+      reason: 'user'
+    })
+    await chatTabCommandsSettled()
+    const before = saved()
+    expect(r.mineSaved()).toEqual([])
+
+    expect(sessions(Tabs.parse(await view('session.tabs.list')))).toEqual([home])
+    await view('session.tabs.activate', {
+      worktree: `id:${r.listOf()}`,
+      tabId: `agent-session:${home}`
+    })
+    await chatTabCommandsSettled()
+
+    expect(saved()).toBe(before)
+    expect(r.mine().chats).toEqual([])
+  })
+
+  it('moves their tabs for a viewer whose list also shows the Home', async () => {
+    const r = await rig({ firstOpen: true })
+    const view = viewOf(r)
+    await r.list('mate-desk')
+    const home = `agent-session:${r.homeOf()}`
+    await r.reveal('mate-desk', B)
+    await r.reveal('mate-desk', C)
+    await r.call('mate-desk', 'session.tabs.close', {
+      worktree: `id:${r.home}`,
+      tabId: home,
+      reason: 'user'
+    })
+    await chatTabCommandsSettled()
+    const order = async () =>
+      z
+        .looseObject({
+          tabGroups: z.array(z.looseObject({ id: z.string(), tabOrder: z.array(z.string()) }))
+        })
+        .parse(await view('session.tabs.list')).tabGroups[0]!
+    const tab = (sessionId: string) => `agent-session:${sessionId}`
+    const { id: targetGroupId, tabOrder } = await order()
+    expect(tabOrder).toEqual([home, tab(B), tab(C)])
+    const move = { worktree: `id:${r.listOf()}`, targetGroupId }
+
+    await view('session.tabs.move', {
+      ...move,
+      kind: 'reorder',
+      tabId: tab(C),
+      tabOrder: [home, tab(C), tab(B)]
+    })
+    expect((await order()).tabOrder).toEqual([home, tab(C), tab(B)])
+
+    await view('session.tabs.move', {
+      ...move,
+      kind: 'split',
+      tabId: tab(C),
+      splitDirection: 'right'
+    })
+    expect((await order()).tabOrder).toEqual([home, tab(B)])
+    await view('session.tabs.move', { ...move, kind: 'move-to-group', tabId: tab(C), index: 1 })
+    expect((await order()).tabOrder).toEqual([home, tab(C), tab(B)])
+    expect(r.mine().chats).not.toContain(r.homeOf())
+  })
+
+  it('opens their Home, selected, on a first visit after the viewer opened a chat there', async () => {
+    const r = await rig({ firstOpen: true })
+    await viewOf(r)('agentSession.reveal', { sessionId: O, navigation: 'caller' })
+    await chatTabCommandsSettled()
+    expect(r.mine().chats).toEqual([O])
+    expect(r.homeOf()).toBeNull()
+
+    const first = await r.list('mate-desk')
+
+    const home = r.homeOf()
+    expect(home).not.toBeNull()
+    expect(sessions(first).sort()).toEqual([O, home].sort())
+    expect(first.activeTabId).toBe(`agent-session:${home}`)
+  })
+
+  it('opens their Home, selected, when the viewer opens a chat there while it is being made', async () => {
+    const r = await rig({ firstOpen: true })
+    const { opening, unstick } = stickChatHost(r)
+    try {
+      const first = r.list('mate-desk')
+      await vi.waitFor(() => expect(opening).toHaveBeenCalled())
+      await viewOf(r)('agentSession.reveal', { sessionId: O, navigation: 'caller' })
+      expect(r.mine().chats).toEqual([O])
+      expect(r.homeOf()).toBeNull()
+      unstick()
+      await first
+      await teammateHomeFirstSettled(r.runtime)
+
+      const frame = await r.list('mate-desk')
+      const home = r.homeOf()
+      expect(sessions(frame).sort()).toEqual([O, home].sort())
+      expect(frame.activeTabId).toBe(`agent-session:${home}`)
+    } finally {
+      unstick()
+      await teammateHomeFirstSettled(r.runtime)
+    }
   })
 })
 
@@ -415,11 +567,12 @@ describe('teammate browser tabs', () => {
 
     it('has no current page, never the owner’s, when their list cannot be found', async () => {
       const { r, answer, owners, before } = await homeWithEngine(1)
-      vi.spyOn(r.runtime.parts.host.store!, 'getBots').mockReturnValue([])
+      const getBots = vi.spyOn(r.runtime.parts.host.store!, 'getBots').mockReturnValue([])
       const current = await answer('mate-desk', 'browser.tabCurrent', {})
       expect(current).not.toContain('owner-engine')
       expect(current).toBe('browser_no_tab')
-      vi.restoreAllMocks()
+      // Only this one: the rig's own mocks keep its runtime off the agent programs on PATH.
+      getBots.mockRestore()
       expect(await owners()).toBe(before)
     })
   })
@@ -490,6 +643,42 @@ describe('teammate terminals', () => {
     await r.call('owner-desk', 'terminal.closeAll', { worktree })
     expect(live(r, owners.ptyId)).toBe(false)
     expect(live(r, matesLast.ptyId)).toBe(true)
+  })
+
+  it('ends every person’s terminals in a deleted bot’s folder that Windows holds, and changes nothing else', async () => {
+    const r = await rig({ home: 'other' })
+    startTerminalsOnTheHost(r)
+    const inHome = [
+      await openTerminal(r, 'owner-desk', r.home),
+      await openTerminal(r, 'mate-desk', r.home),
+      await openTerminal(r, 'other-desk', r.home)
+    ]
+    const elsewhere = await openTerminal(r, 'owner-desk', r.workspace)
+    await chatTabCommandsSettled()
+    const bot = r.profile.getBots()[0]!
+    await mkdir(botHomeFolder(bot), { recursive: true })
+    const runs = () => inHome.filter(({ ptyId }) => live(r, ptyId)).length
+    const tries: number[] = []
+    configureRemoteAiVaultSessionDelete({
+      removePath: async () => {
+        tries.push(runs())
+        throw new Error('EBUSY')
+      }
+    })
+    const notices = vi.spyOn(r.runtime.parts.workspaces, 'notifyWorkspaceSleep')
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    try {
+      await expect(moveBotFolderToTrash(r.runtime, bot)).rejects.toThrow()
+    } finally {
+      Object.defineProperty(process, 'platform', platform)
+      configureRemoteAiVaultSessionDelete({ removePath: removeAiVaultSessionPathPermanently })
+    }
+    expect(tries).toEqual([3, 0])
+    expect(live(r, elsewhere.ptyId)).toBe(true)
+    // Not asleep: its next message starts an agent, and a terminal opens there again.
+    expect(notices).not.toHaveBeenCalled()
+    expect(live(r, (await openTerminal(r, 'owner-desk', r.home)).ptyId)).toBe(true)
   })
 })
 
@@ -667,7 +856,7 @@ describe('teammate window boundary', () => {
       TEAM
     )
     const probe = ownerWindowProbe(r.runtime, r.profile, r.home)
-    r.runtime.attachWindow(1)
+    r.runtime.parts.graph.attachWindow(1)
     r.runtime.parts.window.graphAuthority.status = 'ready'
     const saved = () => r.profile.getWorkspaceSession(TEAM).tabsByWorktree[K] ?? []
     return { r, K, probe, saved, before: await probe.ownerState() }
@@ -680,7 +869,7 @@ describe('teammate window boundary', () => {
       expect(() => notifier.createTerminal(K, {})).toThrow(/window_relay_refused: createTerminal/)
       expect(() => notifier.renameTerminal('tab-a', 'x', K)).toThrow(/window_relay_refused/)
       // A fact the window mirrors is dropped, not thrown.
-      notifier.workspaceSleepChanged?.({ worktreeId: K, phase: 'started' })
+      notifier.workspaceSleepChanged({ worktreeId: K, phase: 'started' })
       const desktop = getRuntimeDesktopSurface()
       expect(() =>
         desktop.sendToWindow(1, 'terminal:requestTabMount', { worktreeId: K, tabId: 'tab-a' })
@@ -689,7 +878,7 @@ describe('teammate window boundary', () => {
 
       notifier.createTerminal(r.home, {})
       notifier.renameTerminal('owner-tab', 'x', r.home)
-      notifier.workspaceSleepChanged?.({ worktreeId: r.home, phase: 'started' })
+      notifier.workspaceSleepChanged({ worktreeId: r.home, phase: 'started' })
       desktop.sendToWindow(1, 'terminal:requestTabMount', {
         worktreeId: r.home,
         tabId: 'owner-tab'
@@ -708,11 +897,15 @@ describe('teammate window boundary', () => {
   it("keeps a teammate's live tabs, files included, through the owner's window graph", async () => {
     const { r, K, probe } = await besideOwnerWindow()
     try {
-      await r.runtime.listMobileSessionTabs(`id:${K}`)
+      await r.runtime.parts.tabs.listMobileSessionTabs(`id:${K}`)
       const live = r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)
       expect(live?.tabs.some((tab) => tab.type !== 'terminal')).toBe(true)
 
-      await r.runtime.syncWindowGraph(1, { tabs: [], leaves: [], mobileSessionTabs: [] })
+      await r.runtime.parts.graph.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        mobileSessionTabs: []
+      })
       // Read before anything hydrates it again from the saved partition.
       expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)?.tabs).toEqual(live?.tabs)
     } finally {

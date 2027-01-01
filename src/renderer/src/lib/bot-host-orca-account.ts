@@ -3,18 +3,19 @@
 // opens its page where that host's own pages open, and the host finishes on its own.
 import { useEffect, useSyncExternalStore } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { hostAccountSignInFailureText } from '@/runtime/provider-accounts/sign-in/host-account-sign-in-failure-text'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type {
   OrcaAccountApprovalPrompt,
   OrcaAccountServerStatus,
   OrcaAccountSignInStatus
-} from '../../../shared/orca-account-server-sign-in'
+} from '#shared/orca-account-server-sign-in'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { createListenerSet } from '../../../shared/collections/listener-set'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/execution-host/execution-host'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { errorMessage } from '#shared/errors/error-message'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botHostTarget, type BotRef } from './bot-hosts'
@@ -33,6 +34,7 @@ import {
   type BotHostAccountEntry,
   type BotHostSignInView
 } from './bot-host-orca-account-entry'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type { BotHostSignInView }
 
@@ -72,12 +74,9 @@ export function refreshBotHostOrcaAccount(
   // A read sent before the host came back answers for a host that may have changed: dropped.
   const generation = botHostGeneration(hostId)
   const current = (): boolean => botHostGeneration(hostId) === generation
-  const reading = callRuntimeRpc<OrcaAccountServerStatus>(
-    botHostTarget(hostId),
-    'orcaAccount.status',
-    undefined,
-    { admissionSignal: signal }
-  )
+  const reading = callRuntimeRpc(botHostTarget(hostId), 'orcaAccount.status', undefined, {
+    admissionSignal: signal
+  })
     .then(
       (status) => {
         if (current()) {
@@ -143,15 +142,13 @@ function followBotHostOrcaAccount(hostId: ExecutionHostId): () => void {
   }
 }
 
-const noSubscribe = (): (() => void) => () => {}
-
 /** The host's Orca sign-in, read when first shown and again when its bots change (a sign-in change re-lists them).
  *  `read` false: none is read or followed, and it is null. */
 export function useBotHostOrcaAccount(
   hostId: ExecutionHostId,
   read = true
 ): OrcaAccountServerStatus | null {
-  const status = useSyncExternalStore(read ? listeners.subscribe : noSubscribe, () =>
+  const status = useSyncExternalStore(read ? listeners.subscribe : subscribeToNothing, () =>
     read ? (hosts.get(hostId)?.status ?? null) : null
   )
   useEffect(() => (read ? followBotHostOrcaAccount(hostId) : undefined), [hostId, read])
@@ -242,11 +239,10 @@ export async function startBotHostSignIn(hostId: ExecutionHostId, _bot?: BotRef)
   setSignIn(hostId, { phase: 'starting' })
   let flow: OrcaAccountSignInStatus
   try {
-    flow = await callRuntimeRpc<OrcaAccountSignInStatus>(
-      botHostTarget(hostId),
-      'orcaAccount.signIn.start',
-      { approveInBrowser: true, switchAccount }
-    )
+    flow = await callRuntimeRpc(botHostTarget(hostId), 'orcaAccount.signIn.start', {
+      approveInBrowser: true,
+      switchAccount
+    })
   } catch (error) {
     if (entry.startAttempt === attempt) {
       setSignIn(hostId, { phase: 'failed', error: errorMessage(error) })
@@ -292,7 +288,9 @@ async function follow(
       entry.flowId = null
       setSignIn(
         hostId,
-        flow.phase === 'failed' ? { phase: 'failed', error: flow.error ?? '' } : IDLE
+        flow.phase === 'failed'
+          ? { phase: 'failed', error: hostAccountSignInFailureText(flow) }
+          : IDLE
       )
       void refreshBotHostOrcaAccount(hostId)
       return

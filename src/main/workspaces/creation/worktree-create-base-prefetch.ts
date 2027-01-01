@@ -1,6 +1,6 @@
-import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import {
   hasLocalWorktreeBaseRef,
@@ -39,7 +39,11 @@ async function prefetchLocalWorktreeCreateBase(
   if (!chosenBase) {
     return undefined
   }
-  const { baseBranch: resolvedBaseBranch, trackingBase: reusedTrackingBase } = chosenBase
+  const {
+    baseBranch: resolvedBaseBranch,
+    trackingBase: reusedTrackingBase,
+    refreshResult
+  } = chosenBase
   let checkedFullOidMissing = false
   if (isFullGitObjectId(resolvedBaseBranch)) {
     if (await hasLocalWorktreeBaseRef(repo.path, resolvedBaseBranch, options)) {
@@ -55,11 +59,9 @@ async function prefetchLocalWorktreeCreateBase(
       reusedTrackingBase !== undefined ||
       (await runtime.hasRemoteTrackingRef(repo.path, remoteTrackingBase, ...optionArgs))
     if (hasTrackingRef) {
-      const refresh = runtime.getOrStartRemoteTrackingBaseRefresh(
-        repo.path,
-        remoteTrackingBase,
-        ...optionArgs
-      )
+      const refresh = refreshResult
+        ? Promise.resolve(refreshResult)
+        : runtime.getOrStartRemoteTrackingBaseRefresh(repo.path, remoteTrackingBase, ...optionArgs)
       // Register during fetch, then materialize the settled base once; offline keeps its local tip.
       const beforeMaterialization = refresh.then(
         () => {},

@@ -3,11 +3,12 @@
 // Also each host's comings-back: a read sent before a host went away answers for a host that may have
 // changed since, so it says nothing once the host is back.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** One bots.list read: its place in send order, and the host's coming-back it was sent in. */
-export type BotHostLinkReadTicket = { sent: number; generation: number }
+type BotHostLinkReadTicket = { sent: number; generation: number }
 
 let lastSent = 0
 const reads = new Map<ExecutionHostId, { sent: number; ok: boolean }>()
@@ -86,12 +87,15 @@ export function useBotHostLinkReadFailed(hostId: ExecutionHostId | null): boolea
   )
 }
 
-const subscribeToNothing = (): (() => void) => () => {}
-
 /** Whether the host's last read was sent after `mark` (botHostLinkReadMark) and landed. */
 export function botHostLinkReadSince(hostId: ExecutionHostId, mark: number): boolean {
   const last = reads.get(hostId)
   return last !== undefined && last.ok && last.sent > mark
+}
+
+/** Whether the host's last bots.list read since it came back landed; until then its bots are kept ones. */
+export function useBotHostLinkRead(hostId: ExecutionHostId): boolean {
+  return useSyncExternalStore(listeners.subscribe, () => botHostLinkReadSince(hostId, 0))
 }
 
 /**

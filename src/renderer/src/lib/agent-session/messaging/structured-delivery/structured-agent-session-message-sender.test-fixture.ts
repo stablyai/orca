@@ -1,5 +1,5 @@
 import { vi, type Mock } from 'vitest'
-import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { sendStructuredAgentSessionMessage } from './structured-agent-session-message-sender'
 import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 
@@ -20,7 +20,8 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
 }))
 
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-support', () => ({
-  structuredAgentSessionHostSupports: vi.fn(async () => true)
+  structuredAgentSessionHostSupports: vi.fn(async () => true),
+  structuredAgentSessionHostCapabilityState: vi.fn(async () => 'supported')
 }))
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
   ensureRuntimeEnvironmentCompatible: mocks.compatible

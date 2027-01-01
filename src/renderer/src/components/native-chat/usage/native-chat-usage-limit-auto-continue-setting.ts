@@ -13,6 +13,11 @@ import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   type AutomaticAccountSwitchProvider
 } from '../../../../../shared/settings/host-owned-settings'
+import {
+  isAutomaticSwitchingOn,
+  switchProviderForAgent,
+  type AutomaticSwitchPreferences
+} from '#shared/settings/automatic-account-switching'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from '../../settings/chat/native-chat-usage-limit-continue-setting-target'
 
 // Signed-in host Claude account ids, or none when fewer than two are proven.
@@ -196,7 +201,7 @@ export function turnOnUsageLimitAutoContinue(): void {
 }
 
 async function saveSetting(
-  patch: { automaticAccountSwitching?: boolean; nativeChatAutoContinueAfterUsageLimit?: boolean },
+  patch: AutomaticSwitchPreferences & { nativeChatAutoContinueAfterUsageLimit?: boolean },
   key: string,
   fallback: string
 ): Promise<boolean> {
@@ -209,16 +214,32 @@ async function saveSetting(
   }
 }
 
-export const turnOnAutomaticAccountSwitching = (): Promise<boolean> =>
-  saveSetting(
-    { automaticAccountSwitching: true },
+/** Turns switching on for this chat's provider, and with it the main switch when that is off. */
+export function turnOnAutomaticAccountSwitching(agent?: string): Promise<boolean> {
+  const provider = switchProviderForAgent(agent)
+  const choices = useAppStore.getState().settings?.automaticAccountSwitchingByProvider
+  return saveSetting(
+    {
+      automaticAccountSwitching: true,
+      ...(provider && choices?.[provider] === false
+        ? { automaticAccountSwitchingByProvider: { [provider]: true } }
+        : {})
+    },
     'accounts.automaticSwitch.saveFailed',
     'Could not save automatic account switching'
   )
+}
 
-export const selectResumeOnUsageReset = (): Promise<boolean> =>
-  saveSetting(
-    { nativeChatAutoContinueAfterUsageLimit: true, automaticAccountSwitching: false },
+/** Where this chat's provider already doesn't switch, the other providers keep switching. */
+export function selectResumeOnUsageReset(agent?: string): Promise<boolean> {
+  return saveSetting(
+    {
+      nativeChatAutoContinueAfterUsageLimit: true,
+      ...(isAutomaticSwitchingOn(useAppStore.getState().settings, agent)
+        ? { automaticAccountSwitching: false }
+        : {})
+    },
     'components.native-chat.usageLimitAutoContinue.resumeFailed',
     "Couldn't re-enable automatic continuation. Try again."
   )
+}

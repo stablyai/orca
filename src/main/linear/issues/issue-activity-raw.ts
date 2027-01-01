@@ -1,7 +1,7 @@
 import type {
   LinearIssueActivityEntry,
   LinearIssueActivityValue
-} from '../../../shared/linear/issue-activity'
+} from '#shared/linear/issue-activity'
 import type { RawNamedEntity, RawPageInfo, RawUser } from './context/issue-context-graphql'
 
 type RawActivityEntity = RawNamedEntity & {
@@ -19,7 +19,7 @@ type RawActivityActorBot = {
   userDisplayName?: string | null
 }
 
-export type RawActivityNode = {
+type RawActivityNode = {
   id: string
   createdAt?: string | null
   updatedAt?: string | null

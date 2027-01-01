@@ -3,8 +3,11 @@ import { flushSync } from 'react-dom'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import { useResetUndo } from '@/lib/notifications/reset-undo'
-import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
+import { useResetUndo } from '@/components/settings/form-controls/reset-undo'
+import {
+  useAgentLaunchFieldWrite,
+  useSaveLaunchFieldBeforeWindowClose
+} from './use-agent-launch-field-write'
 
 export function AgentCommandOverrideInput({
   defaultCmd,
@@ -25,7 +28,7 @@ export function AgentCommandOverrideInput({
   const t = useTranslate()
   const draftSeed = cmdOverride ?? defaultCmd
   const [cmdDraft, setCmdDraft] = useState(draftSeed)
-  const { pending, write } = useAgentLaunchFieldWrite()
+  const { pending, settled, write } = useAgentLaunchFieldWrite()
   const noteId = useId()
   const commandLabel = t('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')
   const offerUndo = useResetUndo({
@@ -48,7 +51,8 @@ export function AgentCommandOverrideInput({
     }
     const trimmed = cmdDraft.trim()
     const next = trimmed === defaultCmd ? '' : trimmed
-    if (next === (cmdOverride ?? '')) {
+    // An untouched field keeps a saved command that equals the default or has outer spaces.
+    if (cmdDraft === draftSeed || trimmed === draftSeed || next === (cmdOverride ?? '')) {
       setCmdDraft(draftSeed)
     } else if (next) {
       write(next, () => onSaveOverride(next))
@@ -56,6 +60,7 @@ export function AgentCommandOverrideInput({
       resetCmd()
     }
   }
+  useSaveLaunchFieldBeforeWindowClose(cmdDraft, commitCmd, settled)
 
   return (
     <div className="flex flex-col gap-1">

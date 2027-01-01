@@ -1,7 +1,9 @@
 import { readHookAgentProcess } from '../../agent-status/process/agent-process-presence'
+import { readHostVisibleProcess } from '../../agent-status/process/linux-pid-namespace'
 import { isInheritedHookStatus } from '../presence/agent-hook-presence-transition'
 import { readHookProcessAdmission } from '../presence/agent-hook-owner-presence'
 import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
+import type { AgentStatusHarness } from '../../agent-status/contracts/agent-status-types'
 import type { AgentHookSource } from '../transport/agent-hook-relay'
 import {
   admitLocalClaudeCompactCompletion,
@@ -18,7 +20,7 @@ import { normalizeClaudePromptId, normalizeGrokPromptId } from '../listener-limi
 import type { HookListenerState } from '../listener-state'
 import { extractPromptText } from '../prompt-fields'
 import { normalizeProviderEvent } from '../provider-dispatch'
-import { hasExplicitUserPrompt } from '../provider-event-routing'
+import { hasExplicitUserPrompt, isNewTurnEvent } from '../provider-event-routing'
 import { hasExplicitAmpPrompt } from '../providers/amp/amp-events'
 import {
   isOpenCodeSharedServerPost,
@@ -36,6 +38,21 @@ import { readTurnlessPost } from './turnless-post-placeholder'
 import { orderClaudeHook } from '../providers/claude/lifecycle/claude-prompt-turn-order'
 import { createClaudeClearSessionContext } from '../providers/claude/lifecycle/claude-clear-session'
 
+/** A sandboxed agent's hook that arrives after its end; with no process recorded, only its session tells. */
+function isLateSandboxedHook(
+  hook: { source: AgentHookSource; eventName: unknown; session: string | undefined },
+  row: AgentHookEventPayload | undefined
+): boolean {
+  const recorded = row?.agentPresence
+  return (
+    recorded?.ended === true &&
+    !recorded.process &&
+    hook.session !== undefined &&
+    recorded.session === hook.session &&
+    !isNewTurnEvent(hook.source, hook.eventName)
+  )
+}
+
 /** Canonical transport-agnostic normalization entry shared by main and relay listeners. */
 
 export function normalizeHookPayload(
@@ -51,6 +68,10 @@ export function normalizeHookPayload(
     bindingStatusByPaneKey?: ReadonlyMap<string, AgentHookEventPayload>
     /** Spool replay restates recorded evidence; it never advances turn identity. */
     isReplay?: boolean
+    /** Custom CLI agent ID when a hook arrived via `/hook/custom/<preset>/<agentId>`. */
+    agentTypeOverride?: string
+    /** Underlying harness dialect for a custom CLI agent using a built-in hook preset. */
+    harness?: AgentStatusHarness
     admitOpenCodeTui?: (
       identity: Pick<
         AgentHookEventPayload,
@@ -59,7 +80,14 @@ export function normalizeHookPayload(
     ) => boolean | 'preserve-poster'
   } = {}
 ): AgentHookEventPayload | null {
-  const envelope = parseHookEnvelope(state, source, body, expectedEnv, options.isReplay)
+  const envelope = parseHookEnvelope(
+    state,
+    source,
+    body,
+    expectedEnv,
+    options.isReplay,
+    options.agentTypeOverride
+  )
   if (!envelope) {
     return null
   }
@@ -139,17 +167,20 @@ export function normalizeHookPayload(
     return null
   }
   const previousStatus = state.lastStatusByPaneKey.get(paneKey)
-  const agentProcess = readHookAgentProcess(source, record.agentProcess)
+  const reportedProcess = readHookAgentProcess(source, record.agentProcess)
+  const agentProcess = readHostVisibleProcess(reportedProcess)
   const admissionStatus =
     hasSeparateHookSessionAdmission(source) && options.bindingStatusByPaneKey
       ? options.bindingStatusByPaneKey.get(paneKey)
       : previousStatus
   // A relay's provider view lags its committed rows; process evidence reads the committed one.
-  const processAdmission = readHookProcessAdmission(
-    state,
-    options.bindingStatusByPaneKey ?? state.lastStatusByPaneKey,
-    { paneKey, worktreeId, process: agentProcess }
-  )
+  const committedRows = options.bindingStatusByPaneKey ?? state.lastStatusByPaneKey
+  const processAdmission = readHookProcessAdmission(state, committedRows, {
+    paneKey,
+    worktreeId,
+    process: agentProcess
+  })
+  const isSandboxed = reportedProcess !== undefined && agentProcess === undefined
   const claudeClear = createClaudeClearSessionContext({
     state,
     source,
@@ -161,8 +192,14 @@ export function normalizeHookPayload(
     sessionId: providerSession?.id,
     isReplay: options.isReplay === true
   })
+  const effectiveAgentType = options.agentTypeOverride ?? source
   if (
     processAdmission.refused ||
+    (isSandboxed &&
+      isLateSandboxedHook(
+        { source, eventName, session: providerSession?.id },
+        committedRows.get(paneKey)
+      )) ||
     isInheritedHookStatus(
       {
         paneKey,
@@ -171,8 +208,10 @@ export function normalizeHookPayload(
         providerSession: providerSession ?? undefined,
         statusAdmissionSession,
         ...claudeClear.markers,
-        agentPresence: agentProcess ? { agent: source, process: agentProcess } : undefined,
-        payload: { agentType: source, state: 'working', prompt: '' }
+        agentPresence: reportedProcess
+          ? { agent: effectiveAgentType, process: reportedProcess }
+          : undefined,
+        payload: { agentType: effectiveAgentType, state: 'working', prompt: '' }
       },
       admissionStatus,
       processAdmission.verdict
@@ -199,19 +238,20 @@ export function normalizeHookPayload(
   }
 
   const agentPresence = agentProcess
-    ? { agent: source, process: agentProcess, sessionOwner: true as const }
+    ? { agent: effectiveAgentType, process: agentProcess, sessionOwner: true as const }
     : undefined
-  if (agentPresence && isProcessExitSessionEnd(eventName, hookPayloadRecord)) {
+  if (reportedProcess && isProcessExitSessionEnd(eventName, hookPayloadRecord)) {
     return buildProcessExitSessionEndEvent({
       eventName,
       hookPayload: hookPayloadRecord,
       paneKey,
       source,
+      agentType: effectiveAgentType,
       launchToken,
       tabId,
       worktreeId,
       providerSession: providerSession ?? undefined,
-      agentPresence,
+      agentPresence: agentPresence ?? { agent: effectiveAgentType },
       previousPayload: previousStatus?.payload
     })
   }
@@ -232,7 +272,9 @@ export function normalizeHookPayload(
     envelope: record,
     extractedPrompt,
     previousOpenCodeMainAgent: options.previousOpenCodeMainAgent,
-    antigravityTranscriptOrigin
+    antigravityTranscriptOrigin,
+    bindingStatusByPaneKey: options.bindingStatusByPaneKey,
+    incomingProcess: agentProcess
   })
   const turnlessPost = readTurnlessPost(source, eventName, hookPayloadRecord, {
     hasProviderSession: providerSession !== null,
@@ -266,14 +308,20 @@ export function normalizeHookPayload(
         ? hasExplicitAmpPrompt(eventName, extractedPrompt.text, hookPayloadRecord)
           ? true
           : undefined
-        : hasExplicitUserPrompt(
+        : !dispatched.answeredQuestion &&
+          hasExplicitUserPrompt(
             source,
             dispatched.eventName,
             extractedPrompt,
             dispatched.resolvedPromptText,
             dispatched.hasTranscriptPromptEvidence
           ),
-    promptInteractionKey: dispatched.promptInteractionKey,
+    // A delayed submission can wake a snooze without reopening a turn or clearing a permission.
+    promptInteractionKey:
+      turnOrder.firstLatePromptId &&
+      hasExplicitUserPrompt(source, eventName, extractedPrompt, dispatched.resolvedPromptText)
+        ? turnOrder.firstLatePromptId
+        : dispatched.promptInteractionKey,
     hookEventName: typeof dispatched.eventName === 'string' ? dispatched.eventName : undefined,
     providerPromptId:
       source === 'grok' ? (grokActiveTurn?.promptId ?? providerPromptId) : providerPromptId,
@@ -306,6 +354,12 @@ export function normalizeHookPayload(
     ...dispatched.hostTurnSignals,
     ...turnOrder.hostTurnSignals,
     ...(dispatched.replyCandidate ? { replyCandidate: dispatched.replyCandidate } : {}),
-    payload: transportPayload
+    payload: options.agentTypeOverride
+      ? {
+          ...transportPayload,
+          agentType: options.agentTypeOverride,
+          ...(options.harness ? { harness: options.harness } : {})
+        }
+      : transportPayload
   }
 }

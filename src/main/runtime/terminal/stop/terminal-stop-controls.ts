@@ -1,7 +1,5 @@
 import { WorktreeRemovalPtyStop } from '../../workspaces/removal/worktree-removal-pty-stop'
 import { CoordinatorPaneRetirement } from '../lifecycle/coordinator-pane-retirement'
-import { mainHoldsTerminal } from '../surface/main-pane-verdict'
-import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
 import { ExactTerminalStop } from './exact-terminal-stop'
 import { SharedWorktreeSleeps } from './shared-worktree-sleeps'
 import type { TerminalStopsDeps } from './terminal-stops-contract'
@@ -17,13 +15,13 @@ export function createTerminalStopControls(
   deps: TerminalStopsDeps,
   markPaneSleeping: (ptyId: string) => void
 ) {
-  const { window, host, orchestration, records, catalog, events, ptyHost, sessions } = deps
-  const { agents, tabs, tabClose, resume, registry } = deps
+  const { mainSurfaces, window, host, orchestration, records, catalog, events } = deps
+  const { ptyHost, sessions, agents, tabs, tabClose, resume, registry } = deps
 
-  const holdsTerminal = (ptyId: string): boolean => mainHoldsTerminal(host.service, ptyId)
+  const holdsTerminal = (ptyId: string): boolean => mainSurfaces.holdsTerminal(ptyId)
   /** Main's bound terminals too, registered or not. */
   const boundLeaves = (): Iterable<{ worktreeId: string; ptyId: string | null }> =>
-    withMainBoundLeaves(host.service, [...records.leavesByPtyId.values()].flat())
+    mainSurfaces.withBoundLeaves([...records.leavesByPtyId.values()].flat())
 
   const removalPtys = new WorktreeRemovalPtyStop({
     runtime: host.service,
@@ -60,7 +58,8 @@ export function createTerminalStopControls(
     {
       getPtys: () => records.ptysById,
       getPtyController: () => ptyHost.ptyController,
-      assertAgentSleepAdmitted: (ptyId) => resume.assertAgentSleepAdmitted(ptyId)
+      assertAgentSleepAdmitted: (ptyId) => resume.assertAgentSleepAdmitted(ptyId),
+      commitLateSleep: (worktreeId, ptyId) => worktreeTerminalSleep.commitLate(worktreeId, ptyId)
     },
     readyGraphWorkspaces,
     terminalInventory,
@@ -73,6 +72,14 @@ export function createTerminalStopControls(
       getPtyController: () => ptyHost.ptyController,
       getTerminalHandlesForPtyId: (ptyId) => records.getTerminalHandlesForPtyId(ptyId),
       noteWorkspaceSleepStops: (ptyIds) => resume.sleptAgents.noteWorkspaceSleepStops(ptyIds),
+      stillHoldsPane: (ptyId) => {
+        const pty = records.ptysById.get(ptyId)
+        const { paneKey } = records.paneOfPty(pty)
+        const incarnationId = pty?.incarnationId ?? undefined
+        return (
+          !!paneKey && !records.ptyExitFacts.paneHasSuccessorProcess(paneKey, ptyId, incarnationId)
+        )
+      },
       markPaneSleeping,
       emitClientEvent: (event) => events.emitClientEvent(event)
     },
@@ -85,7 +92,8 @@ export function createTerminalStopControls(
   const sharedWorktreeSleeps = new SharedWorktreeSleeps(
     {
       getRepos: () => host.store?.getRepos() ?? [],
-      resolveWorkspaceSelector: (selector) => catalog.resolveWorkspaceSelector(selector)
+      resolveWorkspaceSelector: (selector) => catalog.resolveWorkspaceSelector(selector),
+      savedLocalWorktree: (worktreeId) => catalog.worktreeCatalog.savedLocal(worktreeId)
     },
     worktreeTerminalSleep
   )

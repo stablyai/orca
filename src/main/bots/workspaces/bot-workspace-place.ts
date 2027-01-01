@@ -2,29 +2,27 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   isCrossStoreParentBotOwned,
   type BotWorkspacePlace
-} from '../../../shared/bots/work/bot-spawned-agent-mute'
+} from '#shared/bots/work/bot-spawned-agent-mute'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey,
   type WorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import type { Bot } from '../../../shared/bot-types'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { WorkspaceBotOwner, Worktree } from '../../../shared/worktree/types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import type { WorkspaceBotOwner, Worktree } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { knownHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 
 const REMOTE_BOT_HOME = '\0remote-bot-home'
 
-export type ResolvedWorkspaceBotOwner =
+type ResolvedWorkspaceBotOwner =
   | {
       kind: 'bot'
       installationId?: string
@@ -39,25 +37,13 @@ export type ResolvedWorkspaceBotOwner =
 export type BotWorkspacePlaceStore = {
   getSettings?: () => { botsEnabled?: boolean } | undefined
   getBots?: () => readonly (Pick<Bot, 'folderWorkspaceId'> & { id?: string })[]
-  getFolderWorkspace?: (
-    id: string
-  ) => Pick<FolderWorkspace, 'id' | 'isArchived' | 'botOwner'> | undefined
-  getFolderWorkspaces?: () => readonly Pick<FolderWorkspace, 'id' | 'isArchived' | 'botOwner'>[]
-  getWorktreeMeta?: (id: string) => Pick<WorktreeMeta, 'instanceId' | 'botOwner'> | undefined
-  peekWorktreeMetaForHost?: (
-    id: string,
-    executionHostId: ExecutionHostId
-  ) => Pick<WorktreeMeta, 'instanceId' | 'botOwner'> | undefined
-} & Partial<
-  Pick<
-    RuntimeStore,
-    | 'getWorktreeLineage'
-    | 'getAllWorktreeLineage'
-    | 'getWorkspaceLineage'
-    | 'getAllWorkspaceLineage'
-    | 'getCrossStoreWorkspaceLineage'
-    | 'getAllCrossStoreWorkspaceLineage'
-  >
+} & Pick<
+  RuntimeStore,
+  | 'getFolderWorkspace'
+  | 'peekWorktreeMetaForHost'
+  | 'getWorktreeLineage'
+  | 'getWorkspaceLineage'
+  | 'getCrossStoreWorkspaceLineage'
 >
 
 type BotOwnerRow = Pick<Worktree, 'id' | 'hostId' | 'instanceId' | 'botOwner'> & {
@@ -65,13 +51,94 @@ type BotOwnerRow = Pick<Worktree, 'id' | 'hostId' | 'instanceId' | 'botOwner'> &
   lineage?: { origin?: string } | null
 }
 
-export type BotOwnerWorkspaceInput = {
+type BotOwnerWorkspaceInput = {
   workspaceId: string
   executionHostId?: ExecutionHostId
   botOwner?: WorkspaceBotOwner
   instanceId?: string
   parentWorktreeId?: string | null
   lineageOrigin?: string
+}
+
+export function indexWorkspaceBots(store: BotWorkspacePlaceStore) {
+  const bots = store.getBots?.() ?? []
+  const botByHome = new Map<string, Pick<Bot, 'folderWorkspaceId'> & { id?: string }>()
+  for (const bot of bots) {
+    botByHome.set(folderWorkspaceKey(bot.folderWorkspaceId), bot)
+  }
+  const liveBotIds = store.getBots ? new Set(bots.flatMap((bot) => (bot.id ? [bot.id] : []))) : null
+  return { botByHome, liveBotIds }
+}
+
+/** Reads a workspace's parent: its worktree edge, else its workspace edge, else another store's bot. */
+function parentKeyReader(
+  store: BotWorkspacePlaceStore,
+  workspace: BotOwnerWorkspaceInput,
+  startWorktreeId: string,
+  rowOf: (worktreeId: string) => BotOwnerRow | undefined,
+  instanceIdOf: (worktreeId: string) => string | undefined
+): (key: string) => string | undefined {
+  const worktreeParent = (worktreeId: string, instanceId: string | undefined) => {
+    const edge = store.getWorktreeLineage(worktreeId)
+    if (edge) {
+      const holds =
+        edge.origin !== 'manual' &&
+        (!edge.worktreeInstanceId || edge.worktreeInstanceId === instanceId) &&
+        (!edge.parentWorktreeInstanceId ||
+          edge.parentWorktreeInstanceId === instanceIdOf(edge.parentWorktreeId))
+      return holds ? worktreeWorkspaceKey(edge.parentWorktreeId) : undefined
+    }
+    const row = rowOf(worktreeId)
+    const given = worktreeId === startWorktreeId ? workspace : undefined
+    const parentId = given?.parentWorktreeId ?? row?.parentWorktreeId
+    const origin = given?.lineageOrigin ?? row?.lineage?.origin
+    return parentId && origin !== 'manual' ? worktreeWorkspaceKey(parentId) : undefined
+  }
+
+  const workspaceParent = (key: WorkspaceKey, instanceId: string | undefined) => {
+    const edge = store.getWorkspaceLineage(key)
+    if (!edge || (edge.childInstanceId && edge.childInstanceId !== instanceId)) {
+      return undefined
+    }
+    const parent = parseWorkspaceKey(edge.parentWorkspaceKey)
+    if (parent?.type === 'folder') {
+      const { folderWorkspaceId } = parent
+      if (edge.parentInstanceId && edge.parentInstanceId !== folderWorkspaceId) {
+        return undefined
+      }
+      const folder = store.getFolderWorkspace(folderWorkspaceId)
+      return folder && !folder.isArchived ? edge.parentWorkspaceKey : undefined
+    }
+    const holds =
+      parent?.type === 'worktree' &&
+      edge.origin !== 'manual' &&
+      (!edge.parentInstanceId || edge.parentInstanceId === instanceIdOf(parent.worktreeId))
+    return holds ? edge.parentWorkspaceKey : undefined
+  }
+
+  return (key) => {
+    const scope = parseWorkspaceKey(key)
+    if (!scope) {
+      return undefined
+    }
+    const isFolder = scope.type === 'folder'
+    const workspaceKey = isFolder
+      ? folderWorkspaceKey(scope.folderWorkspaceId)
+      : worktreeWorkspaceKey(scope.worktreeId)
+    const instanceId = isFolder ? scope.folderWorkspaceId : instanceIdOf(scope.worktreeId)
+    const parent =
+      (isFolder ? undefined : worktreeParent(scope.worktreeId, instanceId)) ??
+      workspaceParent(workspaceKey, instanceId)
+    if (parent) {
+      return parent
+    }
+    const remote = store.getCrossStoreWorkspaceLineage(workspaceKey)
+    return remote &&
+      (isFolder || remote.childInstanceId === instanceId) &&
+      isCrossStoreParentBotOwned(remote)
+      ? REMOTE_BOT_HOME
+      : undefined
+  }
 }
 
 /** One host-side resolver: live record stamp, else direct home, else legacy parent-chain walk. */
@@ -81,6 +148,9 @@ export function botOwnerOf(
   options: {
     ownInstallationId?: string
     readExtraHomeFolderIds?: () => readonly string[]
+    botIndex?: ReturnType<typeof indexWorkspaceBots>
+    /** Workspace rows inherit a local bot name, but only their own foreign stamp. */
+    localAncestorsOnly?: true
     rowsByHostIdentity?: ReadonlyMap<string, BotOwnerRow>
   } = {}
 ): ResolvedWorkspaceBotOwner | null {
@@ -90,12 +160,7 @@ export function botOwnerOf(
   const ownInstallationId =
     options.ownInstallationId ?? knownHostInstallationId(getCanonicalUserDataPath())
   const executionHostId = workspace.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-  const bots = store.getBots?.() ?? []
-  const botByHome = new Map<string, Pick<Bot, 'folderWorkspaceId'> & { id?: string }>()
-  for (const bot of bots) {
-    botByHome.set(folderWorkspaceKey(bot.folderWorkspaceId), bot)
-  }
-  const liveBotIds = store.getBots ? new Set(bots.flatMap((bot) => (bot.id ? [bot.id] : []))) : null
+  const { botByHome, liveBotIds } = options.botIndex ?? indexWorkspaceBots(store)
   const isLiveStamp = (
     candidate: WorkspaceBotOwner | undefined
   ): candidate is WorkspaceBotOwner => {
@@ -119,21 +184,14 @@ export function botOwnerOf(
       : worktreeWorkspaceKey(startWorktreeId)
 
   const readMeta = (worktreeId: string) =>
-    store.peekWorktreeMetaForHost
-      ? store.peekWorktreeMetaForHost(worktreeId, executionHostId)
-      : store.getWorktreeMeta?.(worktreeId)
-  const readFolder = (folderId: string) =>
-    store.getFolderWorkspace
-      ? store.getFolderWorkspace(folderId)
-      : store.getFolderWorkspaces?.().find((folder) => folder.id === folderId)
-
+    store.peekWorktreeMetaForHost(worktreeId, executionHostId)
   const rowOf = (worktreeId: string): BotOwnerRow | undefined =>
     options.rowsByHostIdentity?.get(composeWorktreeHostIdentity(executionHostId, worktreeId))
 
   const stampOf = (key: string): WorkspaceBotOwner | undefined => {
     const scope = parseWorkspaceKey(key)
     return scope?.type === 'folder'
-      ? readFolder(scope.folderWorkspaceId)?.botOwner
+      ? store.getFolderWorkspace(scope.folderWorkspaceId)?.botOwner
       : scope?.type === 'worktree'
         ? (rowOf(scope.worktreeId)?.botOwner ?? readMeta(scope.worktreeId)?.botOwner)
         : undefined
@@ -166,93 +224,11 @@ export function botOwnerOf(
   if (direct) {
     return direct
   }
-  let activeFolderIds: Set<string> | null | undefined
-  const isActiveFolder = (folderId: string): boolean => {
-    if (store.getFolderWorkspace) {
-      const folder = store.getFolderWorkspace(folderId)
-      return folder !== undefined && !folder.isArchived
-    }
-    if (activeFolderIds === undefined) {
-      const folders = store.getFolderWorkspaces?.()
-      activeFolderIds = folders
-        ? new Set(folders.filter((f) => !f.isArchived).map((f) => f.id))
-        : null
-    }
-    return activeFolderIds === null || activeFolderIds.has(folderId)
-  }
   const instanceIdOf = (worktreeId: string): string | undefined =>
     worktreeId === startWorktreeId && workspace.instanceId !== undefined
       ? workspace.instanceId
       : (readMeta(worktreeId)?.instanceId ?? rowOf(worktreeId)?.instanceId)
-  const parentOf = (key: string): string | undefined => {
-    const scope = parseWorkspaceKey(key)
-    if (!scope) {
-      return undefined
-    }
-    const workspaceKey: WorkspaceKey =
-      scope.type === 'folder'
-        ? folderWorkspaceKey(scope.folderWorkspaceId)
-        : worktreeWorkspaceKey(scope.worktreeId)
-    const childInstanceId =
-      scope.type === 'folder' ? scope.folderWorkspaceId : instanceIdOf(scope.worktreeId)
-    if (scope.type === 'worktree') {
-      const wtEdge = store.getWorktreeLineage
-        ? store.getWorktreeLineage(scope.worktreeId)
-        : store.getAllWorktreeLineage?.()[scope.worktreeId]
-      if (wtEdge) {
-        if (
-          wtEdge.origin !== 'manual' &&
-          (!wtEdge.worktreeInstanceId || wtEdge.worktreeInstanceId === childInstanceId) &&
-          (!wtEdge.parentWorktreeInstanceId ||
-            wtEdge.parentWorktreeInstanceId === instanceIdOf(wtEdge.parentWorktreeId))
-        ) {
-          return worktreeWorkspaceKey(wtEdge.parentWorktreeId)
-        }
-      } else {
-        const row = rowOf(scope.worktreeId)
-        const inlineParent =
-          scope.worktreeId === startWorktreeId
-            ? (workspace.parentWorktreeId ?? row?.parentWorktreeId)
-            : row?.parentWorktreeId
-        const inlineOrigin =
-          scope.worktreeId === startWorktreeId
-            ? (workspace.lineageOrigin ?? row?.lineage?.origin)
-            : row?.lineage?.origin
-        if (inlineParent && inlineOrigin !== 'manual') {
-          return worktreeWorkspaceKey(inlineParent)
-        }
-      }
-    }
-    const wsEdge = store.getWorkspaceLineage
-      ? store.getWorkspaceLineage(workspaceKey)
-      : store.getAllWorkspaceLineage?.()[workspaceKey]
-    if (wsEdge && (!wsEdge.childInstanceId || wsEdge.childInstanceId === childInstanceId)) {
-      const parentScope = parseWorkspaceKey(wsEdge.parentWorkspaceKey)
-      if (
-        parentScope?.type === 'folder' &&
-        (!wsEdge.parentInstanceId || wsEdge.parentInstanceId === parentScope.folderWorkspaceId) &&
-        isActiveFolder(parentScope.folderWorkspaceId)
-      ) {
-        return wsEdge.parentWorkspaceKey
-      }
-      if (
-        parentScope?.type === 'worktree' &&
-        wsEdge.origin !== 'manual' &&
-        (!wsEdge.parentInstanceId ||
-          wsEdge.parentInstanceId === instanceIdOf(parentScope.worktreeId))
-      ) {
-        return wsEdge.parentWorkspaceKey
-      }
-    }
-    const csEdge = store.getCrossStoreWorkspaceLineage
-      ? store.getCrossStoreWorkspaceLineage(workspaceKey)
-      : store.getAllCrossStoreWorkspaceLineage?.()[workspaceKey]
-    return csEdge &&
-      (scope.type === 'folder' || csEdge.childInstanceId === childInstanceId) &&
-      isCrossStoreParentBotOwned(csEdge)
-      ? REMOTE_BOT_HOME
-      : undefined
-  }
+  const parentOf = parentKeyReader(store, workspace, startWorktreeId, rowOf, instanceIdOf)
 
   const seen = new Set<string>([startKey])
   for (
@@ -261,7 +237,7 @@ export function botOwnerOf(
     current = parentOf(current)
   ) {
     if (current === REMOTE_BOT_HOME) {
-      return { kind: 'remote-bot' }
+      return options.localAncestorsOnly ? null : { kind: 'remote-bot' }
     }
     const homeOwner = homeOwnerOf(current)
     if (homeOwner) {
@@ -269,7 +245,8 @@ export function botOwnerOf(
     }
     const curStamp = stampOf(current)
     if (isLiveStamp(curStamp)) {
-      return { kind: 'bot', ...curStamp }
+      const foreign = ownInstallationId && curStamp.installationId !== ownInstallationId
+      return options.localAncestorsOnly && foreign ? null : { kind: 'bot', ...curStamp }
     }
     seen.add(current)
   }

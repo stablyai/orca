@@ -1,7 +1,6 @@
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ScopedTitleAuthorityObserver } from '../../construction/runtime-session-state-types'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { preserveTerminalRetirementProofs } from '../../terminal/surface/mobile-session-terminal-retirement-proof'
 import { reconcileChatTabIdentities } from '../chat/agent-session-tab-identity'
 import { placeBotHomeInSnapshot, tabListHomeSessionId } from '../chat/bot-home-snapshot'
@@ -33,7 +32,7 @@ export class HeldTabLists {
   constructor(
     private readonly deps: Pick<
       SessionTabListsDeps,
-      'window' | 'host' | 'records' | 'ptyHost' | 'sessions'
+      'mainSurfaces' | 'window' | 'host' | 'records' | 'ptyHost' | 'sessions'
     >,
     private readonly watchers: TabListWatchers
   ) {}
@@ -46,9 +45,7 @@ export class HeldTabLists {
     this.watchers.titleAuthority()?.record(worktreeId)
     const existing = this.byWorkspace.get(worktreeId)
     const placed = this.placeHome(worktreeId, reconcileChatTabIdentities(incoming, existing))
-    const ordered =
-      startedMainTerminalSurfaces(this.deps.host.service)?.withMainOrder(placed, projectedOrder) ??
-      placed
+    const ordered = this.deps.mainSurfaces.started?.withMainOrder(placed, projectedOrder) ?? placed
     // Main-order-only rebuilds are no-ops unless occupant/publication/retirement evidence changed.
     if (
       existing &&
@@ -96,9 +93,9 @@ export class HeldTabLists {
     worktreeId: string,
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsSnapshot {
-    const { host, window } = this.deps
+    const { mainSurfaces, host, window } = this.deps
     if (
-      startedMainTerminalSurfaces(host.service) !== null ||
+      mainSurfaces.started !== null ||
       (windowOwns(worktreeId) && window.hasAuthoritativeWindow())
     ) {
       return snapshot
@@ -107,7 +104,7 @@ export class HeldTabLists {
     if (!homeSessionId) {
       return snapshot
     }
-    const homeTabId = getStructuredAgentSessionHost()?.getSessionTabId(homeSessionId) ?? null
+    const homeTabId = getStructuredAgentSessionHost()?.tabs.getSessionTabId(homeSessionId) ?? null
     return placeBotHomeInSnapshot(snapshot, homeSessionId, homeTabId)
   }
 
@@ -118,7 +115,7 @@ export class HeldTabLists {
     existing: RuntimeMobileSessionTabsSnapshot | undefined
   ): RuntimeMobileSessionTabsSnapshot {
     const { host, records, ptyHost, sessions } = this.deps
-    const own = withOwnSurfacesOnly(snapshot, records.ptysById, host.service)
+    const own = withOwnSurfacesOnly(snapshot, records.ptysById, host.key)
     const proven = preserveTerminalRetirementProofs(own, existing)
     return recordClosedTerminalTabs(recordLastTerminalTabs(proven, existing), existing, {
       session: () => sessions.getWorkspaceSessionForWorktree(worktreeId),

@@ -12,11 +12,15 @@ import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { openBotChatTab, startAndOpenBotChat } from '@/components/bots/chats/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
+import {
+  openBotItemNumber,
+  runBotItemLinkOpen
+} from '@/components/bots/items/opening/bot-item-open'
 import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
-} from '@/components/bots/items/bot-item-file-open'
+} from '@/components/bots/items/opening/bot-item-file-open'
+import { botWishIdOf } from '#shared/bots/wishes/bot-wish-card'
 import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/workspaces/bot-homes'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -29,6 +33,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { fetchBotHomeFolders } from '@/app-shell/ipc-events/bot-link-open'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open-feedback'
+import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
@@ -48,14 +53,22 @@ import {
 } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
 import { openRequestedBotTarget, resolveTargetBot } from './open-requested-bot-target'
+import { showRoutedGroupRoom } from './routed-group-room-open'
 
 /** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
-export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
+export async function applyBotOpenRequest(
+  request: BotOpenRequest,
+  order?: number,
+  hasNewerInput?: (forwardedClickAt?: number) => boolean
+): Promise<void> {
   const { target } = request
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openRequestedBotTarget(request, signal))
   }
-  if (target.kind === 'groupRoom' || target.kind === 'needsYou') {
+  if (target.kind === 'groupRoom') {
+    return showRoutedGroupRoom(request, target.roomId)
+  }
+  if (target.kind === 'needsYou') {
     await openRequestedBotTarget(request)
     return
   }
@@ -134,6 +147,33 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
     // A window main just opened takes this at boot, before the home's folder is in the store.
     await waitForWorkspaceSessionReady()
   }
+  if (target.kind === 'item') {
+    const moved = () =>
+      (target.followChat === true || target.forwardedClickAt !== undefined) &&
+      hasNewerInput?.(target.forwardedClickAt) === true
+    if (moved()) {
+      return
+    }
+    const openKind = target.followChat ? 'owner-activity-item' : 'owner-item'
+    // Session restore skips paired folders. A later selection must win while the owner loads one.
+    return runBotItemLinkOpen(
+      [openKind, request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
+      async (signal, openPage) => {
+        let notified = false
+        const opened = await openRequestedBotTarget(
+          request,
+          signal,
+          (bot) => openPage(bot, () => void (notified = true)),
+          moved
+        )
+        const quiet = opened || notified || signal.aborted || moved()
+        if (!quiet && botWishIdOf(target.uid)) {
+          showOpenRequestFailedToast()
+        }
+      },
+      { ignoreAutomaticSelection: true, supersede: true }
+    )
+  }
   const bot = await resolveTargetBot(request)
   if (!bot) {
     return
@@ -165,10 +205,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
       )
       return
     case 'home':
-    case 'item':
-      if (runFromOwnerRouting(() => openBotHome(bot)) && target.kind === 'item') {
-        runFromOwnerRouting(() => openBotItem(bot, target.uid))
-      }
+      runFromOwnerRouting(() => openBotHome(bot))
       return
     case 'itemNumber': {
       const outcome = await openBotItemNumber({ bot, group: false }, target.number, openBotHome, {
@@ -181,7 +218,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
       return
     }
     case 'settings':
-      runFromOwnerRouting(() => openBotSettings(bot.id, target.place))
+      runFromOwnerRouting(() => openBotSettings(bot, target.place))
       return
     case 'connectors':
       runFromOwnerRouting(() => openBotConnectorsTab(bot, target.entryKey))

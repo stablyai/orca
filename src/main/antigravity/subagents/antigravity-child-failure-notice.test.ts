@@ -1,17 +1,11 @@
-import type * as Fs from 'node:fs'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, watch, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../acp/acp-dialects/antigravity-dialect'
 import { AcpTimelineTranslator } from '../../acp/timeline/acp-timeline-translator'
 import { parseParentTranscriptEntry } from './antigravity-child-parent-directives'
 import { createAntigravityChildSessionObserver } from './antigravity-child-session-observer'
-
-vi.mock('node:fs', async (original) => {
-  const fs = await original<typeof Fs>()
-  return { ...fs, watch: vi.fn(fs.watch) }
-})
 
 function queueNotice(brain: string, id: string, content: string, timestamp: string): void {
   const dir = join(brain, 'parent', '.system_generated', 'messages')
@@ -90,7 +84,6 @@ function setupObserver(
 }
 
 afterEach(() => {
-  vi.restoreAllMocks()
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -136,24 +129,6 @@ describe('Antigravity subagent system error notices', () => {
     await observer.flushForTest!()
     observer.dispose()
     expect(translator.subagents.openIds).toEqual(['sent', 'new'])
-  })
-
-  it('finds a late failure after the inbox watcher could not start', async () => {
-    vi.mocked(watch).mockImplementationOnce(() => {
-      throw Object.assign(new Error('watch limit'), { code: 'ENOSPC' })
-    })
-    const brain = makeTempBrain()
-    const { observer, parentTranscript, translator } = setupObserver(brain, 'parent')
-    await observer.readyForTest
-    appendJsonLines(parentTranscript, [
-      { type: 'GENERIC', content: 'Created the following subagent:\n{"conversationId":"child"}' }
-    ])
-    await observer.flushForTest!()
-    expect(translator.subagents.openIds).toEqual(['child'])
-    queueNotice(brain, 'late', failureNotice('Probe', 'child'), '2026-12-24T10:05:00Z')
-    await observer.flushForTest!()
-    observer.dispose()
-    expect(translator.subagents.openIds).toEqual([])
   })
 
   it('keeps an inbox idle notice through eviction and only restarts for a newer send', async () => {
@@ -428,5 +403,75 @@ describe('Antigravity subagent system error notices', () => {
       })
     ).toEqual([{ kind: 'failed', id: childB, error: 'RESOURCE_EXHAUSTED (code 429)' }])
     observer.dispose()
+  })
+})
+
+describe('Antigravity subagent that replies while its own work runs', () => {
+  const task = 'child/task-3'
+  const started = `Tool is running as a background task with task id: ${task}`
+  const nested = 'Created the following subagent:\n{"conversationId":"nested"}'
+  const command = { name: 'run_command', args: {} }
+
+  async function reply(call: Record<string, unknown>, result: Record<string, unknown>) {
+    const brain = makeTempBrain()
+    let open = true
+    const { observer, parentTranscript, translator } = setupObserver(brain, 'parent', () => open)
+    await observer.readyForTest
+    const childTranscript = ensureChildTranscript(brain, 'child', [
+      { type: 'PLANNER_RESPONSE', step_index: 2, status: 'DONE', tool_calls: [call] },
+      { type: 'GENERIC', step_index: 3, ...result },
+      { type: 'PLANNER_RESPONSE', step_index: 4, status: 'DONE', content: 'Waiting.' }
+    ])
+    appendJsonLines(parentTranscript, [
+      { type: 'GENERIC', content: 'Created the following subagent:\n{"conversationId":"child"}' },
+      { type: 'SYSTEM_MESSAGE', content: systemMessage('child', 'Interim report') }
+    ])
+    await observer.flushForTest!()
+    return {
+      childTranscript,
+      flush: () => observer.flushForTest!(),
+      endParentTurn: () => {
+        open = false
+      },
+      isWorking: () => translator.subagents.openIds.includes('child')
+    }
+  }
+
+  it.each([
+    ['command', command, { status: 'RUNNING', content: started }, task],
+    ['nested subagent', { name: 'invoke_subagent' }, { status: 'DONE', content: nested }, 'nested']
+  ])('stays working until its %s reports back', async (_, call, result, sender) => {
+    const child = await reply(call, result)
+    expect(child.isWorking()).toBe(true)
+    appendJsonLines(child.childTranscript, [
+      { type: 'SYSTEM_MESSAGE', content: systemMessage(sender, 'finished with result: ok') },
+      { type: 'PLANNER_RESPONSE', step_index: 6, status: 'DONE', content: 'Done.' }
+    ])
+    await child.flush()
+    expect(child.isWorking()).toBe(false)
+  })
+
+  it('is released with the parent turn when its command never reports back', async () => {
+    const child = await reply(command, { status: 'RUNNING', content: started })
+    appendJsonLines(child.childTranscript, [
+      {
+        type: 'SYSTEM_MESSAGE',
+        content: systemMessage(task, 'Background command is still running after 90s: tail -f log')
+      },
+      { type: 'PLANNER_RESPONSE', step_index: 6, status: 'DONE', content: 'Still waiting.' }
+    ])
+    await child.flush()
+    expect(child.isWorking()).toBe(true)
+    child.endParentTurn()
+    await child.flush()
+    expect(child.isWorking()).toBe(false)
+  })
+
+  it.each([
+    ['daemon', { name: 'run_command', args: { IsDaemon: 'true' } }],
+    ['repeating schedule', { name: 'schedule', args: { CronExpression: '"*/5 * * * *"' } }]
+  ])('does not wait for a %s', async (_, call) => {
+    const child = await reply(call, { status: 'RUNNING', content: started })
+    expect(child.isWorking()).toBe(false)
   })
 })

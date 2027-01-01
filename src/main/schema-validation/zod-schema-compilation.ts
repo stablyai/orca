@@ -1,5 +1,5 @@
 import { compile, type ZodType } from 'zod'
-import { unwrapLazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { unwrapLazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const compiledSchemas = new WeakMap<ZodType, ZodType>()
 

@@ -12,15 +12,15 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+} from '#shared/execution-host/execution-host'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   relayedWslHostOf,
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const subscribeToNothing = (): (() => void) => () => {}
 const readNull = (): null => null
 
 /**
@@ -64,6 +64,7 @@ export function useBotComputerLabel(hostId: ExecutionHostId): string | null {
 }
 
 const NO_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
+const EMPTY_LABEL_LIST: readonly string[] = []
 
 /**
  * useBotHostLabel for a list: one store selector for the distinct paired servers, so a picker's
@@ -101,9 +102,11 @@ export function useBotHostLabels(
   )
   const labels = useAppStore(
     useShallow((state) =>
-      recomputeOn([relayed], () =>
-        remote.map((hostId) => selectExecutionHostDisplayLabel(state, hostId))
-      )
+      remote.length === 0
+        ? EMPTY_LABEL_LIST
+        : recomputeOn([relayed], () =>
+            remote.map((hostId) => selectExecutionHostDisplayLabel(state, hostId))
+          )
     )
   )
   return useMemo(

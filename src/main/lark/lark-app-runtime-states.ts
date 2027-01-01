@@ -1,5 +1,5 @@
 // Projects stored Feishu/Lark credentials plus live WS/REST/state snapshots into UI runtime rows.
-import { botLarkServiceName } from '../../shared/bot-types'
+import { botLarkServiceName } from '#shared/bot-types'
 import type { LarkCredentialStore } from './lark-credential-store'
 import type { LarkAppRuntimeState } from './lark-host-service-types'
 import type { LarkRestClient } from './lark-rest-client'
@@ -34,6 +34,7 @@ export async function listLarkAppStates(
       ...(wsFailureDetail ? { wsFailureDetail } : {}),
       wsHistory: host.wsManager.getConnectionHistory(meta.appId),
       apiErrors: clients.get(meta.appId)?.lastErrors() ?? [],
+      ...(clients.get(meta.appId)?.quotaPause() ? { overQuota: true } : {}),
       ...(!meta.ownerOpenId ? { pairingCode: host.router.ensurePairingCode(meta.appId) } : {}),
       ...(last !== undefined ? { lastInboundMessageAt: last } : {})
     }

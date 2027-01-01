@@ -7,6 +7,7 @@ import {
   requestScrollToCurrentWorkspaceReveal,
   requestScrollToCurrentWorkspaceRevealAndRename
 } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { workspaceRenameUnsupportedReason } from '@/lib/app-commands/workspace-rename-target'
@@ -23,7 +24,8 @@ function openSidebarNow(): void {
 export function revealCurrentWorkspace(): void {
   const target = readSidebarRevealTarget()
   if (target.section === 'none') {
-    toast.info(revealCurrentReasonText(target.reason, translate))
+    const threadListOnly = showsThreadListOnly(useAppStore.getState().settings)
+    toast.info(revealCurrentReasonText(target.reason, threadListOnly, translate))
     return
   }
   openSidebarNow()

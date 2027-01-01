@@ -8,12 +8,13 @@ import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger,
   WslMoveOrchestratorUserAction
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { WSL_MOVE_NOTICE_SKIPPED_MAX } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveVisibleNotice } from '#shared/wsl-move/wsl-move-orchestrator-notice'
 import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import { parkedNeedsAttention } from './wsl-move-orchestrator-park'
-import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 import {
   WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
   wslMoveBackoffOverADay
@@ -29,7 +30,11 @@ export function withWslMoveOwnMoveNotice(
   if (context.trigger === 'user' || record.userAsked) {
     // The user's own move got through: what Orca's own moves could not do is moot.
     if (outcome.next === 'done' || outcome.next === 'waiting') {
-      return withoutWslMoveNeedsAttention(next)
+      const settled = withoutWslMoveUsersPart(withoutWslMoveNeedsAttention(next))
+      // Their Retry has no dialog to say that some projects are left.
+      return outcome.later
+        ? withWslMoveNotice(settled, { ...movedNotice(outcome), byUser: true })
+        : settled
     }
     if (outcome.next === 'idle') {
       // Their Retry or Check again has no dialog: what stays is told now, whatever was told before.
@@ -52,6 +57,23 @@ export function withWslMoveOwnMoveNotice(
   return !earned && outcome.next === 'idle' && outcome.settled
     ? withSkippedSeen(told, outcome)
     : told
+}
+
+/** Added to those of an earlier move the user has not dismissed. */
+export function withWslMoveUnlistedWorkspaces(
+  record: WslMoveOrchestratorRecord,
+  found: readonly string[]
+): WslMoveOrchestratorRecord {
+  const earlier = record.unlistedWorkspaces
+  const names = [...(earlier?.names ?? []), ...found]
+  const more = (earlier?.more ?? 0) + Math.max(0, names.length - WSL_MOVE_NOTICE_SKIPPED_MAX)
+  return {
+    ...record,
+    unlistedWorkspaces: {
+      names: names.slice(0, WSL_MOVE_NOTICE_SKIPPED_MAX),
+      ...(more > 0 ? { more } : {})
+    }
+  }
 }
 
 /** The left-behind notice for an idle outcome's list, or null when it listed nothing. */
@@ -175,20 +197,35 @@ export function withoutWslMoveNeedsAttention(
   return rest
 }
 
+/** A newer move of the user's own says anew what is left. */
+export function withoutWslMoveUsersPart(
+  record: WslMoveOrchestratorRecord
+): WslMoveOrchestratorRecord {
+  const { notice, ...rest } = record
+  return notice?.kind === 'moved' && notice.byUser ? rest : record
+}
+
+function movedNotice(
+  outcome: Extract<WslMoveOutcome, { next: 'done' | 'waiting' }>
+): Extract<WslMoveOrchestratorNotice, { kind: 'moved' }> {
+  const { migrationId, later, skipped, skippedMore } = outcome
+  return {
+    kind: 'moved',
+    migrationId,
+    ...(outcome.next === 'waiting' ? { pending: true as const } : {}),
+    ...(later ? { later } : {}),
+    ...(skipped ? { skipped } : {}),
+    ...(skippedMore ? { skippedMore } : {})
+  }
+}
+
 function earnedNotice(
   record: WslMoveOrchestratorRecord,
   next: WslMoveOrchestratorRecord,
   outcome: WslMoveOutcome
 ): WslMoveOrchestratorNotice | null {
   if (outcome.next === 'done' || outcome.next === 'waiting') {
-    const { migrationId, skipped, skippedMore } = outcome
-    return {
-      kind: 'moved',
-      migrationId,
-      ...(outcome.next === 'waiting' ? { pending: true as const } : {}),
-      ...(skipped ? { skipped } : {}),
-      ...(skippedMore ? { skippedMore } : {})
-    }
+    return movedNotice(outcome)
   }
   if (outcome.next === 'idle') {
     // Nothing it could move, only projects that stay: told when a repo is new to the list.
@@ -231,6 +268,9 @@ export function trackWslMoveCommit(
 ): void {
   if (previous?.state.kind !== next.state.kind || previous.attempts !== next.attempts) {
     ports.track(trigger, next, cause)
+  } else if (cause && next.state.kind === 'parked' && previous?.appVersion !== next.appVersion) {
+    // A new build's one retry, refused again: without a row nothing says what still stops it.
+    ports.track(trigger, next, cause, { kind: 'still-parked' })
   }
   if (wslMoveBackoffOverADay(next.state)) {
     // Why cause: a dismissal also commits; the row waits for the failure that has a reason.

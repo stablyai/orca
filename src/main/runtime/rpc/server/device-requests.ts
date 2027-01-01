@@ -73,13 +73,15 @@ export class DeviceRequests {
       stager?: AdmittedRpcRequest['stager']
       /** Stamped on this connection's status.get, beside the runtime's own capabilities. */
       connectionCapabilities?: readonly string[]
+      /** Monotonic timestamp when the transport frame reached the server. */
+      receivedAt?: number
     },
     paired: Partial<PairedDeviceContext> = {}
   ): Promise<void> {
     const { principal, callerScope } = device
 
     const longPoll = classifyRuntimeLongPoll(request)
-    const rejection = this.host.longPolls.admit(longPoll, device.deviceId)
+    const rejection = this.host.longPolls.admit(longPoll, ws)
     if (rejection) {
       reply(JSON.stringify(this.host.buildError(request.id, 'runtime_busy', rejection)))
       return
@@ -119,7 +121,7 @@ export class DeviceRequests {
     )
     if (channel && 'error' in channel) {
       abortRegistration?.dispose()
-      this.host.longPolls.release(longPoll, device.deviceId)
+      this.host.longPolls.release(longPoll, ws)
       reply(JSON.stringify(this.host.buildError(request.id, 'bad_request', channel.error)))
       return
     }
@@ -159,6 +161,7 @@ export class DeviceRequests {
         // Diet only mobile payloads; retain full web/desktop replies.
         clientKind: device.scope,
         callerScope,
+        receivedAt: device.receivedAt,
         // A stream on a channel reads by what its own socket would have declared.
         clientCapabilities: channel?.capabilities.current ?? caps,
         capabilitySource: channel?.capabilities ?? authenticatedSocket?.capabilitySource,
@@ -173,7 +176,7 @@ export class DeviceRequests {
       })
     } finally {
       abortRegistration?.dispose()
-      this.host.longPolls.release(longPoll, device.deviceId)
+      this.host.longPolls.release(longPoll, ws)
     }
   }
 

@@ -10,7 +10,7 @@ import { sanitizeCrashReportString } from './crash-report-redaction'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 export type CrashReportStatus = 'pending' | 'sent' | 'dismissed'
-export type CrashReportSource = 'renderer' | 'child'
+type CrashReportSource = 'renderer' | 'child'
 
 export type CrashReportDetailValue = string | number | boolean | null
 export type CrashReportBreadcrumbData = Record<string, CrashReportDetailValue>
@@ -43,7 +43,7 @@ export type CrashReportRecord = {
   details: Record<string, CrashReportDetailValue>
   breadcrumbs?: CrashReportBreadcrumb[]
 }
-export type UncapturedCrashReportContext = {
+type UncapturedCrashReportContext = {
   reportSource: 'help_menu' | 'requested_report_unavailable'
   createdAt: string
   appVersion: string
@@ -60,7 +60,7 @@ export type CrashReportCreateInput = Omit<
   details: Record<string, unknown>
   breadcrumbs?: CrashReportBreadcrumbInput[]
 }
-export type ReactErrorBoundarySurface =
+type ReactErrorBoundarySurface =
   | 'app-root'
   | 'web-root'
   | 'workspace-shell'

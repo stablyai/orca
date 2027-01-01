@@ -1,5 +1,5 @@
-import type { BrowserHistoryEntry } from '../../shared/browser/workspaces/browser-workspace-types'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type BrowserHistorySqliteFormat = 'chromium' | 'firefox' | 'safari'
 
@@ -9,6 +9,16 @@ export type BrowserHistorySqliteReadResult =
   | { status: 'locked' }
   | { status: 'permission-denied' }
   | { status: 'error' }
+
+export type BrowserHistoryWorkerResult =
+  | BrowserHistorySqliteReadResult
+  | { status: 'count'; count: number }
+
+export function browserHistoryCountResult(
+  result: BrowserHistoryWorkerResult
+): BrowserHistoryWorkerResult {
+  return result.status === 'ok' ? { status: 'count', count: result.entries.length } : result
+}
 
 export function browserHistoryReadFailure(): BrowserHistorySqliteReadResult {
   return { status: 'error' }
@@ -27,11 +37,17 @@ function isBrowserHistoryEntry(value: unknown): value is BrowserHistoryEntry {
   )
 }
 
-export function parseBrowserHistoryReadResult(
-  value: unknown
-): BrowserHistorySqliteReadResult | null {
+export function parseBrowserHistoryReadResult(value: unknown): BrowserHistoryWorkerResult | null {
   if (!isPlainRecord(value) || typeof value.status !== 'string') {
     return null
+  }
+  if (
+    value.status === 'count' &&
+    typeof value.count === 'number' &&
+    Number.isSafeInteger(value.count) &&
+    value.count >= 0
+  ) {
+    return { status: 'count', count: value.count }
   }
   if (
     value.status === 'missing' ||

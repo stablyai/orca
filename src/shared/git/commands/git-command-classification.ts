@@ -78,6 +78,7 @@ function hasBranchMutationFlag(args: readonly string[]): boolean {
 
 // Match actions only at the first non-flag argument; worktree remove list may delete a worktree named list.
 const READ_ACTION_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
+  'fsmonitor--daemon': new Set(['status']),
   reflog: new Set(['show']),
   remote: new Set(['get-url']),
   submodule: new Set(['status']),

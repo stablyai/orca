@@ -4,7 +4,7 @@ import {
   isUnsettledQueuedMessage,
   type QueuedMessageRow
 } from '../../native-chat/agent-session-journal/queued-messages/queued-message-table'
-import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type { MoveRunChat } from '../../automations/run-history/run-writer'
 import { moveBotRunSends } from '../runs/bot-run-send-follow'
 
@@ -104,6 +104,7 @@ export async function carryQueuedMessages(
           body: card.body,
           ...(options ? { options } : {}),
           ...(hold ? { holdReason: hold } : {}),
+          ...(card.followsChatModel ? { followsChatModel: true } : {}),
           ...(card.unattended !== undefined ? { unattended: card.unattended } : {})
         })
         moveBotRunSends(host, card, from, to)

@@ -1,8 +1,13 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { SidebarRevealNoneReason } from '#shared/sidebar-list/sidebar-reveal-target'
+import { sidebarListTitle } from '../../use-sidebar-list-title'
 
 /** Why Reveal current can't act: the button's tooltip and the shortcut's toast. */
-export function revealCurrentReasonText(reason: SidebarRevealNoneReason, t: Translate): string {
+export function revealCurrentReasonText(
+  reason: SidebarRevealNoneReason,
+  threadListOnly: boolean,
+  t: Translate
+): string {
   switch (reason) {
     case 'no-workspace':
       return t('sidebar.revealCurrent.noWorkspace', 'Nothing is open')
@@ -11,7 +16,11 @@ export function revealCurrentReasonText(reason: SidebarRevealNoneReason, t: Tran
     case 'archived':
       return t('sidebar.revealCurrent.archived', 'Archived workspaces aren’t listed in the sidebar')
     case 'projects-hidden':
-      return t('sidebar.revealCurrent.projectsHidden', 'Show Projects to reveal this workspace')
+      return t(
+        'sidebar.revealCurrent.projectsHidden',
+        'Show {{section}} to reveal this workspace',
+        { section: sidebarListTitle(threadListOnly, t) }
+      )
     case 'bots-off':
       return t(
         'sidebar.revealCurrent.botsOff',

@@ -1,4 +1,4 @@
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type HookProcessOutcome = { success: boolean; output: string; exitCode?: number }
 

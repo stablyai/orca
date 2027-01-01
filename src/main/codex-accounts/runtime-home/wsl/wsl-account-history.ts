@@ -1,5 +1,5 @@
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { LazyWslCodexAccountHistoryLaunches } from '../../../codex/history/shared-store/lazy-wsl-codex-account-history'
 import type { Store } from '../../../persistence/loading-store/store'
 import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'

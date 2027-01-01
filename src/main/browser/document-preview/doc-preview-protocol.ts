@@ -1,12 +1,13 @@
 import { session } from 'electron'
+import { DOC_PREVIEW_CONTENT_SECURITY_POLICY } from '#shared/document-preview/doc-preview-content-security-policy'
 import {
   DOC_PREVIEW_PARTITION,
   DOC_PREVIEW_SCHEME,
   parseDocPreviewUrl
-} from '../../../shared/document-preview/doc-preview-scheme'
+} from '#shared/document-preview/doc-preview-scheme'
 import { installBrowserSessionPartitionPoliciesSync } from '../sessions/partition-policies/browser-session-partition-policies'
 import { holdBrowserSessionWebRequest } from '../sessions/requests/browser-session-web-request-owner'
-import { MAX_FILE_RANGE_READ_BYTES } from '../../../shared/file-content/file-range-read'
+import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
 
 let docPreviewSession: Electron.Session | null = null
 
@@ -20,20 +21,6 @@ export function getDocPreviewSession(): Electron.Session {
 export function isDocPreviewSession(candidate: Electron.Session): boolean {
   return docPreviewSession !== null && candidate === docPreviewSession
 }
-
-// Block outbound requests that could exfiltrate grant-readable files.
-// DNS prefetch bypasses these hooks; the guest renderer disables it.
-const DOC_PREVIEW_CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "frame-src 'self'",
-  "object-src 'none'"
-  // Electron 43 ignores WebRTC CSP; installDocPreviewGuestPolicy enforces IP handling.
-].join('; ')
 
 function notFound(message: string): Response {
   return new Response(message, {
@@ -88,6 +75,10 @@ export async function handleDocPreviewRequest(request: Request): Promise<Respons
     // Media streams by range, so seeking works and a long video never sits in memory.
     const { createMediaRangeResponse } = await import('../../media/media-range-response')
     return createMediaRangeResponse(request, outcome.contentType, outcome.media)
+  }
+  if (!request.signal.aborted && !grant.owner.fileAccess && request.mode !== 'navigate') {
+    const { trackDocPreviewSubresource } = await import('./doc-preview-retention')
+    trackDocPreviewSubresource(grant.id, relativePath)
   }
   const headers = {
     'Content-Type': outcome.contentType,

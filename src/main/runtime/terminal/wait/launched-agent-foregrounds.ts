@@ -4,9 +4,9 @@ import {
   readExactAgentForeground,
   readAdoptedRootAgentForeground,
   type LaunchedAgentHost,
-  type ExactAgentName,
-  type LaunchedAgentForeground
+  type ExactAgentName
 } from './launched-agent-foreground'
+import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 import { ptyPathFlavor } from '../output/terminal-cwd-tracker'
 import { reattachedRestTitleAgent } from './reattached-rest-title'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -14,7 +14,7 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import type { ReattachedAgentStatus } from '../output/reattached-agent-status'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-export type LaunchedAgentForegroundsHost = {
+type LaunchedAgentForegroundsHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getPtyController(): RuntimePtyController | null
   getOutputSequence(ptyId: string): number

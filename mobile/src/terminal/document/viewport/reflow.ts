@@ -15,18 +15,8 @@ export function reflow(scope: TerminalDocumentScope, cols: number, rows: number)
   if (nextCols === scope.term.cols && nextRows === scope.term.rows) {
     return
   }
-  const buffer = scope.term.buffer.active
-  // Preserve distance from bottom across rewrap, including bottom-pinned readers.
-  const wasAtBottom = buffer.viewportY >= buffer.baseY
-  const distanceFromBottom = buffer.baseY - buffer.viewportY
   scope.initRows = nextRows
   resizeTerminal(scope, nextCols, nextRows)
-  const rewrapped = scope.term.buffer.active
-  if (wasAtBottom) {
-    scope.term.scrollToBottom()
-  } else {
-    scope.term.scrollLines(rewrapped.baseY - distanceFromBottom - rewrapped.viewportY)
-  }
   applyFitScale(scope, 'reflow-msg')
   updateScrollIndicator(scope, false)
   emitKeyboardAvoidanceMetrics(scope)

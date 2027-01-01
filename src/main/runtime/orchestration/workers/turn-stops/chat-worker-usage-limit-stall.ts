@@ -1,3 +1,4 @@
+import { AWAKE_CLOCK_SLEEP_GAP_MS } from '../../../../power/awake-clock'
 import { readChatWorkerUsageLimit } from './chat-worker-usage-limit-read'
 import { openDispatchIds } from './restart-worker-stop-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
@@ -32,7 +33,7 @@ const MAX_TIMER_MS = 2 ** 31 - 1
 
 type Timer = (run: () => unknown, delayMs: number) => { cancel: () => void }
 
-export type UsageLimitStallDeps = WorkerTurnStopReportDeps & {
+type UsageLimitStallDeps = WorkerTurnStopReportDeps & {
   setTimer: Timer
   now: () => number
   /** When this process started: a deadline that passed while Orca was down waits out the grace. */
@@ -63,8 +64,12 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
   private readonly exhausted = new Map<string, string | undefined>()
   private probe: { cancel: () => void } | undefined
   private rescan = false
+  /** When this process started, or went on after the computer slept through a deadline. */
+  private runningSince: number
 
-  constructor(private readonly deps: UsageLimitStallDeps) {}
+  constructor(private readonly deps: UsageLimitStallDeps) {
+    this.runningSince = deps.startedAt
+  }
 
   /** Timers still armed, for tests that check departed workers leave none behind. */
   get size(): number {
@@ -85,7 +90,7 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
         this.schedule(
           dispatchId,
           stall.report,
-          Math.max(stall.due, this.deps.startedAt + USAGE_LIMIT_STALL_STARTUP_GRACE_MS)
+          Math.max(stall.due, this.runningSince + USAGE_LIMIT_STALL_STARTUP_GRACE_MS)
         )
       }
     } catch (error) {
@@ -216,8 +221,17 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
   private schedule(dispatchId: string, report: string, at: number, failures = 0): void {
     this.armed.get(dispatchId)?.cancel()
     const owner = Symbol(dispatchId)
-    const delay = Math.min(MAX_TIMER_MS, Math.max(0, at - this.deps.now()))
-    const timer = this.deps.setTimer(() => this.fire(dispatchId, report, failures, owner), delay)
+    const armedAt = this.deps.now()
+    const delay = Math.min(MAX_TIMER_MS, Math.max(0, at - armedAt))
+    const timer = this.deps.setTimer(() => {
+      const now = this.deps.now()
+      // This late, the computer slept through it: as after a start, Orca's sweep goes first.
+      if (now - armedAt - delay > AWAKE_CLOCK_SLEEP_GAP_MS) {
+        this.runningSince = now
+        return this.schedule(dispatchId, report, now + USAGE_LIMIT_STALL_STARTUP_GRACE_MS, failures)
+      }
+      return this.fire(dispatchId, report, failures, owner)
+    }, delay)
     this.armed.set(dispatchId, { report, cancel: timer.cancel, owner })
   }
 
@@ -272,11 +286,11 @@ export class ChatWorkerUsageLimitStalls implements UsageLimitStallTimers {
         return
       }
       const later = laterContinue(current, now)
-      // Just started, Orca's sweep may not have reached a continue that is due: let it.
+      // Just started or woken, Orca's sweep may not have reached a continue that is due: let it.
       if (
         current?.continues &&
         later === undefined &&
-        now < this.deps.startedAt + USAGE_LIMIT_STALL_STARTUP_DEFER_MS
+        now < this.runningSince + USAGE_LIMIT_STALL_STARTUP_DEFER_MS
       ) {
         this.schedule(dispatchId, report, now + STARTUP_RECHECK_MS)
         return

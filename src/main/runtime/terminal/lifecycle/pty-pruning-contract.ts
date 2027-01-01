@@ -24,6 +24,8 @@ export type PtyPruning = {
     ptyId: string,
     { replacesExisting, postSpawnSequence }: ReplacedProcessOutput
   ): void
+  /** An exited process's title and status stay for display until a new process takes its id. */
+  resetStateLeftByExitedProcess(ptyId: string): void
   pruneDisconnectedPtyTranscript(pty: RuntimePtyWorktreeRecord): void
   pruneDisconnectedPtyRecords(): void
   /** What an exit and a prune both forget: screens, scan state, trackers and spawn facts. */

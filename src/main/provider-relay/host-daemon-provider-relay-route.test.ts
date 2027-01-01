@@ -1,10 +1,11 @@
+// @orca-isolated-worker -- It ends with terminal starts held until exit, which nothing takes back.
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { daemonRuntimeDirFor } from '../daemon/endpoint/publication/daemon-runtime-dir'
 import {
   getDaemonPidPath,
@@ -284,4 +285,18 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
       )
     ).rejects.toBeInstanceOf(TerminalUpdateAdmissionClosedError)
   })
+})
+
+// Race: disconnecting the daemon first left that chat's close waiting 20 s on a dead connection.
+it('keeps the daemon until chat shutdown ends, even when no chat is attached yet at quit', async () => {
+  const shutdown = Promise.withResolvers<void>()
+  let settled = false
+  const detaches = providerRelayDetachesSettled(shutdown.promise).then(() => {
+    settled = true
+  })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(settled).toBe(false)
+
+  shutdown.resolve()
+  await detaches
 })

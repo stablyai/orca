@@ -77,6 +77,8 @@ export type KeybindingActionId =
   | 'tab.reopenClosed'
   | 'tab.moveLeft'
   | 'tab.moveRight'
+  | 'tab.focusNextPane'
+  | 'tab.focusPreviousPane'
   | 'tab.nextSameType'
   | 'tab.previousSameType'
   | 'tab.nextAllTypes'
@@ -87,7 +89,11 @@ export type KeybindingActionId =
   | 'tab.selectByIndex'
   | 'tab.openQuickCommandsMenu'
   | 'browser.find'
+  | 'chat.moveEarlier'
+  | 'chat.moveLater'
   | 'chat.find'
+  | 'chat.increaseEffort'
+  | 'chat.decreaseEffort'
   | 'browser.back'
   | 'browser.forward'
   | 'browser.reload'
@@ -250,4 +256,6 @@ export type FindKeybindingConflictOptions = {
   relevantActionIds?: Iterable<KeybindingActionId>
   /** Include native interception for Settings writes, diagnostics and inherited defaults; saved overrides use scope-only checks. */
   includeMainProcessInterception?: boolean
+  /** Settings and save checks only; the inherited-defaults resolver must not drop tab chords for it. */
+  includeWorkspaceCapture?: boolean
 }

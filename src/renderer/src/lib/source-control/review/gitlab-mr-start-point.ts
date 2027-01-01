@@ -1,7 +1,8 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import type { GitLabMrStartPoint } from '../../../../../shared/worktree/types'
+import { REVIEW_START_POINT_REPLY_TIMEOUT_MS } from '#shared/worktree/creation/worktree-create-timeout'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import type { GitLabMrStartPoint } from '#shared/worktree/types'
 import { reviewStartPointErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export async function resolveGitLabMrStartPointForRepo({
@@ -33,7 +34,7 @@ export async function resolveGitLabMrStartPointForRepo({
           target,
           'worktree.resolveMrBase',
           { repo: repoId, ...mrFields },
-          { timeoutMs: 30_000 }
+          { timeoutMs: 30_000, responseTimeoutMs: REVIEW_START_POINT_REPLY_TIMEOUT_MS }
         )
   if ('error' in result) {
     throw new Error(reviewStartPointErrorText(result))

@@ -1,3 +1,4 @@
+import { setSshHostUnmovedProjectsCheck } from '../../providers/ssh-host-not-served-error'
 import type { SshConnectionStore } from './ssh-connection-store'
 import type { SshConnectionManager } from '../connection/ssh-connection-manager'
 import type {
@@ -6,9 +7,9 @@ import type {
   SshTargetAddResult,
   SshTargetCreateInput,
   SshTargetUpdateInput
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 
-/** Keep runtime SSH access free of Electron imports from ipc/ssh.ts. Resolve callbacks on each call because handler registration may replace the manager. */
+/** Keep runtime SSH access free of Electron imports from ipc/ssh/ssh.ts. Resolve callbacks on each call because handler registration may replace the manager. */
 
 /** orcad has no SSH stack yet still advertises ssh.target-management.v1, so clients show this. */
 export const SSH_TARGET_MANAGEMENT_UNSERVED_MESSAGE =
@@ -32,6 +33,9 @@ let registeredGetSshState: ((targetId: string) => SshConnectionState | undefined
 
 export function setSshTargetRegistryStore(store: SshConnectionStore | null): void {
   sshStore = store
+  setSshHostUnmovedProjectsCheck((targetId) =>
+    Boolean(store?.getTarget(targetId)?.orcadFence?.sourceChangedAt)
+  )
 }
 
 export function getSshTargetRegistryStore(): SshConnectionStore | null {

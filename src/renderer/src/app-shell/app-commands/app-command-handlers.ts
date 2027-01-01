@@ -4,6 +4,8 @@ import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/flo
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { renameCurrentWorkspace, revealCurrentWorkspace } from './current-workspace-sidebar-actions'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { setShowSleepingWorkspacesKeepingActiveRow } from '@/components/sidebar/worktree-list/controls/sleeping-workspaces-visibility'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
@@ -33,13 +35,12 @@ import type { useAppShortcutActions } from '@/hooks/app-commands/use-app-shortcu
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
-export type AppShortcutActions = ReturnType<typeof useAppShortcutActions>
+type AppShortcutActions = ReturnType<typeof useAppShortcutActions>
 
 export type AppShortcutState = {
   activeView: AppStoreState['activeView']
   activeWorktreeId: AppStoreState['activeWorktreeId']
   actions: AppShortcutActions
-  creationLayoutActive: boolean
   /** From the keybinding snapshot: false keeps floating chords and maximize inert. */
   floatingWorkspaceShortcutsActive: boolean
   floatingTerminalOpen: boolean
@@ -63,7 +64,6 @@ export function createAppCommandHandlers(
     activeView,
     activeWorktreeId,
     actions,
-    creationLayoutActive,
     floatingWorkspaceShortcutsActive,
     floatingTerminalOpen,
     keybindings,
@@ -72,7 +72,10 @@ export function createAppCommandHandlers(
     workspaceChromeActive
   } = state
   const floatingWorkspaceFocused = isFloatingWorkspacePanelFocused()
-  const rightSidebarRevealable = rightSidebarVisibility.canRevealRightSidebar(state)
+  const rightSidebarRevealable = rightSidebarVisibility.canRevealRightSidebar({
+    activeView,
+    creationLayoutActive: selectPendingCreationShown(useAppStore.getState())
+  })
   const claim = (actionId: KeybindingActionId, run: () => void): boolean => {
     input?.preventDefault()
     if (
@@ -109,8 +112,11 @@ export function createAppCommandHandlers(
     [
       'worktree.history.back',
       () => {
-        const { activeModal } = useAppStore.getState()
-        if (creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })) {
+        const store = useAppStore.getState()
+        if (
+          selectPendingCreationShown(store) ||
+          !canNavigateWorktreeHistory({ activeView, activeModal: store.activeModal })
+        ) {
           return false
         }
         return claim('worktree.history.back', () => useAppStore.getState().goBackWorktree())
@@ -119,8 +125,11 @@ export function createAppCommandHandlers(
     [
       'worktree.history.forward',
       () => {
-        const { activeModal } = useAppStore.getState()
-        if (creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })) {
+        const store = useAppStore.getState()
+        if (
+          selectPendingCreationShown(store) ||
+          !canNavigateWorktreeHistory({ activeView, activeModal: store.activeModal })
+        ) {
           return false
         }
         return claim('worktree.history.forward', () => useAppStore.getState().goForwardWorktree())
@@ -189,7 +198,11 @@ export function createAppCommandHandlers(
     [
       'tab.rename',
       () => {
-        if (!workspaceChromeActive || floatingWorkspaceFocused) {
+        if (
+          !workspaceChromeActive ||
+          floatingWorkspaceFocused ||
+          selectStartPageShown(useAppStore.getState())
+        ) {
           return false
         }
         // Resolve both terminal and structured-chat rename targets; a terminal-only gate silently ignores chat.

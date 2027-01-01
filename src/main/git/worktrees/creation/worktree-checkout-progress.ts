@@ -1,10 +1,10 @@
-import type { WorktreeCheckoutProgress } from '../../../../shared/worktree/create-types'
-import { createGitProgressRecordReader } from '../../../../shared/git/commands/git-progress-records'
+import type { WorktreeCheckoutProgress } from '#shared/worktree/create-types'
+import { createGitProgressRecordReader } from '#shared/git/commands/git-progress-records'
 
 /** Receives checkout progress; `null` means git finished writing the files. */
 export type WorktreeCheckoutProgressListener = (progress: WorktreeCheckoutProgress | null) => void
 
-export type WorktreeCheckoutProgressReader = {
+type WorktreeCheckoutProgressReader = {
   read: (stderrChunk: string) => void
   /** Stops all reporting; call once the git process has settled. */
   close: () => void

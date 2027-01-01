@@ -83,7 +83,7 @@ export type BotChatTreeExtra = {
 /** Where a chat's finished list resumes: just past the last worker shown. */
 export type BotChatTreeCursor = { at: number; key: string }
 
-export type BotChatTreePage = { chatId: string; after?: BotChatTreeCursor }
+type BotChatTreePage = { chatId: string; after?: BotChatTreeCursor }
 
 /** A Dispatch under the chat it shows in. */
 export type BotChatTreePlaced = {
@@ -219,7 +219,7 @@ export function botChatTreeDispatchWorker(
       // Its Task's title, when the worker record could not be read.
       title: dispatch.title ? clipActivityTitle(dispatch.title) : '',
       state: dispatch.settled ? (dispatch.failed ? 'failed' : 'done') : 'running',
-      startedAt: dispatch.at,
+      startedAt: dispatch.startedAt ?? dispatch.at,
       ...(dispatch.settled ? { settledAt: dispatch.at } : {}),
       ...(dispatch.settled && dispatch.undated ? { settledUndated: true as const } : {}),
       ...(dispatch.worktreeId && !dispatch.serverEnvironmentId

@@ -2,7 +2,7 @@
 // key removes one. So a URL over a command, or a command over a URL, fails the whole thread
 // ("url is not supported for stdio in `mcp_servers.<name>`"). These keep such a server out.
 import { isCodexAppServerRequestError } from '../../codex/app-server/codex-app-server-request-error'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type CodexServerKind = 'command' | 'url'
 

@@ -2,7 +2,7 @@ import { automationAuthorityCatalogKey } from './automation-host-catalog-types'
 import type { AutomationHostCatalogEntry } from './automation-host-catalog-types'
 import { orderAutomationHostCatalogEntries } from './automation-host-catalog-order'
 
-export type AutomationHostPickerGroup = {
+type AutomationHostPickerGroup = {
   authorityKey: string
   authorityLabel: string
   entries: AutomationHostCatalogEntry[]

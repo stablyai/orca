@@ -1,8 +1,8 @@
 /** A terminal worker Orca closed keeps its conversation; resume it in a terminal of the user's so any client can open it. */
 
 import { randomUUID } from 'node:crypto'
-import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { OrchestrationPartyLocation } from '../../../../../../../shared/orchestration/orchestration-caller-status'
+import { isResumableTuiAgent } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { OrchestrationPartyLocation } from '#shared/orchestration/orchestration-caller-status'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { readWorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
@@ -27,7 +27,7 @@ export async function openClosedWorkerTerminal(
     !isResumableTuiAgent(session.agent) ||
     (resource.ownership_state !== 'released' && resource.release_state !== 'released') ||
     // An issued handle outlives its pane; only a connected PTY means the terminal is still there.
-    runtime.getLiveTerminalPaneKey(handle) !== null
+    runtime.parts.records.getLiveTerminalPaneKey(handle) !== null
   ) {
     return null
   }
@@ -39,7 +39,12 @@ export async function openClosedWorkerTerminal(
     uncertain.delete(resource.id)
     return { kind: 'terminal', handle: held }
   }
-  const reopened = await reopenWorkerTerminal(runtime, resource.worktree_id, session, mutationId)
+  const reopened = await reopenWorkerTerminal(
+    runtime.parts.mobileTerminals,
+    resource.worktree_id,
+    session,
+    mutationId
+  )
   uncertain.delete(resource.id)
   return reopened ? { kind: 'terminal', handle: reopened.handle } : null
 }

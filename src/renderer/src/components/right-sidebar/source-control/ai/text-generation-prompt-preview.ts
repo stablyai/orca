@@ -1,7 +1,7 @@
-import type { SourceControlTextActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import { buildBranchNamePrompt } from '../../../../../../shared/source-control/ai/naming/branch-name-from-work'
-import { buildCommitMessagePrompt } from '../../../../../../shared/source-control/ai/generation/commit-message-generation'
-import { buildPullRequestFieldsPrompt } from '../../../../../../shared/source-control/ai/generation/pull-request-generation'
+import type { SourceControlTextActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import { buildBranchNamePrompt } from '#shared/source-control/ai/naming/branch-name-from-work'
+import { buildCommitMessagePrompt } from '#shared/source-control/ai/generation/commit-message-generation'
+import { buildPullRequestFieldsPrompt } from '#shared/source-control/ai/generation/pull-request-generation'
 
 export function buildBasePromptPreview(actionId: SourceControlTextActionId): string {
   switch (actionId) {

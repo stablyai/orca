@@ -1,4 +1,6 @@
+import { readMovedPtysFrom } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { join } from 'node:path'
+import { readHistoryDepthFrom } from '../daemon/history/restoration/terminal-history-depth'
 import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { toAgentStatusIpcPayload } from '../agent-hooks/server/rows/status-ipc-payload'
@@ -9,6 +11,7 @@ import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/c
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { endsInClaudeDialog } from '../runtime/terminal/wait/claude-open-dialog-hold'
 import { installWindowlessWorktreeChangeCheck } from '../runtime/workspaces/catalog/windowless-worktree-change-check'
 import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
 import {
@@ -17,15 +20,15 @@ import {
 } from '../runtime/terminal/identity/agent-status-observed-pane-identity'
 import { ArtifactCloudService } from '../artifacts/artifact-cloud-service'
 import { SkillCloudService } from '../skills/cloud/skill-cloud-package-service'
-import { isArtifactSharingEnabled } from '../../shared/artifacts/artifact-sharing-gate'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { isArtifactSharingEnabled } from '#shared/artifacts/artifact-sharing-gate'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-package-download-origins'
 import type {
   RuntimeAccountsHostPort,
   RuntimeDesktopHostPorts,
   RuntimePairedEnvironmentsHostPort,
   RuntimePtyHostPort
-} from './runtime-desktop-host-ports'
+} from '../host/runtime-desktop-host-ports'
 
 export type SharedRuntimeConstructionOptions = {
   store: RuntimeStore
@@ -34,7 +37,6 @@ export type SharedRuntimeConstructionOptions = {
   agentHookServer: AgentHookServer
   /** Callers that buffer hook status before construction pass the same instance here. */
   observedPaneIdentities?: AgentStatusObservedPaneIdentities
-  attestAgentHookCompatibilityAuthority?: boolean
   legacyStructuredSessionTabIds?: readonly string[]
   servedOrcaProfileId?: string
   skillTransactionRecovery?: Promise<unknown>
@@ -89,12 +91,6 @@ export function buildSharedRuntimeConstructionDeps(options: SharedRuntimeConstru
     ...(options.servedOrcaProfileId !== undefined
       ? { servedOrcaProfileId: options.servedOrcaProfileId }
       : {}),
-    ...(options.attestAgentHookCompatibilityAuthority
-      ? {
-          attestAgentHookCompatibilityAuthority: (candidate) =>
-            agentHookServer.attestCompatibilityAuthority(candidate)
-        }
-      : {}),
     ...(ptyHost?.canRecoverPersistentLocalPtys
       ? { canRecoverPersistentLocalPtys: ptyHost.canRecoverPersistentLocalPtys }
       : {}),
@@ -120,17 +116,25 @@ export function createSharedOrcaRuntime(
   options: SharedRuntimeConstructionOptions
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
+  const { store } = options
+  readHistoryDepthFrom(() => store?.getSettings?.().terminalScrollbackRows)
+  readMovedPtysFrom(() =>
+    (store?.getWorkspaceSessionHostIds() ?? []).map((hostId) => store!.getWorkspaceSession(hostId))
+  )
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
   // Fixed at startup: orcad has no desktop host, and Electron serve says so.
   if (!options.desktopHost || options.desktopHost.headlessServer) {
-    runtime.markHeadlessServer()
+    runtime.parts.window.markHeadlessServer()
   }
   if (options.ptyHost?.awaitLocalPtyProviderStartup) {
-    runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
+    runtime.parts.ptyHost.setLocalPtyProviderStartupAwaiter(
+      options.ptyHost.awaitLocalPtyProviderStartup
+    )
   }
   if (options.ptyHost?.areFreshLocalPtysPersistent) {
     setFreshLocalPtysPersistentCheck(runtime, options.ptyHost.areFreshLocalPtysPersistent)
   }
+  void runtime.parts.output.restorePersonTyping()
   return { runtime, observedPaneIdentities }
 }
 
@@ -141,30 +145,53 @@ export function bindSharedRuntimeAgentHooks(
   observedStatusCapture?: AgentStatusObservedPaneIdentityCapture
 ): () => void {
   agentHookServer.setCliWriterExecutionMatcher(observedPaneIdentities, runtime)
-  agentHookServer.setClaudePermissionHolds(runtime.terminalWorkerApprovals)
+  agentHookServer.setClaudePermissionHolds(runtime.parts.workers.terminalWorkerApprovals)
+  agentHookServer.setOpenDialogReader(async (paneKey) => {
+    const { records, screens } = runtime.parts
+    const ptyId = records.getLivePtyIdForPaneKey(paneKey)
+    if (!ptyId) {
+      return false
+    }
+    await screens.trustedScreens.catchUp(ptyId)
+    return endsInClaudeDialog(screens.trustedScreens.read(ptyId)?.lines ?? [])
+  })
   // Both desktop main and headless orcad record live resume state for their own panes so crashes preserve agent resume.
   const recordResume = (enriched: Parameters<typeof toAgentStatusIpcPayload>[0]): void =>
-    runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
+    runtime.parts.resume.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
   const unsubscribeEnriched = agentHookServer.subscribeEnrichedStatus(recordResume)
-  const unsubscribeClear = agentHookServer.subscribePaneStatusClear((clear) =>
-    runtime.forgetHookStatusResume(clear)
+  const { askedPrompts } = runtime.parts.agents
+  const unsubscribeAsked = agentHookServer.subscribeEnrichedStatus((row) =>
+    askedPrompts.follow(row.paneKey, row.payload, () => {
+      const list = runtime.parts.tabs.getStatusTabList(row)
+      if (list) {
+        runtime.parts.tabs.touchSessionTabList(list, { statusPaneKeys: [row.paneKey] })
+      }
+    })
   )
-  const unsubscribeDrop = agentHookServer.subscribeStatusDrop((paneKey) =>
-    runtime.forgetHookStatusResume({ paneKey })
-  )
+  const unsubscribeClear = agentHookServer.subscribePaneStatusClear((clear) => {
+    runtime.parts.resume.forgetHookStatusResume(clear)
+    if ('paneKey' in clear) {
+      askedPrompts.forget(clear.paneKey)
+    }
+  })
+  const unsubscribeDrop = agentHookServer.subscribeStatusDrop((paneKey) => {
+    runtime.parts.resume.forgetHookStatusResume({ paneKey })
+    askedPrompts.forget(paneKey)
+  })
   observedStatusCapture?.attach(runtime, recordResume, (clear) =>
-    runtime.forgetHookStatusResume(clear)
+    runtime.parts.resume.forgetHookStatusResume(clear)
   )
   const stopAgentTurnActivity = installAgentTurnWorktreeActivity(agentHookServer)
   const stopWorktreeChangeCheck = installWindowlessWorktreeChangeCheck({
-    getRepos: () => runtime.listRepos(),
-    repoScans: runtime.repoScans,
-    announce: (repoId) => runtime.workspaceChanges.notifyWorktreesChanged(repoId)
+    getRepos: () => runtime.parts.catalog.listRepos(),
+    repoScans: runtime.parts.catalog.repoScans,
+    announce: (repoId) => runtime.parts.events.workspaceChanges.notifyWorktreesChanged(repoId)
   })
   return () => {
     stopAgentTurnActivity()
     stopWorktreeChangeCheck()
     unsubscribeEnriched()
+    unsubscribeAsked()
     unsubscribeClear()
     unsubscribeDrop()
   }
@@ -176,12 +203,12 @@ export function attachSharedRuntimeHostPorts(
   options: SharedRuntimeHostAttachmentOptions
 ): void {
   // Rehydrate before clients attach so restarted runtimes can return their owned pages.
-  runtime.rehydrateClientHostedBrowserPages()
+  runtime.parts.browser.rehydrateClientHostedBrowserPages()
   dropUnhostedClientBrowserTabs(runtime)
   options.desktopHost?.attachBrowserHost?.(runtime)
   if (options.desktopHost?.systemAppearance) {
     const { prefersDark, onUpdated } = options.desktopHost.systemAppearance
-    runtime.followSystemAppearance(prefersDark, (changed) => {
+    runtime.parts.tabs.followSystemAppearance(prefersDark, (changed) => {
       onUpdated(changed)
     })
   }
@@ -193,17 +220,17 @@ export function configureSharedCloudServices(
   options: { userDataPath: string; isPackaged: boolean; getSettings: () => GlobalSettings }
 ): void {
   const { userDataPath, isPackaged, getSettings } = options
-  runtime.artifacts.setService(
+  runtime.parts.commands.artifacts.setService(
     new ArtifactCloudService(
       userDataPath,
       () => isArtifactSharingEnabled(getSettings()),
-      () => runtime.publishingServerName()
+      () => runtime.parts.host.publishingServerName()
     )
   )
   runtime.setSkillCloudService(
-    new SkillCloudService(userDataPath, () => runtime.publishingServerName())
+    new SkillCloudService(userDataPath, () => runtime.parts.host.publishingServerName())
   )
-  runtime.setBotShareClient(
+  runtime.parts.bots.setBotShareClient(
     async () =>
       (await import('../bots/sharing/bot-share-client')).BotShareClient.forProfile(userDataPath),
     {

@@ -1,15 +1,13 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import { isLocalDirectoryAbsent, isOutsideLocalGitRepository } from './git-checkpoint-cleanup'
-import { checkpointWslDistro, type CheckpointGitTarget } from './git-checkpoint-env'
-import {
-  isGitCheckpointRepository,
-  resolveCheckpointGitCommonDir
-} from './git-checkpoint-repo-probe'
-import { captureGitCheckpoint } from './git-checkpoint-capture'
-import { copyGitCheckpointRefIfUnchanged } from './git-checkpoint-restore'
+import { isLocalDirectoryAbsent, isOutsideLocalGitRepository } from './git/git-checkpoint-cleanup'
+import { checkpointWslDistro, type CheckpointGitTarget } from './git/git-checkpoint-env'
+import { isGitCheckpointRepository } from './git/git-checkpoint-repo-probe'
+import { captureGitCheckpoint, type CaptureGitCheckpointResult } from './git/git-checkpoint-capture'
+import { copyGitCheckpointRefIfUnchanged } from './git/git-checkpoint-restore'
 import {
   ADMISSION_CAP_ROWS_PER_SESSION,
   BASELINE_CAPTURE_BUDGET_MS,
@@ -18,7 +16,13 @@ import {
   type WorkspaceScope
 } from './rewind-checkpoint-budget'
 import { readRewindCheckpointFolderTarget } from './rewind-checkpoint-folder-target'
+import { withCheckpointGitCause } from './rewind-checkpoint-git-cause'
+import type { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
+import {
+  readWorkspaceClockMs,
+  resolveOpenableWorkspace
+} from './rewind-checkpoint-workspace-device'
 
 export async function saveRewindCheckpointRow(
   storage: RewindCheckpointStorage,
@@ -53,6 +57,7 @@ export async function runRewindCheckpointCaptureAttempt(input: {
   workspaceLocks: WorkspaceLockMap
   logger: StructuredAgentSessionLogger
   timeouts: CheckpointTimeoutTracker
+  indexWarmer: RewindCheckpointIndexWarmer
   sessionId: string
   cwd: string
   wslDistro: string | null
@@ -70,6 +75,7 @@ export async function runRewindCheckpointCaptureAttempt(input: {
     workspaceLocks,
     logger,
     timeouts,
+    indexWarmer,
     sessionId,
     cwd,
     wslDistro,
@@ -115,21 +121,35 @@ export async function runRewindCheckpointCaptureAttempt(input: {
     )
     return
   }
+  let warmUpAfterTimeout = false
   await workspaceLocks.run(
     cwd,
     wslDistro,
     () =>
-      executeRewindCheckpointCapture({
-        storage,
-        logger,
-        timeouts,
-        sessionId,
-        cwd,
-        wslDistro,
-        checkpointRef,
-        lockKey,
-        baseRow,
-        signal
+      withCheckpointGitCause('checkpoint-capture', () =>
+        executeRewindCheckpointCapture({
+          storage,
+          logger,
+          timeouts,
+          indexWarmer,
+          sessionId,
+          cwd,
+          wslDistro,
+          checkpointRef,
+          lockKey,
+          baseRow,
+          signal,
+          onCaptureTimeout: () => {
+            warmUpAfterTimeout = true
+          }
+        })
+      ).catch((error: unknown) => {
+        // Start inside the lock task, after the capture cause scope closes,
+        // so warmup neither races a queued restore nor inherits its label.
+        if (warmUpAfterTimeout) {
+          void indexWarmer.start({ sessionId, cwd, wslDistro, checkpointRef, lockKey })
+        }
+        throw error
       }),
     signal,
     { scope, onScope }
@@ -138,10 +158,11 @@ export async function runRewindCheckpointCaptureAttempt(input: {
 }
 
 /** Capture one pre-turn git checkpoint ref and persist its metadata under the caller's signal budget. */
-export async function executeRewindCheckpointCapture(input: {
+async function executeRewindCheckpointCapture(input: {
   storage: RewindCheckpointStorage
   logger: StructuredAgentSessionLogger
   timeouts: CheckpointTimeoutTracker
+  indexWarmer: RewindCheckpointIndexWarmer
   sessionId: string
   cwd: string
   wslDistro: string | null
@@ -149,6 +170,7 @@ export async function executeRewindCheckpointCapture(input: {
   lockKey: string
   baseRow: Omit<RewindCheckpointRow, 'status'>
   signal: AbortSignal
+  onCaptureTimeout: () => void
 }): Promise<void> {
   const { storage, logger, timeouts, sessionId, cwd, wslDistro, checkpointRef, lockKey, baseRow } =
     input
@@ -184,7 +206,12 @@ export async function executeRewindCheckpointCapture(input: {
     return
   }
   baseRow.folderTarget = (await readRewindCheckpointFolderTarget(cwd)) ?? null
-  baseRow.gitCommonDir = await resolveCheckpointGitCommonDir(target).catch(() => null)
+  const workspace = await resolveOpenableWorkspace(target).catch(() => null)
+  baseRow.linkedFolder = workspace?.linkedFolder ?? null
+  baseRow.gitCommonDir = workspace?.gitCommonDir ?? null
+  baseRow.workspaceClockMs = workspace
+    ? await readWorkspaceClockMs({ ...baseRow, cwd: workspace.cwd })
+    : null
   // Persist capture ownership with gitCommonDir BEFORE publishing any Git ref, separate from deleting debt.
   if (!(await saveRow({ ...baseRow, status: 'capturing' }, input.signal))) {
     return
@@ -197,6 +224,7 @@ export async function executeRewindCheckpointCapture(input: {
     latest &&
     latest.checkpointRef !== checkpointRef &&
     latest.folderTarget === baseRow.folderTarget &&
+    latest.linkedFolder === baseRow.linkedFolder &&
     (await copyGitCheckpointRefIfUnchanged(
       target,
       latest.checkpointRef,
@@ -208,6 +236,7 @@ export async function executeRewindCheckpointCapture(input: {
     ).catch(() => false))
   ) {
     timeouts.clear(lockKey)
+    input.indexWarmer.noteCaptured(sessionId, lockKey)
     await saveRow(
       {
         ...baseRow,
@@ -218,8 +247,26 @@ export async function executeRewindCheckpointCapture(input: {
     )
     return
   }
-  const captured = await captureGitCheckpoint(target, checkpointRef, { differsFromHead })
+  let captured: CaptureGitCheckpointResult
+  try {
+    captured = await captureGitCheckpoint(
+      { ...target, cwd: workspace?.cwd ?? cwd },
+      checkpointRef,
+      {
+        differsFromHead
+      }
+    )
+  } catch (error) {
+    if (
+      error instanceof GitCommandTimeoutError ||
+      input.signal.reason instanceof GitCommandTimeoutError
+    ) {
+      input.onCaptureTimeout()
+    }
+    throw error
+  }
   timeouts.clear(lockKey)
+  input.indexWarmer.noteCaptured(sessionId, lockKey)
   await saveRow(
     {
       ...baseRow,

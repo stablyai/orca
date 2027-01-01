@@ -1,4 +1,6 @@
+import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isDirectory } from '../claude-profile-homes'
 // Keep the router setup graph out of scan workers.
 import type { ClaudeProfileRouter } from './claude-profile-router'
@@ -47,11 +49,35 @@ export function withClaudeProfileTerminalEnv<Env extends Record<string, string> 
 
 /** The user's CLAUDE_CONFIG_DIR from the login shell, folders Orca saw Claude use, and account homes. */
 export function claudeProfileHistoryDirs(surface: 'projects' | 'transcripts'): string[] {
-  const homes = [
-    installed?.userConfigDir(),
-    ...(installedObserved?.list() ?? []),
-    ...(installed?.accountHomes() ?? [])
-  ].filter((home): home is string => Boolean(home))
-  const dirs = homes.map((home) => join(home, surface)).filter(isDirectory)
+  const dirs = historyDirsIn(installed?.accountHomes(), surface).filter(isDirectory)
   return dirs.filter((dir, index) => dirs.indexOf(dir) === index)
 }
+
+/** Throws when one of those folders can't be checked, or links to one that isn't in `scanned`:
+ *  `claudeProfileHistoryDirs` leaves both out like a missing one. */
+export async function assertClaudeProfileHistoryScanned(
+  surface: 'projects' | 'transcripts',
+  scanned: readonly string[]
+): Promise<void> {
+  const accountHomes = await installed?.accountHomesAsync({ strictErrors: true })
+  // A missing folder holds nothing, so null is covered too.
+  const covered = new Set([null, ...(await Promise.all(scanned.map(realPathUnlessAbsent)))])
+  for (const dir of historyDirsIn(accountHomes, surface)) {
+    if (!covered.has(await realPathUnlessAbsent(dir))) {
+      throw new Error(`Claude history is not scanned: ${dir}`)
+    }
+  }
+}
+
+const realPathUnlessAbsent = (path: string): Promise<string | null> =>
+  realpath(path).catch((error: unknown) => {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  })
+
+const historyDirsIn = (accountHomes: readonly string[] = [], surface: string): string[] =>
+  [installed?.userConfigDir(), ...(installedObserved?.list() ?? []), ...accountHomes].flatMap(
+    (home) => (home ? [join(home, surface)] : [])
+  )

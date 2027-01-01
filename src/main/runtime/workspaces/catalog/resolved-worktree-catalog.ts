@@ -65,7 +65,7 @@ import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-wo
 import { resolvedWorktreeRow, resolvedWorktreeForHost } from './resolved-worktree-row'
 
 const RESOLVED_WORKTREE_CACHE_TTL_MS = 1000
-export type ResolvedWorktreeCatalogHost = {
+type ResolvedWorktreeCatalogHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
 }
@@ -137,9 +137,18 @@ export class ResolvedWorktreeCatalog {
     this.rowMemo.retainRepos(
       new Set(this.host.requireStore().getRepos().map(worktreeRowMemoRepoKey))
     )
-    const lineageById = this.store?.getAllWorktreeLineage?.() ?? {}
+    const lineageById = this.store.getAllWorktreeLineage()
     const worktrees = projectResolvedWorktreeLineage(perRepoWorktrees.flat(), lineageById)
     return { worktrees, platformByRepoId }
+  }
+
+  /** Counts every change to the listed workspaces; a snapshot whose scan it moved past may be stale. */
+  revision(): number {
+    return this.cache.generation + getWorktreeScanMutationRevision()
+  }
+
+  isCurrent(): boolean {
+    return this.cache.isCurrent(getWorktreeScanMutationRevision())
   }
 
   /** A warm fleet snapshot already answers any selector for free, so scoped scanning must yield to it. */
@@ -318,5 +327,15 @@ export class ResolvedWorktreeCatalog {
    *  that host's metadata. Null when no repo is registered on that host. */
   forHost(worktreeId: string, hostId: ExecutionHostId): ResolvedWorktree | null {
     return this.store ? resolvedWorktreeForHost(this.store, worktreeId, hostId) : null
+  }
+
+  /** The saved row of a workspace only this computer can own, read without Git; null while it is being created. */
+  savedLocal(worktreeId: string): ResolvedWorktree | null {
+    const owner = this.store && resolveWorktreeMetaOwner(this.store, worktreeId)
+    const row =
+      owner?.hostId === LOCAL_EXECUTION_HOST_ID
+        ? this.forHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
+        : null
+    return row && withoutInFlightWorktreeCreates(row.repoId, [row]).length > 0 ? row : null
   }
 }

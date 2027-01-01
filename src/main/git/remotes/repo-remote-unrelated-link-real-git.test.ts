@@ -3,7 +3,8 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getRemoteCommitUrl, getRemoteFileUrl } from './repo-remote-queries'
+import * as gh from '../command-runner/hosted-cli/gh-exec-file'
+import { getDefaultRemote, getRemoteCommitUrl, getRemoteFileUrl } from './repo-remote-queries'
 
 let repo = ''
 
@@ -29,8 +30,41 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
   await rm(repo, { recursive: true, force: true })
+})
+
+it('falls back to origin when the default branch tracks another local branch', async () => {
+  commit('initial')
+  git('branch', 'local-base')
+  git('branch', '--set-upstream-to=local-base', 'main')
+  git('remote', 'add', 'origin', 'https://github.com/acme/widget.git')
+
+  expect(await getDefaultRemote(repo)).toBe('origin')
+})
+
+it('guesses only tracked origin branches when main is local and origin/HEAD is missing', async () => {
+  const pushed = commit('pushed')
+  git('remote', 'add', 'origin', 'https://github.com/acme/widget.git')
+  git('update-ref', 'refs/remotes/origin/develop', pushed)
+  commit('unpushed')
+
+  expect(await getRemoteFileUrl(repo, 'a.ts', 1)).toBe(
+    'https://github.com/acme/widget/blob/HEAD/a.ts#L1'
+  )
+
+  git('remote', 'add', 'vendor', 'https://github.com/vendor/library.git')
+  git('update-ref', 'refs/remotes/vendor/trunk', pushed)
+  git('symbolic-ref', 'refs/remotes/vendor/HEAD', 'refs/remotes/vendor/trunk')
+  expect(await getRemoteFileUrl(repo, 'a.ts', 1)).toBe(
+    'https://github.com/acme/widget/blob/HEAD/a.ts#L1'
+  )
+
+  git('update-ref', 'refs/remotes/origin/master', pushed)
+  expect(await getRemoteFileUrl(repo, 'a.ts', 1)).toBe(
+    'https://github.com/acme/widget/blob/master/a.ts#L1'
+  )
 })
 
 it('links only to a remote known to hold the work, never to an unrelated repo', async () => {
@@ -55,4 +89,20 @@ it('links only to a remote known to hold the work, never to an unrelated repo', 
     `https://github.com/acme/widget/commit/${pushed}`
   )
   expect(await getRemoteCommitUrl(repo, unpushed)).toBeNull()
+})
+
+it('links a file published to both an authenticated Enterprise origin and a public upstream to origin', async () => {
+  vi.spyOn(gh, 'ghExecFileAsync').mockResolvedValue({
+    stdout:
+      'ghe.example.com\n  ✓ Logged in to ghe.example.com account alice (keyring)\n  - Active account: true\n',
+    stderr: ''
+  })
+  const sha = commit('published')
+  git('remote', 'add', 'origin', 'https://ghe.example.com/team/widget.git')
+  git('remote', 'add', 'upstream', 'https://github.com/public/widget.git')
+  git('update-ref', 'refs/remotes/origin/main', sha)
+  git('update-ref', 'refs/remotes/upstream/main', sha)
+  expect(await getRemoteFileUrl(repo, 'a.ts', 1)).toBe(
+    `https://ghe.example.com/team/widget/blob/${sha}/a.ts#L1`
+  )
 })

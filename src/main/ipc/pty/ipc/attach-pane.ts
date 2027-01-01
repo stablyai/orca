@@ -1,30 +1,32 @@
 // A main-owned pane's view attaches to the terminal main started; it never starts one.
-import type { IpcMainInvokeEvent } from 'electron'
-import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { formatTerminalStartFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
+import { PANE_NOT_LIVE_ERROR } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
   parsePaneAttachRequest,
   type PaneAttachMiss,
   type PaneAttachReply
-} from '../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
+} from '#shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
-import { isClosedPaneRefusal } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
-import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
-import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { getPtyHostBindings } from '../pty-host-bindings'
+import { isClosedPaneRefusal } from '#shared/workspace-layout/closed-pane-spawn-refusal'
+import { attachViewAfterHiddenStart } from '../../../pty/delivery/attach-only-view'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { errorMessage } from '#shared/errors/error-message'
+import {
+  getPtyHostBindings,
+  type PtyIpcEvent
+} from '../../../runtime/terminal/pty/pty-host-bindings'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { resolveEarlyPaneKey } from '../pane/spawn-pane-coordinates'
 import { runPtyIpcSpawn } from './spawn-run'
-import type { PtySpawnIpcDeps } from './spawn-types'
+import type { PtySpawnIpcDeps } from '../spawn/spawn-types'
 
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
 export function mayAttachPty(
   deps: PtySpawnIpcDeps,
-  event: IpcMainInvokeEvent | undefined,
+  event: PtyIpcEvent | undefined,
   id: string,
   pane: Parameters<typeof resolveEarlyPaneKey>[0]
 ): boolean {
@@ -35,7 +37,7 @@ export function mayAttachPty(
   if (!holders.resolveSlotForSender(event.sender)) {
     return false
   }
-  const ownership = deps.runtime?.windowOwnership
+  const ownership = deps.runtime?.parts.window.windowOwnership
   // Before the first bind, the main delivery slot says nothing about who owns a saved pane.
   if (
     ownership &&
@@ -64,7 +66,7 @@ export function mayAttachPty(
 export async function attachPaneView(
   deps: PtySpawnIpcDeps,
   raw: unknown,
-  event?: IpcMainInvokeEvent
+  event?: PtyIpcEvent
 ): Promise<PaneAttachReply<PtySpawnResult>> {
   const request = parsePaneAttachRequest(raw)
   if (!request || !deps.runtime) {
@@ -82,7 +84,7 @@ export async function attachPaneView(
   // Waits for any start of the pane in main, so the attach is ordered after it, never a frame.
   const pane = { worktreeId, tabId, leafId }
   const mayAttach = (id: string) => mayAttachPty(deps, event, id, pane)
-  let found = await deps.runtime.settledPaneForAttach(pane)
+  let found = await deps.runtime.parts.mobileTerminals.settledPaneForAttach(pane)
   if (found.ptyId === null || (found.ptyId && !mayAttach(found.ptyId))) {
     return { state: 'unknown' }
   }
@@ -91,7 +93,7 @@ export async function attachPaneView(
     const ready = deps.getLocalPtyStartupPromise(resolvePtyExecutionHost(sessionId))
     if (ready) {
       await ready
-      found = await deps.runtime.settledPaneForAttach(pane)
+      found = await deps.runtime.parts.mobileTerminals.settledPaneForAttach(pane)
       if (found.ptyId !== sessionId || !mayAttach(sessionId)) {
         return { state: 'unknown' }
       }
@@ -132,7 +134,7 @@ export async function attachPaneView(
             attach
           )
       // It exited while the view registered: the same answer as a terminal already gone.
-      return deps.runtime.isAttachedTerminalLive(terminal.id)
+      return deps.runtime.parts.launches.isAttachedTerminalLive(terminal.id)
         ? { state: 'attached', terminal }
         : { state: 'exited' }
     } catch (error) {

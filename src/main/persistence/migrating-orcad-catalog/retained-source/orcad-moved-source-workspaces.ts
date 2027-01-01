@@ -4,10 +4,10 @@ import {
   parseExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getSshTargetsRevision } from '../../leasing-ssh-ptys/ssh-target-state'
 import type { Store } from '../../loading-store/store'
 import {
@@ -19,17 +19,17 @@ import { appUserDataPath } from '../source/catalog/orcad-source-visibility'
 
 type SshTargetStore = Partial<Pick<Store, 'getSshTargets'>>
 
-export function movesOutOfChangedSource(
+export const committedMovesOutOf = (targetId: string): OrcadMigrationSourceCutover[] =>
+  listOrcadMigrationCutoverChainForTarget(appUserDataPath(), targetId).filter(
+    ({ phase }) => phase === 'destination-committed' || phase === 'source-retired'
+  )
+
+function movesOutOfChangedSource(
   store: SshTargetStore,
   targetId: string
 ): OrcadMigrationSourceCutover[] {
   const target = store.getSshTargets?.().find(({ id }) => id === targetId)
-  if (!target?.orcadFence?.sourceChangedAt) {
-    return []
-  }
-  return listOrcadMigrationCutoverChainForTarget(appUserDataPath(), targetId).filter(
-    ({ phase }) => phase === 'destination-committed' || phase === 'source-retired'
-  )
+  return target?.orcadFence?.sourceChangedAt ? committedMovesOutOf(targetId) : []
 }
 
 type MovedOut = { moves: string; has: (workspaceId: string) => boolean }

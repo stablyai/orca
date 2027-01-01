@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+import type { SmartNameMode } from '#shared/new-workspace/smart-workspace-source-results'
 
 export function getSmartWorkspaceNameFieldCopy(
   {
@@ -10,6 +10,8 @@ export function getSmartWorkspaceNameFieldCopy(
     crossRepoSwitchTarget,
     disabled,
     disabledPlaceholder,
+    shortHint = false,
+    searchHint = false,
     mode
   }: {
     repoBackedSourcesDisabled: boolean
@@ -18,11 +20,14 @@ export function getSmartWorkspaceNameFieldCopy(
     crossRepoSwitchTarget: 'project' | 'task-source'
     disabled: boolean
     disabledPlaceholder?: string
+    shortHint?: boolean
+    /** The start page's source menu, where a name is not what is asked for. */
+    searchHint?: boolean
     mode: SmartNameMode
   },
   t: Translate = translate
 ) {
-  const smartPlaceholder = repoBackedSourcesDisabled
+  const longHint = repoBackedSourcesDisabled
     ? linearAvailable
       ? t(
           'auto.components.new.workspace.SmartWorkspaceNameField.placeholderNameOrLinearUrl',
@@ -51,6 +56,17 @@ export function getSmartWorkspaceNameFieldCopy(
             'auto.components.new.workspace.SmartWorkspaceNameField.placeholderSmartGitLab',
             'Type a name, #1234, GitHub, GitLab, or Jira URL'
           )
+  const smartPlaceholder = searchHint
+    ? repoBackedSourcesDisabled
+      ? t('startPage.searchIssues', 'Search issues or paste a link')
+      : t('startPage.searchSources', 'Search issues, PRs and branches, or paste a link')
+    : !shortHint
+      ? longHint
+      : repoBackedSourcesDisabled
+        ? t('startPage.nameHintLink', 'Name or link (optional)')
+        : branchesEnabled
+          ? t('startPage.nameHintBranch', 'Name, #1234, branch or link (optional)')
+          : t('startPage.nameHint', 'Name, #1234 or link (optional)')
   const crossRepoSwitchIsTaskSource = crossRepoSwitchTarget === 'task-source'
   const crossRepoSwitchTitle = crossRepoSwitchIsTaskSource
     ? t(

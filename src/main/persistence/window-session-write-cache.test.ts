@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
-import { personWorkspaceKey } from '../../shared/workspace/identity/person-workspace-key'
-import { teammateViewOwner } from '../../shared/workspace/identity/teammate-view-owner-name'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { teammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   applyWorkspaceSessionEntriesPatch,
   type WorkspaceSessionEntriesPatch
-} from '../../shared/workspace-session/workspace-session-entries-patch'
-import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-entries-patch'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { windowSessionWrite } from './window-session-write'
 
 const NOW = 1_700_000_000_000

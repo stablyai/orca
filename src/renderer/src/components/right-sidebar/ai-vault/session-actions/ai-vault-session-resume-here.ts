@@ -1,32 +1,31 @@
 import { admitStructuredAgentSession } from '@/lib/agent-session/structured-agent-session-busy'
 import { useAppStore } from '@/store/index'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import {
   activateAiVaultStructuredSession,
   openDesktopStructuredSession
 } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { watchChatOpenIntent, type ChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { insertUnifiedTabAfterAnchor } from '@/lib/workspace/tabs/unified-tab-anchor-insertion'
 
-import { worktreeIdsShareCheckout } from '../../../../../../shared/worktree/id'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { worktreeIdsShareCheckout } from '#shared/worktree/id'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   captureNativeChatComposerFocusIntent,
   requestNativeChatComposerFocus
 } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { translate } from '@/i18n/i18n'
-import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
-import { aiVaultHistoryAgents } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type {
-  AiVaultAgent,
-  AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { adoptsCliConversations } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
-import type { CliConversationRowAgent } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import { agentLabel } from '#shared/ai-vault/session-display/ai-vault-session-filters'
+import { aiVaultHistoryAgents } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { adoptsCliConversations } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import type { CliConversationRowAgent } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { structuredLaunchConversationOwner } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
 import { resumeAiVaultSessionInNewChat } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AiVaultSessionRowChatActions } from './ai-vault-session-chat-action'
 
 /** The chat `/resume` was typed in; a picked row's conversation takes its place. */
@@ -101,12 +100,20 @@ export function resumeAiVaultSessionHere(args: {
   }
   let replace: (intent: ChatOpenIntent) => Promise<void>
   if (structured) {
-    if (structured.workspaceId !== here.workspaceId) {
-      return false
+    if (
+      structured.workspaceId !== here.workspaceId ||
+      chatLivesOnOtherHost(here, session.executionHostId)
+    ) {
+      // Another workspace's or host's chat can't take this one's place; it opens where it lives.
+      return activateAiVaultStructuredSession(session).then((opened) => {
+        if (opened) {
+          here.dismiss()
+        }
+      })
     }
     replace = (intent) => {
       intent.stop()
-      return revealInPlaceOf(here, structured)
+      return revealInPlaceOf(here, structured, session.executionHostId)
     }
   } else if (
     actions.resumeInNewChatWorkspaceId &&
@@ -213,13 +220,14 @@ function resumeInPlaceOf(
           const elsewhere =
             isBotGroupMemberSession(owner.sessionId) ||
             owner.workspaceId !== here.workspaceId ||
+            chatLivesOnOtherHost(here, session.executionHostId) ||
             findChatTabWhere(owner.workspaceId, (tab) => tab.entityId === owner.sessionId)
           ownerShown = elsewhere
             ? activateAiVaultStructuredSession({
                 structuredSession: owner,
                 executionHostId: session.executionHostId
               })
-            : revealInPlaceOf(here, owner)
+            : revealInPlaceOf(here, owner, session.executionHostId)
         }
         if (
           settlement?.kind === 'structured' &&
@@ -242,11 +250,12 @@ function resumeInPlaceOf(
 /** Reopens a closed chat in place of this one, which closes only once the reopened tab exists. */
 function revealInPlaceOf(
   here: AiVaultReplacement,
-  structured: NonNullable<AiVaultSession['structuredSession']>
+  structured: NonNullable<AiVaultSession['structuredSession']>,
+  executionHostId: AiVaultSession['executionHostId']
 ): Promise<void> {
   return openDesktopStructuredSession(
     { kind: 'history', structuredSession: structured },
-    { retry: here.retry }
+    { target: ipcOrRuntimeTargetForHostId(executionHostId) ?? undefined, retry: here.retry }
   ).then((result) => {
     if (result.kind !== 'opened' || !here.current()) {
       return
@@ -274,6 +283,17 @@ function findChatTabWhere(workspaceId: string, matches: (tab: Tab) => boolean): 
 
 function findChatTab(here: AiVaultResumeHere): Tab | undefined {
   return findChatTabWhere(here.workspaceId, (tab) => tab.id === here.tabId)
+}
+
+/** Workspace ids repeat across hosts, so a matching id alone does not make two chats neighbors. */
+function chatLivesOnOtherHost(
+  here: AiVaultResumeHere,
+  host: AiVaultSession['executionHostId']
+): boolean {
+  const tab = findChatTab(here)
+  return (
+    tab !== undefined && structuredAgentSessionOwnerForTab(useAppStore.getState(), tab) !== host
+  )
 }
 
 function closeReplacedChat(here: AiVaultReplacement): void {

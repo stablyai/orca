@@ -2,8 +2,8 @@
 // waits for its Accept: until then nothing of it is kept here (no entry, no device keys), so nothing
 // pairs. A share this account declined is kept as declined and never offered again.
 import { isDeepStrictEqual } from 'node:util'
-import { botShareUsable } from '../../../shared/bots/sharing/bot-team-shares'
-import type { SharedBotRequestView } from '../../../shared/bots/shared-with-me/shared-bot-hosts'
+import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
+import type { SharedBotRequestView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { SharedBotHeldSends } from './shared-bot-held-sends'
 import {
   newSharedBotHostEntry,
@@ -59,7 +59,9 @@ export function applySharedBotMine(
     closeLink: (shareId: string) => void
   },
   shares: readonly MineShare[],
-  read: number
+  read: number,
+  /** Whose list it is, saved with each entry. */
+  account: string | null
 ): SharedBotHostEntry[] {
   const { store, held } = deps
   held.applyMine(shares, read)
@@ -76,13 +78,15 @@ export function applySharedBotMine(
     order.add(share.shareId)
     const existing = changed.get(share.shareId) ?? store.get(share.shareId)
     const entry = existing ?? newSharedBotHostEntry(share)
-    const { hostKey: _hostKey, ...rest } = entry
+    const { hostKey: _hostKey, botPurpose: _botPurpose, ...rest } = entry
     const offer = pinnedSharedBotOffer(entry, share)
     const hostKey = sharedBotHostKey({ offer, hostKey: share.hostKey })
     const next: SharedBotHostEntry = {
       ...rest,
+      ...(account === null ? {} : { account }),
       botName: share.botName,
       ownerName: share.ownerName,
+      ...(share.botPurpose ? { botPurpose: share.botPurpose } : {}),
       ...(hostKey ? { hostKey } : {}),
       ...(offer ? { offer } : {}),
       held: held.settle(entry.held, read)
@@ -110,7 +114,7 @@ export function setSharedBotHostSidebarOrder(
   environmentId: string,
   sidebarOrder: number
 ): 'unchanged' | 'changed' | null {
-  const entry = store.list().find((other) => other.environmentId === environmentId)
+  const entry = store.readableEntry(environmentId)
   if (!entry) {
     return null
   }

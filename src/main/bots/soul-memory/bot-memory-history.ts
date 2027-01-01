@@ -9,14 +9,14 @@ import {
   type BotMemoryLine,
   botMemoryLineKey,
   isEmptyBotMemoryChange
-} from '../../../shared/bot-memory-lines'
+} from '#shared/bot-memory-lines'
 import {
   BOT_MEMORY_HISTORY_DAYS,
   type BotMemoryAuthor,
   type BotMemoryHistoryRow,
   BotMemoryHistoryRowSchema
-} from '../../../shared/bots/soul-memory/bot-memory-history'
-import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+} from '#shared/bots/soul-memory/bot-memory-history'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import {
   removeStaleOwnerOnlyStaging,
   writeOwnerOnlyFileDurable
@@ -30,7 +30,7 @@ const FILE_SUFFIX = '.json'
 // A history file's staged write, as durableWriteTempPath (and before it writeFileAtomically) names it.
 const STAGED_FILE = /\.json\.\d+\.(\d+\.[0-9a-f]+|[0-9a-f-]{36})\.tmp$/
 
-export type BotMemoryHistoryIo = {
+type BotMemoryHistoryIo = {
   /** Null only when the bot has no history; any other failure rejects, so nothing writes over it. */
   read: (botId: string) => Promise<string | null>
   /** Null text removes the bot's history. */
@@ -128,10 +128,10 @@ function redactedLines(lines: readonly BotMemoryLine[]): {
     const key = botMemoryLineKey(entry)
     const copy = copies.get(key)
     if (clean || copy === undefined) {
-      kept.push({ line, after })
+      kept.push({ ...entry, line, after })
       whole &&= clean
     } else if (line === entry.line) {
-      kept.push({ line, after: copy })
+      kept.push({ ...entry, after: copy })
     } else {
       continue
     }

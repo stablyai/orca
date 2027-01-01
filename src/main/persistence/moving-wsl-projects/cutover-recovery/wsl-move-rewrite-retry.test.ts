@@ -9,7 +9,8 @@ import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-m
 import { registerWslMoveHostAutomationsStore } from '../desktop-state/wsl-move-host-automations-rewrite'
 import {
   retryWslMoveRewriteOnHostReady,
-  scheduleWslMoveRewriteRetry
+  scheduleWslMoveRewriteRetry,
+  setWslMoveHostAutomationRestorer
 } from './wsl-move-rewrite-retry'
 
 vi.mock('../../../wsl/host-lifecycle/wsl-host-gate', async (importOriginal) => ({
@@ -28,29 +29,59 @@ afterEach(() => {
   rmSync(userDataPath, { recursive: true, force: true })
 })
 
-it('turns moved automations on as soon as their host connects, and asks no other host', async () => {
-  for (const distro of ['Ubuntu', 'Debian']) {
-    const move = { automationsToReenable: [`${distro}-nightly`] }
-    seedWslMoveCutover(
-      userDataPath,
-      wslMoveCutoverFixture(
-        `move-${distro}`,
-        'destination-committed',
-        move,
-        { repoIds: [distro] },
-        undefined,
-        distro
-      )
-    )
+function seedMove(distro: string): void {
+  const move = {
+    automationsToReenable: [`${distro}-nightly`],
+    hostAutomationsLeftOff: [`${distro}-weekly`]
   }
-  const asked: string[] = []
-  const enable = async (environmentId: string): Promise<void> => void asked.push(environmentId)
+  seedWslMoveCutover(
+    userDataPath,
+    wslMoveCutoverFixture(
+      `move-${distro}`,
+      'destination-committed',
+      move,
+      { repoIds: [distro] },
+      undefined,
+      distro
+    )
+  )
+}
+
+it('turns moved automations on as soon as their host connects, and asks no other host', async () => {
+  seedMove('Ubuntu')
+  seedMove('Debian')
+  const enabled: string[] = []
+  const restored: string[] = []
+  const enable = async (environmentId: string): Promise<void> => void enabled.push(environmentId)
   registerWslMoveHostAutomationsStore({ enable }, userDataPath)
+  setWslMoveHostAutomationRestorer({
+    restore: async (environmentId) => void restored.push(environmentId),
+    disable: async () => {}
+  })
   scheduleWslMoveRewriteRetry(userDataPath)
 
   await retryWslMoveRewriteOnHostReady(userDataPath, 'wsl:Ubuntu')
-  expect(asked).toEqual(['wsl:Ubuntu'])
+  expect([enabled, restored]).toEqual([['wsl:Ubuntu'], ['wsl:Ubuntu']])
 
   await vi.advanceTimersByTimeAsync(30_000)
-  expect(asked).toEqual(['wsl:Ubuntu', 'wsl:Debian'])
+  expect([enabled, restored]).toEqual([
+    ['wsl:Ubuntu', 'wsl:Debian'],
+    ['wsl:Ubuntu', 'wsl:Debian']
+  ])
+})
+
+it('asks a host again right after the timed retry during which it connected', async () => {
+  seedMove('Ubuntu')
+  const offline = Promise.withResolvers<void>()
+  const enable = vi.fn(async () => {})
+  enable.mockReturnValueOnce(offline.promise)
+  registerWslMoveHostAutomationsStore({ enable }, userDataPath)
+  scheduleWslMoveRewriteRetry(userDataPath)
+  await vi.advanceTimersByTimeAsync(30_000)
+
+  await retryWslMoveRewriteOnHostReady(userDataPath, 'wsl:Ubuntu')
+  expect(enable).toHaveBeenCalledTimes(1)
+  offline.reject(new Error('offline'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(enable).toHaveBeenCalledTimes(2)
 })

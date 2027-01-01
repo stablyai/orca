@@ -1,5 +1,5 @@
 import type { OptionalStorePartsPick } from '../../../persistence/loading-store/store-parts'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { rekeyMovedPaneOwners } from '../../../runtime/terminal/identity/moved-pane-owner-rekey'
@@ -8,7 +8,7 @@ import {
   isTerminalLeafMoveRequest,
   type TerminalLeafMoveRequest,
   type TerminalLeafMoveResult
-} from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+} from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
 
 /** Durable move first; agent-status and orchestration keys follow only a committed move. */
 export async function commitLeafMoveAndRekey(
@@ -19,7 +19,12 @@ export async function commitLeafMoveAndRekey(
   request: TerminalLeafMoveRequest
 ): Promise<TerminalLeafMoveResult> {
   const { worktreeId, sourceTabId, leafId } = request
-  const pending = deps.runtime?.pendingPaneMove(worktreeId, sourceTabId, leafId, request.ptyId)
+  const pending = deps.runtime?.parts.restarts.pendingPaneMove(
+    worktreeId,
+    sourceTabId,
+    leafId,
+    request.ptyId
+  )
   if (pending) {
     const ptyId = await pending
     if (!ptyId) {
@@ -27,7 +32,7 @@ export async function commitLeafMoveAndRekey(
     }
     request = { ...request, ptyId }
   }
-  const admit = () => !deps.runtime?.isPaneReplacing(worktreeId, sourceTabId, leafId)
+  const admit = () => !deps.runtime?.parts.restarts.isPaneReplacing(worktreeId, sourceTabId, leafId)
   const result = (await deps.store?.parts?.ptyBindings?.moveTerminalLeafToNewTab?.(
     request,
     admit
@@ -41,7 +46,7 @@ export async function commitLeafMoveAndRekey(
   if (result.status !== 'moved') {
     return result
   }
-  rekeyMovedPaneOwners(deps.runtime, { ...request, ptyId: result.ptyId })
+  rekeyMovedPaneOwners(deps.runtime?.parts, { ...request, ptyId: result.ptyId })
   return result
 }
 

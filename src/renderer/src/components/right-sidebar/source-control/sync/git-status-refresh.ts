@@ -1,4 +1,5 @@
 import { getRuntimeGitStatusNotingWslRefusal } from './wsl-status-refusals'
+import { settleCommitNotice, settleRemoteActionNotice } from './settle-worktree-notices'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { getBranchLineTotalMergeBase } from './branch-line-total-request-gate'
 import {
@@ -7,15 +8,13 @@ import {
   invalidateAutomaticPushTargetUpstreamStatusCache,
   storeCachedAutomaticPushTargetUpstreamStatus
 } from '@/store/slices/editor/git/push-target-upstream-refresh-cache'
-import type {
-  GitStatusResult,
-  GitUpstreamStatus
-} from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusResult, GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { EditorGitSlice } from '@/store/slices/editor/types/editor-git-slice'
 import type { GitRuntimeOperationOptions } from '@/store/slices/editor/types/git-runtime-operation'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
-import { needsUpstreamStatusFollowUp } from '../../../../../../shared/git/remotes/git-publish-target-status'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitPushTarget } from '#shared/worktree/types'
+import { needsUpstreamStatusFollowUp } from '#shared/git/remotes/git-publish-target-status'
 import {
   beginAutomaticUpstreamRefresh,
   beginStrictUpstreamRefresh,
@@ -27,7 +26,7 @@ import {
 } from '@/store/slices/editor/git/git-status-refresh-ordering'
 
 export type GitStatusRefreshDeps = {
-  setGitStatus: (worktreeId: string, status: GitStatusResult) => void
+  setGitStatus: EditorGitSlice['setGitStatus']
   updateWorktreeGitIdentity: (
     worktreeId: string,
     identity: { head?: string; branch?: string | null },
@@ -43,8 +42,19 @@ export type GitStatusRefreshDeps = {
   ) => Promise<GitUpstreamStatus | null>
 }
 
+// An unstamped desktop copy can have a null owner. Local transport can also mean direct SSH.
+function statusOwnerHostId(
+  target: RuntimeClientTarget,
+  ownerHostId: ExecutionHostId | null,
+  connectionId?: string
+): ExecutionHostId | null {
+  return ownerHostId ?? (target.kind === 'local' && !connectionId ? 'local' : null)
+}
+
 async function fetchAndApplyAutomaticUpstreamStatus({
   target,
+  ownerHostId,
+  status,
   worktreeId,
   worktreePath,
   connectionId,
@@ -56,6 +66,9 @@ async function fetchAndApplyAutomaticUpstreamStatus({
 }: {
   /** The worktree owner's transport. */
   target: RuntimeClientTarget
+  ownerHostId: ExecutionHostId | null
+  /** The answer these counts complete. */
+  status: GitStatusResult
   worktreeId: string
   worktreePath: string
   connectionId?: string
@@ -92,6 +105,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
     return null
   }
   deps.setUpstreamStatus(worktreeId, upstreamStatus)
+  settleRemoteActionNotice(worktreeId, ownerHostId, status, upstreamStatus)
   return upstreamStatus
 }
 
@@ -142,7 +156,7 @@ export async function refreshGitStatusForWorktree({
       return
     }
 
-    deps.setGitStatus(worktreeId, status)
+    deps.setGitStatus(worktreeId, status, statusOwnerHostId(target, ownerHostId, connectionId))
     // Read shell-driven branch changes from git status --branch without another worktree-list poll.
     deps.updateWorktreeGitIdentity(
       worktreeId,
@@ -153,6 +167,7 @@ export async function refreshGitStatusForWorktree({
       },
       ownerHostId
     )
+    settleCommitNotice({ target, worktreeId, worktreePath, connectionId }, ownerHostId, status)
     request?.onStatusAccepted?.(status)
     if (
       status.upstreamStatus &&
@@ -160,6 +175,7 @@ export async function refreshGitStatusForWorktree({
     ) {
       if (claimAutomaticUpstreamStatusApply(worktreeId, refreshOrder, request?.shouldApply)) {
         deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
+        settleRemoteActionNotice(worktreeId, ownerHostId, status, status.upstreamStatus)
       }
       return
     }
@@ -179,6 +195,8 @@ export async function refreshGitStatusForWorktree({
       }
       const upstreamStatus = await fetchAndApplyAutomaticUpstreamStatus({
         target,
+        ownerHostId,
+        status,
         worktreeId,
         worktreePath,
         connectionId,
@@ -206,6 +224,8 @@ export async function refreshGitStatusForWorktree({
     }
     await fetchAndApplyAutomaticUpstreamStatus({
       target,
+      ownerHostId,
+      status,
       worktreeId,
       worktreePath,
       connectionId,
@@ -262,7 +282,7 @@ export async function refreshGitStatusForWorktreeStrict({
     }
   )
 
-  deps.setGitStatus(worktreeId, status)
+  deps.setGitStatus(worktreeId, status, statusOwnerHostId(target, ownerHostId, connectionId))
   // Read shell-driven branch changes from git status --branch without another worktree-list poll.
   deps.updateWorktreeGitIdentity(
     worktreeId,
@@ -273,11 +293,13 @@ export async function refreshGitStatusForWorktreeStrict({
     },
     ownerHostId
   )
+  settleCommitNotice({ target, worktreeId, worktreePath, connectionId }, ownerHostId, status)
   if (
     status.upstreamStatus &&
     !needsUpstreamStatusFollowUp(status.upstreamStatus, pushTarget, 'exact')
   ) {
     deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
+    settleRemoteActionNotice(worktreeId, ownerHostId, status, status.upstreamStatus)
     return { status, upstreamStatus: status.upstreamStatus }
   }
   const upstreamStatus = await getRuntimeGitUpstreamStatus(
@@ -285,5 +307,6 @@ export async function refreshGitStatusForWorktreeStrict({
     pushTarget
   )
   deps.setUpstreamStatus(worktreeId, upstreamStatus)
+  settleRemoteActionNotice(worktreeId, ownerHostId, status, upstreamStatus)
   return { status, upstreamStatus }
 }

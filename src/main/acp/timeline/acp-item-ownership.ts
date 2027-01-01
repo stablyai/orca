@@ -1,4 +1,4 @@
-export type AcpItemOwner = { readonly turn: string; readonly settled: boolean }
+type AcpItemOwner = { readonly turn: string; readonly settled: boolean }
 
 /** Live observations and publication debt outlive the single closed-turn fallback. */
 export class AcpItemOwnership {

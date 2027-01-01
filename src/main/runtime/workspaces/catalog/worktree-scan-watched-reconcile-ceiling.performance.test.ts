@@ -5,11 +5,11 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { setFullWindowLiveChecker } from '../../../host/full-window-broadcast-port'
-import type { WorktreeBaseSubscription } from '../../../ipc/worktrees/creation/worktree-base-directory-poller'
+import type { WorktreeBaseSubscription } from '../../../workspaces/watchers/base-directory/worktree-base-directory-poller'
 
 type WatcherCallback = (
   error: Error | null,
@@ -34,7 +34,7 @@ vi.mock('../../../workspaces/catalog/repo-worktrees', () => ({
 vi.mock('../../../filesystem/watcher-process/parcel-watcher-process', () => ({
   subscribeViaWatcherProcess
 }))
-vi.mock('../../../ipc/worktrees/git/worktree-git-common-network-volume', () => ({
+vi.mock('../../../workspaces/watchers/git-directory/worktree-git-common-network-volume', () => ({
   isOnNetworkVolume
 }))
 

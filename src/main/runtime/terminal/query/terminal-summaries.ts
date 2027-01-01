@@ -26,7 +26,6 @@ import {
   type RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import { mainPaneVerdict } from '../surface/main-pane-verdict'
-import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import {
   ptyHoldsRecordedSurface,
   type PtySurfaceTopology
@@ -34,7 +33,10 @@ import {
 import type { TerminalQueriesDeps } from './terminal-queries-contract'
 import { unshownPtyTitle } from './unshown-pty-title'
 
-type SummaryDeps = Pick<TerminalQueriesDeps, 'host' | 'records' | 'ptyHost' | 'sessions' | 'resume'>
+type SummaryDeps = Pick<
+  TerminalQueriesDeps,
+  'mainSurfaces' | 'host' | 'records' | 'ptyHost' | 'sessions' | 'resume'
+>
 type Worktrees = ReadonlyMap<string, ResolvedWorktree>
 
 /** A terminal as lists and `show` describe it, from the pane that shows it or from its process alone. */
@@ -46,9 +48,9 @@ export class TerminalSummaries {
     worktreesById: Worktrees,
     provenLivePtyIds: ReadonlySet<string> | null = null
   ): RuntimeTerminalSummary {
-    const { host, records, ptyHost, resume } = this.deps
+    const { mainSurfaces, host, records, ptyHost, resume } = this.deps
     const worktree = worktreesById.get(leaf.worktreeId)
-    const tab = records.tabs.get(leaf.tabId) ?? null
+    const tab = records.windowTabs.get(leaf.tabId) ?? null
     // An unmounted slept agent's pane carries its saved name; minting one would bind a placeholder.
     const handle = unmountedSleptLeafHandle(leaf) ?? records.issueHandle(leaf)
     // Agent Sleep's stopped process stands in for the idle agent it will resume.
@@ -61,11 +63,10 @@ export class TerminalSummaries {
     )
     const paneTitle = this.savedPaneTitle(leaf.worktreeId, leaf.tabId, leaf.leafId)
     const absent = this.isProvenAbsent(leaf.ptyId, provenLivePtyIds)
-    const mainPane =
-      startedMainTerminalSurfaces(host.service)?.paneOf(leaf.tabId, leaf.leafId) ?? null
+    const mainPane = mainSurfaces.started?.paneOf(leaf.tabId, leaf.leafId) ?? null
     const title =
       mainPane && leaf.parked && pty
-        ? unshownPtyTitle(host.service, pty, processTitle, host.store)
+        ? unshownPtyTitle(this.deps.sessions, pty, processTitle, host.store)
         : (mainPane?.manualTitle ?? processTitle)
     // A pane with a status is never connected; its verdict says what the host knows. A slept agent's
     // pane carries a sleeping status yet answers as the idle agent.
@@ -116,7 +117,7 @@ export class TerminalSummaries {
     const orphaned = !ptyHoldsRecordedSurface(pty.ptyId, recorded, this.surfaceTopology())
     const processTitle = getLatestPtyTitle(records.terminalTitles.ptyDisplayRecord(pty))
     const title = orphaned
-      ? unshownPtyTitle(host.service, pty, processTitle, host.store)
+      ? unshownPtyTitle(this.deps.sessions, pty, processTitle, host.store)
       : (records.getPtyManualTitle(pty) ?? processTitle)
     const paneTitle =
       orphaned || !recorded.tabId || !pane

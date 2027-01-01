@@ -138,11 +138,13 @@ export function applyJournalDomainQueueCommand(
         returnedRejection: null,
         consumedAs: null,
         queuedAt: cursor,
+        sentAt: savedAt,
         ...(options ? { options } : {}),
         ...(options && input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
         ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
         ...(input.steerIntoTurnItemId ? { steerIntoTurnItemId: input.steerIntoTurnItemId } : {}),
         ...(input.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
+        ...(input.followsChatModel ? { followsChatModel: true } : {}),
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }
@@ -156,8 +158,13 @@ export function applyJournalDomainQueueCommand(
       const { input } = operation
       const prior = current(input.messageId)
       const decision = queuedMessageUpdateDecision(prior?.card ?? null, target.sessionId, input)
-      // Any answer ends the edit that held this card, as the edit-lease owner does today.
-      retire = [input.messageId]
+      // A retry can find its edit already saved. Holds on the new body belong to later editors.
+      if (
+        decision.status !== 'unchanged' ||
+        decision.fingerprint === input.expectedBodyFingerprint
+      ) {
+        retire = [input.messageId]
+      }
       if (decision.status !== 'ready') {
         result = { kind: 'queue-update', update: decision }
         break

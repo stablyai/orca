@@ -1,9 +1,9 @@
-import { decodePersistedAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { decodePersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { isReadableAgentSessionStoreRecord } from '../../../runtime/agent-session/records/agent-session-store-row-rules'
-import { isAgentSessionRewindTarget } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { isAgentSessionRewindTarget } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { journalContextEpoch } from '../context-epochs/journal-context-epoch'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { journalCanonicalItemId } from '../history/journal-sql-item-reads'
@@ -44,9 +44,12 @@ export function readJournalDomainRewindTarget(
     .prepare('SELECT record_json FROM agent_session_records WHERE session_id=?')
     .get(scope.sessionId)
   const stored: unknown = raw && JSON.parse(String(raw.record_json))
-  const boundary = isReadableAgentSessionStoreRecord(scope.sessionId, stored)
-    ? decodePersistedAgentSessionRecord(stored).record.forkedFrom?.childBoundary
+  const record = isReadableAgentSessionStoreRecord(scope.sessionId, stored)
+    ? decodePersistedAgentSessionRecord(stored).record
     : undefined
+  const boundary = record?.forkedFrom?.childBoundary
+  const through = record?.movedFrom?.through
+  const cameAlong = through?.epoch === scope.epoch ? through.sequence : 0
   const inherited =
     boundary?.kind === 'item' &&
     scope.db
@@ -62,6 +65,7 @@ export function readJournalDomainRewindTarget(
     eligible: Boolean(
       selected &&
       !inherited &&
+      selected.sequence > cameAlong &&
       (!floor || selected.sequence > floor.sequence) &&
       isAgentSessionRewindTarget(selected, (turnItemId) => {
         // A Claude turn names its send's echo, an alias of the selected send's row.

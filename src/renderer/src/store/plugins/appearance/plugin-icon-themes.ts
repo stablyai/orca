@@ -5,7 +5,7 @@ import {
   isPluginIconThemeRegistration,
   type PluginIconThemeMetadata,
   type PluginIconThemeRegistration
-} from '../../../../../shared/plugins/artifacts/plugin-icon-theme-artifact'
+} from '#shared/plugins/artifacts/plugin-icon-theme-artifact'
 import { sanitizePluginIconSvg } from '../../../lib/plugin-icons/plugin-icon-svg'
 import { createPluginContentListStore } from '../catalog/plugin-content-list-store'
 

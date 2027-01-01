@@ -1,6 +1,6 @@
 // The page a bot tool's browser return ends on, once the host knows how the sign-in went.
-import type { BotToolSignInFailure } from '../../../shared/bot-tool-sign-in'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import type { BotToolSignInFailure } from '#shared/bot-tool-sign-in'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { orcaCallbackOutcome } from '../../orca-profiles/cloud-auth/profile-cloud-callback-page'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 

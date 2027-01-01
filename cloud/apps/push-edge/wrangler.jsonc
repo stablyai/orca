@@ -1,0 +1,43 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Local `wrangler dev` and tests only. It has no routes and workers.dev is off, so a deploy from
+  // this file publishes nothing reachable. Deployed environments live in a private deploy config.
+  "name": "orca-push-edge-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Source files, never a local dist/ build: wrangler's alias does not rewrite subpaths, and the
+  // package's exports point them at dist/. Add a line for any new subpath the bundle imports.
+  "alias": {
+    "@orca-cloud/push-contract/device-registration-messages": "../../packages/push-contract/src/device-registration-messages.ts",
+    "@orca-cloud/push-contract/edge-host-slot": "../../packages/push-contract/src/edge-host-slot.ts",
+    "@orca-cloud/push-contract/edge-link-messages": "../../packages/push-contract/src/edge-link-messages.ts",
+    "@orca-cloud/push-contract/edge-session-token": "../../packages/push-contract/src/edge-session-token.ts",
+    "@orca-cloud/push-contract/push-limits": "../../packages/push-contract/src/push-limits.ts",
+    "@orca-cloud/push-contract/send-messages": "../../packages/push-contract/src/send-messages.ts",
+    "@orca-cloud/push-contract/wire-scalars": "../../packages/push-contract/src/wire-scalars.ts"
+  },
+  "workers_dev": false,
+  "durable_objects": {
+    "bindings": [
+      { "name": "SHARD", "class_name": "AlertShard" },
+      { "name": "PROVIDER_TOKENS", "class_name": "ProviderTokens" },
+      { "name": "PROVIDER_RELAY", "class_name": "ProviderRelay" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["PushShard", "ProviderTokens", "ProviderRelay"] },
+    { "tag": "v2", "new_sqlite_classes": ["AlertShard"] },
+    // PushShard saved the text of alerts. Deleting the class deletes all it ever stored. A deployed
+    // Worker needs v2 live first: Cloudflare refuses to delete a class its last version still binds.
+    { "tag": "v3", "deleted_classes": ["PushShard"] }
+  ],
+  "vars": {
+    "GATEWAY_ORIGIN": "http://127.0.0.1:8080",
+    "FCM_PROJECT_ID": "local-project",
+    "APNS_TOPIC": "com.stably.orca.mobile",
+    "SHARD_COUNT": "2",
+    "EDGE_PERCENT": "100"
+    // EDGE_LINK_SECRET is a secret, at least 32 characters. Local: an untracked .dev.vars.
+  }
+}
