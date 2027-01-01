@@ -40,6 +40,8 @@ function gitLabHydrationUnchanged(
 }
 
 const ROW_FIELDS = ['title', 'state', 'updatedAt'] as const
+// A project board's rows name no author.
+const GITHUB_ROW_FIELDS = [...ROW_FIELDS, 'author'] as const
 // One verdict: a row that takes only part of it can claim a pull request is able to merge.
 const GITHUB_MERGE_FIELDS = [
   'mergeable',
@@ -67,9 +69,8 @@ function withFieldsRead<Source extends object, Key extends keyof Source>(
 }
 
 type HostedTask<Provider> = Extract<TaskItem, { provider: Provider }>
-type GitHubFieldsRead = Partial<
-  Pick<GitHubWorkItem, (typeof ROW_FIELDS)[number] | (typeof GITHUB_MERGE_FIELDS)[number]>
-> & {
+type GitHubField = (typeof GITHUB_ROW_FIELDS)[number] | (typeof GITHUB_MERGE_FIELDS)[number]
+type GitHubFieldsRead = Partial<Pick<GitHubWorkItem, GitHubField>> & {
   /** Counted from the listed checks, which cannot tell a cancelled run from a failed one. */
   listedChecks?: ProviderCheckSummary
 }
@@ -77,7 +78,7 @@ type GitHubFieldsRead = Partial<
 function gitHubTaskWithRead(
   task: HostedTask<'github'>,
   read: GitHubFieldsRead,
-  keys: readonly ((typeof ROW_FIELDS)[number] | (typeof GITHUB_MERGE_FIELDS)[number])[]
+  keys: readonly GitHubField[]
 ): HostedTask<'github'> {
   if (isOlderRead(read.updatedAt, task.source.updatedAt)) {
     return task
@@ -96,7 +97,7 @@ export function refreshedGitHubTask(
   task: HostedTask<'github'>,
   read: GitHubFieldsRead
 ): HostedTask<'github'> {
-  return gitHubTaskWithRead(task, read, [...ROW_FIELDS, ...GITHUB_MERGE_FIELDS])
+  return gitHubTaskWithRead(task, read, [...GITHUB_ROW_FIELDS, ...GITHUB_MERGE_FIELDS])
 }
 
 /** List reads leave the merge state out; such a row keeps showing none. */
@@ -105,7 +106,7 @@ export function refreshedGitHubRow(
   read: GitHubFieldsRead
 ): HostedTask<'github'> {
   return row.source.mergeable === undefined && row.source.mergeStateStatus === undefined
-    ? gitHubTaskWithRead(row, read, ROW_FIELDS)
+    ? gitHubTaskWithRead(row, read, GITHUB_ROW_FIELDS)
     : refreshedGitHubTask(row, read)
 }
 

@@ -32,7 +32,7 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 
 const RMDIR_REMAINS_CODES = new Set(['ENOTEMPTY', 'EEXIST', 'EACCES', 'EPERM', 'EBUSY'])
 
-export type EmptyHostDirectoryRemovalResult =
+type EmptyHostDirectoryRemovalResult =
   | 'absent'
   | 'removed'
   | 'not-directory'
@@ -158,7 +158,7 @@ export async function tryRemoveEmptyHostDirectory(
   }
 }
 
-export type PrunableWorktreeRemovalOutcome =
+type PrunableWorktreeRemovalOutcome =
   | 'removed'
   | 'unregistered'
   | 'has-marker'

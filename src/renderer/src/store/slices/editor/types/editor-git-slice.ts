@@ -16,7 +16,7 @@ import type {
   RebaseFromBaseResult
 } from '#shared/git/status/git-status-types'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
-import type { GitPushTarget } from '#shared/worktree/types'
+import type { GitPushLease, GitPushTarget } from '#shared/worktree/types'
 import type {
   PendingEditorFocusRequest,
   PendingEditorReveal,
@@ -72,7 +72,7 @@ export type EditorGitSlice = {
     publish?: boolean,
     connectionId?: string,
     pushTarget?: GitPushTarget,
-    options?: GitRuntimeOperationOptions & { forceWithLease?: boolean }
+    options?: GitRuntimeOperationOptions & { forceWithLease?: boolean; pushLease?: GitPushLease }
   ) => Promise<void>
   pullBranch: (
     worktreeId: string,

@@ -2,10 +2,12 @@ import { createContext, useContext, type ReactNode } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { RouteBackActiveContext } from '../../navigation/route-shown'
 
-/** The height of a tab bar under this screen, which the keyboard covers too. */
-export const TabBarHeightContext = createContext(0)
+const TabBarHeightContext = createContext(0)
 
-/** What a tab bar of `height` sits under. */
+/** How much of the screen's bottom a floating tab bar covers, as the keyboard then does; 0 without one. */
+export const useBottomBarSpace = (): number => useContext(TabBarHeightContext)
+
+/** What a tab bar of `height` floats over. */
 export function AboveTabBar({
   height,
   focused,

@@ -30,6 +30,8 @@ type DirectorAssignPlan =
   | { outcome: 'frozen' }
   // The legacy director placed the host on another cell: not this endpoint's to take.
   | { outcome: 'elsewhere' }
+  // Another account holds the host: the asker may only claim it (host-relay/host-ownership.ts).
+  | { outcome: 'claim'; cellUrl: string }
   // `cellUrl`: the URL to answer and record. `write`: the assignment row to store first (`wipe`: the
   // object's host data is void), or null when the stored row already answers.
   | {
@@ -79,16 +81,13 @@ export function planDirectorAssign(input: {
     if (!input.takeBack || !settled) {
       return { outcome: 'elsewhere' }
     }
-    return {
-      outcome: 'assign',
-      cellUrl,
-      assignmentEpoch: current.assignmentEpoch + 1,
-      write: { wipe: true }
-    }
   }
-  // Another account on the same machine (the object is per relayHostId): the earlier account's
-  // devices and invites are void, as on a legacy move onto the edge.
+  // Another account on the same machine (the object is per relayHostId), or one merely naming this
+  // host: nothing changes until its desktop proves the host key.
   if (current.userId !== ask.userId) {
+    return { outcome: 'claim', cellUrl }
+  }
+  if (current.cellId !== input.cellId) {
     return {
       outcome: 'assign',
       cellUrl,

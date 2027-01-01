@@ -63,7 +63,7 @@ export function botEffectivePermissionMode(
 }
 
 /** How a host's new chats start for a bot, its defaults included. */
-export type BotNewChatOptions = {
+type BotNewChatOptions = {
   launchOptions: (bot: Pick<Bot, 'agent' | 'launch'>) => Readonly<Record<string, string>>
   permissionMode: (bot: Pick<Bot, 'agent' | 'permissionMode'>) => string | undefined
 }

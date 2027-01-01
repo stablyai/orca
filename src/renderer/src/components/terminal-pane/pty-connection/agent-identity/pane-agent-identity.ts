@@ -218,7 +218,11 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
       session.predictiveEcho?.setForegroundProgram(null)
     }
     // Commands can change HEAD/index; nudge git UI immediately instead of waiting for polling.
-    dispatchTerminalCommandFinishedEvent(session.deps.worktreeId, bestEffortExitCode)
+    dispatchTerminalCommandFinishedEvent(
+      session.deps.worktreeId,
+      bestEffortExitCode,
+      session.cacheKey
+    )
     const state = useAppStore.getState()
     const entry = state.agentStatusByPaneKey.get(session.cacheKey)
     const inferenceResult = session.flushPendingInterruptInference()

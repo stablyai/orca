@@ -3,7 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, vi } from 'vitest'
-import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalSubmissionKey,
+  agentJournalItemKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -269,6 +272,24 @@ export async function createRenewalRig(
       expect(await host.attach(QUEUED_RIG_CALLER, params)).toMatchObject({ ok: true })
       await ready(sessionId)
     },
+    async onwardWait(last: string) {
+      const limit = host.usageLimitContinue
+      const turn = agentJournalItemKey({ provider: 'orca', clientMessageId: 'second' })
+      const root = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
+      const line = limit.noticeAt(SESSION, turn)
+      await this.sweep()
+      await eventually(() => expect(moves).toEqual(['b', last]))
+      await this.sweep()
+      if (last === 'c') {
+        clock = NOW + 70000
+        await this.sweep()
+      }
+      return [
+        await limit.pendingReplyTurn(SESSION, turn),
+        await limit.pendingReplyTurn(SESSION, root),
+        await line
+      ]
+    },
     /** One full sweep, with the passes it asks for. */
     sweep: async () => {
       await host.usageLimitContinue.tick()
@@ -311,4 +332,12 @@ export async function createRenewalRig(
       rmSync(root, { recursive: true, force: true })
     }
   }
+}
+
+export async function acceptOnB(t: Awaited<ReturnType<typeof createRenewalRig>>) {
+  t.enable()
+  await t.sweep()
+  await eventually(() => expect(t.sends()).toBe(1))
+  await t.acceptLast(SESSION)
+  t.setClock(NOW + 5000)
 }

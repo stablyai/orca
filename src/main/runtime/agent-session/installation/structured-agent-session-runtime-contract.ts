@@ -47,6 +47,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   /** Optional runtime CWD override for a Project Bot's Home Chat (bound Project checkout path). */
   resolveProjectBotLaunchDirectory?: (workspaceId: string) => Promise<string | null>
+  /** See `StructuredAgentLaunchSources.awaitHostAccount`. */
+  awaitHostAccount?: () => Promise<void>
   createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null
@@ -92,6 +94,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Required, and asserted at install time — an absent policy must not degrade to a guess. */
   resolveClaudeAuthPolicy: () => Promise<ClaudeStructuredAuthPolicy> | ClaudeStructuredAuthPolicy
   assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
+  chatPaused?: StructuredAgentSessionHostDeps['chatPaused']
   restartContinued?: StructuredAgentSessionHostDeps['restartContinued']
   usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
   isWorkspaceGone?: StructuredAgentSessionHostDeps['isWorkspaceGone']

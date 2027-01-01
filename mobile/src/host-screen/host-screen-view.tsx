@@ -139,18 +139,13 @@ export function HostRowSheets(props: {
   paused: boolean
   bottomInset: number
   onOpenChange: (hostId: string, open: boolean) => void
-  onRowTaken: (hostId: string, row: Worktree, taken: boolean | 'deleted') => void
   onRowPatched: (hostId: string, ...patched: Parameters<OnRowPatched>) => ReturnType<OnRowPatched>
 }) {
-  const { press, paused, onOpenChange, onRowTaken, onRowPatched } = props
+  const { press, paused, onOpenChange, onRowPatched } = props
   const { hostId } = press
   const controller = useHostScreenController({
     hostId,
     hidden: paused,
-    onRowTaken: useCallback(
-      (row: Worktree, taken: boolean | 'deleted') => onRowTaken(hostId, row, taken),
-      [hostId, onRowTaken]
-    ),
     onRowPatched: useCallback<OnRowPatched>(
       (...patched) => onRowPatched(hostId, ...patched),
       [hostId, onRowPatched]

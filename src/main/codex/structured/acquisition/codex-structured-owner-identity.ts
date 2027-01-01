@@ -38,7 +38,7 @@ export function codexSpawnedProcessIdentity(
   }
 }
 
-export async function codexProcessIdentity(
+async function codexProcessIdentity(
   input: {
     identity: AgentSessionJournalIdentity
     spawnToken: string

@@ -9,7 +9,7 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveLocalProjectRuntime } from './local-folder-runtime'
 
-export type ProjectRuntimeLookupStore = {
+type ProjectRuntimeLookupStore = {
   getProjects?: Store['getProjects']
   getSettings?: () => Partial<
     Pick<

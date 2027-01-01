@@ -7,9 +7,7 @@ import {
 import type { JiraIssueKeyCasing } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { GitHubProjectSettings } from '../project-board/github-project-reference'
 import type { GitHubProjectSortDirection } from '../../../../src/shared/github/projects/project-types'
-import type { ProjectGroup } from '../../../../src/shared/github/projects/project-group-sort'
 import type {
-  GitHubProjectRow,
   LinearDisplayProperty,
   LinearFilter,
   LinearGroupBy,
@@ -128,10 +126,6 @@ export function sortOptions(t: Translate): PickerOption<TaskSort>[] {
 }
 
 export type ProjectSortOverride = { fieldId: string; direction: GitHubProjectSortDirection }
-
-export type ProjectListEntry =
-  | { type: 'group'; group: ProjectGroup; collapsed: boolean }
-  | { type: 'row'; row: GitHubProjectRow }
 
 export type LinearIssueSection = {
   key: string

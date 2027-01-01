@@ -87,7 +87,7 @@ export function isAntigravityUnknownModelIdError(
   )
 }
 
-export const isAntigravityVerificationErrorText = (text: string | undefined): boolean =>
+const isAntigravityVerificationErrorText = (text: string | undefined): boolean =>
   text !== undefined &&
   text.length <= MAX_PARSED_LENGTH &&
   PERMISSION_DENIED_SIGNAL.test(text) &&

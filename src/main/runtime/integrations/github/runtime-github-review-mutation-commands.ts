@@ -136,7 +136,7 @@ export class RuntimeGitHubReviewMutationCommands {
   async updateRepoPRDetails(
     repoSelector: string,
     prNumber: number,
-    updates: { title?: string; body?: string },
+    updates: Parameters<typeof updatePRDetails>[2],
     prRepo?: GitHubOwnerRepo | null
   ): Promise<Awaited<ReturnType<typeof updatePRDetails>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
@@ -155,7 +155,8 @@ export class RuntimeGitHubReviewMutationCommands {
     prNumber: number,
     method?: 'merge' | 'squash' | 'rebase',
     prRepo?: GitHubOwnerRepo | null,
-    expectedHeadSha?: string | null
+    expectedHeadSha?: string | null,
+    expectedBaseRefName?: string | null
   ): Promise<Awaited<ReturnType<typeof mergePR>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return mergePR(
@@ -164,7 +165,7 @@ export class RuntimeGitHubReviewMutationCommands {
       method,
       getRepoRoutingConnectionId(repo),
       prRepo ?? null,
-      expectedHeadSha ?? null,
+      { headSha: expectedHeadSha, baseRefName: expectedBaseRefName },
       ...this.deps.getLocalGitArgs(repo)
     )
   }

@@ -33,6 +33,8 @@ export type StructuredAgentLaunchSources = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   /** Optional runtime CWD override for a Project Bot's Home Chat (bound Project checkout path). */
   resolveProjectBotLaunchDirectory?: (workspaceId: string) => Promise<string | null>
+  /** Settles once a desktop-managed host has its first account push, or stops waiting for it. */
+  awaitHostAccount?: () => Promise<void>
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
@@ -177,6 +179,7 @@ async function composedPart<L>(
 > {
   const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
+  await sources.awaitHostAccount?.()
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
   const launchDirectory = once(() => resolveAgentSessionLaunchDirectory(sources, record))
@@ -341,6 +344,7 @@ export function structuredAgentLaunchSources(
     ...(deps.resolveProjectBotLaunchDirectory
       ? { resolveProjectBotLaunchDirectory: deps.resolveProjectBotLaunchDirectory }
       : {}),
+    ...(deps.awaitHostAccount ? { awaitHostAccount: deps.awaitHostAccount } : {}),
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,

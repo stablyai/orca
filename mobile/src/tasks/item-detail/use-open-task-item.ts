@@ -1,5 +1,6 @@
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
+import type { Unasked } from '../../layout/list-beside'
 import { hostQueryKey } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -15,6 +16,8 @@ type ShownItem = {
   actionItem: ActionableTaskItem | null
   /** The item whose details are read; details that fill in the open item do not read them again. */
   detailRequestItem: ActionableTaskItem | null
+  /** Counts what was opened, the same item again too. */
+  opens: number
 }
 
 const taskDetailKey = (hostId: string | undefined, item: ActionableTaskItem | null) =>
@@ -38,7 +41,12 @@ export function useTaskDetail(
 }
 
 /** The one task open on the page: which item, its details and its comment draft. */
-export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | null) {
+export function useOpenTaskItem(
+  hostId: string | undefined,
+  client: RpcClient | null,
+  /** A list that draws its own copy of the item hears its new state. */
+  onStateChanged: (item: ActionableTaskItem, state: HostedItemState) => void
+) {
   const queryClient = useQueryClient()
   const [detailLoading, setLoading] = useState(false)
   const [detailRefreshing, setRefreshing] = useState(false)
@@ -73,11 +81,13 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
   )
   // Items whose new state is on its way to the computer: a read landing meanwhile still has the old one.
   const savingItems = useRef(new Set<string>())
-  const [{ actionItem, detailRequestItem }, setShown] = useState<ShownItem>({
+  const [{ actionItem, detailRequestItem, opens }, setShown] = useState<ShownItem>({
     actionItem: null,
-    detailRequestItem: null
+    detailRequestItem: null,
+    opens: 0
   })
   const owner = useRef({ item: actionItem, visit: {}, hostId, client, revision: 0, live: true })
+  const lastOpen = useRef(0)
   useLayoutEffect(() => {
     const current = owner.current
     current.hostId = hostId
@@ -124,13 +134,46 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
       current.visit = {}
     }
     current.item = next
+    // A function changes the open one.
+    if (kind === 'open' && typeof update !== 'function') {
+      lastOpen.current += 1
+    }
+    const opens = lastOpen.current
     setShown((shown) =>
       next === shown.actionItem
-        ? shown
-        : { actionItem: next, detailRequestItem: kind === 'open' ? next : shown.detailRequestItem }
+        ? { ...shown, opens }
+        : {
+            actionItem: next,
+            detailRequestItem: kind === 'open' ? next : shown.detailRequestItem,
+            opens
+          }
     )
+    return opens
   }, [])
-  const setActionItem = useCallback((update: ItemUpdate) => publish(update, 'open'), [publish])
+  const unasked = useRef<Unasked>(null)
+  // As it was shown beside the list without a tap: reading it starts nothing on the computer.
+  const unaskedItem = useRef<ActionableTaskItem | null>(null)
+  const setActionItem = useCallback(
+    (update: ItemUpdate) => {
+      const { item } = owner.current
+      // Picked now, so its details are read again as someone's own.
+      const again = item !== null && update === item && unaskedItem.current === item
+      unasked.current = null
+      // Dropped as it opens, its load still runs once and must know nobody asked.
+      if (update !== null) {
+        unaskedItem.current = null
+      }
+      return publish(again ? { ...item } : update, 'open')
+    },
+    [publish]
+  )
+  const showUnasked = useCallback(
+    (item: ActionableTaskItem | null) => {
+      setActionItem(item)
+      unaskedItem.current = item
+    },
+    [setActionItem]
+  )
   const hydrateActionItem = useCallback(
     (update: ItemUpdate) => publish(update, 'hydrate'),
     [publish]
@@ -146,13 +189,18 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
         isSameHost,
         /** The page's item in its new state, or as it was for none, with its details read again. */
         publishSuccess: (state: HostedItemState | null) => {
+          if (state) {
+            onStateChanged(item, state)
+          }
           if (current.item && taskItemResultKey(current.item) === taskItemResultKey(item)) {
-            setActionItem(state ? withHostedItemState(current.item, state) : { ...current.item })
+            setActionItem(
+              (open) => open && (state ? withHostedItemState(open, state) : { ...open })
+            )
           }
         }
       }
     },
-    [setActionItem]
+    [onStateChanged, setActionItem]
   )
   const claimPublication = useCallback((item: TaskItem) => {
     const current = owner.current
@@ -170,12 +218,16 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
       )
     }
   }, [])
-  const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(actionItem)
+  const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(hostId, actionItem)
   const { detail: detailPayload } = useTaskDetail(hostId, actionItem)
   return {
     actionItem,
     detailRequestItem,
+    opens,
     setActionItem,
+    showUnasked,
+    unasked,
+    unaskedItem,
     hydrateActionItem,
     claimPublication,
     claimItemResult,

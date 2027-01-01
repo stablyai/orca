@@ -1,3 +1,5 @@
+import { BRACKETED_PASTE_END } from '#shared/terminal/input/terminal-bracketed-paste-text'
+import { readTerminalSendAcknowledgment } from '#shared/terminal/pty/lifecycle/terminal-send-acknowledgment'
 import {
   TERMINAL_ORDERED_INPUT_MAX_BYTES,
   TERMINAL_ORDERED_INPUT_MAX_WAITERS,
@@ -13,6 +15,7 @@ import {
   terminalInputSessionOpen
 } from '../host-operations/mobile-terminal-operations'
 import { terminalGestureInputKind } from '../pointer-input/terminal-gesture-input'
+import { terminalQuestionSeen } from './terminal-question'
 import {
   acquireTerminalInputOwner,
   canMergeTerminalInputBatch,
@@ -99,9 +102,23 @@ export class MobileTerminalInputSender {
     capable: boolean,
     enqueue: TerminalInputEnqueueOptions = {}
   ): Promise<RpcResponse> {
-    if (client.getState() !== 'connected' || enqueue.signal?.aborted || options?.signal?.aborted) {
+    // A paste that has begun has to end, or the program takes all that follows for a part of it.
+    const seen =
+      params.text === BRACKETED_PASTE_END
+        ? {}
+        : terminalQuestionSeen(params.terminal, {
+            pressedAt: enqueue.pressedAt,
+            scrolls: enqueue.gestureDeadline !== undefined
+          })
+    if (
+      !seen ||
+      client.getState() !== 'connected' ||
+      enqueue.signal?.aborted ||
+      options?.signal?.aborted
+    ) {
       return this.refuse(params.terminal, enqueue)
     }
+    params = { ...params, ...seen }
     const target = this.acquireOwner(client, params, capable)
     if (!target) {
       return this.refuse(params.terminal, enqueue)
@@ -185,7 +202,8 @@ export class MobileTerminalInputSender {
     }
     const terminal = chunks[0].terminal
     const refuseAll = () => Promise.resolve(chunks.map(() => refused(terminal)))
-    if (client.getState() !== 'connected' || options?.signal?.aborted) {
+    const seen = terminalQuestionSeen(terminal)
+    if (!seen || client.getState() !== 'connected' || options?.signal?.aborted) {
       return refuseAll()
     }
     const target = this.acquireOwner(client, chunks[0], capable)
@@ -201,9 +219,11 @@ export class MobileTerminalInputSender {
     ) {
       return refuseAll()
     }
-    const normalized = chunks.map((chunk) =>
-      target.strict ? { ...chunk, ...terminalOrderedInputControls(chunk) } : chunk
-    )
+    const normalized = chunks.map((chunk) => ({
+      ...chunk,
+      ...seen,
+      ...(target.strict ? terminalOrderedInputControls(chunk) : {})
+    }))
     const chunkBytes = normalized.map((chunk) => terminalOrderedInputByteLength(chunk))
     const totalBytes = chunkBytes.reduce((sum, size) => sum + size, 0)
     if (
@@ -412,6 +432,10 @@ export class MobileTerminalInputSender {
       const canceled = owner.canceled === true || !isTerminalInputOwnerConnected(owner)
       if (canceled || terminalInputSend.interpret(reply) !== true) {
         this.fail(owner, canceled)
+        // Its word that it typed nothing, which a lost reply is not.
+        if (reply.ok && readTerminalSendAcknowledgment(reply.result) === 'refused') {
+          batch.callers.forEach(({ options }) => options.onAdmission?.(false))
+        }
       } else if (owner.strict) {
         recordTerminalInputLatency(owner, Date.now() - start)
       }

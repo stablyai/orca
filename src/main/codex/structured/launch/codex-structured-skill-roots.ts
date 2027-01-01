@@ -10,7 +10,7 @@ import {
 import type { CodexStructuredPermissionPolicy } from '#shared/agent-launch/permissions/codex-permission-policy'
 
 /** Bound local setup requests so optional visuals do not delay the first prompt indefinitely. */
-export const CODEX_VISUALS_SETUP_BUDGET_MS = 2_000
+const CODEX_VISUALS_SETUP_BUDGET_MS = 2_000
 
 const SKILL_ROOTS_METHOD = 'skills/extraRoots/set'
 const WRITABLE_ROOTS_KEY = 'sandbox_workspace_write.writable_roots'

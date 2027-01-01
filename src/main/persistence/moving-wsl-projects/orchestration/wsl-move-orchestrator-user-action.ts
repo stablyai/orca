@@ -6,7 +6,7 @@ import type {
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
 
-export type WslMoveUserActionReading = {
+type WslMoveUserActionReading = {
   ignored: boolean
   startsMove: boolean
   newHost: WslMoveNewHostOffer

@@ -95,7 +95,7 @@ export async function readWorkspaceCleanupMergeEvidence(
 }
 
 /** Resolves a missing worktree's commit from the main repo without reading the main checkout's HEAD. */
-export async function resolveWorkspaceCleanupMissingCheckoutHeadOid(
+async function resolveWorkspaceCleanupMissingCheckoutHeadOid(
   worktree: Pick<Worktree, 'branch' | 'head'>,
   repoRefs: WorkspaceCleanupRepoRefs
 ): Promise<string | null> {
@@ -165,7 +165,6 @@ async function readMergeEvidence(
       refreshRemoteTargets: false,
       options: { signal }
     })
-  const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(baseOid))
   const review = readWorkspaceReviewPR(worktree, repo, prCache)
   const head = headOid.toLowerCase()
   const reviewContainsHead =
@@ -173,6 +172,9 @@ async function readMergeEvidence(
     [review.headSha, review.confirmedContainedHeadOid].some(
       (oid) => oid?.trim().toLowerCase() === head
     )
+  // The review already proves the landing; a slow Git proof could time out and lose it.
+  const headInDefaultBranch =
+    aheadOfDefault === 0 || (!reviewContainsHead && (await headLandedIn(baseOid)))
   const mergedReview =
     review?.state === 'merged'
       ? {

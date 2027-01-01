@@ -26,7 +26,6 @@ export function keepServerSharedBotHosts(
     userDataPath,
     cloud,
     account,
-    onlyAccount: true,
     ownAgents: () => ({
       bots: store.getBots?.() ?? [],
       hostKey: runtime?.parts.host.botShareDevices?.getE2EEPublicKey() ?? null

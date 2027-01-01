@@ -19,7 +19,7 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 const OVERSIZED_REQUEST_ERROR_CODE = -32001
 const MAX_REMEMBERED_TIMEOUTS = 64
 
-export type CodexPendingRequest = {
+type CodexPendingRequest = {
   method: string
   resolve: (result: unknown) => void
   reject: (error: Error) => void

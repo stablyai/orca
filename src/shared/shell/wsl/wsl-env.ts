@@ -4,6 +4,16 @@ import {
   RUNTIME_SOURCE_PROFILE_PATH_ENV
 } from '../../remote-runtime/host-catalog/runtime-source-env'
 
+/** Host path and interop variables that must not cross into WSL via WSLENV. */
+export const WSLENV_EXCLUDED_KEYS: ReadonlySet<string> = new Set([
+  'PATH',
+  'HOME',
+  'TMP',
+  'TEMP',
+  'WSLENV',
+  'WSL_UTF8'
+])
+
 /** A Windows launch environment is a plain object after a spread. Only the container key is
  * case-insensitive: the names it sends to the guest keep their spelling and flags. */
 export function addWslEnvKeys(

@@ -102,7 +102,7 @@ export async function checkLocalDiskWritePrecondition(
 }
 
 /** The path's signature when the mount reports it unlike the open file's; `opened` when the file may have been replaced. */
-async function pathSignature(filePath: string, opened: string): Promise<string> {
+export async function pathSignature(filePath: string, opened: string): Promise<string> {
   const current = fileStatSignature(await stat(filePath, { bigint: true }))
   if (current === opened) {
     return opened

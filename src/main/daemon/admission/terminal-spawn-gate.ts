@@ -41,7 +41,7 @@ export type TerminalSpawnLease = {
   abandon(): void
 }
 
-export type TerminalSpawnGateSnapshot = {
+type TerminalSpawnGateSnapshot = {
   mode: TerminalSpawnAdmissionMode
   inFlight: Record<SpawnCharge, number>
   liveAutomatic: number

@@ -56,6 +56,10 @@ export function describeNativeChatTurnStatus(
     : { key: 'workingFor', duration: formatNativeChatDuration(elapsedSeconds, t) }
 }
 
+export function isNativeChatTurnStopped(verdict: AgentTurnOutcome | undefined): boolean {
+  return settledTurnStatusKey(verdict) === 'interruptedAfter'
+}
+
 function settledTurnStatusKey(
   verdict: AgentTurnOutcome | undefined
 ): 'workedFor' | 'interruptedAfter' | 'failedAfter' {
@@ -146,6 +150,15 @@ export type NativeChatTurnStatus = {
   workedSeconds: number | null
   /** How a settled turn ended, when the host recorded it. */
   verdict?: AgentTurnOutcome
+}
+
+/** The turns a person's Stop or a replacing turn cut, which their bars call interrupted. */
+export function nativeChatStoppedTurnKeys(
+  completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>
+): string[] {
+  return Object.keys(completedByTurn).filter((turnKey) =>
+    isNativeChatTurnStopped(completedByTurn[turnKey]?.verdict)
+  )
 }
 
 export type NativeChatTurnTimingByTurn = Readonly<Record<string, NativeChatTurnTiming>>

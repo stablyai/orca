@@ -129,7 +129,7 @@ function captureLaunchInputs(
     // A newer miss still wins the lookup, but a matching last known stamp can confirm the chat.
     if (
       resolved?.inputStamp &&
-      !inputs.observe(key, resolved.inputStamp, resolved.alternateInputStamp, spawned) &&
+      !inputs.observe(key, resolved.inputStamp, resolved, spawned) &&
       !inputs.currentDefault(key, resolved.inputStamp)
     ) {
       return

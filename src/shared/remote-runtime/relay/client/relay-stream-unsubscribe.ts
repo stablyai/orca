@@ -59,6 +59,12 @@ export function buildStreamUnsubscribe(
       ? { method: 'agentSession.unsubscribe', params: { sessionId, subscriptionId: requestId } }
       : null
   }
+  if (method === 'managedRuntime.subscribe') {
+    const agent = 'agent' in params && typeof params.agent === 'string' ? params.agent : undefined
+    return agent && requestId
+      ? { method: 'managedRuntime.unsubscribe', params: { agent, subscriptionId: requestId } }
+      : null
+  }
   if (
     method === 'orchestration.workerApprovalsSubscribe' ||
     method === 'orchestration.workerDockSubscribe'
