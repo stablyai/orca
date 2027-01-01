@@ -186,6 +186,30 @@ describe('sidebar live work', () => {
     expect(workers(null)).toEqual([])
     expect(workers(liveWork.others)).toEqual([worker])
     expect(workers(teammate)).toEqual([])
+    const [folded] = buildBotSidebarTree({
+      ...input,
+      chats: [listed([worker, running('mine')])],
+      liveWork: { ...liveWork, others: teammate },
+      workspaces: [{ id: 'mine' }],
+      workspaceChats: { mine: 'listed' },
+      foldOf: () => 'folded'
+    }).chats
+    expect(folded.workers).toEqual([])
+    expect(folded.trailing).toEqual({ kind: 'summary', counts: { waiting: 0, running: 1 } })
+  })
+
+  it('keeps an active remote workspace when only its local twin is listed', () => {
+    const remote = { id: 'same', hostId: 'runtime:remote' }
+    const tree = buildBotSidebarTree({
+      ...input,
+      liveWork,
+      chats: [listed([])],
+      workspaces: [{ id: 'same', hostId: 'local' }, remote],
+      workspaceChatsByHost: { 'local\0same': 'listed' },
+      activeLine: remote
+    })
+    expect(tree.chats[0].lines).toEqual([{ id: 'same', hostId: 'local' }])
+    expect(tree.stray).toEqual([remote])
   })
 
   it('moves live lines back to Home between turns', () => {

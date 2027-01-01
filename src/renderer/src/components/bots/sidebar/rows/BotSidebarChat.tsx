@@ -5,22 +5,22 @@ import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '#shared/bot-types'
 import type { BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
-import type { BotWorkerLines } from '../../work/use-bot-worker-lines'
-import { BotChatTreeWorkerRow } from '../../chat-tree/BotChatTreeWorkerRow'
+import type { BotWorkerLines } from '@/components/bots/work/use-bot-worker-lines'
+import { BotChatTreeWorkerRow } from '@/components/bots/chat-tree/BotChatTreeWorkerRow'
 import type { Worktree } from '#shared/worktree/types'
-import { BotChatStatusSlot } from '../../chats/BotChatOriginIcon'
-import { BotWorkerPaging } from '../../work/BotWorkerPaging'
-import { useBotChatPress } from '../../chat-tree/BotChatRowControls'
+import { BotChatStatusSlot } from '@/components/bots/chats/BotChatOriginIcon'
+import { BotWorkerPaging } from '@/components/bots/work/BotWorkerPaging'
+import { useBotChatPress } from '@/components/bots/chat-tree/BotChatRowControls'
 import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
-import { useBotChatAsks } from '../../chats/use-bot-chat-asks'
-import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
+import { useBotChatAsks } from '@/components/bots/chats/use-bot-chat-asks'
+import { BotNeedsYouBadge } from '@/components/bots/needs-you/BotNeedsYouBadge'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import {
   BotChatContextMenu,
   BotChatMoreButton,
   botChatHasMenu
-} from '../../chat-tree/BotChatRowMenu'
-import { openBotSession, openWorkspaceChatRow } from '../../chats/bot-session-open'
+} from '@/components/bots/chat-tree/BotChatRowMenu'
+import { openBotSession, openWorkspaceChatRow } from '@/components/bots/chats/bot-session-open'
 
 export function BotSidebarChat({
   bot,

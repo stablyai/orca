@@ -133,10 +133,11 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     'activeLine' in input
       ? (line: T) => line === input.activeLine
       : (line: T) => line.id === input.activeLineId
+  const lineKey = (line: T) => botWorkspaceHostKey(workspaceHostKey(line), line.id)
   const drawn = new Set<string>()
   if (liveWork) {
     const visit = (line: T): void => {
-      const key = botWorkspaceHostKey(workspaceHostKey(line), line.id)
+      const key = lineKey(line)
       if (!drawn.has(key)) {
         drawn.add(key)
         liveWork.childrenOf(line).forEach(visit)
@@ -170,14 +171,12 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     return id !== undefined && drawn.has(botWorkspaceHostKey(host, id))
   }
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
-    const workers = others
-      ? chat.running.filter(
-          (worker) =>
-            (worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker)) &&
-            !covered(worker) &&
-            ownWorker(worker, others)
-        )
-      : []
+    const running = others ? chat.running.filter((worker) => ownWorker(worker, others)) : []
+    const summary = liveWork ? { ...chat, running, runningTotal: running.length } : chat
+    const workers = running.filter(
+      (worker) =>
+        (worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker)) && !covered(worker)
+    )
     const foldable = workspaces.length > 0 || workers.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
     const steps = input.stepsOf(chat.chatId)
@@ -189,9 +188,9 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
       foldable,
       open,
       trailing: chatTrailing(
-        chat,
+        summary,
         foldable && !open,
-        movedCounts(chat, workspaces.filter(moved), lineLive)
+        movedCounts(summary, workspaces.filter(moved), lineLive)
       ),
       lines: page.visible,
       paging:
@@ -201,14 +200,14 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
       steps
     }
   })
-  const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
+  const listed = new Set(groups.flatMap((group) => group.workspaces.map(lineKey)))
   const homeOpen = chats.some((view) => view.chat.origin === 'home' && view.open)
   const foldedWithoutTab = chats.filter(
     ({ chat, open }) => chat.origin !== 'home' && chat.tab === false && !open
   )
   const notes = botSidebarLineNotes(input.chats)
   for (const line of input.workspaces) {
-    if (listed.has(line.id) && moved(line) && !notes.has(line.id)) {
+    if (listed.has(lineKey(line)) && moved(line) && !notes.has(line.id)) {
       notes.set(line.id, 'from-closed-chat')
     }
   }
@@ -217,7 +216,7 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     stray: input.workspaces.filter(
       (line) =>
         isActiveLine(line) &&
-        (!listed.has(line.id) ||
+        (!listed.has(lineKey(line)) ||
           (moved(line) && !homeOpen) ||
           foldedWithoutTab.some((view) => view.lines.includes(line)))
     ),

@@ -20,6 +20,7 @@ import {
 } from './bot-chat-tree-homes'
 import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
 import {
+  botDispatchHost,
   botDispatchWorkspaceChatsByHost,
   botWorkspaceChats,
   extraTargetChatId,
@@ -214,6 +215,7 @@ export function botChatTreeDispatchWorker(
 ): BotChatTreeWorker {
   const key = `worker:${dispatch.id}`
   if (!worker) {
+    const { serverEnvironmentId, hostEnvironmentId, worktreeId } = dispatch
     return {
       key,
       // Its Task's title, when the worker record could not be read.
@@ -222,19 +224,13 @@ export function botChatTreeDispatchWorker(
       startedAt: dispatch.startedAt ?? dispatch.at,
       ...(dispatch.settled ? { settledAt: dispatch.at } : {}),
       ...(dispatch.settled && dispatch.undated ? { settledUndated: true as const } : {}),
-      ...(dispatch.worktreeId && !dispatch.serverEnvironmentId
-        ? { placedWorktreeId: dispatch.worktreeId }
-        : {}),
+      ...(worktreeId && !serverEnvironmentId ? { placedWorktreeId: worktreeId } : {}),
+      ...(serverEnvironmentId || hostEnvironmentId ? { hostId: botDispatchHost(dispatch) } : {}),
       ...(note ? { note } : {}),
       dispatchId: dispatch.id,
       // A paired server's own worker: its record there names its host and workspace.
-      ...(dispatch.serverEnvironmentId
-        ? {
-            hostId: toRuntimeExecutionHostId(dispatch.serverEnvironmentId),
-            host: 'remote' as const,
-            ...(dispatch.worktreeId ? { worktreeId: dispatch.worktreeId } : {})
-          }
-        : {}),
+      ...(serverEnvironmentId ? { host: 'remote' as const } : {}),
+      ...(serverEnvironmentId && worktreeId ? { worktreeId } : {}),
       ...(dispatch.agent ? { agent: dispatch.agent } : {})
     }
   }
