@@ -471,7 +471,7 @@ it('still knows, on a bot with a team, who typed a message once they lost the bo
       runtime: {
         parts: {
           host: { pairedDeviceAccount: () => claim },
-          bots: { records: { shareRoles: { hasMembers: () => team } } }
+          bots: { records: { shareRoles: { marksAuthors: () => team } } }
         }
       }
     })

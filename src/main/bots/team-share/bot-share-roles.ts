@@ -113,6 +113,12 @@ export class BotShareRoles {
     return !this.readable() || this.hasMembers(botId)
   }
 
+  /** Whether a message keeps that somebody it is shared with wrote it, so it can be held back once they
+   *  lose the bot: also before its first Member, who may be that person. */
+  marksAuthors(botId: string): boolean {
+    return isBotLevelsReleased() || this.mayHaveMembers(botId)
+  }
+
   /** Whether a known person may not change a bot that may have Members: a Member, and anybody without the
    *  bot now. For any other bot, only somebody whose team can't be read. */
   mayOnlyUse(person: Person): boolean {

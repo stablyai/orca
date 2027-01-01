@@ -26,7 +26,7 @@ export function typedByOf(context: {
       host: Pick<RuntimeHostPart, 'pairedDeviceAccount'>
       bots: {
         getConnectorCloud?: () => Pick<ConnectorCloud, 'signedInAccount'> | null
-        records?: { shareRoles?: Pick<BotShareRoles, 'hasMembers'> }
+        records?: { shareRoles?: Pick<BotShareRoles, 'marksAuthors'> }
       }
     }
   }
@@ -56,7 +56,7 @@ export function typedByOf(context: {
   const own =
     claim && hostAccountId ? { own: claim.id === hostAccountId } : viewer ? { own: true } : {}
   const share = actingShareScopeOf(context.callerScope)
-  const ofTeam = share && context.runtime.parts.bots.records?.shareRoles?.hasMembers(share.botId)
+  const ofTeam = share && context.runtime.parts.bots.records?.shareRoles?.marksAuthors(share.botId)
   const mark = ofTeam ? { share: true as const } : {}
   // An agent's CLI over a device's pairing is still that device's: whom it acts for reads it.
   if (isAgentRpcCaller(caller)) {

@@ -359,7 +359,7 @@ describe('Tidy-up chats of a bot a team has', () => {
           bots: {
             records: {
               shareRoles: {
-                hasMembers: () => true
+                marksAuthors: () => true
               }
             }
           }

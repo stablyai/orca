@@ -76,7 +76,7 @@ const MEMBER_KINDS = { account: 'member', invite: 'member-invite' } as const
 
 /** The row as `BotShareSchema` reads it back. */
 export function savedBotShare(share: BotShare): Record<string, unknown> {
-  if (share.level !== 'member') {
+  if (share.level === undefined || share.level === 'admin') {
     return share
   }
   const { level: _level, ...row } = share
