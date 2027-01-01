@@ -3,11 +3,21 @@ export type HttpLinkSpan = { start: number; end: number; url: string }
 const httpCharacterReader = { read: (value: string, index: number): string => value[index] }
 const TRAILING = /^[!"&'),.:;<>?\]}*_~]$/
 
-function normalize(value: string, start: number, end: number): HttpLinkSpan | null {
-  const previous = start > 0 ? httpCharacterReader.read(value, start - 1) : ''
+type CandidateScan = {
+  /** Brackets of the whole candidate. */
+  opens: number
+  closes: number
+  /** The end of an IPv6 host such as `[::1]`, which is no trailing punctuation. */
+  protectedEnd: number
+}
+
+function authorityStartOf(value: string, start: number): number {
   const prefix = value.slice(start, start + 8).toLowerCase()
-  const authorityStart =
-    start + (prefix.startsWith('https://') ? 8 : prefix.startsWith('http://') ? 7 : 0)
+  return start + (prefix.startsWith('https://') ? 8 : prefix.startsWith('http://') ? 7 : 0)
+}
+
+function scanCandidate(value: string, start: number, end: number): CandidateScan {
+  const authorityStart = authorityStartOf(value, start)
   let authority = true
   let hostStart = authorityStart
   let inBracket = false
@@ -43,12 +53,14 @@ function normalize(value: string, start: number, end: number): HttpLinkSpan | nu
       ipv6Length++
     }
   }
-  if (previous && !/[\s\p{P}<]/u.test(previous)) {
-    return null
-  }
+  return { opens, closes, protectedEnd }
+}
+
+/** The end without trailing punctuation, except the `)` that close a bracket inside the link. */
+function trimmedEnd(value: string, end: number, scan: CandidateScan): number {
   let tailStart = end
   let tailCloses = 0
-  while (tailStart > protectedEnd) {
+  while (tailStart > scan.protectedEnd) {
     const char = httpCharacterReader.read(value, tailStart - 1)
     if (!TRAILING.test(char)) {
       break
@@ -56,7 +68,7 @@ function normalize(value: string, start: number, end: number): HttpLinkSpan | nu
     tailCloses += char === ')' ? 1 : 0
     tailStart--
   }
-  let balance = opens - (closes - tailCloses)
+  let balance = scan.opens - (scan.closes - tailCloses)
   let linkEnd = tailStart
   for (let index = tailStart; index < end && balance > 0; index++) {
     if (httpCharacterReader.read(value, index) === ')') {
@@ -64,6 +76,16 @@ function normalize(value: string, start: number, end: number): HttpLinkSpan | nu
       linkEnd = index + 1
     }
   }
+  return linkEnd
+}
+
+function normalize(value: string, start: number, end: number): HttpLinkSpan | null {
+  const previous = start > 0 ? httpCharacterReader.read(value, start - 1) : ''
+  const scan = scanCandidate(value, start, end)
+  if (previous && !/[\s\p{P}<]/u.test(previous)) {
+    return null
+  }
+  const linkEnd = trimmedEnd(value, end, scan)
   if (linkEnd <= start) {
     return null
   }
