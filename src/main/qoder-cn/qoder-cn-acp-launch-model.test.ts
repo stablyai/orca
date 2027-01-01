@@ -20,9 +20,11 @@ function options(
 it('carries the chat model on the launch line instead of switching it over ACP', () => {
   expect(QODER_CN_LAUNCH_SPEC.launchesWithModel).toBe(true)
   expect(QODER_CN_LAUNCH_SPEC.args({ fullAccess: false, pluginDirs: [] })).toEqual(['--acp'])
-  expect(
-    QODER_CN_LAUNCH_SPEC.args({ fullAccess: false, pluginDirs: [], model: 'Auto' })
-  ).toEqual(['--acp', '--model', 'Auto'])
+  expect(QODER_CN_LAUNCH_SPEC.args({ fullAccess: false, pluginDirs: [], model: 'Auto' })).toEqual([
+    '--acp',
+    '--model',
+    'Auto'
+  ])
 })
 
 it('carries the chat model when reopening an earlier qoder-cn session too', () => {
@@ -54,14 +56,16 @@ it('adopts a qoder-cn launch model only when the session reports it running', ()
   expect(
     acpRunningLaunchModel(QODER_CN_LAUNCH_SPEC, options(undefined, listed), 'Auto')
   ).toBeUndefined()
-  expect(
-    acpRunningLaunchModel(
-      QODER_CN_LAUNCH_SPEC,
-      options('auto', [
-        { id: 'a', label: 'Same' },
-        { id: 'b', label: 'Same' }
-      ]),
-      'Same'
-    )
-  ).toBeUndefined()
+  for (const running of ['a', 'b']) {
+    expect(
+      acpRunningLaunchModel(
+        QODER_CN_LAUNCH_SPEC,
+        options(running, [
+          { id: 'a', label: 'Same' },
+          { id: 'b', label: 'Same' }
+        ]),
+        'Same'
+      )
+    ).toBeUndefined()
+  }
 })
