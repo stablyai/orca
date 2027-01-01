@@ -57,7 +57,7 @@ export function ConnectorStatus(props: {
     return <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
   }
   return (
-    <span className="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
+    <span className="flex max-w-full shrink-0 items-center gap-1.5 text-xs break-keep wrap-anywhere text-muted-foreground">
       <span className={STATUS_DOT_CLASSES[props.tone]} aria-hidden />
       {props.label}
     </span>
@@ -325,9 +325,10 @@ export function RowFixOrStatus({
   }, [hasFix, fallbackFocusRef])
   if (fix && !fix.listOnly) {
     return (
-      <span className="relative shrink-0">
+      <span className="relative max-w-full shrink-0">
         <Button
           ref={fixButtonRef}
+          className="h-auto min-h-6 max-w-full text-left whitespace-normal"
           variant={actions ? 'outline' : 'link'}
           size="xs"
           disabled={fix.disabled}

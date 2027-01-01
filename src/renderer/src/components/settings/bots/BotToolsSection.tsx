@@ -88,7 +88,8 @@ function OwnToolRow(props: {
         choices={signIn.action.choices}
         onChoose={signIn.action.run}
         size="xs"
-        className="relative w-auto"
+        // In the narrowest panel the label wraps, so the button grows with it.
+        className="relative w-auto [&>button]:h-auto [&>button]:min-h-6"
         disabled={busy || signIn.action.busy}
       />
     ) : null
