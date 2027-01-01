@@ -91,16 +91,28 @@ export class BotConversationActsForStore {
     sessionIds: readonly string[],
     purpose?: 'work-person'
   ): Map<string, BotConversationActsFor> {
-    if (sessionIds.length === 0) {
-      return new Map()
-    }
     const omit = purpose === 'work-person' ? JSON.stringify(OWNER_ACTS_FOR) : null
+    return new Map(
+      this.rows(sessionIds, omit, 0).map((row) => [row.session_id, parseActsForRow(row)])
+    )
+  }
+
+  /** The automation that started each conversation, without parsing whom any of them acts for. */
+  listBotConversationAutomationIds(sessionIds: readonly string[]): Map<string, string> {
+    const rows = this.rows(sessionIds, null, 1)
+    return new Map(rows.map((row) => [row.session_id, row.automation_id ?? '']))
+  }
+
+  private rows(sessionIds: readonly string[], omit: string | null, automated: 0 | 1): ActsForRow[] {
+    if (sessionIds.length === 0) {
+      return []
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema above pins every column as TEXT.
-    const rows = this.db
+    return this.db
       .prepare(`SELECT session_id, acts_for, triggered_by, list_holder, automation_id, new_chat_id FROM bot_conversation_acts_for
-       WHERE session_id IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR acts_for <> ?2)`)
-      .all(JSON.stringify(sessionIds), omit) as ActsForRow[]
-    return new Map(rows.map((row) => [row.session_id, parseActsForRow(row)]))
+       WHERE session_id IN (SELECT value FROM json_each(?1)) AND (?2 IS NULL OR acts_for <> ?2)
+         AND (?3 = 0 OR automation_id <> '')`)
+      .all(JSON.stringify(sessionIds), omit, automated) as ActsForRow[]
   }
 
   /** Removes acts-for rows for a deleted bot's sessions and teammate tab lists. */

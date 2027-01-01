@@ -25,9 +25,11 @@ import {
   type LineageRunningSession
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
+  deriveStructuredSessionMailReach,
   localSessionParty,
-  structuredSessionMailReachWith
+  sessionTabClosedCheck
 } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
+import { structuredWorkerHostScope } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
   readSessionParties,
@@ -80,27 +82,34 @@ export function readBotChatInputs(
   }
 }
 
-/** Everything in the inputs a base depends on: which sessions and panes are the bot's, and how each
- *  chat's origin names it. Live run state and seen marks are read fresh on every read. */
+/** The inputs only a rebuild can apply: which sessions and panes are the bot's, and how each chat's
+ *  origin names it. Chat runs (`botChatRuns`) change a base in place; live run state and seen marks
+ *  are read fresh on every read. */
 export function botChatInputsKey(inputs: BotChatInputs): string {
   const { bot } = inputs
-  // Runs without a chat session or terminal pane never enter chats, originBySessionId, or placement.
-  const activeRuns = inputs.runs.filter((run) => Boolean(run.chatSessionId || run.terminalPaneKey))
   return JSON.stringify([
     bot.folderWorkspaceId,
     botHomes(bot).map((home) => home.sessionId),
     // Teammate Homes are titled at read time; a title change must rebuild what was built from it.
     [...teammateHomeTitlesBySession(bot)],
     [...automationOriginsWithoutRuns(inputs.automationById)],
-    activeRuns.map((run) => [
-      run.id,
-      run.automationId,
-      run.chatSessionId ?? null,
-      run.terminalPaneKey ?? null,
-      inputs.automationById.get(run.automationId)?.name ?? null
-    ]),
+    inputs.runs.flatMap((run) =>
+      run.terminalPaneKey
+        ? [[run.id, run.automationId, run.terminalPaneKey, Boolean(run.chatSessionId)]]
+        : []
+    ),
     inputs.links.map((l) => [l.sessionId, l.source, l.place ?? l.appName ?? null, l.title ?? null])
   ])
+}
+
+/** Each chat run's session and the automation name it gives that chat, by run id. */
+export function botChatRuns(inputs: BotChatInputs) {
+  return new Map(
+    inputs.runs.flatMap(({ id, automationId, chatSessionId }) => {
+      const name = inputs.automationById.get(automationId)?.name
+      return chatSessionId && name !== undefined ? [[id, { chatSessionId, name }] as const] : []
+    })
+  )
 }
 
 /** A chat as its records say it, before live status, tabs and read state. */
@@ -128,7 +137,10 @@ export type BotChatBaseContext = { db: OrchestrationDb; backgroundRuns: BotBackg
 /** A built base, with what it takes to change one chat or one Dispatch in place. */
 export type BotChatBaseBuild = {
   inputsKey: string
+  chatRuns: ReturnType<typeof botChatRuns>
   chats: Map<string, BotChatBaseChat>
+  /** The chats not closed, so a read of what is open never walks the closed history. */
+  openChats: Map<string, BotChatBaseChat>
   openRecordedChats: Map<string, BotChatBaseChat>
   /** The session ids the chats were read from, each the latest of its lineage. */
   sessionOfChat: Map<string, string>
@@ -137,7 +149,7 @@ export type BotChatBaseBuild = {
   placement: BotDispatchPlacement
   rootOf: (sessionId: string) => string
   homeRoots: ReadonlyMap<string, BotHomeOf>
-  originBySessionId: ReadonlyMap<string, BotChatOriginOf>
+  originBySessionId: Map<string, BotChatOriginOf>
   /** How a chat no saved run names is named by its recorded automation. */
   originByAutomationId: ReadonlyMap<string, BotChatOriginOf>
 }
@@ -175,14 +187,33 @@ export function botChatBaseChat(
   if (!row) {
     return null
   }
-  const running = resolveLineageRunningSession(store, row.id)
+  const running = chatRunningSession(store, record, row.id)
   const recorded = origins ?? recordedAutomationChatOrigins(ctx.db, build, [row.id])
-  return botChatBaseChatOfRow(ctx.db, store, record, row, running, build, recorded)
+  return botChatBaseChatOfRow(chatReads(store, ctx.db), record, row, running, build, recorded)
+}
+
+/** A chat never cleared is its own live session, so its record answers without a lineage walk. */
+function chatRunningSession(
+  store: AgentSessionRecordReader,
+  record: AgentSessionConversationView,
+  chatId: string
+): LineageRunningSession {
+  if (record.sessionId !== chatId) {
+    return resolveLineageRunningSession(store, chatId)
+  }
+  const kind = structuredWorkerHostScope(record.location) ? 'here' : 'other-host'
+  return { kind, sessionId: chatId, record, lineage: [chatId] }
+}
+
+/** What tells a chat's end; one tab check serves every row of a build. */
+function chatReads(store: AgentSessionRecordReader, parties: SessionPartyReader) {
+  const closed = sessionTabClosedCheck(store)
+  const tabs = { present: true, isListed: (sessionId: string) => !closed(sessionId) }
+  return { store, parties, tabs: () => tabs }
 }
 
 function botChatBaseChatOfRow(
-  parties: SessionPartyReader,
-  store: AgentSessionRecordReader,
+  { store, parties, tabs }: ReturnType<typeof chatReads>,
   record: AgentSessionConversationView,
   row: BotChatRecordRow,
   /** The chat's lineage walked once, for its live session and its end. */
@@ -194,12 +225,9 @@ function botChatBaseChatOfRow(
   const worker = party !== undefined && party?.terminalHandle !== null
   const live = running.kind === 'unverifiable' ? null : running.record
   // Only a chat that truly ended is closed: one on another host or behind an unverifiable /clear is not.
-  const root = store.getRecord(row.id)
-  const reach = {
-    running: () => running,
-    addressable: () => Boolean(party)
-  }
-  const closed = root ? structuredSessionMailReachWith(reach, store, root).kind === 'ended' : false
+  const root = record.sessionId === row.id ? record : store.getRecord(row.id)
+  const reach = deriveStructuredSessionMailReach(running, () => Boolean(party), tabs)
+  const closed = root !== null && reach.kind === 'ended'
   // Only the owner's Home is the Home row here; a teammate's lists by its own name until a viewer's
   // projection makes it theirs.
   const ownerHome = row.homeOf === 'owner'
@@ -263,13 +291,14 @@ export function buildBotChatBase(
     botOfHomeWorkspace([inputs.bot], record.location.workspaceId)
   )
   const chats = new Map<string, BotChatBaseChat>()
+  const openChats = new Map<string, BotChatBaseChat>()
   const openRecordedChats = new Map<string, BotChatBaseChat>()
   const sessionOfChat = new Map<string, string>()
   const partial = { rootOf, homeRoots, originBySessionId, originByAutomationId }
   if (store) {
     const rows = homeRecords.flatMap((record) => {
       const row = botChatBaseRow(ctx, inputs.bot, record, partial)
-      return row ? [{ record, row, running: resolveLineageRunningSession(store, row.id) }] : []
+      return row ? [{ record, row, running: chatRunningSession(store, record, row.id) }] : []
     })
     // One party read for the chats whose end the base checks; another host's chat, or a lineage that
     // can't be verified, is judged without this host's rows.
@@ -281,9 +310,10 @@ export function buildBotChatBase(
     )
     const chatIds = rows.map(({ row }) => row.id)
     const recorded = recordedAutomationChatOrigins(ctx.db, partial, chatIds)
+    const reads = chatReads(store, parties)
     for (const { record, row, running } of rows) {
-      const chat = botChatBaseChatOfRow(parties, store, record, row, running, partial, recorded)
-      setBotBaseChat({ chats, openRecordedChats, originBySessionId }, chat)
+      const chat = botChatBaseChatOfRow(reads, record, row, running, partial, recorded)
+      setBotBaseChat({ chats, openChats, openRecordedChats, originBySessionId }, chat)
       sessionOfChat.set(chat.chatId, record.sessionId)
     }
   }
@@ -327,7 +357,9 @@ export function buildBotChatBase(
   }).walk(ctx.db)
   return {
     inputsKey: botChatInputsKey(inputs),
+    chatRuns: botChatRuns(inputs),
     chats,
+    openChats,
     openRecordedChats,
     sessionOfChat,
     sessionByPaneKey,

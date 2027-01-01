@@ -1,6 +1,6 @@
 import type { DispatchLookupStore } from '../db/dispatch-context/dispatch-lookup'
 import type { WorkerTerminalStore } from '../db/worker-terminal/worker-terminal-resource-store'
-import { structuredWorkerProcessIncarnation } from '../terminal-authority/structured-sessions/structured-worker-incarnation'
+import { sessionIdFromStructuredWorkerIncarnation } from '../terminal-authority/structured-sessions/structured-worker-incarnation'
 import { structuredWorkerIdentities } from '../terminal-authority/structured-sessions/structured-worker-identity'
 import type { SessionPartyRows, SessionPartyStore } from '../db/worker-terminal/session-party-rows'
 
@@ -16,14 +16,15 @@ export function prefetchedSessionParties(
   db: SessionPartyReader,
   rows: readonly SessionPartyRows[]
 ): SessionPartyReader {
-  const bySession = new Map(rows.map((row) => [row.sessionId, row]))
-  const byProcess = new Map(
-    rows.map((row) => [structuredWorkerProcessIncarnation(row.sessionId), row])
-  )
+  // Keyed once: a process names its session, so a second map would double a batch of mostly misses.
+  const bySession = new Map<string | null, SessionPartyRows>()
+  for (const row of rows) {
+    bySession.set(row.sessionId, row)
+  }
   return {
     workerTerminals: {
       getWorkerTerminalResourceByProcessIncarnation: (process) => {
-        const read = byProcess.get(process)
+        const read = bySession.get(sessionIdFromStructuredWorkerIncarnation(process))
         return read
           ? (read.resource ?? undefined)
           : db.workerTerminals.getWorkerTerminalResourceByProcessIncarnation(process)
@@ -32,7 +33,7 @@ export function prefetchedSessionParties(
     dispatchLookup: {
       hasRecordedStructuredWorkerSession: (session, process) => {
         const read = bySession.get(session)
-        return read && byProcess.get(process) === read
+        return read && sessionIdFromStructuredWorkerIncarnation(process) === session
           ? read.recordedWorker
           : db.dispatchLookup.hasRecordedStructuredWorkerSession(session, process)
       }

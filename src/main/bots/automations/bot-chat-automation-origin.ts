@@ -14,7 +14,7 @@ export type BotChatOriginOf = { origin: BotChatOrigin; label?: string; title?: s
 
 const UNNAMED_AUTOMATION: BotChatOriginOf = { origin: 'automation' }
 
-export function automationChatOrigin({ name }: Automation): BotChatOriginOf {
+export function automationChatOrigin({ name }: Pick<Automation, 'name'>): BotChatOriginOf {
   return { origin: 'automation', label: name, title: name }
 }
 
@@ -44,11 +44,9 @@ export function recordedAutomationChatOrigins(
     (id) => !named.homeRoots.has(id) && !named.originBySessionId.has(id)
   )
   return new Map(
-    [...db.botConversationActsFor.listBotConversationActsFor(unnamed)].flatMap(
-      ([id, { automationId }]) =>
-        automationId
-          ? [[id, named.originByAutomationId.get(automationId) ?? UNNAMED_AUTOMATION] as const]
-          : []
+    [...db.botConversationActsFor.listBotConversationAutomationIds(unnamed)].map(
+      ([id, automationId]) =>
+        [id, named.originByAutomationId.get(automationId) ?? UNNAMED_AUTOMATION] as const
     )
   )
 }
@@ -76,10 +74,15 @@ export function recordedAutomationChatNames(
 }
 
 export function setBotBaseChat(
-  build: Pick<BotChatBaseBuild, 'chats' | 'openRecordedChats' | 'originBySessionId'>,
+  build: Pick<BotChatBaseBuild, 'chats' | 'openChats' | 'openRecordedChats' | 'originBySessionId'>,
   chat: BotChatBaseChat
 ): void {
   build.chats.set(chat.chatId, chat)
+  if (chat.closed) {
+    build.openChats.delete(chat.chatId)
+  } else {
+    build.openChats.set(chat.chatId, chat)
+  }
   if (chat.origin === 'automation' && !chat.closed && !build.originBySessionId.has(chat.chatId)) {
     build.openRecordedChats.set(chat.chatId, chat)
   } else {

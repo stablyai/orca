@@ -10,14 +10,77 @@ import {
   type SessionTabPlace
 } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { BotHomeRecords, RecordWorkspaceChange } from '../workspaces/bot-home-records'
-import { changedChatOrigins, setBotBaseChat } from '../automations/bot-chat-automation-origin'
-import { botChatBaseChat, type BotChatBaseContext } from './bot-chat-tree-base'
+import {
+  automationChatOrigin,
+  changedChatOrigins,
+  setBotBaseChat
+} from '../automations/bot-chat-automation-origin'
+import {
+  botChatBaseChat,
+  botChatRuns,
+  type BotChatBaseContext,
+  type BotChatInputs
+} from './bot-chat-tree-base'
 import {
   botChatRecordShown,
   botChatTreeRecordShowsNew,
   indexBotChatTreeCreators,
   type BotChatTreeEntry
 } from './bot-chat-tree-entry'
+
+/** Renames the chats whose automation runs came, went, moved or were renamed, and marks them to read
+ *  again. Returns false, with nothing changed, when one is not a chat this base lists. */
+export function reconcileBotChatRuns(
+  { build, stamps, addedSessions, dirtySessions }: BotChatTreeEntry,
+  inputs: BotChatInputs
+): boolean {
+  const before = build.chatRuns
+  let named = 0
+  // Most reads change no run, so nothing is allocated until one differs.
+  const same = inputs.runs.every((run) => {
+    const name = inputs.automationById.get(run.automationId)?.name
+    if (!run.chatSessionId || name === undefined) {
+      return true
+    }
+    named += 1
+    const was = before.get(run.id)
+    return was?.chatSessionId === run.chatSessionId && was.name === name
+  })
+  if (same && named === before.size) {
+    return true
+  }
+  const after = botChatRuns(inputs)
+  const changed = (from: typeof after, to: typeof after) =>
+    [...from].flatMap(([id, run]) => {
+      const other = to.get(id)
+      const kept = other?.chatSessionId === run.chatSessionId && other.name === run.name
+      return kept ? [] : [run.chatSessionId]
+    })
+  // A moved run renames both the chat it left and the one it joined.
+  const sessions = [...changed(before, after), ...changed(after, before)]
+  const listed = (id: string) => stamps.has(id) && build.sessionOfChat.has(build.rootOf(id))
+  if (!sessions.every((id) => addedSessions.has(id) || listed(id))) {
+    return false
+  }
+  const roots = new Set(sessions.map((id) => build.rootOf(id)))
+  // A connector link names its chat whatever ran there.
+  inputs.links.forEach((link) => roots.delete(build.rootOf(link.sessionId)))
+  for (const root of roots) {
+    build.originBySessionId.delete(root)
+    const sessionId = build.sessionOfChat.get(root)
+    if (sessionId) {
+      dirtySessions.add(sessionId)
+    }
+  }
+  for (const run of after.values()) {
+    const root = build.rootOf(run.chatSessionId)
+    if (roots.has(root)) {
+      build.originBySessionId.set(root, automationChatOrigin(run))
+    }
+  }
+  build.chatRuns = after
+  return true
+}
 
 /** Incrementally adds newly created home sessions without re-walking historical Dispatches.
  *  Returns false when a session involves clear lineage, a chat collision, or a known creator. */

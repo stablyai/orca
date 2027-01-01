@@ -30,7 +30,8 @@ import {
   addBotChatTreeSessions,
   flushBotChatTreeAddedSessions,
   markBotChatTreeDispatchesRemoved,
-  markBotChatTreeRecordChanges
+  markBotChatTreeRecordChanges,
+  reconcileBotChatRuns
 } from './bot-chat-tree-incremental'
 import { BotHomeRecords, type RecordWorkspaceChange } from '../workspaces/bot-home-records'
 import { BotDispatchChanges } from '../work/bot-dispatch-changes'
@@ -121,6 +122,9 @@ export class BotChatTreeIndex {
       this.noteDrift(bot.id, missed)
       return this.rebuild(bot, inputs, reader).build
     }
+    if (!reconcileBotChatRuns(entry, inputs)) {
+      return this.rebuild(bot, inputs, reader).build
+    }
     const placed = (dispatchId: string) => this.dispatchOwners.add(bot.id, dispatchId)
     if (
       reader &&
@@ -129,6 +133,8 @@ export class BotChatTreeIndex {
         (entry.dirtySessions.size > 0 &&
           !refreshBotChatTreeSessions(this.context(), bot, entry, reader, this.records)))
     ) {
+      // Partly changed: if the rebuild throws, the next read must not take this entry as current.
+      entry.full = true
       return this.rebuild(bot, inputs, reader).build
     }
     return entry.build

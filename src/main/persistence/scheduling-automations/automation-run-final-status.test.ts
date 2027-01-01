@@ -5,7 +5,13 @@ import {
 } from '#shared/automations/history/automation-run'
 import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
-import { updateAutomationRun, type AutomationRunOperations } from './automation-run-operations'
+import { listAutomations } from './automation-definition-operations'
+import {
+  listAutomationRuns,
+  listAutomationRunsByAutomation,
+  updateAutomationRun,
+  type AutomationRunOperations
+} from './automation-run-operations'
 
 function terminalRunMidTurn(): AutomationRun {
   return {
@@ -96,4 +102,41 @@ it('keeps a completed run completed when terminal retention forgets it from a di
     ...forgotten
   })
   expect(run()).toMatchObject({ status: 'completed', error: null, ...forgotten })
+})
+
+it('lists runs and automations as last written, whatever a caller did with an earlier list', () => {
+  const run = (id: string, automationId: string, createdAt: number): AutomationRun => ({
+    ...terminalRunMidTurn(),
+    id,
+    automationId,
+    createdAt
+  })
+  const unreadable = run('run-3', 'auto-2', 3_000)
+  Object.defineProperty(unreadable, 'precheckResult', {
+    get: () => {
+      throw new Error('unreadable run')
+    }
+  })
+  const operations = operationsHolding(run('run-1', 'auto-1', 1_000))
+  const { state } = operations
+  state.automationRuns = [...state.automationRuns, run('run-2', 'auto-1', 2_000), unreadable]
+  const ids = () => listAutomationRuns(state, 'auto-1').map(({ id, status }) => `${id} ${status}`)
+
+  // Another automation's run is never read for this one's.
+  expect(ids()).toEqual(['run-2 dispatched', 'run-1 dispatched'])
+  const grouped = listAutomationRunsByAutomation(state, ['auto-1', 'auto-9'])
+  expect([...grouped.keys()]).toEqual(['auto-1'])
+  grouped.clear()
+  updateAutomationRun(operations, { runId: 'run-1', status: 'completed', error: null })
+  expect(ids()).toEqual(['run-2 dispatched', 'run-1 completed'])
+
+  const named = (...names: string[]) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a listing reads only these fields.
+    names.map((name) => ({ name })) as PersistedState['automations']
+  state.automations = named('Weekly', 'Daily')
+  const listed = listAutomations(state)
+  listed[0] = listed[1]
+  expect(listAutomations(state).map(({ name }) => name)).toEqual(['Daily', 'Weekly'])
+  state.automations = named('Hourly')
+  expect(listAutomations(state).map(({ name }) => name)).toEqual(['Hourly'])
 })

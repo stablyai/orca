@@ -146,7 +146,8 @@ export const BOT_CHAT_TREE_METHODS = [
       // Only the reader's own chats, and every piece of others' work, so status counts only theirs.
       return readBotOwnWork(host, share?.botIds ?? params.botIds, {
         reader: share?.reader ?? 'owner',
-        sources: context.runtime
+        sources: context.runtime,
+        signal: context.signal
       })
     }
   }),

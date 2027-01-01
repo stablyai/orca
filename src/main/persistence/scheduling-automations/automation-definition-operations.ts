@@ -58,10 +58,19 @@ export type AutomationDefinitionOperations = {
   ) => void
 }
 
+// Every writer replaces the array; the length catches one appended to in place.
+const sortedAutomations = new WeakMap<readonly Automation[], readonly Automation[]>()
+
 export function listAutomations(state: PersistedState): Automation[] {
-  return (state.automations ?? [])
-    .map((automation) => automationWithLaunchSetup(normalizeAutomationSessionReuse(automation)))
-    .sort((left, right) => left.name.localeCompare(right.name))
+  const saved = state.automations ?? []
+  let sorted = sortedAutomations.get(saved)
+  if (sorted?.length !== saved.length) {
+    sorted = saved
+      .map((automation) => automationWithLaunchSetup(normalizeAutomationSessionReuse(automation)))
+      .sort((left, right) => left.name.localeCompare(right.name))
+    sortedAutomations.set(saved, sorted)
+  }
+  return [...sorted]
 }
 
 export function createAutomation(

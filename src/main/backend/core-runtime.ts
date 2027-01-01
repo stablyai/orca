@@ -10,6 +10,7 @@ import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { startOrcadWithHost } from '../orcad/host-lifecycle/orcad-lifecycle'
+import { installNativeSha256Digest } from '../startup/native-sha256'
 import type { OrcadHandle, OrcadOptions } from '../orcad/serve-startup/orcad-start-contract'
 import type { AutomationService } from '../automations/automation-service'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
@@ -94,6 +95,7 @@ export type BackendCoreHost = {
 }
 
 export async function startBackendCore(host: BackendCoreHost): Promise<OrcadHandle> {
+  installNativeSha256Digest()
   const { userDataPath } = host
   let closeObservability = (): Promise<void> => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()

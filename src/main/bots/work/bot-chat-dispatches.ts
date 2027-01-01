@@ -12,6 +12,7 @@ type Creators = { orcaSessionIds: string[]; paneKeys: string[] }
  *  chat; kept so a changed or new Dispatch updates it in place instead of a walk of the whole history. */
 export class BotDispatchPlacement {
   private readonly found = new Map<string, { dispatch: BotChatTreeDispatch; depth: number }>()
+  private readonly live = new Map<string, BotChatTreeDispatch>()
   // A worker's own session or pane, by the chat its first ancestor credits, and its depth.
   private readonly workerSessions = new Map<string, { chatId: string | null; depth: number }>()
   private readonly workerPanes = new Map<string, { chatId: string | null; depth: number }>()
@@ -98,7 +99,13 @@ export class BotDispatchPlacement {
   }
 
   private place(link: DispatchCreatorLink, depth: number, chatId: string | null, next: Creators) {
-    this.found.set(link.id, { dispatch: dispatchOf(link, chatId), depth })
+    const dispatch = dispatchOf(link, chatId)
+    this.found.set(link.id, { dispatch, depth })
+    if (dispatch.settled) {
+      this.live.delete(link.id)
+    } else {
+      this.live.set(link.id, dispatch)
+    }
     // Reusing a worker does not transfer its nested dispatches to the later caller.
     if (link.reassigned) {
       return
@@ -192,6 +199,11 @@ export class BotDispatchPlacement {
 
   dispatches(): BotChatTreeDispatch[] {
     return [...this.found.values()].map((entry) => entry.dispatch)
+  }
+
+  /** The unsettled ones, without a walk of the settled history. */
+  liveDispatches(): Iterable<BotChatTreeDispatch> {
+    return this.live.values()
   }
 
   /** Every session and pane whose Dispatches are the bot's: its chats' and its workers'. */
