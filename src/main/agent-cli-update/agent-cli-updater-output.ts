@@ -1,4 +1,6 @@
 import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
+import { englishTranslate } from '#shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import { agentCliVersionReadNote } from './agent-cli-version-read-note'
 import type {
   AgentCliUpdateAgent,
@@ -54,16 +56,25 @@ export async function manualUpdateResult(
   }
   let outcome = result.stoppedBecause
   if (!outcome && agent === 'antigravity') {
-    outcome =
+    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+    const messages = [
       result.code === null
-        ? 'The updater ended without an exit code.'
-        : `Updater exit code: ${result.code}.`
+        ? translate('agentCliUpdate.missingExitCode', 'The updater ended without an exit code.')
+        : translate('agentCliUpdate.exitCode', 'Updater exit code: {{code}}.', {
+            code: result.code
+          })
+    ]
     if (before && after === before) {
-      outcome += ' The installed version did not change.'
+      messages.push(
+        translate('agentCliUpdate.versionUnchanged', 'The installed version did not change.')
+      )
     }
     if (!latest && after) {
-      outcome += ' Orca could not verify the latest release.'
+      messages.push(
+        translate('agentCliUpdate.releaseUnverified', 'Orca could not verify the latest release.')
+      )
     }
+    outcome = messages.join(' ')
   }
   const output = [outcome ?? '', result.output].map(plainUpdaterOutput).filter(Boolean).join('\n')
   // Names the copy Orca reads, so an update that landed in another install (e.g. one shadowed by an
@@ -73,12 +84,8 @@ export async function manualUpdateResult(
       ? updated.program
       : `${updated.program} (${updated.realPath})`
   const reads = agentCliVersionReadNote(agent, location, after, latest)
-  const diagnostic = agent === 'antigravity' ? redactSecretLike(output) : output
-  const ran = await stripNpmTempLogPointers(
-    [diagnostic, reads].filter(Boolean).join('\n\n'),
-    npm.dir
-  )
-  // The update has run by now; a reason that can't be read must not cost its result.
+  const ran = await stripNpmTempLogPointers([output, reads].filter(Boolean).join('\n\n'), npm.dir)
+  // Compare the original text so redaction doesn't change npm's duplicate check.
   const reason = await npmFailureReason({
     agent,
     npm,
@@ -89,9 +96,10 @@ export async function manualUpdateResult(
     endedOnItsOwn: result.stoppedBecause === null
   }).catch(() => '')
   // First, where every client's failure view starts: an updater's own output can run long.
+  const diagnostic = [reason, ran].filter(Boolean).join('\n\n')
   return {
     ok: false,
-    output: [reason, ran].filter(Boolean).join('\n\n'),
+    output: agent === 'antigravity' ? redactSecretLike(diagnostic) : diagnostic,
     command,
     ...(latest ? { latestVersion: latest } : {})
   }
