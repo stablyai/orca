@@ -699,6 +699,7 @@ describe('the share guard', () => {
         'bots.session.start',
         'bots.wishes.decide',
         'bots.wishes.list',
+        'bots.wishes.say',
         'bots.wishes.show',
         'bots.wishes.soulHistory',
         'botShare.provisionPhone',

@@ -23,6 +23,15 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     account:
       "--account <provider>=<id|email|name|default>  Saved account the bot and its workers run on; default follows the computer's selection"
   },
+  'bot change': {
+    file: '--file soul|memory     What to change; also accepted positionally',
+    old: "--old <lines>          Whole lines to change or remove, as they stand there; --old='---' for a line that starts with --",
+    new: '--new <lines>          What stands there instead, or what to add',
+    title: '--title <text>         The change in 2 to 4 words (at most 25 characters)',
+    why: '--why <text>           Who wants it and what for, in one sentence (at most 120 characters)',
+    request:
+      '--request <id>         Send a new version of the request, by the id in the answer you got'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'
