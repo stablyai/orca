@@ -710,3 +710,7 @@ Two differences from the earlier check: published packages instead of a lab buil
 
 Run 53166502312 passed on 612bafd56bb7. Two refactors in daemon and terminal code came after it (a90b842ac6c2, 416d2d8f2611), so the check is repeated on v1.4.330-hourly.202701011801, commit 299874a27f15, which contains both. Cells, counts, setup, rule and
 judge are exactly those of "Release check: v1.4.329 to the first hourly with #94242"; only the build differs. Only this run's sessions count (87xxx Linux, 88xxx Windows).
+
+## Release check, third build: v1.4.329 to hourly 3522ad50ca37 (2027-01-01)
+
+v1.4.330-hourly.202701012101, commit 3522ad50ca37, which contains 299874a27f15. Cells, counts, setup, rule and judge are exactly those of run 53181526600; only the build differs. Only this run's sessions count (89xxx Linux, 90xxx Windows).
