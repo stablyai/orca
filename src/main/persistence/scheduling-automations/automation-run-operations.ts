@@ -49,34 +49,52 @@ export type AutomationRunOperations = {
 }
 
 function normalizeRun(run: ReadonlyAutomationRun): ReadonlyAutomationRun {
-  return { ...run, precheckResult: cm.normalizeAutomationPrecheckResult(run.precheckResult) }
+  const precheckResult = cm.normalizeAutomationPrecheckResult(run.precheckResult)
+  return precheckResult === run.precheckResult ? run : { ...run, precheckResult }
 }
 
 function normalizedNewestFirst(runs: readonly AutomationRun[]): readonly ReadonlyAutomationRun[] {
   return runs.map(normalizeRun).sort(compareAutomationRunsNewestFirst)
 }
 
-export function listAutomationRuns(state: PersistedState, automationId?: string) {
-  const runs = state.automationRuns ?? []
-  return normalizedNewestFirst(
-    automationId ? runs.filter((r) => r.automationId === automationId) : runs
-  )
+type GroupedRuns = {
+  length: number
+  saved: Map<string, AutomationRun[]>
+  newestFirst: Map<string, readonly ReadonlyAutomationRun[]>
 }
 
-/** Each named automation's runs, newest first, from one pass over the run history. */
+// Every writer replaces the array; the length catches a history appended to in place.
+const groupedRuns = new WeakMap<readonly AutomationRun[], GroupedRuns>()
+
+/** A write regroups the history once; only the automations asked for are normalized and sorted. */
+export function listAutomationRuns(state: PersistedState, automationId?: string) {
+  const runs = state.automationRuns ?? []
+  if (!automationId) {
+    return normalizedNewestFirst(runs)
+  }
+  let grouped = groupedRuns.get(runs)
+  if (grouped?.length !== runs.length) {
+    const saved = Map.groupBy(runs, (run) => run.automationId)
+    grouped = { length: runs.length, saved, newestFirst: new Map() }
+    groupedRuns.set(runs, grouped)
+  }
+  let listed = grouped.newestFirst.get(automationId)
+  if (!listed) {
+    listed = normalizedNewestFirst(grouped.saved.get(automationId) ?? [])
+    if (listed.length > 0) {
+      grouped.newestFirst.set(automationId, listed)
+    }
+  }
+  return listed
+}
+
+/** Each named automation's runs, newest first; one with none is absent. */
 export function listAutomationRunsByAutomation(
   state: PersistedState,
   automationIds: readonly string[]
 ) {
-  const wanted = new Set(automationIds)
-  if (wanted.size === 0) {
-    return new Map<string, readonly ReadonlyAutomationRun[]>()
-  }
-  const grouped = Map.groupBy(
-    (state.automationRuns ?? []).filter((run) => wanted.has(run.automationId)),
-    (run) => run.automationId
-  )
-  return new Map([...grouped].map(([id, runs]) => [id, normalizedNewestFirst(runs)]))
+  const listed = automationIds.map((id) => [id, listAutomationRuns(state, id)] as const)
+  return new Map(listed.filter(([, runs]) => runs.length > 0))
 }
 
 export function listAutomationRunsPage(
