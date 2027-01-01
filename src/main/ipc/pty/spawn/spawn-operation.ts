@@ -1,3 +1,4 @@
+import { terminalRefused } from './spawn-account'
 import { DataAccountError } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { track } from '../../../telemetry/client'
 import * as hooks from '../../../agent-hooks/installation/managed-agent-hook-status-report'
@@ -311,6 +312,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
       ? acquire(paneKey, fresh)
       : fresh(ctx.paneSpawnOperation ?? { mustExist: false }))
   } catch (caught) {
+    terminalRefused(args, caught)
     const error = adapter.onError?.(caught) ?? caught
     ctx.movedResumeClaim?.settleFailure(ctx.providerSpawnRequested === true, error)
     adapter.releasePreparation?.()

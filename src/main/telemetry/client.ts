@@ -36,6 +36,7 @@ import {
   shouldSkipPersistedDashboardActiveDay,
   trackedDashboardActiveDays
 } from './agent-dashboard-active-days'
+import { flushSessionStarts } from './pending-session-starts'
 import { commonPropsSchema, validate } from './validator'
 import {
   appOpenedEventIdForLaunch,
@@ -71,7 +72,6 @@ let posthog: PostHog | null = null
 let commonProps: events.CommonProps | null = null
 let shuttingDown = false
 let dailyRows = 0
-const observationExpiries: Record<'item' | 'other', number[]> = { item: [], other: [] }
 // An accepted opt-out blocks new events at once, even while its save waits for the SDK to load.
 let optOutPending = false
 let storeRef: Store | null = null
@@ -131,7 +131,7 @@ export function initTelemetry(
   // Rollout cohorts bucket by install whatever telemetry consent says; nothing leaves the machine.
   setRolloutInstallId(store.getSettings().telemetry?.installId ?? null)
   resetBurstCapsForSession()
-  dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0
+  dailyRows = 0
   const isOrdinaryDesktopMain =
     options?.desktopCoreOwner !== 'backend' &&
     options?.desktopCoreOwner !== 'backend_restarted' &&
@@ -279,6 +279,8 @@ function ensurePostHogClient(): PostHog | null {
   return posthog
 }
 
+export const sessionStartStore = (): Pick<Store, 'getSettings' | 'updateSettings'> | null =>
+  storeRef
 export const isTelemetryInitialized = (): boolean => storeRef !== null
 export const isRoutineCleanupFilteringActive = (): boolean =>
   !shuttingDown && storeRef !== null && routineCleanup.shouldFilterRoutineCleanupReports()
@@ -324,8 +326,12 @@ export function trackAndConfirm<N extends events.EventName>(
 
 type TrackOutcome = 'tracked' | 'daily_suppressed' | 'routine_skipped' | 'dropped'
 
-export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
-  return trackEvent(name, props) === 'tracked'
+export function track<N extends events.EventName>(
+  name: N,
+  props: events.EventProps<N>,
+  priority?: 'kept-mismatch'
+): boolean {
+  return trackEvent(name, props, false, priority) === 'tracked'
 }
 
 export function trackAgentStarted(
@@ -339,22 +345,11 @@ export const trackLegacyJournalRetirement = (
   props: events.EventProps<'legacy_journal_retirement'>
 ): TrackOutcome => trackEvent('legacy_journal_retirement', props)
 
-function trackRemoteOutcomeObserved(id: string, props: Readonly<Record<string, unknown>>): boolean {
-  const key = props && typeof props === 'object' && 'key' in props ? props.key : null
-  const bucket = typeof key === 'string' && key.startsWith('bot_item_show_') ? 'item' : 'other'
-  const expiries = observationExpiries[bucket]
-  if (!remote.inCohort(id) || performance.now() < (expiries.at(-30) ?? 0)) {
-    return false
-  }
-  observationExpiries[bucket] = [...expiries.slice(-29), performance.now() + 60_000]
-  const result = isTelemetryEnabled() && validate('remote_outcome_observed', props)
-  return Boolean(result && result.ok && remote.rollUpRemoteOutcome(result.props))
-}
-
 function trackEvent<N extends events.EventName>(
   name: N,
   props: events.EventProps<N>,
-  observeDailySuppression = false
+  observeDailySuppression = false,
+  priority?: 'kept-mismatch'
 ): TrackOutcome {
   if (!storeRef && mainTelemetryForwarder) {
     void mainTelemetryForwarder(name, props).catch(() => false)
@@ -365,7 +360,7 @@ function trackEvent<N extends events.EventName>(
     return 'dropped'
   }
   if (name === 'remote_outcome_observed') {
-    return trackRemoteOutcomeObserved(id, props) ? 'tracked' : 'dropped'
+    return remote.observeRemoteOutcome(id, props, isTelemetryEnabled) ? 'tracked' : 'dropped'
   }
   const now = Date.now()
   const dailyRuleOutcome = dailyUsage.tryRecordDailyRuleEvent(name, props, storeRef, id, now)
@@ -374,7 +369,8 @@ function trackEvent<N extends events.EventName>(
   }
   const installSampleRate = sampling.telemetryInstallSampleRate(name, props, id)
   const sampleRate =
-    installSampleRate ?? sampling.telemetryEventSampleRate(name, props, now, telemetrySettings)
+    installSampleRate ??
+    sampling.telemetryEventSampleRate(name, props, now, telemetrySettings, priority)
   const sampledOut =
     sampleRate === 0 ||
     (installSampleRate === undefined && sampleRate < 1 && Math.random() >= sampleRate)
@@ -480,6 +476,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
     return
   }
   optOutPending ||= !optedIn
+  void (!optedIn && flushSessionStarts())
   void (!optedIn && openPerformanceSummary.clearOpenPerformanceSummary())
   void (!optedIn && syncFirstHookHeardListener())
   void (!optedIn && remote.clearRemoteOutcomes())
@@ -549,13 +546,15 @@ export async function shutdownTelemetry(): Promise<void> {
   // Send any pending summaries before closing the door; cleared first so a second quit sends nothing.
   openPerformanceSummary.flushOpenPerformanceSummary()
   remote.flushRemoteOutcomes(true)
+  flushSessionStarts()
   dailyUsage.checkpointDailyUsage(storeRef, { force: true })
   // Fence before flushing so late IPC cannot enqueue.
   shuttingDown = true
   dailyUsage.resetDailyUsageSession()
   sidebarChoices?.stop()
   sidebarChoices = undefined
-  dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0
+  dailyRows = 0
+  remote.resetRemoteOutcomeRoom()
   bindAgentHookTelemetrySession(null)
   bindUpdaterTelemetrySession(null)
   stopObservingTeamCapabilities?.()

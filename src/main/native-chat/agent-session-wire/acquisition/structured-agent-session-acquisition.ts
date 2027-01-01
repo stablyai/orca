@@ -1,3 +1,4 @@
+import { chatStart, startRefused } from '../../../telemetry/existing-session-start'
 import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import { recordSuccessor } from '../host/structured-agent-session-account-move-transition'
@@ -68,6 +69,7 @@ export async function acquireOwner(
   if (!spawnToken) {
     throw new Error('agent_session_ownership_unknown')
   }
+  const observation = chatStart(record)
   try {
     try {
       await input.onAcquiring?.()
@@ -259,6 +261,7 @@ export async function acquireOwner(
       }
     }
   } catch (error) {
+    startRefused(observation, input.acquireSignal?.aborted ? undefined : error)
     if (isAgentSessionPreSpawnError(error)) {
       throw error
     }

@@ -1,3 +1,4 @@
+import { chatTurn } from '../../../telemetry/existing-session-start'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
@@ -50,6 +51,7 @@ export class StructuredAgentSessionSettledTurnRoutes {
     session: StructuredAgentSessionHostSession | undefined,
     now: () => number
   ): void {
+    chatTurn(sessionId, session?.child?.fence, commit)
     const listeners = this.routes.get(sessionId)
     const child =
       session?.child &&

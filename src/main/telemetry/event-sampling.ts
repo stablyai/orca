@@ -19,6 +19,7 @@ import {
 } from '#shared/telemetry/schemas/telemetry-pull-request-sidebar-event-schemas'
 import type { Store } from '../persistence/loading-store/store'
 import { isRoutineLegacyRetirementFiltered } from './routine-cleanup-filter'
+import { readSavedSingleCount } from './saved-single-delivery-count'
 
 export const HEALTH_SAMPLE_RATE = 0.05
 const INSTALL_SAMPLE_BUCKETS = 10_000
@@ -245,6 +246,12 @@ function noteAgentStartedQueued(
   }
 }
 
+export function measuredKeepMismatch(wanted: unknown, ranOn: unknown): boolean {
+  return (
+    wanted === 'own' && (ranOn === 'current' || ranOn === 'other' || ranOn === 'system_default')
+  )
+}
+
 export function resolveEventDeliveryRule(name: EventName): EventDeliveryRule | undefined {
   if (!enforceDeliveryRules) {
     return undefined
@@ -257,22 +264,6 @@ export function _setEventDeliveryRulesForTests(
   rules: Readonly<Partial<Record<EventName, EventDeliveryRule>>> | null
 ): void {
   deliveryRulesOverride = rules
-}
-
-function readSavedSingleCount(
-  saved: TelemetrySettings | undefined,
-  name: string,
-  today: number
-): number {
-  const entry = saved?.eventDeliverySingleCounts?.[name]
-  return entry &&
-    typeof entry === 'object' &&
-    Number.isInteger(entry.day) &&
-    entry.day === today &&
-    Number.isInteger(entry.count) &&
-    entry.count > 0
-    ? entry.count
-    : 0
 }
 
 function singleDeliverySampleRate(
@@ -336,14 +327,21 @@ export function telemetryEventSampleRate(
   name: EventName,
   props: Readonly<Record<string, unknown>>,
   now: number,
-  savedTelemetry: () => TelemetrySettings | undefined
+  savedTelemetry: () => TelemetrySettings | undefined,
+  priority?: 'kept-mismatch'
 ): 0.1 | 0.05 | 0.01 | 0.001 | 0 | 1 {
   if (isRoutineLegacyRetirementFiltered(name, props)) {
     return 0
   }
   const deliveryRule = resolveEventDeliveryRule(name)
   if (deliveryRule?.mode === 'single') {
-    return singleDeliverySampleRate(name, deliveryRule.maxPerDay, now, savedTelemetry)
+    const allowed = singleDeliverySampleRate(name, deliveryRule.maxPerDay, now, savedTelemetry)
+    if (allowed === 0 || name !== 'existing_session_started') {
+      return allowed
+    }
+  }
+  if (name === 'existing_session_started') {
+    return priority === 'kept-mismatch' ? 1 : 0.05
   }
   if (name === 'agent_started') {
     return agentStartedSampleRate(props, now, savedTelemetry)
