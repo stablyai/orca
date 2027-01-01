@@ -2569,6 +2569,11 @@
       "defaultSaveFailed": "Не удалось сохранить эту настройку для ваших ботов.",
       "trackTasksDescription": "Боты показывают их в разделах «Ждёт вас» и «В работе». Если выключено, они отображаются только в чате.",
       "onlyForBot": "Только для {{name}}",
+      "moreBots": "ещё {{count}}",
+      "keepOwnSetting_one": "{{names}} сохраняет собственную настройку.",
+      "keepOwnSetting_other": "{{names}} сохраняют собственную настройку.",
+      "keepOwnSetting_few": "{{names}} сохраняют собственную настройку.",
+      "keepOwnSetting_many": "{{names}} сохраняют собственную настройку.",
       "permissionDefaultTooltipTeamDisabled": "Ваша команда отключила режим «{{configured}}», поэтому бот запускается в режиме «{{mode}}».",
       "fileChangedOnDisk": "{{file}} изменён на диске.",
       "soulEditKept": "Ваша правка сохранена в Orca. Чтобы записать её в файл, снова откройте «Личность».",
@@ -8623,7 +8628,11 @@
                 "label": "Срок авторизации истёк",
                 "message": "Выполните cursor-agent login в терминале на компьютере с Orca, затем повторите запрос данных использования."
               },
-              "plan": "Тариф"
+              "plan": "Тариф",
+              "permission": {
+                "label": "Ещё не считано",
+                "message": "Обновите расход Cursor в Orca на Mac, чтобы считать его. macOS может запросить доступ к записи Cursor в связке ключей. Выберите «Всегда разрешать», чтобы запрос появился только один раз."
+              }
             },
             "claude": {
               "waiting": {
@@ -8699,7 +8708,8 @@
             "refreshing": "Обновление…",
             "apiSpendTokens": "{{tokens}} ток.",
             "apiKeyEstimate": "API-ключ · прибл.",
-            "apiSpendToday": "сегодня {{value}}"
+            "apiSpendToday": "сегодня {{value}}",
+            "clickToRead": "Нажмите, чтобы считать расход"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "Обновление {{value0}}/{{value1}}",
@@ -16775,7 +16785,9 @@
           "resets": "Сброс {{when}}",
           "usageLabel": "Использование",
           "noAllowance": "Cursor не сообщил доступный лимит для этой учётной записи.",
-          "staleUsage": "Последние известные данные — последнее обновление не удалось: {{reason}}"
+          "staleUsage": "Последние известные данные — последнее обновление не удалось: {{reason}}",
+          "permissionNeeded": "Нажмите «Обновить расход», чтобы считать расход Cursor",
+          "permissionNeededHelp": "macOS может запросить доступ к записи Cursor в связке ключей. Выберите «Всегда разрешать», чтобы запрос появился только один раз."
         },
         "UnsealedCredentialNotice": {
           "body": "{{credential}} хранится без шифрования — в этой системе нет доступной Orca связки ключей ОС. Любой, кто может прочитать диск или его резервную копию, может прочитать учётные данные. Установите и разблокируйте gnome-keyring или kwallet, затем сохраните данные снова для шифрования."
@@ -17927,7 +17939,8 @@
           "cursorSignedOut": "Вход в Cursor на {{server}} не найден",
           "cursorSignedOutHelp": "Войдите через Cursor IDE или выполните cursor-agent login на {{server}}, затем нажмите «Обновить расход» здесь.",
           "copilotSignedOut": "Вход в GitHub Copilot CLI на {{server}} не найден",
-          "copilotSignedOutHelp": "Выполните copilot login на {{server}}, затем нажмите «Обновить расход» здесь."
+          "copilotSignedOutHelp": "Выполните copilot login на {{server}}, затем нажмите «Обновить расход» здесь.",
+          "permissionNeededHelp": "macOS может запросить доступ к записи Cursor в связке ключей на {{server}}. Ответьте там и выберите «Всегда разрешать», чтобы запрос появился только один раз."
         },
         "TerminalConfigImport": {
           "applyFailed": "Не удалось применить настройки"

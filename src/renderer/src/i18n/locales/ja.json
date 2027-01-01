@@ -1501,6 +1501,9 @@
       "defaultSaveFailed": "ボットの設定を保存できませんでした。",
       "trackTasksDescription": "ボットがタスクや質問を「対応が必要」と「進行中」に一覧表示します。オフにすると、チャットにのみ表示されます。",
       "onlyForBot": "{{name}} のみ",
+      "moreBots": "ほか {{count}} 件",
+      "keepOwnSetting_one": "{{names}} は独自の設定を維持します。",
+      "keepOwnSetting_other": "{{names}} は独自の設定を維持します。",
       "permissionDefaultTooltipTeamDisabled": "チームが「{{configured}}」を無効にしているため、ボットは「{{mode}}」モードで起動します。",
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
       "soulEditKept": "編集内容は保持されています。保存するには、もう一度ソウルを開いてください。",
@@ -6921,7 +6924,11 @@
                 "label": "サインインの有効期限切れ",
                 "message": "Orca を実行しているコンピュータのターミナルで cursor-agent login を実行し、使用状況の取得を再試行してください。"
               },
-              "plan": "プラン"
+              "plan": "プラン",
+              "permission": {
+                "label": "未取得",
+                "message": "Mac の Orca で Cursor の使用状況を更新すると読み取れます。macOS が Cursor のキーチェーン項目について確認することがあります。「常に許可」を選ぶと、確認は一度だけになります。"
+              }
             },
             "zcode": {
               "mcp": "MCP"
@@ -7008,7 +7015,8 @@
             "refreshing": "更新中…",
             "apiSpendTokens": "{{tokens}} トークン",
             "apiKeyEstimate": "API キー · 推定",
-            "apiSpendToday": "本日 {{value}}"
+            "apiSpendToday": "本日 {{value}}",
+            "clickToRead": "クリックして使用状況を読み取る"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "更新中 ({{value0}}/{{value1}})",
@@ -14906,6 +14914,8 @@
             "keyring": "Linux キーリング（cursor-agent）"
           },
           "staleUsage": "最後に確認できた使用量です。直近の更新に失敗しました（{{reason}}）。",
+          "permissionNeeded": "「使用状況を更新」をクリックすると、Cursor の使用状況を読み取ります",
+          "permissionNeededHelp": "macOS が Cursor のキーチェーン項目について確認することがあります。「常に許可」を選ぶと、確認は一度だけになります。",
           "subtitle": "Orca はローカルの Cursor ログインを変更せず、プラン使用量を読み取ります。",
           "title": "Cursor",
           "usageDescription": "Cursor は請求サイクルとともにリセットされる 2 つのプールの利用に課金し、使い切るとオンデマンドの追加料金が発生します。",
@@ -16018,7 +16028,8 @@
           "cursorSignedOut": "{{server}} で Cursor のサインインが見つかりません",
           "cursorSignedOutHelp": "{{server}} で Cursor IDE にサインインするか cursor-agent login を実行してから、ここで「使用状況を更新」をクリックしてください。",
           "copilotSignedOut": "{{server}} で GitHub Copilot CLI のサインインが見つかりません",
-          "copilotSignedOutHelp": "{{server}} で copilot login を実行してから、ここで「使用状況を更新」をクリックしてください。"
+          "copilotSignedOutHelp": "{{server}} で copilot login を実行してから、ここで「使用状況を更新」をクリックしてください。",
+          "permissionNeededHelp": "{{server}} の macOS が Cursor のキーチェーン項目について確認することがあります。そのコンピュータで応答し、「常に許可」を選ぶと、確認は一度だけになります。"
         },
         "TerminalConfigImport": {
           "applyFailed": "設定の適用に失敗しました"
