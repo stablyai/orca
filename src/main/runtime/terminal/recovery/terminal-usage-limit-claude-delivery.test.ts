@@ -84,6 +84,7 @@ describe('Claude terminal limit delivery', () => {
                   await new Promise((resolve) => setTimeout(resolve, 15_000))
                   throw new Error('account selection failed')
                 }
+                return undefined
               }
             }
       await run(options, async (_trigger, _news, alerts) => {
