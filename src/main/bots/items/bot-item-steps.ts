@@ -71,7 +71,8 @@ export class BotItemSteps {
     if (!closed) {
       return undefined
     }
-    const said = closed.status === 'done' ? 'Done' : 'Canceled'
+    // Never its title: whoever reads the waiting item, now or later, may not see this one.
+    const text = `Item ${closed.number} is ${closed.status === 'done' ? 'Done' : 'Canceled'}.`
     const here = this.db
       .prepare(
         `SELECT uid FROM items WHERE status = 'waiting'
@@ -82,9 +83,6 @@ export class BotItemSteps {
       .filter((item) => {
         const mails = actor.kind === 'orca' || mailsItemChat(item, actor)
         const owed = mails && item.assigneeKind !== 'owner'
-        // Its title goes only to the people it is for.
-        const same = String(item.actsForAccounts) === String(closed.actsForAccounts)
-        const text = `Item ${closed.number}${same ? ` "${closed.title}"` : ''} is ${said}.`
         const by = { kind: 'orca', why: BOT_ITEM_WAITED_FOR_CLOSED_WHY } as const
         this.transactions.appendEvent(item.uid, 'commented', by, { text }, owed, now)
         return !mails
@@ -92,9 +90,7 @@ export class BotItemSteps {
     return here.length > 0
       ? {
           codes: ['waited_for_closed'],
-          tip: here
-            .map((item) => `Item ${item.number} "${item.title}" was waiting for this.`)
-            .join('\n')
+          tip: here.map(({ number }) => `Item ${number} was waiting for this.`).join('\n')
         }
       : undefined
   }

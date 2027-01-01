@@ -102,8 +102,7 @@ export function botItemChangeMail(
       return `- Item ${item.number} has waited 3 days${on}. Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
     }
     if (isWaitedForClosed(event)) {
-      const closed = inlineUntrusted(str(event.data.text) ?? '', 400)
-      return `- ${itemName(item)} was waiting for this: ${closed} (event ${botItemEventId(event.id)})`
+      return `- ${itemName(item)} was waiting for this: ${str(event.data.text)} (event ${botItemEventId(event.id)})`
     }
     const said =
       event.kind === 'commented' ? commentWords(event, imagesBefore, questions.reaskSkipped) : ''

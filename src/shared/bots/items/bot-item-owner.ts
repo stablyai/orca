@@ -108,22 +108,21 @@ export function parseBotItemMailOwnerSourced(payload: string | null | undefined)
   return parsed !== null && 'ownerSourced' in parsed && parsed.ownerSourced === true
 }
 
-/** The uids of the items an item-mail JSON payload changed. */
-export const parseBotItemMailUids = (payload: string | null | undefined): string[] =>
-  botItemMailField(payload, 'uid')
-
-/** The ids of the events an item-mail JSON payload tells of. */
-export const parseBotItemMailEventIds = (payload: string | null | undefined): string[] =>
-  botItemMailField(payload, 'eventId')
-
-function botItemMailField(payload: string | null | undefined, field: 'uid' | 'eventId'): string[] {
+/** The changes an item-mail JSON payload tells of. */
+function botItemMailChanges(payload: string | null | undefined): object[] {
   const parsed = botItemMailPayload(payload, 'botItems')
   const items: unknown = parsed && 'botItems' in parsed ? parsed.botItems : null
   return Array.isArray(items)
-    ? items.flatMap((item: unknown) =>
-        item && typeof item === 'object' && typeof Reflect.get(item, field) === 'string'
-          ? [String(Reflect.get(item, field))]
-          : []
-      )
+    ? items.filter((item: unknown) => item !== null && typeof item === 'object')
     : []
 }
+
+/** The uids of the items an item-mail JSON payload changed. */
+export const parseBotItemMailUids = (payload: string | null | undefined): string[] =>
+  botItemMailChanges(payload).flatMap((item) =>
+    'uid' in item && typeof item.uid === 'string' ? [item.uid] : []
+  )
+
+/** Whether an item-mail JSON payload tells of a change a person made, the owner or a teammate. */
+export const isBotItemMailByPerson = (payload: string | null | undefined): boolean =>
+  botItemMailChanges(payload).some((item) => 'byPerson' in item)

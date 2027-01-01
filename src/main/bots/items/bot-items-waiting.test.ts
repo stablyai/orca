@@ -18,7 +18,7 @@ describe('Waiting items', () => {
     return store
   }
 
-  function addWorking(store: BotItemsStore, actsForAccounts?: string[]): string {
+  function addWorking(store: BotItemsStore): string {
     return store.add(
       {
         ownerBotId: BOT.botId,
@@ -26,8 +26,7 @@ describe('Waiting items', () => {
         source: { kind: 'home', title: null },
         title: 'Ship it',
         status: 'working',
-        links: [],
-        actsForAccounts
+        links: []
       },
       BOT
     ).uid
@@ -61,14 +60,14 @@ describe('Waiting items', () => {
     expect(stands(second)).toBe(true)
 
     const closed = store.close(first, 'done', undefined, BOT)
-    expect(closed.advice?.tip).toBe('Item 2 "Ship it" was waiting for this.')
+    expect(closed.advice?.tip).toBe('Item 2 was waiting for this.')
     expect(owed()).toEqual([])
     expect(stands(second)).toBe(false)
 
     store.set(first, { status: 'working' }, BOT)
     expect(stands(second)).toBe(true)
     store.ownerStatus({ uids: [first], to: 'done' }, OWNER)
-    expect(owed()).toEqual([[2, 'Item 1 "Ship it" is Done.']])
+    expect(owed()).toEqual([[2, 'Item 1 is Done.']])
 
     // Told once: no second mail after 3 days on the same wait. One put off holds nothing up.
     const late = 8e15
@@ -89,11 +88,17 @@ describe('Waiting items', () => {
     store.ownerStatus({ uids: [first, second], to: 'done' }, OWNER)
     expect(owed().filter(([, text]) => text)).toEqual([])
 
-    // A closed item is named only to the people it is for.
-    const [mine, kims] = [addWorking(store), addWorking(store, ['acct-kim'])]
-    waitFor(kims, mine)
-    store.ownerStatus({ uids: [mine], to: 'done' }, OWNER)
-    expect(owed()).toEqual([[5, 'Item 4 is Done.']])
+    // Of two it waits for, one closes: the other still gets its check, 3 days after that.
+    const [one, two, both] = [addWorking(store), addWorking(store), addWorking(store)]
+    waitFor(both, one)
+    store.link(both, [{ kind: 'item', ref: String(store.get(two)?.number) }], BOT)
+    const day = 24 * 60 * 60 * 1000
+    const closedAt = (store.get(both)?.updatedAt ?? 0) + 5 * day
+    store.ownerStatus({ uids: [one], to: 'done' }, OWNER, closedAt)
+    expect(store.nextWaitingCheckBackAt(['bot'], [])).toBe(closedAt + 3 * day)
+    expect(store.waitingCheckBacks(closedAt + 3 * day, ['bot'], []).map(({ uid }) => uid)).toEqual([
+      both
+    ])
   })
 
   it('keeps an older file’s items and links through the migration that adds Waiting', () => {

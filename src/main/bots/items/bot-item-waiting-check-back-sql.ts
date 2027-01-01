@@ -1,12 +1,15 @@
 // Bots DB worker SQL for 3-day note-only Waiting item check-backs.
 import type SyncDatabase from '../../sqlite/sync-database'
-import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-usage-limit-why'
-import { BOT_ITEM_WAITED_FOR_CLOSED_WHY } from './bot-item-waits-for-item'
+import { TOLD_CLOSED_AT_SQL, WAITS_FOR_CLOSE_SQL } from './bot-item-waits-for-item'
 import type { BotItemRecord } from './bot-items-schema'
 import {
+  BOT_ITEM_USAGE_LIMIT_WAIT,
   BOT_ITEM_WAITING_CHECK_BACK_MS,
   BOT_ITEM_WAITING_CHECK_BACK_WHY
 } from './bot-item-waiting-check-back'
+
+/** Three days count anew once one of several items it waits for closed. */
+const WAITED_SINCE_SQL = `MAX(ev.created_at, COALESCE(${TOLD_CLOSED_AT_SQL}, 0))`
 
 type Candidate = { uid: string; ownerBotId: string; waitNote: string | null }
 
@@ -40,12 +43,7 @@ function eligibleWaitingWhere(
         WHERE w.item_uid = items.uid
           AND w.paused_reason IS NULL
       )
-      AND NOT EXISTS (
-        SELECT 1 FROM item_events told
-        WHERE told.item_uid = items.uid
-          AND told.id > items.wait_event
-          AND json_extract(told.actor, '$.why') = '${BOT_ITEM_WAITED_FOR_CLOSED_WHY}'
-      )`
+      AND (${TOLD_CLOSED_AT_SQL} IS NULL OR ${WAITS_FOR_CLOSE_SQL})`
   const args: string[] = [JSON.stringify(activeBotIds)]
   if (skipUids.length > 0) {
     args.push(JSON.stringify(skipUids))
@@ -66,7 +64,7 @@ export function readNextWaitingCheckBackAt(
   const { sql, args } = eligibleWaitingWhere(activeBotIds, skipUids)
   const row = db
     .prepare(
-      `SELECT MIN(MAX(ev.created_at + ?, COALESCE(items.snoozed_until, 0))) AS next_at${sql}`
+      `SELECT MIN(MAX(${WAITED_SINCE_SQL} + ?, COALESCE(items.snoozed_until, 0))) AS next_at${sql}`
     )
     .get(BOT_ITEM_WAITING_CHECK_BACK_MS, ...args)
   return typeof row?.next_at === 'number' ? row.next_at : null
@@ -84,7 +82,7 @@ function selectWaitingCheckBackCandidates(
     .prepare(
       `SELECT items.uid, items.owner_bot_id, ev.data AS wait_data${sql}
          AND (items.snoozed_until IS NULL OR items.snoozed_until <= ?)
-         AND ev.created_at <= ?`
+         AND ${WAITED_SINCE_SQL} <= ?`
     )
     .all(...args, now, cutoff)
     .map((row) => ({

@@ -113,7 +113,7 @@ export async function addItem(
       },
       writer.actor
     )
-    return await writeResult(context, outcome, writer)
+    return await writeResult(context, { ...outcome, ...closed }, writer)
   } finally {
     sent.nudge()
   }

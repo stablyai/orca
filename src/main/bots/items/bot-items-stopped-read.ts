@@ -1,8 +1,8 @@
 // Items In progress or Waiting that nothing in this store moves on, for the line a turn Orca starts
 // carries about one of them (`readStoppedItem`, which also asks after their workers and reminders).
 import type SyncDatabase from '../../sqlite/sync-database'
-import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-usage-limit-why'
 import { WAITS_FOR_ITEM_SQL } from './bot-item-waits-for-item'
+import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-waiting-check-back'
 import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
 import { itemRecordOf } from './bot-items-rows'
 import type { BotItemRecord } from './bot-items-schema'
@@ -24,19 +24,12 @@ export type BotStoppedItem = { item: BotItemRecord; stop: number; at: number }
 
 const WORK_SQL = `owner_bot_id = ? AND status IN ('working', 'waiting')`
 
-/** The chats that hold any item In progress or Waiting; none when a person made any of `events`, the
- *  changes a turn's mail tells of. */
-export function readChatsWithWork(
-  db: SyncDatabase,
-  scope: BotStoppedItemsScope,
-  events: readonly number[]
-): string[] {
+/** The chats that hold any item In progress or Waiting. */
+export function readChatsWithWork(db: SyncDatabase, scope: BotStoppedItemsScope): string[] {
   const people = peopleScope(scope)
   return db
-    .prepare(`SELECT DISTINCT chat_id FROM items WHERE ${WORK_SQL}${people.sql}
-         AND NOT EXISTS (SELECT 1 FROM item_events WHERE id IN (SELECT value FROM json_each(?))
-           AND json_extract(actor, '$.kind') = 'owner')`)
-    .all(scope.botId, ...people.args, JSON.stringify(events))
+    .prepare(`SELECT DISTINCT chat_id FROM items WHERE ${WORK_SQL}${people.sql}`)
+    .all(scope.botId, ...people.args)
     .map((row) => String(row.chat_id))
 }
 
@@ -49,8 +42,7 @@ export function readStoppedItems(
   const people = peopleScope(query)
   return db
     .prepare(
-      `SELECT ${columns}, stop, (SELECT created_at FROM item_events WHERE id = stop) AS at
-       FROM (SELECT items.*, MAX(
+      `WITH found AS MATERIALIZED (SELECT items.*, MAX(
            COALESCE((SELECT MAX(added_event) FROM item_links
              WHERE item_uid = items.uid AND kind IN ('dispatch', 'automation', 'item')), 0),
            (SELECT id FROM item_events WHERE item_uid = items.uid AND (kind IN ('made', 'reassigned')
@@ -65,7 +57,9 @@ export function readStoppedItems(
            AND NOT EXISTS (SELECT 1 FROM bot_pr_watches
              WHERE item_uid = items.uid AND paused_reason IS NULL)
            AND NOT EXISTS (SELECT 1 FROM item_events WHERE id = items.wait_event
-             AND json_extract(actor, '$.why') = '${BOT_ITEM_USAGE_LIMIT_WAIT}')) AS items
+             AND json_extract(actor, '$.why') = '${BOT_ITEM_USAGE_LIMIT_WAIT}'))
+       SELECT ${columns}, stop, (SELECT created_at FROM item_events WHERE id = stop) AS at
+       FROM found AS items
        WHERE stop NOT IN (SELECT value FROM json_each(?))
          OR uid IN (SELECT value FROM json_each(?))
        ORDER BY stop LIMIT ?`
