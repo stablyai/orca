@@ -38,7 +38,7 @@ export type AcpTurnSend = {
   commandSelection?: (
     options: SessionConfigOption[]
   ) => StructuredAgentSessionOptionsReportedEvent['commandSelection']
-  steerCommand?: () => ReturnType<AcpStructuredConnection['prompt']> | undefined
+  steerCommand?: () => Promise<'injected' | 'queued' | 'failed' | 'unknown'>
   /** Synchronous pre-release guard for queued steers whose preconditions can drift while waiting. */
   rejectBeforeStart?: () => SubmissionRejectionFact | null
 }

@@ -42,7 +42,7 @@ export class AcpStructuredOptions {
   modes: SessionModeState | null = null
   hasSteerCommand = false
   steerCommandPreservesMail = false
-  steerReceipt?: string
+  consumeSteerReceipt?: (text: string) => boolean
   private commands: AgentSessionSlashCommand[] | undefined
   private reportedCommands: readonly AvailableCommand[] | undefined
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false

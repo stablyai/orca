@@ -199,6 +199,9 @@ export class AcpStructuredTurns {
   get takesPromptSteer(): boolean {
     return !this.steers.held && this.flight.canPromptSteer()
   }
+  get canSteerPastMail(): boolean {
+    return this.preparingSteers === 0 && this.steers.canSteerPastMail
+  }
   /** The agent's own rounds are running, and it runs a new prompt before the next one. */
   get takesPromptBetweenRounds(): boolean {
     return (

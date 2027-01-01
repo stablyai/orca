@@ -282,6 +282,7 @@ export type AcpDialect = AcpDialectBase & {
   /** An advertised /steer command answers independently of the running prompt. */
   steerCommand?: {
     receipt: (text: string) => string
+    mailReply: (text: string) => 'failed' | 'queued' | undefined
     preservesMail: (initialized: InitializeResponse) => boolean
   }
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
