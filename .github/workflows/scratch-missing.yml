@@ -62,13 +62,21 @@ jobs:
             for i in 1 2 3 4 5 6 7 8 9 10; do L=~/lab-$i; O=~/out/round-$i; mkdir -p $L/run $O; chmod 700 $L/run; cp ~/lab/key* $L/
               PART=B0 LABHOME=$L OUT=$O timeout 1800 node drive.mjs || echo "round $i ended with $?"; pkill -f orca-ide || true; sleep 3; cp -r $L/.config/orca/logs $O/applogs 2>/dev/null || true; rm -rf $L; done
             test "$(cat ~/out/round-*/results.json | jq -s '[.[].results[]|select(.step=="bun line round 1" and .ok)]|length')" = 10
-          elif [ "$PART" = H ] || [ "$PART" = G ] || [ "$PART" = K ] || [ "$PART" = M ]; then
+          elif [ "$PART" = H ] || [ "$PART" = G ] || [ "$PART" = F ] || [ "$PART" = L ] || [ "$PART" = K ] || [ "$PART" = M ]; then
             # Every case on a host of its own. G: the cases added with the whole file list. M: main's own build, the two cases that can't write.
-            cases="1 2 3 4 5 6"; if [ "$PART" = G ]; then cases="11"; elif [ "$PART" = K ]; then cases="5 11"; elif [ "$PART" = M ]; then cases="10 11"; fi
+            cases="1 2 3 4 5 6"; if [ "$PART" = G ]; then cases="11"; elif [ "$PART" = K ] || [ "$PART" = F ]; then cases="5 11 12"; elif [ "$PART" = M ] || [ "$PART" = L ]; then cases="12"; fi
             for c in $cases; do L=~/lab-$c; O=~/out/case-$c; mkdir -p $L/run $O; chmod 700 $L/run; cp ~/lab/key* $L/
               CASE=$c LABHOME=$L OUT=$O timeout 2400 node drive.mjs || echo "case $c ended with $?"; pkill -f orca-ide || true; sleep 3
               docker exec h1 bash -c 'cd /home/tester/.orca-remote && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > $O/host.tgz || true; rm -rf $L; done
             jq -e -s 'all(.[].results[]; .ok)' ~/out/case-*/results.json
+          elif [ "$PART" = P ]; then
+            # Main, PR and a second copy of main take turns, in a new order for each block, each time with a new host and 6 starts.
+            mkdir -p ~/basepkg; gh run download "$BASE" -R stablyai/orca -n app-x64 -D ~/basepkg
+            for a in main copy; do sudo dpkg-deb -x ~/basepkg/*.deb /opt/lab-$a; done; sudo dpkg-deb -x ~/pkg/*.deb /opt/lab-pr; sudo chmod 4755 /opt/lab-{main,pr,copy}/opt/Orca/chrome-sandbox
+            b=0; for order in "main pr copy" "copy pr main" "pr main copy" "copy main pr" "main copy pr" "pr copy main"; do b=$((b+1)); for arm in $order; do L=~/lab-$b-$arm; O=~/out/$b-$arm; mkdir -p $L/run $O; chmod 700 $L/run; cp ~/lab/key* $L/
+              V=$BASEVERSION; if [ $arm = pr ]; then V=$VERSION; fi
+              PART=T TIMES=6 APPBIN=/opt/lab-$arm/opt/Orca/orca-ide VERSION=$V LABHOME=$L OUT=$O timeout 1200 node drive.mjs || echo "block $b $arm ended with $?"; pkill -f /opt/lab- || true; sleep 3; rm -rf $L; done; done
+            test "$(cat ~/out/[0-9]*/results.json | jq -s '[.[].results[]|select(.step=="start times" and .ok)|select((.notes.ms|length)==6)]|length')" = 18
           elif [ "$PART" = T ]; then
             # Both apps are unpacked the same way; main, PR, PR, main, each with a new host.
             mkdir -p ~/basepkg; gh run download "$BASE" -R stablyai/orca -n app-x64 -D ~/basepkg

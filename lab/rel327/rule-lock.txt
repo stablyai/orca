@@ -1,0 +1,12 @@
+THE LOCK FIX, AND THE TWO PRS ON TOP OF IT. Written before the builds and before any run.
+BUILDS: L = main bf5b1148560c with the lock fix fb0f6a8db188 (x64, arm64). P = L with #93699 2122211cf572 (x64, arm64). C = P with #93883 (x64). Main without the fix: a0b43e21a99f (x64, built before; its lock code is the same as in bf5b1148560c).
+FULL DISK, each case on its own host, ~/.orca-remote on a 2 GB disk that is filled, then the server is killed and what it freed is filled too. 8 minutes, then the space is freed. Two shells, a counter, an agent and a chat as in rule-node.txt.
+ 12. Nothing gone. L, P, C: Node answers by itself within 2 minutes after the space is freed, nobody presses anything; no reinstall. Main: for comparison only, watched for up to 25 minutes.
+ 11. orcad-server.js gone. P, C: the same, with at most one reinstall while full, and back by itself within 2 minutes.
+ 5.  Whole folder gone. P, C: at most one reinstall while full; back by itself or after one Connect.
+ C also: the card shows "Error" and the full-disk sentence at the end of the blocked time, never a raw error, exit code or path, and is healthy at the end.
+ ALWAYS: same shells and agent, same daemon process, counter without a hole, one server and one daemon at the end. VOID as in rule-node.txt.
+START TIME, last round. 8 jobs, x64. In each job 6 blocks; in each block main (L), the PR (P) and a second copy of main (L again) take turns in changing order, each with a new app and a new host, 6 starts each.
+ One number per block: median of P minus median of L. Mean over all complete blocks, 95 % interval by drawing whole jobs, then blocks inside them, 20000 times. HOLDS: upper end below 150 ms. Above 300: blocks. Between: not met.
+ CONTROL: the same for the copy minus L. It must include 0 and be narrower than 150 ms in all, else the round says nothing and is reported as that.
+ Complete: at least 40 of 48 blocks. Failed sessions are named. Judged once. No further round.

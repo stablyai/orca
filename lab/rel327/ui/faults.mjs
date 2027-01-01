@@ -646,7 +646,8 @@ async function nodeCases() {
       n.pid = r.facts().serverPid
       const was = installs(), rx = received(), tried = starts()
       if (file || CARD) await watchCard()
-      r.root(`rm -rf '${s}${file ? `/${file}` : ''}'; ${take}; kill -9 ${n.pid}`)
+      // What the killed server still held is filled up as well.
+      r.root(`${file === 'NOTHING' ? '' : `rm -rf '${s}${file ? `/${file}` : ''}'; `}${take}; kill -9 ${n.pid}${/full/.test(name) ? `; sleep 0.3; cat /dev/zero > '${HOSTS}/ballast2' 2>/dev/null; true` : ''}`)
       n.proof = hx('h1', proof, { ok: false })
       must(n.proof === 'refused', `VOID: still writable: ${n.proof}`)
       n.seen = []
@@ -680,7 +681,13 @@ async function nodeCases() {
         n.cardAfterFree = (await cardSeen()).seen.at(-1)[1]
       }
       n.back = {}
-      if (CARD && !/full/.test(name)) {
+      if (/full/.test(name)) {
+        for (const t = Date.now(); Date.now() - t < (file ? 1500000 : 30000) && r.facts().server === 'none'; await sleep(1000)) n.selfMs = Date.now() - t
+        if (file) must(r.facts().server === 'node' && n.selfMs < 120000, `not back by itself within 2 minutes (${n.selfMs} ms, ${r.facts().server})`)
+      }
+      if (r.facts().server === 'node') {
+        // Back already, and nobody pressed anything.
+      } else if (CARD && !/full/.test(name)) {
         // Nobody presses anything: the retries bring it back.
         for (const t = Date.now(); Date.now() - t < 120000 && r.facts().server === 'none'; ) await sleep(2000)
         must(r.facts().server === 'node', 'it did not come back by itself')
@@ -708,7 +715,7 @@ async function nodeCases() {
   ]
   const FULL = [
     `df -B1 '${HOSTS}' > /tmp/df; cat /dev/zero > '${HOSTS}/ballast' 2>/dev/null; sync`,
-    `rm -f '${HOSTS}/ballast' '${HOSTS}/probe'`,
+    `rm -f '${HOSTS}/ballast' '${HOSTS}/ballast2' '${HOSTS}/probe'`,
     `echo x > '${HOSTS}/probe' 2>/dev/null && echo written || echo refused`
   ]
   await blocked('no write permission', ...NOWRITE)
@@ -737,8 +744,9 @@ async function nodeCases() {
   await oneFile('daemon-entry.js')
   await blocked('one file gone, no write permission', ...NOWRITE, 'orcad-server.js')
   await blocked('one file gone, full disk', ...FULL, 'orcad-server.js')
+  await blocked('nothing gone, full disk', ...FULL, 'NOTHING')
 }
-async function startTimes(times = 20) {
+async function startTimes(times = +(process.env.TIMES ?? 20)) {
   await step('start times', async (n) => {
     n.ms = []
     n.card = []
@@ -840,7 +848,7 @@ const unreadable = () =>
   if (!bunMode && (part === '6' || part === '7')) await lineRounds(part === '6')
   if (!bunMode && (part === '8' || part === '9')) await lineRounds(part === '8', 0)
   if (!bunMode && /^N\d$/.test(part)) await lineRounds(true, part === 'N0' ? 1 : 11, false)
-  if (!bunMode && /^[GHKM]$/.test(part)) await nodeCases()
+  if (!bunMode && /^[FGHKLM]$/.test(part)) await nodeCases()
   if (!bunMode && part === 'T') await startTimes()
   if (!bunMode) return
   if (/^B\d$/.test(part)) return void (await bunLineRounds(part === 'B0' ? 1 : 9, reset))
