@@ -1,4 +1,8 @@
-import type { WorktreeBranchDeleteOutcome } from '../../shared/worktree/create-types'
+import type {
+  WorktreeBranchDeleteOutcome,
+  WorktreeCreateNameFallback
+} from '#shared/worktree/create-types'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import {
   formatArchiveHookOverride,
   type ArchiveHookOverride,
@@ -17,6 +21,37 @@ type PreservedBranchResult = {
     branchName: string
     reason?: 'detached-commits' | 'protected' | 'unverified'
   }
+}
+
+type NameFallbackResult = {
+  nameFallback?: WorktreeCreateNameFallback
+}
+
+export function printNameFallbackWarning(
+  result: NameFallbackResult,
+  json: boolean,
+  requestedBranch?: string
+): void {
+  if (json || !result.nameFallback) {
+    return
+  }
+  const { requestedName, createdName, branchName } = result.nameFallback
+  const requested = escapeTerminalControlCharacters(requestedName, true)
+  const created = escapeTerminalControlCharacters(createdName, true)
+  const branch = escapeTerminalControlCharacters(branchName, true)
+  const trimmedBranch = requestedBranch?.trim()
+  if (trimmedBranch && trimmedBranch !== requestedName) {
+    const branchInput = escapeTerminalControlCharacters(trimmedBranch, true)
+    console.error(
+      `warning: "${requested}" or branch "${branchInput}" is already taken; created "${created}" (branch "${branch}") instead.`
+    )
+    return
+  }
+  console.error(
+    createdName === branchName
+      ? `warning: "${requested}" is already taken as a worktree or branch name; created "${created}" instead.`
+      : `warning: "${requested}" is already taken as a worktree or branch name; created "${created}" (branch "${branch}") instead.`
+  )
 }
 
 export function printHookWarning(result: HookWarningResult, json: boolean): void {

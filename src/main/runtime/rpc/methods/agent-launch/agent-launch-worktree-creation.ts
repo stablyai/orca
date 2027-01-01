@@ -164,7 +164,8 @@ export function agentLaunchWorkspaceFactory(
             ? { startupTerminalPaneKey: result.startupTerminal.paneKey }
             : {}),
           ...(warning ? { warning } : {}),
-          ...(result.setupTrustMismatch ? { setupTrustMismatch: result.setupTrustMismatch } : {})
+          ...(result.setupTrustMismatch ? { setupTrustMismatch: result.setupTrustMismatch } : {}),
+          ...(result.nameFallback ? { nameFallback: result.nameFallback } : {})
         }
       } catch (error) {
         releaseAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)

@@ -224,6 +224,8 @@ export type CreateWorktreeResult = {
   /** Its message is also in `warning`; older hosts send only that. */
   staleBase?: StaleWorktreeBase
   baseFallback?: WorktreeCreateBaseFallback
+  /** Present when an explicitly requested worktree or branch name was taken and suffixed. */
+  nameFallback?: WorktreeCreateNameFallback
   initialBaseStatus?: WorktreeBaseStatusEvent
   localBaseRefRefresh?: LocalBaseRefRefreshResult
   localBaseRefUpdateSuggestion?: LocalBaseRefUpdateSuggestion
@@ -241,6 +243,12 @@ export type CreateWorktreeResult = {
 export type WorktreeCreateBaseFallback = {
   requestedRef: string
   localRef: string
+}
+
+export type WorktreeCreateNameFallback = {
+  requestedName: string
+  createdName: string
+  branchName: string
 }
 
 export type PreservedWorktreeBranch = {

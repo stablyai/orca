@@ -303,6 +303,7 @@ export class ManagedWorktreeCreation {
       ...(warning ? { warning } : {}),
       ...(localCreate.staleBase ? { staleBase: localCreate.staleBase } : {}),
       ...(localCreate.baseFallback ? { baseFallback: localCreate.baseFallback } : {}),
+      ...(localCreate.nameFallback ? { nameFallback: localCreate.nameFallback } : {}),
       ...(addResult.localBaseRefRefresh
         ? { localBaseRefRefresh: addResult.localBaseRefRefresh }
         : {}),

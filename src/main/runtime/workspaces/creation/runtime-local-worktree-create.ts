@@ -322,7 +322,8 @@ async function performRuntimeLocalWorktreeCreate<T>(
       addResult: git.addResult,
       ...(staleBaseWarning ? { staleBaseWarning } : {}),
       ...(git.staleBase ? { staleBase: git.staleBase } : {}),
-      ...(base.baseFallback ? { baseFallback: base.baseFallback } : {})
+      ...(base.baseFallback ? { baseFallback: base.baseFallback } : {}),
+      ...(candidate.nameFallback ? { nameFallback: candidate.nameFallback } : {})
     }
   } catch (error) {
     // Checked after any rollback; a timed-out add skips its rollback and can leave only its branch.

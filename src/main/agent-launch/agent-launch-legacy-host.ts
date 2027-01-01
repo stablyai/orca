@@ -18,11 +18,12 @@ import {
 
 /** What a created workspace reports beside its surface; the client re-asks with setup the host skipped. */
 export function createdWorkspaceReport(
-  placed: Pick<AgentLaunchResult, 'warning' | 'setupTrustMismatch'>
-): Pick<AgentLaunchResult, 'warning' | 'setupTrustMismatch'> {
+  placed: Pick<AgentLaunchResult, 'warning' | 'setupTrustMismatch' | 'nameFallback'>
+): Pick<AgentLaunchResult, 'warning' | 'setupTrustMismatch' | 'nameFallback'> {
   return {
     ...(placed.warning ? { warning: placed.warning } : {}),
-    ...(placed.setupTrustMismatch ? { setupTrustMismatch: placed.setupTrustMismatch } : {})
+    ...(placed.setupTrustMismatch ? { setupTrustMismatch: placed.setupTrustMismatch } : {}),
+    ...(placed.nameFallback ? { nameFallback: placed.nameFallback } : {})
   }
 }
 
@@ -66,6 +67,7 @@ export function legacyHostCreateResult(
     startupTerminalPaneKey?: string
     warning?: string
     setupTrustMismatch?: AgentLaunchResult['setupTrustMismatch']
+    nameFallback?: AgentLaunchResult['nameFallback']
   },
   receipt: AgentLaunchModeReceipt
 ): AgentLaunchResult {

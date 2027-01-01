@@ -24,7 +24,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { printLineageSummary } from './worktree-lineage-summary'
-import { printHookWarning } from './worktree-removal-warnings'
+import { printHookWarning, printNameFallbackWarning } from './worktree-removal-warnings'
 import {
   assertMemberSelectionSupported,
   withMemberSelectionCheck
@@ -50,6 +50,8 @@ export async function createWorktreeWithAgent(args: {
   rawArgs?: readonly string[]
 }): Promise<void> {
   const { client, flags, create, launch, json, rawArgs } = args
+  const requestedBranch =
+    typeof create.branchNameOverride === 'string' ? create.branchNameOverride : undefined
   const capabilities = await getAgentLaunchCapabilities(client)
   // Report unsupported selection before launch recovery would mark the outcome unknown.
   if (create.selectedGitMemberIds !== undefined) {
@@ -101,6 +103,7 @@ export async function createWorktreeWithAgent(args: {
       result: await withFolderSetupSupportWarning(client, response.result, create)
     }
     printHookWarning(created.result, json)
+    printNameFallbackWarning(created.result, json, requestedBranch)
     printLineageSummary(created.result, json)
     printResult(created, json, formatWorktreeShow)
     return
@@ -139,6 +142,7 @@ export async function createWorktreeWithAgent(args: {
       : { lineage: null }),
     launch: launched.result
   }
+  printNameFallbackWarning(launched.result, json, requestedBranch)
   printLineageSummary(result, json)
   printResult({ ...launched, result }, json, (value) =>
     [
