@@ -295,15 +295,24 @@ export async function registerCoreHandlers({
         runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(environmentId)
     )
     if (process.platform === 'win32' || canCreateWslHostService()) {
-      const [{ registerWslMoveWiring }, { registerLazyWslDriveProjectHandlers }] =
-        await Promise.all([
-          import('../wsl/wsl-move-driver-wiring'),
-          import('../wsl/lazy-wsl-drive-project-handlers')
-        ])
-      registerWslMoveWiring(store, runtime, {
-        list: () => lifecycleOptions.getPairedDevices?.() ?? null,
-        settled: () => lifecycleOptions.pairedDevicesSettled?.() ?? false
-      })
+      const [
+        { registerWslMoveWiring },
+        { wslMoveMainPorts },
+        { registerLazyWslDriveProjectHandlers }
+      ] = await Promise.all([
+        import('../wsl/wsl-move-driver-wiring'),
+        import('../wsl/wsl-move-main-ports'),
+        import('../wsl/lazy-wsl-drive-project-handlers')
+      ])
+      registerWslMoveWiring(
+        store,
+        runtime,
+        {
+          list: () => lifecycleOptions.getPairedDevices?.() ?? null,
+          settled: () => lifecycleOptions.pairedDevicesSettled?.() ?? false
+        },
+        wslMoveMainPorts()
+      )
       registerLazyWslDriveProjectHandlers(store, runtime)
     } else {
       registerNonWindowsWslIpcStubs()

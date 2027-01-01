@@ -73,7 +73,11 @@ const NAMES_CHAT_OR_TERMINAL: ReadonlySet<string> = new Set([
 ])
 
 function namesChatCaller(method: string): boolean {
-  return SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.')
+  return (
+    SESSION_EVIDENCE_METHODS.has(method) ||
+    method.startsWith('browser.') ||
+    method.startsWith('linear.')
+  )
 }
 
 function namesDesktopBridgeCaller(method: string): boolean {
