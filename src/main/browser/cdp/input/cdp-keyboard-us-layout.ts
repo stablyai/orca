@@ -155,6 +155,64 @@ export function imeFallbackKeyEvent(raw: string): CdpKeyEvent | null {
   return { keyCode: 229, key: raw, code: '', modifiers: 0, location: 0, selfModifier: 0, text: raw }
 }
 
+function withShift(text: string): string {
+  return Object.hasOwn(US_SHIFT_OF, text) ? US_SHIFT_OF[text] : text.toUpperCase()
+}
+
+function characterKeyEvent(char: string, modifiers: number): CdpKeyEvent | null {
+  const mapped = usKeyboardKeyForChar(char)
+  if (mapped === null) {
+    return null
+  }
+  // Ctrl+A denotes a lowercase key without Shift; shifted punctuation still needs Shift.
+  const capitalShortcut = char >= 'A' && char <= 'Z' && (modifiers & ~8) !== 0
+  const typed = capitalShortcut ? char.toLowerCase() : char
+  const held = mapped.shift && !capitalShortcut ? modifiers | 8 : modifiers
+  const text = (held & 8) !== 0 ? withShift(typed) : typed
+  return {
+    keyCode: mapped.keyCode,
+    key: text,
+    code: mapped.code,
+    modifiers: held,
+    location: 0,
+    selfModifier: 0,
+    text
+  }
+}
+
+function namedKeyEvent(name: string, modifiers: number): CdpKeyEvent {
+  const [keyCode, key, code, text] = CDP_NAMED_KEYS[name]
+  // Blink includes a modifier's own bit on keydown; the table uses left-side keys.
+  const selfModifier = CDP_MODIFIER_BITS[name] ?? 0
+  return {
+    keyCode,
+    key,
+    code,
+    modifiers: modifiers | selfModifier,
+    location: selfModifier === 0 ? 0 : 1,
+    selfModifier,
+    text
+  }
+}
+
+function functionKeyEvent(name: string, modifiers: number): CdpKeyEvent | null {
+  const functionKey = /^f([1-9]|1[0-9]|2[0-4])$/i.exec(name)
+  if (functionKey === null) {
+    return null
+  }
+  const key = `F${functionKey[1]}`
+  return {
+    keyCode: 111 + Number(functionKey[1]),
+    key,
+    code: key,
+    modifiers,
+    location: 0,
+    selfModifier: 0,
+    text: null
+  }
+}
+
+/** Reads a key such as `a`, `Enter` or `Ctrl+Shift+F5`; null when the US layout has no such key. */
 export function parseCdpKeyEvent(raw: string): CdpKeyEvent | null {
   if (raw.length === 0) {
     return null
@@ -177,65 +235,19 @@ export function parseCdpKeyEvent(raw: string): CdpKeyEvent | null {
     return null
   }
 
-  let keyCode: number
-  let key: string
-  let code: string
-  let text: string | null
-  let location = 0
-  let selfModifier = 0
+  let event: CdpKeyEvent | null
   if (rest.length === 1) {
-    const mapped = usKeyboardKeyForChar(rest)
-    if (mapped === null) {
-      return null
-    }
-    keyCode = mapped.keyCode
-    key = rest
-    code = mapped.code
-    text = rest
-    // Ctrl+A denotes a lowercase key without Shift; shifted punctuation still needs Shift.
-    const capitalShortcut = rest >= 'A' && rest <= 'Z' && (modifiers & ~8) !== 0
-    if (capitalShortcut) {
-      key = rest.toLowerCase()
-      text = key
-    } else if (mapped.shift) {
-      modifiers |= 8
-    }
+    event = characterKeyEvent(rest, modifiers)
   } else if (Object.hasOwn(CDP_NAMED_KEYS, rest.toLowerCase())) {
-    const name = rest.toLowerCase()
-    const named = CDP_NAMED_KEYS[name]
-    keyCode = named[0]
-    key = named[1]
-    code = named[2]
-    text = named[3]
-    // Blink includes a modifier's own bit on keydown; the table uses left-side keys.
-    selfModifier = CDP_MODIFIER_BITS[name] ?? 0
-    if (selfModifier !== 0) {
-      modifiers |= selfModifier
-      location = 1
-    }
+    event = namedKeyEvent(rest.toLowerCase(), modifiers)
   } else {
-    const functionKey = /^f([1-9]|1[0-9]|2[0-4])$/i.exec(rest)
-    if (functionKey === null) {
-      return null
-    }
-    keyCode = 111 + Number(functionKey[1])
-    key = `F${functionKey[1]}`
-    code = key
-    text = null
-  }
-
-  if (text !== null && (modifiers & 8) !== 0) {
-    text = Object.hasOwn(US_SHIFT_OF, text) ? US_SHIFT_OF[text] : text.toUpperCase()
-    if (rest.length === 1) {
-      key = text
-    }
+    event = functionKeyEvent(rest, modifiers)
   }
   // Ctrl, Alt, and Meta shortcuts produce no character text.
-  if ((modifiers & ~8) !== 0) {
-    text = null
+  if (event !== null && (event.modifiers & ~8) !== 0) {
+    event.text = null
   }
-
-  return { keyCode, key, code, modifiers, location, selfModifier, text }
+  return event
 }
 
 /** The key a person presses to type one character, or null when no key types it. */
