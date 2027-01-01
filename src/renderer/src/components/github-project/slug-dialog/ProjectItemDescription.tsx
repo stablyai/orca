@@ -22,10 +22,17 @@ export function ProjectItemDescription({
     <div className="flex flex-col gap-2">
       <textarea
         autoFocus
+        data-project-item-editor
         aria-label={t('auto.components.GitHubItemDialog.52b20b56f7', 'Description')}
         disabled={edit.saving}
         value={edit.draft}
         onChange={(e) => edit.setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !edit.saving) {
+            e.preventDefault()
+            edit.cancel()
+          }
+        }}
         className="min-h-[140px] w-full rounded border border-border/50 bg-background p-2 text-sm"
       />
       <div className="flex gap-2">
