@@ -415,9 +415,9 @@
 1 src/main/daemon/provider-relay/lazy-relay-daemon-host.ts # one-shot lazy relay daemon launch when primary PTY host is Rust
 3 src/main/daemon/provider-relay/provider-relay-windows-jobs.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check), in the daemon
 1 src/main/daemon/providers/adapter/daemon-pty-adapter.ts # moved from daemon-pty-runtime-state.ts
-3 src/main/daemon/providers/adapter/daemon-pty-history-isolation.ts # moved from daemon-pty-session-spawn.ts
+2 src/main/daemon/providers/adapter/daemon-pty-history-isolation.ts # moved from daemon-pty-session-spawn.ts
 3 src/main/daemon/providers/adapter/daemon-pty-idle-replacement.ts # moved from daemon-pty-daemon-recovery.ts
-2 src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts
+1 src/main/daemon/providers/adapter/daemon-pty-session-spawn.ts
 1 src/main/daemon/providers/lifecycle/daemon-provider-deferred-restart.ts # one-shot: reads the pid record and /proc once, only when a requested Restart could not start a daemon
 15 src/main/daemon/providers/lifecycle/daemon-provider-init.ts
 2 src/main/daemon/providers/lifecycle/daemon-provider-restart.ts # one-shot manual restart also stops the provider-relay daemon (second cleanupDaemonForProtocol call)
@@ -428,7 +428,7 @@
 1 src/main/daemon/providers/wsl/daemon-wsl-pane-boot-identity.ts
 1 src/main/daemon/pty-subprocess/native-pty-spawn.ts
 5 src/main/daemon/pty-subprocess/pty-subprocess.ts
-5 src/main/daemon/pty-subprocess/shell-launch-plan.ts # daemon PTY child: pwsh file checks replace the removed pwsh -Version launch probe
+4 src/main/daemon/pty-subprocess/shell-launch-plan.ts # daemon PTY child: pwsh file checks replace the removed pwsh -Version launch probe
 2 src/main/daemon/pty-subprocess/spawn-file-child-processes.ts
 2 src/main/daemon/pty-subprocess/spawn-file-foreground-process.ts
 10 src/main/daemon/pty-subprocess/spawn-preflight.ts
@@ -800,7 +800,6 @@
 7 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts
 2 src/main/persistence/loading-store/profile-loading/prepare-loaded-terminal-settings.ts
 1 src/main/persistence/loading-store/project-catalog/repo-lifecycle-operations.ts
-1 src/main/persistence/loading-store/store-runtime-state.ts
 1 src/main/persistence/loading-store/user-data-path.ts
 1 src/main/persistence/loading-store/workspace-sessions/terminal-session-cleanup.ts
 2 src/main/persistence/loading-store/workspace-sessions/workspace-session-snapshot-publication.ts
@@ -818,7 +817,7 @@
 4 src/main/persistence/migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state.ts
 1 src/main/persistence/migrating-orcad-catalog/source/sessions/orcad-source-workspace-session.ts
 14 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-scrollback-snapshot-transfer.ts
-16 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-shell-history-installer.ts
+15 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-shell-history-installer.ts
 1 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer.ts
 3 src/main/persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-restore-hint-store.ts
 1 src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal.ts

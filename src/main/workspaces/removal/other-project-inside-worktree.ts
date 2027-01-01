@@ -6,12 +6,17 @@ import { NESTED_WORKTREE_REMOVAL_PREFIX } from '#shared/worktree/removal/nested-
 import { isWorktreePathDescendant } from '../../git/worktrees/catalog/worktree-path-comparison'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 
-/** Git lists one repository's worktrees, so the nested-worktree guard misses Orca's other projects. */
-export async function assertNoOtherProjectInsideWorktree(
-  store: Pick<RuntimeStore, 'getRepos' | 'getAllWorktreeMetaForHost' | 'getFolderWorkspaces'>,
-  repoId: string,
+type OtherProjectStore = Pick<
+  RuntimeStore,
+  'getRepos' | 'getAllWorktreeMetaForHost' | 'getFolderWorkspaces'
+>
+
+/** Paths of Orca's other projects that are spelled inside the worktree. */
+export async function listOtherProjectsInsideWorktree(
+  store: OtherProjectStore,
+  repoId: string | undefined,
   worktreePath: string
-): Promise<void> {
+): Promise<string[]> {
   const known = store
     .getFolderWorkspaces()
     .filter(isRepoOnCatalogHost)
@@ -25,12 +30,19 @@ export async function assertNoOtherProjectInsideWorktree(
   }
   const realWorktreePath = await realpath(worktreePath).catch(() => worktreePath)
   const roots = new Set([worktreePath.toLowerCase(), realWorktreePath.toLowerCase()])
-  for (const path of known) {
-    // Only paths spelled inside the worktree reach the disk, so no other drive or WSL distro is woken.
-    const spelled = path.toLowerCase()
-    if (![...roots].some((root) => isWorktreePathDescendant(spelled, root))) {
-      continue
-    }
+  // Only paths spelled inside the worktree reach the disk, so no other drive or WSL distro is woken.
+  return known.filter((path) =>
+    [...roots].some((root) => isWorktreePathDescendant(path.toLowerCase(), root))
+  )
+}
+
+/** Git lists one repository's worktrees, so the nested-worktree guard misses Orca's other projects. */
+export async function assertNoOtherProjectInsideWorktree(
+  store: OtherProjectStore,
+  repoId: string,
+  worktreePath: string
+): Promise<void> {
+  for (const path of await listOtherProjectsInsideWorktree(store, repoId, worktreePath)) {
     const refusal = `${NESTED_WORKTREE_REMOVAL_PREFIX} ${path}`
     // A folder that is gone, or a link that leads outside, loses nothing.
     const real = await Promise.all([realpath(path), realpath(worktreePath)]).catch(

@@ -1,3 +1,4 @@
+import { botGitHubOf } from '../../bots/github/bot-github-runtime'
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import type { Bot, BotAgent } from '#shared/bot-types'
 import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
@@ -72,7 +73,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
   connectorGitHubInstallations: Pick<
     ConnectorGitHubInstallations,
-    'track' | 'ids' | 'firstAnswer'
+    'track' | 'ids' | 'firstAnswer' | 'appUser'
   > | null = null
   /** Null until Telegram is configured or its setup starts. */
   telegramHost: TelegramHostService | null = null
@@ -123,7 +124,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
       },
       leaveGroups: (botId) => leaveBotGroups(deps, botId),
       forget: (botId) => this.forgetBot(botId),
-      forgetLogins: async (botId) => this.chatAppHostLifecycle?.forgetBot(botId),
+      forgetLogins: async (botId) => {
+        await botGitHubOf(this).disconnect(botId)
+        await this.chatAppHostLifecycle?.forgetBot(botId)
+      },
       servedProfileId: () => this.servedOrcaProfileId
     })
     this.announcements = new BotAnnouncements(deps, this.records, () =>

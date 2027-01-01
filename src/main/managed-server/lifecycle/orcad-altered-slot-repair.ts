@@ -32,6 +32,7 @@ import {
 } from '../install/remote-install-model'
 import { installOrcadSlot } from './orcad-bun-deploy'
 import { readOrcadBunOffer, slotVersion } from './orcad-bun-offer'
+import { noteStoppedRepair } from './orcad-host-write-block'
 import { resolveOrcadRuntimeTarget } from './orcad-runtime-target'
 
 /** `ruledOut` says why no further try can help; null while only the host or the link stood in the way. */
@@ -67,6 +68,10 @@ export async function repairAlteredOrcadSlot(
   ) {
     return false
   }
+  if (missing?.nodeProgram === 'kept') {
+    missing.repairSpent = true
+    return false
+  }
   const generation = conn.getConnectGeneration()
   const earlier = attempts.get(conn)
   if (earlier?.generation === generation) {
@@ -96,7 +101,11 @@ export async function repairAlteredOrcadSlot(
     }
     attempts.set(conn, attempt)
     console.warn(`[orcad] Server files on ${label} are missing or altered; installing them again.`)
-    await installOrcadSlot({ ...options, ...local, target, replaceInstalled: true }, version)
+    const keepPresentNode = missing?.nodeProgram === 'gone'
+    await installOrcadSlot(
+      { ...options, ...local, target, replaceInstalled: true, keepPresentNode },
+      version
+    )
     attempt.ruledOut = 'It was installed again and went missing again.'
     return true
   } catch (error) {
@@ -114,6 +123,7 @@ export async function repairAlteredOrcadSlot(
       attempt.ruledOut = reason
       ruleOutRepair(missing, reason)
     }
+    noteStoppedRepair(conn, error)
     console.warn(`[orcad] Could not repair the server files on ${label}: ${reason}`)
     return false
   }
@@ -122,6 +132,7 @@ export async function repairAlteredOrcadSlot(
 function ruleOutRepair(missing: OrcadProgramMissingError | null, reason: string | null): void {
   if (missing) {
     missing.repairRuledOut = reason
+    missing.repairSpent = true
   }
 }
 

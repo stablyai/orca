@@ -32,7 +32,7 @@ import type { AgentCliOwner } from '../../../agent-cli-update/agent-cli-own-inst
 import { isAddedClaudeModel } from '../../model-catalog/claude-published-models'
 import { track } from '../../../telemetry/client'
 import { HEALTH_SAMPLE_RATE } from '../../../telemetry/event-sampling'
-import { claudeGatewayModelUnavailableFrame } from './claude-gateway-model-unavailable'
+import { claudeGatewayModelRefusal } from './claude-gateway-model-unavailable'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
  *  itself after that attempt (`authentication_failed`, about 2 s). A 401 still retried at a
@@ -241,12 +241,12 @@ export class ClaudeAssistantFailures {
       return null
     }
     if ((message.parent_tool_use_id ?? null) === null) {
-      const providerFrame = claudeGatewayModelUnavailableFrame(message)
-      if (message.error === 'model_not_found' || providerFrame) {
-        const model = this.model?.()
+      const refusal = claudeGatewayModelRefusal(message)
+      if (message.error === 'model_not_found' || refusal) {
+        const model = this.model?.() ?? refusal?.model
         if (
           model &&
-          !providerFrame &&
+          !refusal &&
           !this.isExternalAuth() &&
           isAddedClaudeModel(model, this.runningCli?.().version ?? null)
         ) {
@@ -256,7 +256,7 @@ export class ClaudeAssistantFailures {
           'modelUnavailable',
           providerDiagnostic(model ? savedModelLabel('claude', model) : 'this model', 'log')
         )
-        return providerFrame ? { ...row, providerFrame } : row
+        return refusal ? { ...row, providerFrame: refusal.providerFrame } : row
       }
       // The text last: every ordinary reply passes here.
       const minVersion =

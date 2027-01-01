@@ -3,7 +3,7 @@
 // as does the bot leaving its list or GitHub.
 import { useLayoutEffect } from 'react'
 import type { Bot } from '#shared/bot-types'
-import type { BotGitHubView } from '@/lib/bot-github-state'
+import type { BotGitHubView } from '@/lib/bots/connectors/bot-github-state'
 
 let pending: ((installUrl: string) => void) | null = null
 

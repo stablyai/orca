@@ -1,5 +1,5 @@
 import { isWorktreePaletteQueryTooLarge } from './worktree-palette-query-bounds'
-import { normalizePaletteText } from './normalized-text'
+import { normalizePalettePhrase } from './normalized-text'
 import { PALETTE_TYPO_MIN_LENGTH } from './typo-distance'
 
 export const PALETTE_QUERY_MAX_TOKENS = 16
@@ -88,7 +88,7 @@ export function preparePaletteQuery(query: string): PreparedPaletteQuery {
     return { state: 'invalid', reason: 'too-large' }
   }
   // Field text is single-spaced, and this value has no source-offset mapping to preserve.
-  const normalized = normalizePaletteText(query).normalized.replace(/ +/g, ' ').trim()
+  const normalized = normalizePalettePhrase(query)
   if (!normalized) {
     return { state: 'empty' }
   }

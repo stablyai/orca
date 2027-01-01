@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { afterHoverRest } from '@/lib/hover-prefetch-rest'
+import { afterHoverRest } from '@/lib/overlay-interaction/hover-prefetch-rest'
 
 type WorktreeCardDetailMenu = 'issue' | 'review' | 'link-actions'
 

@@ -142,6 +142,7 @@ export function promoteRemoteNodeRuntimeCommand(
     bundledExecutablePath?: string
     expectedExecutableSha256?: string
     expectedNodeVersion?: string
+    keepPresent?: boolean
   }
 ): string {
   assertPosixOrcadHost(host)
@@ -172,6 +173,11 @@ export function promoteRemoteNodeRuntimeCommand(
       `[ "$orca_rt_status" -eq 0 ] && [ "$orca_rt_out" = ${quotePosixShell(`v${expectedVersion}`)} ] || ` +
       `{ echo ${REMOTE_NODE_RUNTIME_SELFTEST_FAILED}; echo "${REMOTE_NODE_RUNTIME_EXIT_PREFIX}$orca_rt_status"; ` +
       `printf '%s\\n' "$orca_rt_out" | head -c 4000; exit 0; }; }`,
+    ...(args.keepPresent
+      ? [
+          `{ { [ ! -e ${executable} ] && [ ! -L ${executable} ]; } || { echo ORCA_NODE_RUNTIME_KEPT; exit 1; }; }`
+        ]
+      : []),
     `mkdir -p ${binDir}`,
     `mv -f ${stagedBinary} ${temporary}`,
     `mv -f ${temporary} ${executable}`,
