@@ -73,11 +73,7 @@ const NAMES_CHAT_OR_TERMINAL: ReadonlySet<string> = new Set([
 ])
 
 function namesChatCaller(method: string): boolean {
-  return (
-    SESSION_EVIDENCE_METHODS.has(method) ||
-    method.startsWith('browser.') ||
-    method.startsWith('linear.')
-  )
+  return SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.')
 }
 
 function namesDesktopBridgeCaller(method: string): boolean {
@@ -133,8 +129,9 @@ export class OrchestrationRequestEvidence {
       }
     }
     // An item read names its chat, or its worker's terminal, so it reaches only what that caller may;
-    // a saved automation, so it is kept for whom that caller works.
-    if (NAMES_CHAT_OR_TERMINAL.has(method) && !request.remote) {
+    // a saved automation, so it is kept for whom that caller works; Linear, for whose name it uses.
+    const isNamed = NAMES_CHAT_OR_TERMINAL.has(method) || method.startsWith('linear.')
+    if (isNamed && !request.remote) {
       const evidence = { ...this.remoteRead.orchestrationCompatibilityEvidence, ...this.chatCaller }
       return Object.keys(evidence).length > 0
         ? { orchestrationCompatibilityEvidence: evidence }

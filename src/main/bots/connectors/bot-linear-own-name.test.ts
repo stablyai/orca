@@ -96,12 +96,17 @@ const signIn = () =>
   )
 
 /** What a command run in `chat` uses, and whom the cloud hears it is for. */
-async function usedBy(chat: string, signal?: AbortSignal, named = {}): Promise<unknown> {
+async function usedBy(
+  chat: string | undefined,
+  signal?: AbortSignal,
+  named = {},
+  terminal?: { terminalHandle: string }
+): Promise<unknown> {
   const used = await runWithActiveRpcCaller(
     { kind: 'local-cli' },
     () =>
       underLinearOwnName<unknown>(
-        { runtime: mail.runtime, signal },
+        { runtime: mail.runtime, signal, orchestrationCompatibilityEvidence: terminal },
         () => named,
         (own) => own.ask({ op: 'teams' }, z.object({ teams: z.array(z.string()) })),
         async () => "the computer's Linear"
@@ -246,4 +251,22 @@ it("names a stopped sign-in for an issue's address the bot's record doesn't say"
   await saveLoginEnd(ACME.workspaceId, true)
   await expect(usedBy(RANGER_CHAT, undefined, address)).rejects.toThrow('stopped working')
   expect(asked).not.toHaveBeenCalled()
+})
+
+it('holds a worker in a plain terminal to the same', async () => {
+  await signIn()
+  onTeam = true
+  const terminal = { terminalHandle: 'term_guide' }
+  const inTerminal = () => usedBy(undefined, undefined, {}, terminal)
+  expect(await inTerminal()).toBe("the computer's Linear")
+  const task = startWorker()
+  mail.db.db
+    .prepare(
+      'UPDATE dispatch_contexts SET assignee_orca_session_id = NULL, assignee_handle = ? WHERE id = ?'
+    )
+    .run(terminal.terminalHandle, task)
+  expect(await inTerminal()).toMatchObject({ workspaceId: 'org-1', turnFor: 'someone_else' })
+  asked.mockClear()
+  mail.db.dispatchCompletion.completeDispatch(task)
+  expect(await inTerminal()).toBe("the computer's Linear")
 })

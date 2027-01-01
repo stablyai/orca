@@ -20,6 +20,7 @@ import {
 } from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { DispatchContextRow } from '../../runtime/orchestration/db/orchestration-records'
 import { dispatchCreator } from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient'
 import type { BotActingTurn } from '../access/bot-request-asker'
 import { stampedActsFor } from '../access/bot-stamped-askers'
@@ -225,12 +226,21 @@ export async function whomCallerWorksFor(
 }
 
 /** Who asked for the work of a caller outside any bot's home, as `whomCallerWorksFor` finds them, and the
- *  bot whose chat started it. `notOwner`: somebody Orca can't name asked too. */
+ *  bot whose chat started it. `notOwner`: somebody Orca can't name asked too. `dispatch`: its newest
+ *  task. */
 export async function helperWorksFor(
   runtime: OrcaRuntimeService,
   sessionId: string | undefined,
   terminal: { terminalHandle?: string; paneKey?: string } | undefined
-): Promise<{ asked: readonly BotRequestAsker[]; notOwner?: boolean; bot: Bot | null } | undefined> {
+): Promise<
+  | {
+      asked: readonly BotRequestAsker[]
+      notOwner?: boolean
+      bot: Bot | null
+      dispatch?: DispatchContextRow
+    }
+  | undefined
+> {
   const { bots, records, agents, orchestration } = runtime.parts
   if (sessionId && (await ownerOpened(runtime, sessionId).catch(() => false))) {
     return { asked: OWNER_ACTS_FOR, bot: null }
@@ -261,7 +271,8 @@ export async function helperWorksFor(
   return {
     asked: whoAsked(people),
     notOwner,
-    bot: starter ? botOfSession(bots.records, starter) : null
+    bot: starter ? botOfSession(bots.records, starter) : null,
+    dispatch
   }
 }
 
