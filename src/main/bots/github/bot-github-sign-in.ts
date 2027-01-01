@@ -21,6 +21,8 @@ type AppSignIn = Extract<BotGitHubSignIn, { as: 'app' }>
 const RENEW_BEFORE_MS = 10 * 60_000
 // Somebody may be allowing code on GitHub right now.
 const KEEP_WITHOUT_CODE_MS = 60_000
+// The cloud hears of a new bot right after it is made, mostly within a second: 9.5 seconds in all.
+const ASK_AGAIN_AFTER_MS = [500, 1_000, 2_000, 3_000, 3_000]
 
 const NAME_ONE =
   'The bot signs in to GitHub for one repository at a time. Run this in its folder, or put GH_REPO=owner/name before the command.'
@@ -142,7 +144,7 @@ export class BotGitHubSignIns {
       return kept.signIn
     }
     this.kept.delete(key)
-    const answer = await this.deps.ask(bot.id, repository)
+    const answer = await this.askOfNewBot(bot.id, repository)
     if (!answer.ok) {
       return answer.error === 'bot_own_name_off'
         ? { as: 'computer' }
@@ -157,6 +159,22 @@ export class BotGitHubSignIns {
     const until = code === 'write' ? renewAt : Math.min(renewAt, now + KEEP_WITHOUT_CODE_MS)
     this.kept.set(key, { signIn, until })
     return signIn
+  }
+
+  /** Again only while the cloud doesn't know the bot yet; any other answer stands. */
+  private async askOfNewBot(
+    botId: string,
+    repository: string
+  ): ReturnType<BotGitHubSignInDeps['ask']> {
+    let answer = await this.deps.ask(botId, repository)
+    for (const ms of ASK_AGAIN_AFTER_MS) {
+      if (answer.ok || answer.error !== 'unknown_bot') {
+        break
+      }
+      await new Promise((resolve) => setTimeout(resolve, ms))
+      answer = await this.deps.ask(botId, repository)
+    }
+    return answer
   }
 }
 

@@ -46,10 +46,7 @@ import { prepareBotGitHubStandIn } from './bot-github-stand-in'
 type HostBots = {
   records: Pick<BotController, 'shareRoles' | 'list'>
   connectorGitHubInstallations?: Pick<ConnectorGitHubInstallations, 'appUser'> | null
-  getConnectorCloud: () => Pick<
-    ConnectorCloud,
-    'cloudFeatures' | 'signedInAccount' | 'call' | 'botsSaid'
-  > | null
+  getConnectorCloud: () => Pick<ConnectorCloud, 'cloudFeatures' | 'signedInAccount' | 'call'> | null
 }
 
 /** The app "Orca", which GitHub names when a person connects an account. Public, and it has no secret. */
@@ -83,13 +80,10 @@ class BotGitHub {
       cloudFeatures: () => bots.getConnectorCloud()?.cloudFeatures() ?? null,
       account: () => bots.getConnectorCloud()?.signedInAccount() ?? null,
       onTeam: (botId) => bots.records.shareRoles.onTeam(botId),
-      ask: async (botId, repository) => {
-        // A bot made a moment ago, or just put on GitHub, would be refused as unknown.
-        await bots.getConnectorCloud()?.botsSaid()
-        return await withBotsCloudClient(bots.getConnectorCloud(), (client) =>
+      ask: (botId, repository) =>
+        withBotsCloudClient(bots.getConnectorCloud(), (client) =>
           client.gitHubBotSignIn(botId, repository)
         )
-      }
     }
     this.signIns = new BotGitHubSignIns(this.deps)
     const http = {
