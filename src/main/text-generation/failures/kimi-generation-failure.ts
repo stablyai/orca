@@ -82,6 +82,42 @@ function commandLineFailure(line: string): TextGenerationFailureFields | null {
   return null
 }
 
+/** A session, login or model that Kimi cannot start with. */
+function setupFailure(terminal: string): TextGenerationFailureFields | null {
+  if (/^Session "[^"\r\n]*" not found\.$/.test(terminal) || terminal === 'Session not found') {
+    return textGenerationFailure('kimiSessionNotFound')
+  }
+  if (/^Session "[^"\r\n]*" was created under a different directory\.$/.test(terminal)) {
+    return textGenerationFailure('kimiSessionOtherDirectory')
+  }
+  if (
+    /^Provider "[^"\r\n]*" declares api_key_env = "[^"\r\n]*" in config\.toml, but the environment variable is not set or is empty\.$/.test(
+      terminal
+    )
+  ) {
+    return textGenerationFailure('kimiCredentialVariableMissing')
+  }
+  if (
+    terminal ===
+      'no provider configured; complete onboarding via /login or the providers endpoint' ||
+    /^provider .+ has no credential configured$/.test(terminal) ||
+    terminal === 'Login required'
+  ) {
+    return textGenerationFailure('kimiCredentialsRequired')
+  }
+  if (
+    terminal === 'no default model configured' ||
+    /^model .+ does not resolve to a configured provider$/.test(terminal) ||
+    /^Model "[^"\r\n]+" is not configured in config\.toml\.$/.test(terminal) ||
+    terminal.startsWith('No model configured. Run `kimi` and use /login') ||
+    terminal === 'No model configured' ||
+    terminal === 'Invalid model configuration'
+  ) {
+    return textGenerationFailure('kimiModelMissing')
+  }
+  return null
+}
+
 function stderrDiagnosis(stderr: string): TextGenerationFailureFields | null {
   // Only the CLI's terminal error lines select copy; hook narration is not a diagnosis.
   for (const line of stderr.split(/\r?\n/)) {
@@ -93,36 +129,9 @@ function stderrDiagnosis(stderr: string): TextGenerationFailureFields | null {
     if (!terminal) {
       continue
     }
-    if (/^Session "[^"\r\n]*" not found\.$/.test(terminal) || terminal === 'Session not found') {
-      return textGenerationFailure('kimiSessionNotFound')
-    }
-    if (/^Session "[^"\r\n]*" was created under a different directory\.$/.test(terminal)) {
-      return textGenerationFailure('kimiSessionOtherDirectory')
-    }
-    if (
-      /^Provider "[^"\r\n]*" declares api_key_env = "[^"\r\n]*" in config\.toml, but the environment variable is not set or is empty\.$/.test(
-        terminal
-      )
-    ) {
-      return textGenerationFailure('kimiCredentialVariableMissing')
-    }
-    if (
-      terminal ===
-        'no provider configured; complete onboarding via /login or the providers endpoint' ||
-      /^provider .+ has no credential configured$/.test(terminal) ||
-      terminal === 'Login required'
-    ) {
-      return textGenerationFailure('kimiCredentialsRequired')
-    }
-    if (
-      terminal === 'no default model configured' ||
-      /^model .+ does not resolve to a configured provider$/.test(terminal) ||
-      /^Model "[^"\r\n]+" is not configured in config\.toml\.$/.test(terminal) ||
-      terminal.startsWith('No model configured. Run `kimi` and use /login') ||
-      terminal === 'No model configured' ||
-      terminal === 'Invalid model configuration'
-    ) {
-      return textGenerationFailure('kimiModelMissing')
+    const setup = setupFailure(terminal)
+    if (setup) {
+      return setup
     }
     if (
       terminal === 'Prompt hook blocked the request.' ||
