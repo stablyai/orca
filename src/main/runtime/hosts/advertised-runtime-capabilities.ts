@@ -46,7 +46,6 @@ import {
   USAGE_POLLER_REQUIRED_CAPABILITIES
 } from '../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { hostAccountSignInRunsOn } from '../agent-session/environment/host-account-sign-in-flows'
-import { RUNTIME_CAPABILITIES } from '../../../shared/remote-runtime/protocol/protocol-version'
 
 import {
   MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY,
@@ -80,6 +79,7 @@ import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/brows
 import { sharedHostOneLinkOn } from '../../bots/team-share/shared-host-one-link-switch'
 import { RELAY_LINK_LANES_CAPABILITY } from '../../../shared/remote-runtime/protocol/relay-link-lanes'
 import { darkSwitchRuntimeCapabilities } from '../construction/dark-switch-runtime-capabilities'
+import { availableHostRuntimeCapabilities } from '../../host-workloads/heavy-command-capabilities'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/items/bot-item-version-capability'
 
@@ -189,7 +189,7 @@ export class AdvertisedRuntimeCapabilities {
       supportsStreamedFind !== this.streamedFind ||
       supportsTabProfileSwitch !== this.tabProfileSwitch
     ) {
-      capabilities = RUNTIME_CAPABILITIES.filter(
+      capabilities = availableHostRuntimeCapabilities().filter(
         (capability) =>
           // The browser engine (an orcad's sidecar app may be older) holds the profiles these clear.
           (capability !== BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY || supportsGoogleCookieClear) &&

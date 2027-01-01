@@ -10,7 +10,6 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-
 import { isUsageOptionsMenuTarget } from '../usage/status-bar-menu-handoff'
 import { useResourceUsageStatusController } from './use-resource-usage-status-controller'
 import { renderResourceUsageStatusTrigger } from './popover/resource-usage-status-trigger'
-
 // The popover's tabs and confirmations load on the trigger's first hover or focus, so the closed segment stays light.
 const loadPanel = () => import('./popover/ResourceUsagePopoverPanel')
 const Panel = lazyWithPreload(

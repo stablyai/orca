@@ -201,6 +201,9 @@ if [ -n "\${NODE_OPTIONS:-}" ] || [ -n "\${BUN_OPTIONS:-}" ]; then
   ORCA_OS_CA_POLICY_SET=1
   export ORCA_OS_CA_POLICY_SET
 fi
+ORCA_NODE_OPTIONS="\${NODE_OPTIONS-}"
+ORCA_NODE_REPL_EXTERNAL_MODULE="\${NODE_REPL_EXTERNAL_MODULE-}"
+export ORCA_NODE_OPTIONS ORCA_NODE_REPL_EXTERNAL_MODULE
 unset ORCA_APP_EXECUTABLE ORCA_SERVE_RUNTIME BUN_OPTIONS BUN_BE_BUN NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE
 if [ -f "$root/${SLOT_DIR}/.aot" ] && [ "$(cat "$root/${SLOT_DIR}/.aot" 2>/dev/null)" = "1" ]; then
   exec "$root/${SLOT_DIR}/orcad" --orca-internal-child cli "$@"

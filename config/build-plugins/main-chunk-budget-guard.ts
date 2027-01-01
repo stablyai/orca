@@ -115,6 +115,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'profile-state-writer-worker-entry': 1048 * 1024,
   // Shares packed-worker-zodfree, which grew ~1 KB for multi-window ownership and ~1.4 KB for the Windows helper.
   'codex-project-trust-worker-entry': 1040 * 1024,
+  'heavy-command-worker-entry': 1024 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
   'computer-sidecar': 1024 * 1024,

@@ -206,6 +206,9 @@ export class WorkerThreadRequestQueue<
       return
     }
     this.active = nextCall
+    if (this.options.keepProcessAliveDuringRequests) {
+      worker.ref?.()
+    }
     this.host.clearIdleTimer()
     this.armDeadline(nextCall)
     try {
@@ -345,6 +348,9 @@ export class WorkerThreadRequestQueue<
     if (this.queue.size > 0) {
       this.pump()
     } else {
+      if (!this.active && this.options.keepProcessAliveDuringRequests) {
+        this.host.current?.unref()
+      }
       this.host.scheduleIdleTeardown()
     }
   }

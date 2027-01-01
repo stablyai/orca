@@ -47,6 +47,7 @@ import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from '../../../pty/ho
 import type { PtySpawnHostEnv, PtySpawnHostEnvArgs } from './spawn-host-env-types'
 import { savedCodexRestoreAccount } from './spawn-account'
 import { clearProviderPtyState } from '../provider/state-cleanup'
+import { applyHeavyCommandEnvironment } from '../../../host-workloads/heavy-command-shims'
 
 /**
  * Every spawn but a passive restore is a launch someone asked for, so its prep may start the WSL
@@ -343,6 +344,9 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     )
     stampRuntimeSourceEnv(env, getRuntimeSourceStamp(deps.runtime?.parts.host, userDataPath))
     promoteAgentTeamsShimPath(env, args.requestedAgentTeamsPath)
+    if (!isWsl) {
+      await applyHeavyCommandEnvironment(env)
+    }
     if (process.platform === 'win32' && env[SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]) {
       // Why: same-protocol daemons from older builds don't add this WSLENV entry themselves.
       addWslEnvKeys(env, [SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV])

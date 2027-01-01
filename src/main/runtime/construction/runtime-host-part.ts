@@ -215,6 +215,9 @@ export class RuntimeHostPart implements RuntimeHost {
   /** Startup settled; opening still waits for a launch-capable client. */
   noteAgentLaunchStartupSettled(): void {
     this.agentLaunchRecordWarmup.startupSettled()
+    void import('../../host-workloads/heavy-command-host')
+      .then(({ prepareHeavyCommandHost }) => prepareHeavyCommandHost())
+      .catch((error: unknown) => console.warn('[heavy-commands] Host queue unavailable:', error))
     // Retry only: watches are admitted by the host's serving milestone, which this timer can precede.
     this.deps.commands().startPullRequestWatches()
   }

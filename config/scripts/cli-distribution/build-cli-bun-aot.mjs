@@ -17,7 +17,12 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
-import { ORCAD_EXTERNAL_MODULES } from '../orcad-distribution/server-bundle/orcad-entry-build.mjs'
+import {
+  buildOrcadChild,
+  ORCAD_CHILD_ENTRY_POINTS,
+  ORCAD_EXTERNAL_MODULES,
+  orcadChildOutputFilename
+} from '../orcad-distribution/server-bundle/orcad-entry-build.mjs'
 import { BUN_AOT_CLI_TRIM_REMOVE, runBunAotBuild } from '../desktop-build/bun-aot-compile.mjs'
 import {
   mergePortableAotOrderFiles,
@@ -178,9 +183,16 @@ try {
       `[build-cli-bun-aot] Recorded portable AOT order profile ${orderFilePath} (${summary.lineCount} lines, ${summary.moduleCount} modules, ${summary.functionCount} functions)`
     )
   } else {
+    const workerPath = join(outDir, orcadChildOutputFilename(ORCAD_CHILD_ENTRY_POINTS.heavyCommand))
+    await buildOrcadChild(ORCAD_CHILD_ENTRY_POINTS.heavyCommand, workerPath)
+    writeFileSync(
+      join(outDir, 'package.json'),
+      `${JSON.stringify({ type: 'commonjs', private: true })}\n`
+    )
     const rawBytes = statSync(cliBinPath).size
     const buildHash = createHash('sha256')
       .update(readFileSync(cliBinPath))
+      .update(readFileSync(workerPath))
       .digest('hex')
       .slice(0, 16)
     writeFileSync(join(outDir, '.build-hash'), `${buildHash}\n`)

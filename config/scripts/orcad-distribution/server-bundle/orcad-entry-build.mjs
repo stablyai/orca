@@ -36,6 +36,7 @@ export const ORCAD_BOOT_ENTRY_POINT = 'src/main/orcad/boot.ts'
 const ORCAD_SERVER_NODE_MAJOR = 24
 export const ORCAD_SERVER_BUILD_TARGET = `node${ORCAD_SERVER_NODE_MAJOR}`
 export const ORCAD_CHILD_ENTRY_POINTS = {
+  heavyCommand: 'src/main/host-workloads/heavy-command-worker-entry.ts',
   environmentStore:
     'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts',
   watcher: 'src/main/filesystem/watcher-process/parcel-watcher-process-entry.ts',
@@ -300,6 +301,28 @@ function buildOrcadEntryBundle(outfile, minify) {
     minify,
     // Licenses stay in the bundle as a trailing comment, which `escapeLegalCommentTail` keeps ASCII.
     legalComments: 'eof',
+    sourcemap: false,
+    define: {
+      ...ORCAD_COMMONJS_MODULE_OPTIONS.define,
+      'process.env.NODE_ENV': '"production"'
+    },
+    logLevel: 'error'
+  })
+}
+
+export function buildOrcadChild(entryPoint, outfile) {
+  return build({
+    ...ORCAD_COMMONJS_MODULE_OPTIONS,
+    entryPoints: [join(root, entryPoint)],
+    bundle: true,
+    platform: 'node',
+    target: ORCAD_SERVER_BUILD_TARGET,
+    format: 'cjs',
+    outfile,
+    external: ORCAD_EXTERNAL_MODULES,
+    plugins: ORCAD_BUNDLE_PLUGINS,
+    metafile: true,
+    minify: true,
     sourcemap: false,
     define: {
       ...ORCAD_COMMONJS_MODULE_OPTIONS.define,

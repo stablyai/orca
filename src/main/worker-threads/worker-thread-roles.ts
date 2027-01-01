@@ -18,6 +18,7 @@ export type WorkerThreadRole =
   | 'orca-google-pdf-text'
   | 'orca-cookie-source-sites'
   | 'orca-hang-pressure'
+  | 'orca-heavy-command-queue'
   | 'orca-journal-checkpoint'
   | 'orca-journal-sql-reader'
   | 'orca-journal-sql-writer'
