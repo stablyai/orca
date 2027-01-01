@@ -49,6 +49,54 @@ it('does not route local agent launches to a paired server’s WSL distro after 
   })
 })
 
+it('keeps the local WSL runtime when an SSH twin shares the repo id', () => {
+  const localRepo: Repo = {
+    id: 'repo1',
+    path: 'C:\\src\\app',
+    displayName: 'app',
+    badgeColor: '#fff',
+    addedAt: 1,
+    executionHostId: 'local',
+    upstream: { owner: 'example', repo: 'app' }
+  }
+  const sshRepo: Repo = {
+    ...localRepo,
+    path: '/srv/app',
+    connectionId: 'conn1',
+    executionHostId: 'ssh:conn1'
+  }
+  const project = {
+    ...projectHostSetupProjectionFromRepos([localRepo]).projects[0]!,
+    localWindowsRuntimePreference: { kind: 'wsl', distro: 'Ubuntu' } as const
+  }
+  const wslContext = { wslAvailable: true, availableWslDistros: ['Ubuntu'] }
+
+  for (const repos of [
+    [localRepo, sshRepo],
+    [sshRepo, localRepo]
+  ]) {
+    const runtime = getLocalRepoProjectExecutionRuntimeContext(
+      { projects: [project], repos, settings: null },
+      localRepo.id,
+      'win32',
+      wslContext
+    )
+    expect(runtime).toMatchObject({
+      status: 'resolved',
+      runtime: { kind: 'wsl', distro: 'Ubuntu' }
+    })
+  }
+
+  expect(
+    getLocalRepoProjectExecutionRuntimeContext(
+      { projects: [project], repos: [sshRepo], settings: null },
+      localRepo.id,
+      'win32',
+      wslContext
+    )
+  ).toBeUndefined()
+})
+
 it.each([undefined, { kind: 'windows-host' }] as const)(
   'keeps the local runtime choice %o when a paired server answers a project setup',
   (localChoice) => {
