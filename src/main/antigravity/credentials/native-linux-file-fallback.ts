@@ -39,13 +39,14 @@ export const isLinuxSecretToolMissingError = (error: unknown): boolean =>
 
 /** A slot's token file login; only a missing one touches switch stages, to restore a login an
  *  interrupted switch displaced. */
-async function readFallbackTokenFile(
+export async function readFallbackTokenFile(
   appDataDir: string,
-  slot: AntigravityCredentialSlot
+  slot: AntigravityCredentialSlot,
+  recover = true
 ): Promise<AntigravityNativeCredential | null> {
   const path = join(appDataDir, antigravityTokenFileForSlot(slot))
   let raw = await readAntigravityCredentialFile(path)
-  if (raw === null) {
+  if (recover && raw === null) {
     if (await hasCrossProcessAntigravityCredentialSwitch(path)) {
       return createAntigravityFileCredentialBackend(path).read()
     }
@@ -61,7 +62,8 @@ async function readFallbackTokenFile(
 export async function readLinuxFallbackCredential(
   location: AntigravitySlotLocation,
   authoritativeSlot: AntigravityCredentialSlot,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  recover = true
 ): Promise<{ slot: AntigravityCredentialSlot; credential: AntigravityNativeCredential | null }> {
   const appDataDir = location.appDataDir ?? join(location.userHome, '.gemini', 'antigravity-cli')
   if (!location.keyringBypassed && authoritativeSlot === 'legacy') {
@@ -75,13 +77,13 @@ export async function readLinuxFallbackCredential(
       throw new Error('Orca cannot tell which Antigravity login agy uses; refresh before retrying.')
     }
     if (appFlag === 'present') {
-      const unified = await readFallbackTokenFile(appDataDir, 'unified')
+      const unified = await readFallbackTokenFile(appDataDir, 'unified', recover)
       if (unified) {
         return { slot: 'unified', credential: unified }
       }
     }
   }
-  const primary = await readFallbackTokenFile(appDataDir, authoritativeSlot)
+  const primary = await readFallbackTokenFile(appDataDir, authoritativeSlot, recover)
   return { slot: authoritativeSlot, credential: primary }
 }
 
@@ -126,6 +128,7 @@ export async function readHostCredentialWithFallback(input: {
   readFallbackFile: () => Promise<AntigravityNativeCredential | null>
   env: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
+  recover?: boolean
   allowMissingSecretTool?: boolean
 }): Promise<AntigravityNativeCredential | null> {
   const platform = input.platform ?? process.platform
@@ -149,7 +152,8 @@ export async function readHostCredentialWithFallback(input: {
   }
   const fileCred =
     platform === 'linux'
-      ? (await readLinuxFallbackCredential(input.location, input.slot, input.env)).credential
+      ? (await readLinuxFallbackCredential(input.location, input.slot, input.env, input.recover))
+          .credential
       : await input.readFallbackFile()
   if (fileCred) {
     return fileCred

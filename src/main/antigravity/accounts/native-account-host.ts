@@ -6,7 +6,7 @@ import {
   type AntigravityAccountStore,
   type AntigravityAccountVault
 } from './native-account-store'
-import { AGY_HOST_SELECTION } from './agy-account-selection'
+import { AGY_HOST_SELECTION, privateAntigravityAccountsEnabled } from './agy-account-selection'
 import { credentialFileExists } from '../../credentials/credential-file-io'
 import { createAntigravityHostCredentialBackend } from '../credentials/native-credential-backend'
 import { createAntigravityWslCredentialBackend } from '../credentials/native-wsl-credentials'
@@ -48,7 +48,10 @@ function createService(
     backend,
     undefined,
     launchRestore,
-    () => accountSwitchingEnabled()
+    () => accountSwitchingEnabled(),
+    host && privateAntigravityAccountsEnabled()
+      ? getAppEnvironment().getPath('userData')
+      : undefined
   )
 }
 
@@ -82,7 +85,10 @@ function notingSelection(store: AntigravityAccountStore): AntigravityAccountStor
 
 // A chat start reads the selection before any account work did.
 AGY_HOST_SELECTION.readWith(async () => {
-  if (await credentialFileExists(getAntigravityAccountVaultPath())) {
+  if (
+    privateAntigravityAccountsEnabled() ||
+    (await credentialFileExists(getAntigravityAccountVaultPath()))
+  ) {
     await (await getAntigravityAccountService({ runtime: 'host' })).readSelection()
   } else {
     AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
