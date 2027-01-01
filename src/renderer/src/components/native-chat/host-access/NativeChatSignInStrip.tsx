@@ -1,3 +1,4 @@
+import { Collapse } from '@/components/ui/collapse'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -27,8 +28,8 @@ import {
   antigravityAuthFailureLead,
   antigravityFoundLine
 } from '@/components/native-chat/antigravity-auth/antigravity-auth-words'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { NativeChatInstallTile } from './NativeChatInstallTile'
 
 export type NativeChatSignInStripState = {
@@ -56,7 +57,7 @@ export function useAntigravityChatSignInStrip(
     : null
 }
 
-export const nativeChatSignInTitle = (agentLabel: string, t: Translate = translate): string =>
+const nativeChatSignInTitle = (agentLabel: string, t: Translate = translate): string =>
   t('components.native-chat.signIn.title', 'Sign in to {{agent}} to start chatting', {
     agent: agentLabel
   })
@@ -135,9 +136,10 @@ export function NativeChatSignInStrip(props: {
     >
       <NativeChatInstallTile agent={agent} failed={false} large={false} />
       <div className="min-w-0 flex-1">
-        {signIn.ownFlow ? (
+        <Collapse open={signIn.ownFlow}>
           <AntigravityChatSignInFlowPanel signIn={signIn} title={title} />
-        ) : (
+        </Collapse>
+        <Collapse open={!signIn.ownFlow}>
           <div className="flex min-h-9 items-center gap-3">
             <div className="min-w-0 flex-1">
               {title}
@@ -154,7 +156,7 @@ export function NativeChatSignInStrip(props: {
               />
             )}
           </div>
-        )}
+        </Collapse>
       </div>
     </div>
   )

@@ -1,9 +1,12 @@
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { isWorkspaceSleepRecord } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isWorkspaceSleepRecord } from '#shared/workspace/lifecycle/workspace-sleep'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import { recordLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import {
+  recordLayoutApply,
+  type LayoutApplyHandlers
+} from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import type { AppState } from '../../types'
 
@@ -34,27 +37,33 @@ export function recordPaneSleepThroughLayoutOwner(
   state: WorktreeRuntimeOwnerState,
   worktreeId: string,
   records: SleepingRecords,
-  recordOnly?: true
+  recordOnly?: true,
+  saved?: LayoutApplyHandlers['apply']
 ): void {
-  // Server owns live/quit resume records; desktop pane-level hibernation (non-recordOnly) sends sleep to the server so the pane marks sleeping and resumes on wake (S2).
+  // Server owns live/quit resume records; desktop pane-level hibernation (non-recordOnly) sends sleep to the server so the pane marks sleeping and resumes on wake.
   if (recordOnly && isPureClientPairedWorkspace(state, worktreeId)) {
     return
   }
   for (const [tabId, tabRecords] of byTab(Object.values(records), (record) => record.paneKey)) {
-    recordLayoutApply(state, worktreeId, {
-      type: 'sleep',
-      tabId,
-      paneKeys: tabRecords.map((record) => record.paneKey),
-      records: tabRecords,
-      ...(recordOnly ? { recordOnly } : {})
-    })
+    recordLayoutApply(
+      state,
+      worktreeId,
+      {
+        type: 'sleep',
+        tabId,
+        paneKeys: tabRecords.map((record) => record.paneKey),
+        records: tabRecords,
+        ...(recordOnly ? { recordOnly } : {})
+      },
+      saved
+    )
   }
 }
 
 type HeldRecordsState = Pick<AppState, 'tabsByWorktree'>
 
 /** Diff records only for held tabs; stale captures cannot recreate closed tabs/workspaces. Host-run sleep records are already main-owned. */
-export function changedSleepingRecords(
+function changedSleepingRecords(
   state: HeldRecordsState,
   previous: SleepingRecords,
   next: SleepingRecords

@@ -1,10 +1,10 @@
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { AcpAgentError } from '../transport/acp-errors'
 
 export const ACP_AUTH_REQUIRED_CODE = -32000
 
-export type AcpAuthErrorContext = {
+type AcpAuthErrorContext = {
   args: readonly string[]
   cwd: string
   env: Readonly<Record<string, string>>

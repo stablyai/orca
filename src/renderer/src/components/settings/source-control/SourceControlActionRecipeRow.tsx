@@ -1,26 +1,26 @@
 import { useId, useState } from 'react'
 import { SourceControlTextActionAgentPicker } from './text-actions/SourceControlTextActionAgentPicker'
-import type { SourceControlAiModelEdits } from '../../../../../shared/source-control/ai/settings/source-control-ai-action-model-edits'
+import type { SourceControlAiModelEdits } from '#shared/source-control/ai/settings/source-control-ai-action-model-edits'
 import type {
   SourceControlAiSettings,
   SourceControlAiModelChoice,
   SourceControlAiSettingsPatch
-} from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import {
   useAgentPickerDraftScope,
   invalidateAgentPickerDrafts
 } from '../../agent/agent-launch-picker-drafts'
-import { canonicalSourceControlActionSelection } from '../../../../../shared/source-control/ai/recipes/source-control-action-selection'
-import type { ActionArgumentChoices } from '../../../../../shared/source-control/ai/recipes/source-control-action-argument-document'
+import { canonicalSourceControlActionSelection } from '#shared/source-control/ai/recipes/source-control-action-selection'
+import type { ActionArgumentChoices } from '#shared/source-control/ai/recipes/source-control-action-argument-document'
 import { SourceControlActionAgentPicker } from './SourceControlActionAgentPicker'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { CustomAgentId } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import { isCustomAgentId } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { CustomAgentId } from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import { isCustomAgentId } from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import type {
   SourceControlActionRecipe,
   AiActionId,
   SourceControlActionLaunchPreferences
-} from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { SourceControlActionVariableChips } from '../../source-control/SourceControlActionVariableChips'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
@@ -51,6 +51,8 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   hostDisabledTuiAgents?: TuiAgent[]
   /** Lets the text picker save model lists the CLI reports. */
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
+  /** The settings catalog receiving discovered models: a remote host's own or this device's. */
+  modelDiscoveryCatalog?: 'this-device' | 'host'
   onTextModelChoiceChange?: (
     actionId: ActionId,
     choice: SourceControlAiModelChoice | undefined,
@@ -64,6 +66,7 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   isSavingTemplate: boolean
   hasUnsavedChanges?: boolean
   defaultAgentLabel?: string
+  defaultAgentRunsPick?: (agent: TuiAgent) => boolean
   defaultAgentSupportText?: string
   defaultAgentArgsPlaceholder?: string
   repoOverrideNote?: React.ReactNode
@@ -105,6 +108,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   remoteEnvironmentId,
   hostDefaultTuiAgent,
   hostDisabledTuiAgents,
+  modelDiscoveryCatalog,
   onTextModelChoiceChange,
   writeSourceControlAiSettings,
   setupDiscardSignal,
@@ -114,6 +118,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   isSavingTemplate,
   hasUnsavedChanges,
   defaultAgentLabel,
+  defaultAgentRunsPick,
   defaultAgentSupportText,
   defaultAgentArgsPlaceholder,
   repoOverrideNote,
@@ -200,10 +205,12 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
               remoteEnvironmentId={remoteEnvironmentId}
               hostDefaultTuiAgent={hostDefaultTuiAgent}
               hostDisabledTuiAgents={hostDisabledTuiAgents}
+              modelDiscoveryCatalog={modelDiscoveryCatalog}
               draft={draftValue}
               draftScope={draftScope}
               disabled={isSavingTemplate}
               defaultAgentLabel={defaultAgentLabel}
+              defaultAgentRunsPick={defaultAgentRunsPick}
               onAgentChange={(value) => onAgentChange(actionId, value)}
               onChange={(choice, agentArgs, edits) =>
                 onTextModelChoiceChange?.(actionId, choice, agentArgs, edits)

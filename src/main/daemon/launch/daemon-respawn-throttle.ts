@@ -1,16 +1,16 @@
 /** A sliding window contains crash loops while allowing repaired hosts to recover without a runtime restart. */
-export type DaemonRespawnAdmission =
+type DaemonRespawnAdmission =
   | { allowed: true }
   | { allowed: false; reason: 'crash_loop'; attemptsInWindow: number; retryAfterMs: number }
 
-export type DaemonRespawnThrottleOptions = {
+type DaemonRespawnThrottleOptions = {
   maxAttempts?: number
   windowMs?: number
   now?: () => number
 }
 
 // Allow occasional restarts while bounding repeated launch attempts.
-export const DEFAULT_DAEMON_RESPAWN_MAX_ATTEMPTS = 5
+const DEFAULT_DAEMON_RESPAWN_MAX_ATTEMPTS = 5
 export const DEFAULT_DAEMON_RESPAWN_WINDOW_MS = 60_000
 
 export class DaemonRespawnThrottle {

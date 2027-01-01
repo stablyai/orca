@@ -1,8 +1,8 @@
 import type { MobileSessionTab } from '../../../session/tabs/mobile-session-tabs'
 
-export const PENDING_TERMINAL_HANDLE_RECOVERY_ATTEMPTS = 5
+const PENDING_TERMINAL_HANDLE_RECOVERY_ATTEMPTS = 5
 
-export type PendingTerminalHandleRecoveryAttempt = {
+type PendingTerminalHandleRecoveryAttempt = {
   allowed: boolean
   parked: boolean
 }
@@ -55,7 +55,7 @@ export class PendingTerminalHandleRecoveryContextCache {
   }
 }
 
-export function getPendingTerminalHandleRecoveryContextKey(
+function getPendingTerminalHandleRecoveryContextKey(
   tabs: readonly MobileSessionTab[],
   activeTabId: string | null
 ): string | null {
@@ -67,12 +67,4 @@ export function getPendingTerminalHandleRecoveryContextKey(
     return null
   }
   return JSON.stringify([active.id, active.parentTabId, active.leafId ?? null])
-}
-
-// Poll while the selected terminal lacks a handle: live streams can miss materialization and otherwise leave the spinner forever. Match the route’s spinner predicate.
-export function hasPendingTerminalHandleRecoveryNeed(
-  tabs: readonly MobileSessionTab[],
-  activeTabId: string | null
-): boolean {
-  return getPendingTerminalHandleRecoveryContextKey(tabs, activeTabId) !== null
 }

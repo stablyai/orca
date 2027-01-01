@@ -1,13 +1,14 @@
 import * as z from 'zod'
-import { base64DecodedByteLength } from '../../../../src/shared/agent-session/agent-session-attachments'
+import { base64DecodedByteLength } from '#shared/agent-session/agent-session-attachments'
 import {
   STAGED_FILE_SAVE_CHUNK_BYTES,
   STAGED_FILE_UPLOAD_METHODS
-} from '../../../../src/shared/file-write/staged-file-save'
+} from '#shared/file-write/staged-file-save'
 import { BRIDGE_MEDIA_READ_MAX_BYTES } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import type { StagedMobileFile } from '../../platform/media-picking/media-picker-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
+import { stagedFileAbort, stagedFileChunk } from '../staged-file-transfer-operations'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { captureMobileFileMutationOwnership } from '../mutation-ownership/mobile-file-mutation-ownership'
@@ -36,16 +37,6 @@ const uploadBegin = bindDeferredRpcOperation(
   })
 )
 
-const uploadChunk = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-upload-chunk',
-    method: STAGED_FILE_UPLOAD_METHODS.chunk,
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('explorer-upload-chunk-staged', z.unknown())
-  })
-)
-
 const uploadCommit = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.explorer-upload-commit',
@@ -56,18 +47,7 @@ const uploadCommit = bindDeferredRpcOperation(
   })
 )
 
-/** Its own outcome is discarded: the failure that brought the caller here is the one to report. */
-const uploadAbort = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'files.explorer-upload-abort-or-skip',
-    method: STAGED_FILE_UPLOAD_METHODS.abort,
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('explorer-upload-aborted', z.unknown())
-  })
-)
-
-export type UploadEvents = {
+type UploadEvents = {
   progress: (sentBytes: number) => void
 }
 
@@ -111,8 +91,8 @@ export async function uploadStagedFile(
       const chunk = await file.read(offset, length)
       const bytes = base64DecodedByteLength(chunk.base64)
       if (bytes > 0) {
-        uploadChunk.interpret(
-          await uploadChunk.request(
+        stagedFileChunk.interpret(
+          await stagedFileChunk.request(
             client,
             { saveId, offset, contentBase64: chunk.base64 },
             { timeoutMs: CHUNK_TIMEOUT_MS }
@@ -143,7 +123,7 @@ export async function uploadStagedFile(
     uploadCommit.interpret(committed)
   } catch (error) {
     // Best effort: the host drops an idle or disconnected upload by itself.
-    void uploadAbort.request(client, { saveId }).catch(() => {})
+    void stagedFileAbort.request(client, { saveId }).catch(() => {})
     throw error
   }
 }

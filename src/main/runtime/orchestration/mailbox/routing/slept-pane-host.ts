@@ -1,4 +1,4 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   canonicalExecutionHostId,
   getRepoExecutionHostId,
@@ -8,8 +8,8 @@ import {
   normalizeHostPart,
   parseExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { SleptMailRecord } from './mail-wake-obligation'
 
 type RepoHost = Pick<Repo, 'connectionId' | 'executionHostId'>

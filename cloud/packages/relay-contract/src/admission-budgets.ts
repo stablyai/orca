@@ -28,9 +28,7 @@ export const RELAY_CELL_CONNECTION_HARD_CAPS = [600, 1_000, 3_000] as const
 export type RelayCellConnectionHardCap = (typeof RELAY_CELL_CONNECTION_HARD_CAPS)[number]
 export const RELAY_CELL_CONNECTION_HARD_CAP: RelayCellConnectionHardCap = 600
 
-export function isRelayCellConnectionHardCap(
-  value: unknown
-): value is RelayCellConnectionHardCap {
+export function isRelayCellConnectionHardCap(value: unknown): value is RelayCellConnectionHardCap {
   return RELAY_CELL_CONNECTION_HARD_CAPS.some((hardCap) => hardCap === value)
 }
 
@@ -66,7 +64,9 @@ export function cellPlacementCeiling(
   connectionHardCap: RelayCellConnectionHardCap,
   connectionUnobservedBound: number
 ): number {
-  return relayCellAdmissionBounds(connectionHardCap).socketAdmissionCeiling - connectionUnobservedBound
+  return (
+    relayCellAdmissionBounds(connectionHardCap).socketAdmissionCeiling - connectionUnobservedBound
+  )
 }
 
 export function hasAdmissionCapacity(input: {
@@ -75,8 +75,12 @@ export function hasAdmissionCapacity(input: {
   sourcePreAuthConnections: number
   totalRequestCeiling?: number
 }): boolean {
-  if (input.preAuthConnections >= RELAY_ADMISSION_BUDGETS.maxPreAuthConnections) return false
-  if (input.sourcePreAuthConnections >= RELAY_ADMISSION_BUDGETS.maxPreAuthPerSource) return false
+  if (input.preAuthConnections >= RELAY_ADMISSION_BUDGETS.maxPreAuthConnections) {
+    return false
+  }
+  if (input.sourcePreAuthConnections >= RELAY_ADMISSION_BUDGETS.maxPreAuthPerSource) {
+    return false
+  }
   const totalRequestCeiling =
     input.totalRequestCeiling ??
     RELAY_ADMISSION_BUDGETS.cloudRunConcurrency -

@@ -1,6 +1,6 @@
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   getCanonicalRepoKey,
   peekCanonicalRepoKey
@@ -10,12 +10,14 @@ import {
   postponeRepoRefMaintenance,
   setRepoMaintenanceActivityProbe
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
-import { hasWorktreeRemovalsInFlight } from '../../ipc/worktrees/worktree-ipc-context'
+import { setRepoPackRepackPolicy } from '../../git/refs/maintenance/repo-pack-repack-policy'
+import { reportGitPackRepack } from '../../telemetry/git-repack-telemetry'
+import { hasWorktreeRemovalsInFlight } from '../removal/execution/worktree-removal-coordinator'
 import { hasPendingWorktreeCreatePreparations } from '../creation/preparation/worktree-create-preparation'
 import { hasPendingWorktreeRemovals } from '../removal/worktree-removal-table'
 
 // pack-refs shares a ref lock with worktree deletion; defer while user work is active.
-export type RepoMaintenanceIdleInputs = {
+type RepoMaintenanceIdleInputs = {
   isOnBatteryPower?: () => boolean
   subscribeBattery?: (listener: () => void) => () => void
   isQuitting: () => boolean
@@ -24,6 +26,7 @@ export type RepoMaintenanceIdleInputs = {
   getActiveAgentWorktreeIds?: () => readonly (string | undefined)[]
   /** Indexed repo lookup by ID so per-repo scoping avoids full repo-list scans. */
   getRepoPathById?: (repoId: string) => string | undefined
+  isShallowRepackEnabled?: () => boolean
 }
 
 function isSameOrNestedPath(candidate: string, ancestor: string): boolean {
@@ -43,7 +46,7 @@ function extractCommonDirFromRepoKey(repoKey: string): string | null {
 }
 
 /** True when any active non-monitoring agent belongs to `targetRepoPath` / `targetRepoKey` (or has unknown scope). */
-export function hasActiveMaintenanceAgentForRepo(
+function hasActiveMaintenanceAgentForRepo(
   targetRepoPath: string,
   targetRepoKey: string,
   activeWorktreeIds: readonly (string | undefined)[],
@@ -145,6 +148,10 @@ export function installRepoMaintenanceIdleGate(
           )
       : null
   )
+  setRepoPackRepackPolicy({
+    isShallowRepackEnabled: () => inputs.isShallowRepackEnabled?.() ?? false,
+    reportAttempt: reportGitPackRepack
+  })
   // Postpone future packs; killing one in flight can strand a ref lock.
   const onBattery = (): void => {
     postponeRepoRefMaintenance()
@@ -155,6 +162,7 @@ export function installRepoMaintenanceIdleGate(
     // Stop armed timers before removing the activity probe.
     const stopped = disposeLocalRepoRefMaintenance()
     setRepoMaintenanceActivityProbe(null)
+    setRepoPackRepackPolicy(null)
     return stopped
   }
 }

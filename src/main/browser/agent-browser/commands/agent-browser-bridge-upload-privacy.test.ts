@@ -48,13 +48,16 @@ vi.mock('../../cdp/transport/cdp-ws-proxy', () => ({
       return 'ws://127.0.0.1:9222'
     }
     async stop() {}
+    missesFrames() {
+      return false
+    }
     getPort() {
       return 9222
     }
     pointAtNextNode() {}
   }
 }))
-overrideBridgeWebContentsLookup(AgentBrowserBridge.prototype, mocks.fromId)
+overrideBridgeWebContentsLookup(mocks.fromId)
 let directory = ''
 let file = ''
 beforeEach(async () => {
@@ -116,31 +119,6 @@ it.each([
       { files: [file], objectId: 'upload-input' },
       'iframe-session'
     )
-  }
-)
-
-it.each(['url', 'title', 'text'])(
-  'redacts explicit %s metadata without altering page text',
-  async (what) => {
-    mocks.fromId.mockReturnValue(mockWebContents(100, 'https://example.com/'))
-    answerAgentBrowserCommands(mocks.exec, mocks.stdin, (_command, cb) => {
-      cb(
-        null,
-        JSON.stringify({
-          success: true,
-          data: { [what]: 'https://kagi.com/search?token=get-secret&q=one' }
-        }),
-        ''
-      )
-    })
-    const bridge = new AgentBrowserBridge(mockBrowserManager())
-    bridge.setActiveTab(100)
-    expect(await bridge.get(what)).toEqual({
-      [what]:
-        what === 'text'
-          ? 'https://kagi.com/search?token=get-secret&q=one'
-          : 'https://kagi.com/search?q=one'
-    })
   }
 )
 

@@ -1,8 +1,8 @@
 import type { ActiveWorktreeStateTransition } from '../../worktrees/session/worktree-selection-contract'
-import type { TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { sanitizeRecentTabIds } from '../../tabs/tab-selection-history'
 import {
   nextActiveIdAfterRemoval,
@@ -37,7 +37,7 @@ export function restoredEditorTargetGroupId(
 export function buildRestoredEditorOwnerTransition(
   args: RestoredEditorOwnerMigration,
   assignResult: (result: RestoredEditorOwnerResult) => void,
-  /** The group main was asked to append to (layout-owner build). */
+  /** The group main was asked to append to. */
   proposedTargetGroupId?: string
 ): ActiveWorktreeStateTransition {
   return (s) => {

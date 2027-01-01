@@ -1,5 +1,16 @@
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { resolveRepoPathArgument } from './repo-path-arguments'
+
+it('reads a leading ~ as the home folder on this machine only', () => {
+  const cwd = resolve('work')
+
+  expect(resolveRepoPathArgument('~/code/app', cwd, false)).toBe(join(homedir(), 'code', 'app'))
+  expect(resolveRepoPathArgument('./~/app', cwd, false)).toBe(join(cwd, '~', 'app'))
+  expect(resolveRepoPathArgument('~other/app', cwd, false)).toBe(join(cwd, '~other', 'app'))
+  expect(() => resolveRepoPathArgument('~/code/app', cwd, true)).toThrow(/absolute path/)
+})
 
 describe('resolveRepoPathArgument from a legacy WSL shell', () => {
   const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!

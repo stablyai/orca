@@ -1,8 +1,8 @@
 import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
-import { TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS } from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { RemoteRuntimeTerminalMultiplexerBase } from '../streams/transport/remote-runtime-terminal-multiplexer-base'
 import {
@@ -270,7 +270,7 @@ export abstract class RemoteRuntimeTerminalSnapshotController extends RemoteRunt
       return
     }
     disposeRemoteTerminalStreamState(stream, streamStoppedResponding())
-    this.streams.delete(stream.streamId)
+    this.removeStream(stream)
     this.sendFrame(stream.streamId, TerminalStreamOpcode.Unsubscribe)
     if (stream.callbacks.onTransportClose) {
       stream.callbacks.onTransportClose({ recoverable: true, stalled: true })

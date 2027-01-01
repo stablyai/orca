@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { NativeChatGitHubPeekBody } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { WorkItemStateBadge } from './work-item-state-badge'
 

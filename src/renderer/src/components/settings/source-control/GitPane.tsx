@@ -7,7 +7,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { BranchPrefixSetting } from './BranchPrefixSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { AutoRenameBranchFromWorkSetting } from './AutoRenameBranchFromWorkSetting'
@@ -28,7 +28,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
-export function shouldShowAutoRenameBranchSetting(
+function shouldShowAutoRenameBranchSetting(
   searchQuery: string,
   hasUnsavedBranchPromptChanges: boolean
 ): boolean {
@@ -51,7 +51,7 @@ type GitPaneProps = {
   settingsSearchQuery?: string
 }
 
-export function SourceControlGroupOrderSetting({
+function SourceControlGroupOrderSetting({
   settings,
   updateSettings
 }: {

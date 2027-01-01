@@ -1,6 +1,7 @@
-// Mirror runtime PTY driver presence from IPC: mobile ownership locks xterm input/resize and shows Take back (mobile-presence-lock.md).
+// Mirror runtime PTY driver presence from IPC: mobile ownership locks xterm input/resize and shows Take back.
 
-import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 
 const driverByPtyId = new Map<string, RuntimeTerminalDriverState>()
 
@@ -55,11 +56,16 @@ export function isPtyLocked(ptyId: string): boolean {
   return driverByPtyId.get(ptyId)?.kind === 'mobile'
 }
 
+/** Replaces this device's drivers; `remote:` terminals get theirs from their own transport. */
 export function hydrateDrivers(
   drivers: { ptyId: string; driver: RuntimeTerminalDriverState }[]
 ): void {
-  const affectedPtyIds = new Set(driverByPtyId.keys())
-  driverByPtyId.clear()
+  const affectedPtyIds = new Set(
+    [...driverByPtyId.keys()].filter((ptyId) => !isRemoteRuntimePtyId(ptyId))
+  )
+  for (const ptyId of affectedPtyIds) {
+    driverByPtyId.delete(ptyId)
+  }
 
   for (const { ptyId, driver } of drivers) {
     affectedPtyIds.add(ptyId)

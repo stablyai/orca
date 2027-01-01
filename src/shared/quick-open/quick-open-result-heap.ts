@@ -6,14 +6,22 @@ export type QuickOpenSearchResult = {
 }
 
 export type QuickOpenRankedResult = QuickOpenSearchResult & {
+  depth: number
   inputIndex: number
 }
 
 export function retainTopResult(
   heap: QuickOpenRankedResult[],
-  candidate: QuickOpenRankedResult,
+  path: string,
+  score: number,
+  inputIndex: number,
   limit: number
 ): void {
+  // A full heap keeps only better scores; skip building a candidate it would drop.
+  if (heap.length === limit && score > heap[0].score) {
+    return
+  }
+  const candidate = { path, score, depth: pathDepth(path), inputIndex }
   if (heap.length === limit && compareRankedResult(candidate, heap[0]) >= 0) {
     return
   }
@@ -64,6 +72,25 @@ export function finalizeResults(results: QuickOpenRankedResult[]): QuickOpenSear
     .map(({ path, score }): QuickOpenSearchResult => ({ path, score }))
 }
 
+// Depth only breaks exact score ties, so `tsconfig` lists ./tsconfig.json before apps/web/tsconfig.json.
 function compareRankedResult(a: QuickOpenRankedResult, b: QuickOpenRankedResult): number {
-  return a.score - b.score || compareFileNames(a.path, b.path) || a.inputIndex - b.inputIndex
+  return (
+    a.score - b.score ||
+    a.depth - b.depth ||
+    compareFileNames(a.path, b.path) ||
+    a.inputIndex - b.inputIndex
+  )
+}
+
+function pathDepth(path: string): number {
+  return countOf(path, '/') + countOf(path, '\\')
+}
+
+// Hops with indexOf because equal scores are common and this runs for each of them.
+function countOf(path: string, separator: string): number {
+  let count = 0
+  for (let at = path.indexOf(separator); at !== -1; at = path.indexOf(separator, at + 1)) {
+    count++
+  }
+  return count
 }

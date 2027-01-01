@@ -3,7 +3,7 @@ import type { BridgeHostMessage } from '../bridge/protocol/bridge-envelope'
 import { captureBridgeError } from '../bridge/protocol/bridge-error-capture'
 import type { BridgeHostDiagnostic } from './bridge-host-contract'
 
-export type BridgeHostFrames = {
+type BridgeHostFrames = {
   // True only after native post resolves; a vanished view rejects. Resolution proves handoff, not page receipt or one-shot consumption.
   readonly postJson: (json: string) => Promise<boolean>
   readonly sendJson: (json: string) => void

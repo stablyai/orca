@@ -1,6 +1,6 @@
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 
 // Copy Tab ID copies the workspace tab id (`orcaTabId`), while `--terminal`/`--to` expect a
 // terminal handle and `agent show`/`read`/`send` expect an Orca session id.
@@ -48,7 +48,7 @@ export function normalizeBrowserPageReference(page: string): string {
   return copiedField(page, 'browserPageId') ?? copiedTabId(page) ?? page
 }
 
-export function findTerminalsForTabId(
+function findTerminalsForTabId(
   inventory: SessionTabsInventory,
   tabId: string
 ): { leafId: string; handle: string | null }[] {
@@ -96,18 +96,6 @@ export async function resolveRecipientReference(
   return options.remote ? to : resolveTerminalReference(client, to, options.flag ?? '--to')
 }
 
-/** Only an older host's missing method passes the value through; other failures surface as they are. */
-async function callUnlessMissing<T>(client: RuntimeClient, method: string, params: unknown) {
-  try {
-    return (await client.call<T>(method, params)).result
-  } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
-      return null
-    }
-    throw error
-  }
-}
-
 function copiedTerminalTabId(value: string): string | null {
   const explicit = copiedField(value, 'terminalTabId')
   if (explicit) {
@@ -127,13 +115,8 @@ export async function resolveTerminalReference(
   if (!tabId) {
     return terminal
   }
-  const inventory = await callUnlessMissing<SessionTabsInventory>(
-    client,
-    'session.tabs.listAll',
-    null
-  )
-  const panes =
-    inventory && Array.isArray(inventory.snapshots) ? findTerminalsForTabId(inventory, tabId) : []
+  const { result: inventory } = await client.call('session.tabs.listAll', null)
+  const panes = findTerminalsForTabId(inventory, tabId)
   if (panes.length === 0) {
     return terminal
   }

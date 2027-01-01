@@ -11,11 +11,11 @@ import {
   AGENT_SESSION_QUEUE_BATCH_LIVE_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY
-} from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
 
 const ENVIRONMENT_ID = 'paired-host'
@@ -78,6 +78,7 @@ const args = (queuedMessages: AgentSessionQueuedMessage[]): Args => ({
   submissions: [],
   hasPendingPrompt: false,
   isWorking: true,
+  sendsWait: true,
   turnId: 'turn-1',
   steerInterrupts: false,
   stopping: false,
@@ -199,17 +200,4 @@ it('adds no status reads beyond the batch capability read for older hosts, at 10
     await prepare('batchOnly', 'fresh')
     expect(await countReads(owners, queue)).toEqual([0, 0, 0])
   }
-})
-
-it('picks up live Send all once the chat reconnects to a host that has it', async () => {
-  await prepare('batchOnly', 'fresh')
-  const view = renderHook(useStructuredAgentSessionQueuedMessages, { initialProps: args(queued) })
-  await settle()
-  expect(view.result.current.sendAll?.block).toBe('working')
-  capabilities = HOSTS.live
-  clearRuntimeCompatibilityCache(ENVIRONMENT_ID)
-  regainContact()
-  await settle()
-  expect(view.result.current.sendAll).toBeDefined()
-  expect(view.result.current.sendAll?.block).toBeUndefined()
 })

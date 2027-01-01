@@ -142,7 +142,9 @@ export function zoomViewAt({
   contain?: boolean
   insets?: PanZoomInsets
 }): PanZoomView {
-  const zoom = clampPanZoom(nextZoom, fitScale)
+  const candidate = clampPanZoom(nextZoom, fitScale)
+  // Resizing can leave the current zoom outside the new bounds.
+  const zoom = (candidate - view.zoom) * (nextZoom - view.zoom) > 0 ? candidate : view.zoom
   const from = { x: anchor.x - viewport.width / 2, y: anchor.y - viewport.height / 2 }
   const to = { x: target.x - viewport.width / 2, y: target.y - viewport.height / 2 }
   const scale = fitScale * view.zoom
@@ -188,6 +190,37 @@ export function getPanZoomViewOffset(
     x: viewport.width / 2 - view.center.x * scale,
     y: viewport.height / 2 - view.center.y * scale
   }
+}
+
+/**
+ * Whether a drag can move the content: some axis is larger than the viewport it is contained in,
+ * so containment still leaves the center free. Centered in both axes, a drag pans nowhere.
+ */
+export function canPanPanZoomView(
+  view: PanZoomView,
+  {
+    content,
+    viewport,
+    fitScale,
+    contain,
+    insets
+  }: {
+    content: PanZoomSize
+    viewport: PanZoomSize
+    fitScale: number
+    contain: boolean
+    insets?: PanZoomInsets
+  }
+): boolean {
+  if (!contain) {
+    return true
+  }
+  const scale = fitScale * view.zoom
+  const pad = insets ?? { top: 0, right: 0, bottom: 0, left: 0 }
+  return (
+    content.width * scale > viewport.width - pad.left - pad.right ||
+    content.height * scale > viewport.height - pad.top - pad.bottom
+  )
 }
 
 /** Whether a viewport point lands on the content drawn at this offset and scale. */

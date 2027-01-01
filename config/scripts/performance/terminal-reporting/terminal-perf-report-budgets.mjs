@@ -1,4 +1,3 @@
-// Historical measurements and rationale: docs/reference/terminal-perf-report-budgets.md.
 const MIB = 1024 * 1024
 
 const DEFAULT_BUDGETS = {

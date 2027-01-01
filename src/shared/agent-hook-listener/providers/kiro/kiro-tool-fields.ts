@@ -3,7 +3,7 @@ import { readString } from '../../tool-input-preview'
 import { extractClaudeToolFields } from '../claude/claude-tool-fields'
 
 /** Kiro V2 camelCase hook names mapped onto Claude's; V3 already sends Claude's names. */
-export const KIRO_CLAUDE_EVENT_NAMES: Readonly<Record<string, string>> = Object.freeze({
+const KIRO_CLAUDE_EVENT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   agentSpawn: 'SessionStart',
   userPromptSubmit: 'UserPromptSubmit',
   preToolUse: 'PreToolUse',

@@ -1,7 +1,7 @@
 import {
   pluginAppThemeCssFallback,
   type PluginThemeCssFallbackRule
-} from '../../../../shared/plugins/artifacts/plugin-theme-css-fallbacks'
+} from '#shared/plugins/artifacts/plugin-theme-css-fallbacks'
 import {
   BORDERS,
   CONTRAST_RULES,
@@ -11,13 +11,13 @@ import {
   type ContrastRule
 } from './plugin-theme-contrast-rules'
 
-import { contrastRatio, mix, over, type Rgba } from '../../../../shared/color/rgba-contrast'
-import type { ColorProbe } from '../../../../shared/color/browser-color-probe'
-import { PLUGIN_APP_THEME_REQUIRED_TOKENS } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
-import { isPaintableThemeColorValue } from '../../../../shared/theme/theme-color-value-policy'
+import { contrastRatio, mix, over, type Rgba } from '#shared/color/rgba-contrast'
+import type { ColorProbe } from '#shared/color/browser-color-probe'
+import { PLUGIN_APP_THEME_REQUIRED_TOKENS } from '#shared/plugins/artifacts/plugin-theme-artifact'
+import { isPaintableThemeColorValue } from '#shared/theme/theme-color-value-policy'
 
 export type { ColorProbe }
-export { browserColorProbe } from '../../../../shared/color/browser-color-probe'
+export { browserColorProbe } from '#shared/color/browser-color-probe'
 
 /** The `over` layers painted bottom-up; opaque only when the bottom layer is. */
 function paintedLayers(
@@ -109,6 +109,9 @@ export function safePluginThemeTokens(
   for (let changed = true; changed;) {
     changed = false
     for (const rule of CONTRAST_RULES) {
+      if (rule.unlessSet && accepted.has(rule.unlessSet)) {
+        continue
+      }
       const dropped =
         rule.surfaceSource && tokens[rule.surface] === undefined
           ? [...rule.dropped, rule.surfaceSource]

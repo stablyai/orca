@@ -1,12 +1,12 @@
 import { defineMethod } from '../../../core'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import {
   GitDiscoverCommitMessageModels,
   GitGenerateCommitMessage,
   GitGeneratePullRequestFields,
   WorktreeSelector
-} from '../../../../../../shared/rpc-contract/source-control/git-params'
+} from '#shared/rpc-contract/source-control/git-params'
 
 type CommitMessageGenerationOverride = {
   commitMessageAi?: GlobalSettings['commitMessageAi']
@@ -67,6 +67,7 @@ export const GIT_COMMIT_MESSAGE_GENERATION_METHODS = [
     requires: ['accounts'],
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitGenerateCommitMessage,
     handler: async (params, { runtime }) => {
       const override = buildCommitMessageGenerationOverride(params)
@@ -80,6 +81,7 @@ export const GIT_COMMIT_MESSAGE_GENERATION_METHODS = [
     name: 'git.discoverCommitMessageModels',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitDiscoverCommitMessageModels,
     handler: async (params, { runtime }) =>
       runtime.discoverRuntimeCommitMessageModels(
@@ -89,13 +91,15 @@ export const GIT_COMMIT_MESSAGE_GENERATION_METHODS = [
           ? {
               agentCmdOverrides: params.agentCmdOverrides as GlobalSettings['agentCmdOverrides']
             }
-          : {}
+          : {},
+        params.forTextGeneration
       )
   }),
   defineMethod({
     name: 'git.cancelGenerateCommitMessage',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeSelector,
     handler: async (params, { runtime }) =>
       runtime.cancelRuntimeGenerateCommitMessage(params.worktree)
@@ -104,6 +108,7 @@ export const GIT_COMMIT_MESSAGE_GENERATION_METHODS = [
     name: 'git.generatePullRequestFields',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitGeneratePullRequestFields,
     handler: async (params, { runtime }) => {
       const input = {
@@ -125,6 +130,7 @@ export const GIT_COMMIT_MESSAGE_GENERATION_METHODS = [
     name: 'git.cancelGeneratePullRequestFields',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeSelector,
     handler: async (params, { runtime }) =>
       runtime.cancelRuntimeGeneratePullRequestFields(params.worktree)

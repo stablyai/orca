@@ -1,4 +1,4 @@
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** The slice of node:crypto's Hash the transcript reader uses; both implementations satisfy it. */
 export type PrefixHasher = {
@@ -7,7 +7,7 @@ export type PrefixHasher = {
   digest(encoding: 'hex'): string
 }
 
-export type ResumableSha256State = { h: number[]; length: number; tail: string }
+type ResumableSha256State = { h: number[]; length: number; tail: string }
 
 // prettier-ignore
 const K = new Int32Array([
@@ -46,7 +46,7 @@ export class ResumableSha256 implements PrefixHasher {
 
   static fromState(value: unknown): ResumableSha256 | null {
     if (
-      !isRecord(value) ||
+      !isPlainRecord(value) ||
       !Array.isArray(value.h) ||
       value.h.length !== 8 ||
       !value.h.every((word) => Number.isInteger(word)) ||

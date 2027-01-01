@@ -7,10 +7,9 @@ import { createTerminalPaneMenuCopyActions } from '../clipboard/create-terminal-
 import { createTerminalPaneMenuLayoutActions } from '../layout/ownership/create-terminal-pane-menu-layout-actions'
 import { createTerminalPaneMenuAgentSessionActions } from './terminal-pane-menu-agent-session-actions'
 import { createTerminalPaneMenuQuickCommand } from '../quick-commands/create-terminal-pane-menu-quick-command'
-import { createTerminalPaneMenuTitleActions } from '../titles/create-terminal-pane-menu-title-actions'
 import { useCallback, useRef } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
-import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { useTerminalPaneSplitActions } from '../layout/split/use-terminal-pane-split-actions'
 import { useTerminalContextMenuTrigger } from './use-terminal-context-menu-trigger'
 import { resetTerminalInputModes } from '../input/terminal-input-mode-reset'
@@ -46,8 +45,6 @@ type TerminalMenuState = {
   onCopyAgentSessionContext: () => Promise<void>
   onQuickCommand: (command: TerminalQuickCommand, historyId: string) => void
   onToggleExpand: () => void
-  onSetTitle: () => void
-  onClearPaneTitle: () => void
   runForPane: <Result>(paneId: number, action: () => Result) => Result
 }
 
@@ -64,8 +61,6 @@ export function useTerminalPaneContextMenu({
   expandedPaneIdRef,
   onRequestClosePane,
   onClearPaneScrollback,
-  onSetTitle,
-  onClearPaneTitle,
   onPasteError,
   onAgentSessionForkReady,
   onAgentSessionContinuationReady,
@@ -181,12 +176,6 @@ export function useTerminalPaneContextMenu({
     }
   }
 
-  const { handleSetTitle, handleClearPaneTitle } = createTerminalPaneMenuTitleActions({
-    onSetTitle,
-    onClearPaneTitle,
-    resolveMenuPane
-  })
-
   const runForPane = <Result>(paneId: number, action: () => Result): Result => {
     const previousPaneId = contextPaneIdRef.current
     contextPaneIdRef.current = paneId
@@ -210,7 +199,7 @@ export function useTerminalPaneContextMenu({
     paneCount,
     menuPaneId,
     menuPane,
-    // Escape or an item that skips refocus (e.g. an empty paste) unmounts the focused menu onto <body>.
+    // Escape or an item that skips refocus unmounts the focused menu onto <body>.
     onRestoreTerminalFocus: () => focusPaneIfFocusUnclaimed(resolveMenuPane()),
     onContextMenuCapture,
     onMouseDownCapture,
@@ -233,8 +222,6 @@ export function useTerminalPaneContextMenu({
     onCopyAgentSessionContext,
     onQuickCommand,
     onToggleExpand,
-    onSetTitle: handleSetTitle,
-    onClearPaneTitle: handleClearPaneTitle,
     runForPane
   }
 }

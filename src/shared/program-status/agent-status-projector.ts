@@ -14,6 +14,7 @@ import {
   heldTurnCountsAsFinished,
   isAgentStatusHeldOpenByChildWork
 } from '../agent-status/lifecycle/agent-lead-status-fold'
+import { claudeRefusalAsFailedTurn } from './claude-refused-report'
 import { createProgramStatusOscScanner } from './osc-scanner'
 import {
   programStatusDisplayText,
@@ -34,7 +35,9 @@ const APP_TO_AGENT_TYPE: Readonly<Record<string, string>> = {
   'kiro-cli': 'kiro',
   mcode: 'minimax-code',
   qodercli: 'qoder',
-  qoderclicn: 'qoder-cn'
+  qoderclicn: 'qoder-cn',
+  traecli: 'trae',
+  vibe: 'mistral-vibe'
 }
 
 function agentTypeForProgramStatusApp(app: string | undefined): string | undefined {
@@ -291,7 +294,7 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
             // Answered by the terminal emulator that owns replies for this chunk.
             continue
           case 'report':
-            changed = records.apply(event.report)
+            changed = records.apply(claudeRefusalAsFailedTurn(event.report))
             reportedSinceEnd = true
             break
           case 'prompt-start':

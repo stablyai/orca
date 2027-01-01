@@ -1,9 +1,8 @@
 import { useAppStore } from '@/store'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { structuredAgentSessionOwnerForTab } from '../../native-chat/session-ownership/structured-agent-session-owner'
 import { createRuntimeRpcAbortError } from '../../rpc/calls/abortable-runtime-environment-call'
 import { callRuntimeRpcResponse } from '../../rpc/calls/runtime-rpc-call'
@@ -58,7 +57,7 @@ export async function readPairedChatTab(args: {
       if (!isSameConnection()) {
         throw createRuntimeRpcAbortError()
       }
-      const response = await callRuntimeRpcResponse<RuntimeMobileSessionTabsResult>(
+      const response = await callRuntimeRpcResponse(
         { kind: 'environment', environmentId },
         'session.tabs.list',
         { worktree: toRuntimeWorktreeSelector(worktreeId) },

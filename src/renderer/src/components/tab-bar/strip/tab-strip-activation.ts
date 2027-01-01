@@ -53,6 +53,7 @@ export function useTabStripActivation({
         window.removeEventListener('contextmenu', onPointerCancel)
         window.removeEventListener('blur', onWindowBlur)
         window.removeEventListener('focus', onWindowFocus)
+        window.removeEventListener('keydown', onEscape, { capture: true })
         releaseTabStripPointerGesture()
         cleanupRef.current = null
       }
@@ -68,6 +69,12 @@ export function useTabStripActivation({
       }
       const onPointerCancel = (): void => {
         cleanup()
+      }
+      // Escape cancels the drag sensor, so the release that follows must not activate the tab.
+      const onEscape = (keyEvent: KeyboardEvent): void => {
+        if (keyEvent.code === 'Escape') {
+          cleanup()
+        }
       }
       const onWindowBlur = (blurEvent: FocusEvent): void => {
         if (focusGuard.onWindowBlur(blurEvent)) {
@@ -87,6 +94,7 @@ export function useTabStripActivation({
       window.addEventListener('contextmenu', onPointerCancel)
       window.addEventListener('blur', onWindowBlur)
       window.addEventListener('focus', onWindowFocus)
+      window.addEventListener('keydown', onEscape, { capture: true })
       cleanupRef.current = cleanup
     },
     [disabled]

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, type SetStateAction } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { useCallback, useEffect } from 'react'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   launchDraftResolvedByTranscript,
   nativeChatLaunchDraftTurnBaseline,
   type NativeChatLaunchDraftTurnBaseline
-} from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-launch-draft-resolution'
-import { normalizedNativeChatUserMessageText } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+} from '#shared/native-chat/transcript/pending-sends/native-chat-launch-draft-resolution'
+import { normalizedNativeChatUserMessageText } from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import { mobileNativeChatLaunchDraftSeeds } from './mobile-native-chat-draft-store'
 import { mobileNativeChatDraftDestination } from './mobile-native-chat-draft-inputs'
 
@@ -34,7 +34,7 @@ export function useMobileNativeChatLaunchDraftSeed(args: {
   launchDraftCreatedAt?: number | null
   chatActive: boolean
   transcriptLoading?: boolean
-  setDraftText: (draftKey: string, update: SetStateAction<string>) => void
+  setDraftText: (draftKey: string, text: string, kind: 'launch') => void
 }): {
   // Retain unresolved parked TUI text for pre-clear sizing; Ctrl+U clears only one logical line.
   readSeededLaunchDraft: () => string | null
@@ -74,7 +74,7 @@ export function useMobileNativeChatLaunchDraftSeed(args: {
       createdAt,
       baseline: nativeChatLaunchDraftTurnBaseline(messages)
     })
-    setDraftText(draftKey, (current) => (current === '' ? launchDraft : current))
+    setDraftText(draftKey, launchDraft, 'launch')
   }, [
     chatActive,
     draftKey,
@@ -99,7 +99,7 @@ export function useMobileNativeChatLaunchDraftSeed(args: {
       return
     }
     mobileNativeChatLaunchDraftSeeds.set(draftKey, null)
-    setDraftText(draftKey, (current) => (current === seeded.text ? '' : current))
+    setDraftText(draftKey, '', 'launch')
   }, [chatActive, draftKey, launchDraft, messages, setDraftText, transcriptLoading])
 
   const readSeededLaunchDraft = useCallback(

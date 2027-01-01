@@ -1,8 +1,8 @@
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
 type PtyBinding = { ptyId: string; firstSeenAt: number; lastSeenAt: number }

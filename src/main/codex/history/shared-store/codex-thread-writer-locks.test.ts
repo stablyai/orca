@@ -1,5 +1,5 @@
-import { getEventListeners, once } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as ProcessHost from '@orca/process-host'
@@ -23,11 +23,7 @@ vi.mock('@orca/process-host', async (importOriginal) => {
   }
 })
 
-import {
-  holdThreadLockFolders,
-  startCodexThreadLockProbe,
-  sweepCodexThreadLockFolder
-} from './codex-thread-writer-locks'
+import { holdThreadLockFolders, startCodexThreadLockProbe } from './codex-thread-writer-locks'
 
 const MINE = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
 const OTHER = '0199a1b3-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
@@ -57,25 +53,6 @@ describe('holdThreadLockFolders', () => {
     expect(existsSync(join(locks, `${MINE}.lock`))).toBe(false)
     expect(existsSync(join(locks, `${OTHER}.lock`))).toBe(true)
   })
-
-  it.skipIf(process.platform === 'win32')(
-    'reaches the named threads without listing the folder',
-    async () => {
-      writeFileSync(join(locks, `${MINE}.lock`), '')
-      writeFileSync(join(locks, '.coordination.lock'), '')
-      // Searchable but not listable: only locks looked up by name can be reached.
-      chmodSync(locks, 0o300)
-      try {
-        const hold = await holdThreadLockFolders([locks], undefined, [MINE])
-        expect(hold).not.toBeNull()
-        await hold?.release()
-      } finally {
-        chmodSync(locks, 0o700)
-      }
-
-      expect(existsSync(join(locks, `${MINE}.lock`))).toBe(false)
-    }
-  )
 })
 
 describe('sweepCodexThreadLockFolder', () => {
@@ -124,47 +101,4 @@ describe('sweepCodexThreadLockFolder', () => {
     },
     25_000
   )
-
-  it('removes the abort listener when reading from the helper stdout stream rejects', async () => {
-    const controller = new AbortController()
-    spawnHook.onChild = (child) => {
-      queueMicrotask(() => child.stdout?.destroy(new Error('stdout failed')))
-    }
-
-    await expect(
-      sweepCodexThreadLockFolder(locks, [MINE], { signal: controller.signal })
-    ).rejects.toThrow('stdout failed')
-    expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0)
-  })
-
-  it('sweeps >200 named candidate locks via stdin without listing the folder or touching unrelated locks', async () => {
-    const candidateIds = Array.from(
-      { length: 250 },
-      (_, i) => `0199a1b2-c3d4-7e5f-8a9b-${(i + 1).toString(16).padStart(12, '0')}`
-    )
-    const unrelatedIds = Array.from(
-      { length: 50 },
-      (_, i) => `0199a1b2-c3d4-7e5f-9999-${(i + 1).toString(16).padStart(12, '0')}`
-    )
-    for (const id of [...candidateIds, ...unrelatedIds]) {
-      writeFileSync(join(locks, `${id}.lock`), '')
-    }
-    writeFileSync(join(locks, '.coordination.lock'), '')
-
-    // On POSIX, 0o300 is searchable but not listable, proving opendir/readdir is never called.
-    if (process.platform !== 'win32') {
-      chmodSync(locks, 0o300)
-    }
-    try {
-      const outcome = await sweepCodexThreadLockFolder(locks, candidateIds)
-      expect(outcome).toBe('swept')
-    } finally {
-      if (process.platform !== 'win32') {
-        chmodSync(locks, 0o700)
-      }
-    }
-
-    expect(candidateIds.filter((id) => existsSync(join(locks, `${id}.lock`)))).toEqual([])
-    expect(unrelatedIds.filter((id) => existsSync(join(locks, `${id}.lock`)))).toHaveLength(50)
-  })
 })

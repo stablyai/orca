@@ -1,9 +1,10 @@
-import { agentEntryCompletionAt } from '../../../../../shared/agent-status/lifecycle/agent-completion-time'
+import { agentEntryCompletionAt } from '#shared/agent-status/lifecycle/agent-completion-time'
 import {
   agentTurnEndedOnPurpose,
   agentVerdictDisplayMark
-} from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import type { DashboardAgentRow } from './dashboard-agent-row'
+} from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { nativeChatHookTurnStartedAt } from '#shared/native-chat/transcript/turns/native-chat-terminal-turn'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 
 /** Share completion age across sidebar and dashboard, including stopped/failed main turns and host-settled child rows. */
 export function lastEnteredDoneAt(
@@ -33,4 +34,29 @@ export function lastEnteredDoneAt(
     }
   }
   return null
+}
+
+/** The one age a row shows: a working row reads the chat's own turn clock, one waiting on you counts the wait, everything else from when it finished, else started. */
+export function agentRowTimeAt(
+  agent: Pick<DashboardAgentRow, 'rowSource' | 'state' | 'entry' | 'childRow' | 'startedAt'>
+): number | null {
+  const { entry } = agent
+  // Why entry.state: a quiet live row decays to idle, but the last finish in its history is still an earlier turn's.
+  if (
+    agent.rowSource !== 'subagent' &&
+    entry.state !== 'done' &&
+    agentVerdictDisplayMark(entry) !== 'failed'
+  ) {
+    const liveAt =
+      entry.state === 'working' ? nativeChatHookTurnStartedAt(entry) : entry.stateStartedAt
+    if (liveAt) {
+      return liveAt
+    }
+  }
+  const doneAt = lastEnteredDoneAt(agent)
+  if (doneAt !== null) {
+    return doneAt
+  }
+  const startedAt = agent.startedAt > 0 ? agent.startedAt : entry.stateStartedAt
+  return startedAt > 0 ? startedAt : null
 }

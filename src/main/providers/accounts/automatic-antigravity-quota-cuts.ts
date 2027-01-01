@@ -6,24 +6,28 @@ import {
   readHandledSwitchRoot,
   readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
+import { cooldownHolds } from '#shared/settings/account-fallback-cooldowns'
 import {
-  agyCooldownKey,
-  agyReadingVetoesGroup,
-  isAgyAccountCoolingDown,
+  bucketAppliesToDemand,
+  deriveAccountQuotaDemand,
+  evaluatePayerDemand
+} from '#shared/agent-accounts/next-account-in-order'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import {
   parseEligibleAgySwitchCut,
   type AgyQuotaGroup
-} from '../../antigravity/agy-quota-group'
+} from '../../antigravity/accounts/agy-quota-group'
 import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitRuntimeTarget } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { StoredAntigravityAccount } from '../../antigravity/native-account-store'
-import { storedAntigravityReading } from '../../antigravity/native-account-usage-schema'
+import type { StoredAntigravityAccount } from '../../antigravity/accounts/native-account-store'
+import { storedAntigravityReading } from '../../antigravity/accounts/native-account-usage-schema'
 import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
-import { savedChatAuthIsPersonal } from '../../antigravity/antigravity-chat-route'
-import { antigravitySignInHoldsNativeLogin } from '../../antigravity/antigravity-chat-sign-in'
-import type { AntigravityAccountService } from '../../antigravity/native-account-service'
+import { savedChatAuthIsPersonal } from '../../antigravity/chat/antigravity-chat-route'
+import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
+import type { AntigravityAccountService } from '../../antigravity/accounts/native-account-service'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
   automaticSwitchCutIdentity,
@@ -38,6 +42,7 @@ import {
   type AutomaticAccountSwitchSkip,
   type HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
+import { agyQuotaCut } from './automatic-switch-source-recording'
 export { agyCutAccount }
 
 export const agyCutId = ({ id, cut }: AutomaticAccountSwitchCut) =>
@@ -108,14 +113,13 @@ export function queuedAgyChanges(
   home: AutomaticAccountSwitchCut['home'],
   settings: AccountSwitchSettings,
   now: number,
-  scanned: Set<QueuedCuts>,
-  prepared?: Readonly<Record<string, number>>
+  scanned: Set<QueuedCuts>
 ) {
   const walkUpdates: string[] = []
   const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
-  const resets = { ...prepared }
+  const cooldowns = codec.emptyCooldownUpdates()
   const after = automaticAccountSwitchAfter(settings, 'antigravity')
-  const existing = settings.accountCooldowns?.antigravity
+  const payer = codec.hostCooldownPayer('antigravity', source)
   for (const request of waiting) {
     if (scanned.has(request)) {
       continue
@@ -132,13 +136,7 @@ export function queuedAgyChanges(
       ) {
         continue
       }
-      const quotaCut = trigger.onward
-        ? trigger.onward.cause === 'quota'
-          ? { resetsAt: trigger.onward.resetsAt, turnEndedAt: trigger.onward.signedOutAt }
-          : null
-        : trigger.cut.switchOnly
-          ? null
-          : trigger.cut
+      const quotaCut = agyQuotaCut(trigger)
       const at = quotaCut ? cutCooldownResetAt(quotaCut, now) : 0
       if (!trigger.onward && quotaCut && at <= now) {
         continue
@@ -148,16 +146,16 @@ export function queuedAgyChanges(
         continue
       }
       walkUpdates.push(cutId)
-      if (!quotaCut || !isProvenChargeCut(trigger)) {
+      if (!quotaCut || !payer || !isProvenChargeCut(trigger) || quotaCut.turnEndedAt > now) {
         continue
       }
-      const key = agyCooldownKey(source, group)
-      if (Number.isFinite(at) && at > Math.max(now, existing?.[key] ?? 0, resets[key] ?? 0)) {
-        resets[key] = at
-      }
+      codec.mergeCooldownUpdates(
+        cooldowns,
+        codec.cooldownUpdatesFromCut('antigravity', payer, quotaCut, now, `a.${group}`)
+      )
     }
   }
-  return { resets, walkUpdates }
+  return { cooldowns, walkUpdates }
 }
 
 export type AgySwitchCandidateResolution =
@@ -166,18 +164,19 @@ export type AgySwitchCandidateResolution =
 
 export function createAgyCandidatePicker(
   backups: readonly { account: StoredAntigravityAccount }[],
-  cooldowns: Readonly<Record<string, number>> | undefined,
+  settings: AccountSwitchSettings,
   target: RateLimitRuntimeTarget,
   now: number,
   staleMs: number,
   isCurrent: () => boolean
 ) {
+  const marks = codec.indexProviderCooldowns('antigravity', settings.accountCooldowns?.antigravity)
   const cache = new Map<string, AgySwitchCandidateResolution>()
   return (group: AgyQuotaGroup, visited?: ReadonlySet<string>) => {
     const key = visited?.size ? `${group}|${JSON.stringify([...visited])}` : group
     let picked = cache.get(key)
     if (!picked) {
-      picked = resolveAgySwitchCandidate(backups, cooldowns, group, target, now, staleMs, {
+      picked = resolveAgySwitchCandidate(backups, settings, marks, group, target, now, staleMs, {
         isCurrent,
         visited
       })
@@ -189,16 +188,19 @@ export function createAgyCandidatePicker(
   }
 }
 
-export function resolveAgySwitchCandidate(
+function resolveAgySwitchCandidate(
   backups: readonly { account: StoredAntigravityAccount }[],
-  cooldowns: Readonly<Record<string, number>> | undefined,
+  settings: AccountSwitchSettings,
+  marks: codec.ProviderCooldownIndex,
   group: AgyQuotaGroup,
   target: RateLimitRuntimeTarget,
   now: number,
   staleMs: number,
   options?: { isCurrent?: () => boolean; visited?: ReadonlySet<string> }
 ): AgySwitchCandidateResolution | undefined {
+  const demand = deriveAccountQuotaDemand({ provider: 'antigravity', group })
   const flags = { coolingDown: false }
+  const later: { unknown?: AgySwitchCandidateResolution; spent?: AgySwitchCandidateResolution } = {}
   for (const { account } of backups) {
     if (options?.isCurrent && !options.isCurrent()) {
       return undefined
@@ -207,25 +209,33 @@ export function resolveAgySwitchCandidate(
       continue
     }
     const stored = storedAntigravityReading(account, target)
-    const freshReading =
-      stored?.status === 'ok' && stored.error === null && now - stored.updatedAt <= staleMs
-        ? stored
-        : null
+    const payer = codec.hostCooldownPayer('antigravity', account.id)
+    const saved = payer && marks.get(codec.cooldownPayerMapKey(payer))
+    const usage = evaluatePayerDemand(demand, stored, now, { staleMs })
     if (
-      isAgyAccountCoolingDown(cooldowns, account.id, group, now) ||
-      agyReadingVetoesGroup(freshReading, group, now, staleMs)
+      saved?.some(
+        ({ key, bucket }) =>
+          bucketAppliesToDemand('antigravity', bucket, demand) &&
+          cooldownHolds(settings, 'antigravity', key, stored, now)
+      ) ||
+      (usage.status === 'spent' && usage.freshUntil !== undefined)
     ) {
       flags.coolingDown = true
       continue
     }
-    return {
+    const resolution = {
       candidate: {
         accountId: account.id,
         label: getOptionalEmailAccountInlineLabel(account, 'Google account')
       }
     }
+    if (usage.status === 'room') {
+      return resolution
+    }
+    // Switching never reads Antigravity usage, so an old full reading only moves the account last.
+    later[usage.status] ??= resolution
   }
-  return { reason: pickAutomaticSwitchSkipReason(flags) }
+  return later.unknown ?? later.spent ?? { reason: pickAutomaticSwitchSkipReason(flags) }
 }
 
 export async function restoreAgySwitchOnFailure(

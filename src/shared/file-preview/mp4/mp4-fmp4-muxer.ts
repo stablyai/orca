@@ -148,7 +148,7 @@ export function buildFmp4InitSegment(movie: Mp4Movie): Uint8Array<ArrayBuffer> {
   return out
 }
 
-export type SegmentByteSpan = { offset: number; length: number }
+type SegmentByteSpan = { offset: number; length: number }
 
 /** Computes coalesced byte spans needed from the source file to build one fMP4 segment. */
 export function segmentByteSpans(

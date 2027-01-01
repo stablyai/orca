@@ -1,6 +1,4 @@
-import type { StateCreator } from 'zustand'
 import type { CacheEntry } from '../../github/cache/cache-model'
-import type { AppState } from '../../types'
 import type {
   JiraAuthType,
   JiraConnectionStatus,
@@ -9,25 +7,28 @@ import type {
   JiraIssueListFilters,
   JiraSiteSelection,
   JiraViewer
-} from '../../../../../shared/jira/jira-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+} from '#shared/jira/jira-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
-export type JiraReadOptions = {
+type JiraReadOptions = {
   sourceContext?: TaskSourceContext | null
   siteId?: JiraSiteSelection | null
 }
 
-export type JiraCollectionReadOptions = JiraReadOptions & {
+type JiraCollectionReadOptions = JiraReadOptions & {
   force?: boolean
   filters?: JiraIssueListFilters
 }
-export type JiraSearchOptions = JiraCollectionReadOptions & { signal?: AbortSignal }
+type JiraSearchOptions = JiraCollectionReadOptions & {
+  signal?: AbortSignal
+  rejectCredentialError?: boolean
+}
 export type JiraPatchOptions = {
   sourceContext?: TaskSourceContext | null
   siteId?: string | null
   contextKey?: string
 }
-export type JiraIssueSummaryLookupOptions = { force?: boolean; signal?: AbortSignal }
+type JiraIssueSummaryLookupOptions = { force?: boolean; signal?: AbortSignal }
 
 export type JiraSlice = {
   jiraStatus: JiraConnectionStatus
@@ -74,8 +75,3 @@ export type JiraSlice = {
   ) => Promise<JiraIssue[]>
   patchJiraIssue: (issueKey: string, patch: Partial<JiraIssue>, options?: JiraPatchOptions) => void
 }
-
-type JiraStateCreator = StateCreator<AppState, [], [], JiraSlice>
-
-export type JiraSliceSet = Parameters<JiraStateCreator>[0]
-export type JiraSliceGet = Parameters<JiraStateCreator>[1]

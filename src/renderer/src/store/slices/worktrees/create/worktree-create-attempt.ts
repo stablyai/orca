@@ -1,8 +1,10 @@
+import { orLostAnswer } from '#shared/backend/backend-document-ipc'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import { createWorktreeOnRuntimeHost } from './host-planned-agent-launch'
 import { adoptRuntimeProvisionedRoot } from './runtime-provisioned-root-adoption'
 import { isRuntimeLineageParentMissingError } from '../listing/runtime-worktree-rpc-errors'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   buildLocalWorktreeCreateArgs,
   type CreatedWorktreeResult,
@@ -37,8 +39,10 @@ export async function runCreateAttempt(
           })
       : target.kind === 'local'
         ? // Why local can still reject on the parent: paired web clients route this API to their host.
-          await window.api.worktrees.create(
-            buildLocalWorktreeCreateArgs(request, { ...attempt, parentWorkspace })
+          await orLostAnswer(
+            window.api.worktrees.create(
+              buildLocalWorktreeCreateArgs(request, { ...attempt, parentWorkspace })
+            )
           )
         : await createWorktreeOnRuntimeHost(
             target.environmentId,
@@ -49,6 +53,15 @@ export async function runCreateAttempt(
   try {
     return { result: await create(attempt.parentWorkspace), droppedParent: false }
   } catch (error) {
+    // A Retry that asks for something else by now, such as another agent, is a create of its own.
+    if (
+      !attempt.withoutRetryKey &&
+      error instanceof RuntimeRpcCallError &&
+      error.code === 'request_mismatch'
+    ) {
+      const unkeyed: WorktreeCreateAttempt = { ...attempt, withoutRetryKey: true }
+      return await runCreateAttempt(request, unkeyed, target, clientCreateSettings)
+    }
     const unnested = withoutRefusedInferredParent(attempt, error)
     if (unnested) {
       return await runCreateAttempt(request, unnested, target, clientCreateSettings)

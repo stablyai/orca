@@ -1,5 +1,6 @@
-/** The renderer's D1c convert request, checked before anything is read. */
-import type { WslDriveUncConversionRequest } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
+/** The renderer's convert request, checked before anything is read. */
+import type { WslDriveUncConversionRequest } from '#shared/wsl-move/wsl-drive-unc-conversion-types'
+import { isStringArray } from '#shared/validation/string-array'
 
 export function parseWslDriveUncConversionRequest(value: unknown): WslDriveUncConversionRequest {
   const record = typeof value === 'object' && value !== null ? value : {}
@@ -19,12 +20,8 @@ export function parseWslDriveUncConversionRequest(value: unknown): WslDriveUncCo
     distro,
     repoIds,
     folderWorkspaceIds,
-    ...(isPathList(accepted) ? { acceptWorktreeLinks: accepted } : {})
+    ...(isStringArray(accepted) ? { acceptWorktreeLinks: accepted } : {})
   }
-}
-
-function isPathList(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((path) => typeof path === 'string')
 }
 
 function isIdList(value: unknown): value is string[] {

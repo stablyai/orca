@@ -2,6 +2,7 @@
 import './diagnostics/react-commits/react-devtools-commit-hook-shim'
 import './diagnostics/react-commits/react-commit-cascade-observer'
 import './assets/renderer.css'
+import './lib/keyboard-layout/desktop-shortcut-layout'
 
 import { StrictMode } from 'react'
 import App from './App'
@@ -40,7 +41,8 @@ const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 recordRendererCrashBreadcrumb('renderer_bootstrap_started', { dev: import.meta.env.DEV })
 installRendererCrashDiagnostics()
-installFocusedHostGestureWake()
+const disposeFocusedHostGestureWake = installFocusedHostGestureWake()
+import.meta.hot?.dispose(disposeFocusedHostGestureWake)
 const disposeRelayedWslHostStatuses = installRelayedWslHostStatuses()
 import.meta.hot?.dispose(disposeRelayedWslHostStatuses)
 installAppKeyboardRouter()
@@ -60,11 +62,26 @@ registerBrowserClientPageGuestMessageHandler(handleGuestWindowCloseMessage)
 const browserClientPageRenderer = installBrowserClientPageRenderer()
 import.meta.hot?.dispose(() => browserClientPageRenderer?.dispose())
 
-const rootElement = document.getElementById('root')
-if (!rootElement) {
+function recoverMissingRendererRoot(): HTMLElement {
   recordRendererCrashBreadcrumb('renderer_root_missing')
-  throw new Error('Renderer root element not found.')
+  const body = document.body
+  if (
+    window.location.protocol !== 'file:' ||
+    !document.documentElement.classList.contains('native-shell') ||
+    !body ||
+    body.childElementCount > 0 ||
+    body.textContent?.trim()
+  ) {
+    throw new Error('Renderer root element not found.')
+  }
+
+  // A partial desktop page can load the entry module but omit its empty mount point.
+  const container = document.createElement('div')
+  container.id = 'root'
+  return body.appendChild(container)
 }
+
+const rootElement = document.getElementById('root') ?? recoverMissingRendererRoot()
 
 function RendererRoot(): React.JSX.Element {
   const t = useTranslate()

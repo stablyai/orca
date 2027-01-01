@@ -7,28 +7,25 @@ import {
   isFloatingWorkspacePanelShortcutTarget,
   matchFloatingWorkspacePanelOwnedAction,
   matchFloatingWorkspacePanelShortcut
-} from '@/components/floating-terminal/shortcuts/floating-workspace-shortcut-policy'
-import { isFloatingWorkspaceTerminalInputTarget } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+} from '@/lib/keyboard/floating-workspace-shortcut-policy'
+import { isFloatingWorkspaceTerminalInputTarget } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { requestTerminalTabRename } from '@/components/tab-bar/terminal-tabs/terminal-tab-rename-request'
+import { requestTerminalTabRename } from '@/lib/workspace/tabs/terminal-tab-rename-request'
 import { resolveTerminalAgentTabShortcut } from '@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
 import { launchFloatingWorkspaceAgentShortcut } from '@/components/terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 import { useAppStore } from '@/store/index'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import type {
-  KeybindingContext,
-  KeybindingMatchOptions
-} from '../../../../../shared/keybindings/types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingContext, KeybindingMatchOptions } from '#shared/keybindings/types'
 import type {
   FloatingPanelShortcutInput,
   FloatingPanelShortcutResolution,
   FloatingShortcutOutcome
 } from '../state/floating-terminal-panel-types'
 import { floatingTerminalCreateActions } from '../workspace/use-floating-terminal-create-actions'
-import type { TabContentType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabContentType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 import type { FloatingTerminalPanelMaximize } from '../geometry/use-floating-terminal-panel-maximize'
 

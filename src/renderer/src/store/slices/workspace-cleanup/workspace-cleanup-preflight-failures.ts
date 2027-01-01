@@ -1,12 +1,13 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 import {
+  type WorkspaceCleanupBlocker,
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupScanError,
   type WorkspaceCleanupUnverifiedRemovalConsent,
   shouldForceWorkspaceCleanupRemoval
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { translate } from '@/i18n/i18n'
 import type { WorkspaceCleanupFailure } from './workspace-cleanup-removal'
 
@@ -39,10 +40,19 @@ export function hasWorkspaceCleanupRiskEscalated(
     (shouldForceWorkspaceCleanupRemoval(candidate) &&
       !shouldForceWorkspaceCleanupRemoval(approvedCandidate)) ||
     (approvedCandidate.git.missingCheckout === true && candidate.git.missingCheckout !== true) ||
-    WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS.some(
-      (blocker) =>
-        candidate.blockers.includes(blocker) && !approvedCandidate.blockers.includes(blocker)
+    hasNewConcreteRisk(candidate.blockers, approvedCandidate.blockers) ||
+    Object.entries(candidate.git.blockersByRepo ?? {}).some(([repo, blockers]) =>
+      hasNewConcreteRisk(blockers, approvedCandidate.git.blockersByRepo?.[repo])
     )
+  )
+}
+
+function hasNewConcreteRisk(
+  blockers: readonly WorkspaceCleanupBlocker[],
+  approved: readonly WorkspaceCleanupBlocker[] = []
+): boolean {
+  return WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS.some(
+    (blocker) => blockers.includes(blocker) && !approved.includes(blocker)
   )
 }
 

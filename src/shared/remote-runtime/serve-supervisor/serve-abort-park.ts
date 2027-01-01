@@ -2,12 +2,12 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** How long a macOS startup abort keeps later `orca serve` runs from the same environment out. */
-export const SERVE_ABORT_PARK_MS = 30 * 60_000
+const SERVE_ABORT_PARK_MS = 30 * 60_000
 
 /** The exit code a parked `orca serve` refuses with (EX_CONFIG): retrying cannot help. */
 export const SERVE_ABORT_PARK_EXIT_CODE = 78
 
-export type ServeAbortPark = {
+type ServeAbortPark = {
   schemaVersion: 1
   verdict: 'environment_abort'
   at: number
@@ -15,7 +15,7 @@ export type ServeAbortPark = {
   diagnostic: string
 }
 
-export function serveAbortParkPath(userDataPath: string): string {
+function serveAbortParkPath(userDataPath: string): string {
   return join(userDataPath, 'serve-supervisor-journal.json')
 }
 

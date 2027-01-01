@@ -11,7 +11,7 @@ export type RestoreSecondaryWindowsOptions = {
   readonly onComplete?: (result: SequencedWindowRestoreResult) => void | Promise<void>
 }
 
-export type PendingInterruptedRestore = {
+type PendingInterruptedRestore = {
   readonly primaryWindow: BrowserWindow
   readonly remainingSecondaries: readonly PlannedSecondaryRestoreWindow[] | null
   readonly hasPrunedKeys: boolean
@@ -19,7 +19,7 @@ export type PendingInterruptedRestore = {
   readonly onComplete?: (result: SequencedWindowRestoreResult) => void | Promise<void>
 }
 
-export type WindowListRestoreRunnerHost = {
+type WindowListRestoreRunnerHost = {
   readonly awaitStartupLoad: () => Promise<unknown>
   readonly isFrozenForQuit: () => boolean
   readonly isRestoring: () => boolean

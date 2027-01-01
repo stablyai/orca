@@ -1,7 +1,8 @@
 /**
- * E9 for the wsl.exe a background (no-boot) sequence starts after its deploy: its connect's listener
- * dials (pairing check, recovery's census), a pairing repair, and recovery's arm. Each sequence
- * holds its stop fence here until it ends; those spawns check every fence held for their distro.
+ * Never boots a stopped distro through the wsl.exe a background (no-boot) sequence starts after its
+ * deploy: its connect's listener dials (pairing check, recovery's census), a pairing repair, and
+ * recovery's arm. Each sequence holds its stop fence here until it ends; those spawns check every
+ * fence held for their distro.
  */
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
@@ -16,7 +17,7 @@ import { confirmWslDistroRunsPastDeath } from './wsl-orcad-background-death-chec
 import {
   WslDistroConfirmedStoppedError,
   WslDistroUnverifiableConnectError
-} from './wsl-orcad-connection-errors'
+} from './connection/wsl-orcad-connection-errors'
 import { guardTransportCommands } from './wsl-orcad-transport-guard'
 import { trackWslChannelAskedEnd } from '../execution/wsl-channel-asked-end'
 import {
@@ -27,7 +28,7 @@ import {
 } from '../execution/wsl-running-witness'
 
 /** The part of a connect stop fence this registry uses. */
-export type HeldBackgroundStopFence = {
+type HeldBackgroundStopFence = {
   assertNotStopped(): void
   onDispose(release: () => void): void
 }
@@ -125,7 +126,7 @@ setWslRunningWitnessDemand(isBackgroundFenced)
  * Throws once a background sequence on `distro` heard a stop. A user act or user connect on it may
  * start it, so a check made inside or during one passes.
  */
-export function assertNoHeldBackgroundStop(distro: string): void {
+function assertNoHeldBackgroundStop(distro: string): void {
   if (exempt(distro)) {
     return
   }

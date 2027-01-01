@@ -2,16 +2,24 @@ import {
   AGENT_SESSION_AGENTS_METHOD,
   decodeAgentSessionAgentsResult,
   type AgentSessionRegisteredAgent
-} from '../../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+} from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
+import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { CustomAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import { ensureLocalRuntimeCapabilities } from '../../hosts/capabilities/local-runtime-capabilities'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { syncRegisteredStructuredAgentLabels } from '#shared/agent-status/presentation/custom-agent-label-registry'
 
 /** One registered-agent cache per execution host/runtime. Query only capable hosts; unknown/unsupported hosts offer built-ins. Runtime changes invalidate learned lists until that instance answers. */
 
@@ -26,14 +34,25 @@ export type HostStructuredAgentsStatuses = ReadonlyMap<string, RuntimeEnvironmen
 
 const entries = new Map<string, HostAgentsEntry>()
 const inflight = new Map<string, Promise<void>>()
+const latestRequestTokens = new Map<string, number>()
 /** Host runtimes whose last read failed, keyed like `inflight`: unlearned but not loading. */
 const failed = new Set<string>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let version = 0
+let nextRequestToken = 0
 
 function publish(): void {
+  const registered: AgentSessionRegisteredAgent[] = []
+  for (const entry of entries.values()) {
+    for (const agent of entry.agents) {
+      if (agent.displayName) {
+        registered.push(agent)
+      }
+    }
+  }
+  syncRegisteredStructuredAgentLabels(registered)
   version += 1
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 /** Changes whenever any host's list does; a React snapshot for `subscribeHostStructuredAgents`. */
@@ -91,21 +110,24 @@ export function readHostStructuredAgents(
 export function loadHostStructuredAgents(
   executionHostId: string,
   hostCapabilities: readonly string[] | null | undefined,
-  runtimeId: string | null
+  runtimeId: string | null,
+  force = false
 ): Promise<void> {
   const host = parseExecutionHostId(executionHostId)
   if (
     (host?.kind !== 'local' && host?.kind !== 'runtime') ||
     !hostCapabilities?.includes(STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY) ||
-    entries.get(executionHostId)?.runtimeId === runtimeId
+    (!force && entries.get(executionHostId)?.runtimeId === runtimeId)
   ) {
     return Promise.resolve()
   }
   const key = hostRuntimeKey(executionHostId, runtimeId)
   const pending = inflight.get(key)
-  if (pending) {
+  if (pending && !force) {
     return pending
   }
+  const token = ++nextRequestToken
+  latestRequestTokens.set(key, token)
   const read = callRuntimeRpc<unknown>(
     host.kind === 'local'
       ? { kind: 'local' }
@@ -115,6 +137,16 @@ export function loadHostStructuredAgents(
     runtimeId === null ? {} : { expectedEnvironmentRuntimeId: runtimeId }
   )
     .then((result) => {
+      if (latestRequestTokens.get(key) !== token) {
+        return
+      }
+      // An older runtime can answer after a replacement has populated this host's cache.
+      if (
+        host.kind === 'runtime' &&
+        currentRuntimeId(executionHostId, readRuntimeStatuses()) !== runtimeId
+      ) {
+        return
+      }
       const agents = decodeAgentSessionAgentsResult(result)
       if (!agents) {
         throw new Error('Invalid registered-agent response')
@@ -124,12 +156,17 @@ export function loadHostStructuredAgents(
       publish()
     })
     .catch((error: unknown) => {
+      if (latestRequestTokens.get(key) !== token) {
+        return
+      }
       console.warn('[native-chat] could not read the host structured agents', error)
       failed.add(key)
       publish()
     })
     .finally(() => {
-      inflight.delete(key)
+      if (latestRequestTokens.get(key) === token) {
+        inflight.delete(key)
+      }
     })
   inflight.set(key, read)
   return read
@@ -168,12 +205,75 @@ export function retainHostStructuredAgents(executionHostIds: ReadonlySet<string>
   forgetHostStructuredAgents([...entries.keys()].filter((id) => !executionHostIds.has(id)))
 }
 
-export function subscribeHostStructuredAgents(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
+export async function refreshHostStructuredAgents(
+  executionHostId: string,
+  hostCapabilities: readonly string[] | null | undefined,
+  runtimeId: string | null
+): Promise<void> {
+  const capabilities =
+    runtimeId === null && !hostCapabilities
+      ? await ensureLocalRuntimeCapabilities()
+      : hostCapabilities
+  await loadHostStructuredAgents(executionHostId, capabilities, runtimeId, true)
 }
+
+export function refreshLocalHostStructuredAgents(): Promise<void> {
+  return refreshHostStructuredAgents(LOCAL_EXECUTION_HOST_ID, null, null)
+}
+
+function readRegisteredAgent(
+  agent: string,
+  executionHostId?: string,
+  statuses?: HostStructuredAgentsStatuses
+): AgentSessionRegisteredAgent | undefined {
+  if (executionHostId) {
+    const scoped =
+      statuses !== undefined
+        ? readHostStructuredAgents(executionHostId, statuses)
+        : entries.get(executionHostId)?.agents
+    if (scoped !== undefined) {
+      return scoped.find((row) => row.agent === agent)
+    }
+    return undefined
+  }
+  for (const entry of entries.values()) {
+    const found = entry.agents.find((row) => row.agent === agent)
+    if (found) {
+      return found
+    }
+  }
+  return undefined
+}
+
+export function readRegisteredAgentDisplayName(
+  agent: string,
+  executionHostId?: string,
+  statuses?: HostStructuredAgentsStatuses
+): string | undefined {
+  return readRegisteredAgent(agent, executionHostId, statuses)?.displayName
+}
+
+export function readRegisteredAgentIcon(
+  agent: string,
+  executionHostId?: string,
+  statuses?: HostStructuredAgentsStatuses
+): CustomAcpAgentIcon | null {
+  const registered = readRegisteredAgent(agent, executionHostId, statuses)
+  if (!registered?.iconUrl) {
+    return null
+  }
+  return { url: registered.iconUrl, monochrome: registered.iconMonochrome === true }
+}
+
+export function readRegisteredAgentPermissionModes(
+  agent: string,
+  executionHostId?: string,
+  statuses?: HostStructuredAgentsStatuses
+): readonly AgentChatPermissionMode[] | undefined {
+  return readRegisteredAgent(agent, executionHostId, statuses)?.permissionModes
+}
+
+export const subscribeHostStructuredAgents = listeners.subscribe
 
 function hostRuntimeKey(executionHostId: string, runtimeId: string | null): string {
   return `${executionHostId}\u0000${runtimeId ?? ''}`

@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import type { useAppStore } from '@/store'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { unnestWorktrees } from '../parenting/worktree-unnest'
 import { shouldSuppressContextMenuFollowUpClick } from './worktree-context-menu-policy'
 

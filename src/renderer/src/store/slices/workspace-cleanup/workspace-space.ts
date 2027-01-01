@@ -4,8 +4,8 @@ import type {
   WorkspaceSpaceAnalyzeResult,
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceWorktreeMeasurement
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
-import type { WorktreeRemovalTarget } from '../../../../../shared/worktree/removal/removal'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AppState } from '../../types'
 import {
@@ -37,6 +37,10 @@ let inFlightScan: InFlightWorkspaceSpaceScan | null = null
 let retiredScanDrain: Promise<unknown> | null = null
 let scanGeneration = 0
 const activeHydrationRemovals = new Set<(string | WorktreeRemovalTarget)[]>()
+
+export function hasInFlightWorkspaceSpaceScan(): boolean {
+  return inFlightScan !== null
+}
 
 export type WorkspaceSpaceSlice = {
   workspaceSpaceAnalysis: WorkspaceSpaceAnalysis | null

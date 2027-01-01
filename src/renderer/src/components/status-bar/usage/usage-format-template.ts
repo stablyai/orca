@@ -1,21 +1,21 @@
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { Translate } from '@/i18n/use-translate'
-import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   clampUsedPercent,
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
-import { formatCompactResetDuration } from './rate-limit-window-localized-label'
-import { formatPlanLabel } from './usage-roster-formatting'
+} from '#shared/agent-usage/display/usage-percentage-display'
+import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
+import { formatPrepaidBalanceSummary } from '#shared/agent-usage/display/prepaid-balance-format'
+import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
+import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 
-export type UsageFormatValues = Record<string, string>
+type UsageFormatValues = Record<string, string>
 
 const PLACEHOLDER_RE = /\{([a-zA-Z0-9_.]+)\}/g
 // Why: one level of brackets only — nested optional groups aren't worth the parsing cost for a footer string.
@@ -42,13 +42,13 @@ export function renderUsageFormatTemplate(template: string, values: UsageFormatV
   return substitute(withGroups, values)
 }
 
-export type UsageFormatValueOptions = {
+type UsageFormatValueOptions = {
   display: UsagePercentageDisplay
   now?: number
   t: Translate
   /** Test hook; production uses the viewer's zone. */
   timeZone?: string
-  locale?: string
+  locale: string
 }
 
 function pickAntigravityWindow(
@@ -89,7 +89,8 @@ const WINDOW_KEYS: readonly [
   ['5h', 300, (p) => p.session],
   ['7d', 10080, (p) => p.weekly],
   ['fable', null, (p) => p.fableWeekly],
-  ['30d', MONTHLY_WINDOW_MINUTES, (p) => p.monthly]
+  // Codex Free/Go report their only (30-day) window in the session slot.
+  ['30d', MONTHLY_WINDOW_MINUTES, (p) => p.monthly ?? p.session]
 ]
 
 function resolveTemplateWindow(
@@ -128,6 +129,14 @@ function resetClock(resetsAt: number, options: UsageFormatValueOptions): string 
   }).format(resetsAt)
 }
 
+/** Time left, or the period's name once the reset passed, so `({5h.reset})` never reads "now" or "()". */
+function resetLabel(resetsAt: number, windowMinutes: number, now: number, t: Translate): string {
+  if (resetsAt > now) {
+    return formatCompactResetDuration(resetsAt - now, t)
+  }
+  return windowMinutes > 0 ? formatWindowLabel(windowMinutes) : ''
+}
+
 /** Every placeholder the footer template can reference, empty string when the provider lacks it. */
 export function buildUsageFormatValues(
   p: ProviderRateLimits,
@@ -144,12 +153,14 @@ export function buildUsageFormatValues(
     // Why: Intl date formatting throws on an unrepresentable time; treat it as a missing reset.
     const resetsAt = window ? validResetAt(window.resetsAt) : null
     values[`${key}.reset`] =
-      resetsAt != null ? formatCompactResetDuration(resetsAt - now, options.t) : ''
+      window && resetsAt != null ? resetLabel(resetsAt, window.windowMinutes, now, options.t) : ''
     values[`${key}.resetAt`] = resetsAt != null ? resetClock(resetsAt, options) : ''
   }
   values.buckets = (p.buckets ?? [])
     .map((bucket) => `${bucket.name} ${percent(bucket, options.display)}`)
     .join(' · ')
-  values.balance = p.prepaidBalance ? formatPrepaidBalanceSummary(p.prepaidBalance) : ''
+  values.balance = p.prepaidBalance
+    ? formatPrepaidBalanceSummary(p.prepaidBalance, options.locale)
+    : ''
   return values
 }
