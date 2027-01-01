@@ -261,7 +261,13 @@ function PdfDocumentViewer({
   const zoomPercent = Math.round(scale * 100)
 
   return (
-    <div ref={rootRef} className="flex h-full min-h-0 flex-col" onKeyDown={handleRootKeyDown}>
+    <div
+      ref={rootRef}
+      // Why: footer clicks and the zoom limits must keep focus in here, where Escape closes Find.
+      tabIndex={-1}
+      className="flex h-full min-h-0 flex-col outline-none"
+      onKeyDown={handleRootKeyDown}
+    >
       <div className="relative flex flex-1 flex-col overflow-hidden">
         <PdfFind focusRequest={findFocusRequest} onClose={closeFindBar} eventBus={eventBus} />
         {/* PDFViewer needs absolute positioning; isolate pdf.js DOM from Preflight with all:revert, then apply layout on the inner container. */}
@@ -298,9 +304,9 @@ function PdfDocumentViewer({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
+            className="rounded p-1 hover:bg-accent hover:text-foreground aria-disabled:opacity-50"
             onClick={zoomOut}
-            disabled={scale <= MIN_SCALE}
+            aria-disabled={scale <= MIN_SCALE}
             title={t('auto.components.editor.PdfViewer.fa5d096b00', 'Zoom out')}
           >
             <ZoomOut size={14} />
@@ -315,9 +321,9 @@ function PdfDocumentViewer({
           </button>
           <button
             type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
+            className="rounded p-1 hover:bg-accent hover:text-foreground aria-disabled:opacity-50"
             onClick={zoomIn}
-            disabled={scale >= MAX_SCALE}
+            aria-disabled={scale >= MAX_SCALE}
             title={t('auto.components.editor.PdfViewer.2b6eb1ccd6', 'Zoom in')}
           >
             <ZoomIn size={14} />
