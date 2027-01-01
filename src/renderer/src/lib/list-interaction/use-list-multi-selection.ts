@@ -33,7 +33,6 @@ export function useListMultiSelection<T>({
   items,
   getKey,
   getScope,
-  keepsSelection,
   getRetainedItem,
   canSelectKey,
   additiveRange = false
@@ -42,8 +41,6 @@ export function useListMultiSelection<T>({
   getKey: (item: T) => string
   /** Pointerdowns outside this element clear the selection. */
   getScope: () => Element | null
-  /** Pointerdowns outside the scope that leave the selection as it is. */
-  keepsSelection?: (target: Element) => boolean
   /** Keeps already selected items when folded away. Ranges still use visible order. */
   getRetainedItem?: (key: string) => T | undefined
   /** Prunes temporarily unavailable keys without rebuilding the ordered list. */
@@ -130,9 +127,6 @@ export function useListMultiSelection<T>({
       if (target instanceof Node && getScope()?.contains(target)) {
         return
       }
-      if (target instanceof Element && keepsSelection?.(target)) {
-        return
-      }
       setSelectedKeys(new Set())
       setSelectionAnchorKey(null)
     }
@@ -141,7 +135,7 @@ export function useListMultiSelection<T>({
     return () => {
       document.removeEventListener('pointerdown', clearSelectionOutsideScope, { capture: true })
     }
-  }, [selectedKeys.size, getScope, keepsSelection])
+  }, [selectedKeys.size, getScope])
 
   // Why read through a ref: every plain click replaces the selection, and selection-keyed callbacks would re-render every memoized row.
   const latestSelectionRef = useRef<{

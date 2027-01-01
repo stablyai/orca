@@ -134,9 +134,9 @@ export function BotBatchDeleteText({
   const copies = asked.length > 1 ? agentCopiesText(t, agents, botAgentNames) : ''
   return (
     <DialogDescription asChild>
-      <div className="space-y-2">
-        {soFar ? <p className="break-words">{deletedSoFarText(t, soFar)}</p> : null}
-        {named ? null : <p className="break-words">{namesText(t, names)}</p>}
+      <div className="space-y-2 break-words">
+        {soFar ? <p>{deletedSoFarText(t, soFar)}</p> : null}
+        {named ? null : <p>{namesText(t, names)}</p>}
         <p>{joinSentences([questionText(t, asked), copies])}</p>
       </div>
     </DialogDescription>
