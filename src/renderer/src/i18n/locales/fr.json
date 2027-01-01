@@ -35552,6 +35552,7 @@
       "deleteUnfinished": "Une des discussions de ce bot n'a pas pu être supprimée. Supprimez à nouveau le bot pour terminer."
     },
     "google": {
+      "cleanupUnconfirmed": "Le bot a été supprimé. Certaines données de configuration de Google sont peut-être encore enregistrées sur l’hôte.",
       "turnOn": {
         "title": "Activer Google pour {{name}} ?",
         "confirm": "Activer"
