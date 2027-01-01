@@ -257,7 +257,6 @@ export function refreshAgentModelCatalogListing(input: {
       }
       targets = flight.targets.size > 0 ? [...flight.targets] : undefined
       const tried = new Set<string>()
-      let spanEnded = false
       const runRounds = async (): Promise<void> => {
         do {
           for (const target of targets ?? []) {
@@ -289,25 +288,16 @@ export function refreshAgentModelCatalogListing(input: {
           )
         } while (targets.length > 0 && current() && !stopped.signal.aborted)
         if (current()) {
-          span.end()
-          spanEnded = true
           flight.finish(entry)
           retire()
         }
       }
-      const rounds = runRounds()
-      void rounds.catch(() => {})
-      const stoppedEarly = new Promise<void>((resolve) => {
-        stopped.signal.addEventListener('abort', () => resolve(), { once: true })
-      })
       await withinAwakeDeadline(
-        Promise.race([rounds, stoppedEarly]),
+        runRounds(),
         AGENT_MODEL_CATALOG_LISTING_TIMEOUT_MS,
         `${agent} did not list models within ${AGENT_MODEL_CATALOG_LISTING_TIMEOUT_MS}ms`
       )
-      if (!spanEnded) {
-        span.end()
-      }
+      span.end()
     } catch (rawError) {
       if (
         !current() ||
