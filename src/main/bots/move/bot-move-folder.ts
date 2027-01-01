@@ -216,7 +216,8 @@ function check(value: unknown): asserts value {
 }
 
 /** Unpacks a received home, whose sum its last piece checked, into the new folder `to`, and its records into
- *  the file `records`. Returns what this computer can't have: names of another system, a second one that is the same here, and links on Windows. */
+ *  the file `records`. Returns what this computer can't have: names of another system, a second one that is
+ *  the same here, and links on Windows. */
 export async function unpackBotFolder(
   from: string,
   { byteLength }: ChatMoveFile,

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
-import { MovedItems } from './bot-items-move'
+import { MovedItems } from './bot-moved-items'
 
 const OWNER: BotItemOwnerActor = { kind: 'owner' }
 const scout = (chatId: string): BotItemBotActor => ({ kind: 'bot', botId: 'scout', chatId })

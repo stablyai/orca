@@ -25,12 +25,8 @@ import { openBotItemsFile, openBotItemsFileReadOnly } from './bot-items-file'
 import { BotItemsOwner } from './bot-items-owner'
 import { siblingChatOfAsk } from './bot-item-chat-questions'
 import type { BotItemRecord } from './bot-items-schema'
-import {
-  readMovingItems,
-  takesMovedItems,
-  writeMovedItems,
-  type MovedItems
-} from './bot-items-move'
+import { readMovingItems, takesMovedItems, writeMovedItems } from './bot-items-move'
+import type { MovedItems } from './bot-moved-items'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import { BotItemsWrites } from './bot-items-writes'

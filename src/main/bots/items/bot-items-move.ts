@@ -1,18 +1,18 @@
 // A moving bot's items as rows: read on the old computer, written in one transaction on the new one. Uids
 // stay. Numbers and event ids are counted per computer, so each goes up by one fixed amount here.
-import { z } from 'zod'
 import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
 import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { hasItemSlackIntentsTable, reconcileSlackIntents } from './bot-item-slack-intents'
 import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
+import type { MovedItemRow as Row, MovedItems } from './bot-moved-items'
 
+type Table = keyof MovedItems['rows']
 const OF_ITEMS = 'item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)'
 /** The bot's rows by table, in the order they are written: a trigger on links reads items and events.
  *  `events`: the columns that hold an event's id, and `json` the ones that may hold ids in their JSON. Every other table is made from these. */
-const TABLES = {
+const TABLES: Record<Table, { of: string; json: string[]; events: string[] }> = {
   items: {
     of: 'owner_bot_id = ?',
     json: ['source', 'made_by'],
@@ -28,31 +28,14 @@ const TABLES = {
   item_links: { of: OF_ITEMS, json: [], events: ['added_event'] },
   bot_pr_watches: { of: 'bot_id = ?', json: ['data'], events: [] },
   item_slack_intents: { of: OF_ITEMS, json: ['card'], events: ['cycle', 'desired_event'] }
-} satisfies Record<string, { of: string; json: string[]; events: string[] }>
-type Table = keyof typeof TABLES
+}
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a literal
 const NAMES = Object.keys(TABLES) as Table[]
 /** Numbers in the JSON that name an event; `ask` is a card's question. */
 const JSON_EVENTS = ['ownerEventId', 'scannedEventId', 'ask']
 
-type Row = Record<string, string | number | null>
-export type MovedItems = { version: number; rows: Record<Table, Row[]> }
-export const MovedItems = lazyZodSchema((): z.ZodType<MovedItems> => {
-  const rows = z.array(z.record(z.string(), z.union([z.string(), z.number(), z.null()])))
-  return z.strictObject({
-    version: z.number(),
-    rows: z.strictObject({
-      items: rows,
-      item_events: rows,
-      item_links: rows,
-      bot_pr_watches: rows,
-      item_slack_intents: rows
-    })
-  })
-})
-
 /** What was added here to the bot's item numbers and event ids, and the newest number since. */
-export type MovedItemsBy = { numbers: number; events: number; newest: number }
+type MovedItemsBy = { numbers: number; events: number; newest: number }
 
 /** `home`: a link to a file in it is kept as one from the home, wherever that is. */
 export function readMovingItems(db: SyncDatabase, botId: string, home: string): MovedItems {
@@ -139,10 +122,10 @@ export function writeMovedItems(
   const textHere = (text: string) => (Object.hasOwn(ids, text) ? ids[text] : text)
   const valueHere = (table: Table, column: string, value: Row[string]) => {
     if (typeof value === 'number') {
-      const isEvent = (TABLES[table].events as string[]).includes(column)
+      const isEvent = TABLES[table].events.includes(column)
       return isEvent ? eventHere(value) : column === 'number' ? value + numbers : value
     }
-    return value !== null && (TABLES[table].json as string[]).includes(column)
+    return value !== null && TABLES[table].json.includes(column)
       ? JSON.stringify(inJson(JSON.parse(value)))
       : value && textHere(value)
   }

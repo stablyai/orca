@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { resolveBotItemRuntimeHostId } from '../items/bot-item-answer-format'
-import { MovedItems } from '../items/bot-items-move'
+import { MovedItems } from '../items/bot-moved-items'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import { BotFolderRefused } from './bot-move-folder'
 
