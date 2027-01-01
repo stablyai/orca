@@ -1,6 +1,10 @@
 import { hasModernAutomationLaunchSetup } from '#shared/automations/launch/automation-launch-setup'
 import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
-import { AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
+import {
+  AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY,
+  AUTOMATION_UNTIL_RUNTIME_CAPABILITY,
+  AUTOMATION_UNTIL_UPDATE_REQUIRED_MESSAGE
+} from '#shared/automations/automation-runtime-capabilities'
 import {
   parseOrcadMigrationCatalogAbortResult,
   parseOrcadMigrationCatalogState
@@ -132,6 +136,13 @@ async function request(
         throw new Error(
           'Update Orca on the destination host to keep automation agent launch settings.'
         )
+      }
+      if (
+        imports &&
+        manifest.payload.dormantState?.automations?.some(({ until }) => until !== undefined) &&
+        !capabilities.includes(AUTOMATION_UNTIL_RUNTIME_CAPABILITY)
+      ) {
+        throw new Error(AUTOMATION_UNTIL_UPDATE_REQUIRED_MESSAGE)
       }
       const unsupported = findUnsupportedMigrationBlobKind(requiredBlobs, capabilities)
       if (unsupported) {

@@ -31,6 +31,8 @@ export type AutomationRunWriter = {
     ...args: Parameters<StoreParts['automations']['foldAutomationEvent']>
   ) => ReturnType<DurableWrite<StoreParts['automations']['foldAutomationEvent']>>
   advanceNextRun: DurableWrite<StoreParts['automations']['advanceAutomationNextRun']>
+  /** Turns automations off at once, then saves and announces it. */
+  turnOff: (ids: ReadonlySet<string>) => Promise<void>
 }
 
 /** Registers how to cancel a dispatched run's pending completion; returns its unregister. */
@@ -59,6 +61,7 @@ export function createAutomationRunWriter(
         | 'recordRepeatedAutomationSkip'
         | 'foldAutomationEvent'
         | 'advanceAutomationNextRun'
+        | 'disableAutomations'
     }>,
   publish: PublishAutomationsChanged | null
 ): CancellableRunWriter {
@@ -122,6 +125,11 @@ export function createAutomationRunWriter(
       const automation = store.parts.automations.advanceAutomationNextRun(id, now)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       return automation
+    },
+    turnOff: async (ids) => {
+      store.parts.automations.disableAutomations(ids)
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+      publish?.({ reason: 'definition' })
     },
     createRun: async (automation, ...args): Promise<AutomationRun> => {
       const run = store.parts.automations.createAutomationRun(automation, ...args)

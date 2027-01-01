@@ -31765,6 +31765,11 @@
       "resume_other": "{{count}} 件の自動化を再開",
       "delete_one": "{{count}} 件の自動化を削除…",
       "delete_other": "{{count}} 件の自動化を削除…"
+    },
+    "end": {
+      "ended": "終了: {{date}}",
+      "ends": "終了予定: {{date}}",
+      "noMoreRuns": "次回の実行はありません"
     }
   },
   "codeHost": {

@@ -3,6 +3,7 @@ import {
   updateAutomationForTarget
 } from '../hosts/automation-host-client'
 import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
+import { automationSwitched } from '#shared/automations/automation-end'
 import {
   dispatchAutomationDelete,
   dispatchAutomationUpdate,
@@ -93,13 +94,15 @@ export function createAutomationManagementActions({
   ): Promise<void> =>
     runOnRows(
       rows,
-      (row) =>
-        dispatchAutomationUpdate(
+      (row) => {
+        const updates = automationSwitched(row.automation, enabled)
+        return dispatchAutomationUpdate(
           automationDispatchContext,
           { rowKey: row.key, automationId: row.automation.id },
-          { enabled },
-          () => updateAutomationForTarget(row.automation, { enabled }, automationHostTargetFor(row))
-        ),
+          updates,
+          () => updateAutomationForTarget(row.automation, updates, automationHostTargetFor(row))
+        )
+      },
       fromSelection
     )
 

@@ -131,13 +131,13 @@ export function mergeAutomationUpdate(
     options?.destination,
     projectionContext
   )
-  const { keepDueRun, ...savedUpdates } = updates
+  const { keepDueRun, until = current.until, ...savedUpdates } = updates
   const launchSetupUpdate = applyAutomationLaunchSetupPatch(savedUpdates, current)
   // Ignore undefined values preserved by structuredClone; explicit clears use null.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: filtering removes only undefined entries from the validated patch and retains every remaining field's type.
   const definedUpdates = Object.fromEntries(
     Object.entries(launchSetupUpdate).filter(([, value]) => value !== undefined)
-  ) as Omit<AutomationUpdateInput, 'launchSetupPatch'> & Pick<Automation, 'surface'>
+  ) as Omit<AutomationUpdateInput, 'launchSetupPatch' | 'until'> & Pick<Automation, 'surface'>
   const repoId = updates.projectId ?? current.projectId
   // A bot's host is fixed, so a destination fence only checks it.
   const selectorMoveRequested =
@@ -216,6 +216,11 @@ export function mergeAutomationUpdate(
   } satisfies SentAutomation
   if (retainContexts && !Object.hasOwn(current, 'sourceContext')) {
     delete merged.sourceContext
+  }
+  delete merged.until
+  // A wait ends by itself.
+  if (until && !merged.once) {
+    merged.until = until
   }
   applyAutomationSetupTrust(merged, definedUpdates, current)
   delete merged.launchSetup

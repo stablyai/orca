@@ -121,6 +121,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   day: '--day <0-6>           Day used with weekly preset, Sunday=0',
   timezone:
     '--timezone <tz>       IANA timezone its times are in on every host (default: host clock)',
+  until: '--until <time>         When a repeating automation ends',
   enabled: '--enabled              Enable the automation',
   disabled: '--disabled             Disable the automation',
   current: '--current              Use the current Orca worktree linked Linear issue',

@@ -12,8 +12,10 @@ import {
   onceStartRetryState
 } from '#shared/automation-once'
 import { scheduledStartRetryDue } from '#shared/automations/scheduling/automation-start-retry'
+import { pastAutomationEnd } from '#shared/automations/automation-end'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
+import { isOrcadFencedAutomation } from './ownership/orcad-fenced-automation'
 import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import {
   retryScheduledStart,
@@ -37,6 +39,11 @@ export async function runDueAutomations(input: {
     tracked.length > 0
       ? ctx.store.listAutomationRunsByAutomation?.(tracked.map((automation) => automation.id))
       : undefined
+  // Turned off in the same step as the read above, before an edit or a new run can come between.
+  const ended = new Set(tracked.filter((row) => hasEnded(ctx, row, now)).map(({ id }) => id))
+  if (ended.size > 0 && input.isActive()) {
+    await ctx.runs.turnOff(ended)
+  }
   for (const automation of tracked) {
     if (!input.isActive()) {
       break
@@ -51,7 +58,7 @@ export async function runDueAutomations(input: {
     if (automation.once && (await removeFinishedWait(ctx, automation, runs))) {
       continue
     }
-    if (!automation.enabled) {
+    if (!automation.enabled || ended.has(automation.id)) {
       continue
     }
     const due = automationIsDue(automation, now, (occurrence) =>
@@ -88,9 +95,20 @@ export async function runDueAutomations(input: {
   }
 }
 
+/** Past its end, and no run still starting: turning it off would cancel that one. */
+function hasEnded({ store }: AutomationTriggerRunContext, automation: Automation, now: number) {
+  return (
+    pastAutomationEnd(automation, now) &&
+    pastAutomationEnd(automation, automation.nextRunAt) &&
+    !hasInFlightLaunch(store.listAutomationRuns(automation.id)) &&
+    !isAutomationMovingToWsl(automation) &&
+    !isOrcadFencedAutomation(store, automation)
+  )
+}
+
 /** A wait's deadline is the exact time its owner named; only a schedule is spread. */
 export function automationIsDue(
-  automation: Pick<Automation, 'once' | 'createdAt' | 'nextRunAt'>,
+  automation: Pick<Automation, 'once' | 'createdAt' | 'nextRunAt' | 'until'>,
   now: number,
   spreadMs: (occurrence: number) => number
 ): boolean {
@@ -98,7 +116,11 @@ export function automationIsDue(
   if (onceDue !== null) {
     return onceDue <= now
   }
-  return automation.nextRunAt <= now && automation.nextRunAt + spreadMs(automation.nextRunAt) <= now
+  return (
+    automation.nextRunAt <= now &&
+    automation.nextRunAt + spreadMs(automation.nextRunAt) <= now &&
+    !pastAutomationEnd(automation, automation.nextRunAt)
+  )
 }
 
 /** A pending or dispatching run (including a manual Run now) currently holds the automation's lane. */

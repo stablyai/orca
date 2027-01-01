@@ -17,6 +17,7 @@ import {
 import { onceClaimed, onceHasRetryableStartFailure, waitMadeAt } from '../../shared/automation-once'
 import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
+import { pastAutomationEnd } from '#shared/automations/automation-end'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
  *  run, and its deletion after the run. */
@@ -28,7 +29,7 @@ export type AutomationOnceEffects = {
 }
 
 export type AutomationTriggerRunContext = {
-  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'> &
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns' | 'getSshTarget'> &
     StorePartsPick<{
       automations: 'getLatestAutomationOccurrence' | 'getAutomationScheduleSpreadMs'
     }> &
@@ -317,7 +318,8 @@ async function admitEvent(
   return { run, launch: { automation, target } }
 }
 
-/** A source's late resend from before the automation existed or became a wait starts nothing. */
+/** A source's late resend from before the automation existed or became a wait starts nothing, and
+ *  neither does any event once the automation's end has passed. */
 function matchingAutomation(
   store: Pick<Store, 'listAutomations'>,
   automationId: string,
@@ -325,6 +327,7 @@ function matchingAutomation(
 ): Automation | null {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   return automation?.enabled &&
+    !pastAutomationEnd(automation, Date.now()) &&
     event.occurredAt >= waitMadeAt(automation) &&
     automation.on?.some((trigger) => trigger.id === event.triggerId)
     ? automation

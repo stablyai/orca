@@ -109,6 +109,8 @@ const AutomationAgentId = lazyZodSchema(() =>
     .refine((id) => isTuiAgent(id) || isValidCustomAcpAgentId(id), 'Invalid automation agent')
 )
 
+const AutomationUntil = lazyZodSchema(() => z.number().finite().positive())
+
 export const AutomationCreate = lazyZodSchema(() =>
   z
     .object({
@@ -124,6 +126,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       bot: AutomationBotTarget.optional(),
       on: AutomationEventTriggers,
       once: AutomationOnceParam,
+      until: AutomationUntil.optional(),
       repo: OptionalString,
       workspace: OptionalString,
       workspaceMode: AutomationWorkspaceMode,
@@ -171,6 +174,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       bot: AutomationBotTarget.optional(),
       on: AutomationEventTriggers,
       once: AutomationOnceParam,
+      until: AutomationUntil.nullable().optional(),
       repo: OptionalString,
       workspace: OptionalString,
       workspaceMode: AutomationWorkspaceMode,

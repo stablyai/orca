@@ -68,7 +68,8 @@ import {
   withWontFire
 } from './automation-event-triggers-cli'
 import { callerChat } from './automation-caller-chat'
-import { getOnceFlags } from './automation-once-flag'
+import { getOnceFlags, getUntilFlag } from './automation-once-flag'
+import { automationSwitched } from '#shared/automations/automation-end'
 import { watchPrCreateFlags } from './automation-watch-pr'
 
 type AutomationUpdateParams = AutomationUpdateInput & {
@@ -121,13 +122,14 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const setupDecision = getAutomationSetupFlag(flags)
     const on = getEventTriggersFlag(flags)
     const once = getOnceFlags(flags)
+    const until = getUntilFlag(flags) ?? undefined
     const schedule = getCreateScheduleFlag(flags, on, once)
     const bot = await getBotTargetFlags(flags, client, on, schedule, once)
     if (!bot && flags.has('item')) {
       throw new RuntimeClientError('invalid_argument', "--item goes with --bot: a bot's own item")
     }
     if (bot) {
-      const saved = await createBotAutomation(client, flags, bot, schedule, on, once)
+      const saved = await createBotAutomation(client, flags, bot, schedule, on, once, until)
       printSavedAutomation(saved, json, on)
       return
     }
@@ -154,6 +156,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...getTimezoneFlags(flags),
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),
+      until,
       ...schedule
     } satisfies AutomationCreateParams
     const result = await createRepoAutomation(client, target, create)
@@ -200,13 +203,15 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...(on ? { on } : {}),
       ...schedule
     } satisfies AutomationUpdateParams
-    await assertAutomationFieldsSupported(client, updates)
+    await assertAutomationFieldsSupported(client, { ...updates, until: flags.get('until') })
     const { owner: expectedOwner, automation: current } = await resolveAutomationMutationState(
       client,
       id
     )
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
     const once = getOnceFlags(flags, current)
+    const until = getUntilFlag(flags, current)
+    const turnedOn = updates.enabled ? automationSwitched(current, true) : {}
     assertAutomationSetupMode(
       setupDecision,
       updates.workspaceMode ?? (target.workspace ? 'existing' : current.workspaceMode)
@@ -229,11 +234,16 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
         ...updates,
         ...(precheck !== undefined ? { precheck } : {}),
         ...(once ? { once } : {}),
+        ...turnedOn,
+        ...(until !== undefined ? { until } : {}),
         ...(bot ? { bot } : {})
       },
       ...callerChat()
     })
     printSavedAutomation(result, json, on, current)
+    if (turnedOn.until === null && until === undefined && !json) {
+      writeStdoutLine('Its end date had passed and was removed: it now runs until you turn it off.')
+    }
     const pinned = result.result.automation.bot?.agentSetup
     // Only a setup taken from the bot's current agent is a pin; another agent was asked for.
     if (liveBot && pinned?.agent === liveBot.agent && !json) {

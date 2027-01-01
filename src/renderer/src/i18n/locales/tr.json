@@ -31625,6 +31625,11 @@
       "resume_other": "{{count}} otomasyonu sürdür",
       "delete_one": "{{count}} otomasyonu sil…",
       "delete_other": "{{count}} otomasyonu sil…"
+    },
+    "end": {
+      "ended": "Sona erdi: {{date}}",
+      "ends": "Sona erecek: {{date}}",
+      "noMoreRuns": "Başka çalıştırma yok"
     }
   },
   "codeHost": {

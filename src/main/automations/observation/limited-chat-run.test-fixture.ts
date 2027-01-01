@@ -202,6 +202,7 @@ export function setupLimitEvents() {
     store: {
       listAutomations: () => [auto],
       listAutomationRuns: () => runs.toReversed(),
+      getSshTarget: () => undefined,
       parts: {
         automations: {
           getLatestAutomationOccurrence: () => null,
@@ -223,6 +224,7 @@ export function setupLimitEvents() {
       },
       updateRun: fail,
       commitRun: fail,
+      turnOff: fail,
       repeatSkip: nil,
       advanceNextRun: async () => auto
     },

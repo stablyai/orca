@@ -170,6 +170,7 @@ export class RuntimeAutomationController {
           ...(botTarget ? { bot: botTarget } : {}),
           ...(on ? { on } : {}),
           ...(input.once ? { once: input.once } : {}),
+          ...(input.until ? { until: input.until } : {}),
           projectId: target.projectId,
           workspaceMode: target.workspaceMode,
           workspaceId: target.workspaceId,

@@ -133,6 +133,9 @@ export function automationMoveRevision(
   if (fields.has('setupDecision')) {
     updates.setupDecision = definition.setupDecision ?? (copy.setupDecision ? 'skip' : undefined)
   }
+  if (fields.has('until')) {
+    updates.until = definition.until ?? null
+  }
   if (fields.has('launchSetupPatch')) {
     const setup = automationCanonicalLaunchSetup(applyAutomationLaunchSetupPatch(definition))
     delete updates.extraAgentArgs

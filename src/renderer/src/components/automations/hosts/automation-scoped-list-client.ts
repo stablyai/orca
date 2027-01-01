@@ -41,7 +41,9 @@ import {
 } from './automation-capability-probe'
 import {
   AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY,
-  AUTOMATION_LIST_HOST_SCOPE_UPDATE_REQUIRED_MESSAGE
+  AUTOMATION_LIST_HOST_SCOPE_UPDATE_REQUIRED_MESSAGE,
+  AUTOMATION_UNTIL_RUNTIME_CAPABILITY,
+  AUTOMATION_UNTIL_UPDATE_REQUIRED_MESSAGE
 } from '#shared/automations/automation-runtime-capabilities'
 
 export class AutomationListResponseError extends Error {
@@ -347,6 +349,13 @@ export async function createAutomationForDestination(
 ): Promise<Automation> {
   if (input.creationKey) {
     await assertAutomationCreateIdempotencySupported(authority)
+  }
+  if (input.until !== undefined) {
+    await assertAuthorityCapability(
+      authority,
+      AUTOMATION_UNTIL_RUNTIME_CAPABILITY,
+      AUTOMATION_UNTIL_UPDATE_REQUIRED_MESSAGE
+    )
   }
   const status = await assertOwnerFencingSupported(authority)
   // Why before create: a move is create-then-delete and must refuse before mutating anything.

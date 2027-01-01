@@ -110,6 +110,7 @@ export function disableAutomations(
   return disabled
 }
 
+/** The latest occurrence by `now`, none after the automation's end. */
 export function getLatestAutomationOccurrence(
   automation: Automation,
   authority: AutomationStorageAuthority,
@@ -118,7 +119,7 @@ export function getLatestAutomationOccurrence(
   return latestAutomationOccurrenceAtOrBefore(
     automation.rrule,
     automation.dtstart,
-    now,
+    Math.min(now, automation.until ?? now),
     automationScheduleZone(automation, authority)
   )
 }

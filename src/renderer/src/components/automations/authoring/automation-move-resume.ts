@@ -54,6 +54,7 @@ const FIELD_GROUPS: readonly (readonly (keyof Automation)[])[] = [
   ['prompt'],
   ['precheck'],
   ['missedRunGraceMinutes'],
+  ['until'],
   ['sourceContext']
 ]
 

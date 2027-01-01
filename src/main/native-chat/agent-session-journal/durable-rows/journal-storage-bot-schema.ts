@@ -138,6 +138,7 @@ export const storedAutomationSaved = {
       dtstart: z.number(),
       rrule: z.string(),
       workspaceId: z.string().nullable(),
+      until: z.number().optional(),
       on: z
         .array(
           z.object({

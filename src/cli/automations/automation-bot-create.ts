@@ -34,6 +34,7 @@ import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
 import { callerChat } from './automation-caller-chat'
+import { assertAutomationFieldsSupported } from './automation-host-support'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
 import type { AutomationOnce } from '../../shared/automation-once'
@@ -283,8 +284,10 @@ export async function createBotAutomation(
   { bot, target }: { bot: Bot; target: AutomationBotTarget },
   schedule: { rrule: string; dtstart: number },
   on: AutomationEventTrigger[] | undefined,
-  once?: AutomationOnce
+  once?: AutomationOnce,
+  until?: number
 ) {
+  await assertAutomationFieldsSupported(client, { until })
   // Checked here too, since an older host saves the rule and it never fires.
   const refusal = botEventTriggerRefusal(bot, on ?? [])
   if (refusal) {
@@ -305,6 +308,7 @@ export async function createBotAutomation(
     ...schedule,
     ...(on?.length ? { on } : {}),
     ...(once ? { once } : {}),
+    ...(until ? { until } : {}),
     ...callerChat(),
     ...(runsInDefault ? { runsInDefault: true } : {})
   })

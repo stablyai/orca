@@ -1,6 +1,8 @@
 import {
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
-  AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY
+  AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY,
+  AUTOMATION_UNTIL_RUNTIME_CAPABILITY,
+  AUTOMATION_UNTIL_UPDATE_REQUIRED_MESSAGE
 } from '../../shared/automations/automation-runtime-capabilities'
 import {
   EXTRA_AGENT_ARGS_HOST_UPDATE_REQUIRED,
@@ -19,10 +21,10 @@ export async function readAutomationHostCapabilities(client: RuntimeClient) {
 // Older runtimes silently strip these fields and would run without the requested arguments or setup choice.
 export async function assertAutomationFieldsSupported(
   client: RuntimeClient,
-  fields: { extraAgentArgs?: string; setupDecision?: 'run' | 'skip' }
+  fields: { extraAgentArgs?: string; setupDecision?: 'run' | 'skip'; until?: unknown }
 ) {
   const needsExtraAgentArgs = hasExtraAgentArgs(fields.extraAgentArgs)
-  if (!needsExtraAgentArgs && fields.setupDecision === undefined) {
+  if (!needsExtraAgentArgs && !fields.setupDecision && fields.until === undefined) {
     return
   }
   const capabilities = await readAutomationHostCapabilities(client)
@@ -37,6 +39,9 @@ export async function assertAutomationFieldsSupported(
     !capabilities.includes(AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY)
   ) {
     throw new RuntimeClientError('incompatible_runtime', SETUP_CHOICE_HOST_UPDATE_REQUIRED)
+  }
+  if (fields.until !== undefined && !capabilities.includes(AUTOMATION_UNTIL_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError('incompatible_runtime', AUTOMATION_UNTIL_UPDATE_REQUIRED_MESSAGE)
   }
   return capabilities
 }

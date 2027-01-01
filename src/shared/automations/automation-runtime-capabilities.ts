@@ -29,6 +29,11 @@ export const AUTOMATION_RESULT_PLACES_RUNTIME_CAPABILITY = 'automations.result-p
 // Someone a bot is shared with lists and changes the automations they made; older hosts refuse them all.
 export const AUTOMATION_TEAMMATE_OWN_RUNTIME_CAPABILITY = 'automations.teammate-own.v1' as const
 
+// Older hosts drop the end and run on.
+export const AUTOMATION_UNTIL_RUNTIME_CAPABILITY = 'automations.until.v1' as const
+export const AUTOMATION_UNTIL_UPDATE_REQUIRED_MESSAGE =
+  "This host's Orca is too old for automations with an end date. Update Orca on that host and try again."
+
 export const AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY = 'automations.launch-setup.v1' as const
 
 export const AUTOMATION_RUNTIME_CAPABILITIES = [
@@ -41,7 +46,8 @@ export const AUTOMATION_RUNTIME_CAPABILITIES = [
   AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY,
   AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY,
   AUTOMATION_RESULT_PLACES_RUNTIME_CAPABILITY,
-  AUTOMATION_TEAMMATE_OWN_RUNTIME_CAPABILITY
+  AUTOMATION_TEAMMATE_OWN_RUNTIME_CAPABILITY,
+  AUTOMATION_UNTIL_RUNTIME_CAPABILITY
 ] as const
 
 export const AUTOMATION_RUNTIME_CLIENT_CAPABILITIES = [

@@ -7,7 +7,7 @@ import { AutomationService } from './automation-service'
 import { runScheduledOccurrence } from './automation-trigger-runs'
 import { resolveAutomationRunTarget } from './ownership/run-target-resolution'
 import { updatedAutomationSchedule } from '../persistence/scheduling-automations/automation-schedule-operations'
-import { AGENT_HOME, bot, storeWith } from './automation-launch.test-fixture'
+import { AGENT_HOME, bot, hold, storeWith } from './automation-launch.test-fixture'
 import type { AutomationCreateInput } from '#shared/automations/automation-definition'
 import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import { WAIT_EXPIRY_MS } from '#shared/automation-once'
@@ -227,6 +227,43 @@ describe('a recurring run whose agent fails to start', () => {
     await runFor(30)
     service.stop()
     expect(launches).toHaveLength(1)
+  })
+
+  it('turns off after its end, never under a last run that is still starting', async () => {
+    const { store, automation } = await storeWith({
+      rrule: '* * * * *',
+      bot: { botId: bot.id, runsIn: 'chat', chat: { sessionId: 'home-chat' }, resultsTo: 'chat' }
+    })
+    const until = automation.nextRunAt
+    store.updateAutomation(automation.id, { until })
+    const starting = hold(undefined)
+    const launched: number[] = []
+    const service = new AutomationService(store, {
+      botDispatcher: Object.assign(
+        async ({ run }: { run: { scheduledFor: number } }) => {
+          launched.push(run.scheduledFor)
+          return {
+            sessionKind: 'chat' as const,
+            chatSessionId: 'home-chat',
+            workspaceId: 'f1',
+            terminalSessionId: null,
+            completion: Promise.resolve({ status: 'completed' as const })
+          }
+        },
+        { prepare: () => starting.held }
+      )
+    })
+    const statuses = () => store.listAutomationRuns(automation.id).map((run) => run.status)
+    service.start()
+    await vi.advanceTimersByTimeAsync(until + 1_000 - Date.now())
+    await vi.waitFor(() => expect(statuses()).toEqual(['dispatching']))
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    starting.release()
+    await vi.waitFor(() => expect(statuses()).toEqual(['completed']))
+    await vi.advanceTimersByTimeAsync(2 * MINUTE)
+    service.stop()
+    expect(launched).toEqual([until])
+    expect(store.listAutomations()[0]?.enabled).toBe(false)
   })
 
   it('waits while its project moves to a WSL host, then runs the slot once', async () => {

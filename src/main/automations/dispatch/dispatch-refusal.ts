@@ -9,6 +9,7 @@ import {
 } from '../ownership/run-target-resolution'
 import type { AutomationRunWriter } from '../run-history/run-writer'
 import { wslMoveRepoBackoff } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
+import { pastAutomationEnd } from '#shared/automations/automation-end'
 import { isOrcadFencedAutomation } from '../ownership/orcad-fenced-automation'
 import type { AutomationRunEvent } from '#shared/automation-event-triggers'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -182,7 +183,8 @@ export const SCHEDULER_TICK_MS = 60 * 1000
 /** How late past grace a run may start: one tick to reach it and one for jitter. */
 const LATE_START_TOLERANCE_MS = 2 * SCHEDULER_TICK_MS
 
-/** Whether a run starting now is past grace plus tolerance; the wake gate's own wait never counts. */
+/** Whether a run starting now is past grace plus tolerance; the wake gate's own wait never counts.
+ *  Once its automation's end has passed only the tolerance is left. */
 export function missedBeyondGrace(input: {
   automation: Automation
   scheduledFor: number
@@ -191,7 +193,9 @@ export function missedBeyondGrace(input: {
   /** A scheduled run's spread after its occurrence, which is not lateness. */
   spreadMs?: number
 }): boolean {
-  const graceMs = input.automation.missedRunGraceMinutes * 60 * 1000
+  const graceMs = pastAutomationEnd(input.automation, input.now)
+    ? 0
+    : input.automation.missedRunGraceMinutes * 60 * 1000
   const lateMs = input.now - input.wakeGateDelayMs - input.scheduledFor - (input.spreadMs ?? 0)
   return lateMs > graceMs + LATE_START_TOLERANCE_MS
 }

@@ -73,6 +73,7 @@ function stubTriggerContext({
       commitRun: async () => {
         throw new Error('unexpected commitRun')
       },
+      turnOff: async () => undefined,
       ...runs
     }
   }
@@ -109,6 +110,7 @@ describe('runOnceDue expiry without a deadline', () => {
       store: {
         listAutomations: () => [automation],
         listAutomationRuns: () => runs,
+        getSshTarget: () => undefined,
         parts: {
           automations: {
             getLatestAutomationOccurrence: () => null,

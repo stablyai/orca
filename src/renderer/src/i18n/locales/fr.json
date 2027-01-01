@@ -32413,6 +32413,11 @@
       "delete_one": "Supprimer {{count}} automatisation…",
       "delete_many": "Supprimer {{count}} automatisations…",
       "delete_other": "Supprimer {{count}} automatisations…"
+    },
+    "end": {
+      "ended": "Terminée : {{date}}",
+      "ends": "Se termine : {{date}}",
+      "noMoreRuns": "Plus aucune exécution"
     }
   },
   "codeHost": {

@@ -5,6 +5,7 @@ import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import type { Bot } from '#shared/bot-types'
 import type { BotActivity } from '#shared/bots/work/bot-activity-model'
 import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import { pastAutomationEnd } from '#shared/automations/automation-end'
 import { shownNextRunAt } from '#shared/automations/scheduling/automation-schedule-spread'
 import { botTidyUp, parseTidyUpTime } from '#shared/bots/soul-memory/bot-tidy-up'
 import { botUpcomingRows, type BotUpcomingRow } from './bot-upcoming-rows'
@@ -70,7 +71,10 @@ function automationFacts(
   return {
     failed,
     running: isRunning,
-    nextAt: hasAutomationSchedule(automation) ? startingOrAhead(automation.nextRunAt, now) : null,
+    nextAt:
+      hasAutomationSchedule(automation) && !pastAutomationEnd(automation, automation.nextRunAt)
+        ? startingOrAhead(automation.nextRunAt, now)
+        : null,
     exactNext: true,
     mark,
     runFacts: row.lastRun ? `${row.lastRun.status}@${row.lastRun.at}` : ''
