@@ -69,33 +69,15 @@ function shortenedPathLabel(label: string, target: string): string | undefined {
     return undefined
   }
   const normalizedTarget = canonicalizeWindowsDrive(normalizePath(target))
-  if (normalizedLabel === normalizedTarget) {
+  const targetPath = parseFileLinkLocation(normalizedTarget)?.pathText
+  if (normalizedLabel === normalizedTarget || normalizedLabel === targetPath) {
     return fileNameFromTarget(target)
   }
-  const destination = parseFileLinkLocation(normalizedTarget)
-  if (normalizedLabel === destination?.pathText) {
-    return fileNameFromTarget(target)
-  }
-  if (!destination || !/^(?:[a-z]:)?\//.test(normalizedLabel)) {
-    return undefined
-  }
-  const source = parseFileLinkLocation(normalizedLabel)
-  if (source?.pathText !== destination.pathText) {
-    return undefined
-  }
-  // Keep the label's location for a fragment or a plain path. Only supplement a
-  // line-only destination when the label supplies a column on that same line.
-  if (normalizedTarget === destination.pathText) {
-    return fileNameFromTarget(trimmed)
-  }
-  if (
-    source.column !== null &&
-    source.line === destination.line &&
-    /^:\d+$/.test(normalizedTarget.slice(destination.pathText.length))
-  ) {
-    return `${fileNameFromTarget(target)}:${source.column}`
-  }
-  return fileNameFromTarget(target)
+  // Why the label's own location: only its folders may go, never a line, column or range it names.
+  return /^(?:[a-z]:)?\//.test(normalizedLabel) &&
+    parseFileLinkLocation(normalizedLabel)?.pathText === targetPath
+    ? fileNameFromTarget(trimmed)
+    : undefined
 }
 
 /** Bare Markdown destinations break on whitespace or unbalanced parens; keep `<...>` when needed. */

@@ -47,13 +47,14 @@ describe('unwrapLocalLinks', () => {
       '[/demo/a.ts:8:3](/demo/a.ts:8)',
       '[/demo/a.ts:8:3](/demo/a.ts:9)',
       '[/demo/a.ts:8:3](/demo/a.ts:8:5)',
+      '[/demo/a.ts:8-12](/demo/a.ts:8)',
       '[/other/a.ts:42](/demo/a.ts)',
       '[D:/src/a.ts:42](C:/src/a.ts)',
       '[Read more](/demo/a.ts)',
       '[docs](https://example.com/a.ts#L42)'
     ].join(' ')
     expect(unwrapLocalLinks(reply)).toBe(
-      'a.ts:42 a.ts:42:7 a.ts:8:3 a.ts:9 a.ts:8:5 /other/a.ts:42 D:/src/a.ts:42 Read more [docs](https://example.com/a.ts#L42)'
+      'a.ts:42 a.ts:42:7 a.ts:8:3 a.ts:8:3 a.ts:8:3 a.ts:8-12 /other/a.ts:42 D:/src/a.ts:42 Read more [docs](https://example.com/a.ts#L42)'
     )
   })
 
