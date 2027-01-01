@@ -11,14 +11,14 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { selectOrchestrationWorkerWorkspaceLabel } from '@/lib/orchestration-worker-workspace-label'
+import { selectOrchestrationWorkerWorkspaceLabel } from '@/components/bots/work/orchestration-worker-workspace-label'
 import { stopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   sessionWorkerLook,
   sessionWorkerRestingLabel,
   type SessionWorkerLook
-} from '@/lib/orchestration-session-worker-status'
+} from '@/components/bots/work/orchestration-session-worker-status'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { useAppStore } from '@/store'
 import { formatNativeChatDuration } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -133,7 +133,8 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
       <div
         className={cn(
-          'group/worker flex w-full min-w-0 items-start gap-1 rounded-sm hover:bg-accent has-[[data-state=open]]:bg-accent',
+          'group/worker flex w-full min-w-0 items-start gap-1 rounded-sm',
+          props.onOpen && 'hover:bg-accent has-[[data-state=open]]:bg-accent',
           props.nested && 'relative'
         )}
       >
@@ -148,7 +149,11 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
               ) : badge ? (
                 <NativeChatEventIcon
                   badge={badge}
-                  badgeClassName="bg-background group-hover/worker:bg-accent group-has-[[data-state=open]]/worker:bg-accent"
+                  badgeClassName={cn(
+                    'bg-background',
+                    props.onOpen &&
+                      'group-hover/worker:bg-accent group-has-[[data-state=open]]/worker:bg-accent'
+                  )}
                 >
                   <AgentTypeIcon agentType={worker?.agent ?? null} size={14} />
                 </NativeChatEventIcon>

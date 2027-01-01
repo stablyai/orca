@@ -12,7 +12,7 @@ export const MAX_ACTIVE_BRANCHES = 8
 /** A selection nobody has re-asserted for a whole no-review interval is not current. */
 export const ACTIVE_CLAIM_TTL_MS = NO_REVIEW_REFRESH_INTERVAL_MS
 
-export const LOOKUP_BACKOFF_BASE_MS = 60_000
+const LOOKUP_BACKOFF_BASE_MS = 60_000
 export const LOOKUP_BACKOFF_MAX_MS = 15 * 60_000
 
 /** Detect hangs across chained bounded operations; this is a total hang deadline, not a latency target. */

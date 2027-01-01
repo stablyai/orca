@@ -2,22 +2,23 @@
 import { act } from 'react'
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeBot } from '../../automations/automations-page-fixtures'
 import type { GoogleHostView } from '../google/google-connect-client'
 // Loaded up front, so the lazy dialog never waits on a slow import.
 import '../google/GoogleHostChoiceDialog'
 import '../plugin-chat/BotPluginSetupDialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
-import { refreshBotSlack } from '@/lib/bot-slack-state'
+import { refreshBotSlack } from '@/lib/bots/connectors/bot-slack-state'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
 import type { Bot } from '#shared/bot-types'
 import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contract'
-import { TooltipProvider } from '../../ui/tooltip'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { BotWhoCanAskPicker } from '../access/BotWhoCanAskPicker'
+import { BotLarkSetupDialog } from '../lark/BotLarkSetupDialog'
 import { BotSlackCard } from '../slack/BotSlackCard'
 import { useSlackWhoCanAsk } from '../slack/use-slack-who-can-ask'
 import { pluginSetup } from '../plugin-chat/plugin-setup-request'
@@ -82,6 +83,72 @@ it('opens the host choice only for the latest Connect Google read', async () => 
   await act(async () => second(noApp))
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+/** The Feishu/Lark setup; its computer leaves each QR code unanswered until `qr` is called. */
+function openLarkSetup() {
+  const sent: { method: string; params: unknown }[] = []
+  const qr: ((reply: unknown) => void)[] = []
+  const call = async ({ method, params }: { method: string; params?: unknown }) => {
+    if (!method.startsWith('bots.lark.')) {
+      throw new Error('test')
+    }
+    sent.push({ method: method.slice('bots.lark.'.length), params })
+    const result =
+      method === 'bots.lark.startQr'
+        ? await new Promise((resolve) => qr.push(resolve))
+        : { ok: false, error: 'network_error' }
+    return { ok: true, result }
+  }
+  vi.stubGlobal('api', { ...window.api, runtime: { ...window.api?.runtime, call } })
+  render(
+    <TooltipProvider>
+      <BotLarkSetupDialog bot={makeBot()} open onOpenChange={() => {}} />
+    </TooltipProvider>,
+    { wrapper: ConfirmationDialogProvider }
+  )
+  const click = (name: string | RegExp) =>
+    act(async () => void fireEvent.click(screen.getByRole('button', { name })))
+  return { sent, qr, click }
+}
+
+it('keeps the typed Feishu/Lark keys on the way back, and sends them only to the one picked last', async () => {
+  const { sent, click } = openLarkSetup()
+  const typed = () =>
+    ['App ID', 'App Secret'].map((name) => screen.getByLabelText<HTMLInputElement>(name).value)
+  await click(/^Feishu/)
+  await click('Set up manually')
+  const keys = ['cli_a1b2c3d4e5f60001', 'demo-secret-0001']
+  fireEvent.change(screen.getByLabelText('App ID'), { target: { value: keys[0] } })
+  fireEvent.change(screen.getByLabelText('App Secret'), { target: { value: keys[1] } })
+  await click('Back')
+  await click(/^Lark/)
+  await click('Set up manually')
+  expect(typed()).toEqual(keys)
+  await click('Connect')
+  const logins = sent.filter(({ method }) => method === 'connectManual')
+  expect(logins.map(({ params }) => params)).toEqual([
+    expect.objectContaining({
+      region: 'lark',
+      appId: 'cli_a1b2c3d4e5f60001',
+      appSecret: 'demo-secret-0001'
+    })
+  ])
+})
+
+it('ends a Feishu/Lark QR code that arrives after going back', async () => {
+  const { sent, qr, click } = openLarkSetup()
+  await click(/^Feishu/)
+  await click('Back')
+  const session = { sessionId: 'late', verificationUriComplete: 'https://open.feishu.cn/late' }
+  await act(async () =>
+    qr[0]({
+      ok: true,
+      value: { ...session, region: 'feishu', intervalSec: 5, expiresAt: 4_000_000_000_000 }
+    })
+  )
+  expect(screen.getByRole('button', { name: /^Lark/ })).toBeTruthy()
+  expect(sent).toContainEqual({ method: 'cancelQr', params: { sessionId: 'late' } })
 })
 
 // The setup was open when its bot went on a team: every refused read was asked again, without an end.

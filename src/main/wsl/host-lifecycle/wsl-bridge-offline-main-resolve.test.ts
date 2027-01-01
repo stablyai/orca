@@ -26,7 +26,7 @@ import {
   wslBridgeHoldReasons,
   type WslBridgeProjectRoots,
   type WslHostSetupAttempt
-} from './wsl-host-setup-failures'
+} from './setup-failures/wsl-host-setup-failures'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
@@ -70,7 +70,7 @@ import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
 import { WslOrcadConnectionSupersededError } from '../orcad/connection/wsl-orcad-connection-errors'
 import type * as RegistryId from '../discovery/wsl-distro-registry-id'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
-import type * as FailuresFile from './wsl-host-setup-failures-file'
+import type * as FailuresFile from './setup-failures/wsl-host-setup-failures-file'
 import {
   computer,
   DAY,
@@ -112,7 +112,7 @@ const saves = vi.hoisted((): { last: Promise<void>; disk: Promise<void> | null }
   last: Promise.resolve(),
   disk: null
 }))
-vi.mock('./wsl-host-setup-failures-file', async (importOriginal) => {
+vi.mock('./setup-failures/wsl-host-setup-failures-file', async (importOriginal) => {
   const file = await importOriginal<typeof FailuresFile>()
   return {
     ...file,
@@ -854,13 +854,13 @@ it.each<[string, boolean, boolean, string[]]>([
   let isWanted = true
   const start = notingUsersStart(async (_distro, stillWanted) => {
     if (goesOn) {
-      stillWanted()
+      await stillWanted()
     }
     notingLeftBehind('Ubuntu', ready('Ubuntu'))
     isWanted = wanted
     throw new Error('wsl_move_window_unavailable')
   })
-  await expect(start('Ubuntu', () => isWanted, {}, 'user')).rejects.toThrow()
+  await expect(start('Ubuntu', async () => isWanted, {}, 'user')).rejects.toThrow()
   expect(await wslBridgeHoldReasons()).toEqual(reasons)
 })
 

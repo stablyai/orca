@@ -26,8 +26,8 @@ import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purg
 import { projectRemovalTargets } from './removal-unsaved-files'
 import { useRemovalLostTextLines, useRemovedTwinEntityIds } from './use-removal-lost-texts'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { useRemovedWslDistro } from '@/components/wsl-move/use-removed-wsl-distro'
-import { removeWslMoveLeftOutFolder } from '@/components/wsl-move/wsl-move-left-out-project'
+import { useRemovedWslDistro } from '@/components/wsl-move/distro-offline/use-removed-wsl-distro'
+import { removeWslMoveLeftOutFolder } from '@/components/wsl-move/move-dialog/wsl-move-left-out-project'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -37,7 +37,7 @@ import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dial
 import {
   wslMoveOpenChatsClose,
   wslMoveRemoveLeavesHistory
-} from '@/components/wsl-move/wsl-move-left-out-copy'
+} from '@/components/wsl-move/move-dialog/wsl-move-left-out-copy'
 
 // NUL cannot occur in project names, so translated name-token splitting is unambiguous.
 const NAME_TOKEN = '\u0000'

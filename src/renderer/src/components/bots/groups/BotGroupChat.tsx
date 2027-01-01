@@ -169,10 +169,16 @@ export function BotGroupChat({
   useBotGroupTranscriptRows(rows, 'room', ownerRowList)
   const revealRow = useRef<((messageId: string) => boolean) | null>(null)
   const mountedRows = useRef<(() => readonly NativeChatRailVirtualItem[]) | null>(null)
+  const cancelRestore = useRef<(() => void) | null>(null)
+  const onReaderScroll = useCallback(() => {
+    stopLoading()
+    cancelRestore.current?.()
+  }, [stopLoading])
   const follow = useBotTranscriptFollow({
     rows,
     revealRow,
-    onReaderScroll: stopLoading,
+    cancelRestoreRef: cancelRestore,
+    onReaderScroll,
     itemCount: messages.reduce(
       (count, message) =>
         count +
@@ -264,7 +270,12 @@ export function BotGroupChat({
     [roomScope, group, localBots]
   )
 
-  const { jumpToLatest, scrollMessageToTop } = follow
+  const { jumpToLatest: followJumpToLatest, scrollMessageToTop } = follow
+  const jumpToLatest = useCallback(() => {
+    // Cancel any pending clamped restore so later visual growth does not undo the jump to end.
+    cancelRestore.current?.()
+    followJumpToLatest()
+  }, [followJumpToLatest])
   // This visit takes a notification click's request from the tab, so leaving the room ends it.
   const [asked, setAsked] = useNativeChatViewState<object | null>('bot-group-show-latest', null)
   const [latestAsked, setLatestAsked] = useState<object | null>(null)
@@ -326,7 +337,7 @@ export function BotGroupChat({
               toolRunScroll={follow.toolRunScroll}
               forwardedGesture={follow.forwardedGesture}
               showJump={follow.showJump}
-              onJump={follow.jumpToLatest}
+              onJump={jumpToLatest}
               deferToolRunMount
               memoryKey={`bot-group:${roomId}`}
               overlays={
@@ -392,6 +403,8 @@ export function BotGroupChat({
                       readerAtEnd={follow.readerAtEnd}
                       leaveEnd={follow.leaveEnd}
                       showLatest={isFront && latestAsked ? showLatest : null}
+                      repinIfFollowing={follow.repinIfFollowing}
+                      recordApplicationGeometry={follow.recordApplicationGeometry}
                       ownerRows={ownerRows}
                       roomContext={roomContext}
                       fileContexts={fileContexts}
@@ -402,6 +415,7 @@ export function BotGroupChat({
                       onReply={reply}
                       revealRef={revealRow}
                       rowsRef={mountedRows}
+                      cancelRestoreRef={cancelRestore}
                       scrollMessageToTop={scrollMessageToTop}
                       unaskedOwnerIds={unaskedOwnerIds}
                     />

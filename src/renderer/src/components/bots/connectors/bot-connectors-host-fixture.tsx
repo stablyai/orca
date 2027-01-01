@@ -4,8 +4,8 @@ import { subscribeThroughCall } from '@/component-fixtures/fixture-runtime-subsc
 import React from 'react'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
-import { refreshBotGitHub } from '@/lib/bot-github-state'
-import { refreshBotLinear } from '@/lib/bot-linear-state'
+import { refreshBotGitHub } from '@/lib/bots/connectors/bot-github-state'
+import { refreshBotLinear } from '@/lib/bots/connectors/bot-linear-state'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { resetComposioClientForTest } from '../composio/composio-client'
 import { resetBotToolSignInsForTest } from '../tools/bot-tools-client'
@@ -108,6 +108,8 @@ export type StubOptions = {
   googleSetupRunning?: boolean
   /** Whose name the first bot works under in Linear. */
   linearWorksAs?: ConnectorWorksAs
+  /** Whose name the first bot works under on GitHub. */
+  gitHubWorksAs?: ConnectorWorksAs
   /** gh is signed out on the host the bot runs on. */
   ghSignedOut?: boolean
   /** The bot's hooks and the calls each one lists; none by default. */
@@ -210,7 +212,10 @@ export function stub(options: StubOptions): void {
             linkedAccounts: []
           }
         ],
-        ...(options.ghSignedOut ? { gh: 'signed-out' } : {})
+        ...(options.ghSignedOut ? { gh: 'signed-out' } : {}),
+        ...(options.gitHubWorksAs
+          ? { worksAs: [{ botId: base.id, as: options.gitHubWorksAs, mayConnect: true }] }
+          : {})
       }
     }),
     users: notAnswered,
