@@ -208,7 +208,7 @@ function DeleteWorktreeFailureToastBody({
       toast.dismiss(toastId)
     }
   }, [listed, toastId])
-  // A folder workspace has no dialog to ask in: its button deletes at once.
+  // Deleting a folder workspace leaves its files on disk, so its button does not ask.
   const asksInDialog = onRunScriptAgain !== undefined
   // The question would take the open dialog's place, and what is typed there.
   const waitsForDialog = useAppStoreKey('activeModal', (modal) => asksInDialog && modal !== 'none')
