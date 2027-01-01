@@ -1,6 +1,5 @@
 // Shared tool activity/copy for direct English mobile rows and desktop i18n fallbacks.
 
-import { nativeChatCommandRow } from './native-chat-command-row'
 import { describeToolInput } from './native-chat-tool-summary'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 
@@ -75,20 +74,6 @@ export function formatActiveToolLabel(descriptor: NativeChatActiveToolDescriptor
     .replaceAll('{{toolName}}', descriptor.toolName)
 }
 
-/** Tense-free command/tool arguments; surrounding activity text carries state so this never claims a just-finished call still runs. */
-export function describeLatestToolCall(call: NativeChatToolCallBlock): {
-  label: string
-  /** The whole command `label` stands for; null when the call is not a command. */
-  command: string | null
-} {
-  const { toolName, preview, isCommand } = describeActiveToolCall(call)
-  if (isCommand) {
-    const row = nativeChatCommandRow(toolName, call.input)
-    return { label: row?.text || preview || toolName, command: row?.command ?? null }
-  }
-  return { label: preview ? `${toolName} ${preview}` : toolName, command: null }
-}
-
 /** Newest active call; lifecycle-less blocks count only during a known working turn so restored orphan calls cannot spin forever. */
 export function selectActiveToolCall(
   blocks: readonly NativeChatBlock[],
@@ -97,12 +82,21 @@ export function selectActiveToolCall(
   if (activeTurnIsWorking === false) {
     return null
   }
+  const settledCallIds = new Set<string>()
+  for (const block of blocks) {
+    if (block.type === 'tool-result' && block.callId) {
+      settledCallIds.add(block.callId)
+    }
+  }
   for (let index = blocks.length - 1; index >= 0; index--) {
     const call = blocks[index]
     if (
       call &&
       isToolCallBlock(call) &&
-      (call.state === 'running' || (call.state == null && activeTurnIsWorking === true))
+      (call.state === 'running' ||
+        (call.state == null &&
+          activeTurnIsWorking === true &&
+          !(call.callId && settledCallIds.has(call.callId))))
     ) {
       return call
     }

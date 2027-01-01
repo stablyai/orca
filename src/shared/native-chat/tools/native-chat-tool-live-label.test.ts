@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { selectActiveToolCall } from './native-chat-tool-activity'
 import { nativeChatToolCategory, nativeChatToolIconName } from './native-chat-tool-icon'
 import { formatNativeChatLiveToolLabel } from './native-chat-tool-line-label'
 import { nativeChatToolRunHeader } from './native-chat-tool-run-header'
@@ -69,5 +70,21 @@ describe('plan-mode classification and live tool labels', () => {
       label: 'Check working tree',
       command: 'git status --short'
     })
+  })
+
+  it('ignores stateless tool calls that already have a paired tool result', () => {
+    const call = {
+      type: 'tool-call' as const,
+      callId: 'done-1',
+      name: 'bash',
+      input: { command: 'echo ok' }
+    }
+    const result = {
+      type: 'tool-result' as const,
+      callId: 'done-1',
+      output: 'ok'
+    }
+    expect(selectActiveToolCall([call], { activeTurnIsWorking: true })).toBe(call)
+    expect(selectActiveToolCall([call, result], { activeTurnIsWorking: true })).toBeNull()
   })
 })

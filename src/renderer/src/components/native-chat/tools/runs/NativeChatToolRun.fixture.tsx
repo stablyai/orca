@@ -1,4 +1,4 @@
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import type {
   NativeChatBlock,
   NativeChatToolCallBlock
@@ -6,12 +6,12 @@ import type {
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
   nativeChatAppearanceStyle
-} from '../../appearance/native-chat-appearance-style'
+} from '@/components/native-chat/appearance/native-chat-appearance-style'
 import {
   NativeChatLiveStepScope,
   type NativeChatLiveStep
-} from '../../conversation/turns/NativeChatLiveClock'
-import { NativeChatTurnActivityLine } from '../../messages/reasoning/NativeChatTurnActivityLine'
+} from '@/components/native-chat/conversation/turns/NativeChatLiveClock'
+import { NativeChatTurnActivityLine } from '@/components/native-chat/messages/reasoning/NativeChatTurnActivityLine'
 import { NativeChatToolRun } from './NativeChatToolRun'
 
 const NOW = Date.now()

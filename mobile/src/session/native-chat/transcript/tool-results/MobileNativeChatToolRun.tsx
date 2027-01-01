@@ -76,7 +76,7 @@ export const ToolRun = memo(function ToolRun({
   const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   const words = nativeChatToolRunWords(t, locale)
   const calls = header.work.filter(isToolCallBlock)
-  const runningCall = selectActiveToolCall(header.work, { activeTurnIsWorking })
+  const runningCall = live ? selectActiveToolCall(header.work, { activeTurnIsWorking }) : null
   const running = runningCall !== null
   const sentence = nativeChatToolRunSentence(header.work, { live: running }, words)
   const latestWords = runningCall
