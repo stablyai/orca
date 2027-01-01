@@ -34453,6 +34453,7 @@
       "row": {
         "cancel": "Отменить",
         "done": "Готово",
+        "lastViewed": "Последний просмотр",
         "more": "Ещё",
         "select": "Выбор: {{title}}",
         "waitingOn": {

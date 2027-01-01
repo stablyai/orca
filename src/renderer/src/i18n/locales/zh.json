@@ -33483,6 +33483,7 @@
       "row": {
         "cancel": "取消事项",
         "done": "完成",
+        "lastViewed": "上次查看",
         "more": "更多",
         "select": "选择“{{title}}”",
         "waitingOn": {

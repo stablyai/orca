@@ -40,6 +40,8 @@ export function BotItemsSection({
   onFilter,
   now,
   focusUid,
+  lastViewedUid,
+  onClearLastViewed,
   onOpen,
   botRead,
   asks,
@@ -60,6 +62,10 @@ export function BotItemsSection({
   now: number
   /** The row Back returns to: shown, focused and scrolled to once. */
   focusUid: string | null
+  /** The row marked as the last one viewed, kept after Back until cleared or another item opens. */
+  lastViewedUid?: string | null
+  /** Clears the last viewed mark; Escape on the list calls it beside clearing checked rows. */
+  onClearLastViewed?: () => void
   onOpen: (item: BotItem) => void
   /** The bot's own item read. */
   botRead: { state: BotHostReadState; retry: () => void }
@@ -185,6 +191,8 @@ export function BotItemsSection({
         staleDays={staleDays}
         now={now}
         focusUid={focusUid}
+        lastViewedUid={lastViewedUid}
+        onClearLastViewed={onClearLastViewed}
         onOpen={openItem}
         asks={activeAsks}
         offline={offline}

@@ -61,6 +61,10 @@ type BotItemsListProps = {
   now: number
   /** The row to focus as the list shows (Back from its item): unfolded, shown and scrolled to. */
   focusUid?: string | null
+  /** The row marked as the last one viewed, kept after Back until cleared or another item opens. */
+  lastViewedUid?: string | null
+  /** Clears the last viewed mark; Escape on the list calls it beside clearing checked rows. */
+  onClearLastViewed?: () => void
   onOpen: (item: BotItem) => void
   /** Orca's asks, leading Needs you; they show whatever the item read says. */
   asks?: BotNeedsYouAsks
@@ -177,9 +181,13 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
       className="flex flex-col gap-2"
       style={numberColumn}
       // The menus and dialogs inside bubble here through their portals; one that took this Escape prevented it.
-      onKeyDown={(event) =>
-        event.key === 'Escape' && !event.defaultPrevented && setSelected(new Set())
-      }
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) {
+          return
+        }
+        setSelected(new Set())
+        props.onClearLastViewed?.()
+      }}
     >
       {BOT_ITEM_GROUP_IDS.map((id) => (
         <BotItemGroup
@@ -230,6 +238,7 @@ function BotItemGroup({
   onMoreClosed,
   now,
   focusUid,
+  lastViewedUid = null,
   selected,
   onSelect,
   onAction,
@@ -352,6 +361,7 @@ function BotItemGroup({
       listItem={tabbable === undefined}
       searchMatch={searchMatches?.get(item.uid)}
       enterTarget={enterTargetUid === item.uid}
+      lastViewed={lastViewedUid === item.uid}
     />
   )
   const fresh = closed ? items.filter((item) => isBotItemUnseen(item, owner.seenOf(item))) : []
