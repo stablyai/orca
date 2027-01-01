@@ -2178,6 +2178,9 @@
       "permissionOverrideMore_other": "und {{count}} weitere",
       "permissionOverridesUse": "{{mode}} verwenden",
       "approveForMe": "für mich genehmigen",
+      "agentStatusHooks": {
+        "wslDescription": "Anzeigen, wenn Agenten arbeiten, warten oder fertig sind. Deaktivieren stoppt Orcas Status-Hooks auf diesem WSL-Host; Hook-Einträge, die mit der Windows-Bridge geteilt werden, bleiben bestehen."
+      },
       "codexHistorySharing": {
         "title": "Codex-Verlauf zwischen Konten teilen",
         "description": "Chats über Codex-Konten hinweg fortsetzen, einschließlich ~/.codex. Beim Deaktivieren bleibt der geteilte Verlauf erhalten.",
@@ -2901,6 +2904,7 @@
       },
       "noLinearBots": "Noch keine Bots in Linear",
       "githubStatus": {
+        "ipAllowList": "Durch IP-Allowlist blockiert",
         "checking": "Wird geprüft",
         "unknown": "Prüfung nicht möglich",
         "unlinked": "Nicht verknüpft",
@@ -4325,7 +4329,7 @@
           "5366d13eec": "Arbeitsbereich gelöscht, Branch beibehalten",
           "2e17f825d4": "Worktree gelöscht, Branch beibehalten",
           "runtimeScopeForbiddenTitle": "Diese Verbindung bietet eingeschränkten (mobilen) Zugriff",
-          "runtimeScopeForbiddenDescription": "Arbeitsbereiche sind bei einer Kopplung mit mobilem Zugriff nicht verfügbar. Über den Browser-Zugriffslink unter Einstellungen → Laufzeitumgebungen → Diesen Orca-Server freigeben erneut verbinden.",
+          "runtimeScopeForbiddenDescription": "Bei mobilem Zugriff sind Arbeitsbereiche nicht verfügbar. Gehe auf dem Computer, auf dem Orca läuft, zu „Einstellungen → Remote-Hosts → Dieser Computer“ und erstelle einen Link. Verbinde dich hier über diesen Link erneut.",
           "a17f4d2e93": "Dieser Arbeitsbereich konnte nicht aktualisiert werden.",
           "preservedBranchCleanupHostAmbiguous": "Für „{{value0}}“ stehen mehrere Bereinigungen beibehaltener Branches aus; den Host angeben.",
           "metadata": {
@@ -26111,6 +26115,7 @@
         "messageTrust": "Für diese App in diesem Chat nicht mehr fragen"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} Std. {{minutes}} Min.",
         "hoursMinutesSeconds": "{{hours}} Std. {{minutes}} Min. {{seconds}} Sek.",
         "minutesSeconds": "{{minutes}} Min. {{seconds}} Sek.",
         "seconds": "{{seconds}} Sek."
@@ -33678,7 +33683,6 @@
     "hover": {
       "asksQuestion": "Wartet auf Antwort",
       "wantsApproval": "Wartet auf Genehmigung",
-      "signIn": "Anmeldung nötig",
       "access": "Hat Zugriff angefordert",
       "review": "Prüfen",
       "openHome": "Home von {{name}} öffnen",
@@ -33759,15 +33763,12 @@
     "needs": {
       "access": "{{person}} hat um Zugriff gebeten",
       "chat": "Dein Chat mit {{name}}",
-      "connector": "Bei {{name}} ist eine erneute Anmeldung oder eine Korrektur nötig.",
       "fixConnector": "{{name}} öffnen",
       "open": "Öffnen",
       "openRun": "Ausführung öffnen",
       "permission": "Berechtigung erforderlich",
       "runSignIn": "Ausführung übersprungen. Melde dich zuerst an.",
       "waiting": "Wartet auf dich",
-      "signIn": "{{name}} braucht deine Anmeldung.",
-      "signInAgain": "{{name}} braucht deine erneute Anmeldung.",
       "actionFor": "{{action}}: {{title}}",
       "worker": "Worker: {{name}}",
       "permissionTool": "Berechtigung · {{tool}}",
