@@ -83,7 +83,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.md,
     paddingVertical: 14,
     paddingHorizontal: spacing.lg,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup
   },
   key: { ...type.rowTitle, flex: 1, color: colors.textPrimary },

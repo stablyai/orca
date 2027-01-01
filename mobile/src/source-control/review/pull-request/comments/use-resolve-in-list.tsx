@@ -12,28 +12,35 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { LEAVE_MS, LeavingFileRow } from '../../../changes/file-row-moves'
 import type { PrThreadActions } from './PrThreadRow'
 
-const SECOND_TAP_MS = 300
+// Past the gap closing, so a double tap's second half is over too.
+const REST_MS = 300
 
 /** A thread on its way out of the list (drawn as it was) or back into it. */
 type Move = { group: PRCommentGroup; leaving: boolean }
 
 /** Resolving from the list: the thread closes where it was, a toast can undo it, and a refusal puts it back. */
-export function useResolveInList(actions: PrThreadActions | undefined, ready: boolean) {
+export function useResolveInList(
+  actions: PrThreadActions | undefined,
+  ready: boolean,
+  groups: readonly PRCommentGroup[]
+) {
   const t = useMobileTranslation()
   const toast = useTransientToast()
   const [moves, setMoves] = useState<ReadonlyMap<string, Move>>(() => new Map())
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
-  const movingUntil = useRef(0)
+  const moving = useRef({ from: 0, until: 0 })
   useEffect(() => {
     const running = timers.current
     return () => running.forEach(clearTimeout)
   }, [])
 
+  const placeOf = (group: PRCommentGroup) =>
+    groups.findIndex((other) => getPRCommentGroupId(other) === getPRCommentGroupId(group))
   const move = (group: PRCommentGroup, leaving: boolean) => {
     const id = getPRCommentGroupId(group)
     const ms = leaving ? LEAVE_MS : CONTENT_RESIZE_MS
     const started = { group, leaving }
-    movingUntil.current = Date.now() + ms + SECOND_TAP_MS
+    moving.current = { from: placeOf(group), until: Date.now() + REST_MS }
     setMoves((current) => new Map(current).set(id, started))
     const timer = setTimeout(() => {
       timers.current.delete(timer)
@@ -43,8 +50,11 @@ export function useResolveInList(actions: PrThreadActions | undefined, ready: bo
   }
 
   const toggleResolve = async (group: PRCommentGroup): Promise<boolean> => {
-    // While a gap closes the next row slides under the finger: a tap there was meant for the row that left.
-    if (!actions || !ready || Date.now() < movingUntil.current) {
+    if (!actions || !ready) {
+      return false
+    }
+    // While a gap closes the rows below slide under the finger: a tap there was meant for the row that left.
+    if (Date.now() < moving.current.until && placeOf(group) >= moving.current.from) {
       return false
     }
     move(group, true)

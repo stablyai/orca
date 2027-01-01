@@ -1,3 +1,4 @@
+import { stripFinalPeriod } from './commit-message-generation'
 import { limitSection, truncateDiffForPrompt } from './commit-message-prompt'
 import { assertJsonTextStructureWithinLimits } from '../../../json-stream/json-text-structure-limit'
 import type { HostedReviewProvider } from '../../hosted-review/hosted-review-contracts'
@@ -219,7 +220,7 @@ export function parseGeneratedPullRequestFields(
   const base = typeof record.base === 'string' ? record.base.trim() : fallback.base
   const title =
     typeof record.title === 'string' && record.title.trim()
-      ? record.title.trim().replace(/[.]+$/g, '')
+      ? stripFinalPeriod(record.title)
       : fallback.currentTitle.trim()
   const body =
     typeof record.body === 'string' ? record.body.replace(/\s+$/g, '') : fallback.currentBody

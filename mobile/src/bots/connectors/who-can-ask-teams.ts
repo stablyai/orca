@@ -3,6 +3,7 @@
 import { botTeamsCompanies, teamsMembersOf } from '#shared/bot-types'
 import { teamsPeopleFound } from '#shared/bots/access/bot-people-found'
 import { botConnectorTitles, teamsTitleParts } from '#shared/bots/connectors/bot-connector-titles'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import { botIsInTeams } from '#shared/connectors/chat-app-registry'
 import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
@@ -23,6 +24,31 @@ export type TeamsReads = {
   off: boolean
 }
 
+/** Each company's name, alike everywhere, the last step before access is given too. */
+function companyTitlesOf(bot: PhoneBot, separator: string) {
+  const companies = botTeamsCompanies(bot)
+  return botConnectorTitles(
+    companies.map((company) => ({
+      key: company.companyId,
+      ...teamsTitleParts(company, companies)
+    })),
+    separator
+  )
+}
+
+/** Orca Cloud keeps no company's name, so a request from Teams gets it from the bot, as on the desktop. */
+export function withTeamsCompanyNames(
+  requests: readonly ConnectorAccessRequest[],
+  bot: PhoneBot | undefined,
+  t: Translate
+): readonly ConnectorAccessRequest[] {
+  const titles = bot && companyTitlesOf(bot, t('bots.connector.titleSeparator', ' · '))
+  return requests.map((request) => ({
+    ...request,
+    workspaceName: request.workspaceName || titles?.get(request.workspaceId)?.name || ''
+  }))
+}
+
 export function teamsConnectors({
   client,
   bot,
@@ -41,13 +67,7 @@ export function teamsConnectors({
   separator: string
 } & TeamsReads): WhoCanAskConnector[] {
   const companies = botTeamsCompanies(bot)
-  const companyTitles = botConnectorTitles(
-    companies.map((company) => ({
-      key: company.companyId,
-      ...teamsTitleParts(company, companies)
-    })),
-    separator
-  )
+  const companyTitles = companyTitlesOf(bot, separator)
   const place = t('bots.teams.whoCanAsk.place', '{{name}}’s teams', { name: bot.name })
   const whoCanBeAdded = t(
     'bots.teams.whoCanAsk.noMatchDetail',
@@ -56,7 +76,6 @@ export function teamsConnectors({
   )
   const lists = companies.map((company): WhoCanAskConnector => {
     const { companyId } = company
-    // Named alike everywhere, the last step before access is given too.
     const name = companyTitles.get(companyId)?.name ?? null
     const ready = botIsInTeams({ teamsCompanies: [company] })
     return {

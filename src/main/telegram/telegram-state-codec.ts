@@ -30,6 +30,21 @@ export type TelegramSentAnswerProgress = {
 
 export type TelegramAnswerProgressWrite = Omit<TelegramSentAnswerProgress, 'updatedAt'>
 
+const ReplyChoices = lazyZodSchema(() =>
+  z.object({
+    externalId: z.string(),
+    labels: z.array(z.string()),
+    /** What the bot reads beside the chosen label. */
+    note: z.string(),
+    chosen: z.number().optional(),
+    /** A press may have reached the bot, so no other is taken. */
+    unconfirmed: z.boolean().optional(),
+    updatedAt: z.number()
+  })
+)
+export type TelegramReplyChoices = Omit<z.infer<typeof ReplyChoices>, 'updatedAt'>
+const AllReplyChoices = lazyZodSchema(() => z.record(z.string(), ReplyChoices))
+
 export type TelegramSeenPerson = {
   userId: string
   name: string
@@ -69,6 +84,8 @@ export type TelegramBotRuntimeState = {
   sentAnswers: Record<string, TelegramSentAnswerProgress>
   pendingStatusMessages?: TelegramPendingStatusMessage[]
   ownPosts?: z.infer<typeof OwnPosts>
+  /** The buttons under the bot's replies, by reply. */
+  replyChoices?: z.infer<typeof AllReplyChoices>
 }
 
 export type PersistedTelegramState = {
@@ -127,7 +144,8 @@ export function parsePersistedTelegramState(raw: string): ParsedTelegramStateRes
       movedGroups: readMovedGroups(entry.movedGroups, isGroupId),
       sentAnswers: parseSentAnswers(entry.sentAnswers),
       ...(pendingStatusMessages.length > 0 ? { pendingStatusMessages } : {}),
-      ownPosts: OwnPosts.safeParse(entry.ownPosts).data
+      ownPosts: OwnPosts.safeParse(entry.ownPosts).data,
+      replyChoices: AllReplyChoices.safeParse(entry.replyChoices).data
     }
   }
   return { ok: true, state: { version: 1, bots } }
@@ -148,8 +166,8 @@ export function pruneSeenMessages(map: Record<string, number>, now: number): voi
   }
 }
 
-export function pruneSentAnswers(
-  map: Record<string, TelegramSentAnswerProgress>,
+export function pruneSentAnswers<T extends { updatedAt: number }>(
+  map: Record<string, T>,
   now: number
 ): void {
   const cutoff = now - TELEGRAM_SEEN_MESSAGE_TTL_MS

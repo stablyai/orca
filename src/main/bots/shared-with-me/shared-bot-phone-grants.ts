@@ -110,7 +110,10 @@ export class SharedBotPhoneGrants {
     if (!provisioned) {
       throw new Error(SHARED_BOTS_PHONE_ERRORS.refused)
     }
-    const current = this.deps.store.get(entry.shareId) ?? entry
+    const current = this.deps.store.get(entry.shareId)
+    if (!current || current.deviceKey.publicKeyB64 !== entry.deviceKey.publicKeyB64) {
+      throw new Error(SHARED_BOTS_PHONE_ERRORS.unknownShare)
+    }
     this.deps.store.put({
       ...current,
       phones: [

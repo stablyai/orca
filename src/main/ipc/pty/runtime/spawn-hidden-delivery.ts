@@ -1,5 +1,5 @@
-import { markRuntimeOwnedHiddenRendererPty } from '../delivery/pty-hidden-delivery-gate'
-import { isRendererViewShowingPty } from '../delivery/visibility-state'
+import { markRuntimeOwnedHiddenRendererPty } from '../../../pty/delivery/pty-hidden-delivery-gate'
+import { isRendererViewShowingPty } from '../../../pty/delivery/visibility-state'
 import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
 import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
 import type { RuntimePtySpawnState } from './spawn-state'

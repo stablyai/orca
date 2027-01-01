@@ -52,8 +52,10 @@ export type PrActionMutations = {
     prNumber: number
     method?: GitHubPRMergeMethod
     prRepo?: GitHubPrRepoSlug | null
-    /** The PR head on screen; the host refuses the merge if the PR moved past it, except a GitLab rebase. */
+    /** The PR head on screen; the host refuses the merge if the PR moved past it; a GitLab rebase checks just before. */
     expectedHeadSha?: string | null
+    /** The branch the sheet said it merges into; the GitHub host refuses a merge that lands elsewhere. */
+    expectedBaseRefName?: string | null
   }) => Promise<GitHubPrMutationOutcome>
   setPRAutoMerge: (args: {
     prNumber: number

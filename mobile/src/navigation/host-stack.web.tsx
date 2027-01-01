@@ -26,6 +26,7 @@ import {
   BackClaimScopeContext,
   RouteBackActiveContext,
   RouteBesideHostListContext,
+  RouteLeftContext,
   RouteShownContext
 } from './route-shown'
 import {
@@ -185,6 +186,7 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
             routeKey={route.key}
             nodes={nodes.current}
             visible={route.key === topKey || leaving || route.key === underKey}
+            leaving={leaving}
             onPainted={released ? null : release}
           >
             <RouteBackActiveContext value={route.key === topKey}>
@@ -206,17 +208,24 @@ function StackScreen({
   routeKey,
   nodes,
   visible,
+  leaving,
   onPainted,
   children
 }: {
   routeKey: string
   nodes: Map<string, HTMLElement>
   visible: boolean
+  leaving: boolean
   onPainted: (() => void) | null
   children: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   const transparent = isOverlayPageRoute(usePathname())
+  const leavingRef = useRef(leaving)
+  useLayoutEffect(() => {
+    leavingRef.current = leaving
+  })
+  const left = useCallback(() => leavingRef.current, [])
   const reportToDocument = useRouteScreenPaintReporter()
   // Pass the screen's paint on to the document's one report, and learn it here too while the stack waits for it.
   const report = useCallback(() => {
@@ -243,7 +252,9 @@ function StackScreen({
     >
       <RouteScreenPaintProvider report={report}>
         <BackClaimScopeContext value={routeKey}>
-          <RouteShownContext value={visible}>{children}</RouteShownContext>
+          <RouteLeftContext value={left}>
+            <RouteShownContext value={visible}>{children}</RouteShownContext>
+          </RouteLeftContext>
         </BackClaimScopeContext>
       </RouteScreenPaintProvider>
     </View>

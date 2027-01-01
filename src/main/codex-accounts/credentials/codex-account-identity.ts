@@ -86,6 +86,10 @@ export class CodexAccountIdentity {
     if (validate && !validate(contents)) {
       throw new Error('The selected Codex account no longer has a subscription sign-in.')
     }
+    return CodexAccountIdentity.fromContents(contents)
+  }
+
+  static fromContents(contents: string): ResolvedCodexIdentity {
     let parsed: unknown
     try {
       parsed = JSON.parse(contents)

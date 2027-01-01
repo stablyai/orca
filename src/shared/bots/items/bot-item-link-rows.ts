@@ -19,7 +19,7 @@ import {
   botItemUrlHost
 } from './bot-item-link-names'
 
-type BotItemLinkBrand = 'github' | 'linear' | 'slack'
+export type BotItemLinkBrand = 'github' | 'linear' | 'slack'
 
 export type BotItemLinkRow =
   | { kind: 'worker'; key: string; link: Extract<BotItemLinkView, { kind: 'dispatch' }> }

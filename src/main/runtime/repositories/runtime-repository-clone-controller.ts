@@ -115,12 +115,12 @@ export class RuntimeRepositoryCloneController {
     if (!trimmedDestination) {
       throw new Error('Clone destination is required')
     }
-    const [{ cloneUrlFromForgePage, deriveValidatedClonePath }, { runWithResolvedClonePathLock }] =
+    const [{ cloneUrlFromPaste, deriveValidatedClonePath }, { runWithResolvedClonePathLock }] =
       await Promise.all([
         import('../../git/repositories/cloning/repo-clone-path'),
         import('../../git/repositories/cloning/clone-path-lock')
       ])
-    const trimmedUrl = cloneUrlFromForgePage(url.trim())
+    const trimmedUrl = await cloneUrlFromPaste(url.trim(), trimmedDestination)
     const requestedClonePath = deriveValidatedClonePath({
       url: trimmedUrl,
       destination: trimmedDestination,

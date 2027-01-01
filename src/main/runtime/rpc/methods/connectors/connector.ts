@@ -19,6 +19,9 @@ import { defineMethod, InvalidArgumentError } from '../../core'
 import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
 import { wakeReplyPlace } from '../../../../bots/connectors/bot-wake-reply-place'
 import { noteSentFiles, sendingFile } from '../../../../bots/connectors/bot-note-sent-files'
+import { startedWorkIsFor } from '../../../../bots/turns/bot-read-for'
+import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
+import { noteLarkWork } from '../../../../lark/lark-own-answers'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { CONNECTOR_ACT_METHOD } from './connector-act'
@@ -101,6 +104,21 @@ export const CONNECTOR_METHODS = [
         // with the turn's final message.
         if (review) {
           throw localTextOnlyRefusal(target.key.source)
+        }
+        if (target.key.source === 'lark') {
+          const { sessionId } = target
+          const chats = runtimeChatHost(context.runtime)
+          const running = () =>
+            sessionId && chats.current()?.publishedWork(sessionId)?.activeTurn?.turnId
+          const before = running()
+          const people = await startedWorkIsFor(context.runtime, sessionId, true)
+          noteLarkWork(
+            target.key.externalId,
+            target.turnId,
+            sessionId && running() === before
+              ? requireSeam(context.runtime).turnAnswerDeliveryId(chats, sessionId, people ?? [])
+              : undefined
+          )
         }
         const journal = getStructuredAgentSessionHost()?.deps.store.connectorReplies()
         if (files?.length) {

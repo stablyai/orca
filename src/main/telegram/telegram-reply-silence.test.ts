@@ -26,7 +26,8 @@ import { TelegramStateStore } from './telegram-state-store'
 
 const BOT_ID = '100001002'
 const TOKEN = `${BOT_ID}:TEST_ONLY_silence_${'a'.repeat(20)}`
-const NOW = 1_700_000_100_000
+// Turns end after the replies in them, which the outbox stamps with the real clock.
+const NOW = Date.now() + 3_600_000
 const KEY = { source: 'telegram', externalId: `telegram:${BOT_ID}:500001:dm` }
 
 const cleanups: (() => void | Promise<void>)[] = []

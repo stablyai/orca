@@ -32,6 +32,7 @@ import type {
 import { journalInputAttemptEndedFromFacts } from '../input-order/journal-input-attempt-ended'
 import { readJournalSqlInput } from '../input-order/journal-sql-input-reads'
 import { journalCanonicalItemId } from '../history/journal-sql-item-reads'
+import { readJournalDomainVisibleItem } from '../items/journal-domain-visible-item'
 import { readJournalDomainTurnMessages } from '../chat-reads/journal-domain-turn-attribution'
 import { botItemMailEvents } from '../../../../shared/bots/items/bot-item-note-runs'
 
@@ -78,6 +79,10 @@ export function readJournalSqlWorkState(
   const activeTurnOpener = activeTurn
     ? (commandTurnOpener(context, activeTurn.item) ?? newestTurnOpener(context))
     : null
+  const begunBy = activeTurn && readAgentJournalTurn(activeTurn.item.body)?.userItemId
+  const activeTurnBegunBy = begunBy
+    ? readJournalDomainVisibleItem(context.scope.db, context.scope, begunBy)
+    : null
   const asyncQuestionOpener = openAsyncQuestionItemId
     ? asyncQuestionTurnOpener(context, openAsyncQuestionItemId)
     : undefined
@@ -105,6 +110,9 @@ export function readJournalSqlWorkState(
     activeTurn &&
     turnNamesOpener(context, activeTurn.item, activeTurnOpener)
       ? { activeTurnNamesOpener: true as const }
+      : {}),
+    ...(activeTurnBegunBy && activeTurnBegunBy.itemId !== activeTurnOpener?.itemId
+      ? { activeTurnBegunBy }
       : {}),
     ...(asyncQuestionOpener !== undefined ? { asyncQuestionOpener } : {}),
     latestTurn: work.publishedLatestTurn(

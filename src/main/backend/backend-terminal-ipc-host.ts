@@ -1,5 +1,6 @@
 import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeSystemAppearancePort } from '../host/runtime-desktop-host-ports'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import type { BackendDocumentDirect } from './backend-document-peers'
 import type { IPtyProvider } from '../providers/pty/provider-contract'
@@ -45,6 +46,7 @@ export type BackendTerminalIpcHost = {
   getSettings(): Pick<GlobalSettings, 'terminalMainSideEffectAuthority'> | undefined
   direct: Direct
   desktopTerminal: {
+    systemAppearance?: RuntimeSystemAppearancePort
     onInstalled(session: PtyIpcSession, hooks?: BackendAdoptedPtyHooks): void
     onRuntimePtyAttached(
       id: string,

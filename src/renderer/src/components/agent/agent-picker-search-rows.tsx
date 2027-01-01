@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode, type Ref } from 'react'
-import type { CustomChatPicker } from './custom-chat-picker'
+import { customChatFoldedWordsMatch, type CustomChatPicker } from './custom-chat-picker'
 import { Check } from 'lucide-react'
 import { nativeChatModelDuplicateNameDetails } from '#shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
@@ -32,6 +32,8 @@ export type AgentPickerChoice = {
   id: string
   label: string
   icon?: ReactNode
+  /** The same icon for places whose rows use another size. */
+  iconAt?: (size: number) => ReactNode
   /** Whether a search lists it; by default its label holds every typed word. */
   matches?: (query: string) => boolean
   isDefault?: boolean
@@ -102,7 +104,6 @@ export function useAgentPickerSearch(
     : []
   const matches: string[] = []
   if (searching && search?.chatTabs && selectCustom) {
-    const words = query.toLowerCase().trim().split(/\s+/)
     for (const tab of search.chatTabs) {
       const chat = tab.customChat
       const before = choiceResults.length
@@ -119,8 +120,7 @@ export function useAgentPickerSearch(
           break
         }
         const title = `${model.label} · ${tab.label}`
-        const text = `${title} ${chat.agent} ${model.id}`.toLowerCase()
-        if (words.every((word) => text.includes(word))) {
+        if (customChatFoldedWordsMatch(`${title} ${chat.agent} ${model.id}`, query)) {
           choiceResults.push({
             id: `${tab.id}\u0000${model.id}`,
             icon: tab.icon,
@@ -168,12 +168,7 @@ export const choiceMatches = (choice: AgentPickerChoice, query: string) => {
   if (choice.matches) {
     return choice.matches(query)
   }
-  const label = choice.label.toLowerCase()
-  return query
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => label.includes(word))
+  return customChatFoldedWordsMatch(choice.label, query)
 }
 
 export const setupRowKey = (setup: AgentPickerSetup) =>
@@ -357,12 +352,13 @@ function duplicateResultDetails(
 }
 
 /** The full-width rows under the card (ArrowUp from the first goes back to the search), or over
- *  the agent tabs (`top`: ArrowDown or Tab from the last goes on to them). */
+ *  the agent tabs (`top`: ArrowDown or Tab from the last goes on to them), or the whole menu (`alone`). */
 export function AgentPickerChoiceRows({
   ref,
   choices,
   disabled,
   top,
+  alone,
   onLeaveUp,
   onLeaveDown
 }: {
@@ -370,13 +366,20 @@ export function AgentPickerChoiceRows({
   choices: readonly AgentPickerChoice[]
   disabled?: boolean
   top?: boolean
+  alone?: boolean
   onLeaveUp?: () => void
   onLeaveDown?: () => void
 }) {
   return (
     <div
       ref={ref}
-      className={top ? 'shrink-0 border-b border-border p-1' : 'border-t border-border p-1'}
+      className={
+        alone
+          ? 'scrollbar-sleek overflow-y-auto p-1'
+          : top
+            ? 'shrink-0 border-b border-border p-1'
+            : 'border-t border-border p-1'
+      }
       onKeyDown={(event) => {
         const rows = event.currentTarget.querySelectorAll('[role^="menuitem"]')
         const leave =
@@ -406,7 +409,11 @@ export function AgentPickerChoiceRows({
               ? {}
               : { role: 'menuitemcheckbox', 'aria-checked': choice.checked })}
           >
-            {choice.icon}
+            {choice.icon ? (
+              <span className="flex size-4 shrink-0 items-center justify-center">
+                {choice.iconAt?.(16) ?? choice.icon}
+              </span>
+            ) : null}
             <span className="min-w-0 truncate">{choice.label}</span>
             {choiceCheck(choice.checked)}
           </DropdownMenuItem>

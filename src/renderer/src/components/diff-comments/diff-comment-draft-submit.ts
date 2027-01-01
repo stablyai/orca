@@ -243,11 +243,7 @@ export async function runProtectedDiffCommentSubmit(args: {
   lineNumber: number
   startLine?: number
   body: string
-  createComment: (payload: {
-    lineNumber: number
-    startLine?: number
-    body: string
-  }) => Promise<boolean>
+  createComment: DraftZoneEntry['createComment']
   inFlightSubmissions: Map<object, InFlightDiffCommentSubmission>
   editorDomNode: Element | null
   isCurrentEntry: () => boolean
@@ -284,7 +280,12 @@ export async function runProtectedDiffCommentSubmit(args: {
   syncDraftProtection(editorDomNode)
   let succeeded = false
   try {
-    const result = await createComment({ lineNumber, startLine, body })
+    const result = await createComment({
+      lineNumber,
+      startLine,
+      body,
+      selectedText: entry.selectedText
+    })
     succeeded = result !== false
     return result
   } finally {

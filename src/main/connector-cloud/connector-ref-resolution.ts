@@ -8,7 +8,7 @@ import { isConnectorWorkspaceRef, isRefOf } from '#shared/connector-place-names'
  *  Linear project. */
 export type ConnectorRefRole = 'place' | 'subject' | 'project'
 /** key: the id or key an older peer names it by (C0123ABCD, ENG-42), when the cloud says. */
-export type ResolvedConnectorRef = { ref: string; label: string; key?: string }
+type ResolvedConnectorRef = { ref: string; label: string; key?: string }
 
 /** A ref for what a person or bot wrote; throws, in words, when the cloud can't name one place. */
 export type ConnectorRefResolver = (

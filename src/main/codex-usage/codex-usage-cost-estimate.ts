@@ -8,7 +8,7 @@ import {
 } from './codex-model-pricing'
 
 /** Long-context counts are subsets of the corresponding token totals. */
-export type CodexBillableTokens = {
+type CodexBillableTokens = {
   inputTokens: number
   cachedInputTokens: number
   cacheWriteTokens: number
