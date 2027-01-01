@@ -11,18 +11,26 @@ export function useWorkspaceSwitchFocus(): void {
   useEffect(() => {
     let frame = 0
     let previousWorktreeId = useAppStore.getState().activeWorktreeId
+    let previousView = useAppStore.getState().activeView
     const focusFrontEditor = (): void => {
       const state = useAppStore.getState()
       const { activeWorktreeId } = state
       // After a switch, a late Markdown editor would take the keyboard from a row clicked meanwhile.
       const waitForContent = activeWorktreeId === previousWorktreeId
       previousWorktreeId = activeWorktreeId
+      const leftSettings = waitForContent && previousView === 'settings'
+      previousView = state.activeView
       if (!activeWorktreeId || !selectWorkspaceShown(state, activeWorktreeId)) {
         return
       }
       const tab = state.getActiveTab(activeWorktreeId)
       if (tab && isEditorTabContentType(tab.contentType)) {
-        focusFrontPane(activeWorktreeId, null, { waitForContent })
+        if (leftSettings && document.activeElement !== document.body) {
+          // A rich Markdown editor also takes the keyboard from the rail button that closed Settings.
+          state.requestFrontEditorFocus(activeWorktreeId, tab)
+        } else {
+          focusFrontPane(activeWorktreeId, null, { waitForContent })
+        }
       }
     }
     const unsubscribe = subscribeAppStoreKeys(['activeWorktreeId', 'activeView'], () => {
