@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { AppWindow, ArrowUpRight, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -8,6 +8,7 @@ import {
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
@@ -55,15 +56,15 @@ function useSplitTabsStatus(tabIds: readonly string[]): ChipStatus {
   })
 }
 
-// Each further chip needs about 140px more before whole labels leave room for the tabs.
+// Each further chip needs about 180px more before whole labels leave room for the tabs.
 function countOnlyClasses(chipCount: number): { label: string; count: string } {
   if (chipCount === 1) {
-    return { label: '@max-[420px]/tab-strip:hidden', count: '@max-[420px]/tab-strip:inline' }
+    return { label: '@max-[500px]/tab-strip:hidden', count: '@max-[500px]/tab-strip:inline' }
   }
   if (chipCount === 2) {
-    return { label: '@max-[560px]/tab-strip:hidden', count: '@max-[560px]/tab-strip:inline' }
+    return { label: '@max-[680px]/tab-strip:hidden', count: '@max-[680px]/tab-strip:inline' }
   }
-  return { label: '@max-[700px]/tab-strip:hidden', count: '@max-[700px]/tab-strip:inline' }
+  return { label: '@max-[860px]/tab-strip:hidden', count: '@max-[860px]/tab-strip:inline' }
 }
 
 const TabWindowStripChip = React.memo(function TabWindowStripChip({
@@ -78,6 +79,8 @@ const TabWindowStripChip = React.memo(function TabWindowStripChip({
   const t = useTranslate()
   const status = useSplitTabsStatus(split.tabIds)
   const countOnly = countOnlyClasses(chipCount)
+  const labelRef = useRef<HTMLSpanElement>(null)
+  const [tooltipOpen, setTooltipOpen] = useState(false)
   const showWindow = (): void => {
     void focusWindowByKey(split.windowKey)
   }
@@ -94,29 +97,36 @@ const TabWindowStripChip = React.memo(function TabWindowStripChip({
 
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={label}
-          data-tab-window-chip={split.windowKey}
-          onClick={showWindow}
-          className="titlebar-no-drag relative my-auto ml-1 inline-flex h-pill max-w-44 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-transparent bg-pill-hover-bg px-2 text-2xs font-medium leading-none text-tab-inactive-foreground transition-[color,background-color,opacity] hover:bg-pill-active-bg hover:text-tab-active-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [[data-unfocused-split-group]_&]:opacity-(--strip-unfocused-actions-opacity) [[data-unfocused-split-group]_&]:hover:opacity-100 [[data-unfocused-split-group]_&]:focus-visible:opacity-100 forced-colors:border-[ButtonText] forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]!"
-        >
-          {status ? (
-            <StatusIndicator status={status} showTooltip={false} />
-          ) : (
-            <AppWindow className="size-3 shrink-0" aria-hidden="true" />
-          )}
-          <span className={cn('truncate', countOnly.label)}>{label}</span>
-          {/* The tooltip covers the chip, but only while the label is hidden. */}
-          <span
-            title={label}
-            className={cn('hidden after:absolute after:inset-0', countOnly.count)}
-          >
-            {split.tabIds.length}
-          </span>
-        </button>
-      </ContextMenuTrigger>
+      <Tooltip
+        open={tooltipOpen}
+        // A chip that shows its label needs no tooltip.
+        onOpenChange={(open) => setTooltipOpen(open && labelRef.current?.offsetParent === null)}
+      >
+        <TooltipTrigger asChild>
+          <ContextMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={label}
+              data-tab-window-chip={split.windowKey}
+              onClick={showWindow}
+              className="titlebar-no-drag my-auto ml-1 inline-flex h-pill max-w-44 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-md border border-transparent bg-pill-hover-bg px-2 text-2xs font-medium leading-none text-tab-inactive-foreground transition-[color,background-color,opacity] hover:bg-pill-active-bg hover:text-tab-active-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [[data-unfocused-split-group]_&]:opacity-(--strip-unfocused-actions-opacity) [[data-unfocused-split-group]_&]:hover:opacity-100 [[data-unfocused-split-group]_&]:focus-visible:opacity-100 forced-colors:border-[ButtonText] forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]!"
+            >
+              {status ? (
+                <StatusIndicator status={status} showTooltip={false} />
+              ) : (
+                <AppWindow className="size-3 shrink-0" aria-hidden="true" />
+              )}
+              <span ref={labelRef} className={cn('truncate', countOnly.label)}>
+                {label}
+              </span>
+              <span className={cn('hidden', countOnly.count)}>{split.tabIds.length}</span>
+            </button>
+          </ContextMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
       <ContextMenuContent animation="none">
         <ContextMenuItem onSelect={showWindow}>
           <ArrowUpRight className="size-3.5" />
