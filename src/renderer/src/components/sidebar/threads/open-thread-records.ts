@@ -89,6 +89,7 @@ function mergeOpenThread(
   old: SavedThread | undefined,
   provisional: SavedThread | undefined,
   at: number,
+  doneAfterMs: number,
   settled = false
 ) {
   const record = mergeThread(
@@ -98,7 +99,8 @@ function mergeOpenThread(
     at,
     !!thread.tab.customTitle,
     keepsSavedTitle(thread),
-    settled
+    settled,
+    doneAfterMs
   )
   return record.snoozedUntil === undefined ? record : forgetAnsweredRequests(record, thread)
 }
@@ -113,6 +115,7 @@ export function projectOpenThreads(
     settledStops,
     sentTabs,
     expiryTick,
+    doneAfterMs,
     stableRows,
     keepOpenThreads,
     directHosts
@@ -125,6 +128,7 @@ export function projectOpenThreads(
     sentTabs: ReadonlyMap<string, string>
     /** Null where open panes never expire. */
     expiryTick: number | null
+    doneAfterMs: number
     stableRows: WeakMap<SidebarThread, StableRow>
     keepOpenThreads: boolean
     directHosts?: DirectHosts
@@ -270,7 +274,7 @@ export function projectOpenThreads(
       // Let the pending completion commit or roll back before retiring its key.
       if (pendingSaves.has(provisional)) {
         const incoming = { ...row, key: provisional, host: prior.host }
-        const pending = mergeOpenThread(thread, incoming, prior, undefined, mergeTime)
+        const pending = mergeOpenThread(thread, incoming, prior, undefined, mergeTime, doneAfterMs)
         if (pending !== prior) {
           updates.set(provisional, pending)
         }
@@ -279,7 +283,15 @@ export function projectOpenThreads(
       }
       removed.push(provisional)
     }
-    let record = mergeOpenThread(thread, row, old, prior, mergeTime, settledStops.includes(row.key))
+    let record = mergeOpenThread(
+      thread,
+      row,
+      old,
+      prior,
+      mergeTime,
+      doneAfterMs,
+      settledStops.includes(row.key)
+    )
     if (launch && !record.pendingClose) {
       visible.add(launch.key)
       record = transferTabChoice(record, launch, pendingSaves.has(launch.key))

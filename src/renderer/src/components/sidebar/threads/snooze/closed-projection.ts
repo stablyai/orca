@@ -23,7 +23,7 @@ const completions = new WeakMap<SavedThread, SavedThread>()
 
 function completed(row: SavedThread, deadline: number) {
   let record = completions.get(row)
-  if (!record) {
+  if (record?.completionAt !== deadline) {
     record = settled(row, deadline)
     completions.set(row, record)
   }
@@ -46,7 +46,8 @@ function project(
   candidates: ClosedCandidate[],
   catalog: Catalog,
   choices: ClosedChoices,
-  now: number
+  now: number,
+  doneAfterMs: number
 ) {
   const updates: SavedThread[] = []
   const byPane = new Map<string, SidebarThread>()
@@ -59,13 +60,13 @@ function project(
   const sleepers: SnoozeCandidate[] = []
   for (const candidate of candidates) {
     const row = overrides ? (choices.get(candidate.row.key) ?? candidate.row) : candidate.row
-    const deadline = row === candidate.row ? candidate.deadline : closedDeadline(row)
+    const deadline = row === candidate.row ? candidate.deadline : closedDeadline(row, doneAfterMs)
     if (deadline > now && deadline < next) {
       next = deadline
     }
     const record = deadline <= now ? completed(row, deadline) : row
     // An unreachable protected pane or a chat still marked unused can appear done without persisting that choice.
-    if (record !== row && !row.unused && completionDeadline(row) <= now) {
+    if (record !== row && !row.unused && completionDeadline(row, doneAfterMs) <= now) {
       updates.push(record)
     }
     const repo =
@@ -118,7 +119,8 @@ function revise(
   changes: readonly SavedThread[],
   previous: ClosedChoices,
   choices: ClosedChoices,
-  now: number
+  now: number,
+  doneAfterMs: number
 ) {
   let { threads, doneThreads, woke, snoozed, next, deadlines } = group
   let rebuildDeadlines = false
@@ -130,11 +132,11 @@ function revise(
       continue
     }
     const old = currentRecord(group, previous, base)
-    const deadline = closedDeadline(row)
+    const deadline = closedDeadline(row, doneAfterMs)
     if (deadline <= now) {
       return undefined
     }
-    const priorDeadline = closedDeadline(old)
+    const priorDeadline = closedDeadline(old, doneAfterMs)
     if (priorDeadline !== deadline) {
       if (deadlines) {
         deadlines.set(row.key, Number.isFinite(deadline) ? deadline : undefined)
@@ -167,7 +169,7 @@ function revise(
     const entries: [string, number][] = []
     for (const { saved } of group.byPane.values()) {
       if (saved) {
-        const at = closedDeadline(currentRecord(group, choices, saved))
+        const at = closedDeadline(currentRecord(group, choices, saved), doneAfterMs)
         if (Number.isFinite(at)) {
           entries.push([saved.key, at])
         }
@@ -186,16 +188,20 @@ function revise(
   }
 }
 
-export function createClosedProjection(candidates: ClosedCandidate[], catalog: Catalog) {
+export function createClosedProjection(
+  candidates: ClosedCandidate[],
+  catalog: Catalog,
+  doneAfterMs: number
+) {
   let previous: ClosedChoices | undefined
   let group: Group | undefined
   return (choices: ClosedChoices, now: number) => {
     const delta = previous && choices.changesSince(previous)
     group =
       group && previous && delta && now < group.next
-        ? revise(group, delta, previous, choices, now)
+        ? revise(group, delta, previous, choices, now, doneAfterMs)
         : undefined
-    group ??= project(candidates, catalog, choices, now)
+    group ??= project(candidates, catalog, choices, now, doneAfterMs)
     previous = choices
     const snapshot = group
     const records = {

@@ -2,6 +2,12 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import {
+  getEffectiveThreadDoneAfterDays,
+  MAX_THREAD_DONE_AFTER_DAYS,
+  MIN_THREAD_DONE_AFTER_DAYS
+} from '#shared/threads/thread-inactivity'
+import {
+  NumberField,
   SettingsRow,
   SettingsSegmentedControl,
   SettingsSwitchRow
@@ -9,7 +15,11 @@ import {
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { getShowPinnedWorktreesInGroupsEntry, getSidebarEntries } from './appearance-sidebar-search'
+import {
+  getShowPinnedWorktreesInGroupsEntry,
+  getSidebarEntries,
+  getThreadInactivityEntry
+} from './appearance-sidebar-search'
 
 export function AppearanceSidebarAdvancedSettings({
   settings,
@@ -24,6 +34,7 @@ export function AppearanceSidebarAdvancedSettings({
   const t = useTranslate()
   const sidebarEntries = getSidebarEntries(t)
   const pinnedInGroupsEntry = getShowPinnedWorktreesInGroupsEntry(t)
+  const threadInactivityEntry = getThreadInactivityEntry(t)
 
   return (
     <SettingsGroupSubsection
@@ -135,6 +146,25 @@ export function AppearanceSidebarAdvancedSettings({
               showPinnedWorktreesInGroups: !(settings.showPinnedWorktreesInGroups === true)
             })
           }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting
+        id="appearance-thread-done-after"
+        title={threadInactivityEntry.title}
+        description={threadInactivityEntry.description}
+        keywords={threadInactivityEntry.keywords}
+      >
+        <NumberField
+          label={threadInactivityEntry.title}
+          description={threadInactivityEntry.description}
+          value={getEffectiveThreadDoneAfterDays(settings.threadDoneAfterDays)}
+          min={MIN_THREAD_DONE_AFTER_DAYS}
+          max={MAX_THREAD_DONE_AFTER_DAYS}
+          step={1}
+          integer
+          suffix={t('settings.appearance.threadDoneAfter.daysSuffix', 'days')}
+          onChange={(threadDoneAfterDays) => updateSettings({ threadDoneAfterDays })}
         />
       </SearchableSetting>
     </SettingsGroupSubsection>

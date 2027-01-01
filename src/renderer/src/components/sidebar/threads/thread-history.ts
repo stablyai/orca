@@ -16,6 +16,8 @@ import {
   type SetStateAction
 } from 'react'
 import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { threadDoneAfterMs } from '#shared/threads/thread-inactivity'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
   matchesDoneChoice,
@@ -111,6 +113,7 @@ export function useThreadHistory(
   const sentTabs = useTabsSentToOtherWindows()
   // Unified open panes never expire. A new turn carries its own timestamp.
   const expiryTick = keepOpenThreads ? null : now
+  const doneAfterMs = useAppStoreKey('settings', threadDoneAfterMs)
   const [stableRows] = useState(() => new WeakMap<SidebarThread, StableRow>())
   const selectOpened = useMemo(
     () =>
@@ -124,6 +127,7 @@ export function useThreadHistory(
             settledStops,
             sentTabs,
             expiryTick,
+            doneAfterMs,
             stableRows,
             keepOpenThreads,
             directHosts
@@ -140,6 +144,7 @@ export function useThreadHistory(
       settledStops,
       sentTabs,
       expiryTick,
+      doneAfterMs,
       stableRows,
       keepOpenThreads,
       directHosts
@@ -166,7 +171,8 @@ export function useThreadHistory(
     excluded,
     store,
     isBot,
-    keepOpenThreads
+    keepOpenThreads,
+    doneAfterMs
   )
   const records = {
     get: (key: string) => opened.records.get(key) ?? closed.records.get(key),

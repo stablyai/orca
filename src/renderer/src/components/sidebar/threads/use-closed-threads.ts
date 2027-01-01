@@ -100,7 +100,8 @@ export function useClosedThreads(
   workerKeys: Set<string>,
   store: Store,
   isBot: (worktree: Worktree) => boolean,
-  keepOpenThreads: boolean
+  keepOpenThreads: boolean,
+  doneAfterMs: number
 ) {
   const visible = useShallow(stableSet)(visibleKeys)
   const excluded = useShallow(stableSet)(workerKeys)
@@ -164,9 +165,9 @@ export function useClosedThreads(
       if (!worktree || worktree.isArchived || worktree.orchestrationProvenance || isBot(worktree)) {
         continue
       }
-      candidates.push({ row, worktree, deadline: closedDeadline(row) })
+      candidates.push({ row, worktree, deadline: closedDeadline(row, doneAfterMs) })
     }
-    return { project: createClosedProjection(candidates, catalog), removed, used }
+    return { project: createClosedProjection(candidates, catalog, doneAfterMs), removed, used }
   }, [
     rows,
     visible,
@@ -177,7 +178,8 @@ export function useClosedThreads(
     isBot,
     dismissed,
     usedChats,
-    unusedChats
+    unusedChats,
+    doneAfterMs
   ])
   const [now, setNow] = useState(Date.now)
   const result = useMemo(() => {

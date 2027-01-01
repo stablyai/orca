@@ -1,4 +1,5 @@
 import type { ThreadNotificationSnooze } from '#shared/notifications/thread-snooze'
+import { threadDoneAfterMs } from '#shared/threads/thread-inactivity'
 import {
   findThreadRecord,
   parseThreadRecords,
@@ -58,6 +59,10 @@ export class ThreadRecordStore {
       this.parsed = parseThreadRecords(saved)
     }
     return this.parsed
+  }
+
+  doneAfterMs(): number {
+    return threadDoneAfterMs(this.host.store?.getSettings())
   }
 
   put(record: ThreadRecord): void {

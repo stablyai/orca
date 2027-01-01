@@ -20,6 +20,7 @@ import {
 import { isUntouchedOrcaOpenedChat } from '@/store/native-chat/orca-opened-chats'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
+import { threadDoneAfterMs } from '#shared/threads/thread-inactivity'
 import { threadTurn } from '#shared/threads/thread-record'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
@@ -46,7 +47,7 @@ export type SavedThread = {
   archived?: boolean
   done?: boolean
   completionAt?: number
-  /** The `completionAt` of a Done that a week without activity made, and no person. */
+  /** The `completionAt` of a Done that inactivity made, and no person. */
   restedAt?: number
   turn?: number
   /** When a person last sent it a message; its host may not say. */
@@ -278,33 +279,33 @@ export function routelessKey({ key, host }: SavedThread): string {
   return key.replace(JSON.stringify(host), '')
 }
 
-export const WEEK = 7 * 24 * 60 * 60 * 1000
-
-function deadline(row: SavedThread, protectedFromCompletion: boolean | undefined) {
+function deadline(
+  row: SavedThread,
+  protectedFromCompletion: boolean | undefined,
+  doneAfterMs: number
+) {
   return row.done || row.archived || protectedFromCompletion || row.at <= 0
     ? Infinity
-    : Math.max(row.at, row.reopenedAt ?? 0, row.resumedAt ?? 0, row.snoozedUntil ?? 0) + WEEK
+    : Math.max(row.at, row.reopenedAt ?? 0, row.resumedAt ?? 0, row.snoozedUntil ?? 0) + doneAfterMs
 }
 
-export function completionDeadline(row: SavedThread) {
-  return deadline(row, row.protectedFromCompletion)
+export function completionDeadline(row: SavedThread, doneAfterMs: number) {
+  return deadline(row, row.protectedFromCompletion, doneAfterMs)
 }
 
 /** What protects a thread ends with its pane, except a stop that is still unconfirmed. */
-export function closedDeadline(row: SavedThread) {
-  return deadline(row, !!row.pendingClose && row.protectedFromCompletion)
+export function closedDeadline(row: SavedThread, doneAfterMs: number) {
+  return deadline(row, !!row.pendingClose && row.protectedFromCompletion, doneAfterMs)
 }
 
-/** Done by a week without activity. */
+/** Done by inactivity. */
 export function settled(row: SavedThread, completionAt: number): SavedThread {
   return { ...row, ...snoozeOf(), done: true, completionAt, restedAt: completionAt }
 }
 
-export function settleInactive(row: SavedThread, now: number): SavedThread {
-  if (now < completionDeadline(row)) {
-    return row
-  }
-  return settled(row, completionDeadline(row))
+function settleInactive(row: SavedThread, now: number, doneAfterMs: number): SavedThread {
+  const at = completionDeadline(row, doneAfterMs)
+  return now < at ? row : settled(row, at)
 }
 
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
@@ -467,7 +468,8 @@ export function mergeThread(
   now: number,
   named: boolean,
   standInTitle = false,
-  stopSettled = false
+  stopSettled = false,
+  doneAfterMs = threadDoneAfterMs(null)
 ): SavedThread {
   const prior =
     provisional && old && provisional !== old
@@ -509,7 +511,8 @@ export function mergeThread(
   }
   return settleInactive(
     old && MERGED_FIELDS.every((field) => old[field] === next[field]) ? old : next,
-    now
+    now,
+    doneAfterMs
   )
 }
 

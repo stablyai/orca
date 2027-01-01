@@ -45,7 +45,8 @@ export function closedThreads(
     titleOf,
     paneOf,
     snoozeOf,
-    now
+    now,
+    doneAfterMs
   }: {
     summaryOf: (workspace: string) => RuntimeWorktreePsSummary | undefined
     isOpen: (record: ThreadRecord) => boolean
@@ -54,6 +55,7 @@ export function closedThreads(
     paneOf: (record: ThreadRecord) => string | undefined
     snoozeOf: (record: ThreadRecord) => ThreadSnoozeState
     now: number
+    doneAfterMs: number
   }
 ): ClosedThread[] {
   return records
@@ -70,7 +72,7 @@ export function closedThreads(
         returnedAt = 0,
         ...back
       } = returnFields(snooze, choice, Math.max(last.at, last.turn ?? 0), now)
-      const doneAt = state ? undefined : closedThreadDoneAt(record, now, returnedAt)
+      const doneAt = state ? undefined : closedThreadDoneAt(record, now, returnedAt, doneAfterMs)
       return [
         {
           id: threadKey(record),
