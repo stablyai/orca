@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   HOSTED_BROWSER,
+  type HostedBrowserRestartOutcome,
   type HostedCall,
   type HostedEvent,
   type HostedServer
@@ -14,6 +15,14 @@ import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-
 import type { PairedRuntimeTunnelSubscribe } from '../browser/network/execution-routes/paired-runtime-browser-network-transport'
 import type { BrowserClientNetworkRoute } from '../browser/network/client-routes/browser-client-network-route-registry'
 import type { BrowserClientNetworkRouteAddress } from '../browser/network/client-routes/browser-client-network-route-address'
+import { track } from '../telemetry/client'
+
+const OUTCOME_RANK: readonly HostedBrowserRestartOutcome[] = [
+  'restored',
+  'lease_expired',
+  'route_failed',
+  'proxy_change_failed'
+]
 
 type Backend = Pick<
   BackendSupervisor,
@@ -22,6 +31,87 @@ type Backend = Pick<
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never
 type Receiver = (event: HostedEvent) => unknown
 const receivers = new Map<string, Receiver>()
+const servers = new Map<string, { viewHost?: string; hasPages?: () => boolean }>()
+let booting: string[] = []
+const backendTrackers = new WeakMap<Backend, ReturnType<typeof createBackendTracker>>()
+
+export function hostedBrowserServers() {
+  booting = [...servers.keys()]
+  return Array.from(servers, ([environmentId, { viewHost }]) => ({ environmentId, viewHost }))
+}
+
+function hostedBrowserChange(
+  backend: Backend,
+  environmentId: string,
+  page?: string,
+  held?: boolean,
+  refresh?: () => void
+) {
+  const { connected, incarnation } = backend.getConnectionState()
+  if (!connected) {
+    return
+  }
+  void backend
+    .callRuntimeControl(HOSTED_BROWSER, { op: 'change', environmentId, page, held })
+    .catch(() => {
+      const now = backend.getConnectionState()
+      if (now.connected && now.incarnation === incarnation) {
+        refresh?.()
+      }
+    })
+}
+
+function createBackendTracker(backend: Backend) {
+  let off: (() => void) | undefined
+  let wasConnected = backend.getConnectionState().connected
+  let cycle: { pending: Set<string>; worst: HostedBrowserRestartOutcome } | undefined
+  const queued: HostedBrowserRestartOutcome[] = []
+  const maybeUnsubscribe = () => {
+    if (!servers.size && !booting.length && !cycle && !queued.length) {
+      off?.()
+      off = undefined
+    }
+  }
+  const ensureSubscribed = () => {
+    if (off) {
+      return
+    }
+    wasConnected = backend.getConnectionState().connected
+    off = backend.onConnectionStateChanged(({ connected }) => {
+      if (wasConnected && !connected) {
+        const open = [...servers].filter(([, s]) => s.hasPages?.()).map(([id]) => id)
+        if (open.length) {
+          cycle ??= { pending: new Set(), worst: 'restored' }
+          open.forEach((id) => cycle!.pending.add(id))
+        }
+      } else if (!wasConnected && connected) {
+        booting.splice(0).forEach((id) => !servers.has(id) && hostedBrowserChange(backend, id))
+        queued.splice(0).forEach((outcome) => track('backend_hosted_browser_restart', { outcome }))
+      }
+      wasConnected = connected
+      maybeUnsubscribe()
+    })
+  }
+  const reportRestartOutcome = (environmentId: string, outcome: HostedBrowserRestartOutcome) => {
+    if (!cycle?.pending.delete(environmentId)) {
+      return
+    }
+    if (OUTCOME_RANK.indexOf(outcome) > OUTCOME_RANK.indexOf(cycle.worst)) {
+      cycle.worst = outcome
+    }
+    if (!cycle.pending.size) {
+      const { worst } = cycle
+      cycle = undefined
+      if (backend.getConnectionState().connected) {
+        track('backend_hosted_browser_restart', { outcome: worst })
+      } else {
+        queued.push(worst)
+      }
+    }
+    maybeUnsubscribe()
+  }
+  return { ensureSubscribed, reportRestartOutcome, maybeUnsubscribe }
+}
 
 export function hostedBrowserEvent(params: unknown): unknown {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private backend control port, one UUID per handle.
@@ -85,18 +175,47 @@ function openHostedHandle(backend: Backend, receive: Receiver, lost: () => void)
 }
 
 export function createHostedBrowserAdapters(backend: Backend) {
+  let tracker = backendTrackers.get(backend)
+  if (!tracker) {
+    tracker = createBackendTracker(backend)
+    backendTrackers.set(backend, tracker)
+  }
   return {
-    hostedLease: (server: HostedServer) => hostedLease(backend, server),
+    hostedLease: (
+      server: HostedServer,
+      pages?: { hostedPageIds(): string[]; hostsPage(id: string): boolean }
+    ) => hostedLease(backend, server, pages),
     hostedRoute: (
       server: HostedServer,
       lease: BrowserHostLeaseAuthority,
       executionHost: BrowserNetworkExecutionHost,
       unavailable: (error: Error) => void
-    ) => hostedRoute(backend, server, lease, executionHost, unavailable)
+    ) => hostedRoute(backend, server, lease, executionHost, unavailable),
+    registerHostedServer(environmentId: string, viewHost?: string, hasPages?: () => boolean) {
+      servers.set(environmentId, { viewHost, hasPages })
+      tracker.ensureSubscribed()
+      return () => {
+        servers.delete(environmentId)
+        tracker.reportRestartOutcome(environmentId, 'lease_expired')
+        hostedBrowserChange(backend, environmentId)
+        tracker.maybeUnsubscribe()
+      }
+    },
+    hostedBrowserChange: (
+      environmentId: string,
+      page?: string,
+      held?: boolean,
+      refresh?: () => void
+    ) => hostedBrowserChange(backend, environmentId, page, held, refresh),
+    reportRestartOutcome: tracker.reportRestartOutcome
   }
 }
 
-function hostedLease(backend: Backend, { environmentId, pairingRevision }: HostedServer) {
+function hostedLease(
+  backend: Backend,
+  { environmentId, pairingRevision }: HostedServer,
+  pages?: { hostedPageIds(): string[]; hostsPage(id: string): boolean }
+) {
   const subscribe: PairedRuntimeTunnelSubscribe = async (...args) => {
     const [, params, timeoutMs, callbacks, options] = args
     // The first event can beat the open reply. Deliver it only after the lease installs sendRequest.
@@ -127,6 +246,7 @@ function hostedLease(backend: Backend, { environmentId, pairingRevision }: Hoste
       const result = await handle.call<string | { code: string; message: string }>(
         {
           op: 'lease',
+          heldPages: pages?.hostedPageIds() ?? [],
           environmentId,
           pairingRevision,
           params,
@@ -144,10 +264,19 @@ function hostedLease(backend: Backend, { environmentId, pairingRevision }: Hoste
         sendBinary: () => false,
         activate: () => ready.resolve(),
         sendRequest: async (method, params, timeoutMs, idlePassive) => {
+          const page =
+            method === 'browser.clientHost.commandResult' &&
+            params &&
+            typeof params === 'object' &&
+            'browserPageId' in params
+              ? params.browserPageId
+              : undefined
           const reply = await handle.call<
             RuntimeRpcResponse<unknown> | { code: string; message: string }
           >({
             op: 'request',
+            membership:
+              typeof page === 'string' && pages ? { page, held: pages.hostsPage(page) } : undefined,
             method,
             params,
             timeoutMs,

@@ -111,6 +111,13 @@ export const classifyManagedUpdateDeferral = (code: string): RemoteServerUpdateR
 const optCount = () => z.number().int().positive().max(REMOTE_OUTCOME_MAX_DAILY_COUNT).optional()
 type CounterShape = Record<RemoteOutcomeCounterKey, ReturnType<typeof optCount>>
 export const remoteOutcomesEventSchemas = {
+  backend_hosted_browser_restart: lazyZodSchema(() =>
+    z
+      .object({
+        outcome: z.enum(['restored', 'lease_expired', 'route_failed', 'proxy_change_failed'])
+      })
+      .strict()
+  ),
   remote_server_update_result: lazyZodSchema(() =>
     z
       .object({
