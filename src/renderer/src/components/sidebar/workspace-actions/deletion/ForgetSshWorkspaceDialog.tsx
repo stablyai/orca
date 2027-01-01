@@ -18,7 +18,11 @@ import { wslDistroNotInstalled } from '@/components/wsl-move/wsl-bridge-offline'
 import { wslUncPathSubject } from '#shared/file-access/wsl-paths'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { useTranslate } from '@/i18n/use-translate'
-import { toSshExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import type { SshWorkspaceForgetResolution } from './ssh-workspace-forget-resolution'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
@@ -36,11 +40,17 @@ import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 import { appStoreActions } from '@/store/actions'
 
+type LocalWorkspaceForgetResolution =
+  | { kind: 'local-unprovenanced'; executionHostId: ExecutionHostId }
+  | { kind: 'missing-project'; executionHostId: ExecutionHostId }
+
+type WorkspaceForgetResolution = SshWorkspaceForgetResolution | LocalWorkspaceForgetResolution
+
 type ForgetSshWorkspaceModalData = {
   worktreeId: string
   worktreeDeleteIdentities?: unknown
   displayName: string
-  resolution: SshWorkspaceForgetResolution
+  resolution: WorkspaceForgetResolution
 }
 
 function isForgetModalData(data: unknown): data is ForgetSshWorkspaceModalData {
@@ -51,11 +61,18 @@ function isForgetModalData(data: unknown): data is ForgetSshWorkspaceModalData {
   return typeof candidate.worktreeId === 'string' && candidate.resolution != null
 }
 
-function forgetResolutionHostId(resolution: SshWorkspaceForgetResolution): ExecutionHostId | null {
+function forgetResolutionHostId(resolution: WorkspaceForgetResolution): ExecutionHostId | null {
   if (resolution.kind === 'saved' || resolution.kind === 'ghost') {
     return toSshExecutionHostId(resolution.targetId)
   }
-  return resolution.kind === 'wsl-offline' ? resolution.executionHostId : null
+  if (
+    resolution.kind === 'wsl-offline' ||
+    resolution.kind === 'local-unprovenanced' ||
+    resolution.kind === 'missing-project'
+  ) {
+    return resolution.executionHostId
+  }
+  return null
 }
 
 export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
@@ -115,6 +132,10 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
     !wslUncPathSubject(splitWorktreeIdForFilesystem(worktreeId)?.worktreePath ?? '')?.drive
       ? resolution.distro
       : null
+  const isLocalFilesStayForget =
+    resolution.kind === 'local-unprovenanced' ||
+    (resolution.kind === 'missing-project' &&
+      resolution.executionHostId === LOCAL_EXECUTION_HOST_ID)
   // The workspace's named SSH target, or its own local host, is the host confirmed for removal.
   const removalTarget: WorktreeRemovalTarget = {
     id: worktreeId,
@@ -204,24 +225,36 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
                     '{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is.',
                     { name: displayName, distro: resolution.distro }
                   )
-                : resolution.kind !== 'saved'
+                : isLocalFilesStayForget
                   ? t(
-                      'components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine',
-                      '{{host}} is no longer a saved host. Its files stay on it.',
-                      { host: hostLabel }
+                      'components.sidebar.ForgetSshWorkspaceDialog.localFilesStayLine',
+                      'This only removes {{name}} from Orca. Its terminals and agents will be stopped, and its files stay on your disk.',
+                      { name: displayName }
                     )
-                  : // Why only disconnected: other states may still recover, so the copy stays neutral.
-                    connectionStatus === 'disconnected'
+                  : resolution.kind === 'missing-project'
                     ? t(
-                        'components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine',
-                        '{{host}} isn’t connected. Its files stay on the host.',
-                        { host: hostLabel }
+                        'components.sidebar.ForgetSshWorkspaceDialog.missingProjectFilesStayLine',
+                        'This only removes {{name}} from Orca. Its terminals and agents will be stopped, and its files stay where they are.',
+                        { name: displayName }
                       )
-                    : t(
-                        'components.sidebar.ForgetSshWorkspaceDialog.filesStayLine',
-                        'Its files stay on {{host}}.',
-                        { host: hostLabel }
-                      )}
+                    : resolution.kind !== 'saved'
+                      ? t(
+                          'components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine',
+                          '{{host}} is no longer a saved host. Its files stay on it.',
+                          { host: hostLabel }
+                        )
+                      : // Why only disconnected: other states may still recover, so the copy stays neutral.
+                        connectionStatus === 'disconnected'
+                        ? t(
+                            'components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine',
+                            '{{host}} isn’t connected. Its files stay on the host.',
+                            { host: hostLabel }
+                          )
+                        : t(
+                            'components.sidebar.ForgetSshWorkspaceDialog.filesStayLine',
+                            'Its files stay on {{host}}.',
+                            { host: hostLabel }
+                          )}
           </DialogDescription>
         </DialogHeader>
 

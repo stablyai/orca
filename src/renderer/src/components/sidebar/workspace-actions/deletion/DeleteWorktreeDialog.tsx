@@ -1,6 +1,17 @@
 import React, { useCallback, useMemo, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
+import {
+  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { areRuntimePathsEqual } from '#shared/worktree/visibility/ownership'
+import { isUnprovenancedLinkedGitWorktree } from './delete-worktree-flow'
+import { toWorktreeDeleteIdentities } from './worktree-delete-request'
 import { DeleteWorktreeError } from './DeleteWorktreeError'
 import { catalogRemovalHostId } from '@/lib/workspace/ownership/worktree-operation-route'
 import { useAppStore } from '@/store'
@@ -167,8 +178,26 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     },
     t
   )
+  const targetRepo = useMemo(
+    () => (!isBatchDelete && worktree ? findRepoOfTwinSafeWorktree(repos, worktree) : undefined),
+    [isBatchDelete, repos, worktree]
+  )
+  const isUnprovenancedLinkedGit =
+    !isBatchDelete && worktree != null && isUnprovenancedLinkedGitWorktree(worktree, targetRepo)
   const allowSkipConfirm =
-    !isBatchDelete && !hasLineageReview && modalData.allowSkipConfirm !== false
+    !isBatchDelete &&
+    !hasLineageReview &&
+    !isUnprovenancedLinkedGit &&
+    modalData.allowSkipConfirm !== false
+  const canRemoveFromOrca =
+    isUnprovenancedLinkedGit &&
+    worktree != null &&
+    !hasLineageReview &&
+    !isPairedWebClientWindow() &&
+    targetRepo != null &&
+    isGitRepoKind(targetRepo) &&
+    getWorktreeExecutionHostId(worktree, targetRepo) === LOCAL_EXECUTION_HOST_ID &&
+    !areRuntimePathsEqual(worktree.path, targetRepo.path)
   const [isSavingForcePreference, setIsSavingForcePreference] = useState(false)
   const deleteTargets = useMemo(
     () => (deleteAllLineage ? lineageDelete.deleteAllTargets : worktrees),
@@ -320,6 +349,24 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     void detachChildren(() => handleDelete(canForceDelete))
   }
 
+  const handleSwitchToRemoveFromOrca = useCallback(() => {
+    if (!worktree || isDeleting || isSavingForcePreference) {
+      return
+    }
+    appStoreActions.openModal('forget-ssh-workspace', {
+      worktreeId: worktree.id,
+      worktreeDeleteIdentities:
+        worktreeDeleteIdentities.length === 1
+          ? worktreeDeleteIdentities
+          : toWorktreeDeleteIdentities([worktree]),
+      displayName: worktree.displayName,
+      resolution: {
+        kind: 'local-unprovenanced',
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      }
+    })
+  }, [isDeleting, isSavingForcePreference, worktree, worktreeDeleteIdentities])
+
   const title = getDeleteWorktreeDialogTitle(
     {
       isBatchDelete,
@@ -410,7 +457,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
 
         <DeleteWorktreeDialogFooter
           start={
-            hasLineageReview && (
+            hasLineageReview ? (
               <DeleteWorktreeKeepChildren
                 checked={preserveChildrenSelected}
                 canKeep={canPreserveChildren}
@@ -418,7 +465,17 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
                 disabled={isDeleting || isSavingForcePreference}
                 onCheckedChange={setPreserveChildren}
               />
-            )
+            ) : canRemoveFromOrca ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isDeleting || isSavingForcePreference}
+                onClick={handleSwitchToRemoveFromOrca}
+              >
+                {t('auto.components.sidebar.ForgetSshWorkspaceDialog.forget', 'Remove from Orca')}
+              </Button>
+            ) : null
           }
           isMainWorktree={isMainWorktree}
           isDeleting={isDeleting || isSavingForcePreference}
