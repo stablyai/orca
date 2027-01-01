@@ -362,8 +362,20 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
         const replaceFirstPage = shouldReplaceTaskPageItemsAfterRefresh(page0Raw, items)
         const resetPagination = shouldResetTaskPagePaginationAfterLandingRefresh(page0Raw, items)
         githubPages.setPages((current) =>
-          reconcileTaskPagePagesAfterLandingRefresh(current, items).map((page) =>
-            page ? (overlayPendingOnTaskPagePages([page])[0] ?? []) : null
+          reconcileTaskPagePagesAfterLandingRefresh(current, items).map((page, index) =>
+            page
+              ? index === 0
+                ? // Why through materialize: a wholesale landing replace must not drop a created row
+                  // the search index has not caught up with (#98799); deeper pages keep their fetched order.
+                  materializeTaskPageItemList({
+                    networkItems: page,
+                    previousItems: [],
+                    queryKey: githubWorkItemMutationQueryKey,
+                    pageIndex: 0,
+                    pageSize: githubPages.githubPageSize
+                  })
+                : (overlayPendingOnTaskPagePages([page])[0] ?? [])
+              : null
           )
         )
         if (replaceFirstPage || resetPagination) {

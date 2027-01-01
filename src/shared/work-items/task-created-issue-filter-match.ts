@@ -19,6 +19,12 @@ export type TaskCreatedIssueFilterMatchInput = {
   query: string
   /** The viewer's GitHub login, or null before the first read lands. */
   viewerLogin: string | null
+  /**
+   * False when the creating account is not provably the desktop viewer (SSH/runtime host or
+   * GHE source context — the same condition that makes @me soft-hide skip). Author identity
+   * and viewer-resolved `@me` then cannot be evaluated locally, so those filters decline.
+   */
+  creatorIsViewer?: boolean
   title: string
   body: string
   labels: readonly string[]
@@ -90,7 +96,8 @@ export function taskCreatedIssueMatchesFilter(
   }
   if (parsed.authors.length > 0) {
     // The creator is the viewer, so any listed author (GitHub ORs repeated qualifiers) must be the viewer.
-    if (input.viewerLogin === null) {
+    // Under a foreign identity (SSH/runtime/GHE) the creator login is simply unknown here.
+    if (input.viewerLogin === null || input.creatorIsViewer === false) {
       return { match: false, reason: 'created-skip-unknown-qualifier' }
     }
     const viewer = input.viewerLogin.toLowerCase()
@@ -100,6 +107,10 @@ export function taskCreatedIssueMatchesFilter(
     }
   }
   if (parsed.assignee !== null) {
+    if (parsed.assignee.toLowerCase() === '@me' && input.creatorIsViewer === false) {
+      // GitHub resolves @me by the search host's account, which the local viewer does not name.
+      return { match: false, reason: 'created-skip-unknown-qualifier' }
+    }
     const target = resolveAtMe(parsed.assignee, input.viewerLogin)
     if (target === null) {
       return { match: false, reason: 'created-skip-unknown-qualifier' }

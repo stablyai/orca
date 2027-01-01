@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { taskCreatedIssueMatchesFilter } from '#shared/work-items/task-created-issue-filter-match'
+import { shouldSkipLocalViewerQualifiers } from '../mutations/useTaskPageGitHubWorkItemMutation'
 import {
   setTaskPageGitHubPendingCreatedIssue,
   logTaskPageGitHubCreatedIssue
@@ -28,6 +29,7 @@ function retainCreatedIssueInList(args: {
   targetRepoId: string
   appliedTaskSearch: string
   githubViewerLogin: string | null
+  creatorIsViewer: boolean
   body: string
   queryKey: string
 }): void {
@@ -43,6 +45,7 @@ function retainCreatedIssueInList(args: {
   const decision = taskCreatedIssueMatchesFilter({
     query: args.appliedTaskSearch,
     viewerLogin: args.githubViewerLogin,
+    creatorIsViewer: args.creatorIsViewer,
     title: args.stub.title,
     body: args.body,
     labels: args.stub.labels,
@@ -220,6 +223,10 @@ export function useTaskPageGitHubIssueCreation(
         targetRepoId: newIssueTargetRepo.id,
         appliedTaskSearch,
         githubViewerLogin,
+        // Why: a runtime/SSH/GHE target creates as an account the local viewer cannot name,
+        // so author identity and viewer-resolved @me are unprovable there.
+        creatorIsViewer:
+          !newIssueRuntimeTarget && !shouldSkipLocalViewerQualifiers(newIssueSourceContext),
         // Why: on a body-save warning GitHub never stored the body, so body-derived keyword
         // matches are not provable and only title facts may justify an insert.
         body: result.bodySaveWarning ? '' : newIssueBody,

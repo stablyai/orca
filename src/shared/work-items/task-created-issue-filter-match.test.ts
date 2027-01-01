@@ -151,6 +151,44 @@ describe('taskCreatedIssueMatchesFilter', () => {
     }
   })
 
+  it('declines author and @me filters when the creating identity is not the local viewer', () => {
+    // Why: the issue is authored by the target repo's account (SSH/runtime/GHE), which the
+    // desktop viewer login cannot identify; GitHub resolves @me there, not here.
+    expect(
+      taskCreatedIssueMatchesFilter({
+        query: 'author:@me is:issue',
+        viewerLogin: 'alice',
+        creatorIsViewer: false,
+        ...created
+      }).reason
+    ).toBe('created-skip-unknown-qualifier')
+    expect(
+      taskCreatedIssueMatchesFilter({
+        query: 'author:bob is:issue',
+        viewerLogin: 'alice',
+        creatorIsViewer: false,
+        ...created
+      }).reason
+    ).toBe('created-skip-unknown-qualifier')
+    expect(
+      taskCreatedIssueMatchesFilter({
+        query: 'assignee:@me is:issue',
+        viewerLogin: 'alice',
+        creatorIsViewer: false,
+        ...created
+      }).reason
+    ).toBe('created-skip-unknown-qualifier')
+    // Why: a literal assignee needs no identity — the submitted list already names them.
+    expect(
+      taskCreatedIssueMatchesFilter({
+        query: 'assignee:alice is:issue',
+        viewerLogin: 'alice',
+        creatorIsViewer: false,
+        ...created
+      }).match
+    ).toBe(true)
+  })
+
   it('declines qualifiers and boolean operators it cannot evaluate', () => {
     for (const query of [
       'milestone:v1 is:issue',

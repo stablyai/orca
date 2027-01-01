@@ -154,6 +154,10 @@ export function materializeTaskPageItemList(args: {
     )
     createdOnPage = true
   }
+  // Why also on retention: the row may already sit on the page from the previous materialize; the budget applies either way.
+  createdOnPage ||= createdEntries.some(
+    (entry) => pendingCreatedKeys.has(entry.itemKey) && byKey.has(entry.itemKey)
+  )
   // Why: match the cross-repo aggregate and mobile order so retained rows keep their slot.
   const sorted = sortWorkItemsByRecency([...byKey.values()], (item) => item)
   if (createdOnPage && args.pageSize !== undefined && sorted.length > args.pageSize) {

@@ -170,6 +170,20 @@ describe('materializeTaskPageItemList with a created issue', () => {
     expect(rows.map((row) => row.id)).toEqual(['issue:31', 'issue:7'])
   })
 
+  it('trims to the page budget when the created row arrives via retention, not injection', () => {
+    const created = workItem(33, '2026-01-05T00:00:00Z')
+    registerCreated(created)
+    // Why: the row already sits on the page (retention path); the budget still applies.
+    const rows = materializeTaskPageItemList({
+      networkItems: [workItem(32, '2026-01-04T00:00:00Z')],
+      previousItems: [created],
+      queryKey: QUERY,
+      pageIndex: 0,
+      pageSize: 1
+    })
+    expect(rows.map((row) => row.id)).toEqual(['issue:33'])
+  })
+
   it('logs the decision reason when search adoption releases a created row', () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
     const created = workItem(26, '2026-01-05T00:00:00Z')
