@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { Dialog } from '@/components/ui/dialog'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
-import type { BotToDelete } from '../../core/use-delete-bot'
+import type { BotToDelete } from '@/components/bots/core/use-delete-bot'
 import { BotBatchDeleteText, type BotDeleteOutcomes } from './BotBatchDeleteText'
 
 const PLAN = { shared: false, folder: 'trash' as const, agentsKeepingCopies: [], chats: [] }
