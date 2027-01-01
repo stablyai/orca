@@ -20,7 +20,7 @@ import {
   useReleaseAccountHold,
   useWorktreePathsByRepo
 } from './use-wsl-drive-runtime-ask-inputs'
-import { useWslSidebarAskTurn } from '../wsl-move/wsl-sidebar-ask-order'
+import { useWslSidebarAskTurn } from '../wsl-move/sidebar-prompts/wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
 import { WslDriveRuntimeProjectAsk } from './WslDriveRuntimeProjectAsk'
 import {

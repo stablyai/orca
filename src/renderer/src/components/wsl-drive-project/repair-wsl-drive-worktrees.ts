@@ -3,7 +3,7 @@ import type { WslDriveProjectWorktreeRepairRequest } from '#shared/wsl-move/wsl-
 import {
   reportWslWorktreeRepair,
   reportWslWorktreeRepairThrew
-} from '../wsl-move/wsl-worktree-repair-feedback'
+} from '../wsl-move/move-dialog/wsl-worktree-repair-feedback'
 import { noteLeftByRepair } from './wsl-worktrees-in-distro'
 
 /** One click on Repair, and what it tells the user. True when the links may have changed. */

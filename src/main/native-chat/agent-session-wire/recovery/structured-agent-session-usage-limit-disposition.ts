@@ -156,7 +156,7 @@ export function waitingForManualContinue(
     cut.turnEndedAt &&
     cut.turnEndedAt <= floor &&
     (cut.resetFromSwitch || (cut.resetsAt ?? Infinity) > deps.now()) &&
-    holds.isSwitchedMove(id, cut)
+    holds.movesAccount(id, cut)
   )
 }
 
@@ -293,6 +293,23 @@ export function resolvePublishedUsageLimitState(args: {
     : published
 }
 
+export function usageLimitCutStanding(
+  host: UsageLimitContinueDeps['host'],
+  id: string,
+  cut: HostUsageLimitCut & SwitchReset,
+  record = host.store.getRecord(id)
+): boolean {
+  return (
+    cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
+    host.usageLimitAutoContinue?.isEnabled(record?.provider) === true &&
+    host.ephemeralSession?.(id) !== true &&
+    record?.location.executionHostId === host.store.hostId &&
+    host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) !== true &&
+    isUsageLimitChatOpen(host.store, id) &&
+    !cancelsCut(record?.usageLimitContinueCancel, cut)
+  )
+}
+
 export function readUsageLimitCutDispositionForController(
   id: string,
   turnItemId: string,
@@ -315,12 +332,8 @@ export function readUsageLimitCutDispositionForController(
       turnItemId,
       continuable:
         cut !== null &&
-        deps.host.usageLimitAutoContinue?.isEnabled(record?.provider) === true &&
-        deps.host.ephemeralSession?.(id) !== true &&
-        holds.schedulable(id, cut, deps.now()) &&
-        record?.location.executionHostId === deps.host.store.hostId &&
-        deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) !== true &&
-        isUsageLimitChatOpen(deps.host.store, id),
+        usageLimitCutStanding(deps.host, id, cut, record) &&
+        holds.schedulable(id, cut, deps.now()),
       cancel: record?.usageLimitContinueCancel,
       attempt: cut && attempt?.identity === switchFreeIdentity(cut) ? attempt : undefined
     })

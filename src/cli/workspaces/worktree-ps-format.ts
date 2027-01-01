@@ -5,8 +5,9 @@ import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { BotRosterEntry } from '../../shared/bot-roster'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   formatListingHostScope,
   type WithAnnotatedHostScope
@@ -38,7 +39,9 @@ export function oneLine(text: string | null | undefined): string | null {
   if (!flat) {
     return null
   }
-  return flat.length > EXCHANGE_CHARS ? `${sliceAtCodeUnitLimit(flat, EXCHANGE_CHARS - 1)}…` : flat
+  return flat.length > EXCHANGE_CHARS
+    ? `${sliceAtGraphemeCodeUnitLimit(flat, EXCHANGE_CHARS - 1)}…`
+    : flat
 }
 
 export function ago(at: number | undefined, now: number): string | null {
@@ -55,6 +58,17 @@ export function ago(at: number | undefined, now: number): string | null {
 
 export function agentStateWords(state: string): string {
   return AGENT_STATE_WORDS[state] ?? state
+}
+
+/** The sidebar's freshness rule: an old report of a turn in progress doesn't say it still is. */
+export function reportedStateWords(agent: RuntimeWorktreeAgentRow, now: number): string {
+  const words = agentStateWords(agent.state)
+  const fresh = agent.subagentObservation
+    ? agent.subagentObservation === 'live'
+    : isAgentStatusFresh(agent, now)
+  return agent.state === 'done' || fresh
+    ? words
+    : `last reported ${words}, current state unverified`
 }
 
 /** Hosts up to v1.4.72 send rows without `agents`, which does not mean that none is open. */
@@ -126,9 +140,7 @@ function linkLine(row: RuntimeWorktreePsSummary): string | null {
 function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: number): string[] {
   // A live terminal Orca has no handle for (a row restored after a restart) can't be messaged yet.
   const state =
-    !agent.address && agent.hasLivePty
-      ? 'open, no handle yet'
-      : (AGENT_STATE_WORDS[agent.state] ?? agent.state)
+    !agent.address && agent.hasLivePty ? 'open, no handle yet' : reportedStateWords(agent, now)
   const when = ago(agent.updatedAt, now)
   const address = agent.address ? ` (--terminal ${agent.address})` : ''
   const asked = oneLine(agent.prompt)

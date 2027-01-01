@@ -5,7 +5,7 @@ import { BridgeClientClosedError, BridgeReplyRefusedError } from './bridge-clien
 import type { BridgeReplyMessage } from '../protocol/bridge-envelope'
 import { BridgeReplyAssembler } from '../protocol/bridge-reply-chunking'
 
-export type PendingRequest = {
+type PendingRequest = {
   resolve: (response: RpcResponse) => void
   reject: (error: unknown) => void
 }

@@ -265,7 +265,9 @@ export function BotSidebarList({
   if (loading) {
     return null
   }
-  const readNote = failed ? <ChatsReadNote key="read-note" retry={chatTree.retry} sidebar /> : null
+  const readNote = failed ? (
+    <ChatsReadNote key="read-note" hostId={bot.hostId} retry={chatTree.retry} sidebar />
+  ) : null
   if (hasChats) {
     const rows = (
       <BotSidebarChats

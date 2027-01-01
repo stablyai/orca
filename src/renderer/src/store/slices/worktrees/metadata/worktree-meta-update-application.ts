@@ -24,7 +24,7 @@ const ERASURE_PROTECTED_KEYS: Record<Extract<RequiredKey<Worktree>, keyof Worktr
   lastActivityAt: true
 }
 
-export function withoutErasedRequiredWorktreeFields(
+function withoutErasedRequiredWorktreeFields(
   updates: Partial<WorktreeMeta>
 ): Partial<WorktreeMeta> {
   const erased = Object.keys(ERASURE_PROTECTED_KEYS).filter(
@@ -42,7 +42,7 @@ export function withoutErasedRequiredWorktreeFields(
 }
 
 /** Applies normalized worktree metadata onto a row, preserving `worktree` identity when unchanged. */
-function applyWorktreeMetaToRow<
+export function applyWorktreeMetaToRow<
   T extends Pick<Worktree, 'branch' | 'displayName' | 'displayNameMode'> &
     Partial<WorktreeMeta> &
     Record<string, unknown>
