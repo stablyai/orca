@@ -4,6 +4,7 @@ import { isAbsolute, resolve } from 'node:path'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { TypedCallRest, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { printPluginResult, requirePluginPathArg } from './plugin-cli-output'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import {
@@ -25,8 +26,7 @@ export type PluginMethod = Extract<TypedReplyMethod, `plugins.${string}`>
 const APPROVAL_CODES = new Set(['approval_required', 'approval_stale'])
 
 export function stringFlag(ctx: HandlerContext, name: string): string | undefined {
-  const value = ctx.flags.get(name)
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+  return getPresentNonBlankStringFlag(ctx.flags, name)
 }
 
 export function translatePluginRpcError(
@@ -248,6 +248,8 @@ export const PLUGIN_RUNTIME_HANDLERS: Record<string, CommandHandler> = {
       await devLoad(ctx, resolveHostPluginPath(ctx, dir))
       return
     }
+    // A blank --approve must fail even when no directory was given and refresh takes no approval.
+    stringFlag(ctx, 'approve')
     const plugins = await callPlugins(ctx, 'plugins.refresh')
     printPluginResult(ctx, { plugins }, `Reloaded ${plugins.length} plugin(s).`)
   },

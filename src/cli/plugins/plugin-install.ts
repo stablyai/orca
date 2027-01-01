@@ -210,6 +210,7 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
     if (all === (stringFlag(ctx, 'plugin') !== undefined)) {
       throw new RuntimeClientError('invalid_argument', 'Pass a plugin key or --all, not both.')
     }
+    const approvalFingerprint = stringFlag(ctx, 'approve')
     if (all) {
       await updateAll(ctx)
       return
@@ -217,7 +218,7 @@ export const PLUGIN_INSTALL_HANDLERS: Record<string, CommandHandler> = {
     const result = await callPlugins<'plugins.update', PluginCliUpdateOutcome>(
       ctx,
       'plugins.update',
-      { pluginKey: requirePluginKey(ctx), approvalFingerprint: stringFlag(ctx, 'approve') },
+      { pluginKey: requirePluginKey(ctx), approvalFingerprint },
       INSTALL_TIMEOUT
     )
     printPluginResult(ctx, result, formatUpdate(result))
