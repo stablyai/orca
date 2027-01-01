@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationHostCatalogEntry } from '@/components/automations/hosts/automation-host-catalog-types'
+import { shouldProcessPendingAutomationNavigation } from '@/components/automations/automation-pending-navigation'
 import {
   automationSidebarFailedHosts,
-  automationSidebarHasLoadingHosts,
-  shouldProcessPendingAutomationNavigation
+  automationSidebarHasLoadingHosts
 } from './automation-sidebar-state'
 
 describe('automation sidebar state', () => {

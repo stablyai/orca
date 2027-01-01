@@ -18,7 +18,7 @@ import type { AutomationsPageDestinationState } from './authoring/use-automation
 import type { AutomationsPageListState } from './listing/use-automations-page-list-state'
 import type { AutomationsPageLocalState } from './use-automations-page-local-state'
 import type { AutomationsPageStoreState } from './use-automations-page-store-state'
-import { shouldProcessPendingAutomationNavigation } from '../right-sidebar/automations/automation-sidebar-state'
+import { shouldProcessPendingAutomationNavigation } from './automation-pending-navigation'
 
 // Backoff before each retry of a pending link's host listing; after the last one the link is dropped.
 const PENDING_LISTING_RETRY_DELAYS_MS = [500, 1000, 2000]
