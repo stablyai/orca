@@ -216,7 +216,8 @@ export function attachRuntimeWorktreeAgentRows(args: {
       source.children !== undefined ||
       source.subagents !== undefined
     ) {
-      row.subagentObservation = isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'
+      const restored = args.includeAgentObservation && source.restoredUnconfirmed
+      row.subagentObservation = !restored && isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'
     }
     if (args.agentList) {
       const activity = agentListVerdict(args.agentList, source)
