@@ -249,7 +249,8 @@ export function DiffCommentPopover({
             // Why: Shift+Enter inserts a newline; skip isComposing so IME composition Enter doesn't submit a half-typed CJK note.
             if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey && !e.altKey) {
               e.preventDefault()
-              if (submitting) {
+              // Why: an Enter still held from opening the tab must not save the note that got the focus back.
+              if (submitting || e.repeat) {
                 return
               }
               void handleSubmit()
