@@ -1,41 +1,19 @@
 // What a viewed person's workspace says while it shows no tab: still loading, unreadable, or nothing there.
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   hasHostSessionMirrorHydrated,
   subscribeHostSessionMirrorHydration
 } from '@/runtime/web-session-tabs-sync/hydration/host-session-mirror-hydration'
 import {
-  onSessionTabsStreamFailed,
-  onSessionTabsStreamFrame
+  hasSessionTabsStreamFailed,
+  subscribeSessionTabsStreamFailures
 } from '@/runtime/web-session-tabs-sync/subscriptions/session-tabs-stream-events'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { PersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { teammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 import { useWorkspaceAgent } from '@/lib/bots/workspaces/bot-workspace'
 import { useViewedTeammateName } from './use-viewed-teammate-name'
-
-/** Whether the last read of this workspace's tabs failed, until a frame arrives. */
-function useReadFailed(view: PersonWorkspaceKey): boolean {
-  const [failedView, setFailedView] = useState<PersonWorkspaceKey | null>(null)
-  useEffect(() => {
-    const stopFailures = onSessionTabsStreamFailed(({ worktreeId }) => {
-      if (worktreeId === view) {
-        setFailedView(view)
-      }
-    })
-    const stopFrames = onSessionTabsStreamFrame(({ worktreeId }) => {
-      if (worktreeId === view) {
-        setFailedView(null)
-      }
-    })
-    return () => {
-      stopFailures()
-      stopFrames()
-    }
-  }, [view])
-  return failedView === view
-}
 
 export function TeammateWorkspaceNote({
   view
@@ -49,7 +27,9 @@ export function TeammateWorkspaceNote({
   const loaded = useSyncExternalStore(subscribeHostSessionMirrorHydration, () =>
     hasHostSessionMirrorHydrated(teammateViewOwner(view), view)
   )
-  const failed = useReadFailed(view)
+  const failed = useSyncExternalStore(subscribeSessionTabsStreamFailures, () =>
+    hasSessionTabsStreamFailed(teammateViewOwner(view), view)
+  )
   if (name === null || !resolved || resolved.person === 'owner' || tabs?.length) {
     return null
   }

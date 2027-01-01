@@ -1,4 +1,5 @@
 // One file so these suites load the runtime once instead of once each.
+import { z } from 'zod'
 import { afterEach, expect, it, describe, vi } from 'vitest'
 import { resolveTabListTarget } from '../../runtime/session-tabs/person/person-workspace-target'
 import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
@@ -10,6 +11,7 @@ import {
   SCOPE,
   settleTeammateRig,
   TEAMMATE,
+  B,
   C,
   O,
   sessions,
@@ -393,6 +395,8 @@ describe('someone else’s view of a teammate’s workspace', () => {
 
     await r.list('mate-desk')
     const home = r.homeOf()
+    // Seen open first: their close of the real tab must not hide the row that stands in for it.
+    expect(sessions(Tabs.parse(await view('session.tabs.list')))).toEqual([home])
     await r.call('mate-desk', 'session.tabs.close', {
       worktree: `id:${r.home}`,
       tabId: `agent-session:${home}`,
@@ -411,6 +415,50 @@ describe('someone else’s view of a teammate’s workspace', () => {
 
     expect(saved()).toBe(before)
     expect(r.mine().chats).toEqual([])
+  })
+
+  it('moves their tabs for a viewer whose list also shows the Home', async () => {
+    const r = await rig({ firstOpen: true })
+    const view = viewOf(r)
+    await r.list('mate-desk')
+    const home = `agent-session:${r.homeOf()}`
+    await r.reveal('mate-desk', B)
+    await r.reveal('mate-desk', C)
+    await r.call('mate-desk', 'session.tabs.close', {
+      worktree: `id:${r.home}`,
+      tabId: home,
+      reason: 'user'
+    })
+    await chatTabCommandsSettled()
+    const order = async () =>
+      z
+        .looseObject({
+          tabGroups: z.array(z.looseObject({ id: z.string(), tabOrder: z.array(z.string()) }))
+        })
+        .parse(await view('session.tabs.list')).tabGroups[0]!
+    const tab = (sessionId: string) => `agent-session:${sessionId}`
+    const { id: targetGroupId, tabOrder } = await order()
+    expect(tabOrder).toEqual([home, tab(B), tab(C)])
+    const move = { worktree: `id:${r.listOf()}`, targetGroupId }
+
+    await view('session.tabs.move', {
+      ...move,
+      kind: 'reorder',
+      tabId: tab(C),
+      tabOrder: [home, tab(C), tab(B)]
+    })
+    expect((await order()).tabOrder).toEqual([home, tab(C), tab(B)])
+
+    await view('session.tabs.move', {
+      ...move,
+      kind: 'split',
+      tabId: tab(C),
+      splitDirection: 'right'
+    })
+    expect((await order()).tabOrder).toEqual([home, tab(B)])
+    await view('session.tabs.move', { ...move, kind: 'move-to-group', tabId: tab(C), index: 1 })
+    expect((await order()).tabOrder).toEqual([home, tab(C), tab(B)])
+    expect(r.mine().chats).not.toContain(r.homeOf())
   })
 
   it('opens their Home, selected, on a first visit after the viewer opened a chat there', async () => {

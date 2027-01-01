@@ -61,9 +61,10 @@ export class ViewedHomeRow {
         sessionId,
         agent: provider,
         isActive: false,
-        isPinned: true
+        isPinned: true,
+        viewerOnly: true
       },
-      frame.worktree,
+      viewed.home,
       this.getStatusRows
     )
     const [first, ...others] = frame.tabGroups ?? []
