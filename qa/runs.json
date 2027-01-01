@@ -1,1 +1,1 @@
-[{"name":"share50","sha":"b8cb4b5ca583f473f09d61780560c1d37fa6c81e","tree":"71735f4dda9f24174907c23ab9fc211ac8c8da87","serverOnly":true,"rounds":["forced-host","forced-bridge","limits-host","limits-bridge"]},{"name":"git-mark","sha":"b8cb4b5ca583f473f09d61780560c1d37fa6c81e","plain":true}]
+[{"name":"share50","sha":"256cec8eb03e02c0333183530c75c62387e1ad5c","tree":"7787ea3f1f957159ef0965e32094d39b49cb86d6","serverOnly":true,"rounds":["grp-rename","grp-drag","grp-oldhost","grp-control","grp-control-drag","grp-windows"]}]
