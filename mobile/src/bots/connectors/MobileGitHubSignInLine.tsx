@@ -13,9 +13,20 @@ export const GH_AUTH_LOGIN = 'gh auth login'
 export function gitHubWorksAsText(
   worksAs: ConnectorWorksAs,
   host: string,
+  bot: string,
   t: ReturnType<typeof useMobileTranslation>
 ): string {
-  if (worksAs.kind !== 'bot') {
+  if (worksAs.kind === 'stopped') {
+    return t(
+      'bots.github.worksAs.stopped',
+      'The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again.',
+      { name: worksAs.name, bot }
+    )
+  }
+  if (worksAs.kind === 'account' && worksAs.connected) {
+    return t('bots.github.worksAs.connected', 'Works as @{{name}}.', { name: worksAs.name })
+  }
+  if (worksAs.kind === 'account') {
     return t('bots.github.worksAs.account', 'Works as @{{name}}, from gh on {{host}}.', {
       name: worksAs.name,
       host
@@ -36,23 +47,26 @@ export function gitHubWorksAsText(
 
 export function MobileGitHubSignInLine({
   worksAs,
-  host
+  host,
+  bot
 }: {
   /** Under whose name the bot works, where its host says. */
   worksAs: ConnectorWorksAs | undefined
   /** The computer's name: on the phone, "this computer" would be the phone. */
   host: string
+  /** The bot's name. */
+  bot: string
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const text = worksAs
-    ? gitHubWorksAsText(worksAs, host, t)
+    ? gitHubWorksAsText(worksAs, host, bot, t)
     : t('bots.github.ghSignedOut.line', 'gh is signed out on {{host}}. Run gh auth login there.', {
         host
       })
   return (
     <View style={styles.line}>
-      {worksAs ? null : <View style={styles.dot} />}
+      {worksAs && worksAs.kind !== 'stopped' ? null : <View style={styles.dot} />}
       <Text style={styles.text}>{text}</Text>
       {!worksAs || (worksAs.kind === 'bot' && worksAs.canSignIn) ? (
         <MobileSourceCopyButton
