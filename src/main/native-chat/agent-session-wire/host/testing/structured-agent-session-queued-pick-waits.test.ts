@@ -233,16 +233,18 @@ it.each(['before admission', 'at delivery'])(
       await eventually(() => expect(checks).toHaveBeenCalled())
       await eventually(() => expect(conversationDelivery.loop.isRunning(SESSION)).toBe(false))
       expect(checks).toHaveBeenCalledTimes(1)
-    } else {
-      const other = current.send('other', 'queue-if-active', {
-        carried: { model: 'claude-sonnet-5-6' }
-      })
-      await other.result
-      await eventually(() =>
-        expect(current.dispatch.mock.calls[1]?.[0].clientMessageId).toBe(other.id)
-      )
-      await current.settleAccepted(other.id, 'other')
     }
+    const other = current.send('other', 'queue-if-active', {
+      carried: { model: 'claude-sonnet-5-6' }
+    })
+    expect(await other.result).toMatchObject({ ok: true })
+    await eventually(() =>
+      expect(current.dispatch.mock.calls[1]?.[0]).toMatchObject({
+        body: { blocks: [{ text: 'other' }] },
+        executionOptions: { model: 'claude-sonnet-5-6' }
+      })
+    )
+    await current.settleAccepted(current.dispatch.mock.calls[1]![0].clientMessageId, 'other')
     expect(session.child).toBe(child)
     expect(current.dispatch.mock.calls.map(([call]) => call.clientMessageId)).not.toContain(
       retry.id

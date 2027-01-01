@@ -85,6 +85,8 @@ export class SqlJournalQueuedMessages {
   messageOwed: ((source: AgentMessageSource) => QueuedMessageOwed) | undefined
   /** Models the running agent refused and can't be replaced for yet; their messages wait. */
   heldModels?: readonly string[]
+  /** Admitted sends waiting for the kept child to acknowledge replay. */
+  heldSubmissions?: readonly string[]
   mailRelease?: { turnItemId: string; current: () => boolean }
 
   get releasedMailTurn(): string | undefined {
@@ -117,6 +119,7 @@ export class SqlJournalQueuedMessages {
       reopenFloor: this.reopenFloor(),
       releasedMailTurn: this.releasedMailTurn,
       heldModels: this.heldModels,
+      heldSubmissions: this.heldSubmissions,
       ...(mail?.length ? { mail } : {})
     }
   }

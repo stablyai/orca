@@ -86,6 +86,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   private parkedEnd: { exit: ProviderRelayExit; lost: boolean } | null = null
   private exitStatus: ProviderRelayExit | null = null
   private unbind: (() => void) | null = null
+  private replayEnded = false
   private replayWait?: PromiseWithResolvers<void>
   private readonly output: RelayedProviderOutput
   /** Settles once a dropped stream is attached again (or given up), so input waits for it. */
@@ -104,6 +105,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.exitCleanup = new RelayedProviderExitCleanup(options.channel, options.relayId)
     this.output = this.attachSnapshot.output({
       stdout: this.stdout,
+      replayPending: () => !!this.replayWait,
       onAck: () => this.checkReplay(),
       ack: (seq, keepFrom, flags, signal) =>
         this.exitCleanup.ack(options.channel.ack(options.relayId, seq, keepFrom, flags, signal)),
@@ -164,13 +166,16 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
         this.attachSnapshot.spend()
         this.output.kept.cancelPreamble()
         this.output.pauseAcks()
-        if (!explicit) {
+        if (explicit) {
+          this.endReplay()
+        } else {
           void this.reattach()
         }
       },
       hostStopped: this.noteOwnerExited,
       unbound: () => {
         this.transportEpoch++
+        this.endReplay()
         this.output.stop()
       }
     })
@@ -241,6 +246,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   }
 
   async close(grace?: 'brief'): Promise<void> {
+    this.endReplay()
     this.releaseOutput()
     const shouldClose = this.state !== 'exited' || this.exitCleanup.isCloseUnproven
     if (!this.handedOff && !this.outcomeLost && shouldClose) {
@@ -268,7 +274,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.output.ackedThrough(this.attachResult?.replayThroughSeq ?? Infinity)
 
   pendingReplay = (): Promise<void> | undefined => {
-    if (this.replayAcked()) {
+    if (this.replayEnded || this.replayAcked()) {
       return undefined
     }
     if (!this.replayWait) {
@@ -279,15 +285,26 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     return this.replayWait.promise
   }
 
+  private endReplay(): void {
+    this.replayEnded = true
+    this.output.cancelReplayRetry()
+    this.checkReplay()
+  }
+
   private checkReplay(): void {
-    if (this.replayWait && this.replayAcked()) {
+    if (this.replayWait && (this.replayEnded || this.replayAcked())) {
       this.replayWait.resolve()
       this.replayWait = undefined
     }
   }
 
   scheduleReplayAck(): void {
-    if (this.state === 'attached' && this.stdin.writableLength === 0 && !this.replayAcked()) {
+    if (
+      !this.replayEnded &&
+      this.state === 'attached' &&
+      this.stdin.writableLength === 0 &&
+      !this.replayAcked()
+    ) {
       this.output.scheduleAck()
     }
   }
@@ -370,6 +387,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   }
 
   private readonly unbindRelay = (): void => {
+    this.endReplay()
     this.output.stop()
     this.unbind?.()
     this.unbind = null
@@ -384,6 +402,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       this.parkedEnd ??= { exit, lost }
       return
     }
+    this.endReplay()
     this.state = 'exited'
     this.exitStatus = exit
     this.exitCode = exit.code

@@ -164,7 +164,6 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
 }): StructuredAgentSessionOutgrownRetirement {
   const { deps, sessions } = input
   const { launchTools } = deps
-  const waiting = new WeakSet<Promise<void>>()
   const workHost = { store: deps.store, sessions }
   return async (sessionId, continuingId, next, committed, keepChild) => {
     // Defer retirement while personal Stop holds handover; its next step decides.
@@ -237,10 +236,17 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
               () =>
                 structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId)),
               (replay) => {
-                if (!waiting.has(replay)) {
-                  waiting.add(replay)
-                  void replay.then(() => input.replayAcked(sessionId))
+                const queue = session?.journal.queuedMessages
+                if (!queue || queue.heldSubmissions?.includes(next.clientMessageId)) {
+                  return
                 }
+                queue.heldSubmissions = [...(queue.heldSubmissions ?? []), next.clientMessageId]
+                void replay.then(() => {
+                  queue.heldSubmissions = queue.heldSubmissions?.filter(
+                    (id) => id !== next.clientMessageId
+                  )
+                  input.replayAcked(sessionId)
+                })
               }
             )
           : 'not-due',

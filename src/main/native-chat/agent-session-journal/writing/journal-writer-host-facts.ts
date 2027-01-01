@@ -32,6 +32,7 @@ export type JournalWriterHostFacts = {
   /** The exact failed turn whose quota cleared without an automatic continue. */
   releasedMailTurn?: string
   heldModels?: readonly string[]
+  heldSubmissions?: readonly string[]
   /** The handover answer, asked only after the writer validated the consumed card. */
   owed?: QueuedMessageOwed
   goals?: JournalGoalAttachmentSnapshot

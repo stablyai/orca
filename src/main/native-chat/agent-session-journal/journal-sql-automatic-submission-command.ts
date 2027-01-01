@@ -56,7 +56,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     reopenFloor: facts.reopenFloor ?? null,
     mail: facts.mail,
     releasedMailTurn: facts.releasedMailTurn,
-    heldModels: facts.heldModels
+    heldModels: facts.heldModels,
+    heldSubmissions: facts.heldSubmissions
   })
   if (selected.kind === 'needs-custody') {
     return empty({ kind: 'needs-custody', source: selected.source })

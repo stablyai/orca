@@ -1,3 +1,4 @@
+import { journalDomainFirstQueuedInput } from './journal-domain-input-populations'
 import { decodePersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { isReadableAgentSessionStoreRecord } from '../../../runtime/agent-session/records/agent-session-store-row-rules'
 import type {
@@ -120,7 +121,11 @@ export function selectJournalEligibleQueueCard(
   const state = resolved ?? journalDomainInputEligibility(scope, authority)
   const none = { kind: 'selected' as const, card: null, steer: false, command: false }
   const steer = state.activeTurnId !== undefined
-  if (state.blocked || state.prompts.length > 0 || state.pending || (steer && !allowSteer)) {
+  const pending =
+    state.pending && facts.heldSubmissions?.includes(state.pending.clientMessageId)
+      ? journalDomainFirstQueuedInput(scope, facts.heldSubmissions)
+      : state.pending
+  if (state.blocked || state.prompts.length > 0 || pending || (steer && !allowSteer)) {
     return none
   }
   const owed = state.handover.length > 0
