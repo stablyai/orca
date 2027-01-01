@@ -110,7 +110,8 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
       ptyId: restorePtyId,
       generation: restoreGeneration,
       valid: true,
-      started: false
+      started: false,
+      stopImages: (): void => images.stop()
     }
     session.hiddenOutputSnapshotScrollRestore = scrollRestore
     const colsBeforeReplay = session.pane.terminal.cols
@@ -125,6 +126,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
       session.hiddenRestore.generation === scrollRestore.generation
     const images = createPlaceholderImageReplay(session, {
       ptyId: restorePtyId ?? '',
+      paintedSeq: snapshot.seq,
       isCurrent: isCurrentRestore
     })
     try {
@@ -190,15 +192,12 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
             session.writeReplayData(RESET_AFTER_BYTE_GAP)
             session.requestRemoteProgramRedraw('restore-imageless')
           } else {
-            const pendingReplayText = images.writeReplayText(
+            images.writeReplayTextAtOnce(
               buildMainModelSnapshotReplayWrites(snapshot, {
                 skipAltFrame: skippedAltFrame,
                 paneOnAlternateScreen: session.isPaneOnAlternateScreen()
               })
             )
-            if (pendingReplayText && !(await pendingReplayText)) {
-              return
-            }
           }
           const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal(snapshot.lastTitle)
           // Match reattach’s fallback when alternateScreen is absent: xterm's buffer predates the queued replay, while the mirror has scanned the gap and this snapshot.

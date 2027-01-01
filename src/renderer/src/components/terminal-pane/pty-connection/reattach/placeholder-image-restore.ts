@@ -11,6 +11,8 @@ type ImageReplaySession = Pick<ConnectPanePtySession, 'pane' | 'writeReplayData'
 
 type ImageReplayTarget = {
   ptyId: string
+  /** Stream position of the painted text, which cursor images must match. */
+  paintedSeq?: number
   /** False once another rebuild owns the pane. */
   isCurrent: () => boolean
 }
@@ -55,7 +57,7 @@ async function writeImages(
   screen: TerminalBufferKind
 ): Promise<void> {
   const commands = await window.api.pty
-    .getPlaceholderImages(target.ptyId, imageIds, screen)
+    .getPlaceholderImages(target.ptyId, imageIds, screen, target.paintedSeq)
     .catch((): string[] => [])
   if (commands.length > 0) {
     // A reloaded window replays before its image decoder has loaded.
@@ -73,13 +75,19 @@ export function createPlaceholderImageReplay(
 ): {
   /** A promise only when images must go in first; it resolves false once the payload is stale. */
   writeReplayText: (writes: string[]) => Promise<boolean> | null
+  /** For a caller whose live output may not wait: only the screen it ends on gets images. */
+  writeReplayTextAtOnce: (writes: string[]) => void
   writeEscapeTail: (tail: string) => void
   restoreImagesAfterPresent: () => Promise<void>
+  /** Live output follows now: no image may split it, and the held escape must precede it. */
+  stop: () => void
 } {
   const restoresImages = canRestoreImages(target.ptyId)
   let laterIds: number[] = []
   /** An image write would break the snapshot's open escape, so that waits for them. */
   let heldEscapeTail = ''
+  let stopped = false
+  const imageTarget = { ...target, isCurrent: () => !stopped && target.isCurrent() }
 
   const writeReplayText = (writes: string[]): Promise<boolean> | null => {
     const images = restoresImages ? namePlaceholderImages(writes) : null
@@ -89,7 +97,7 @@ export function createPlaceholderImageReplay(
       return null
     }
     session.writeReplayData(images.normalAnsi)
-    return writeImages(session, target, images.normalIds, 'normal').then(() => {
+    return writeImages(session, imageTarget, images.normalIds, 'normal').then(() => {
       if (!target.isCurrent()) {
         return false
       }
@@ -98,25 +106,47 @@ export function createPlaceholderImageReplay(
     })
   }
 
+  const writeReplayTextAtOnce = (writes: string[]): void => {
+    laterIds = (restoresImages && namePlaceholderImages(writes)?.laterIds) || []
+    writes.forEach((write) => session.writeReplayData(write))
+  }
+
   const writeEscapeTail = (tail: string): void => {
-    if (restoresImages) {
+    if (restoresImages && !stopped) {
       heldEscapeTail = tail
     } else {
       session.writeReplayData(tail)
     }
   }
 
+  const releaseEscapeTail = (): void => {
+    const tail = heldEscapeTail
+    heldEscapeTail = ''
+    if (tail && target.isCurrent()) {
+      session.writeReplayData(tail)
+    }
+  }
+
+  const stop = (): void => {
+    stopped = true
+    releaseEscapeTail()
+  }
+
   const restoreImagesAfterPresent = async (): Promise<void> => {
-    if (!restoresImages) {
+    if (!restoresImages || stopped) {
       return
     }
     // Asked even without named images: no cell tells of one drawn at the cursor.
     // The replay may have entered the alternate screen earlier, or already left it.
-    await writeImages(session, target, laterIds, session.pane.terminal.buffer.active.type)
-    if (heldEscapeTail && target.isCurrent()) {
-      session.writeReplayData(heldEscapeTail)
-    }
+    await writeImages(session, imageTarget, laterIds, session.pane.terminal.buffer.active.type)
+    releaseEscapeTail()
   }
 
-  return { writeReplayText, writeEscapeTail, restoreImagesAfterPresent }
+  return {
+    writeReplayText,
+    writeReplayTextAtOnce,
+    writeEscapeTail,
+    restoreImagesAfterPresent,
+    stop
+  }
 }

@@ -52,6 +52,15 @@ type ScreenPlacements = Record<TerminalBufferKind, Map<string, string>>
 /** An image drawn at the cursor. It follows its line object, as the addon's rows do. */
 type CursorPlacement = { control: string; id: string; line: object; column: number; rows: number }
 
+/** The cursor placements that showed when the text at `seq` was captured. Weak, so it holds no bytes. */
+type SnapshotMark = {
+  seq: number
+  placements: WeakMap<RetainedImage, Record<TerminalBufferKind, string[]>>
+}
+
+/** Other readers may capture between a pane's snapshot and its request for images. */
+const MAX_SNAPSHOT_MARKS = 4
+
 type RetainedImage = {
   command: KittyCommand
   payload: string
@@ -117,6 +126,7 @@ function placedPixels(image: RetainedImage, placement: KittyCommand): number {
  */
 export class KittyPlaceholderImages {
   private readonly images = new Map<string, RetainedImage>()
+  private marks: SnapshotMark[] = []
   private pending: RetainedImage | null = null
   private chars = 0
 
@@ -206,8 +216,13 @@ export class KittyPlaceholderImages {
    * those drawn at the cursor. `ids` are the low 24 bits, all a cell's colour holds; a diacritic
    * carries the rest.
    */
-  replayCommands(ids: ReadonlySet<number>, screen: TerminalBufferKind): string[] {
-    const rowByLine = this.screenRowsByLine(screen)
+  replayCommands(
+    ids: ReadonlySet<number>,
+    screen: TerminalBufferKind,
+    paintedSeq?: number
+  ): string[] {
+    const mark = this.marks.findLast(({ seq }) => seq === paintedSeq)
+    const rowByLine = mark ? undefined : this.screenRowsByLine(screen)
     // Oldest first: the addon evicts in arrival order.
     return [...this.images.values()].flatMap((image) => {
       if (image.unreadFile !== undefined) {
@@ -216,10 +231,10 @@ export class KittyPlaceholderImages {
       const named = ids.has(Number(image.command.get('i')) & 0xffffff)
       const placements = [
         ...(named ? image.placements[screen].values() : []).map((control) => `U=1,q=2,${control}`),
-        ...image.cursorPlacements[screen].flatMap(({ control, line, column }) => {
-          const row = rowByLine.get(line)
-          return row === undefined ? [] : [`C=1,R=${row + 1},L=${column + 1},q=2,${control}`]
-        })
+        // Output after the mark still reaches the view, and moves or draws images there.
+        ...(rowByLine
+          ? this.shownCursorPlacements(image, screen, rowByLine)
+          : (mark?.placements.get(image)?.[screen] ?? []))
       ].filter((control) => placedPixels(image, parseCommand(control)) <= MAX_REPLAY_PIXELS)
       if (placements.length === 0) {
         return []
@@ -237,6 +252,37 @@ export class KittyPlaceholderImages {
         commands.push(`\x1b_Ga=p,${placement}\x1b\\`)
       }
       return commands
+    })
+  }
+
+  /** Remembers where cursor images are now, for a view that paints the text captured at `seq`. */
+  markSnapshot(seq: number): void {
+    const placements: SnapshotMark['placements'] = new WeakMap()
+    const images = [...this.images.values()].filter(
+      ({ cursorPlacements }) =>
+        cursorPlacements.normal.length + cursorPlacements.alternate.length > 0
+    )
+    if (images.length > 0) {
+      const normal = this.screenRowsByLine('normal')
+      const alternate = this.screenRowsByLine('alternate')
+      for (const image of images) {
+        placements.set(image, {
+          normal: this.shownCursorPlacements(image, 'normal', normal),
+          alternate: this.shownCursorPlacements(image, 'alternate', alternate)
+        })
+      }
+    }
+    this.marks = [...this.marks, { seq, placements }].slice(-MAX_SNAPSHOT_MARKS)
+  }
+
+  private shownCursorPlacements(
+    image: RetainedImage,
+    screen: TerminalBufferKind,
+    rowByLine: ReadonlyMap<object, number>
+  ): string[] {
+    return image.cursorPlacements[screen].flatMap(({ control, line, column }) => {
+      const row = rowByLine.get(line)
+      return row === undefined ? [] : [`C=1,R=${row + 1},L=${column + 1},q=2,${control}`]
     })
   }
 

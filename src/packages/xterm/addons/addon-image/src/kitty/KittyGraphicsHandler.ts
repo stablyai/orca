@@ -758,7 +758,7 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
       bitmap = this._fitVirtual(bitmap, placement.cmd, scale);
       if (this._kittyStorage.reloadPlacement(image.id, placement, bitmap, scale)) bitmap = undefined;
     } catch {
-      placement.refused = true;
+      this._kittyStorage.refusePlacement(placement);
     } finally {
       bitmap?.close();
       placement.loading = false;

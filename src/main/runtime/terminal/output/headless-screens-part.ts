@@ -321,9 +321,10 @@ export class HeadlessScreensPart implements HeadlessScreens {
   readPlaceholderImageCommands(
     ptyId: string,
     imageIds: ReadonlySet<number>,
-    screen: TerminalBufferKind
+    screen: TerminalBufferKind,
+    paintedSeq?: number
   ): string[] {
-    return this.headlessSnapshots.readPlaceholderImageCommands(ptyId, imageIds, screen)
+    return this.headlessSnapshots.readPlaceholderImageCommands(ptyId, imageIds, screen, paintedSeq)
   }
 
   readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null {

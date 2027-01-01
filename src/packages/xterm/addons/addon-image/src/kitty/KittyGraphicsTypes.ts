@@ -165,8 +165,8 @@ export interface IVirtualPlacement {
   sourceHeight: number;
   scale: number;
   loading?: boolean;
-  // No room next to the other images on screen; tried again once one of them goes.
-  refused?: boolean;
+  // What was off screen when there was no room for it; tried again once that changes.
+  refusedAt?: string;
 }
 
 // Parses Kitty graphics control data into a command object.

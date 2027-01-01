@@ -47,6 +47,7 @@ export class KittyImageStorage implements IDisposable {
   };
   private readonly _storageIdToKittyId = new Map<number, { kittyId: number, screen: IScreenPlacements }>();
   private readonly _virtualStorageIds = new Map<number, IVirtualPlacement>();
+  private _offScreenKey: string | undefined;
   /** Orca: asks for the pixels of a visible placement, because they were evicted or are too coarse by now. */
   public onPlacementNeedsPixels: ((image: IKittyImageData, placement: IVirtualPlacement) => void) | undefined;
 
@@ -59,7 +60,7 @@ export class KittyImageStorage implements IDisposable {
       this._virtualStorageIds.delete(storageId);
       evicted.storageId = undefined;
     }
-    for (const placement of this._virtualPlacements()) placement.refused = false;
+    for (const placement of this._virtualPlacements()) placement.refusedAt = undefined;
     const physical = this._storageIdToKittyId.get(storageId);
     if (physical) {
       this._storageIdToKittyId.delete(storageId);
@@ -241,7 +242,7 @@ export class KittyImageStorage implements IDisposable {
     const screen = this._screen;
     const previous = screen.virtual.get(kittyId)?.get(placement.placementId);
     if (image.width * image.height * 4 > this._storage.getLimit() * 1000000) throw new Error('virtual image exceeds storage limit');
-    if (!previous && [...this._virtualPlacements()].length >= KittyImageStorage._maxStoredImages) throw new Error('virtual placement limit exceeded');
+    if (!previous && [...this._virtualPlacements()].length >= KittyImageStorage._maxStoredImages && !this._forgetEvictedPlacement()) throw new Error('virtual placement limit exceeded');
     if (previous?.storageId !== undefined) this._storage.deleteImage(previous.storageId);
     placement.storageId = this._storage.addUnplacedImage(image, KittyImageStorage._virtualOpts);
     let placements = screen.virtual.get(kittyId);
@@ -257,9 +258,9 @@ export class KittyImageStorage implements IDisposable {
   /** Orca: gives a placement its pixels back. False leaves `bitmap` to the caller. */
   public reloadPlacement(kittyId: number, placement: IVirtualPlacement, bitmap: ImageBitmap, scale: number): boolean {
     if (this._screen.virtual.get(kittyId)?.get(placement.placementId) !== placement) return false;
-    const storageId = this._storage.addUnplacedImage(bitmap, KittyImageStorage._virtualOpts, true);
+    const storageId = this._storage.addUnplacedImage(bitmap, KittyImageStorage._virtualOpts, { replaces: placement.storageId });
     if (storageId === undefined) {
-      placement.refused = true;
+      this.refusePlacement(placement);
       return false;
     }
     if (placement.storageId !== undefined) this._storage.deleteImage(placement.storageId);
@@ -270,6 +271,20 @@ export class KittyImageStorage implements IDisposable {
     return true;
   }
 
+  public refusePlacement(placement: IVirtualPlacement): void {
+    this._offScreenKey = undefined;
+    placement.refusedAt = this._getOffScreenKey();
+  }
+
+  // Every refused run of a frame asks, so one scan serves them all.
+  private _getOffScreenKey(): string {
+    if (this._offScreenKey === undefined) {
+      this._offScreenKey = [...this._storage.getOffScreenImages()].join();
+      queueMicrotask(() => this._offScreenKey = undefined);
+    }
+    return this._offScreenKey;
+  }
+
   public dropAlternatePlacements(): void {
     this._screens.alternate.virtual.clear();
   }
@@ -278,6 +293,21 @@ export class KittyImageStorage implements IDisposable {
     for (const screen of Object.values(this._screens)) {
       for (const placements of screen.virtual.values()) yield* placements.values();
     }
+  }
+
+  /** Makes room by giving up the oldest placement without pixels. */
+  private _forgetEvictedPlacement(): boolean {
+    for (const { virtual } of Object.values(this._screens)) {
+      for (const [kittyId, placements] of virtual) {
+        for (const placement of placements.values()) {
+          if (placement.storageId !== undefined) continue;
+          placements.delete(placement.placementId);
+          if (!placements.size) virtual.delete(kittyId);
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private readonly _hasEvictedPlacements = (): boolean => {
@@ -448,8 +478,9 @@ export class KittyImageStorage implements IDisposable {
 
   // Orca: a stored bitmap is no larger than its box was, so a zoomed-in box needs a new one.
   private _requestPixels(cell: IPlaceholderCell, placement: IVirtualPlacement): void {
-    if (placement.loading || placement.refused) return;
+    if (placement.loading) return;
     if (placement.storageId !== undefined && this.virtualScale(placement) <= placement.scale * 1.05) return;
+    if (placement.refusedAt !== undefined && placement.refusedAt === this._getOffScreenKey()) return;
     const image = this._images.get(this._kittyIdOf(cell));
     if (image) this.onPlacementNeedsPixels?.(image, placement);
   }

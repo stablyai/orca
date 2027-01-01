@@ -305,12 +305,14 @@ export class ImageStorage implements IDisposable {
     return tile;
   }
 
-  // Orca: `sparesVisible` refuses the image rather than taking the room of one on screen.
-  public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts, sparesVisible: true): number | undefined;
+  // Orca: `reload` refuses the image rather than taking the room of one on screen, except the one it replaces.
+  public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts, reload: { replaces: number | undefined }): number | undefined;
   public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts): number;
-  public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts, sparesVisible = false): number | undefined {
+  public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts, reload?: { replaces: number | undefined }): number | undefined {
     // never allow storage to exceed memory limit
-    if (!this._evictImages(img.width * img.height, sparesVisible)) return undefined;
+    const replaced = reload?.replaces === undefined ? undefined : this._images.get(reload.replaces)?.orig;
+    const room = img.width * img.height - (replaced ? replaced.width * replaced.height : 0);
+    if (!this._evictImages(room, !!reload, reload?.replaces)) return undefined;
 
     let cellSize = this._renderer.cellSize;
     if (cellSize.width === -1 || cellSize.height === -1) {
@@ -330,7 +332,7 @@ export class ImageStorage implements IDisposable {
       layer: opts.layer,
       zIndex: opts.zIndex
     });
-    if (!sparesVisible) this._awaitingCells.add(imageId);
+    if (!reload) this._awaitingCells.add(imageId);
     this.onImageAdded?.();
     return imageId;
   }
@@ -699,14 +701,14 @@ export class ImageStorage implements IDisposable {
   // TODO: Do we need some blob offloading tricks here to avoid early eviction?
   // also see https://stackoverflow.com/questions/28307789/is-there-any-limitation-on-javascript-max-blob-size
   // Orca: off-screen images go first, then plain age order when that is not enough (#23547).
-  private _evictImages(room: number, sparesVisible = false): boolean {
+  private _evictImages(room: number, sparesVisible = false, spared?: number): boolean {
     let current = this._getStoredPixels();
     if (current + room <= this._pixelLimit) return true;
     for (const ids of sparesVisible ? [this.getOffScreenImages()] : [this.getOffScreenImages(), this._images.keys()]) {
       for (const id of ids) {
         if (current + room <= this._pixelLimit) return true;
         const spec = this._images.get(id);
-        if (!spec?.orig) continue;
+        if (!spec?.orig || id === spared) continue;
         current -= spec.orig.width * spec.orig.height;
         if (spec.actual && spec.orig !== spec.actual) {
           current -= spec.actual.width * spec.actual.height;
