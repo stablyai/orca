@@ -4,7 +4,7 @@ import {
   decodeDeviceStoreValue,
   encodeDeviceStoreValue
 } from '../../device-store/device-store-value-codec'
-import { runKeyedSerializedOperation } from '../../../../src/shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 
 type DraftStore = Pick<PageDeviceStore, 'read' | 'write'>
 type ReplyDraft = { id: string; text: string }
