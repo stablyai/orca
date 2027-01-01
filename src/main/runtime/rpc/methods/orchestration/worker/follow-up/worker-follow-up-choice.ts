@@ -3,7 +3,9 @@
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
 import {
+  cannotKeepGitHubApart,
   dispatchWithoutGitHub,
+  keepsGitHubApart,
   refuseChatOnComputersGitHub
 } from '../../../../../orchestration/workers/launch/worker-without-github-mark'
 import { customAcpLaunchSpecFor } from '../../../../../../acp/launch/custom-acp-launch-registry'
@@ -110,8 +112,13 @@ export async function chooseWorkerFollowUpPlacement(
     refuseUnsettledWorkerTerminalRelease(resource)
     const handle = resource.terminal_handle
     const retainedChat = { resourceId: found.id, ownerDispatchId: found.owner_dispatch_id, handle }
-    const assertReusable = (isAway: boolean) =>
+    const chatAgent = options.agent ?? workerStartOptionsAgent(worker.start_options) ?? undefined
+    const assertReusable = (isAway: boolean) => {
+      if (isAway && !keepsGitHubApart('structured', chatAgent)) {
+        throw cannotKeepGitHubApart(chatAgent)
+      }
       refusePersonsRunningChat(db, handle, latest.id, isAway)
+    }
     assertReusable(false)
     if (!released(resource) && wasOpen && chatTabOpen(db, resource)) {
       return {
@@ -123,7 +130,6 @@ export async function chooseWorkerFollowUpPlacement(
       }
     }
     // A follow-up into an open chat launches nothing, so only its effective launch names the agent.
-    const chatAgent = options.agent ?? workerStartOptionsAgent(worker.start_options)
     return {
       delivery: 'reopened',
       worktreeId,

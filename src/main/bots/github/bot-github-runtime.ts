@@ -218,6 +218,7 @@ class BotGitHub {
     env: Readonly<Record<string, string | undefined>>
   ): Promise<Record<string, string>> {
     if (gitHubIsHandledOutside(env)) {
+      this.standIns.delete(sessionId)
       return {}
     }
     // Accounts that can't be read count as one: never its person's sign-in by mistake.

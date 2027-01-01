@@ -219,7 +219,10 @@ it("leaves a team's bot alone where its computer's GitHub sign-in is handled out
     expect(await starts(undefined, 'cursor')).toMatchObject({ GH_TOKEN: NO_GITHUB_TOKEN })
     // Its chats share one process, so this would reach its person's chats.
     expect(await starts(undefined, 'hermes')).toEqual({})
+    await starts(undefined, 'cursor')
+    expect(botGitHubOf(bots).hasStandIn('chat')).toBe(true)
     expect(await starts('orca-ph-1')).toEqual({})
+    expect(botGitHubOf(bots).hasStandIn('chat')).toBe(false)
     vi.stubEnv('ORCA_GITHUB_SIGN_IN', 'external')
     expect(await starts()).toEqual({})
   } finally {
