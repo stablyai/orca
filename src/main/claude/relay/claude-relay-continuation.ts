@@ -1,8 +1,7 @@
 import type { ProviderRelayItemContinuation } from '../../provider-relay/relayed-provider-continuation'
+import { parseClaudeRelayFrame, type ClaudeRelayFrame } from './claude-relay-frame'
 import { CLAUDE_RELAY_CONTINUATION_KEY } from '../structured/journal/claude-streamed-block-identity'
 import { isPlainRecord } from '#shared/validation/plain-record'
-
-type StreamLine = Record<string, unknown>
 
 const STREAM_EVENT = '{"type":"stream_event","event":{"type":"'
 const ASSISTANT = '{"type":"assistant"'
@@ -24,26 +23,12 @@ function scopeKey(line: string): string {
   return `${read('"session_id":')}|${read('"parent_tool_use_id":')}`
 }
 
-function streamLineAny(line: string): StreamLine | null {
-  try {
-    const frame: unknown = JSON.parse(line)
-    return isPlainRecord(frame) ? frame : null
-  } catch {
-    return null
-  }
-}
-
 /** A streamed message's lines: its stream events and its per-block final frames. */
-function streamLine(line: string): StreamLine | null {
+function streamLine(line: string): ClaudeRelayFrame | null {
   if (!line.startsWith('{"type":"stream_event"') && !line.startsWith('{"type":"assistant"')) {
     return null
   }
-  try {
-    const frame: unknown = JSON.parse(line)
-    return isPlainRecord(frame) ? frame : null
-  } catch {
-    return null
-  }
+  return parseClaudeRelayFrame(line)
 }
 
 /**
@@ -85,7 +70,7 @@ export const CLAUDE_RELAY_ITEM_CONTINUATION: ProviderRelayItemContinuation = {
     if (!mayBeSystem && !line.includes('"type":"result"')) {
       return null
     }
-    const frame = streamLineAny(line)
+    const frame = parseClaudeRelayFrame(line)
     if (!frame || (frame.type !== 'result' && frame.type !== 'system')) {
       return null
     }

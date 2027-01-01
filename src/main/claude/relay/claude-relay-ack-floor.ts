@@ -1,11 +1,12 @@
 import type { ProviderRelayAckFloor } from '../../provider-relay/relayed-provider-output'
+import { parseClaudeRelayFrame, type ClaudeRelayFrame } from './claude-relay-frame'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-function scopeOf(frame: Record<string, unknown>): string {
+function scopeOf(frame: ClaudeRelayFrame): string {
   return `${String(frame.session_id ?? '')}/${String(frame.parent_tool_use_id ?? '')}`
 }
 
-function contentIds(frame: Record<string, unknown>, type: string, key: string): string[] {
+function contentIds(frame: ClaudeRelayFrame, type: string, key: string): string[] {
   const message = isPlainRecord(frame.message) ? frame.message : null
   const content = Array.isArray(message?.content) ? message.content : []
   return content.flatMap((part) =>
@@ -186,13 +187,8 @@ export function claudeRelayAckFloor(): ProviderRelayAckFloor & {
       if (type === null && !UNORDERED_NEEDLES.some((key) => line.includes(key))) {
         return
       }
-      let frame: unknown
-      try {
-        frame = JSON.parse(line)
-      } catch {
-        return
-      }
-      if (!isPlainRecord(frame)) {
+      const frame = parseClaudeRelayFrame(line)
+      if (!frame) {
         return
       }
       if (frame.type === 'result') {
