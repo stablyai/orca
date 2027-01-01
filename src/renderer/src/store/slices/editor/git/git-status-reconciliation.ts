@@ -143,6 +143,19 @@ export function areUpstreamStatusesEqual(
   )
 }
 
+/** The conflict of a file that was opened from elsewhere than the list of conflicts, or before it began. */
+export function conflictOfOpenedFile(
+  file: Pick<OpenFile, 'mode' | 'readOnly'>,
+  entry: GitStatusEntry | undefined
+): OpenConflictMetadata | undefined {
+  if (!entry || file.mode !== 'edit' || file.readOnly) {
+    return undefined
+  }
+  const conflict = toOpenConflictMetadata(entry)
+  // Without a file to edit, what the tab shows is better than a placeholder.
+  return conflict?.kind === 'conflict-editable' ? conflict : undefined
+}
+
 export function reconcileOpenFilesForStatus(
   openFiles: OpenFile[],
   worktreeId: string,
@@ -151,6 +164,7 @@ export function reconcileOpenFilesForStatus(
 ): OpenFile[] {
   let entriesByPath: Map<string, GitStatusEntry> | undefined
   let stagedEntriesByPath: Map<string, GitStatusEntry> | undefined
+  let hasConflicts: boolean | undefined
   let changed = false
 
   const nextOpenFiles = openFiles.flatMap((originalFile) => {
@@ -186,13 +200,21 @@ export function reconcileOpenFilesForStatus(
       }
     }
 
+    // Most refreshes have no conflicts and need no status-path index.
     if (!file.conflict) {
-      return [file]
+      hasConflicts ??= nextEntries.some((entry) => entry.conflictStatus)
+      if (!hasConflicts) {
+        return [file]
+      }
     }
-
-    // Most refreshes have no open conflicts and need no status-path index.
     entriesByPath ??= new Map(nextEntries.map((entry) => [entry.path, entry]))
     const entry = entriesByPath.get(file.relativePath)
+
+    if (!file.conflict) {
+      const conflict = conflictOfOpenedFile(file, entry)
+      changed ||= conflict !== undefined
+      return [conflict ? { ...file, conflict } : file]
+    }
 
     // Why: a capped snapshot cannot prove that an omitted conflict was resolved.
     if (!entry && !statusIsComplete) {
