@@ -31,10 +31,10 @@ import {
 } from '../setup-failures/wsl-host-failure-reason'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
 import { wslHostCommandErrors, wslHostQuotedCommand } from './wsl-host-quoted-command'
-import { nodeDownloadBlockedMirror } from '../../../managed-server/install/node-download-blocked'
+import { nodeDownloadBlockedMirror } from '../../../managed-server/install/node-runtime/node-download-blocked'
 import { sshFailureChain } from '../../../managed-server/install/orcad-remote-context'
-import { RemoteInstallOutOfSpaceError } from '../../../managed-server/install/remote-install-out-of-space'
-import { RemoteNodeRuntimeSelfTestError } from '../../../managed-server/install/orcad-remote-node-runtime-report'
+import { RemoteInstallOutOfSpaceError } from '../../../managed-server/install/upload/remote-install-out-of-space'
+import { RemoteNodeRuntimeSelfTestError } from '../../../managed-server/install/node-runtime/orcad-remote-node-runtime-report'
 import type { WslOrcadConnection } from '../../orcad/connection/wsl-orcad-connection-types'
 
 type WslHostAddRefusal = Extract<WslHostAddResult, { ok: false }>
