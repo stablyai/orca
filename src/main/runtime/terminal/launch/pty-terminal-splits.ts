@@ -62,6 +62,19 @@ type PtyTerminalSplitStarts = TerminalStarts & {
   pairedRendererTerminals: PairedRendererTerminals
 }
 
+type SplitSource = NonNullable<ReturnType<TerminalSplitSources['resolve']>>
+
+/** Whether the pane still holds the terminal the split started from; a saved source must still be saved. */
+function isSameSource(source: SplitSource, current: SplitSource | null): boolean {
+  const incarnationId = source.liveIncarnationId ?? source.persistedIncarnationId
+  return (
+    current !== null &&
+    (current.persisted || !source.persisted) &&
+    (incarnationId === null ||
+      (current.liveIncarnationId ?? current.persistedIncarnationId) === incarnationId)
+  )
+}
+
 /** Splits a running terminal named by its handle, whoever owns its tab; undoes the split if its source moved meanwhile. */
 export class PtyTerminalSplits {
   constructor(
@@ -99,17 +112,12 @@ export class PtyTerminalSplits {
     await this.starts.launches.checkFreshStart(workspace, cwd, parentTabId, {
       command: opts.command
     })
-    const sourceAuthority = this.starts.splitSources.resolve(
-      list,
-      parentTabId,
-      parsedPaneKey.leafId,
-      pty.ptyId
-    )
+    const resolveSource = (): SplitSource | null =>
+      this.starts.splitSources.resolve(list, parentTabId, parsedPaneKey.leafId, pty.ptyId)
+    const sourceAuthority = resolveSource()
     if (!sourceAuthority) {
       throw new Error('terminal_split_source_not_found')
     }
-    const sourceIncarnationId =
-      sourceAuthority.liveIncarnationId ?? sourceAuthority.persistedIncarnationId
     const leafId = randomUUID()
     const preAllocatedHandle = opts.preAllocatedHandle ?? this.host.createHandle()
     const splitArgs: Parameters<typeof spawnInAdmittedPane>[2] = {
@@ -206,18 +214,7 @@ export class PtyTerminalSplits {
 
     try {
       const revalidateSourceAuthority = (): void => {
-        const current = this.starts.splitSources.resolve(
-          list,
-          parentTabId,
-          parsedPaneKey.leafId,
-          pty.ptyId
-        )
-        if (
-          !current ||
-          (sourceAuthority.persisted && !current.persisted) ||
-          (sourceIncarnationId !== null &&
-            (current.liveIncarnationId ?? current.persistedIncarnationId) !== sourceIncarnationId)
-        ) {
+        if (!isSameSource(sourceAuthority, resolveSource())) {
           throw new Error('terminal_split_source_not_found')
         }
       }
