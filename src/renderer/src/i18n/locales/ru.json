@@ -27419,7 +27419,10 @@
       "modeLatestStatus": "Последнее состояние (рекомендуется)",
       "modeFullTranscript": "Полная история",
       "modeFullCost": "Медленнее и расходует больше лимита тарифа или кредитов API.",
-      "startSessionSentence": "Начать сеанс"
+      "startSessionSentence": "Начать сеанс",
+      "sentShort": "Контекст отправлен агенту {{agent}}",
+      "openWorkspaceNamed": "Открыть {{workspace}}",
+      "openWorkspace": "Открыть"
     },
     "status": {
       "bar": {
@@ -29440,6 +29443,11 @@
       "loading": "Загрузка изменений подмодуля…",
       "empty": "В подмодуле нет изменений",
       "loadFailed": "Не удалось загрузить изменения подмодуля"
+    },
+    "detachedHead": {
+      "sidebarLabel": "Отсоединённый HEAD @ {{head}}",
+      "label": "Отсоединённый HEAD · {{head}}",
+      "tooltip": "Отсоединённый HEAD на {{head}}"
     },
     "branchPicker": {
       "switch": "Сменить ветку: {{branch}}",
@@ -38180,6 +38188,15 @@
     "loading": "Загрузка…",
     "choose": "Выбрать…",
     "automaticHelp": "Обновлять поддерживаемые CLI между сеансами",
+    "automaticDefaultHelp": "Обновляет Claude Code. Выберите ещё раз, чтобы добавить другие.",
+    "autoHelpLabel": "Об автообновлении CLI агентов",
+    "autoHelpTitle": "Что охватывает «Автообновление»",
+    "autoHelpScope": "Выполняется между сессиями в macOS и Linux, в том числе на сопряжённых серверах.",
+    "autoHelpDefaultLabel": "По умолчанию",
+    "autoHelpDefaultBody": "Нативные установки Claude Code.",
+    "autoHelpExplicitLabel": "После выбора «Автообновление»",
+    "autoHelpExplicitBody": "Также включает проверенные установки OpenCode 2, пакеты приложения Claude Code для macOS и Codex, установленный через npm в ~/.local на Mac с чипом Apple.",
+    "autoHelpManualNote": "Другие CLI, другие установки через менеджеры пакетов и установки в Windows обновляются вручную.",
     "automaticOnceChosen": "Чтобы обновлять автоматически, снова выберите «{{mode}}» в настройках: {{clis}}",
     "veto": "Автообновление недоступно: {{host}}",
     "saved": "Сохранено",

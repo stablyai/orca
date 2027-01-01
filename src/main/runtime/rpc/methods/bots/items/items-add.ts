@@ -30,6 +30,7 @@ import { botChatAddress } from '../../orchestration/messaging/bot-chat-address'
 import { sendToBot } from '../../orchestration/messaging/bot-request-send'
 import {
   botNamed,
+  linkedItemsAdvice,
   itemLinkInBotFolder,
   parseItemLink,
   parseWritableItemLink,
@@ -56,6 +57,7 @@ export async function addItem(
       itemLinkInBotFolder(parseWritableItemLink(ref, '<n>'), target)
     )
   )
+  const closed = await linkedItemsAdvice(store, typed)
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
   const workIsFor = await startedWorkIsFor(runtime, writer.sessionId)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
@@ -81,7 +83,7 @@ export async function addItem(
       },
       writer.actor
     )
-    return writeResult(context, outcome, writer)
+    return writeResult(context, { ...outcome, ...closed }, writer)
   }
   assertBotItemAddable(fields)
   const uid = randomUUID()
@@ -117,7 +119,7 @@ export async function addItem(
       },
       writer.actor
     )
-    const result = await writeResult(context, outcome, writer)
+    const result = await writeResult(context, { ...outcome, ...closed }, writer)
     const waits = heldChatWaitsUntil(target.name, held)
     return waits ? { ...result, waits } : result
   } finally {
