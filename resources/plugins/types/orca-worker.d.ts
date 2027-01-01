@@ -36,7 +36,16 @@ declare module 'orca/worker' {
   /** `signal` aborts when Orca stops waiting for the command. */
   export type CommandContext = { signal: AbortSignal }
   /** The open panel or editor that asked; `id` stays the same while it stays open. */
-  export type PanelCaller = { id: string; surface: 'panel' | 'editor'; contributionId: string }
+  export type PanelCaller = {
+    id: string
+    surface: 'panel' | 'editor'
+    contributionId: string
+    /** Opaque id of this custom editor tab, stable when switching away and back. */
+    documentId?: string
+    /** Optional location for workers with workspace:read. Resolve the relative path only if
+     *  one workspace.list row matches workspaceId and hostId (null if no host was recorded). */
+    document?: { workspaceId: string; path: string; hostId: string | null }
+  }
   /** `signal` aborts when the request times out or its panel closes. */
   export type PanelRequestContext = { panel: PanelCaller; signal: AbortSignal }
   export type PanelsApi = {

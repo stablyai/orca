@@ -15,6 +15,7 @@ export type CustomEditorUnappliedEdit = 'held' | 'lost' | null
 export type CustomEditorBinaryDocument = { bytes: Uint8Array<ArrayBuffer>; fileType: string }
 
 export type CustomEditorHostOptions = {
+  getWorkerCaller?: PluginFrameEditorChannel['getWorkerCaller']
   getFrameWindow: () => PluginFrameWindow | null
   /** The buffer as Orca holds it now. */
   getDocument: () => { text: string; readOnly: boolean }
