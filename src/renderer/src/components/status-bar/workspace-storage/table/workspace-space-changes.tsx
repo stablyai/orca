@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -31,11 +32,11 @@ export function WorkspaceSpaceChanges({
   const t = useTranslate()
   const [query, setQuery] = useState('')
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
-  const normalizedQuery = query.trim().toLowerCase()
+  const normalizedQuery = query.trim()
   const rows = useMemo(() => {
-    const composedQuery = toComposedSearchQuery(normalizedQuery)
+    const composedQuery = toComposedSearchQuery(foldSearchText(normalizedQuery))
     return entries.filter((entry) =>
-      includesComposedSearchText(entry.path.toLowerCase(), composedQuery)
+      includesComposedSearchText(foldSearchText(entry.path), composedQuery)
     )
   }, [entries, normalizedQuery])
   return (
