@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -283,6 +284,9 @@ function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps) {
             focusStep(event.target)
           }
         }}
+        onInteractOutside={preventOutsideDismissWhenDirty(
+          () => step !== 'results' && folder.path.trim() !== ''
+        )}
         onEscapeKeyDown={(event) => {
           if (canBack) {
             event.preventDefault()

@@ -1,15 +1,14 @@
 import type { MutableRefObject } from 'react'
 
-export function cancelMarkdownPreviewEditorRevealFrames(
-  frameIds: MutableRefObject<number[]>
-): void {
+export function cancelTrackedFrames(frameIds: MutableRefObject<number[]>): void {
   for (const frameId of frameIds.current) {
     cancelAnimationFrame(frameId)
   }
   frameIds.current = []
 }
 
-export function requestMarkdownPreviewEditorRevealFrame(
+/** Requests a frame whose id stays in the list until it has run, so unmounting can cancel it. */
+export function requestTrackedFrame(
   frameIds: MutableRefObject<number[]>,
   callback: FrameRequestCallback
 ): void {
