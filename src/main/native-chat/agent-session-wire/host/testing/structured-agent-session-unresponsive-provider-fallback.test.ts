@@ -213,7 +213,7 @@ it('rechecks a move whose send was taken, and tries the next agent once its swit
 
 it.each([
   ['crashed', ['sonnet', 'haiku']],
-  ['hit its limit', ['sonnet']]
+  ['hit its limit', ['sonnet', 'haiku']]
 ])(
   'moves a chat whose turn %s on past its own agent’s other models when that agent cannot start',
   async (why, models) => {

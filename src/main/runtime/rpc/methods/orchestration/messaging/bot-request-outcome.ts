@@ -29,6 +29,7 @@ import type { StructuredAgentSessionRequestFailure } from '../../../../../native
 import type { JournalSqlReads } from '../../../../../native-chat/agent-session-journal/journal-sql-reads'
 import type { UsageLimitFallbackOutcome } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback-move-of'
 import { requireStructuredHost } from '../../../../../bots/hosts/bot-structured-host'
+import { runFallbackMove } from '../../../../../bots/bot-run-fallback-follow'
 import { botRequestsTurnAnswered } from '../../../../../bots/requests/bot-turn-answered-requests'
 import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
@@ -141,18 +142,15 @@ export async function settleBotRequestFailure(
     await tellPendingNotStarted(runtime, failure, submission, reason)
     return
   }
-  // The fallback agent goes on with the work, so a handoff stays open until that ends.
-  if (failure.kind === 'turn' && moved !== 'none') {
-    await chat.settle(failure.id, { why: 'held' })
-    await recheckBotHandoffs(runtime, db, failure.sessionId)
-    await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
-    return
-  }
+  // The fallback agent goes on with the work, so a handoff stays open until that ends. A limited chat's
+  // move comes later, from the sweep, also when its own continue is off.
+  const due = limited && !continues && (await runFallbackMove(host, failure.sessionId, failure.id))
+  const held = failure.kind === 'turn' && (moved !== 'none' || Boolean(due))
   // A refused send settles only itself: other agents' mail refused says nothing of earlier requests.
   const refusedSend = failure.kind === 'refused-send'
-  await chat.settle(failure.id, { why, reason, refusedSend })
+  await chat.settle(failure.id, held ? { why: 'held' } : { why, reason, refusedSend })
   if (!refusedSend) {
-    await recheckBotHandoffs(runtime, db, failure.sessionId, failure.id)
+    await recheckBotHandoffs(runtime, db, failure.sessionId, held ? undefined : failure.id)
   }
   await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
 }
@@ -263,7 +261,10 @@ class BotRequestChat {
         sent.dispatchState === 'rejected'
       ) {
         // Told again once the move to a fallback agent is made or given up.
-        if (host.usageLimitContinue.fallback.isMovingUnresponsive(sessionId)) {
+        if (
+          host.usageLimitContinue.fallback.isMovingUnresponsive(sessionId) ||
+          (await runFallbackMove(host, sessionId, turn))?.kind === 'due'
+        ) {
           return
         }
         break

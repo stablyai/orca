@@ -249,6 +249,8 @@ export class UsageLimitProviderFallbackRunner {
   /** Calls still deciding a chat's move, so nothing reads it as ended meanwhile. */
   private readonly moving = new Set<{ id: string }>()
   private readonly moves = new UsageLimitFallbackMoves()
+  /** Chats told that a limit's move is due, so its end is told too. */
+  private readonly awaited = new Set<string>()
   /** Bumped by clear(), so a move still in flight then never installs a retry. */
   private generation = 0
 
@@ -260,8 +262,8 @@ export class UsageLimitProviderFallbackRunner {
       read: HostUsageLimitCut | null
     ) => HostUsageLimitCut | null,
     private readonly restarts: Map<string, UsageLimitRestart>,
-    /** A retried move came to its end: made, or given up. */
-    private readonly retryEnded: (id: string) => void = () => {}
+    /** A move someone waits on came to its end: made, or given up. */
+    private readonly moveEnded: (id: string) => void = () => {}
   ) {}
 
   /** One sweep pass: moves the chats a limit lets go and hands the rest, with the launch budget
@@ -374,7 +376,7 @@ export class UsageLimitProviderFallbackRunner {
         id,
         move: () => this.moveUnresponsive(id, target),
         current,
-        ended: () => this.retryEnded(id),
+        ended: () => this.moveEnded(id),
         logger: deps.host.logger
       })
     }
@@ -430,6 +432,9 @@ export class UsageLimitProviderFallbackRunner {
       id,
       turnItemId
     })
+    if (move.kind === 'due') {
+      this.awaited.add(id)
+    }
     // The usage-limit read above never sees a failed turn whose move is to be tried again.
     return move.kind === 'none' &&
       this.isMovingUnresponsive(id) &&
@@ -441,6 +446,7 @@ export class UsageLimitProviderFallbackRunner {
   clear(): void {
     this.generation += 1
     this.moves.clear()
+    this.awaited.clear()
     this.attempts.clear()
     this.unresponsiveAttempts.clear()
     this.unresponsiveRetries.forEach((retry) => clearTimeout(retry))
@@ -467,6 +473,7 @@ export class UsageLimitProviderFallbackRunner {
       // A move still being delivered hides its cut, which comes back if its agent refuses it.
       if (raw || !attempts.get(id)?.sent) {
         attempts.delete(id)
+        this.tellNoMove(id)
       }
       return null
     }
@@ -480,6 +487,16 @@ export class UsageLimitProviderFallbackRunner {
       // The move launches a new agent even while the old one still runs.
       admit: (next) => reserveUsageLimitLaunch(deps, restarts, budget, next, true)
     })
-    return outcome === 'none' ? null : cut
+    if (outcome === 'none') {
+      this.tellNoMove(id)
+      return null
+    }
+    return cut
+  }
+
+  private tellNoMove(id: string): void {
+    if (this.awaited.delete(id)) {
+      this.moveEnded(id)
+    }
   }
 }

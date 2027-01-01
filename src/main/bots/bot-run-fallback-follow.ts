@@ -14,11 +14,11 @@ export const RUN_FALLBACK_RECHECK_MS = 10_000
 
 /** The move the usage limit that ended `turnItemId` led to; an unreadable answer is none. */
 export async function runFallbackMove(
-  host: RunFallbackHost,
+  host: RunFallbackHost | null,
   sessionId: string,
   turnItemId: string
 ): Promise<Exclude<UsageLimitFallbackMoveOf, { kind: 'none' }> | null> {
-  const move = await host.usageLimitContinue?.fallback
+  const move = await host?.usageLimitContinue?.fallback
     .moveOf(sessionId, turnItemId)
     .catch(() => null)
   return move && move.kind !== 'none' ? move : null

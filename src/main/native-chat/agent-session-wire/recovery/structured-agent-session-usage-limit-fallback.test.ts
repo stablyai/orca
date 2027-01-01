@@ -446,20 +446,29 @@ describe('usage-limit provider fallback', () => {
     ])
   })
 
-  it('hands the cut back once every listed agent refused, without starting the list over', async () => {
+  it('hands the cut back once every listed agent refused, without starting the list over, and tells who waits', async () => {
     const rig = harness(['codex'])
-    let now = RESET_AT
-    ;(rig.deps as { now: () => number }).now = () => now
-    ;(rig.deps as { send: unknown }).send = async (params: Record<string, unknown>) => {
-      rig.sends.push(params)
-      return { ok: false, refusal: { details: { reason: 'pickUnavailable' } } }
+    const send = vi.fn(async () => ({ ok: false, refusal: { details: { reason: 'no' } } }))
+    Object.assign(rig.deps, { send, sessions: new Map([['chat-1', {}]]) })
+    const told = vi.fn()
+    const { deps, cold } = rig
+    const runner = new UsageLimitProviderFallbackRunner(
+      deps,
+      cold,
+      (_, cut) => cut,
+      new Map(),
+      told
+    )
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'due' })
+    expect(await runner.remaining(['chat-1'])).toEqual([])
+    expect(told).not.toHaveBeenCalled()
+    for (let pass = 0; pass < 2; pass += 1) {
+      rig.advance(FALLBACK_RETRY_MS + 1_000)
+      expect(await runner.remaining(['chat-1'])).toEqual(['chat-1'])
     }
-    expect(await rig.move()).toBe('waiting')
-    now += 61_000
-    expect(await rig.move()).toBe('none')
-    now += 61_000
-    expect(await rig.move()).toBe('none')
-    expect(rig.sends).toHaveLength(1)
+    expect(told.mock.calls).toEqual([['chat-1']])
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'none' })
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('keeps retrying an unresponsive chat after a retry whose read failed', async () => {

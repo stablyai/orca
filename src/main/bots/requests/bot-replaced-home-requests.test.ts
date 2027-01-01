@@ -315,8 +315,7 @@ function limitedHandoff(ids: string[], target?: string) {
     return { itemId, body: { kind: 'message', from } }
   }
   let notice: Notice = 'held'
-  let ended = false
-  let [refused, moving] = [false, target === 'crash']
+  let [ended, refused, moving, due] = [false, false, target === 'crash', target === 'fallback due']
   const next = {
     itemId: 'next',
     body: {
@@ -423,7 +422,7 @@ function limitedHandoff(ids: string[], target?: string) {
           changed = undefined
         }
       },
-      fallback: { isMovingUnresponsive: () => moving },
+      fallback: { isMovingUnresponsive: () => moving, moveOf: async () => due && { kind: 'due' } },
       noticeAt: async () => {
         if (target?.startsWith('read error')) {
           throw new Error('unreadable')
@@ -479,8 +478,7 @@ function limitedHandoff(ids: string[], target?: string) {
       await settleBotRequestFailure(runtime, failure(id), move)
     },
     end: async (story: string) => {
-      ended = true
-      moving = false
+      ;[ended, moving, due] = [true, false, false]
       refused = story === 'refused'
       notice = refused ? 'moved' : undefined
       if (story.includes('person')) {
@@ -826,6 +824,7 @@ it.each([
   'restart',
   'read error pending',
   'read error',
+  'fallback due',
   'exhausted'
 ])('ends two handoffs once each: %s', async (story) => {
   const ids = ['msg_a', 'msg_b']
@@ -841,7 +840,7 @@ it.each([
           ? 1800000000000
           : story === 'refused'
             ? 'moved'
-            : story === 'exhausted' || story === 'read error'
+            : story === 'exhausted' || story === 'fallback due' || story === 'read error'
               ? undefined
               : 'held'
       )
