@@ -10,10 +10,7 @@ import {
 } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { canonicalPath } from '../../filesystem/nearest-existing-realpath'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
-import {
-  listLiveDaemonGenerations,
-  type LiveDaemonGeneration
-} from '../../daemon/launch/daemon-generation-liveness'
+import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import { readOrcadActivationRecordStrict } from '../../managed-server/activation/orcad-activation-record-store'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { createLocalOrcadHostTransport } from '../../managed-server/install/orcad-local-host-transport'
@@ -79,53 +76,6 @@ async function readSlotRuntimePins(
   return [...pins]
 }
 
-/** Slots that live terminal daemons run from, or why one daemon cannot be tied to a slot. */
-async function daemonSlotVersions(
-  generations: readonly LiveDaemonGeneration[],
-  remoteRoot: string,
-  signal: AbortSignal | undefined
-): Promise<{ versions: string[] } | { unidentified: string }> {
-  const versions: string[] = []
-  for (const generation of generations) {
-    signal?.throwIfAborted()
-    // A daemon keeps running the bundle it started from, long after that slot stops being active or previous.
-    const owner = generation.entryPath
-      ? await slotVersionOwning(generation.entryPath, remoteRoot)
-      : 'unknown'
-    if (owner === 'unknown') {
-      return {
-        unidentified: `live terminal daemon v${generation.protocolVersion} runs from an unidentified bundle`
-      }
-    }
-    if (owner !== 'outside') {
-      versions.push(owner.version)
-    }
-  }
-  return { versions }
-}
-
-async function pendingCandidateVersion(
-  userDataPath: string,
-  signal: AbortSignal | undefined
-): Promise<string | undefined> {
-  const raw = await readFile(orcadPendingActivationPath(userDataPath), {
-    encoding: 'utf8',
-    signal
-  }).catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? null : Promise.reject(e)))
-  signal?.throwIfAborted()
-  return (raw && parseOrcadPendingActivationIntent(raw)?.candidateVersion) || undefined
-}
-
-/** Null when the record exists but cannot be read. */
-async function readRuntimeFallbackState(remoteRoot: string, signal: AbortSignal | undefined) {
-  const raw = await readFile(join(remoteRoot, ORCAD_RUNTIME_FALLBACK_FILENAME), {
-    encoding: 'utf8',
-    signal
-  }).catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? null : ''))
-  signal?.throwIfAborted()
-  return raw === null ? emptyOrcadRuntimeFallbackState() : parseOrcadRuntimeFallbackState(raw)
-}
-
 type StandaloneOrcadGcResult =
   | { state: 'collected' }
   /** Nothing was removed because something live could not be tied to a slot. */
@@ -154,11 +104,22 @@ export async function gcStandaloneOrcadSlots(options: {
   if (!generations) {
     return blocked('a terminal daemon generation could not be identified or proven stopped')
   }
-  const daemonSlots = await daemonSlotVersions(generations, remoteRoot, signal)
-  if ('unidentified' in daemonSlots) {
-    return blocked(daemonSlots.unidentified)
+  const pinnedVersions = new Set<string>()
+  for (const generation of generations) {
+    signal?.throwIfAborted()
+    // A daemon keeps running the bundle it started from, long after that slot stops being active or previous.
+    const owner = generation.entryPath
+      ? await slotVersionOwning(generation.entryPath, remoteRoot)
+      : 'unknown'
+    if (owner === 'unknown') {
+      return blocked(
+        `live terminal daemon v${generation.protocolVersion} runs from an unidentified bundle`
+      )
+    }
+    if (owner !== 'outside') {
+      pinnedVersions.add(owner.version)
+    }
   }
-  const pinnedVersions = new Set(daemonSlots.versions)
   for (const dir of [options.installRoot, ...(options.keepSlotDirs ?? [])]) {
     signal?.throwIfAborted()
     const owner = await slotVersionOwning(dir, remoteRoot)
@@ -171,7 +132,12 @@ export async function gcStandaloneOrcadSlots(options: {
   try {
     record = await readOrcadActivationRecordStrict({ conn, host, remoteHome: userDataPath, signal })
     signal?.throwIfAborted()
-    const pending = await pendingCandidateVersion(userDataPath, signal)
+    const rawPending = await readFile(orcadPendingActivationPath(userDataPath), {
+      encoding: 'utf8',
+      signal
+    }).catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? null : Promise.reject(e)))
+    signal?.throwIfAborted()
+    const pending = rawPending && parseOrcadPendingActivationIntent(rawPending)?.candidateVersion
     if (pending) {
       pinnedVersions.add(pending)
     }
@@ -187,7 +153,15 @@ export async function gcStandaloneOrcadSlots(options: {
       pinnedVersions.add(version)
     }
   }
-  const runtimes = await readRuntimeFallbackState(remoteRoot, signal)
+  const rawRuntimes = await readFile(join(remoteRoot, ORCAD_RUNTIME_FALLBACK_FILENAME), {
+    encoding: 'utf8',
+    signal
+  }).catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? null : ''))
+  signal?.throwIfAborted()
+  const runtimes =
+    rawRuntimes === null
+      ? emptyOrcadRuntimeFallbackState()
+      : parseOrcadRuntimeFallbackState(rawRuntimes)
   if (!runtimes) {
     return blocked('the server runtime record is unreadable')
   }
