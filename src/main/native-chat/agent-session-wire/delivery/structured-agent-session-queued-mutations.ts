@@ -25,6 +25,7 @@ import {
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
+import { settleRestartSelection } from './structured-agent-session-input-readiness'
 import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
@@ -94,7 +95,9 @@ type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string 
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
+  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string },
+  /** Binds this send to an account in the same step that checks it, or says why not. */
+  bindAccount?: (row: QueuedMessageRow) => Promise<string | undefined>
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const { messageId, expectedBodyFingerprint } = fields
   const operationId = envelope.clientOperationId
@@ -148,9 +151,10 @@ export async function sendQueuedStructuredAgentMessage(
       // A returned card's Retry follows the staged switch.
       let sent = row.state === 'returned' ? switched : row
       // A usage limit blocks only what would go to the limited provider.
-      const limited = queuedPick.queuedCardPicksOtherAgent(record, sent, picksApply)
-        ? null
-        : await usageLimitRefusal(context, ctx, record)
+      const limited =
+        bindAccount || queuedPick.queuedCardPicksOtherAgent(record, sent, picksApply)
+          ? null
+          : await usageLimitRefusal(context, ctx, record)
       if (limited) {
         // Idle only, so following the staged switch never ends a running turn.
         const followsSwitch =
@@ -187,6 +191,10 @@ export async function sendQueuedStructuredAgentMessage(
           value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
         }
       }
+      const unbound = await bindAccount?.(row)
+      if (unbound) {
+        return invalid(unbound)
+      }
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         // A card about to be refused below sends nothing ahead of it.
@@ -203,6 +211,7 @@ export async function sendQueuedStructuredAgentMessage(
           receipt: ctx.operationReceipt
         })
       } catch (error) {
+        settleRestartSelection(context.sessions.get(ctx.sessionId), operationId)
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
         }

@@ -26163,6 +26163,12 @@
         "website": "Öffnet die Website von {{agent}}.",
         "orCheckCommand": "Oder den Befehl unter Einstellungen › Agenten prüfen",
         "checkCommand": "Den Befehl unter Einstellungen › Agenten prüfen"
+      },
+      "keptAccount": {
+        "removed": "Konto entfernt",
+        "sendWith": "Mit {{account}} senden",
+        "signInOnHost": "Melde dich auf {{host}} bei {{account}} an.",
+        "signedOutOnHost": "{{account}} ist auf {{host}} abgemeldet."
       }
     },
     "tab": {

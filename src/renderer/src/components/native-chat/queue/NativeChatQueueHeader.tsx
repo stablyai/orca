@@ -15,6 +15,7 @@ export function NativeChatQueueHeader({
   count,
   attentionCaption,
   pause,
+  notSent = false,
   limit,
   limitHeld,
   queuePending,
@@ -32,6 +33,8 @@ export function NativeChatQueueHeader({
   count: number
   attentionCaption: string | null
   pause: { reason: string } | null
+  /** No message here can be sent yet. */
+  notSent?: boolean
   /** The chat's usage-limit card is showing: what the queue waits for, in place of a pause. */
   limit: 'autoResumes' | 'waits' | 'ready' | null
   /** Its reset is still ahead, so Resume would be refused. */
@@ -60,11 +63,13 @@ export function NativeChatQueueHeader({
     count,
     defaultValue_one: '{{count}} queued'
   })
-  const state = pause
-    ? t('components.native-chat.queuedMessages.paused', 'Paused')
-    : count > 1
-      ? `${queued} • ${count}`
-      : queued
+  const state = notSent
+    ? t('components.native-chat.sharedHeld.notSent', 'Not sent')
+    : pause
+      ? t('components.native-chat.queuedMessages.paused', 'Paused')
+      : count > 1
+        ? `${queued} • ${count}`
+        : queued
   const detail =
     limit === 'autoResumes'
       ? t('components.native-chat.queuedMessages.autoResumes', 'auto-resumes')

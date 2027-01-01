@@ -26163,6 +26163,12 @@
         "website": "{{agent}} web sitesini açar.",
         "orCheckCommand": "Ya da Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin",
         "checkCommand": "Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin"
+      },
+      "keptAccount": {
+        "removed": "Hesap kaldırıldı",
+        "sendWith": "{{account}} ile gönder",
+        "signInOnHost": "{{host}} üzerinde {{account}} hesabında oturum açın.",
+        "signedOutOnHost": "{{host}} üzerinde {{account}} oturumu kapalı."
       }
     },
     "tab": {

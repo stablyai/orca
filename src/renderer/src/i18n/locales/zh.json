@@ -24706,6 +24706,12 @@
         "website": "打开 {{agent}} 的网站。",
         "orCheckCommand": "或检查设置 › 智能体中的命令",
         "checkCommand": "检查设置 › 智能体中的命令"
+      },
+      "keptAccount": {
+        "removed": "账户已移除",
+        "sendWith": "使用 {{account}} 发送",
+        "signInOnHost": "请在 {{host}} 上登录 {{account}}。",
+        "signedOutOnHost": "{{account}} 已在 {{host}} 上退出登录。"
       }
     },
     "tab": {

@@ -27506,6 +27506,12 @@
         "website": "Abre o site do {{agent}}.",
         "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
         "checkCommand": "Verifique seu Comando em Configurações › Agentes"
+      },
+      "keptAccount": {
+        "removed": "Conta removida",
+        "sendWith": "Enviar com {{account}}",
+        "signInOnHost": "Entre em {{account}} em {{host}}.",
+        "signedOutOnHost": "{{account}} está desconectado em {{host}}."
       }
     },
     "tab": {

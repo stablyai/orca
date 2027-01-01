@@ -26177,6 +26177,12 @@
         "website": "Opens {{agent}}'s website.",
         "orCheckCommand": "Or check its Command in Settings › Agents",
         "checkCommand": "Check its Command in Settings › Agents"
+      },
+      "keptAccount": {
+        "removed": "Account removed",
+        "sendWith": "Send with {{account}}",
+        "signInOnHost": "Sign in to {{account}} on {{host}}.",
+        "signedOutOnHost": "{{account}} is signed out on {{host}}."
       }
     },
     "tab": {

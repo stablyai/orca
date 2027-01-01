@@ -26160,6 +26160,12 @@
         "website": "開啟 {{agent}} 的網站。",
         "orCheckCommand": "或檢查「設定 › 代理程式」中的命令",
         "checkCommand": "檢查「設定 › 代理程式」中的命令"
+      },
+      "keptAccount": {
+        "removed": "帳戶已移除",
+        "sendWith": "使用 {{account}} 傳送",
+        "signInOnHost": "請在 {{host}} 上登入 {{account}}。",
+        "signedOutOnHost": "{{account}} 已在 {{host}} 上登出。"
       }
     },
     "tab": {

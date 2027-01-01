@@ -25889,6 +25889,12 @@
         "website": "Ouvre le site web de {{agent}}.",
         "orCheckCommand": "Ou vérifiez sa Commande dans Paramètres › Agents",
         "checkCommand": "Vérifiez sa Commande dans Paramètres › Agents"
+      },
+      "keptAccount": {
+        "removed": "Compte supprimé",
+        "sendWith": "Envoyer avec {{account}}",
+        "signInOnHost": "Connectez-vous à {{account}} sur {{host}}.",
+        "signedOutOnHost": "{{account}} est déconnecté sur {{host}}."
       }
     },
     "tab": {

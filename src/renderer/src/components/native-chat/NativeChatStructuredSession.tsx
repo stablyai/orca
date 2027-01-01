@@ -4,7 +4,11 @@ import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
-import { NativeChatUsageLimitActionsProvider } from './usage/NativeChatUsageLimitActions'
+import { NativeChatKeptAccountDock } from '@/components/native-chat/host-access/NativeChatKeptAccountDock'
+import {
+  useKeptChatAccount,
+  useSessionWithoutKeptFailures
+} from '@/components/native-chat/host-access/use-kept-chat-account'
 import { NativeChatStructuredDockFooter } from './pane/dock/NativeChatStructuredDockFooter'
 import { NativeChatOrcaStopContext } from './messages/notices/native-chat-orca-stop-context'
 import { useNativeChatHandOff } from './pane/actions/use-native-chat-hand-off'
@@ -147,6 +151,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     switchesAgent
   )
   const { steerHead, editNewest } = submits.queuedMessages
+  const kept = useKeptChatAccount({
+    target: props.target,
+    agent: activeAgent,
+    sessionId: props.sessionId,
+    queue: submits.queuedMessages
+  })
+  const transcript = useSessionWithoutKeptFailures(session, controller, kept)
   const promptResponse = useStructuredPromptResponseHold(submits.respond)
   const needsFailureFacts =
     submits.queuedMessages.cards.some((card) => card.state === 'returned') ||
@@ -298,8 +309,11 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     kickoffSignIn: bot.signInOwed,
     fork: forks.fork
   })
-  const notices = movedPlace?.notices ?? paneNotices
+  const notices =
+    movedPlace?.notices ??
+    (kept.covered.size > 0 ? paneNotices.filter(({ key }) => key !== 'availability') : paneNotices)
   const usageProviderProps = {
+    kept,
     recovery: controller,
     pane: activeProps,
     directory: fileLinkContext,
@@ -368,7 +382,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                     key={transcriptResetCount}
                                     paneKey={paneKey}
                                     ref={submits.messageListRef}
-                                    session={session}
+                                    session={transcript}
                                     journalItems={controller.journalItems}
                                     journalSubmissions={controller.submissions}
                                     journalLatestTurn={controller.latestTurn}
@@ -403,7 +417,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   </NativeChatContextClearFade>
                 </NativeChatWorkerChipHost>
               </NativeChatDockTranscript>
-              <NativeChatUsageLimitActionsProvider {...usageProviderProps}>
+              <NativeChatKeptAccountDock {...usageProviderProps}>
                 {subagents.dock}
                 <NativeChatPairedServerAskStack {...pairedAsks} />
                 {composerShown ? null : <NativeChatPromptSlotNotices notices={notices} />}
@@ -445,6 +459,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   {...{ controller, pane: activeProps, transport, focusComposer }}
                   queue={{
                     controller: submits.queuedMessages,
+                    kept,
                     chatWorktreeId: ownerWorktreeId ?? null,
                     agentName: agentLabel,
                     statedFailures: startFailures,
@@ -470,7 +485,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   notices={notices}
                   messages={session.messages}
                 />
-              </NativeChatUsageLimitActionsProvider>
+              </NativeChatKeptAccountDock>
             </NativeChatSubagentSheetLayer>
             {handOff.dialog}
             <NativeChatRewindDialogHost controller={controller.rewind.dialogController} />

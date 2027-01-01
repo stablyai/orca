@@ -27089,6 +27089,12 @@
         "website": "Откроется сайт {{agent}}.",
         "orCheckCommand": "Или проверьте поле «Команда» в разделе «Настройки › Агенты»",
         "checkCommand": "Проверьте поле «Команда» в разделе «Настройки › Агенты»"
+      },
+      "keptAccount": {
+        "removed": "Аккаунт удалён",
+        "sendWith": "Отправить через {{account}}",
+        "signInOnHost": "Войдите в {{account}} на {{host}}.",
+        "signedOutOnHost": "На {{host}} выполнен выход из {{account}}."
       }
     },
     "tab": {

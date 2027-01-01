@@ -24825,6 +24825,12 @@
         "website": "{{agent}} 웹사이트를 엽니다.",
         "orCheckCommand": "또는 설정 › 에이전트에서 명령을 확인하세요",
         "checkCommand": "설정 › 에이전트에서 명령을 확인하세요"
+      },
+      "keptAccount": {
+        "removed": "계정이 제거됨",
+        "sendWith": "{{account}}(으)로 보내기",
+        "signInOnHost": "{{host}}에서 {{account}}에 로그인하세요.",
+        "signedOutOnHost": "{{host}}에서 {{account}} 계정이 로그아웃되었습니다."
       }
     },
     "tab": {

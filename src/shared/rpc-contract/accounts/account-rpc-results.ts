@@ -55,6 +55,8 @@ export type AccountRpcResults = {
   'accounts.antigravityMoveUnheldTerminals': ClaudeHostRunningSessionsMove | undefined
   'accounts.antigravityReadCurrent': AntigravityAccountState
   'accounts.antigravityRemove': AntigravityAccountState
+  'accounts.keptChat': KeptChatAccount | null
+  'accounts.useAccount': Record<string, never>
   'accounts.antigravityRename': AntigravityAccountRenameResult
   'accounts.antigravityReorder': AntigravityAccountState
   'accounts.antigravitySelect': AntigravityAccountSelectResult
@@ -91,4 +93,12 @@ export type AccountRpcResults = {
   'accounts.zcodePlanClearApiKey': ZcodePlanCredentialsStatus
   'accounts.zcodePlanCredentialsStatus': ZcodePlanCredentialsStatus
   'accounts.zcodePlanSaveApiKey': ZcodePlanCredentialsStatus
+}
+
+/** A chat kept on an account it cannot run on now. For `removed`, the selected account's. */
+export type KeptChatAccount = {
+  state: 'removed' | 'signed_out'
+  /** Null is the system default. */
+  accountId: string | null
+  label?: string
 }

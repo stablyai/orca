@@ -24823,6 +24823,12 @@
         "website": "{{agent}} のウェブサイトを開きます。",
         "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
         "checkCommand": "設定 › Agent の「コマンド」を確認してください"
+      },
+      "keptAccount": {
+        "removed": "アカウントが削除されました",
+        "sendWith": "{{account}} で送信",
+        "signInOnHost": "{{host}} で {{account}} にサインインしてください。",
+        "signedOutOnHost": "{{host}} で {{account}} はサインアウトしています。"
       }
     },
     "tab": {

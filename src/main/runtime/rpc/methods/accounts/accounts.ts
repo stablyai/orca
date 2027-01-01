@@ -3,6 +3,7 @@ import { keptSignInAccount } from '../structured-sessions/history/structured-age
 import { desktopSelection } from '../../../../providers/accounts/host-account-mutation-queue'
 import { manualSwitch } from '../../../agent-session/installation/manual-switch-offer'
 import { usageLimitedAgents } from '../../../agent-session/installation/manual-switch-limited-agents'
+import { KEPT_CHAT_METHODS } from './kept-chat-methods'
 import { ACCOUNT_SELECTION_METHODS, desktop } from './manual-switch-methods'
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
@@ -233,6 +234,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       )
   }),
   ...ACCOUNT_SELECTION_METHODS,
+  ...KEPT_CHAT_METHODS,
   defineMethod({
     name: 'accounts.consumeCodexResetCredit',
     ...notShared('accounts-admin'),
