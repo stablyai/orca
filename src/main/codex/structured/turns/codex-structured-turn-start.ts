@@ -194,7 +194,6 @@ export async function startCodexTurn(
       host.permissions.appliedMode = mode
     }
     return {
-      kind: 'sent' as const,
       response: requestCodexTurn(
         host,
         'turn/start',
