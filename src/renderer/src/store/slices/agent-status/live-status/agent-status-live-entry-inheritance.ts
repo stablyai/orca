@@ -88,10 +88,13 @@ export function resolveLiveEntryOrcaSessionId(
 export function resolveLiveEntryModel(
   existing: AgentStatusEntry | undefined,
   agentType: AgentType,
-  payload: AgentStatusPayload
+  payload: AgentStatusPayload,
+  clearModel = false
 ): Pick<AgentStatusEntry, 'model' | 'modelSwitchCommand'> {
   const kept =
-    payload.model === undefined && existing?.agentType === agentType ? existing : undefined
+    !clearModel && payload.model === undefined && existing?.agentType === agentType
+      ? existing
+      : undefined
   const modelSwitchCommand = payload.modelSwitchCommand ?? kept?.modelSwitchCommand
   return {
     model: payload.model ?? kept?.model,
