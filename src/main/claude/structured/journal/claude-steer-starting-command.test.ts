@@ -62,21 +62,22 @@ async function working() {
     claude.sent
       .slice(1)
       .map(({ message }) => JSON.stringify(message).match(/mail|first|second/)?.[0])
+  const begin = (id: string) =>
+    emit({
+      type: 'assistant',
+      message: {
+        id: `msg-${id}`,
+        role: 'assistant',
+        content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'cat log' } }]
+      }
+    })
   return {
     claude,
     emit,
     echo,
     got,
     rig: current,
-    begin: (id: string) =>
-      emit({
-        type: 'assistant',
-        message: {
-          id: `msg-${id}`,
-          role: 'assistant',
-          content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'cat log' } }]
-        }
-      }),
+    begin,
     report: (id: string) =>
       emit({
         type: 'system',
@@ -90,21 +91,32 @@ async function working() {
         type: 'user',
         message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: '' }] }
       }),
-    openPrompt: async () =>
-      (await readTestJournalSnapshot(current.journal())).items.find(
-        ({ body }) => body.kind === 'approval' && body.resolution.state === 'pending'
-      ),
-    approve: async (itemId: string, expectedRevision: number, optionId: string) => {
-      const answer = { itemId, expectedRevision, optionId }
-      const envelope = current.envelope(
-        answer,
-        'agentSession.respondTo:approval',
-        hostTestOperationId()
-      )
+    /** Claude calls a command and asks before it runs it. */
+    askFirst: async (id: string) => {
+      begin(id)
+      void claude.askToRun(id)
+      const open = async () =>
+        (await readTestJournalSnapshot(current.journal())).items.find(
+          ({ body }) => body.kind === 'approval' && body.resolution.state === 'pending'
+        )
+      await eventually(async () => expect(await open()).toBeDefined())
+      const { itemId, revision } = (await open())!
+      return { itemId, expectedRevision: revision }
+    },
+    answer: (
+      prompt: { itemId: string; expectedRevision: number },
+      answer: 'allow' | 'deny' | 'dismiss'
+    ) => {
+      if (answer === 'dismiss') {
+        const envelope = current.envelope({ prompt }, 'agentSession.cancel', hostTestOperationId())
+        return current.host.mutations.cancel(QUEUED_RIG_CALLER, { envelope, prompt })
+      }
+      const fields = { ...prompt, optionId: answer }
+      const method = 'agentSession.respondTo:approval'
       return current.host.mutations.respondToPrompt(QUEUED_RIG_CALLER, {
-        ...answer,
+        ...fields,
         kind: 'approval',
-        envelope
+        envelope: current.envelope(fields, method, hostTestOperationId())
       })
     },
     /** The queue has looked again and left `count` messages waiting. */
@@ -154,22 +166,30 @@ it.each([
   expect(chat.claude.moved).toEqual([])
 })
 
-it.each(['allow', 'deny'])(
-  'waits after an approval only for a command it starts: %s',
+it('waits for the command an approval has only just started', async () => {
+  const chat = await working()
+  const prompt = await chat.askFirst('one')
+  await chat.rig.send('first').result
+  // The command was called longer ago than the limit, but starts only with the answer.
+  chat.end('one')
+  await chat.stillWaiting(1)
+
+  expect(await chat.answer(prompt, 'allow')).toMatchObject({ ok: true })
+  await chat.stillWaiting(1)
+  chat.report('one')
+  await eventually(() => expect(chat.got()).toEqual(['first']))
+})
+
+it.each(['deny', 'dismiss'] as const)(
+  'lets a waiting message go at once on %s, before Claude says the command is over',
   async (answer) => {
     const chat = await working()
-    chat.begin('one')
-    void chat.claude.askToRun('one')
-    await eventually(async () => expect(await chat.openPrompt()).toBeDefined())
+    const prompt = await chat.askFirst('one')
     await chat.rig.send('first').result
-    // The command was called longer ago than the limit, but starts only with the answer.
-    chat.end('one')
     await chat.stillWaiting(1)
 
-    const prompt = await chat.openPrompt()
-    expect(await chat.approve(prompt!.itemId, prompt!.revision, answer)).toMatchObject({ ok: true })
-    await chat.stillWaiting(answer === 'allow' ? 1 : 0)
-    chat.report('one')
+    expect(await chat.answer(prompt, answer)).toMatchObject({ ok: true })
+    await chat.stillWaiting(0)
     await eventually(() => expect(chat.got()).toEqual(['first']))
   }
 )

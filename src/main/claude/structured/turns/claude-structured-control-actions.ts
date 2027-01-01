@@ -209,9 +209,11 @@ export async function answerClaudePrompt(
     throw new Error(`claude is no longer waiting on ${claim.itemId}`)
   }
   const { agentId, toolName, toolUseId } = claim.found.prompt
-  const allowed = !isClaudeElicitationReply(reply) && reply.behavior === 'allow'
-  if (allowed && !agentId && isClaudeCommandTool({ name: toolName })) {
-    session.childWork.startingCommands.begin(toolUseId)
+  const { startingCommands } = session.childWork
+  if (isClaudeElicitationReply(reply) || reply.behavior !== 'allow') {
+    startingCommands.drop(toolUseId)
+  } else if (!agentId && isClaudeCommandTool({ name: toolName })) {
+    startingCommands.begin(toolUseId)
   }
   session.prompts.forget(claim.found.prompt)
   claim.found.prompt.settle(reply)

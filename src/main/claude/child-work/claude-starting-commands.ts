@@ -43,7 +43,8 @@ export class ClaudeStartingCommands {
     ;[...this.limits.keys()].forEach((id) => this.drop(id))
   }
 
-  private drop(id: unknown): void {
+  /** It is reported, over, or will not start. */
+  drop(id: unknown): void {
     clearTimeout(this.limits.get(id))
     if (this.limits.delete(id) && this.limits.size === 0) {
       this.gate.resolve()
