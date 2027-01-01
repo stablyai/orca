@@ -179,7 +179,7 @@ function openWorker(): string {
 }
 
 /** The runtime over a terminal host that can crash; records every start it is asked for. */
-async function runtimeOverCrashingHost() {
+async function runtimeOverCrashingHost(savedSession = SESSION) {
   const { runtime } = await createRuntime(db)
   await driveToLiveIdle(runtime)
   const store = runtime.parts.host.store!
@@ -195,7 +195,7 @@ async function runtimeOverCrashingHost() {
           tabId: TAB_ID,
           worktreeId: WORKTREE_ID,
           agent: 'codex',
-          providerSession: SESSION,
+          providerSession: savedSession,
           prompt: '',
           state: 'done',
           origin: 'live',
@@ -270,5 +270,33 @@ it('starts a worker pane once when its terminal host crashes again before the ag
   await new Promise((resolve) => setImmediate(resolve))
   await crashHost('pty-reopened-1', 'reopened-1')
 
+  expect(starts).toHaveLength(1)
+})
+
+it('leaves the pane startable when a crashed worker cannot resume its saved conversation', async () => {
+  const dispatchId = openWorker()
+  const { runtime, starts, crashHost } = await runtimeOverCrashingHost({
+    ...SESSION,
+    id: 'another-thread'
+  })
+  const { restoredPanes, records } = runtime.parts
+  const pane = { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID }
+  const ensureStarted = restoredPanes.ensureRestoredPaneStarted.bind(restoredPanes)
+  const viewStart = Promise.withResolvers<Awaited<ReturnType<typeof ensureStarted>>>()
+  const afterWorkerStart: unknown[] = []
+  vi.spyOn(restoredPanes, 'ensureRestoredPaneStarted').mockImplementationOnce((...start) => {
+    const workerStart = ensureStarted(...start)
+    void workerStart.catch(() => {
+      afterWorkerStart.push(starts.length, records.paneStarts.startStatuses.peek(PANE_KEY))
+    })
+    ensureStarted(pane, { byLayoutCommand: true }).then(viewStart.resolve, viewStart.reject)
+    return workerStart
+  })
+
+  await crashHost(PTY_ID, INCARNATION)
+
+  await expect(viewStart.promise).resolves.toMatchObject({ id: 'pty-reopened-1' })
+  expect(afterWorkerStart).toEqual([0, null])
+  expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('failed')
   expect(starts).toHaveLength(1)
 })
