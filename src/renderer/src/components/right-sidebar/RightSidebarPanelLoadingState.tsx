@@ -30,6 +30,8 @@ export function getRightSidebarTabLabel(
       return t('bots.chats.title', 'Chats')
     case 'bot-people':
       return t('bots.people.title', 'People')
+    case 'bot-group-management':
+      return t('bots.groups.managementTab', 'Management')
     case 'bot-automations':
       return t('bots.automations.title', 'Automations')
     default:

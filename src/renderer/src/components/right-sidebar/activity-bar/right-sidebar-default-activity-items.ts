@@ -6,6 +6,7 @@ import {
   ListChecks,
   MessagesSquare,
   Plug,
+  Settings,
   Users,
   Workflow
 } from 'lucide-react'
@@ -23,7 +24,8 @@ export function getDefaultRightSidebarActivityItems({
   showsHomeTab = isBot,
   needsYou = 0,
   connectorsNeedingOwner = 0,
-  showsPeopleTab = false
+  showsPeopleTab = false,
+  isGroupHome = false
 }: {
   t: Translate
   explorerShortcut: string
@@ -36,6 +38,8 @@ export function getDefaultRightSidebarActivityItems({
   connectorsNeedingOwner?: number
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
+  /** The current folder workspace is a bot group home. */
+  isGroupHome?: boolean
 }): ActivityBarItem[] {
   return [
     {
@@ -65,6 +69,18 @@ export function getDefaultRightSidebarActivityItems({
           }
         : {})
     },
+    ...(isGroupHome
+      ? [
+          {
+            id: 'bot-group-management' as const,
+            icon: Settings,
+            title: t('bots.groups.managementTab', 'Management'),
+            shortcut: '',
+            botOnly: true,
+            labeledTab: true
+          }
+        ]
+      : []),
     {
       id: 'bot-connectors',
       icon: Plug,

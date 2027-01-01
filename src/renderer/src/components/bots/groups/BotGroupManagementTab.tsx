@@ -193,3 +193,5 @@ function BotGroupManagementRow({
     </div>
   )
 }
+
+export default BotGroupManagementTab

@@ -17,7 +17,6 @@ import {
   botGroupOwnerMessageBlocks,
   botGroupRoom,
   findBotGroupRoom,
-  type BotGroup,
   type BotGroupMessage
 } from '../../../../../shared/bots/groups/bot-group'
 import { requestNativeChatMessageReveal } from '../../native-chat/composer/reply/native-chat-reply-context'
@@ -53,7 +52,6 @@ import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-t
 import { nativeChatFindQuery } from '../../native-chat/viewport/find/native-chat-find-query'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
-import { GroupManagementOverlay, GroupViewTabs, type GroupView } from './BotGroupViewTabs'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
@@ -65,7 +63,6 @@ import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-compo
 const GroupComposer = memo(NativeChatComposer)
 const EMPTY_MESSAGES: BotGroupMessage[] = []
 
-// oxlint-disable-next-line complexity -- Home transcript and management overlay share one room lifecycle.
 export function BotGroupChat({
   roomId,
   tabId,
@@ -105,8 +102,6 @@ export function BotGroupChat({
     setError
   )
   const group = data?.group ?? found
-  const managementGroup = placeGroup ?? group
-  const [groupView, setGroupView] = useState<GroupView>('home')
   const members = useBotGroupMembers(group ?? null)
   const headerMembers = useMemo(() => (group ? botGroupMemberBots(group, bots) : []), [group, bots])
   const fileContexts = useBotGroupFileContexts(bots, group, tabId)
@@ -305,19 +300,9 @@ export function BotGroupChat({
       onSubmitted: jumpToLatest
     })
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
-  const onManagementGroupChanged = useCallback(
-    (next: BotGroup) => apply({ kind: 'group', group: botGroupRoom(next, threadId) }),
-    [apply, threadId]
-  )
-  const managementVisible = groupView === 'management' && !threadId && managementGroup !== undefined
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
-      <NativeChatSurface
-        surface={surface}
-        working={working}
-        data-bot-group={group?.id}
-        className="relative"
-      >
+      <NativeChatSurface surface={surface} working={working} data-bot-group={group?.id}>
         {group
           ? readers.map((turn) => (
               <BotGroupSessionReader
@@ -330,14 +315,6 @@ export function BotGroupChat({
               />
             ))
           : null}
-        {group && !threadId && roomName ? (
-          <GroupViewTabs value={groupView} onChange={setGroupView} />
-        ) : null}
-        <GroupManagementOverlay
-          visible={managementVisible}
-          group={managementGroup}
-          onGroupChanged={onManagementGroupChanged}
-        />
         {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
           <BotGroupChatHeader members={headerMembers} title={roomName} />
         ) : null}
@@ -437,7 +414,7 @@ export function BotGroupChat({
             </NativeChatTranscriptViewport>
           </NativeChatMentionNamesContext.Provider>
         </NativeChatDockTranscript>
-        <NativeChatDock active={isVisible && !managementVisible}>
+        <NativeChatDock active={isVisible}>
           {group ? (
             <BotGroupApprovalDock
               group={group}

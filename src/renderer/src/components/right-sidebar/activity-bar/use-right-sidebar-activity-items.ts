@@ -161,6 +161,7 @@ export function useRightSidebarActivityItems({
       portsShortcut,
       isBot,
       showsHomeTab,
+      isGroupHome,
       needsYou,
       connectorsNeedingOwner,
       showsPeopleTab
