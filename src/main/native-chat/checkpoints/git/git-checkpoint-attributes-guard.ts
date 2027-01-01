@@ -107,6 +107,31 @@ async function canonicalizeParent(hostPath: string): Promise<string> {
   return realpath(dir).catch(() => dir)
 }
 
+/** The segments of `raw` past its root; a trailing separator adds `.`, so only a folder passes it. */
+function splitPathSegments(raw: string, rootLength: number): string[] {
+  const segments = raw.slice(rootLength).split(PATH_SEP_RE).filter(Boolean)
+  const endsWithSep = raw.endsWith('/') || (process.platform === 'win32' && raw.endsWith('\\'))
+  if (endsWithSep && segments.length > 0) {
+    segments.push('.')
+  }
+  return segments
+}
+
+/** A symlink's target as host path parts; `root` is null for a relative target. */
+function parseSymlinkTarget(
+  rawTarget: string,
+  wslDistro: string | undefined
+): { root: string | null; segments: string[] } {
+  if (wslDistro && process.platform === 'win32' && rawTarget.startsWith('/')) {
+    assertSafeWslPosixPath(rawTarget, wslDistro, 'attributes symlink target')
+    const uncTarget = toWindowsWslUncPath(rawTarget, wslDistro)
+    const uncRoot = path.parse(uncTarget).root
+    return { root: uncRoot, segments: splitPathSegments(uncTarget, uncRoot.length) }
+  }
+  const { root } = path.parse(rawTarget)
+  return { root: root || null, segments: splitPathSegments(rawTarget, root.length) }
+}
+
 /** Walk path segments hop-by-hop (without lexically collapsing `symlink/..`) so every intermediate symlink hop is inspected. */
 export async function inspectSymlinkChain(
   hostPath: string,
@@ -121,15 +146,7 @@ export async function inspectSymlinkChain(
   let root = initialParsed.root
   let resolvedSegments: string[] = []
   let lastResolvedIsDir = true
-  const splitTargetParts = (raw: string, sliceStart: number): string[] => {
-    const parts = raw.slice(sliceStart).split(PATH_SEP_RE).filter(Boolean)
-    const endsWithSep = raw.endsWith('/') || (process.platform === 'win32' && raw.endsWith('\\'))
-    if (endsWithSep && parts.length > 0) {
-      parts.push('.')
-    }
-    return parts
-  }
-  let pending = splitTargetParts(initial, root.length)
+  let pending = splitPathSegments(initial, root.length)
   const symlinkHops: string[] = []
   let expansions = 0
   let entrySegments: string[] | null = null
@@ -195,24 +212,13 @@ export async function inspectSymlinkChain(
       }
       symlinkHops.push(path.join(await canonicalizeParent(prefix), segment))
       const rawTarget = await readlink(prefix)
-      let targetRoot: string | null = null
-      let targetParts: string[]
-      if (wslDistro && process.platform === 'win32' && rawTarget.startsWith('/')) {
-        assertSafeWslPosixPath(rawTarget, wslDistro, 'attributes symlink target')
-        const uncTarget = toWindowsWslUncPath(rawTarget, wslDistro)
-        targetRoot = path.parse(uncTarget).root
-        targetParts = splitTargetParts(uncTarget, targetRoot.length)
-      } else {
-        const parsedTarget = path.parse(rawTarget)
-        targetRoot = parsedTarget.root || null
-        targetParts = splitTargetParts(rawTarget, targetRoot ? targetRoot.length : 0)
-      }
-      if (targetRoot !== null) {
-        root = targetRoot
+      const linkTarget = parseSymlinkTarget(rawTarget, wslDistro)
+      if (linkTarget.root !== null) {
+        root = linkTarget.root
         resolvedSegments = []
         lastResolvedIsDir = true
       }
-      pending = [...targetParts, ...pending]
+      pending = [...linkTarget.segments, ...pending]
       continue
     }
     resolvedSegments.push(segment)
