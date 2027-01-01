@@ -2,12 +2,8 @@ import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 import { requireConnectedWorkspaces } from '../../../linear/issues/context/linear-connected-workspaces'
 import { readLinearIssueContext } from '../../../linear/issues/context/read-issue-context'
 import { searchLinearIssuesForAgents } from '../../../linear/issues/context/issue-context-resolution'
-import type {
-  LinearIssueRequest,
-  LinearIssueListFilter,
-  LinearErrorCode
-} from '#shared/linear/agent-access'
-import type { LinearWorkspaceError } from '#shared/linear/workspace-types'
+import type { LinearIssueRequest, LinearIssueListFilter } from '#shared/linear/agent-access'
+import { linearWorkspaceErrorCode } from '#shared/linear/workspace-error-code'
 import { listIssues as listLinearIssues } from '../../../linear/issues/linear-issue-listing'
 import { sanitizeLinearErrorMessage } from '../../../linear/issues/context/linear-access-errors'
 import { listProjects as listLinearProjects } from '../../../linear/projects/linear-project-queries'
@@ -248,20 +244,6 @@ export class RuntimeLinearReadCommands extends RuntimeLinearCommandBase {
     } catch (error) {
       throw mapLinearReadFailure(error)
     }
-  }
-}
-
-// Why: a read must never report `linear_write_failed`; matches the view-list mapper for the same error type.
-function linearWorkspaceErrorCode(type: LinearWorkspaceError['type']): LinearErrorCode {
-  switch (type) {
-    case 'auth':
-      return 'linear_auth_expired'
-    case 'rate_limited':
-      return 'linear_rate_limited'
-    case 'network':
-      return 'linear_network_error'
-    case 'unknown':
-      return 'linear_partial'
   }
 }
 
