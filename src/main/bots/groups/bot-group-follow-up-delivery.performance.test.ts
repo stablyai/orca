@@ -1,3 +1,4 @@
+import { standInDispatch } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 // Guards STA-28898 (#101063, from #69833): sending to warm-idle and cold-idle bot-group members
 // skips running-request journal point reads at N and 10N; fails if mayHaveRunningTurn is reverted.
 import { afterEach, expect, it, vi } from 'vitest'
@@ -56,14 +57,14 @@ it('skips running-request reads for warm-idle and cold-idle members at N and 10N
           wrapAdapter: (scripted) => ({
             ...scripted,
             steeringMode: () => 'inject',
-            dispatch: async ({ sessionId, clientMessageId }) => ({
+            dispatch: standInDispatch(async ({ sessionId, clientMessageId }) => ({
               state: 'accepted' as const,
               providerIdentity: {
                 provider: 'claude' as const,
                 sessionId,
                 uuid: `msg-${clientMessageId}`
               }
-            })
+            }))
           })
         })
         for (const sessionId of memberIds.slice(1)) {

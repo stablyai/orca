@@ -1,3 +1,4 @@
+import type { withInputOffer } from './delivery/structured-agent-session-input-admission'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -262,7 +263,7 @@ it.each([
 
 afterEach(() => vi.useRealTimers())
 
-type Dispatch = AgentSessionHandoverContext['adapter']['dispatch']
+type Dispatch = Parameters<typeof withInputOffer>[0]
 type DispatchInput = Parameters<Dispatch>[0]
 
 /** A bot's chat on a real journal, which `restart` closes and opens again. */

@@ -1,3 +1,4 @@
+import { standInDispatch } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -142,7 +143,7 @@ export async function createRestTestRig(
       }
     })),
     closeSession: vi.fn(async () => true),
-    dispatch: vi.fn(async () => acceptedDispatch()),
+    dispatch: vi.fn(standInDispatch(async () => acceptedDispatch())),
     acknowledgeSessionRelease: vi.fn(),
     holdsDispatch: vi.fn(() => false),
     confirmIdle: vi.fn(() => undefined),
