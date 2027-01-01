@@ -64,7 +64,7 @@ export async function askForBotChange(
     if (one.kind === 'person' && one.relayed) {
       return false
     }
-    const accountId = teammateOf(one)?.accountId
+    const accountId = teammateOf(one, true)?.accountId
     return (
       actsForOwner([one]) ||
       (accountId !== undefined && shareRoles.accessOf({ botId: bot.id, accountId }) === 'full')

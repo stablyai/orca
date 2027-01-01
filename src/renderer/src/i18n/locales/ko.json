@@ -36636,6 +36636,7 @@
     },
     "wish": {
       "you": "나",
+      "about": "{{what}}, {{name}} 님이 요청",
       "working": "{{name}}이(가) 작업 중",
       "saving": "저장되었는지 Orca가 아직 확인할 수 없음",
       "approvedBy": "승인자: {{name}}",

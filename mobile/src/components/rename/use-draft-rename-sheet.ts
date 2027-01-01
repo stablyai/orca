@@ -22,7 +22,8 @@ export function useDraftRenameSheet({
   hostName,
   failureMessage,
   rename,
-  onRenamed
+  onRenamed,
+  onUnsavedChange
 }: {
   /** The open target's draft slot, or null while the sheet is closed. */
   draftKey: string | null
@@ -33,6 +34,8 @@ export function useDraftRenameSheet({
   rename: (name: string, onPhase: (phase: HostMutationPhase) => void) => Promise<void>
   /** Called after an accepted rename while this sheet is still mounted. */
   onRenamed?: () => void
+  /** For a drawer that outlives this sheet: whether it holds typed text, and false once the sheet goes. */
+  onUnsavedChange?: (unsaved: boolean) => void
 }) {
   const t = useMobileTranslation()
   const [shownKey, setShownKey] = useState(draftKey)
@@ -53,6 +56,10 @@ export function useDraftRenameSheet({
   }
   // Typed text away from what the sheet opened with, so a backdrop tap or Back can keep it.
   const dirty = value !== openingValue
+  useLayoutEffect(() => {
+    onUnsavedChange?.(dirty)
+    return () => onUnsavedChange?.(false)
+  }, [dirty, onUnsavedChange])
 
   // Offline wins over an older refusal: Save is off, and the notice says why.
   const error = blockedOffline ? null : (attempt?.error ?? null)
