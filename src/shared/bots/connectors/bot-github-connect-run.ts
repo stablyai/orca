@@ -11,6 +11,13 @@ const ASK_HOST_EVERY_MS = 1_500
 // How long GitHub's codes last.
 const CODE_LASTS_MS = 15 * 60_000
 
+/** The bot's computer couldn't be asked, or its answer got lost; any other failure is its refusal. */
+export class BotHostOutOfReach extends Error {
+  constructor(readonly wasSent: boolean) {
+    super('host_out_of_reach')
+  }
+}
+
 export type BotGitHubConnectCalls = {
   start: () => Promise<BotGitHubConnectStart>
   state: (connectId: string) => Promise<BotGitHubConnectState>
@@ -18,12 +25,13 @@ export type BotGitHubConnectCalls = {
   cancel: (connectId: string) => Promise<unknown>
 }
 
-type EndReason = 'expired' | 'denied' | 'failed' | 'notSaved'
+type EndReason = 'expired' | 'denied' | 'failed' | 'notSaved' | 'offline'
 
 export type BotGitHubConnectView =
   | { kind: 'starting' }
   | { kind: 'code'; userCode: string }
-  | { kind: 'signed-in'; login: string; using: boolean }
+  /** `unsent`: the yes never reached the bot's computer, and can be said again. */
+  | { kind: 'signed-in'; login: string; using: boolean; unsent?: true }
   | { kind: 'connected' }
   | { kind: 'ended'; reason: EndReason }
 
@@ -57,8 +65,8 @@ export class BotGitHubConnectRun {
       this.expiresAt = Date.now() + expiresInMs
       this.show({ kind: 'code', userCode })
       this.askSoon(connectId, round)
-    } catch {
-      this.end(round, 'failed')
+    } catch (error) {
+      this.end(round, error instanceof BotHostOutOfReach ? 'offline' : 'failed')
     }
   }
 
@@ -69,13 +77,29 @@ export class BotGitHubConnectRun {
     }
     this.connectId = null
     this.show({ kind: 'signed-in', login, using: true })
-    // Without an answer only the bot's page can say, so it is shown again rather than a failure.
-    const { connected, reason = 'notSaved' } = await this.calls
-      .use(connectId)
-      .catch((): BotGitHubConnectUsed => ({ connected: true }))
+    const until = Date.now() + CODE_LASTS_MS
+    let wasSent = false
+    let answer: BotGitHubConnectUsed | null = null
+    // A yes whose answer was lost is asked again: the host answers it as the first time.
+    while (round === this.round && Date.now() < until) {
+      answer = await this.calls.use(connectId).catch((error: unknown) => {
+        wasSent ||= error instanceof BotHostOutOfReach && error.wasSent
+        return error instanceof BotHostOutOfReach ? null : { connected: false }
+      })
+      if (answer) {
+        break
+      }
+      if (!wasSent && round === this.round) {
+        this.connectId = connectId
+        this.show({ kind: 'signed-in', login, using: false, unsent: true })
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, ASK_HOST_EVERY_MS))
+    }
     this.mayHaveChanged()
+    const reason = answer ? (answer.reason ?? 'notSaved') : 'offline'
     if (round === this.round) {
-      this.show(connected ? { kind: 'connected' } : { kind: 'ended', reason })
+      this.show(answer?.connected ? { kind: 'connected' } : { kind: 'ended', reason })
     }
   }
 

@@ -6,6 +6,7 @@ import { CircleAlert } from 'lucide-react-native'
 import { GITHUB_CODE_PAGE } from '#shared/bots/connectors/bot-github-connect'
 import {
   BotGitHubConnectRun,
+  BotHostOutOfReach,
   type BotGitHubConnectCalls,
   type BotGitHubConnectView
 } from '#shared/bots/connectors/bot-github-connect-run'
@@ -18,6 +19,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   gitHubCancelConnect,
   gitHubConnectAccount,
@@ -27,11 +29,15 @@ import {
 
 export const NOW_OR_NEVER = { failWhenDisconnected: true }
 
+function outOfReach(error: unknown): never {
+  throw new BotHostOutOfReach(isRpcDeliveryUnknown(error))
+}
+
 function connectCalls(client: RpcClient, botId: string): BotGitHubConnectCalls {
   return {
     start: async () =>
       gitHubConnectAccount.interpret(
-        await gitHubConnectAccount.request(client, { botId }, NOW_OR_NEVER)
+        await gitHubConnectAccount.request(client, { botId }, NOW_OR_NEVER).catch(outOfReach)
       ),
     state: async (connectId) =>
       gitHubConnectState.interpret(
@@ -39,7 +45,7 @@ function connectCalls(client: RpcClient, botId: string): BotGitHubConnectCalls {
       ),
     use: async (connectId) =>
       gitHubUseAccount.interpret(
-        await gitHubUseAccount.request(client, { connectId }, NOW_OR_NEVER)
+        await gitHubUseAccount.request(client, { connectId }, NOW_OR_NEVER).catch(outOfReach)
       ),
     cancel: (connectId) => gitHubCancelConnect.request(client, { connectId }, NOW_OR_NEVER)
   }
@@ -51,7 +57,9 @@ export function MobileGitHubConnectAccount({
   banner,
   onClose,
   onConnected,
-  refresh
+  refresh,
+  offline,
+  onUnreachable
 }: {
   client: RpcClient
   bot: { id: string; name: string }
@@ -61,14 +69,27 @@ export function MobileGitHubConnectAccount({
   onConnected: () => void
   /** Reads the bot's page again: the computer may have saved the account. */
   refresh: () => Promise<void>
+  offline: string
+  onUnreachable: () => void
 }) {
   const t = useMobileTranslation()
   const [view, setView] = useState<BotGitHubConnectView>({ kind: 'starting' })
   const [run, setRun] = useState<BotGitHubConnectRun | null>(null)
   // Never a dependency: a new one must not start another code.
   const reread = useEffectEvent(() => void refresh())
+  const showNext = useEffectEvent((next: BotGitHubConnectView) => {
+    setView(next)
+    if (next.kind === 'signed-in' && next.unsent) {
+      onUnreachable()
+    }
+  })
   useEffect(() => {
-    const next = new BotGitHubConnectRun(connectCalls(client, bot.id), setView, () => reread())
+    const calls = connectCalls(client, bot.id)
+    const next = new BotGitHubConnectRun(
+      calls,
+      (shown) => showNext(shown),
+      () => reread()
+    )
     setRun(next)
     void next.start()
     return () => next.stop()
@@ -143,7 +164,9 @@ export function MobileGitHubConnectAccount({
                 ? t('bots.github.connectAccount.denied', 'The sign-in was cancelled on GitHub.')
                 : view.reason === 'notSaved'
                   ? t('bots.github.connectAccount.notSaved', 'Orca couldn’t save the account.')
-                  : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')
+                  : view.reason === 'offline'
+                    ? offline
+                    : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')
           }
           action={{
             label: t('bots.github.connectAccount.newCode', 'Get a new code'),

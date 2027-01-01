@@ -17,6 +17,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { botGitHubConnectCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotGitHub } from '@/lib/bots/connectors/bot-github-state'
 import type { Bot } from '#shared/bot-types'
+import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { GITHUB_CODE_PAGE } from '#shared/bots/connectors/bot-github-connect'
 import {
   BotGitHubConnectRun,
@@ -79,6 +80,10 @@ function ConnectSteps({
 }): React.JSX.Element {
   const t = useTranslate()
   const { view, run } = useConnectRun(bot, onClose)
+  const hostName = useBotComputerLabel(bot.hostId)
+  const offline = hostName
+    ? t('bots.slack.problem.offline', 'Orca can’t reach {{host}}.', { host: hostName })
+    : t('bots.errors.generic', 'Something went wrong. Try again.')
   const again = (): void => void run?.start()
   const cancel = (
     <Button variant="ghost" size="sm" onClick={onClose}>
@@ -98,6 +103,11 @@ function ConnectSteps({
               bot: bot.name
             })}
           </DialogDescription>
+          {view.unsent ? (
+            <p role="alert" className="text-sm text-destructive">
+              {offline}
+            </p>
+          ) : null}
         </DialogHeader>
         <DialogFooter>
           <Button variant="ghost" size="sm" disabled={view.using} onClick={again}>
@@ -125,7 +135,9 @@ function ConnectSteps({
                   ? t('bots.github.connectAccount.denied', 'The sign-in was cancelled on GitHub.')
                   : view.reason === 'notSaved'
                     ? t('bots.github.connectAccount.notSaved', 'Orca couldn’t save the account.')
-                    : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')}
+                    : view.reason === 'offline'
+                      ? offline
+                      : t('bots.github.connectAccount.failed', 'GitHub couldn’t be reached.')}
             </span>
           </DialogDescription>
         ) : (
