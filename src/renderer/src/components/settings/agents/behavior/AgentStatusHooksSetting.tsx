@@ -73,12 +73,18 @@ function RemoteAgentStatusHooksSetting({
   })
   const enabled = remote.setting.state === 'ready' && remote.setting.value
   const title = getAgentStatusHooksTitle(t)
+  const description =
+    !hostScope.available || remote.setting.state === 'error'
+      ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
+      : remote.setting.state === 'unsupported'
+        ? hostSetting.getHostSettingUnsupportedNote(hostLabel, t)
+        : isWslHost
+          ? getAgentStatusHooksWslDescription(t)
+          : getAgentStatusHooksDescription(t)
   return (
     <SettingsSwitchRow
       label={title}
-      description={
-        isWslHost ? getAgentStatusHooksWslDescription(t) : getAgentStatusHooksDescription(t)
-      }
+      description={description}
       checked={enabled}
       disabled={!hostScope.available || remote.setting.state !== 'ready'}
       onChange={() => void remote.update({ agentStatusHooksEnabled: !enabled }, !enabled)}
