@@ -323,9 +323,11 @@ describe('a bot that moves here', () => {
     const first = start()
     await arrive(first)
     const { moveId } = move
-    for (const chat of [chatOf('one', 'old'), chatOf('two'), chatOf('one', 'new')]) {
-      await first.arrivals.keepChat(moveId, chat, take)
-    }
+    // At once: neither may save a record without the other.
+    await Promise.all(
+      [chatOf('one', 'old'), chatOf('two')].map((c) => first.arrivals.keepChat(moveId, c, take))
+    )
+    await first.arrivals.keepChat(moveId, chatOf('one', 'new'), take)
     // A late second try of the older copy, whose sent file is gone by now.
     const late = first.arrivals.keepChat(moveId, chatOf('one', 'old'), async () => {
       throw new Error('chat_move_removed')
@@ -349,8 +351,8 @@ describe('a bot that moves here', () => {
 
     const second = start()
     second.deps.installArrivedChat = install('none')
-    expect(await second.arrivals.settled(moveId)).toBe(true)
-    expect(await second.arrivals.settled(moveId)).toBe(true)
+    const asked = [second.arrivals.settled(moveId), second.arrivals.settled(moveId)]
+    expect(await Promise.all(asked)).toEqual([true, true])
     expect(installed).toEqual(['rows of new, bots 0', 'rows of two, bots 1'])
     expect([second.live().length, waiting()]).toEqual([1, []])
     expect(second.store.parts.bots.getBotArrivals()).toEqual([])
