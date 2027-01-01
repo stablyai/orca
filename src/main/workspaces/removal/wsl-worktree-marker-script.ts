@@ -1,28 +1,64 @@
-import { parseGitdirMarkerPayload } from '../../../shared/git/metadata/gitdir-marker-payload'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import {
+  MAX_GITFILE_BYTES,
+  parseGitdirMarkerPayload
+} from '#shared/git/metadata/gitdir-marker-payload'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type {
   CheckoutMarkerState,
   RemoveLocalWorktreeMarkerOptions
 } from './local-worktree-filesystem'
 
+const WSL_MARKER_LINE_BYTES = 8192
+
+function readMarkerLine(file: string): string {
+  // Numeric bytes keep NUL visible across shells. Git strips trailing CRs before using the path.
+  const bytes = `LC_ALL=C od -An -v -tu1 -N ${MAX_GITFILE_BYTES} -- ${file}`
+  const firstLine = [
+    '$1 == "ok" { ok=1; next }',
+    '{ for (i=1; i<=NF; i++) {',
+    'if ($i==10) { ok=1; exit }',
+    'if ($i==0 || (++n>limit && $i!=13)) { bad=ok=1; exit }',
+    'if (n<=limit) line=line sprintf("%c",$i)',
+    '} }',
+    'END { if (!ok) exit 4; if (!bad) printf "%s",line }'
+  ].join(' ')
+  return `orca_line=$({ ${bytes} && echo ok; } | LC_ALL=C awk -v limit=${WSL_MARKER_LINE_BYTES} '${firstLine}')`
+}
+
+export function wslCheckoutMetadataRead(target: string): string {
+  const stat = `LC_ALL=C stat -Lc '%F#%d:%i#%z#%s' -- ${target}`
+  // Only the first lookup can prove a missing backlink.
+  return [
+    `orca_meta=$(${stat}) || exit $?`,
+    "case \"$orca_meta\" in 'regular file#'*|'regular empty file#'*) ;; *) exit 4 ;; esac",
+    `[ "\${orca_meta##*#}" -le ${MAX_GITFILE_BYTES} ]`,
+    `LC_ALL=C head -c ${MAX_GITFILE_BYTES} -- ${target}`,
+    `[ "$orca_meta" = "$(${stat})" ] || exit 4`
+  ].join(' && ')
+}
+
 const PARSE_ORCA_GITDIR_LINE = [
-  'orca_line=$(LC_ALL=C head -n 1 ./.git)',
-  'orca_line="${orca_line%"${orca_line##*[![:space:]]}"}"',
-  'case "$orca_line" in [Gg][Ii][Tt][Dd][Ii][Rr]:*) orca_gitdir=${orca_line#*:}; orca_gitdir="${orca_gitdir#"${orca_gitdir%%[![:space:]]*}"}" ;; *) orca_gitdir="" ;; esac'
+  readMarkerLine('./.git'),
+  // Shell patterns stall on long runs of padding.
+  'case "$orca_line" in [Gg][Ii][Tt][Dd][Ii][Rr]:*) orca_gitdir=$(printf \'%s\\n\' "${orca_line#*:}" | LC_ALL=C sed \'s/^[[:space:]]*//;s/\\([^[:space:]]\\)[[:space:]]*$/\\1/\') ;; *) orca_gitdir="" ;; esac'
 ].join(' && ')
+
+const CHECK_MARKER_UNCHANGED =
+  '[ "$(LC_ALL=C stat -c "%F#%d:%i#%z#%s" -- ./.git)" = "$orca_seen" ] || exit 4;'
 
 const VERIFY_MARKER_BATCH_AND_RM = quotePosixShell(
   [
     'orca_t=$1; orca_rm=$2; orca_mid=$3; orca_sgd=$4; shift 4;',
     '[ "$(LC_ALL=C stat -c \'%F#%d:%i\' -- "$orca_t" 2>/dev/null)" = "$orca_rm" ] || exit 4;',
     '[ "$(LC_ALL=C stat -c \'%F#%d:%i\' -- . 2>/dev/null)" = "$orca_rm" ] || exit 4;',
-    "if orca_m=$(LC_ALL=C stat -c '%F#%d:%i' -- ./.git 2>&1); then",
+    "if orca_m=$(LC_ALL=C stat -c '%F#%d:%i#%z#%s' -- ./.git 2>&1); then",
     "case \"$orca_m\" in 'regular file#'*|'regular empty file#'*) ;; *) exit 4 ;; esac;",
+    `[ "\${orca_m##*#}" -le ${MAX_GITFILE_BYTES} ] || exit 4;`,
+    'orca_seen=$orca_m; orca_m=${orca_m%#*#*};',
     '[ "${orca_m#*#}" = "$orca_mid" ] || exit 4;',
-    'orca_line=$(LC_ALL=C head -n 1 ./.git) || exit 4;',
-    'orca_line="${orca_line%"${orca_line##*[![:space:]]}"}";',
-    'case "$orca_line" in [Gg][Ii][Tt][Dd][Ii][Rr]:*) orca_gd=${orca_line#*:}; orca_gd="${orca_gd#"${orca_gd%%[![:space:]]*}"}" ;; *) orca_gd="" ;; esac;',
-    '[ "$orca_gd" = "$orca_sgd" ] || exit 4;',
+    `${PARSE_ORCA_GITDIR_LINE} || exit 4;`,
+    '[ "$orca_gitdir" = "$orca_sgd" ] || exit 4;',
+    CHECK_MARKER_UNCHANGED,
     'LC_ALL=C exec rm -rf -- "$@";',
     "else case \"$orca_m\" in *': No such file or directory'|*': Not a directory') exit 0 ;; *) printf '%s\\n' \"$orca_m\" >&2; exit 1 ;; esac; fi"
   ].join(' ')
@@ -76,23 +112,28 @@ export function buildWslMarkerLastScript(
     '( cd -P -- "$orca_target" || exit $?;',
     "orca_pwd_meta=$(LC_ALL=C stat -c '%F#%d:%i' -- .) || exit $?;",
     'if [ "$orca_pwd_meta" != "$orca_root_meta" ]; then exit 4; fi;',
-    "if orca_meta=$(LC_ALL=C stat -c '%F#%d:%i#%i' -- ./.git 2>&1); then orca_has_git=1;",
+    "if orca_meta=$(LC_ALL=C stat -c '%F#%d:%i#%i#%z#%s' -- ./.git 2>&1); then orca_has_git=1;",
     "else case \"$orca_meta\" in *': No such file or directory'|*': Not a directory') orca_has_git=0 ;; *) printf '%s\\n' \"$orca_meta\" >&2; exit 1 ;; esac; fi;",
     'if [ "$orca_has_git" = 1 ]; then',
     "case \"$orca_meta\" in 'regular file#'*|'regular empty file#'*) ;; *) exit 4 ;; esac &&",
+    `[ "\${orca_meta##*#}" -le ${MAX_GITFILE_BYTES} ] || exit 4;`,
+    'orca_meta=${orca_meta%#*#*};',
     'orca_rest=${orca_meta#*#} && orca_marker_id=${orca_rest%#*} && orca_marker_ino=${orca_rest#*#} &&',
-    `${PARSE_ORCA_GITDIR_LINE} &&`,
+    `${PARSE_ORCA_GITDIR_LINE} || exit 4;`,
     `if [ -z "$orca_gitdir" ]${expectedClause}; then exit 4; fi &&`,
     'orca_saved_gitdir=$orca_gitdir &&',
     `orca_find_status=0; if [ -n "$(LC_ALL=C find -P . -mindepth 1 -maxdepth 1 -name .git -print)" ]; then LC_ALL=C find -P . -mindepth 1 -maxdepth 1 ! -name .git -exec sh -c ${VERIFY_MARKER_BATCH_AND_RM} sh "$orca_target" "$orca_root_meta" "$orca_marker_id" "$orca_saved_gitdir" {} + || orca_find_status=$?; else LC_ALL=C find -P . -mindepth 1 -maxdepth 1 \\( ! -iname .git -o ! -samefile ./.git \\) -exec sh -c ${VERIFY_MARKER_BATCH_AND_RM} sh "$orca_target" "$orca_root_meta" "$orca_marker_id" "$orca_saved_gitdir" {} + || orca_find_status=$?; fi;`,
     'orca_cur_root=$(LC_ALL=C stat -c \'%F#%d:%i\' -- "$orca_target") || exit $? &&',
     'case "$orca_cur_root" in \'directory#\'*) ;; *) echo "Refusing to delete non-directory worktree path" >&2; exit 3 ;; esac &&',
     'if [ "$orca_cur_root" != "$orca_root_meta" ]; then exit 4; fi &&',
-    "if orca_after=$(LC_ALL=C stat -c '%F#%d:%i' -- ./.git 2>&1); then",
+    "if orca_after=$(LC_ALL=C stat -c '%F#%d:%i#%z#%s' -- ./.git 2>&1); then",
     "case \"$orca_after\" in 'regular file#'*|'regular empty file#'*) ;; *) exit 4 ;; esac &&",
+    `[ "\${orca_after##*#}" -le ${MAX_GITFILE_BYTES} ] || exit 4;`,
+    'orca_seen=$orca_after; orca_after=${orca_after%#*#*};',
     'if [ "${orca_after#*#}" != "$orca_marker_id" ]; then exit 4; fi &&',
-    `${PARSE_ORCA_GITDIR_LINE} &&`,
+    `${PARSE_ORCA_GITDIR_LINE} || exit 4;`,
     'if [ "$orca_gitdir" != "$orca_saved_gitdir" ]; then exit 4; fi &&',
+    CHECK_MARKER_UNCHANGED,
     'if [ "$orca_find_status" -ne 0 ]; then exit "$orca_find_status"; fi &&',
     'LC_ALL=C rm -f -- ./.git;',
     'else case "$orca_after" in *\': No such file or directory\'|*\': Not a directory\') if [ "$orca_find_status" -ne 0 ]; then exit "$orca_find_status"; fi ;; *) printf \'%s\\n\' "$orca_after" >&2; exit 1 ;; esac; fi;',
@@ -124,12 +165,12 @@ const VERIFY_ADMIN_BACKLINK = [
 ]
 
 // An archive hook can restore a git-annex symlink. Only this checkout's own admin directory qualifies.
-export const wslArchiveSymlinkMarker = [
+const wslArchiveSymlinkMarker = [
   "'symbolic link#'*)",
   'orca_admin=$(CDPATH= cd -P -- "$orca_git" && pwd -P) &&',
   'orca_id=$(stat -c "%d:%i" -- "$orca_admin") &&',
   ...VERIFY_ADMIN_BACKLINK,
-  '[ "$(LC_ALL=C stat -c "%F#%d:%i#%i" -- "$orca_git")" = "$orca_meta" ] &&',
+  '[ "$(LC_ALL=C stat -c "%F#%d:%i#%i#%z#%s" -- "$orca_git")" = "$orca_meta" ] &&',
   '[ "$(stat -Lc "%d:%i" -- "$orca_git")" = "$orca_id" ] &&',
   'printf "file:symlink:%s\\ngitdir: %s\\n" "$orca_id" "$orca_admin" || printf "other\\n" ;;'
 ].join(' ')
@@ -163,19 +204,17 @@ export function parseWslCheckoutMarkerOutput(stdout: string): CheckoutMarkerStat
 
 export function wslCheckoutMarkerReadBody(recognizeAnnexLink = false): string {
   return [
-    'orca_meta=$(LC_ALL=C stat -c \'%F#%d:%i#%i\' -- "$orca_git") &&',
+    'orca_meta=$(LC_ALL=C stat -c \'%F#%d:%i#%i#%z#%s\' -- "$orca_git") &&',
     'case "$orca_meta" in',
     ...(recognizeAnnexLink ? [wslArchiveSymlinkMarker] : []),
     "'regular file#'*|'regular empty file#'*)",
+    `if [ "\${orca_meta##*#}" -gt ${MAX_GITFILE_BYTES} ]; then printf 'other\\n'; else`,
     'orca_rest=${orca_meta#*#};',
-    'orca_id=${orca_rest%#*};',
+    'orca_rest=${orca_rest%#*#*};',
     'orca_ino=${orca_rest#*#};',
-    'orca_line=$(LC_ALL=C head -n 1 -- "$orca_git") &&',
-    'orca_after=$(LC_ALL=C stat -c \'%F#%d:%i\' -- "$orca_git") &&',
-    'case "$orca_after" in',
-    '\'regular file#\'*|\'regular empty file#\'*) [ "${orca_after#*#}" = "$orca_id" ] && printf \'file:%s\\n%s\\n\' "$orca_ino" "$orca_line" || printf \'other\\n\' ;;',
-    "*) printf 'other\\n' ;;",
-    'esac ;;',
+    `${readMarkerLine('"$orca_git"')} &&`,
+    'orca_after=$(LC_ALL=C stat -c \'%F#%d:%i#%i#%z#%s\' -- "$orca_git" || exit 4) &&',
+    'if [ "$orca_after" = "$orca_meta" ]; then printf \'file:%s\\n%s\\n\' "$orca_ino" "$orca_line"; else printf \'other\\n\'; fi; fi ;;',
     "*) printf 'other\\n' ;;",
     'esac'
   ].join(' ')

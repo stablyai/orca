@@ -1,6 +1,7 @@
-import { readdir } from 'node:fs/promises'
 import { existsSync, readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+
+const DIGITS_RE = /^\d+$/
 
 /** Immutable artifact from the initial transition to SQLite authority. */
 export function profileStateJsonExportPath(dataFile: string, revision: number): string {
@@ -19,37 +20,23 @@ export function profileStateJsonExportPaths(dataFile: string): readonly string[]
   return parseExportPaths(dataFile, readdirSync(directory))
 }
 
-export async function profileStateJsonExportPathsAsync(
-  dataFile: string
-): Promise<readonly string[]> {
-  try {
-    return parseExportPaths(dataFile, await readdir(dirname(dataFile)))
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return []
-    }
-    throw error
-  }
-}
-
 function parseExportPaths(dataFile: string, entries: string[]): readonly string[] {
   const directory = dirname(dataFile)
   const prefix = `${basename(dataFile)}.sqlite-export.`
-  return entries
-    .flatMap((name) => {
-      const match = new RegExp(`^${escapeRegExp(prefix)}(\\d+)\\.json$`).exec(name)
-      if (match === null) {
-        return []
-      }
-      const revision = Number(match[1])
-      return Number.isSafeInteger(revision) && revision > 0
-        ? [{ path: join(directory, name), revision }]
-        : []
-    })
-    .sort((left, right) => right.revision - left.revision)
-    .map(({ path }) => path)
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const found: { path: string; revision: number }[] = []
+  for (const name of entries) {
+    if (!name.startsWith(prefix) || !name.endsWith('.json')) {
+      continue
+    }
+    const digits = name.slice(prefix.length, -'.json'.length)
+    if (!DIGITS_RE.test(digits)) {
+      continue
+    }
+    const revision = Number(digits)
+    if (Number.isSafeInteger(revision) && revision > 0) {
+      found.push({ path: join(directory, name), revision })
+    }
+  }
+  found.sort((left, right) => right.revision - left.revision)
+  return found.map(({ path }) => path)
 }

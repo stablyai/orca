@@ -15,7 +15,7 @@ import { denyAcpTextTaskPermission } from '../text-task/acp-text-task-policy'
 import type { AcpStructuredChild } from './children/acp-structured-child'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 
 type ToolFreeLaunch = { spec: AcpLaunchSpec; toolFree?: { cwd: string } }

@@ -3,7 +3,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import {
   isKnownTimeZone,
   unknownTimeZoneMessage
-} from '../../shared/automations/scheduling/automation-schedule-calendar'
+} from '#shared/automations/scheduling/automation-schedule-calendar'
 
 /** A zone given here is the owner's choice, so it holds on every host, unlike the creation default. */
 export function getTimezoneFlags(flags: Map<string, string | boolean>): {

@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
-import { pluginResumeKey } from '../../../../shared/plugins/workers/plugin-agent-resume-key'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { PLUGIN_HOST_API } from '#shared/plugins/workers/plugin-host-api'
+import { pluginResumeKey } from '#shared/plugins/workers/plugin-agent-resume-key'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import { preparePluginPastSession, resumableTranscript } from './plugin-past-session-resume'
 import {

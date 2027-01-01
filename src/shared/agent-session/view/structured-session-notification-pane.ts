@@ -1,5 +1,5 @@
 import { parsePaneKey } from '../../workspace-layout/stable-pane-id'
-import { chatPaneKey } from './structured-agent-session-projection'
+import { chatPaneKey } from './chat-pane-address'
 
 /** Only canonical notification keys encode conversation identity; surface IDs do not. */
 export function structuredSessionIdFromNotificationPane(paneKey: string): string | null {

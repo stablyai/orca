@@ -16,22 +16,22 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   withoutRelayedWslCopies,
   type RelayedWslCopies
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
-import { subscribeRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
+import { subscribeRelayedWslHosts } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { directHostByRelayedWslHost, type DirectHosts } from './relayed-wsl-direct-hosts'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { TabContentType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { WindowOwnershipLookup } from '../../../../../shared/window-ownership/window-ownership-lookup'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import type { TabContentType } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { WindowOwnershipLookup } from '#shared/window-ownership/window-ownership-lookup'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 
 /** Everything identitiesInUse reads; only worktreesByRepo is read conditionally. */
 const SEAM_IN_USE_FIELDS = [
@@ -51,7 +51,8 @@ const MIRRORED_TAB_KINDS: ReadonlySet<TabContentType> = new Set([
   'terminal',
   'agent-session',
   'browser',
-  'editor'
+  'editor',
+  'diff'
 ])
 
 /** Whether a page opened through the relay is one its server has not published yet. */

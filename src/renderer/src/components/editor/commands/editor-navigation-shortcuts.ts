@@ -11,8 +11,8 @@ import {
   navigateEditorHistory
 } from '@/lib/editor/navigation/monaco-navigation-history-controller'
 import { useAppStore } from '@/store/index'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 
 function matchesEditorShortcut(actionId: KeybindingActionId, event: KeyboardEvent): boolean {
   return keybindingMatchesAction(
@@ -38,7 +38,7 @@ function isIgnoredMouseHistoryTarget(target: EventTarget | null): boolean {
   return Boolean(element.closest(IGNORED_MOUSE_HISTORY_SELECTOR))
 }
 
-export function installEditorHistoryNavigationShortcut(
+function installEditorHistoryNavigationShortcut(
   target: HTMLElement,
   onNavigate: (direction: 'back' | 'forward') => boolean,
   canHandle?: () => boolean

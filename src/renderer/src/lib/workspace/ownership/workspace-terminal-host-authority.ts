@@ -1,11 +1,8 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { HostLiveTerminalProbeVerdict } from '@/runtime/hosted-terminals/inventory/host-live-terminal-probe'
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { resolveExplicitWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-catalog-route'
 import { resolveWorktreeOperationRouteResultForHost } from '@/lib/workspace/ownership/worktree-operation-route'
@@ -20,7 +17,7 @@ import {
 } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
-export type WorkspaceTerminalHostAuthorityState = WorktreeRuntimeOwnerState & {
+type WorkspaceTerminalHostAuthorityState = WorktreeRuntimeOwnerState & {
   sshConnectionStates?: ReadonlyMap<string, SshConnectionState>
 }
 
@@ -112,7 +109,8 @@ const AUTHORITY_INPUT_KEYS = [
   'runtimeEnvironments',
   'settings',
   'sshConnectionStates',
-  'worktreesByRepo'
+  'worktreesByRepo',
+  'wslMovedProjects'
 ] as const satisfies readonly (keyof WorkspaceTerminalHostAuthorityState)[]
 
 /** Check key-list completeness too: satisfies validates membership only, silently missing new inputs and caching stale authority verdicts. */

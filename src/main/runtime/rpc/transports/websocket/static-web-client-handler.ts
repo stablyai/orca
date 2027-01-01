@@ -1,9 +1,9 @@
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http'
-import { basename, extname, isAbsolute, posix, relative, resolve } from 'node:path'
+import { basename, extname, isAbsolute, posix, relative, resolve, sep } from 'node:path'
 import { createGzip } from 'node:zlib'
-import { readBundledWebClientFiles } from '../../../../../shared/web-client/bundled-web-client-manifest'
+import { readBundledWebClientFiles } from '#shared/web-client/bundled-web-client-manifest'
 
 const STATIC_WEB_ALLOWED_PATHS = new Set(['/web-index.html'])
 const STATIC_WEB_ALLOWED_PREFIXES = ['/assets/', '/cmaps/', '/standard_fonts/', '/wasm/']
@@ -72,7 +72,12 @@ async function handleStaticRequest(
 
   const absolutePath = resolve(staticRoot, pathname.slice(1))
   const relativePath = relative(staticRoot, absolutePath)
-  if (relativePath === '' || relativePath.startsWith('..') || isAbsolute(relativePath)) {
+  if (
+    relativePath === '' ||
+    relativePath === '..' ||
+    relativePath.startsWith(`..${sep}`) ||
+    isAbsolute(relativePath)
+  ) {
     writeHttpStatus(response, 404)
     return
   }

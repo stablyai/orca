@@ -1,10 +1,15 @@
+import { repositoryRootHref } from '@/lib/editor/markdown/markdown-internal-links'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getRemoteFileArgs } from '@/runtime/files/runtime-file-routing'
+import type { WorktreeFileChangeEventDetail } from '@/runtime/files/watching/worktree-file-change-event'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
-import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
-import { filesystemPathToFileUri } from '../../../../../shared/file-links/file-uri-path'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
+import {
+  isWindowsAbsolutePathLike,
+  normalizeRuntimePathForComparison
+} from '#shared/file-access/cross-platform-path'
+import { isCommittedAgentSessionAttachmentPath } from '#shared/agent-session/agent-session-attachments'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
+import { filesystemPathToFileUri } from '#shared/file-links/file-uri-path'
 import { resolveImageAbsolutePath } from '../markdown/link-routing/markdown-preview-links'
 import {
   isBrowserAttachmentFileToken,
@@ -74,7 +79,8 @@ export function getLocalImageCacheKey(
   absolutePath: string,
   connectionId?: string | null,
   runtimeContext?: LocalImageRuntimeContext,
-  access?: LocalFileAccess
+  access?: LocalFileAccess,
+  rootPath?: string | null
 ): string {
   const runtimeEnvironmentId = runtimeContext
     ? (runtimeTargetEnvironmentId(runtimeContext.target) ?? 'client')
@@ -105,8 +111,45 @@ export function getLocalImageCacheKey(
     runtimeContext?.worktreePath ?? '',
     accessKind,
     documentPath,
+    rootPath ?? '',
     absolutePath
   ].join('\0')
+}
+
+/** The file an image names, and its repository copy when the source is root-relative. */
+export function localImageCacheKeyMatchesPath(
+  key: string,
+  matchesPath: (normalizedPath: string) => boolean
+): boolean {
+  return key
+    .split('\0')
+    .slice(-2)
+    .some((path) => path !== '' && matchesPath(normalizeRuntimePathForComparison(path)))
+}
+
+/** Hosts can share a path. A runtime's changes name no SSH connection, so there its environment decides. */
+export function isLocalImageCacheKeyOnChangedHost(
+  key: string,
+  { payload, runtimeEnvironmentId }: WorktreeFileChangeEventDetail
+): boolean {
+  const [keyEnvironmentId, , keyConnectionId] = key.split('\0', 3)
+  return runtimeEnvironmentId === null
+    ? keyEnvironmentId === 'client' && keyConnectionId === (payload.connectionId ?? 'local')
+    : keyEnvironmentId === runtimeEnvironmentId
+}
+
+/** The file an image names, and the repository copy that wins over it when the source is root-relative. */
+export function resolveLocalImagePaths(
+  rawSrc: string,
+  filePath: string,
+  runtimeContext?: LocalImageRuntimeContext
+): { absolutePath: string; rootPath: string | null } | null {
+  const absolutePath = resolveImageAbsolutePath(rawSrc, filePath)
+  if (!absolutePath) {
+    return null
+  }
+  const rootSrc = repositoryRootHref(rawSrc, filePath, runtimeContext?.worktreePath)
+  return { absolutePath, rootPath: rootSrc ? resolveImageAbsolutePath(rootSrc, filePath) : null }
 }
 
 /** The cache identity of a local image, or null when it is external or has no owner yet. */
@@ -123,8 +166,14 @@ export function getLocalImageSrcCacheKey(
   if (!rawSrc || isExternalUrl(rawSrc) || runtimeContext === null) {
     return null
   }
-  const absolutePath = resolveImageAbsolutePath(rawSrc, filePath)
-  return absolutePath
-    ? getLocalImageCacheKey(absolutePath, connectionId, runtimeContext, access)
+  const paths = resolveLocalImagePaths(rawSrc, filePath, runtimeContext)
+  return paths
+    ? getLocalImageCacheKey(
+        paths.absolutePath,
+        connectionId,
+        runtimeContext,
+        access,
+        paths.rootPath
+      )
     : null
 }

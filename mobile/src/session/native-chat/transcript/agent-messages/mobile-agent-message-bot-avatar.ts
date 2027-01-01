@@ -1,25 +1,24 @@
 import { useCallback, useContext, useRef, useSyncExternalStore } from 'react'
-import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   isFolderSenderWorkspace,
   isLocalBotSender,
   senderBotMark,
   resolveSameHostSenderBot
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-sender-bot'
+} from '#shared/bots/core/agent-message-sender-bot'
 import {
   mobileBotAvatarSource,
   type MobileBotAvatarSource
 } from '../../../../bots/host-bot-row-facts'
-import { readHostBotIndex, subscribeHostBots } from '../../../../bots/host-bot-store'
+import { readHostBotIndex, subscribeHostBots } from '../../../../bots/core/host-bot-store'
 import {
   MobileAgentMessageContext,
   type createMobileAgentMessageSource
 } from './mobile-agent-message-context'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type Sender = AgentMessageSource['senders'][number]
 type MessageSource = ReturnType<typeof createMobileAgentMessageSource>
-const noopSubscribe = () => () => {}
-
 function sameAvatarSource(
   a: MobileBotAvatarSource | null,
   b: MobileBotAvatarSource | null
@@ -64,7 +63,7 @@ export function useMobileAgentMessageBotAvatar(
   const subscribe = useCallback(
     (notify: () => void) => {
       if (!candidate || !source) {
-        return noopSubscribe()
+        return subscribeToNothing()
       }
       let stopBots: (() => void) | undefined
       let watchedHost: string | undefined

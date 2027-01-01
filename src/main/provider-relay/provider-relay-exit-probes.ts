@@ -1,26 +1,91 @@
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import type { DaemonEndpointIdentity } from '../daemon/protocol/daemon-hello-protocol'
+import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../daemon/launch/daemon-shutdown-deadline'
+import { waitForTargetProcessExit } from '../daemon/launch/daemon-process-exit-probe'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
+  agentSessionRunPlacement,
   relayedPlacementRootExited,
   type AgentSessionRunPlacement
-} from '../../shared/agent-session/lifecycle/agent-session-run-placement'
-import type { AgentSessionDeathEvidence } from '../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
-import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionDeathEvidence } from '#shared/agent-session/lifecycle/leases/agent-session-death-evidence'
+import type {
+  AgentSessionProcessIdentity,
+  AgentSessionRecord
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import {
+  agentSessionLeaseReleasedFrom,
+  isProvenDeadProbe
+} from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { probeAgentSessionProcessIdentity } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { readEchoedAgentSessionSpawnToken } from '../runtime/agent-session/ownership/agent-session-spawn-token-readback'
 
-/** Exit proof for a relayed run's daemon or agent: pid gone or replaced; anything else is unproven. */
+/** Require the same death evidence for a relayed run's daemon or agent as for a lease owner. */
 export async function provenGone(identity: AgentSessionProcessIdentity, readToken: boolean) {
   const probe = await probeAgentSessionProcessIdentity({
     identity,
     deps: readToken ? { readEchoedSpawnToken: readEchoedAgentSessionSpawnToken } : {}
   }).catch(() => null)
-  return probe?.outcome === 'pid-absent' || probe?.outcome === 'identity-mismatch'
+  return probe !== null && isProvenDeadProbe(probe)
 }
 
 /** One process's start-time-only exit proof: 2 s while in-flight/negative, 5 min once proven gone. */
 const PROCESS_PROOF_FRESH_MS = 2_000
 const PROCESS_PROOF_KEPT_MS = 5 * 60_000
 const processProofs = new Map<string, { expiresAt: number; gone: Promise<boolean> }>()
+
+const retiringDaemons = new Map<string, () => Promise<boolean>>()
+
+// Retirement can answer before shutdown. Probe only if launch finds a matching legacy chat.
+export function noteRetiringProviderRelayDaemon(source: DaemonEndpointIdentity): void {
+  const instance = source.launchNonce
+  const lifetime = DAEMON_SHUTDOWN_TIMEOUT_MS + 2_000
+  const deadline = performance.now() + lifetime
+  let pending: Promise<boolean> | undefined
+  const wait = (): Promise<boolean> => {
+    pending ??= waitForTargetProcessExit(source.pid, source, deadline - performance.now()).then(
+      (exited) => {
+        if (exited) {
+          processProofs.delete(`daemon:${instance}`)
+        }
+        clearTimeout(timer)
+        forget()
+        return exited
+      }
+    )
+    return pending
+  }
+  const forget = (): void => {
+    if (retiringDaemons.get(instance) === wait) {
+      retiringDaemons.delete(instance)
+    }
+  }
+  const timer = setTimeout(forget, lifetime).unref()
+  retiringDaemons.set(instance, wait)
+}
+
+export function retiringProviderRelayAtLaunch(
+  record: AgentSessionRecord
+): Promise<boolean> | undefined {
+  if (!retiringDaemons.size) {
+    return undefined
+  }
+  const evidence = record.lease.deathEvidence
+  if (evidence?.kind !== 'exit-observed') {
+    return undefined
+  }
+  const run = agentSessionRunPlacement(record)
+  if (
+    run?.kind !== 'relayed' ||
+    run.rootExited ||
+    run.workload ||
+    run.outcomeLost ||
+    evidence.ownerFence !== run.fence ||
+    !agentSessionLeaseReleasedFrom(record.lease, run.fence)
+  ) {
+    return undefined
+  }
+  return retiringDaemons.get(run.daemon.instance)?.()
+}
 
 function pruneProcessProofs(now: number): void {
   processProofs.forEach((old, k) => now >= old.expiresAt && processProofs.delete(k))

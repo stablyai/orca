@@ -1,12 +1,12 @@
-import { filterHostOwnedWorkspaceSpaceAnalysis } from '../../../shared/workspace-disk-space/workspace-space-host-scope'
-import type { WorkspaceSpaceAnalysis } from '../../../shared/workspace-disk-space/workspace-space-types'
+import { filterHostOwnedWorkspaceSpaceAnalysis } from '#shared/workspace-disk-space/workspace-space-host-scope'
+import type { WorkspaceSpaceAnalysis } from '#shared/workspace-disk-space/workspace-space-types'
 import {
   readSidecarSnapshot,
   sidecarSnapshotFile,
   withSidecarSnapshotQueue,
   writeSidecarSnapshot
 } from '../../filesystem/sidecar-snapshot-file'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   activeWorkspaceSnapshotPruneKeys,
   registerWorkspaceSnapshotPrunesForFile,
@@ -27,7 +27,7 @@ const SNAPSHOT_FILE_NAME = 'orca-workspace-space-analysis.json'
 const HOST_OWNED_SNAPSHOT_FILE_NAME = 'orca-workspace-space-analysis-host.json'
 const ALL_SNAPSHOT_FILE_NAMES = [SNAPSHOT_FILE_NAME, HOST_OWNED_SNAPSHOT_FILE_NAME] as const
 
-export type WorkspaceSpaceAnalysisSnapshotPruneTarget = WorkspaceSnapshotPruneTarget
+type WorkspaceSpaceAnalysisSnapshotPruneTarget = WorkspaceSnapshotPruneTarget
 
 const prunedWorkspacesByFile = new Map<string, Map<string, WorkspaceSnapshotPruneTombstone>>()
 const activeScansByFile = new Map<string, number>()

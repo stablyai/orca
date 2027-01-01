@@ -1,6 +1,6 @@
 // For unregistered row repos, use slug-addressed edits and Project-cache updates without repo-backed Files, Checks or review threads.
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import React from 'react'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import React, { useRef } from 'react'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import type { GitHubItemDialogProjectOrigin } from '../../github-item-dialog/load-item-details/github-item-dialog-types'
@@ -20,6 +20,7 @@ export default function ProjectItemSlugDialog({
 }: Props): React.JSX.Element {
   const t = useTranslate()
   const open = projectOrigin !== null
+  const unsavedEditsRef = useRef(0)
 
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
@@ -28,6 +29,11 @@ export default function ProjectItemSlugDialog({
         showCloseButton={false}
         className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[720px] lg:max-w-[860px]"
         onOpenAutoFocus={(e) => e.preventDefault()}
+        onInteractOutside={(event) => {
+          if (unsavedEditsRef.current > 0) {
+            event.preventDefault()
+          }
+        }}
         onEscapeKeyDown={(event) => {
           // Radix sees Escape before the title field, so leave it to cancel the edit.
           if (
@@ -55,6 +61,7 @@ export default function ProjectItemSlugDialog({
           <SlugDialogBody
             projectOrigin={projectOrigin}
             sourceTarget={sourceTarget}
+            unsavedEditsRef={unsavedEditsRef}
             onClose={onClose}
           />
         ) : null}

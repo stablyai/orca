@@ -1,6 +1,6 @@
 import { loadedManagedOrcadTunnels } from '../../managed-server/lifecycle/orcad-managed-loaded-state'
 import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
 
 let powerMonitorUnsubscribe: (() => void) | null = null
@@ -40,10 +40,4 @@ export function registerPowerMonitorReconnect(getUserDataPath?: () => string): v
   powerMonitorUnsubscribe = sshDesktopHost().onHostResume(() =>
     retrySshConnectionsAfterNetworkReturn()
   )
-}
-
-export function unregisterPowerMonitorReconnect(): void {
-  powerMonitorUnsubscribe?.()
-  powerMonitorUnsubscribe = null
-  registeredGetUserDataPath = undefined
 }

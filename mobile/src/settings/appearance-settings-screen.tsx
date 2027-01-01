@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router'
+import { useRouteHandoff } from '../navigation/route-handoff'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import {
@@ -6,7 +6,7 @@ import {
   useMobileAppearancePreference,
   type MobileAppearancePreference
 } from '../theme/mobile-appearance'
-import type { UsagePercentageDisplay } from '../../../src/shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   setUsagePercentageDisplay,
   useUsagePercentageDisplay
@@ -39,7 +39,7 @@ function usageDisplayOptions(t: Translate): { value: UsagePercentageDisplay; lab
 
 export default function AppearanceSettingsScreen() {
   const t = useMobileTranslation()
-  const router = useRouter()
+  const router = useRouteHandoff()
   const preference = useMobileAppearancePreference()
   const usageDisplay = useUsagePercentageDisplay()
   const compactFolders = useFileExplorerCompactFolders()

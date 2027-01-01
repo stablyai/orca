@@ -6,13 +6,14 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { onPeerMailReturned } from '@/lib/peer-mail-returned-window-event'
-import { usePairedServerHosts } from '@/components/bots/use-paired-server-client-mentions'
-import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
+import { usePairedServerHosts } from '@/components/bots/hosts/use-paired-server-client-mentions'
+import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { useBots } from '@/lib/bot-catalog'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { useHeldPairedServerAskState } from '@/components/bots/use-paired-server-asks'
-import { BotMentionHostText } from '@/components/bots/BotMentionHostBadge'
-import { useNativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { useHeldPairedServerAskState } from '@/components/bots/hosts/use-paired-server-asks'
+import { BotMentionHostText } from '@/components/bots/hosts/BotMentionHostBadge'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { botRequestAnswerDetails } from './bot-request-answer-details'
 import { foldBotRequestMail } from './bot-request-folded-mail'
 import { clientAskCardTarget } from './client-ask-card-target'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
@@ -25,9 +26,15 @@ import {
   botRequestCardRereads,
   type BotRequestCard,
   type BotRequestCardReading
-} from '../../../../shared/bots/bot-request-card'
+} from '#shared/bots/requests/bot-request-card'
+import { BoundedMap } from '#shared/collections/bounded-map'
 
 const NOT_READ: BotRequestCardReading = { outcome: null, answer: null, mailIds: [] }
+const lastReadings = new BoundedMap<string, BotRequestCardReading>({
+  maxEntries: 256,
+  maxBytes: 4_000_000,
+  sizeOf: (reading) => (reading.answer?.length ?? 0) * 2
+})
 
 /** Read from the chat's host while it is still open; each bot change there may be its answer. */
 function useClientAskReading(
@@ -35,21 +42,24 @@ function useClientAskReading(
   sentAt: number | null
 ): BotRequestCardReading {
   const target = useNativeChatVisualOwner()?.target ?? null
-  const [reading, setReading] = useState<BotRequestCardReading>(NOT_READ)
-  const settled = reading.outcome !== null
+  const readingKey = `${target ? getRuntimeTargetHostId(target) : ''}:${messageId}`
+  const kept = lastReadings.peek(readingKey) ?? NOT_READ
+  const [reading, setReading] = useState<BotRequestCardReading | null>(null)
+  const settled = reading !== null && reading.outcome !== null
   useEffect(() => {
     if (!target || !messageId || !botRequestCardRereads(settled, sentAt, Date.now())) {
       return
     }
     let live = true
     const read = () =>
-      void callRuntimeRpc<BotRequestCardReading>(target, 'bots.request.outcome', {
+      void callRuntimeRpc(target, 'bots.request.outcome', {
         messageId,
         onClient: true
       })
         .then((result) => {
           foldBotRequestMail(result.mailIds ?? [])
           if (live) {
+            lastReadings.set(readingKey, result)
             setReading(result)
           }
         })
@@ -62,8 +72,8 @@ function useClientAskReading(
       live = false
       stops.forEach((stop) => stop())
     }
-  }, [target, messageId, settled, sentAt])
-  return reading
+  }, [target, messageId, readingKey, settled, sentAt])
+  return reading ?? kept
 }
 
 export function NativeChatClientAskRequestCard({
@@ -134,6 +144,7 @@ export function NativeChatClientAskRequestCard({
         : here && askState === 'delivered'
           ? 'done'
           : 'running'
+  const answer = reading.answer ? botRequestAnswerDetails(reading.answer, cardId) : null
   return (
     <NativeChatEventRow
       icon={REQUEST_ICON}
@@ -141,12 +152,11 @@ export function NativeChatClientAskRequestCard({
       label={[`${heading} ${name}`, card.subject, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
+      defaultOpen={answer !== null && reading.outcome === 'answered'}
+      detailsPreview={answer?.detailsPreview}
       details={
-        reading.answer ? (
-          <p className="whitespace-pre-wrap">{reading.answer}</p>
-        ) : card.subject ? (
-          <p className="text-chat-foreground-faint">{card.subject}</p>
-        ) : null
+        answer?.details ??
+        (card.subject ? <p className="text-chat-foreground-faint">{card.subject}</p> : null)
       }
     >
       <span className="shrink-0">{heading}</span>

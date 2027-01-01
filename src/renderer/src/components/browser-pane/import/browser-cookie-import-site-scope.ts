@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 
 /** Which sites' cookies an import reads: every site, the page's own site, or ticked sites. */
-export type BrowserCookieImportSiteScope =
+type BrowserCookieImportSiteScope =
   | { mode: 'all' }
   | { mode: 'page' }
   | { mode: 'chosen'; sites: string[] }

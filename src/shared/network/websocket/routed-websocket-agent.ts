@@ -8,15 +8,17 @@ import {
   invokeConnectError,
   targetTlsOptions,
   unbracketHost,
+  WEBSOCKET_DIAL_OPTIONS,
   type ConnectRequestOptions
 } from './env-proxy-websocket-agent'
+import { toError } from '../../errors/to-error'
 
 const MAX_CACHED_TLS_SESSIONS = 16
 // Inside the relay's control (15 s) and data (10 s) dial deadlines, with room left to go direct.
-export const FALLBACK_TUNNEL_BUDGET_MS = 3_000
-export const FAILED_PROXY_SKIP_MS = 5 * 60_000
+const FALLBACK_TUNNEL_BUDGET_MS = 3_000
+const FAILED_PROXY_SKIP_MS = 5 * 60_000
 // How long a fallback route's tunnel may keep racing the direct dial (the proxy CONNECT default).
-export const FALLBACK_TUNNEL_MAX_MS = 15_000
+const FALLBACK_TUNNEL_MAX_MS = 15_000
 
 /**
  * A resumed session skips certificate checks, so, like https.Agent, sessions are only shared between
@@ -51,10 +53,6 @@ export type WebSocketRoute = { proxy: URL; directFallback: boolean }
 export type WebSocketProxyResolver = (target: URL) => Promise<WebSocketRoute | null>
 
 type ConnectCallback = (err: Error | null, stream: Duplex) => void
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
-}
 
 /**
  * A long-lived WebSocket agent that picks each connection's route as it opens, so sockets follow
@@ -99,19 +97,19 @@ export class RoutedWebSocketAgent extends Agent {
     try {
       target = new URL(`${secure ? 'wss' : 'ws'}://${formatHostForAuthority(host)}:${port}`)
     } catch (error) {
-      invokeConnectError(callback, asError(error))
+      invokeConnectError(callback, toError(error))
       return undefined
     }
     const openDirect = (): Duplex =>
       secure
         ? this.connectTls(options, host, port)
-        : netConnect({ host, port, lookup: this.lookup })
+        : netConnect({ host, port, lookup: this.lookup, ...WEBSOCKET_DIAL_OPTIONS })
     const direct = (): void => {
       let socket: Duplex
       try {
         socket = openDirect()
       } catch (error) {
-        invokeConnectError(callback, asError(error))
+        invokeConnectError(callback, toError(error))
         return
       }
       callback(null, socket)
@@ -129,7 +127,7 @@ export class RoutedWebSocketAgent extends Agent {
         }
         this.raceTunnelAndDirect(tunnel, route.proxy, options, secure, callback, openDirect)
       },
-      (error: unknown) => invokeConnectError(callback, asError(error))
+      (error: unknown) => invokeConnectError(callback, toError(error))
     )
     return undefined
   }
@@ -258,7 +256,7 @@ export class RoutedWebSocketAgent extends Agent {
       try {
         socket = openDirect()
       } catch (error) {
-        directFailed(asError(error))
+        directFailed(toError(error))
         return
       }
       directSocket = socket
@@ -318,6 +316,7 @@ export class RoutedWebSocketAgent extends Agent {
       host,
       port,
       lookup: this.lookup,
+      ...WEBSOCKET_DIAL_OPTIONS,
       servername: isIP(servername) ? '' : servername,
       ...targetTlsOptions(options),
       ...(session ? { session } : {})

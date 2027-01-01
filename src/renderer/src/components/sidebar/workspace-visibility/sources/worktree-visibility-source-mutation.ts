@@ -2,17 +2,17 @@ import type {
   ExternalWorktreeVisibility,
   Repo,
   WorktreeVisibilityDefaults
-} from '../../../../../../shared/repository/repo-types'
+} from '#shared/repository/repo-types'
 import {
   effectiveExternalWorktreeVisibility,
   isLegacyRepoForExternalWorktreeVisibility
-} from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
+} from '#shared/worktree/visibility/external-worktree-visibility'
 import {
   effectiveBuiltInWorktreeSourceVisibility,
   effectiveCustomWorktreeSourceVisibility
-} from '../../../../../../shared/worktree/visibility/visibility-sources'
-import { buildWorktreeSourcePreferenceUpdate } from '../../../../../../shared/worktree/visibility/visibility-source-preferences'
-import type { RepoUpdate } from '@/store/repos/repo-state'
+} from '#shared/worktree/visibility/visibility-sources'
+import { buildWorktreeSourcePreferenceUpdate } from '#shared/worktree/visibility/visibility-source-preferences'
+import type { RepoUpdate } from '#shared/rpc-contract/projects/repo-update'
 import type { WorktreeVisibilitySourceRow } from './worktree-visibility-source-rows'
 
 export type WorktreeVisibilitySourceMutation = {

@@ -1,4 +1,4 @@
-import type { CommandOf } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { CommandOf } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../commands/layout-apply-send'
 import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
 

@@ -3,6 +3,7 @@ import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
 import type { MobileSocketWiring } from '../../rpc/mobile/mobile-socket-wiring'
 import type { RelayIdentity } from '../session-lifecycle/relay-session-broker-contract'
 import type { RelayAssignment } from '../director/relay-http-client'
+import type { RelayServerClock } from '../director/relay-server-clock'
 import type { RelayControlOrigin } from './relay-control-origin'
 import type { RelayDrainMessage } from '../control-channel/relay-control-protocol'
 
@@ -13,6 +14,7 @@ export type RelayControlOriginOptions = {
   identity: RelayIdentity
   keypair: E2EEKeypair
   appVersion: string
+  serverClock?: RelayServerClock
   mobileSocketWiring: MobileSocketWiring
   createControlSocket?: (url: string, relayJwt: string) => WebSocket
   createDataSocket?: (url: string, headers?: Record<string, string>) => WebSocket

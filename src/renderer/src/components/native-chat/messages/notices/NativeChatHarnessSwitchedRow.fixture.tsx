@@ -3,8 +3,8 @@ import {
   AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
   AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
   type AgentSessionHarnessSwitchRow
-} from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { BotChatSwitchScopeContext } from '../../../bots/bot-chat-switch'
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { BotChatSwitchScopeContext } from '../../../bots/chats/bot-chat-switch'
 import { NativeChatUserBubble } from '../rows/NativeChatUserBubble'
 import { NativeChatNoticeRow } from './NativeChatNoticeRow'
 

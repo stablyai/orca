@@ -1,6 +1,6 @@
 import { open } from 'node:fs/promises'
 
-export type ArtifactFileReadResult =
+type ArtifactFileReadResult =
   | { status: 'ok'; bytes: Buffer }
   | { status: 'not-file' }
   | { status: 'empty' }

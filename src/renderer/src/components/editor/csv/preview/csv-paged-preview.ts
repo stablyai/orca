@@ -1,4 +1,4 @@
-import { MAX_FILE_RANGE_READ_BYTES } from '../../../../../../shared/file-content/file-range-read'
+import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
 import {
   readRuntimeFileRange,
   statRuntimeReadTarget
@@ -9,9 +9,9 @@ import {
   csvPageForRow,
   type CsvIndex,
   type CsvPageRange
-} from '../document/csv-byte-index'
+} from '@/lib/editor/csv/csv-byte-index'
 import { CsvPreviewWorkerClient } from './worker/csv-preview-worker-client'
-import { CsvPreviewError } from '../csv-preview-error'
+import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 
 const CACHE_CELLS = 512 * 1024
 const CACHE_BYTES = 8 * 1024 * 1024

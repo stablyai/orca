@@ -11,7 +11,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
 
 /** The columns cards group by: local ones plus the paired hosts' columns their own cards use. Edits use the local list. */
 export function useWorkspaceBoardStatuses(): readonly WorkspaceStatusDefinition[] {

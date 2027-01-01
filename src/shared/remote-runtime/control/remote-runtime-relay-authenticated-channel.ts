@@ -31,6 +31,7 @@ import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connecti
 
 export type RuntimeRelayCredentialStore = {
   entry: () => SharedHostLinkEntry | undefined
+  noteRenewed?: (at: number) => void
   save: (entry: SharedHostLinkEntry) => void
 }
 

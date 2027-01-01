@@ -82,16 +82,41 @@ export function isVisibleOverlay(element: Element, options?: VisibleOverlayOptio
   )
 }
 
+// The z-50 layer Dialog and Sheet use unless a caller raises them.
+const DEFAULT_MODAL_Z_INDEX = 50
+
 /** A modal covers the window, so workspace commands would act on tabs hidden behind it. Backdrops
  *  portal to body or to a pane's container on it (native chat); one in a hidden pane does not count. */
 export function isModalBackdropShown(): boolean {
+  return hasShownModalBackdrop(() => true)
+}
+
+/** A default-layer dialog opened now would sit, focused, behind this modal's backdrop. */
+export function isModalShownAboveDefaultLayer(): boolean {
+  return hasShownModalBackdrop(
+    (backdrop) => Number(getComputedStyle(backdrop).zIndex) > DEFAULT_MODAL_Z_INDEX
+  )
+}
+
+/** Search's own backdrop still reads as open in the tick that runs the picked command. */
+export function isModalShownBehindPalette(): boolean {
+  return hasShownModalBackdrop(
+    (backdrop) => backdrop.getAttribute('data-command-dialog-surface') !== 'palette'
+  )
+}
+
+function hasShownModalBackdrop(matches: (backdrop: Element) => boolean): boolean {
   // Why: read only body-level layers; a document-wide selector scan costs ms on a large DOM.
   for (const layer of document.body.children) {
     const backdrops = layer.hasAttribute('data-activity-portal-container')
       ? layer.children
       : [layer]
     for (const backdrop of backdrops) {
-      if (backdrop.matches(OPEN_MODAL_OVERLAY_SELECTOR) && backdrop.checkVisibility()) {
+      if (
+        backdrop.matches(OPEN_MODAL_OVERLAY_SELECTOR) &&
+        backdrop.checkVisibility() &&
+        matches(backdrop)
+      ) {
         return true
       }
     }

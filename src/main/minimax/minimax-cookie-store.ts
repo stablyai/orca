@@ -4,11 +4,16 @@ import {
   hardenCredentialFile,
   writeCredentialEnvelope as writeSecureFile
 } from '../credentials/credential-file-io'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
+import {
+  isElectronSyncEncryptionAvailable,
+  sealElectronSyncSecretOrPlaintext,
+  unsealElectronSyncSecret
+} from '../credentials/electron-sync-secret-sealing'
+import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { readFile, rm } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
+import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
+import { orcaUserDir } from '../credentials/orca-user-directory'
 
 const MINIMAX_COOKIE_FILE = 'minimax-session-cookie.enc'
 export const COOKIE_ENVELOPE_PREFIX = 'orca-minimax-cookie:v1:'
@@ -20,12 +25,8 @@ type MiniMaxCookieEnvelope = {
   payload: Buffer
 }
 
-function getOrcaDir(): string {
-  return join(homedir(), '.orca')
-}
-
 export function getMiniMaxCookiePath(): string {
-  return join(getOrcaDir(), MINIMAX_COOKIE_FILE)
+  return join(orcaUserDir(), MINIMAX_COOKIE_FILE)
 }
 
 function encodeCookieEnvelope(kind: MiniMaxCookieEnvelope['kind'], payload: Buffer): string {
@@ -71,21 +72,24 @@ function looksLikeCookieHeader(value: string): boolean {
   )
 }
 
-function readEnvelope(envelope: MiniMaxCookieEnvelope): string {
+async function readEnvelope(envelope: MiniMaxCookieEnvelope): Promise<string> {
   if (envelope.kind === 'plaintext') {
     return envelope.payload.toString('utf8')
   }
-  if (!getSecretStore().isEncryptionAvailable()) {
+  if (!isElectronSyncEncryptionAvailable()) {
     throw new Error('MiniMax session cookie could not be decrypted')
   }
-  return getSecretStore().decryptString(envelope.payload)
+  return unsealElectronSyncSecret(envelope.payload)
 }
 
-function readLegacyCookie(raw: Buffer): string {
-  if (getSecretStore().isEncryptionAvailable()) {
+async function readLegacyCookie(raw: Buffer): Promise<string> {
+  if (isElectronSyncEncryptionAvailable()) {
     try {
-      return getSecretStore().decryptString(raw)
-    } catch {
+      return await unsealElectronSyncSecret(raw)
+    } catch (error) {
+      if (isSecretUnavailableError(error)) {
+        throw error
+      }
       const plaintext = raw.toString('utf8')
       if (looksLikeCookieHeader(plaintext)) {
         return plaintext
@@ -144,20 +148,15 @@ export async function saveMiniMaxSessionCookie(cookie: string): Promise<void> {
     if (!trimmed) {
       throw new Error('MiniMax session cookie is required')
     }
-    if (getSecretStore().isEncryptionAvailable()) {
-      await writeSecureFile(
-        getMiniMaxCookiePath(),
-        encodeCookieEnvelope('encrypted', getSecretStore().encryptString(trimmed))
+    const prepared = await sealElectronSyncSecretOrPlaintext(trimmed)
+    if (prepared.kind === 'plaintext') {
+      console.warn(
+        '[minimax] safeStorage encryption unavailable — storing MiniMax cookie in plaintext'
       )
-      cachedMiniMaxCookie = trimmed
-      return
     }
-    console.warn(
-      '[minimax] safeStorage encryption unavailable — storing MiniMax cookie in plaintext'
-    )
     await writeSecureFile(
       getMiniMaxCookiePath(),
-      encodeCookieEnvelope('plaintext', Buffer.from(trimmed, 'utf8'))
+      encodeCookieEnvelope(prepared.kind, prepared.payload)
     )
     cachedMiniMaxCookie = trimmed
   })
@@ -181,9 +180,12 @@ export async function readMiniMaxSessionCookie(): Promise<string | null> {
     try {
       const raw = await readFile(keyPath)
       const envelope = decodeCookieEnvelope(raw)
-      cachedMiniMaxCookie = envelope ? readEnvelope(envelope) : readLegacyCookie(raw)
+      cachedMiniMaxCookie = envelope ? await readEnvelope(envelope) : await readLegacyCookie(raw)
       return cachedMiniMaxCookie
     } catch (error) {
+      if (isSecretUnavailableError(error)) {
+        throw error
+      }
       console.error('[minimax] failed to decode/decrypt session cookie', error)
       throw new Error('MiniMax session cookie could not be decrypted')
     }

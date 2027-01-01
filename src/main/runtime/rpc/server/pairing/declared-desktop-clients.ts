@@ -1,10 +1,10 @@
-import type { OrcadPeerDesktopsResult } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
-import { sanitizeDeviceLabel } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
+import type { OrcadPeerDesktopsResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
+import { sanitizeDeviceLabel } from '#shared/remote-runtime/pairing/device-key-proof'
 import type { DeviceEntry, DeviceOrcaAccount } from './device-entry'
 
 const UNNAMED_DESKTOP = 'another Orca'
 // Lost contact isn't proof an Orca left: a closed control socket still counts while it reconnects.
-export const DECLARED_CLIENT_RECONNECT_GRACE_MS = 60_000
+const DECLARED_CLIENT_RECONNECT_GRACE_MS = 60_000
 
 type Declaration = { clientInstanceId: string; deviceId: string }
 type AccountDeclaration = {
@@ -14,7 +14,7 @@ type AccountDeclaration = {
 }
 
 /**
- * R39: which desktop installation each authenticated control socket belongs to. A desktop declares
+ * Which desktop installation each authenticated control socket belongs to. A desktop declares
  * on its control socket after auth (and after every reconnect); the tag goes with that socket.
  * Desktops sharing one token row stay distinct, and a desktop's own other sockets never count.
  */

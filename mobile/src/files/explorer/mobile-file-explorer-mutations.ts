@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
-import { copyNameCandidate } from '../../../../src/shared/file-import/import-copy-name'
+import { copyNameCandidate } from '#shared/file-import/import-copy-name'
 import { defineHostMutation } from '../../query/host-mutation'
 import { hostQueryKey, hostScopeKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

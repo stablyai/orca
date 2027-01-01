@@ -1,6 +1,8 @@
+import { CancelledError } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
-import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import { mobileLinearIssueReadFailure } from '../providers/linear/linear-issue-read-failure'
+import type { TaskProvider } from '#shared/work-items/task-providers'
+import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
 import { translate } from '../../i18n/mobile-i18n'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
 
@@ -51,10 +53,16 @@ export function useStreamFailures() {
 }
 
 export function streamFailure(provider: TaskProvider, err: unknown): string {
-  if (provider === 'linear') {
-    return linearIssueReadFailureMessage(err)
+  // Cancelled because nothing shows that list any more; it is still unread, not failed.
+  if (err instanceof CancelledError) {
+    return ''
   }
-  return err instanceof Error
-    ? err.message
-    : translate('tasks.listErrors.loadTasksFailed', 'Failed to load tasks')
+  if (provider === 'linear') {
+    return mobileLinearIssueReadFailure(err)
+  }
+  const message = err instanceof Error ? err.message : ''
+  if (provider === 'github' && classifyGitHubUnavailable(message) === 'server_error') {
+    return translate('bots.github.errors.unavailable', 'GitHub did not answer. Try again.')
+  }
+  return message || translate('tasks.listErrors.loadTasksFailed', 'Failed to load tasks')
 }

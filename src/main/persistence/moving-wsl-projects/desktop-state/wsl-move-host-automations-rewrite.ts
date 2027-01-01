@@ -3,8 +3,8 @@
  * manifest can only carry them disabled. Ledgered like a desktop store, so a crash or an unreachable
  * host retries on the next pass, and the move never finishes with them left off.
  */
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveUnfinished } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveUnfinished } from '#shared/wsl-move/wsl-move-driver-types'
 import {
   listWslMoveCutovers,
   writeWslMoveCutover
@@ -15,7 +15,7 @@ import {
 } from '../cutover-recovery/wsl-move-host-automations-lock'
 import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
 
-export const WSL_MOVE_HOST_AUTOMATIONS_STORE_ID = 'host-automations'
+const WSL_MOVE_HOST_AUTOMATIONS_STORE_ID = 'host-automations'
 
 /** One moved automation as the manifest carried it; the host row keeps this `updatedAt`. */
 export type WslMoveMovedAutomation = { id: string; updatedAt: number | null }

@@ -1,11 +1,14 @@
 import {
   AGENT_HOOK_NOTIFICATION_METHOD,
-  AGENT_HOOK_SHED_FIELDS_KEY,
-  createShedSubagentsField,
   type AgentHookUnavailableEnvelope,
   type AgentHookRelayEnvelope
-} from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { fitInteractivePrompt } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
+} from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import {
+  AGENT_HOOK_SHED_FIELDS_KEY,
+  createShedSubagentsField
+} from '#shared/agent-hook-listener/transport/agent-hook-shed-fields'
+import { fitInteractivePrompt } from '#shared/agent-status/contracts/agent-status-field-normalization'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { RelayDispatcher } from '../../transport/publication/dispatcher'
 
 // Shed reconstructible fields first; keep state/paneKey and preserve interactivePrompt longest so waiting panes remain answerable.
@@ -106,6 +109,21 @@ function logUnsendableEnvelope(
   }
 }
 
+function fitWaitingRoster(
+  dispatcher: RelayDispatcher,
+  envelope: AgentHookRelayEnvelope,
+  shedFields: readonly string[]
+): AgentHookRelayEnvelope | null {
+  const { payload } = envelope
+  const roster = payload.subagents
+  if (envelope.source !== 'codex' || !roster?.some((child) => child.lastWaitAt !== undefined)) {
+    return null
+  }
+  const subagents = roster.map(({ description: _description, model: _model, ...child }) => child)
+  const compact = { ...envelope, payload: { ...payload, subagents } }
+  return fitsProducerFrame(dispatcher, toNotificationParams(compact, shedFields)) ? compact : null
+}
+
 // Fit one envelope to every sink by shedding optional fields; retry queue-full frames, drop frames that cannot fit.
 export function publishAgentHookEnvelope(
   dispatcher: RelayDispatcher,
@@ -128,6 +146,9 @@ export function publishAgentHookEnvelope(
     } else {
       setPendingEnvelope(dispatcher, envelope.paneKey, params, rejected)
     }
+    return
+  }
+  if (addDraftToPendingEnvelope(dispatcher, envelope)) {
     return
   }
   // Measure all fan-out sinks before writing so none receive an unshed variant; a single rejecting sink writes nothing.
@@ -168,6 +189,13 @@ export function publishAgentHookEnvelope(
     }
     const field = SHED_ORDER[step]
     step += 1
+    if (field === 'subagents') {
+      const compact = fitWaitingRoster(dispatcher, candidate, shedFields)
+      if (compact) {
+        candidate = compact
+        continue
+      }
+    }
     if (field === 'interactivePrompt' && candidate.payload.state === 'waiting') {
       const fitted = fitWaitingInteractivePrompt(dispatcher, candidate, shedFields)
       if (fitted) {
@@ -182,7 +210,14 @@ export function publishAgentHookEnvelope(
     // Copy before shedding: the server caches this envelope for reconnect replay.
     candidate = { ...candidate, payload: { ...candidate.payload } }
     const shedField =
-      field === 'subagents' ? createShedSubagentsField(candidate.payload.subagents ?? []) : field
+      field === 'subagents'
+        ? createShedSubagentsField(
+            candidate.payload.subagents ?? [],
+            candidate.source === 'codex' && candidate.hookEventName
+              ? candidate.toolAgentId
+              : undefined
+          )
+        : field
     delete candidate.payload[field]
     shedFields.push(shedField)
   }
@@ -215,6 +250,22 @@ function setPendingEnvelope(
     }
     state.timer = timer
   }
+}
+
+/** Clients read no turn from a composer_draft, so it must not replace an undelivered envelope that has one. */
+function addDraftToPendingEnvelope(
+  dispatcher: RelayDispatcher,
+  { paneKey, hookEventName, payload }: AgentHookRelayEnvelope
+): boolean {
+  const pending = redeliveryByDispatcher.get(dispatcher)?.pending.get(paneKey)
+  if (hookEventName !== 'composer_draft' || !pending || !isPlainRecord(pending.params.payload)) {
+    return false
+  }
+  pending.params = {
+    ...pending.params,
+    payload: { ...pending.params.payload, composerDraft: payload.composerDraft }
+  }
+  return true
 }
 
 function clearPendingEnvelope(dispatcher: RelayDispatcher, paneKey: string): void {

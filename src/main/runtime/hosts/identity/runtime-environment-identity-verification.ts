@@ -1,14 +1,15 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { verifyRemotePairingRuntimeStatus } from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { verifyRemotePairingRuntimeStatus } from '#shared/remote-runtime/pairing/remote-pairing-verification'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 
-export const RUNTIME_IDENTITY_MISMATCH_MESSAGE =
+const RUNTIME_IDENTITY_MISMATCH_MESSAGE =
   'The endpoint does not match this paired runtime identity.'
 
 export function verifyRuntimeEnvironmentIdentity(
@@ -32,7 +33,9 @@ export async function verifyRuntimePairingIdentity(
   signal?: AbortSignal
 ) {
   signal?.throwIfAborted()
-  const response = await sendRemoteRuntimeRequestOnSocket<RuntimeStatus>(
+  const response = await sendRemoteRuntimeRequestOnSocket<
+    Extract<RpcResultByMethod['status.get'], RuntimeStatus>
+  >(
     connection,
     'status.get',
     undefined,
@@ -48,7 +51,8 @@ export async function verifyRuntimePairingIdentity(
   if (!response.ok) {
     throw new Error(`Runtime identity verification failed: ${response.error.message}`)
   }
-  const status = verifyRemotePairingRuntimeStatus(response.result)
+  // Why: an outdated server is still the paired one, and Orca must reach it to update it.
+  const status = verifyRemotePairingRuntimeStatus(response.result, { acceptTooOld: true })
   if (!status.ok) {
     throw new Error(status.message)
   }

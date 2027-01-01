@@ -1,5 +1,5 @@
-import { activeProviderContext } from '../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { claudeSessionIdForOrcaSession } from '../structured/lifecycle/claude-structured-session-id'
 import {
   createClaudeNamingGeneration,
@@ -23,7 +23,7 @@ type Operation = {
   done: Promise<void>
 }
 
-export function claudeNamingContextId(record: AgentSessionRecord): string {
+function claudeNamingContextId(record: AgentSessionRecord): string {
   const active = activeProviderContext(record)
   return (
     active.head?.handle.nativeId ??

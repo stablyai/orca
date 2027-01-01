@@ -1,8 +1,8 @@
 import type { AgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { JournalKeyedMap, JournalKeyedSet } from '../journal-keyed-storage'
-import type { JournalStateQueries } from '../journal-state-queries'
-import type { JournalIndexStorageFactory } from '../journal-index-storage'
-import { memoryJournalIndexStorage } from '../journal-memory-index-storage'
+import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
+import type { JournalStateQueries } from '../in-memory/journal-state-queries'
+import type { JournalIndexStorageFactory } from '../input-order/journal-index-storage'
+import { memoryJournalIndexStorage } from '../in-memory/journal-memory-index-storage'
 import { journalDispatchRowApplies } from './journal-dispatch-settlement'
 import {
   createJournalInputObligations,
@@ -52,7 +52,7 @@ import {
 // Live append and replay share this fold. Revisions change content, preserving creation position
 // and unspecified producer linkage; queued/rejected submissions use their handoff/settlement positions.
 
-export const MAX_JOURNAL_APPLIED_SETTLEMENT_IDS = 4_096
+const MAX_JOURNAL_APPLIED_SETTLEMENT_IDS = 4_096
 
 export type JournalReducerState = {
   queries: JournalStateQueries
@@ -281,10 +281,7 @@ function applyJournalRowFacts(
   applyJournalDispatchRow(state, row)
 }
 
-export function rememberAppliedSettlementId(
-  state: JournalReducerState,
-  settlementId: string
-): void {
+function rememberAppliedSettlementId(state: JournalReducerState, settlementId: string): void {
   state.appliedSettlementIds.add(settlementId)
   while (state.appliedSettlementIds.size > MAX_JOURNAL_APPLIED_SETTLEMENT_IDS) {
     const oldest = state.queries.oldestAppliedSettlementId(state)
