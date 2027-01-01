@@ -50,7 +50,7 @@ function workRunRow(
         (takesKeptFailure(slot, slots[index + 1]) ? 'lead' : null))
       : null,
     draws: true,
-    scope: `${agentJournalItemSubagentId(slot.message)}:${slot.turnKey}`
+    scope: `${agentJournalItemSubagentId(slot.message)}:${slot.turnKey}:${slot.section !== undefined}`
   }
 }
 

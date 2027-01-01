@@ -32,6 +32,8 @@ import { isActionableStructuredAgentSessionPrompt } from '../../../../../../shar
 import { NativeChatNewRowsMarker } from '../../viewport/new-rows/NativeChatNewRowsMarker'
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
+import { NativeChatFoldMarker } from './NativeChatFoldMarker'
+import type { NativeChatFoldTarget } from '../disclosure/native-chat-expanded-keys'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
@@ -60,7 +62,7 @@ export type NativeChatTranscriptRowContext = {
   timedRows?: ReadonlyMap<string, readonly NativeChatTimedRow[]>
   structuredAttachments?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
-  onToggleExpandedTurn: (turnKey: string) => void
+  onToggleExpandedTurn: (turnKey: string, section?: NativeChatFoldTarget) => void
   /** Opens a subagent's own view; absent where the transcript has none to open. */
   onOpenSubagent?: (agentId: string) => void
   onScrollMessageToTop: (element: HTMLElement) => void
@@ -139,6 +141,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     receipt,
     turnDiff,
     openedPullRequests,
+    section,
     workRun,
     itemNotes,
     updates,
@@ -174,6 +177,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       verdict={status.verdict}
       joinsBelow={joinsBelow}
       expanded={expanded === true}
+      showAllAction={slot.hasSections}
       onToggleExpanded={
         slot.turnFolds && turnKey ? () => context.onToggleExpandedTurn(turnKey) : undefined
       }
@@ -188,29 +192,16 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     ) : (
       bar
     )
-  const row = (
-    // The negative margin shortens the measured row, which is what moves the next one up: the
-    // agent's next step sits the small gap (8px) below. A row that holds its response's actions
-    // keeps the gap whole, and so does a row whose last part ends a block (`endsBlock`). So
-    // does a row the "New" line follows, so the line sits the same full gap below any row.
-    <div
-      data-native-chat-turn-key={turnKey}
-      className={cn(
-        'flex flex-col gap-4',
-        slot.continuesTurn &&
-          !slot.endsBlock &&
-          !(slot.endsResponse && !slot.activeTurnIsWorking) &&
-          !newRowsMarkerBelow &&
-          !(slot.continuesIntoItem && timedRowsBelow) &&
-          '-mb-2',
-        // Into the row gap (gap-4) all but the one-line rows' own gap (gap-1.5,
-        // NATIVE_CHAT_ACTIVITY_ROW_GAP_PX).
-        joinsActivityAbove ? '-mt-2.5' : slot.joinsStaying && '-mt-2'
+  const toggleSection = () => {
+    if (turnKey && section) {
+      context.onToggleExpandedTurn(turnKey, section)
+    }
+  }
+  const body = (
+    <>
+      {section && slot.startsSection && (
+        <NativeChatFoldMarker section={section} onToggle={toggleSection} />
       )}
-    >
-      {newRowsMarker?.place === 'above-row' ? marker : null}
-      {/* A turn with no user bubble carries its bar above its first row. */}
-      {slot.statusAbove ? statusRow : null}
       {!slot.drawsMessage ? null : updates ? (
         <NativeChatBotUpdateFold
           updates={updates}
@@ -290,6 +281,48 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           }
           workRun={workRun}
         />
+      )}
+      {section?.expanded && slot.endsSection && (
+        <NativeChatFoldMarker section={section} onToggle={toggleSection} end />
+      )}
+    </>
+  )
+  const row = (
+    // The negative margin shortens the measured row, which is what moves the next one up: the
+    // agent's next step sits the small gap (8px) below. A row that holds its response's actions
+    // keeps the gap whole, and so does a row whose last part ends a block (`endsBlock`). So
+    // does a row the "New" line follows, so the line sits the same full gap below any row.
+    <div
+      data-native-chat-turn-key={turnKey}
+      className={cn(
+        'flex flex-col gap-4',
+        slot.continuesTurn &&
+          !slot.endsBlock &&
+          !(slot.endsResponse && !slot.activeTurnIsWorking) &&
+          !newRowsMarkerBelow &&
+          !(slot.continuesIntoItem && timedRowsBelow) &&
+          '-mb-2',
+        // Into the row gap (gap-4) all but the one-line rows' own gap (gap-1.5,
+        // NATIVE_CHAT_ACTIVITY_ROW_GAP_PX).
+        joinsActivityAbove ? '-mt-2.5' : slot.joinsStaying && '-mt-2'
+      )}
+    >
+      {newRowsMarker?.place === 'above-row' ? marker : null}
+      {/* A turn with no user bubble carries its bar above its first row. */}
+      {slot.statusAbove ? statusRow : null}
+      {section ? (
+        <div
+          className={cn(
+            'flex flex-col gap-2',
+            section.expanded && 'ms-1.5 border-s-2 border-border ps-3',
+            !slot.startsSection && '-mt-2 pt-2',
+            !slot.endsSection && '-mb-2 pb-2'
+          )}
+        >
+          {body}
+        </div>
+      ) : (
+        body
       )}
       {slot.replacesRow ? (
         <NativeChatQuietTurnLeave gap="over">{renderUpdate(message)}</NativeChatQuietTurnLeave>

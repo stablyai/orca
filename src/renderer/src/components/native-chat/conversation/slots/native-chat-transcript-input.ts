@@ -5,6 +5,7 @@ import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questio
 import type { NativeChatTurnDiff } from '#shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatOpenedPullRequest } from '#shared/native-chat/tools/native-chat-opened-pull-requests'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
+import type { NativeChatExpandedTurns } from '../../messages/disclosure/native-chat-expanded-keys'
 import type { NativeChatRowTypography } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import type {
   NativeChatLeavingTurns,
@@ -38,6 +39,8 @@ export type NativeChatTranscriptSlotsInput = {
   openedPullRequests?: ReadonlyMap<string, readonly NativeChatOpenedPullRequest[]>
   /** Turns the reader opened. Everything else with a duration stays folded. */
   expandedTurnKeys: ReadonlySet<string>
+  /** Only chat lists with per-section disclosure supply this. */
+  expandedSections?: NativeChatExpandedTurns
   isWorking: boolean
   queueSendsNext?: boolean
   /** Session-level lifecycle, which outlives a transcript that never said "done". */

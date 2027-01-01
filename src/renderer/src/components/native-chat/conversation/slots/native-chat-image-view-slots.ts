@@ -46,6 +46,7 @@ export function nativeChatImageViewSlots(
       if (
         !next ||
         !isImageView(next) ||
+        first.section !== next.section ||
         next.status ||
         last.turnDiff ||
         last.openedPullRequests ||

@@ -53,6 +53,7 @@ export function NativeChatWorkingStatus({
   workedSeconds,
   verdict,
   expanded = false,
+  showAllAction,
   onToggleExpanded,
   actions,
   joinsBelow = false
@@ -64,6 +65,7 @@ export function NativeChatWorkingStatus({
   workedSeconds?: number | null
   verdict?: AgentTurnOutcome
   expanded?: boolean
+  showAllAction?: boolean
   onToggleExpanded?: () => void
   /** Controls at the line's end. */
   actions?: ReactNode
@@ -83,10 +85,15 @@ export function NativeChatWorkingStatus({
     t
   )
   const label = typeof pendingLabel === 'string' ? pendingLabel : turnStatusLabel(key, duration, t)
-  const detailsLabel = t(
-    'components.native-chat.status.toggleDetails',
-    NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails
-  )
+  const allAction =
+    showAllAction && onToggleExpanded && workedSeconds != null
+      ? expanded
+        ? t('components.native-chat.fold.collapseAll', 'Collapse all')
+        : t('components.native-chat.fold.expandAll', 'Expand all')
+      : undefined
+  const detailsLabel =
+    allAction ??
+    t('components.native-chat.status.toggleDetails', NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails)
   const identity = bot ? (
     <span role="img" aria-label={bot.name} className={cn('shrink-0', !bot.showName && 'mr-1')}>
       <BotAvatarTile
@@ -113,12 +120,15 @@ export function NativeChatWorkingStatus({
   )
   const caret =
     workedSeconds != null && onToggleExpanded ? (
-      <NativeChatTimelineRightSlot
-        kind="chevron"
-        open={expanded}
-        revealOnHover={false}
-        className="ms-0 size-3.5 text-current group-hover/timeline-row:text-current"
-      />
+      <>
+        <NativeChatTimelineRightSlot
+          kind="chevron"
+          open={expanded}
+          revealOnHover={false}
+          className="ms-0 size-3.5 text-current group-hover/timeline-row:text-current"
+        />
+        {allAction && <span className="text-xs">{allAction}</span>}
+      </>
     ) : null
   const active = workedSeconds == null && !pendingLabel
   const activity =
@@ -159,7 +169,13 @@ export function NativeChatWorkingStatus({
           className,
           'group/timeline-row w-full text-left hover:text-chat-foreground-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
         )}
-        aria-label={bot ? `${bot.name}, ${label}, ${detailsLabel}` : detailsLabel}
+        aria-label={
+          bot
+            ? `${bot.name}, ${label}, ${detailsLabel}`
+            : allAction
+              ? `${label}, ${allAction}`
+              : detailsLabel
+        }
         aria-expanded={expanded}
         onClick={() => {
           if (!expanded) {

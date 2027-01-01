@@ -24296,6 +24296,20 @@
         "byteCount_one": "{{count}} byte",
         "byteCount_other": "{{count}} bytes"
       },
+      "fold": {
+        "messages_one": "{{count}} message",
+        "messages_other": "{{count}} messages",
+        "steps_one": "{{count}} step",
+        "steps_other": "{{count}} steps",
+        "show": "Show {{items}}",
+        "hide": "Hide {{items}}",
+        "afterSteer": "Includes a reply after your message",
+        "toolResults_one": "{{count}} tool result",
+        "toolResults_other": "{{count}} tool results",
+        "collapse": "Collapse section",
+        "expandAll": "Expand all",
+        "collapseAll": "Collapse all"
+      },
       "status": {
         "responding": "Agent is responding",
         "working": "Working…",

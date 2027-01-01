@@ -175,6 +175,7 @@ export function NativeChatMessageList({
   })
   const {
     expandedTurnIds,
+    expandedSections,
     expandTurn,
     onToggleExpandedTurn,
     turnToggleRevision,
@@ -222,6 +223,7 @@ export function NativeChatMessageList({
     turnDiffs,
     openedPullRequests: openedPullRequests.byTurn,
     expandedTurnKeys: expandedTurnIds,
+    expandedSections,
     isWorking: displayWorking,
     turnEnded: holdingWork && !working,
     queueSendsNext: parentQueueSendsNext(subagentId, queueSendsNext),
