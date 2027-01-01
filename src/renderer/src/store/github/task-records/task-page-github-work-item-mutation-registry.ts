@@ -259,6 +259,15 @@ export function setTaskPageGitHubPendingCreatedIssue(entry: PendingCreatedIssueE
   pendingCreatedIssueByKey.set(entry.itemKey, entry)
   notifyTaskPageGitHubMutationRegistry()
 }
+/** Self-contained decision record for the created-row retention chain (#98799); versioned so past logs keep parsing. */
+export function logTaskPageGitHubCreatedIssue(record: {
+  repoId: string
+  itemId: string
+  reason: string
+  query?: string
+}): void {
+  console.debug('task-created-issue', { ...record, version: 1 })
+}
 export function getTaskPageGitHubPendingCreatedIssue(
   repoId: string,
   itemId: string
@@ -282,6 +291,11 @@ export function listFreshTaskPageGitHubPendingCreatedIssues(
     }
     if (now - entry.createdAt > TASK_PAGE_GITHUB_CREATED_ISSUE_RETENTION_MS) {
       pendingCreatedIssueByKey.delete(itemKey)
+      logTaskPageGitHubCreatedIssue({
+        repoId: entry.repoId,
+        itemId: entry.itemId,
+        reason: 'created-release-expired'
+      })
       continue
     }
     fresh.push(entry)

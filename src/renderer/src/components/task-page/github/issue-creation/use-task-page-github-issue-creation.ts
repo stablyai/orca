@@ -8,7 +8,10 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { taskCreatedIssueMatchesFilter } from '#shared/work-items/task-created-issue-filter-match'
-import { setTaskPageGitHubPendingCreatedIssue } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import {
+  setTaskPageGitHubPendingCreatedIssue,
+  logTaskPageGitHubCreatedIssue
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -28,17 +31,25 @@ function retainCreatedIssueInList(args: {
   body: string
   queryKey: string
 }): void {
-  if (
-    !args.selectedRepos.some((repo) => repo.id === args.targetRepoId) ||
-    !taskCreatedIssueMatchesFilter({
-      query: args.appliedTaskSearch,
-      viewerLogin: args.githubViewerLogin,
-      title: args.stub.title,
-      body: args.body,
-      labels: args.stub.labels,
-      assigneeLogins: (args.stub.assignees ?? []).map((assignee) => assignee.login)
-    }).match
-  ) {
+  const record = {
+    repoId: args.stub.repoId,
+    itemId: args.stub.id,
+    query: args.appliedTaskSearch
+  }
+  if (!args.selectedRepos.some((repo) => repo.id === args.targetRepoId)) {
+    logTaskPageGitHubCreatedIssue({ ...record, reason: 'created-skip-repo-unselected' })
+    return
+  }
+  const decision = taskCreatedIssueMatchesFilter({
+    query: args.appliedTaskSearch,
+    viewerLogin: args.githubViewerLogin,
+    title: args.stub.title,
+    body: args.body,
+    labels: args.stub.labels,
+    assigneeLogins: (args.stub.assignees ?? []).map((assignee) => assignee.login)
+  })
+  logTaskPageGitHubCreatedIssue({ ...record, reason: decision.reason })
+  if (!decision.match) {
     return
   }
   setTaskPageGitHubPendingCreatedIssue({
@@ -196,6 +207,9 @@ export function useTaskPageGitHubIssueCreation(
         labels: newIssueLabels,
         assignees: newIssueAssignees,
         updatedAt: new Date().toISOString(),
+        // Why: the shared cross-repo recency order falls back to number order for the whole
+        // page if any row lacks createdAt, which would bury the injected row.
+        createdAt: new Date().toISOString(),
         author: null
       }
       openGitHubDetailPage(stub)
@@ -206,7 +220,9 @@ export function useTaskPageGitHubIssueCreation(
         targetRepoId: newIssueTargetRepo.id,
         appliedTaskSearch,
         githubViewerLogin,
-        body: newIssueBody,
+        // Why: on a body-save warning GitHub never stored the body, so body-derived keyword
+        // matches are not provable and only title facts may justify an insert.
+        body: result.bodySaveWarning ? '' : newIssueBody,
         queryKey: githubWorkItemMutationQueryKey
       })
       const stubRepoId = newIssueTargetRepo.id

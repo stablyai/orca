@@ -134,6 +134,23 @@ describe('taskCreatedIssueMatchesFilter', () => {
     ).toBe(false)
   })
 
+  it('rejects keyword tokens that only match as substrings, the way GitHub words do not match them', () => {
+    // Why: GitHub tokenizes "relogin" away from "login", so a substring hit must not insert.
+    for (const query of ['login', 'Safari']) {
+      expect(
+        taskCreatedIssueMatchesFilter({
+          query,
+          viewerLogin: 'alice',
+          title: 'Relogin loop',
+          body: 'A SafariOnly quirk',
+          labels: [],
+          assigneeLogins: []
+        }).reason,
+        query
+      ).toBe('created-skip-filter-mismatch')
+    }
+  })
+
   it('declines qualifiers and boolean operators it cannot evaluate', () => {
     for (const query of [
       'milestone:v1 is:issue',

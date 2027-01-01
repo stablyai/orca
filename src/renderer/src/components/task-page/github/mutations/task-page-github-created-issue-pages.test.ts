@@ -3,6 +3,7 @@ import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import {
   deleteTaskPageGitHubPendingCreatedIssue,
   getTaskPageGitHubPendingCreatedIssue,
+  setPendingTaskPageGitHubOp,
   setTaskPageGitHubMutationQueryKey,
   setTaskPageGitHubPendingCreatedIssue,
   TASK_PAGE_GITHUB_CREATED_ISSUE_RETENTION_MS
@@ -24,6 +25,7 @@ function workItem(number: number, updatedAt: string): GitHubWorkItem {
     labels: [],
     assignees: [],
     updatedAt,
+    createdAt: updatedAt,
     author: 'alice'
   }
 }
@@ -116,8 +118,77 @@ describe('materializeTaskPageItemList with a created issue', () => {
     expect(rows.map((row) => row.id)).toEqual(['issue:24', 'issue:20'])
   })
 
+  it('keeps cross-repo recency order with the created row on top when every row carries createdAt', () => {
+    // Why: sortWorkItemsByRecency falls back to number order for the whole page if any row
+    // lacks createdAt, which shuffled the page and buried the new row (#98799 review P1).
+    const created = { ...workItem(3, '2026-01-05T00:00:00Z'), repoId: 'repo-2' }
+    registerCreated(created)
+    const rows = materializeTaskPageItemList({
+      networkItems: [
+        { ...workItem(90, '2026-01-01T00:00:00Z'), createdAt: '2025-06-01T00:00:00Z' },
+        {
+          ...workItem(5, '2026-01-02T00:00:00Z'),
+          repoId: 'repo-2',
+          createdAt: '2026-01-01T00:00:00Z'
+        }
+      ],
+      previousItems: [],
+      queryKey: QUERY,
+      pageIndex: 0
+    })
+    expect(rows.map((row) => row.id)).toEqual(['issue:3', 'issue:5', 'issue:90'])
+  })
+
+  it('trims unprotected network rows before a row a pending operation still owns', () => {
+    setTaskPageGitHubMutationQueryKey(QUERY)
+    const created = workItem(31, '2026-01-03T00:00:00Z')
+    setTaskPageGitHubPendingCreatedIssue({
+      itemKey: taskPageGitHubItemKey(created.repoId, created.id),
+      repoId: created.repoId,
+      itemId: created.id,
+      queryKey: QUERY,
+      item: created,
+      createdAt: Date.now()
+    })
+    const opTail = workItem(7, '2026-01-01T00:00:00Z')
+    setPendingTaskPageGitHubOp({
+      generation: 1,
+      key: { sourceScope: null, repoId: 'repo-1', itemId: opTail.id, opKey: 'state' },
+      previous: { state: 'open' },
+      next: { state: 'closed' },
+      skipMeQualifiers: false,
+      startedAt: Date.now()
+    })
+    const rows = materializeTaskPageItemList({
+      networkItems: [workItem(30, '2026-01-02T00:00:00Z'), opTail],
+      previousItems: [],
+      queryKey: QUERY,
+      pageIndex: 0,
+      pageSize: 2
+    })
+    // Why: the injected row may evict a plain search row, never one an in-flight action owns.
+    expect(rows.map((row) => row.id)).toEqual(['issue:31', 'issue:7'])
+  })
+
+  it('logs the decision reason when search adoption releases a created row', () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
+    const created = workItem(26, '2026-01-05T00:00:00Z')
+    registerCreated(created)
+    materializeTaskPageItemList({
+      networkItems: [created],
+      previousItems: [],
+      queryKey: QUERY,
+      pageIndex: 0
+    })
+    expect(debug).toHaveBeenCalledWith(
+      expect.stringContaining('task-created-issue'),
+      expect.objectContaining({ reason: 'created-release-by-search', itemId: 'issue:26' })
+    )
+  })
+
   it('expired entries neither inject nor retain', () => {
     vi.useFakeTimers()
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
     const created = workItem(25, '2026-01-04T00:00:00Z')
     registerCreated(created)
     vi.advanceTimersByTime(TASK_PAGE_GITHUB_CREATED_ISSUE_RETENTION_MS + 1)
@@ -129,5 +200,9 @@ describe('materializeTaskPageItemList with a created issue', () => {
     })
     expect(injected.map((row) => row.id)).toEqual(['issue:20'])
     expect(getTaskPageGitHubPendingCreatedIssue('repo-1', 'issue:25')).toBeUndefined()
+    expect(debug).toHaveBeenCalledWith(
+      expect.stringContaining('task-created-issue'),
+      expect.objectContaining({ reason: 'created-release-expired', itemId: 'issue:25' })
+    )
   })
 })

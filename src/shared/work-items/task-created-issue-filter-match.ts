@@ -45,19 +45,26 @@ function hasCommaList(values: readonly string[]): boolean {
 /** Free text must appear in the title or body, so each bare word is checked there. */
 function matchFreeText(input: TaskCreatedIssueFilterMatchInput): TaskCreatedIssueFilterMatch {
   const tokens = tokenizeTaskSearchQuery(input.query.trim())
-  const haystack = `${input.title}\n${input.body}`.toLowerCase()
   for (const { value, raw, grouped } of tokens) {
     if (grouped || raw.startsWith('"') || raw.startsWith("'") || OPERATOR_TOKEN.has(value)) {
       return { match: false, reason: 'created-skip-unknown-qualifier' }
     }
   }
   const parsed = parseTaskQuery(input.query)
+  // Why word sets, not substrings: GitHub tokenizes free text per word, so "login" must not
+  // match a row whose only hit is the substring inside "relogin".
+  const words = new Set(
+    `${input.title}\n${input.body}`
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean)
+  )
   for (const token of parsed.freeText.split(/\s+/).filter(Boolean)) {
     // Unknown qualifiers, negations, and phrase quotes survive in freeText verbatim.
     if (COLON_LIKE.test(token) || token.startsWith('-') || /[()"]/.test(token)) {
       return { match: false, reason: 'created-skip-unknown-qualifier' }
     }
-    if (!haystack.includes(token.toLowerCase())) {
+    if (!words.has(token.toLowerCase())) {
       return { match: false, reason: 'created-skip-filter-mismatch' }
     }
   }

@@ -10,6 +10,7 @@ import {
   hasPendingTaskPageGitHubOpsForItem,
   deleteTaskPageGitHubPendingCreatedIssue,
   listFreshTaskPageGitHubPendingCreatedIssues,
+  logTaskPageGitHubCreatedIssue,
   resolveItemSourceScope
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
@@ -111,10 +112,16 @@ export function materializeTaskPageItemList(args: {
     if (byKey.has(entry.itemKey)) {
       // Search already returns the issue: the network row takes over and retention ends.
       deleteTaskPageGitHubPendingCreatedIssue(entry.repoId, entry.itemId)
+      logTaskPageGitHubCreatedIssue({
+        repoId: entry.repoId,
+        itemId: entry.itemId,
+        reason: 'created-release-by-search'
+      })
       continue
     }
     pendingCreatedKeys.add(entry.itemKey)
   }
+  const protectedKeys = new Set(pendingCreatedKeys)
   for (const item of args.previousItems) {
     const k = taskPageGitHubItemKey(item.repoId, item.id)
     if (byKey.has(k)) {
@@ -128,6 +135,7 @@ export function materializeTaskPageItemList(args: {
     if (!hasPending && !hasConfirmedStickyHide && !pendingCreatedKeys.has(k)) {
       continue
     }
+    protectedKeys.add(k)
     const scope = resolveItemSourceScope(item.repoId, item.id)
     byKey.set(k, getRegistryMergedTaskPageGitHubWorkItem(item, scope))
   }
@@ -136,14 +144,28 @@ export function materializeTaskPageItemList(args: {
     if (byKey.has(entry.itemKey) || !pendingCreatedKeys.has(entry.itemKey)) {
       continue
     }
-    byKey.set(entry.itemKey, entry.item)
+    // Why merge like the retention path: a drawer-side optimistic op on the new row must ride the same overlay.
+    byKey.set(
+      entry.itemKey,
+      getRegistryMergedTaskPageGitHubWorkItem(
+        entry.item,
+        resolveItemSourceScope(entry.repoId, entry.itemId)
+      )
+    )
     createdOnPage = true
   }
   // Why: match the cross-repo aggregate and mobile order so retained rows keep their slot.
   const sorted = sortWorkItemsByRecency([...byKey.values()], (item) => item)
   if (createdOnPage && args.pageSize !== undefined && sorted.length > args.pageSize) {
-    // Keep the paging window constant while the created row holds one slot.
-    sorted.length = args.pageSize
+    // Evict only a plain search row: never a pending/sticky retention, an in-flight op row, or the created row.
+    for (let index = sorted.length - 1; index >= 0; index -= 1) {
+      const item = sorted[index]
+      const k = taskPageGitHubItemKey(item.repoId, item.id)
+      if (!protectedKeys.has(k) && !hasPendingTaskPageGitHubOpsForItem(item.repoId, item.id)) {
+        sorted.splice(index, 1)
+        break
+      }
+    }
   }
   return sorted
 }
