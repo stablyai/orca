@@ -44,9 +44,9 @@ function sameWorkspaceState(
  * Per-workspace right sidebar memory for a workspace switch; empty unless the setting is on.
  * The outgoing workspace's panel is saved, and the incoming one's saved panel comes back without
  * a route request. A workspace with nothing saved keeps whatever is showing. Bot pages stand in
- * for a workspace choice and keep their own panel memory, so their panel is never saved; leaving
- * one still restores the destination's saved panel and hands it over from the bot panel memory,
- * unless the destination is another bot page, whose own memory must keep the pre-bot choice.
+ * for a workspace choice and keep their own panel memory, so their panel is never saved and no saved
+ * workspace state is restored onto them. Leaving one for a normal workspace restores that workspace's
+ * saved panel and hands it over from the bot panel memory.
  * A null destination only saves the outgoing workspace (the panel stays up while the selection clears).
  */
 export function switchRightSidebarWorkspaceState(
@@ -76,7 +76,8 @@ export function switchRightSidebarWorkspaceState(
       patch.rightSidebarStateByWorktree = savedByWorktree
     }
   }
-  if (nextWorktreeId === null) {
+  if (nextWorktreeId === null || options?.nextIsBotPage === true) {
+    // Why: a bot page applies its own remembered panel; restoring workspace state would look like a route request and override it.
     return patch
   }
   const restored = parseRightSidebarWorkspaceState(savedByWorktree[nextWorktreeId])
@@ -91,7 +92,7 @@ export function switchRightSidebarWorkspaceState(
     if (restored.width !== undefined) {
       patch.rightSidebarWidth = restored.width
     }
-    if (leavingBotPage && options?.nextIsBotPage !== true) {
+    if (leavingBotPage) {
       // Why: the bot panel effect puts the pre-bot panel back when beforeBots is set; clearing it hands the panel to the restored state.
       patch.rightSidebarOpenBeforeBots = null
       if (restored.tab !== undefined) {

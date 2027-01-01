@@ -103,6 +103,20 @@ describe('folder upgrade renderer state migration invariants', () => {
     expect(patch.rightSidebarStateByWorktree).toBeUndefined()
   })
 
+  it('keeps a newer sidebar state saved under the new id in the generic rename', () => {
+    useAppStore.setState({
+      rightSidebarStateByWorktree: {
+        [OLD_ID]: { open: false, tab: 'vault', width: 300 },
+        [NEW_ID]: { open: true, tab: 'source-control', width: 420 }
+      }
+    })
+
+    const patch = buildWorktreeRenameState(useAppStore.getState(), OLD_ID, NEW_ID)
+    expect(patch.rightSidebarStateByWorktree).toEqual({
+      [NEW_ID]: { open: true, tab: 'source-control', width: 420 }
+    })
+  })
+
   it('partitions host twins without duplicate group ids, SSH file leaks, or pane-key sleeping leaks', () => {
     const localTab = makeUnifiedTab({
       id: 'local-browser-tab',

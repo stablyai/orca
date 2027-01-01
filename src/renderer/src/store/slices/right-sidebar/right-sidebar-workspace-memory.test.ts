@@ -143,7 +143,7 @@ describe('switchRightSidebarWorkspaceState', () => {
     })
   })
 
-  it('keeps the pre-bot memory when the destination is another bot page', () => {
+  it('skips the destination restore and keeps the pre-bot memory when the destination is another bot page', () => {
     const patch = switchRightSidebarWorkspaceState(
       state({
         rightSidebarOpenBeforeBots: false,
@@ -152,11 +152,28 @@ describe('switchRightSidebarWorkspaceState', () => {
       'wt-b',
       { nextIsBotPage: true }
     )
+    expect(patch).toEqual({})
+  })
+
+  it('saves the outgoing workspace but does not restore onto a bot destination', () => {
+    const patch = switchRightSidebarWorkspaceState(
+      state({
+        activeWorktreeId: 'wt-a',
+        rightSidebarOpen: true,
+        rightSidebarTab: 'source-control',
+        rightSidebarWidth: 400,
+        rightSidebarStateByWorktree: {
+          'wt-b': { open: false, tab: 'vault', width: 300 }
+        }
+      }),
+      'wt-b',
+      { nextIsBotPage: true }
+    )
     expect(patch).toEqual({
-      rightSidebarOpen: true,
-      rightSidebarTab: 'vault',
-      rightSidebarExplorerView: 'files',
-      rightSidebarWidth: 300
+      rightSidebarStateByWorktree: {
+        'wt-b': { open: false, tab: 'vault', width: 300 },
+        'wt-a': { open: true, tab: 'source-control', width: 400 }
+      }
     })
   })
 

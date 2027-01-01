@@ -88,16 +88,21 @@ export function buildWorktreeRenameState(
   }
   renameCombinedDiffViewOwner(oldWorktreeId, newWorktreeId)
   const renamed: Record<string, unknown> = {}
+  // The new id may already hold state saved after a layout frame arrived ahead of the rename; keep it and only drop the old key.
+  const keepExistingNewKeyKeys = new Set<keyof AppState>(['rightSidebarStateByWorktree'])
   const renameKey = <T>(
     key: keyof AppState,
-    mapValue: (value: T) => T = (value) => value
+    mapValue: (value: T) => T = (value) => value,
+    keepExistingNewKey = false
   ): void => {
     const map = s[key as keyof AppState] as Record<string, unknown> | undefined
     if (!map || !(oldWorktreeId in map)) {
       return
     }
     const next = { ...map }
-    next[newWorktreeId] = mapValue(next[oldWorktreeId] as T)
+    if (!(keepExistingNewKey && newWorktreeId in next)) {
+      next[newWorktreeId] = mapValue(next[oldWorktreeId] as T)
+    }
     delete next[oldWorktreeId]
     renamed[key] = next
   }
@@ -124,7 +129,11 @@ export function buildWorktreeRenameState(
     })
   }
   for (const key of WORKTREE_ID_KEYED_MAP_KEYS) {
-    renameKey(key, renameValueByKey[key] as ((value: unknown) => unknown) | undefined)
+    renameKey(
+      key,
+      renameValueByKey[key] as ((value: unknown) => unknown) | undefined,
+      keepExistingNewKeyKeys.has(key)
+    )
   }
   // These keys may carry a host prefix. Preserve that prefix while moving
   // the path-derived id so a rename cannot merge host twins.
