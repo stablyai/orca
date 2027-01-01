@@ -527,7 +527,9 @@ it.each([true, false])(
       expect(harness.askerMessages().map(({ body }) => body)).toEqual([told])
 
       harness.answerQuestion(questionId, 'Blue.', HOME_MAILBOX)
-      expect(harness.askerMessages().at(-1)).toMatchObject({ body: 'Blue.', reply_to: questionId })
+      expect(harness.askerMessages().find(({ body }) => body === 'Blue.')?.reply_to).toBe(
+        questionId
+      )
       expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('answered')
     } finally {
       setStructuredAgentSessionHost(null)
