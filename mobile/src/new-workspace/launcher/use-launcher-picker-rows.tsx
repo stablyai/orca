@@ -106,7 +106,7 @@ export function useLauncherPickerRows(args: {
     const words = query.toLowerCase().split(/\s+/)
     const named = ({ id, label }: NewWorktreeAgentOption) => {
       const parts = label.toLowerCase().split(/[\s-]+/)
-      if (id === 'step') {
+      if (id === 'step.code') {
         parts.push(...STEP_CODE_SEARCH_ALIASES)
       }
       return words.every((word) => parts.some((part) => part.startsWith(word)))

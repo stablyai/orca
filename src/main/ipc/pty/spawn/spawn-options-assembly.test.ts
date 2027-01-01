@@ -129,7 +129,7 @@ it.skipIf(process.platform === 'win32')(
       const file = join(dir, 'step')
       const launch = () =>
         assemble({
-          args: { cols: 80, rows: 24, launchAgent: 'step' },
+          args: { cols: 80, rows: 24, launchAgent: 'step.code' },
           env: { PATH: dir },
           launchCommand: "step '--' '--version 한글 42'"
         })

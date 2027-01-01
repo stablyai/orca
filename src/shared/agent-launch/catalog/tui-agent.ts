@@ -46,4 +46,4 @@ export type TuiAgent =
   | 'dsh' // DeepSeek Harness (`dsh`, launched through its `dsh-tui` terminal profile)
   | 'reasonix' // Reasonix (DeepSeek-native, `reasonix` CLI)
   | 'jcode'
-  | 'step'
+  | 'step.code' // A dot keeps the built-in ID outside the custom CLI and ACP ID space.

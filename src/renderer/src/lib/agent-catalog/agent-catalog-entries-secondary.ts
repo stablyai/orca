@@ -163,7 +163,7 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
     },
     {
-      id: 'step',
+      id: 'step.code',
       label: translate('auto.lib.agent.catalog.step_label', 'Step Code'),
       cmd: 'step',
       searchAliases: STEP_CODE_SEARCH_ALIASES,

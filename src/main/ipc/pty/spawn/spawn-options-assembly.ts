@@ -311,7 +311,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     // Project variables gave the options their own copy; the launch keeps this one.
     applyTeamRules({ ...spawnOptions, env })
   }
-  if (launchAgent === 'step') {
+  if (launchAgent === 'step.code') {
     await verifyStepLaunch(input, spawnOptions, shell, env)
   }
   return {

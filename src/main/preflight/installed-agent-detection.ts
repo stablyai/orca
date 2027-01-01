@@ -85,7 +85,7 @@ function overrideProbeCommands(
   const platform = runtime === 'wsl' ? 'linux' : process.platform
   const supported = commands.filter((command) => !isDetectionUnsupportedInRuntime(command, runtime))
   for (const id of new Set(supported.map((command) => command.id))) {
-    if (id === 'step') {
+    if (id === 'step.code') {
       continue
     }
     const token = overrideExecutableToken(overrides[id], platform)
@@ -156,8 +156,8 @@ async function detectInstalledAgentsInternal(
   const customCliAgents = customProbes
     .filter((probe) => found.has(probe.command))
     .map(({ entry }) => ({ id: entry.id, name: entry.name }))
-  const step = options?.agentCmdOverrides?.step?.trim()
-  if ((detected.includes('step') || step) && commands.some(({ id }) => id === 'step')) {
+  const step = options?.agentCmdOverrides?.['step.code']?.trim()
+  if ((detected.includes('step.code') || step) && commands.some(({ id }) => id === 'step.code')) {
     // Inventory has no pane shell. A saved Windows path can use any supported quoting;
     // the launch still verifies it only in the actual pane shell.
     const shells: AgentStartupShell[] =
@@ -165,12 +165,12 @@ async function detectInstalledAgentsInternal(
     for (const shell of shells) {
       if (await resolveStepCodeCommand(step || 'step', { shell, wsl })) {
         return {
-          agents: detected.includes('step') ? detected : [...detected, 'step'],
+          agents: detected.includes('step.code') ? detected : [...detected, 'step.code'],
           customCliAgents
         }
       }
     }
-    return { agents: detected.filter((id) => id !== 'step'), customCliAgents }
+    return { agents: detected.filter((id) => id !== 'step.code'), customCliAgents }
   }
   return { agents: detected, customCliAgents }
 }

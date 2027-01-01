@@ -23,7 +23,7 @@ function agentOptionTokens(
   // Why: the launch command carries the override, agentArgs and session args, so an override
   // that already ends options (`cursor-agent --`) gets no second `--`.
   // A renamed Step Code binary can follow a setup command with its own `--`.
-  const step = agent === 'step' ? unwrapAgentCommandSlice(launchCommand, shell) : null
+  const step = agent === 'step.code' ? unwrapAgentCommandSlice(launchCommand, shell) : null
   const launch = tokenizeStartupCommand(
     step ? launchCommand.slice(step.start, step.end) : launchCommand,
     shell

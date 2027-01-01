@@ -70,5 +70,5 @@ export const AGENT_FAVICON_ASSETS: Partial<Record<TuiAgent, string>> = {
   openclaw: openclawUrl,
   jcode: jcodeUrl,
   codebuddy: codebuddyUrl,
-  step: stepUrl
+  'step.code': stepUrl
 }

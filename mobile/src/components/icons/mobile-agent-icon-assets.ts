@@ -45,5 +45,5 @@ export const MOBILE_AGENT_ICON_ASSETS: Partial<Record<TuiAgent, ImageSourcePropT
   zcode: require('../../../../src/shared/agent-icons/zcode.png'),
   openclaw: require('../../../../src/shared/agent-icons/openclaw.png'),
   jcode: require('../../../../src/shared/agent-icons/jcode.png'),
-  step: require('../../../../src/shared/agent-icons/step.png')
+  'step.code': require('../../../../src/shared/agent-icons/step.png')
 }

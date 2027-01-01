@@ -59,7 +59,7 @@ for (const [agent, config] of Object.entries(TUI_AGENT_CONFIG)) {
   }
   AGENT_TYPE_IDS.add(agent)
   // Smallstep has the same process name, so the basename alone cannot establish identity.
-  if (agent === 'step') {
+  if (agent === 'step.code') {
     continue
   }
   for (const candidate of [
@@ -201,7 +201,7 @@ export const GENERIC_PROCESS_NAME_AGENTS: ReadonlySet<TerminalAgent> = new Set([
   'rovo',
   'continue',
   'mistral-vibe',
-  'step'
+  'step.code'
 ])
 
 /** Before writing to `agent`: its expectedProcess, or a name it is recognized by (dsh-TUI 0.19 runs as `dsh-tui`, not `dsh`); generic names such as Agent Teams' `orca` launcher prove nothing. */

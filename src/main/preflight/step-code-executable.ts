@@ -13,6 +13,7 @@ import {
   type AgentStartupShell
 } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { escapeWindowsPowerShellPrompt } from '#shared/agent-launch/startup/windows-powershell-prompt-quotes'
+import { msysDrivePathToWindows } from '#shared/file-access/cross-platform-path'
 import { toWslExecutionSpace } from '#shared/file-access/wsl-paths'
 import { buildPosixCommandPathLookupScript } from '#shared/shell/command-resolution/posix-command-path-lookup'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
@@ -174,6 +175,9 @@ export async function resolveStepCodeCommand(
         process.platform
       )
       if (process.platform === 'win32') {
+        if (shell === 'posix') {
+          program = msysDrivePathToWindows(program)
+        }
         // Both detection and PTY preparation already hydrate the registry PATH.
         mergeWindowsPathSegments(env, cachedPersistedWindowsPathSegments(), 'win32', process.env)
       } else if (env.PATH) {
@@ -200,7 +204,7 @@ export async function resolveStepCodeCommand(
         return null
       }
       const line = buildShellCommandFromArgv([file, ...parsed.tokens.slice(1)], 'powershell')
-      return escapeWindowsPowerShellPrompt(line, 'step', [])
+      return escapeWindowsPowerShellPrompt(line, 'step.code', [])
     }
     const pinned = inner.slice(0, span.start) + quoteStartupArg(file, shell) + inner.slice(span.end)
     return (

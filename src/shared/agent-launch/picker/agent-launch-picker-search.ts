@@ -21,7 +21,7 @@ export type AgentPickerSetup = {
 
 const AGENT_SEARCH_ALIASES: Partial<Record<TuiAgent, readonly string[]>> = {
   antigravity: ['agy'],
-  step: STEP_CODE_SEARCH_ALIASES
+  'step.code': STEP_CODE_SEARCH_ALIASES
 }
 
 function agentPickerEntryAliases(
