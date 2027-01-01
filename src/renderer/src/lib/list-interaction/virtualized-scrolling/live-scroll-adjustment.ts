@@ -39,7 +39,28 @@ const hasUnseenMovement = (expected: number, element: HTMLElement): boolean =>
   Math.abs(unseenMovement(expected, element)) > UNSEEN_SCROLL_PX
 
 // Private in virtual-core 3.20: the correction a wheel or touch hold defers, which the DOM trails by.
-const heldOffset = (instance: ScrollVirtualizer): number => instance['_holdOffset']
+export const heldOffset = (instance: ScrollVirtualizer): number => instance['_holdOffset']
+
+/** Jumps to a row and takes the landing as read: until then loads and row sizes would not move the view. */
+export function jumpToRow(instance: ScrollVirtualizer, index: number, edge: 'start' | 'end'): void {
+  instance.scrollToIndex(index, { align: edge, behavior: 'auto' })
+  const element = instance.scrollElement
+  if (element) {
+    // Its scroll event still counts: the list waits for the one of this write.
+    instance.scrollOffset = element.scrollTop + heldOffset(instance)
+  }
+  const target = instance.getOffsetForIndex(index, edge)?.[0]
+  const isAtTarget = Math.abs((target ?? 0) - (instance.scrollOffset ?? 0)) <= UNSEEN_SCROLL_PX
+  const below = element ? element.scrollHeight - element.clientHeight - element.scrollTop : 0
+  // Cut short by the list's end or waiting for a fling to stop, the command goes on.
+  if (isAtTarget && below > UNSEEN_SCROLL_PX) {
+    instance.cancelScroll()
+  }
+}
+
+/** Whether the list has yet to put the view on a jump: after a fling, once rows reach it, or at a load's commit. */
+export const isJumpInFlight = (instance: ScrollVirtualizer): boolean =>
+  instance['scrollState'] !== null || unwrittenShift(instance) !== 0
 
 // Also private: a prepend's shift, already in `scrollOffset` but not written to the DOM until the commit.
 function unwrittenShift(instance: ScrollVirtualizer): number {
@@ -109,10 +130,13 @@ export function isRowAboveReader(item: VirtualItem, instance: ScrollVirtualizer)
   )
 }
 
-/** Scrolls for growth inside the row being read. */
+/** Scrolls for growth inside the row being read, unless the list does when it measures that row. */
 export function scrollForInnerGrowth(element: HTMLElement, delta: number): void {
   const instance = attachedVirtualizers.get(element)
   const row = instance?.getVirtualItemForOffset(readerScrollOffset(instance))
+  if (row && instance?.shouldAdjustScrollPositionOnItemSizeChange?.(row, delta, instance)) {
+    return
+  }
   const previous = element.scrollTop
   element.scrollTop += delta
   if (!instance || !row) {
