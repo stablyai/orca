@@ -13,14 +13,14 @@ export function botMemoryHistoryLine({ line }: BotMemoryLine): string {
   return line.replace(/^\s*[-*]\s+/, '').trim()
 }
 
-/** The opened change, line by line. */
-export function botMemoryHistoryRows({
-  removed,
-  added
-}: BotMemoryHistoryView['change']): BotChangedRow[] {
+/** The opened change, line by line; the soul's as they stand there, its list marks too. */
+export function botMemoryHistoryRows(
+  { removed, added }: BotMemoryHistoryView['change'],
+  soul: boolean
+): BotChangedRow[] {
   const row = (kind: 'old' | 'new') => (entry: BotMemoryLine) => ({
     kind,
-    parts: [{ text: botMemoryHistoryLine(entry) }]
+    parts: [{ text: soul ? entry.line : botMemoryHistoryLine(entry) }]
   })
   return [...removed.map(row('old')), ...added.map(row('new'))]
 }

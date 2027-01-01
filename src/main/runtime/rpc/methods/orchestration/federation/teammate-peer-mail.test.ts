@@ -561,6 +561,24 @@ describe("a teammate's bots and the agent shared with them", () => {
     expect(requestOf('b')).toMatchObject({ purpose: 'status', askers: [danaAsks] })
   })
 
+  it("reads one of the agent's chats named with --chat by the same rule as its address", async () => {
+    whoseChats({
+      [RANGER_THREAD]: { kind: 'owner' },
+      [RANGER_CHAT]: { ...danaAsks, workspaceId: null, role: 'member' }
+    })
+    const named = (chat: string, id: string) =>
+      deliver('bot:Ranger', id, { chat, type: 'question' })
+    access = 'member'
+    expect(await named(RANGER_THREAD, 'a')).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('somebody else') }
+    })
+    expect(requestOf('a')).toBeNull()
+    expect(await named(RANGER_CHAT, 'b')).toMatchObject({ ok: true })
+    access = 'full'
+    expect(await named(RANGER_THREAD, 'c')).toMatchObject({ ok: true })
+  })
+
   it.each([
     ['no conversation yet', []],
     ['the owner’s conversation', runningTurnItems(OWNERS_TURN)]

@@ -125,7 +125,12 @@ export async function deliverPeerMailToBot(
         senderSnapshot,
         carriedAskers: readPeerMailAskers(params.askers ?? [], !teammateAsker),
         carriedIsFor: readPeerMailAskers(params.isFor ?? [], !teammateAsker),
-        ...(teammate ? { teammate: { accountId: teammate.accountId } } : {}),
+        ...(teammate
+          ? {
+              teammate: { accountId: teammate.accountId },
+              requireChat: (chat) => requireSharedBot(runtime, db, chat, sender, teammate)
+            }
+          : {}),
         ...(pulled?.sharedBy ? { sharedBy: pulled.sharedBy } : {}),
         // Who it is from, either side of the pairing: a server this computer pulls from by this
         // computer's catalog name for it, a client by its Orca's name for itself. It grants nothing here.
