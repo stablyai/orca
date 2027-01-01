@@ -47,7 +47,7 @@ export function fileExplorerListingToDirCache(
 }
 
 /** The listing already shown when a re-read found the same entries, so its rows do not re-render.
- *  Callers still publish a new cache: ignored paths are asked again after every read. */
+ *  Callers still publish a new cache: its identity re-runs the stale-folder refresh. */
 export function keepUnchangedFileExplorerListing(
   shown: DirCache | undefined,
   read: DirCache
