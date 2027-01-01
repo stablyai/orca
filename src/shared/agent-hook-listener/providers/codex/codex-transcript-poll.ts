@@ -17,13 +17,18 @@ import {
 } from './codex-subagent-transcript-reads'
 import {
   codexTranscriptTurnEnd,
+  consumeCodexFreshTurnModel,
   type CodexSubagentTranscriptState
 } from './codex-subagent-transcript'
 import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
 import type { AgentHookEventPayload } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
 import { buildCodexChildDrivenStatusPayload } from './codex-events'
-import { getOrCreateCodexSubagentRoster, markCodexLeadTurnInterrupted } from './codex-state'
+import {
+  getOrCreateCodexSubagentRoster,
+  markCodexLeadTurnInterrupted,
+  setCodexMainAgentTurnState
+} from './codex-state'
 
 export type CodexTranscriptPollReads = {
   /** Holds the read buffers' share of the budget; callers release it once the reads are applied or dropped. */
@@ -93,8 +98,13 @@ export function pollCodexTranscriptStatus(
     reads.transcript === transcript && reads.transcriptReads !== undefined
       ? applyCodexSubagentTranscriptReads(transcript, roster, reads.transcriptReads)
       : false
-  const changed = applyIdentities() || reconciled
   const lead = state.codexLeadStateByPaneKey.get(original.paneKey)
+  const freshTurnModel = lead ? consumeCodexFreshTurnModel(transcript) : undefined
+  const modelChanged = Boolean(freshTurnModel && lead && lead.model !== freshTurnModel)
+  if (modelChanged && lead && freshTurnModel) {
+    setCodexMainAgentTurnState(state, original.paneKey, { ...lead, model: freshTurnModel })
+  }
+  const changed = applyIdentities() || reconciled || modelChanged
   const interrupted = transcript.rootTurn.interrupted && lead?.state !== 'done'
   const envelope = record(body)
   const replayRootHook = (hook: Record<string, unknown>): AgentHookEventPayload | null => {

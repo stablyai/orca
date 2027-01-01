@@ -10,7 +10,7 @@ import {
   stopCopiesWorker,
   type CodexAccountCopiesWorker
 } from './codex-account-copies-worker'
-import { reportCodexHistoryCopiesCleanup } from '../../../telemetry/codex-history-copies-telemetry'
+import { reportCodexHistoryCopiesCleanup } from './codex-history-copies-telemetry'
 import { forgetCodexHistoryDiskUsage } from '../disk-usage/codex-history-disk-usage'
 import { notifyCodexHistorySizeChanged } from '../disk-usage/codex-history-size-events'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'

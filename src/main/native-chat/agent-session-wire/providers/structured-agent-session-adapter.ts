@@ -290,6 +290,10 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number,
     owesWork: () => Promise<boolean>
   ): Promise<boolean | 'pending'> | boolean
+  /** A start now would run a newer CLI than the live child's; yes while neither can be told apart. */
+  newerCliInstalled?(sessionId: string): Promise<boolean>
+  /** An update of this chat's CLI was verified, so `newerCliInstalled` must read again. */
+  noteCliUpdated?(sessionId: string): void
   /** Captures only this input's pending answer/output in the supplied live acquisition. */
   capturePendingOutput?(input: {
     sessionId: string
@@ -340,6 +344,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     fence: number
     acquisitionGeneration: string | null
   }): StructuredMessageSteeringInputs
+  /** Live helper-agent background command state for in-turn model-wait holds. */
+  helperBackgroundCommand?(sessionId: string): { running: boolean; endedAt?: number } | undefined
   /** Synchronous capability projection; never acquires inventory or changes saved intent. */
   projectOptions?(
     sessionId: string,

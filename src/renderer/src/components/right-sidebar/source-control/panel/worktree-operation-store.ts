@@ -87,6 +87,8 @@ type WorktreeOperationRecord = {
   draft: string
   createReviewDraft: CreateReviewDraft | null
   commitError: string | null
+  /** Its answer was lost, so commitError offers no repair. */
+  commitMayBeDone: boolean
   // The last commit sent from here; status shows when a failed one was finished elsewhere.
   sentCommit: SentCommit | null
   isCommitting: boolean
@@ -165,6 +167,7 @@ function createRecord(draftKey: string): WorktreeOperationRecord {
     draft: readCommitDraft(draftKey),
     createReviewDraft: readSavedCreateReviewDraft(draftKey),
     commitError: null,
+    commitMayBeDone: false,
     sentCommit: parseSentCommit(readCommitDraft(sentCommitKey(draftKey))),
     isCommitting: false,
     isAbortingOperation: false,

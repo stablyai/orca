@@ -10,14 +10,20 @@ export function copiesOnlyFiles(text: string, filePaths: readonly string[]): boo
   if (!filePaths.length || !text || textOnlyLabelsCopiedFiles(text, filePaths)) {
     return filePaths.length > 0
   }
-  if (!isMacPlatform()) {
+  const hasUncPath = filePaths.some((path) => path.startsWith('\\\\'))
+  if (!hasUncPath && !isMacPlatform()) {
     return false
   }
-  // Finder can compose accents and hide image extensions. Only trust labels beside native paths.
   const labels = text.trim().split(/\r\n?|\n/, filePaths.length + 1)
   if (labels.length !== filePaths.length) {
     return false
   }
+  if (hasUncPath) {
+    // Two shares can have files with the same name. Require the complete paths, in any order.
+    const paths = [...filePaths].sort()
+    return labels.sort().every((label, index) => label === paths[index])
+  }
+  // Finder can compose accents and hide image extensions. Only trust labels beside native paths.
   const remaining = new Map<string, number>()
   for (const label of labels) {
     const key = label.normalize('NFC')
