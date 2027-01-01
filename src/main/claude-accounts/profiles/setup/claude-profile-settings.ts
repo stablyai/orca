@@ -9,9 +9,8 @@ import {
   hookDefinitionHasManagedCommand
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import { createHash, randomUUID } from 'node:crypto'
-import { constants, statSync } from 'node:fs'
-import { copyFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { readFileSync, statSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
 import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
@@ -260,15 +259,17 @@ export async function syncClaudeProfileSettings(
           ? ''
           : `unparsed:${current.text}`
     if (planned?.read === read) {
-      // A typing mistake must not cost the settings that only this account has. The copy takes time,
-      // so read again before replacing.
+      // A typing mistake must not cost the settings that only this account has. Named by content, so
+      // starts that cannot replace the file do not pile up copies. Read again before replacing.
       if (
         current.kind === 'unavailable' &&
         !isBlankFileContent(current.text ?? '') &&
         kept !== read
       ) {
-        const copy = `${target}.corrupt-${Date.now()}-${randomUUID().slice(0, 8)}`
-        await copyFile(target, copy, constants.COPYFILE_EXCL)
+        const broken = readFileSync(target)
+        const digest = createHash('sha256').update(broken).digest('hex')
+        const copy = `${target}.corrupt-${digest.slice(0, 16)}`
+        writeFileAtomically(copy, broken, { mode: 0o600 })
         console.warn(`[claude-accounts] Claude settings did not parse; kept a copy at ${copy}`)
         kept = read
         continue

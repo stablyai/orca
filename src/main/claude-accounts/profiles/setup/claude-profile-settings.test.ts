@@ -91,6 +91,9 @@ it('keeps a copy of an account file with a typing mistake before replacing it', 
     permissions: { deny: ['Read(./private/**)'] }
   })
   expect(copies().map((name) => readFileSync(join(dir, name), 'utf8'))).toEqual([broken])
+  writeFileSync(target, broken)
+  await syncClaudeProfileSettings(source, target, record)
+  expect(copies()).toHaveLength(1)
 
   // Repaired while Orca makes its copy: the repair stays.
   writeFileSync(target, broken)
