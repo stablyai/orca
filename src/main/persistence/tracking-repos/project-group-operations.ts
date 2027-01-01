@@ -30,7 +30,10 @@ import { migrateFolderWorkspaceToWorktreeMeta } from '../loading-store/profile-l
 
 export type ProjectGroupMutationOperations = {
   runtime: { readonly state: PersistedState }
-  scheduleSave: (domains: ProfileSaveDomains) => void
+  scheduleSave: (
+    domains: ProfileSaveDomains,
+    options?: { preservesRoutingCatalog?: boolean }
+  ) => void
   removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId: string) => void
   pruneMobileClientTabSelections: (matchesWorktreeId: (worktreeId: string) => boolean) => void
 }
@@ -47,8 +50,11 @@ export class ProjectGroupPersistenceOperations {
     return this.operations.runtime.state
   }
 
-  private scheduleSave(domains: ProfileSaveDomains): void {
-    this.operations.scheduleSave(domains)
+  private scheduleSave(
+    domains: ProfileSaveDomains,
+    options?: { preservesRoutingCatalog?: boolean }
+  ): void {
+    this.operations.scheduleSave(domains, options)
   }
 
   private removeWorkspaceLineageForRemovedFolder(folderWorkspaceId: string): void {
@@ -113,7 +119,8 @@ export class ProjectGroupPersistenceOperations {
       return null
     }
     this.applyGroupUpdate(group, updates)
-    this.scheduleSave(['projectGroups'])
+    // Group updates never change id, connectionId, or executionHostId.
+    this.scheduleSave(['projectGroups'], { preservesRoutingCatalog: true })
     return group
   }
 
@@ -128,7 +135,7 @@ export class ProjectGroupPersistenceOperations {
       return group
     })
     if (updated.length > 0) {
-      this.scheduleSave(['projectGroups'])
+      this.scheduleSave(['projectGroups'], { preservesRoutingCatalog: true })
     }
     return updated
   }
@@ -157,7 +164,7 @@ export class ProjectGroupPersistenceOperations {
       moved.push(group)
     }
     if (moved.length > 0) {
-      this.scheduleSave(['projectGroups'])
+      this.scheduleSave(['projectGroups'], { preservesRoutingCatalog: true })
     }
     return moved
   }

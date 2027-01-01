@@ -56,24 +56,49 @@ export function partitionHoldsWorktree(
   return false
 }
 
+const EMPTY_LISTED_HOSTS: readonly ExecutionHostId[] = []
+// Indexed once per worktree snapshot so twin-repo route rebuilds stay O(W).
+const listedHostsByWorktreeCache = new WeakMap<
+  readonly CachedWorktreeHost[],
+  { length: number; byId: ReadonlyMap<string, readonly ExecutionHostId[]> }
+>()
+
+function listedHostsIndex(
+  cachedWorktrees: readonly CachedWorktreeHost[]
+): ReadonlyMap<string, readonly ExecutionHostId[]> {
+  const cached = listedHostsByWorktreeCache.get(cachedWorktrees)
+  if (cached && cached.length === cachedWorktrees.length) {
+    return cached.byId
+  }
+  const byId = new Map<string, ExecutionHostId[]>()
+  for (const worktree of cachedWorktrees) {
+    const hostId = cachedWorktreeHostId(worktree)
+    if (!hostId) {
+      continue
+    }
+    const { id } = worktree
+    const hosts = byId.get(id)
+    if (hosts) {
+      hosts.push(hostId)
+    } else {
+      byId.set(id, [hostId])
+    }
+  }
+  for (const [id, hosts] of byId) {
+    byId.set(id, contestedPartitionHosts(hosts))
+  }
+  listedHostsByWorktreeCache.set(cachedWorktrees, { length: cachedWorktrees.length, byId })
+  return byId
+}
+
 function listedHostsForWorktree(
   cachedWorktrees: readonly CachedWorktreeHost[] | null,
   worktreeId: string
-): ExecutionHostId[] {
+): readonly ExecutionHostId[] {
   if (!cachedWorktrees || cachedWorktrees.length === 0) {
-    return []
+    return EMPTY_LISTED_HOSTS
   }
-  const hosts: ExecutionHostId[] = []
-  for (const worktree of cachedWorktrees) {
-    if (worktree.id !== worktreeId) {
-      continue
-    }
-    const hostId = cachedWorktreeHostId(worktree)
-    if (hostId) {
-      hosts.push(hostId)
-    }
-  }
-  return hosts.length > 0 ? contestedPartitionHosts(hosts) : []
+  return listedHostsIndex(cachedWorktrees).get(worktreeId) ?? EMPTY_LISTED_HOSTS
 }
 
 /** Match window save routing for same-id repos: prefer holding partitions unless listing contradicts them, use shared primary for duplicates, then runtime owner or local fallback. */
