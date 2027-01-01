@@ -68,6 +68,10 @@ export async function repairAlteredOrcadSlot(
   ) {
     return false
   }
+  if (missing?.nodeProgram === 'kept') {
+    missing.repairSpent = true
+    return false
+  }
   const generation = conn.getConnectGeneration()
   const earlier = attempts.get(conn)
   if (earlier?.generation === generation) {
@@ -97,7 +101,11 @@ export async function repairAlteredOrcadSlot(
     }
     attempts.set(conn, attempt)
     console.warn(`[orcad] Server files on ${label} are missing or altered; installing them again.`)
-    await installOrcadSlot({ ...options, ...local, target, replaceInstalled: true }, version)
+    const keepPresentNode = missing?.nodeProgram === 'gone'
+    await installOrcadSlot(
+      { ...options, ...local, target, replaceInstalled: true, keepPresentNode },
+      version
+    )
     attempt.ruledOut = 'It was installed again and went missing again.'
     return true
   } catch (error) {
