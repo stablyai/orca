@@ -260,11 +260,21 @@ export function getActiveStickyIndexesForScroll(args: {
     }
     return true
   })
-  const groupIndex = resolveWithHandoff(
+  const reachedGroupIndex = resolveWithHandoff(
     groupIndexes,
     hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0,
     hostIndex === null
   )
+  // Not nextHostIndex: a global group above the first host pins with no host, and that host still pushes it.
+  const nextStickyAfterGroup =
+    reachedGroupIndex === null
+      ? undefined
+      : args.stickyHeaderIndexes[args.stickyHeaderIndexes.indexOf(reachedGroupIndex) + 1]
+  // A heading with no rows of its own has nothing to label; pinned, it would only cover the next heading.
+  const groupIndex =
+    reachedGroupIndex !== null && nextStickyAfterGroup === reachedGroupIndex + 1
+      ? null
+      : reachedGroupIndex
 
   // An incoming host (z-30) paints over the pinned headers, leaving a strip of the outgoing label above it.
   // Incoming groups slide under the pinned tiers instead; pushing for them would expose the incoming group
@@ -274,13 +284,10 @@ export function getActiveStickyIndexesForScroll(args: {
     return next ? { start: next.start - pinnedBottom, end: next.start } : null
   }
   const hostPush = pushBy(nextHostIndex, HOST_STICKY_PINNED_HEIGHT)
-  // Not nextHostIndex: a global group above the first host pins with no host, and that host still pushes it.
-  const nextStickyAfterGroup =
-    groupIndex === null
-      ? undefined
-      : args.stickyHeaderIndexes[args.stickyHeaderIndexes.indexOf(groupIndex) + 1]
   const groupPush =
-    nextStickyAfterGroup !== undefined && args.rows[nextStickyAfterGroup]?.type === 'host-header'
+    groupIndex !== null &&
+    nextStickyAfterGroup !== undefined &&
+    args.rows[nextStickyAfterGroup]?.type === 'host-header'
       ? pushBy(
           nextStickyAfterGroup,
           (hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT
