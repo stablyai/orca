@@ -23,6 +23,8 @@ type AgentPromptActivitiesHost = {
   readWaitText(handle: string, ptyId: string): string
   /** True when the pane's only permission wait is an Antigravity OSC report over a non-dialog composer. */
   suppressesAntigravityOscPermission?(handle: string, ptyId: string): boolean
+  /** True while an Antigravity pane has no caught-up screen to judge such a report by. */
+  lacksAntigravityScreen?(ptyId: string): boolean
 }
 
 /** What an agent is doing now, in the terms a prompt write compares before and after its Enter. */
@@ -88,6 +90,12 @@ export class AgentPromptActivities {
         : screenPermission
           ? 'screen'
           : undefined
+    if (suppressOscPermission) {
+      this.lifecycles.discountReportedPermissions(ptyId)
+    } else if (status !== 'permission' || this.host.lacksAntigravityScreen?.(ptyId) !== true) {
+      // Without a screen the live status blocks, and the count waits for the catch-up.
+      this.lifecycles.countReportedPermissions(ptyId)
+    }
     return {
       generation: this.host.getLifecycleGeneration(ptyId),
       permissionSequence: this.lifecycles.permissionSequence(ptyId),

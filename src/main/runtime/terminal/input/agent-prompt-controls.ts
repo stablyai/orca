@@ -50,7 +50,10 @@ export function createAgentPromptControls(
           respawnedAt: lifecycles.explicitStatusFloor(ptyId),
           screenLines: screens.trustedScreens.read(ptyId)?.lines,
           allowOccupiedComposer: true
-        })
+        }),
+      lacksAntigravityScreen: (ptyId) =>
+        agents.getPaneAgentForTuiIdle(ptyId) === 'antigravity' &&
+        screens.trustedScreens.read(ptyId) === null
     },
     lifecycles
   )

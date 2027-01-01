@@ -67,6 +67,22 @@ const REAL_QUESTION_PICKER_LINES = [
 const OSC_APPROVE_PLAN =
   '\x1b]7501;state=blocked:kind=permission:app=antigravity:title=UGxhbg==:msg=QXBwcm92ZSBwbGFu\x1b\\'
 
+/** The same wait reported again with other text, which the status projector does not drop. */
+const OSC_APPROVE_PLAN_CHANGED =
+  '\x1b]7501;state=blocked:kind=permission:app=antigravity:title=UGxhbg==:msg=QXBwcm92ZSBwbGFuIHYy\x1b\\'
+const OSC_WORKING = '\x1b]7501;state=working:app=antigravity\x1b\\'
+
+const screenBytes = (lines: readonly string[], row: number) =>
+  `\x1b[H\x1b[2J\x1b[${row};1H${lines.join('\r\n')}`
+const COMPOSER_BYTES = `${screenBytes(ARTIFACT_REVIEW_CUSTOM_STATUS_LINES, 30)}\x1b[32;4H`
+const DIALOG_BYTES = screenBytes(REAL_PERMISSION_DIALOG_LINES, 25)
+const PASTED_BYTES = `${screenBytes(
+  ARTIFACT_REVIEW_CUSTOM_STATUS_LINES.map((line, index) =>
+    index === 2 ? '> Follow up brief' : line
+  ),
+  30
+)}\x1b[32;20H`
+
 function makePty(overrides: Partial<RuntimePtyWorktreeRecord> = {}): RuntimePtyWorktreeRecord {
   return {
     ptyId: 'pty-agy',
@@ -182,6 +198,15 @@ function makeSource(
     ...overrides
   }
 }
+
+type BriefPane = {
+  paint: (data: string) => void
+  readActivity: () => unknown
+  /** Keeps the screen behind the output for `ms`. */
+  holdScreen: (ms: number) => void
+  setHookRow: (row: Partial<AgentStatusIpcPayload>) => void
+}
+type BriefResult = { error: string | null; pasted: boolean; entered: boolean }
 
 describe('Antigravity OSC blocked:permission/question over idle composer (#95285)', () => {
   afterEach(() => {
@@ -525,5 +550,142 @@ describe('Antigravity OSC blocked:permission/question over idle composer (#95285
     } finally {
       db.close()
     }
+  })
+
+  /** Sends a brief to a resumed pane; `onPaste` paints the agent's answer to the paste. */
+  async function sendBrief(onPaste: (pane: BriefPane) => void): Promise<BriefResult> {
+    const hookRows: AgentStatusIpcPayload[] = []
+    const db = createDatabase('orca-agy-osc-permission-count-')
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: 'antigravity',
+      foregroundProcess: 'agy',
+      size: { cols: 120, rows: 40 },
+      getAgentStatusSnapshotForPane: () => hookRows
+    })
+    try {
+      await runtime.parts.queries.listTerminals()
+      let seq = 0
+      const pane: BriefPane = {
+        paint: (data) => runtime.parts.ingestion.onPtyData(PTY_ID, data, ++seq),
+        readActivity: () => runtime.parts.input['prompts'].readActivity(TERMINAL_HANDLE, PTY_ID),
+        holdScreen: (ms) => {
+          const screen = runtime.parts.screens.headlessTerminals.get(PTY_ID)!
+          const caughtUp = Promise.withResolvers<void>()
+          screen.writeChain = screen.writeChain.then(() => caughtUp.promise)
+          // Fake clock: released as the test advances it.
+          setTimeout(caughtUp.resolve, ms)
+        },
+        setHookRow: (row) => {
+          hookRows[0] = makeOscRow({
+            paneKey: PANE_KEY,
+            terminalHandle: TERMINAL_HANDLE,
+            receivedAt: Date.now(),
+            stateStartedAt: Date.now(),
+            ...row
+          })
+        }
+      }
+      pane.paint(`\x1b]0;agy\x07${COMPOSER_BYTES}${OSC_APPROVE_PLAN}`)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
+      vi.useFakeTimers()
+      pane.setHookRow({})
+      await vi.advanceTimersByTimeAsync(4_000)
+      let pasted = false
+      write.mockImplementation((_ptyId: string, data: string) => {
+        if (!pasted && data.includes('Follow up brief')) {
+          pasted = true
+          onPaste(pane)
+        }
+        return true
+      })
+      const sending = runtime.parts.input
+        .sendTerminalAgentPrompt(TERMINAL_HANDLE, 'Follow up brief', {
+          inputKind: 'orchestration',
+          acceptQueued: true,
+          observationTimeoutMs: 0,
+          requestId: 'req-follow-up'
+        })
+        .then(
+          () => null,
+          (error: Error) => error.message
+        )
+      await vi.advanceTimersByTimeAsync(5_000)
+      const error = await sending
+      return { error, pasted, entered: write.mock.calls.some(([, data]) => data === '\r') }
+    } finally {
+      db.close()
+    }
+  }
+
+  it.each([0, 1_200])(
+    'submits when a changed OSC permission report over the composer lands between paste and Enter, with the screen %i ms behind',
+    async (behindMs) => {
+      const result = await sendBrief((pane) => {
+        pane.holdScreen(behindMs)
+        pane.paint(PASTED_BYTES)
+        pane.paint(OSC_APPROVE_PLAN_CHANGED)
+      })
+      expect(result).toEqual({ error: null, pasted: true, entered: true })
+    }
+  )
+
+  it.each<[string, (pane: BriefPane) => void]>([
+    [
+      'a real dialog follows a discounted report',
+      (pane) => {
+        pane.paint(PASTED_BYTES)
+        pane.paint(OSC_APPROVE_PLAN_CHANGED)
+        setTimeout(() => {
+          pane.readActivity()
+          pane.paint(`${OSC_APPROVE_PLAN}${DIALOG_BYTES}`)
+        }, 20)
+      }
+    ],
+    [
+      'the screen stays too far behind to read',
+      (pane) => {
+        pane.holdScreen(4_000)
+        pane.paint(`${PASTED_BYTES}${OSC_APPROVE_PLAN_CHANGED}`)
+      }
+    ],
+    [
+      'the screen behind a report turns out to show a dialog',
+      (pane) => {
+        pane.holdScreen(1_200)
+        pane.paint(`${OSC_APPROVE_PLAN_CHANGED}${DIALOG_BYTES}`)
+      }
+    ],
+    [
+      'a dialog was seen and then left the screen',
+      (pane) => {
+        pane.paint(`${OSC_APPROVE_PLAN_CHANGED}${DIALOG_BYTES}`)
+        setTimeout(() => {
+          pane.readActivity()
+          pane.paint(PASTED_BYTES)
+        }, 20)
+      }
+    ],
+    [
+      'a hook question opens over the composer',
+      (pane) => {
+        pane.paint(`${PASTED_BYTES}${OSC_APPROVE_PLAN_CHANGED}`)
+        pane.setHookRow({
+          toolName: 'ask_question',
+          observation: makeObservation('hook', 2, Date.now()),
+          programStatus: undefined
+        })
+      }
+    ],
+    [
+      'a permission wait ended in a new turn before anything judged it',
+      (pane) => {
+        pane.paint(`${PASTED_BYTES}${OSC_APPROVE_PLAN_CHANGED}`)
+        pane.paint(OSC_WORKING)
+        pane.paint(OSC_APPROVE_PLAN)
+      }
+    ]
+  ])('still blocks Enter when %s', async (_case, onPaste) => {
+    const result = await sendBrief(onPaste)
+    expect(result).toEqual({ error: 'agent_prompt_blocked', pasted: true, entered: false })
   })
 })
