@@ -183,9 +183,18 @@ export function useCustomAcpAgentsController({
   }
 
   const saveAgent = async (saved: CustomAcpAgentConfig): Promise<void> => {
-    await enqueueOwnerMutation(currentMutationTarget(), (current) =>
-      upsertCustomAcpAgent(current, saved)
-    )
+    await enqueueOwnerMutation(currentMutationTarget(), (current) => {
+      const now = current.find(({ id }) => id === saved.id)
+      // Updated while its form was open: the form still holds the old version's launch.
+      return saved.registry && now?.registry?.id === saved.registry.id
+        ? upsertCustomAcpAgent(current, {
+            ...saved,
+            command: now.command,
+            args: now.args,
+            registry: now.registry
+          })
+        : upsertCustomAcpAgent(current, saved)
+    })
   }
 
   const removeAgent = async (agent: CustomAcpAgentConfig): Promise<void> => {
