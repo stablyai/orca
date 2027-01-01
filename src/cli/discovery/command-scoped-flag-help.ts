@@ -260,6 +260,14 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     session: '--session <id>        Chat session id (defaults to the chat this runs in)',
     name: '--name <text>         New name for the chat'
   },
+  'chat continues': {
+    bot: "--bot <name>          Show only this bot's scheduled continues"
+  },
+  'chat continues cancel': {
+    id: '--id <id>             Chat session ID to cancel; also accepted positionally',
+    bot: '--bot <name>          Cancel all scheduled continues of this bot',
+    all: '--all                 Cancel every scheduled continue on this host'
+  },
   'computer hotkey': {
     key: '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A; a punctuation key is its unshifted character (CmdOrCtrl+, or CmdOrCtrl+Shift+/)'
   },

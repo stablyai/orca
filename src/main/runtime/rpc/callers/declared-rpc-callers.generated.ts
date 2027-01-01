@@ -233,6 +233,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'agentSession.history': CALLERS_10,
   'agentSession.hold': CALLERS_10,
   'agentSession.item': CALLERS_10,
+  'agentSession.listUsageLimitContinues': CALLERS_0,
   'agentSession.liveTextShown': CALLERS_10,
   'agentSession.mcp': CALLERS_9,
   'agentSession.mcpAppCallTool': CALLERS_11,

@@ -57,9 +57,9 @@ export async function updateUsageLimitCancel(args: {
   input: { sessionId: string; turnItemId: string; resetsAt: number }
   write: (id: string, cut: { turnItemId: string; resetsAt: number }) => Promise<unknown>
   allowSwitch: boolean
-}): Promise<void> {
+}): Promise<'cancelled' | 'not_scheduled'> {
   const { deps, holds, cold, activeCut, input, write, allowSwitch } = args
-  await deps.serialize(input.sessionId, async () => {
+  return await deps.serialize(input.sessionId, async () => {
     const read = activeCut(input.sessionId, await cold.read(input.sessionId, true))
     const cut = read && holds.withSwitchReset(input.sessionId, read)
     const matches = allowSwitch
@@ -70,7 +70,7 @@ export async function updateUsageLimitCancel(args: {
         )
       : Boolean(cut && disp.cancelsCut(input, cut))
     if (!cut || !matches) {
-      return
+      return 'not_scheduled'
     }
     const resetsAt =
       !allowSwitch && (cut.resetsAt === undefined || cut.resetFromSwitch) ? 0 : input.resetsAt
@@ -80,7 +80,81 @@ export async function updateUsageLimitCancel(args: {
       deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(provider, cut.turnEndedAt)
     }
     deps.publish(input.sessionId)
+    return 'cancelled'
   })
+}
+
+export async function listScheduledUsageLimits(args: {
+  deps: UsageLimitSweepDeps
+  holds: UsageLimitAccountHolds
+  cold: UsageLimitColdCuts
+  activeCut: (id: string, read: HostUsageLimitCut | null) => HostUsageLimitCut | null
+  readState: (
+    id: string,
+    read: HostUsageLimitCut | null
+  ) => AgentSessionStatusSummary['usageLimitContinue']
+  filter?: (sessionId: string) => boolean
+}) {
+  const { deps, holds, cold, activeCut, readState, filter } = args
+  const open = disp.openUsageLimitChats(deps.host.store)
+  const scoped = filter ? open.filter(filter) : open
+  const unread = scoped.filter((id) => !deps.sessions.has(id) && !cold.has(id))
+  let incomplete = false
+  let skipped: ReadonlySet<string> | undefined
+  if (unread.length > 0 && deps.readUsageLimitCandidates) {
+    try {
+      const matched = await deps.readUsageLimitCandidates(unread)
+      if (matched !== null) {
+        const keep = new Set(matched)
+        skipped = new Set(unread.filter((id) => !keep.has(id)))
+      }
+    } catch {
+      incomplete = true
+    }
+  }
+  const continues: {
+    sessionId: string
+    turnItemId: string
+    resetsAt: number
+    continuesAt: number
+  }[] = []
+  for (const id of scoped) {
+    if (skipped?.has(id)) {
+      continue
+    }
+    if (!deps.sessions.has(id) && !cold.has(id)) {
+      try {
+        await cold.read(id, true)
+      } catch {
+        incomplete = true
+        continue
+      }
+      if (!deps.sessions.has(id) && !cold.has(id)) {
+        incomplete = true
+        continue
+      }
+    }
+    const raw = await cold.readForSweep(id, false)
+    if (raw === 'unreadable') {
+      incomplete = true
+      continue
+    }
+    const active = activeCut(id, raw)
+    if (active && !holds.attributionBinding(id)) {
+      await holds.attribute(id, deps.host, active, deps.now())
+    }
+    const shown = readState(id, raw)
+    if (shown?.state === 'scheduled') {
+      continues.push({
+        sessionId: id,
+        turnItemId: shown.turnItemId,
+        resetsAt: shown.resetsAt,
+        continuesAt: shown.switchResetAt ?? shown.continueAt ?? shown.resetsAt
+      })
+    }
+  }
+  continues.sort((a, b) => a.continuesAt - b.continuesAt || a.sessionId.localeCompare(b.sessionId))
+  return incomplete ? { continues, incomplete: true as const } : { continues }
 }
 
 export function retainUsageLimitShown(args: {
