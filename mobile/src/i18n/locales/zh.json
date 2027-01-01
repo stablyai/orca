@@ -5596,6 +5596,9 @@
         "tidied_other": "整理了 {{count}} 行",
         "tidied_one": "整理了 {{count}} 行",
         "tidyUp": "整理 · 撤销会还原它对 MEMORY.md 的全部更改",
+        "approved": "批准者：{{name}}，请求者：{{asker}}",
+        "theOwner": "所有者",
+        "somebody": "某人",
         "undo": "撤销"
       },
       "githubStatus": {

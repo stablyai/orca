@@ -2949,7 +2949,10 @@
         "secret": "{{author}} · Gizli bilgi içerdiği için geri alınamaz",
         "undoAction": "Geri al",
         "nothingToUndo": "Geri alınacak bir şey kalmadı: O satırlar bu arada değişti.",
-        "empty": "Henüz değişiklik yok."
+        "empty": "Henüz değişiklik yok.",
+        "approved": "{{name}} onayladı, {{asker}} istedi",
+        "theOwner": "Sahibi",
+        "somebody": "biri"
       },
       "muteNotifications": "Bildirimleri sessize al",
       "muteNotificationsDescription": "Sistem bildirimi göndermeyi durdurur. Okunmamış öğe göstergeleri görünmeye devam eder.",
