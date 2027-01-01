@@ -2404,6 +2404,7 @@
         "importedOne": "1 個の変数を追加しました",
         "importedMany": "{{count}} 個の変数を追加しました",
         "invalidNameShort": "A–Z、0–9、_ を使用してください",
+        "invalidNameMixedCase": "A–Z、a–z、0–9、_ を使用してください",
         "duplicateName": "{{key}} はすでに存在します",
         "removedToast": "{{key}} を削除しました",
         "title": "環境変数",
@@ -25059,6 +25060,7 @@
         },
         "lostTexts": {
           "chatDrafts_other": "{{count}} 件の未送信のチャットメッセージが削除されます。",
+          "commitMessages_other": "{{count}} 件の未送信のコミットメッセージが削除されます。",
           "savedTerminals_other": "{{count}} 個のターミナルに保存されたテキストが削除されます。",
           "keptFiles_other": "見つからないワークスペースから保持されていた {{count}} 個のファイルの未保存の編集は削除されます: {{files}}"
         }
@@ -35253,6 +35255,7 @@
         "view": "招待を表示",
         "sharedWithYou": "{{owner}} さんがあなたと共有しました",
         "uses": "使用サービス",
+        "ownChats": "{{owner}} さんのアカウントを使って、{{owner}} さんのコンピュータ上に自分専用のチャットを持てます。",
         "ownWorkspace": "{{owner}} さんのアカウントを使って、{{owner}} さんのコンピュータ上に自分専用のチャット、ターミナル、ブラウザタブを持てます。",
         "everyoneSeesChats": "アクセスできる全員が {{name}} のすべてのチャットを見られます。",
         "pausesThere": "そのコンピュータがオフの間は一時停止します。"
@@ -35810,6 +35813,8 @@
       "noMatch": "{{query}} に一致する結果はありません",
       "owner": "オーナー",
       "peopleWithAccess": "アクセス権のあるメンバー",
+      "accessWarningTeam": "共有相手は、{{host}}とあなたのアカウントに、あなたと同じようにアクセスできる場合があります。",
+      "fullAccess": "フルアクセス",
       "remove": "削除",
       "removePerson": "{{name}} を削除",
       "resendInvite": "招待を再送信",
@@ -35829,6 +35834,7 @@
       "discardTitleOne": "招待を破棄しますか？",
       "discardTitleMany": "{{count}} 件の招待を破棄しますか？",
       "removeAccess": {
+        "stillTeam": "{{firstName}} はチームを通じて再び {{agent}} を使えるようになります。",
         "title": "{{name}} のアクセス権を削除しますか？",
         "body": "{{firstName}} は {{agent}} へのアクセス権を失い、デバイスは切断されます。このコンピュータ上のワークスペースとターミナルは閉じられ、作成したオートメーションは一時停止されます。チャット履歴は残ります。",
         "confirm": "アクセス権を削除"
@@ -35848,7 +35854,17 @@
         "confirm": "アクセス権を付与",
         "warning": "このコンピュータ上でオーナーと同じアクセス権が付与されます。"
       },
-      "teammate": "チームメイト"
+      "teammate": "チームメイト",
+      "everyone": {
+        "title": "チーム全員",
+        "tooMany": "{{team}}は人数が多すぎます。ボットを共有できるのは{{max}}人までです。",
+        "paused": "現在、Orcaが{{team}}のメンバーを確認できないため、一時停止中です。",
+        "unreadable": "現在、Orcaはチームを通じて{{agent}}を使える人を読み取れません。",
+        "leftOutOne": "{{team}}の1人がまだ{{agent}}を使えません。ボットを共有できるのは{{max}}人までです。",
+        "leftOutMany": "{{team}}の{{people}}人がまだ{{agent}}を使えません。ボットを共有できるのは{{max}}人までです。",
+        "what": "{{team}}のメンバーは{{agent}}を使えます。管理者は変更したり、{{host}}を使ったりすることもできます。"
+      },
+      "member": "メンバー"
     },
     "sharingPage": {
       "teammates": "チームメイト",
@@ -36295,7 +36311,7 @@
       "unmuteCount": "通知のミュートを解除（{{count}} 件）",
       "trash": "ファイルはゴミ箱に移動します。",
       "recycleBin": "ファイルはごみ箱に移動します。",
-      "noTrash": "ファイルはそのコンピューターに残ります。",
+      "noTrash": "ファイルはそのコンピュータに残ります。",
       "deleted": "削除済み: {{names}}。",
       "notDeleted": "未削除: {{names}}。",
       "unclear_other": "{{names}} が削除されたことを確認できませんでした。",
@@ -36310,9 +36326,9 @@
       "filesStay": "ファイルは今の場所に残ります。",
       "someFilesStay": "一部のファイルは今の場所に残ります。",
       "olderStay": "チャットとファイルは残ります。",
-      "olderExcept": "Orca が古いコンピューターを除き、チャットも削除されます。",
+      "olderExcept": "古い Orca を使っているコンピュータを除き、チャットも削除されます。",
       "changed": "変更があったため、これらのボットはまだ削除されていません。",
-      "olderExceptShared": "Orca が古いコンピューターを除き、全員のボットとのチャットも削除されます。"
+      "olderExceptShared": "古い Orca を使っているコンピュータを除き、全員とこれらのボットとのチャットも削除されます。"
     },
     "sideChats": "サイドチャット",
     "imessage": {
@@ -36633,7 +36649,7 @@
       "chatsShared": "{{name}} と、全員とのチャットが完全に削除されます。",
       "trash": "ファイルはゴミ箱に移動します。",
       "recycleBin": "ファイルはごみ箱に移動します。",
-      "noTrash": "ファイルはそのコンピューターに残ります。",
+      "noTrash": "ファイルはそのコンピュータに残ります。",
       "inUse": "中にプロジェクトまたはワークスペースがあるため、フォルダーは残ります。",
       "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
       "changed": "変更があったため、{{name}} はまだ削除されていません。",

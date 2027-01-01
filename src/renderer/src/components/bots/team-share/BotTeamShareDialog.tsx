@@ -13,7 +13,8 @@ import { TONE } from '../access/bot-access-confirm'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { teamSharePersonName, type TeamSharePerson } from './bot-team-share-people'
 import { TeamShareAddField } from './BotTeamShareAddField'
-import { TeamSharePeopleList } from './BotTeamShareRows'
+import { TeamShareEveryoneRow, TeamSharePeopleList } from './BotTeamShareRows'
+import { teamShareWarning } from './team-share-warning'
 import { GiveAccessFacts, GiveAccessTile, giveAccessWords } from './give-access-confirm'
 import type { BotTeamShareList } from './use-bot-team-share-list'
 import type { RemovableTeammate } from './use-remove-teammate-access'
@@ -27,7 +28,6 @@ export function BotTeamShareDialog({
   onClose,
   onShared,
   sharing = false,
-  othersListed,
   removal,
   ...list
 }: Omit<BotTeamShareList, 'sharing'> & {
@@ -159,7 +159,6 @@ export function BotTeamShareDialog({
             <ShareForm
               bot={bot}
               hostName={hostName}
-              othersListed={othersListed}
               sharing={sharing}
               inputRef={inputRef}
               list={{ ...list, onRemove, onShareAgain: shareAgain }}
@@ -185,7 +184,6 @@ export function BotTeamShareDialog({
 function ShareForm({
   bot,
   hostName,
-  othersListed,
   sharing,
   inputRef,
   list,
@@ -194,10 +192,9 @@ function ShareForm({
 }: {
   bot: Bot
   hostName: string
-  othersListed: boolean
   sharing: boolean
   inputRef: React.RefObject<HTMLInputElement | null>
-  list: Omit<BotTeamShareList, 'sharing' | 'othersListed' | 'removal'>
+  list: Omit<BotTeamShareList, 'sharing' | 'removal'>
   onDone: () => void
   onShare: () => void
 }): React.JSX.Element {
@@ -216,9 +213,16 @@ function ShareForm({
         <TeamShareAddField {...list} inputRef={inputRef} focusedOnOpen />
       </div>
       <div className="scrollbar-sleek min-h-0 max-h-[340px] overflow-y-auto pt-1 pb-2">
-        {othersListed ? (
+        {list.everyone ? (
+          <ul className="pt-2">
+            <TeamShareEveryoneRow everyone={list.everyone} agent={bot.name} hostName={hostName} />
+          </ul>
+        ) : null}
+        {list.people.length > 0 ? (
           <h3 className="px-6 pt-4 pb-1 text-xs font-medium text-muted-foreground">
-            {t('bots.teamShare.peopleWithAccess', 'People with access')}
+            {list.beyondTeam
+              ? t('bots.teamShare.fullAccess', 'Full access')
+              : t('bots.teamShare.peopleWithAccess', 'People with access')}
           </h3>
         ) : null}
         <TeamSharePeopleList {...list} />
@@ -226,13 +230,7 @@ function ShareForm({
       <div className="flex items-center gap-2 border-t border-border px-6 py-4">
         <p className="flex min-w-0 flex-1 items-start gap-1.5 text-xs leading-4 text-muted-foreground">
           <ShieldAlert className={cn('mt-px size-3.5 shrink-0', TONE.high.icon)} aria-hidden />
-          <span>
-            {t(
-              'bots.teamShare.accessWarning',
-              'People you share with use {{host}} and your accounts through {{name}}, with the same access you have.',
-              { name: bot.name, host: hostName }
-            )}
-          </span>
+          <span>{teamShareWarning(t, bot.name, hostName, list.everyone)}</span>
         </p>
         {list.staged.length > 0 ? (
           <>
