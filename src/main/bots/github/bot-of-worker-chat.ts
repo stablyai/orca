@@ -71,7 +71,9 @@ export function botOfWorker(
   // A restart gives the pane a new handle; its shell keeps the old one.
   const handle = (paneKey && records.getTerminalHandleForPaneKey(paneKey)) || terminalHandle || ''
   const db = orchestration.getExistingOrchestrationDbForReceipts()
-  return db
-    ? workerOf(bots, db, db.dispatchLookup.getLatestDispatchForTerminal(handle, paneKey))
-    : null
+  const dispatch = db?.dispatchLookup.getLatestDispatchForTerminal(handle, paneKey)
+  const started = dispatch?.process_incarnation
+  const running = started && records.getTerminalProcessIncarnation(handle)
+  // Another process in the same pane is not that worker.
+  return db && !(running && running !== started) ? workerOf(bots, db, dispatch) : null
 }
