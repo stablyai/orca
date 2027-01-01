@@ -1,8 +1,12 @@
 // Build durable-record access lazily and scope every restart offer action to agents this client renders.
 // Listing spends no offer; resume re-derives eligibility from host state, never trusts supplied ids.
 
+import {
+  automationRunTurnEnded,
+  isFinalAutomationRunStatus
+} from '#shared/automations/history/automation-run'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
-import { defineMethod } from '../../../core'
+import { defineMethod, type RpcContext } from '../../../core'
 import { defineLayoutWriteMethod } from '../../../layout-write-method'
 import {
   ensureStructuredHostInstalled,
@@ -12,6 +16,7 @@ import {
 } from '../creation/structured-agent-session-gate'
 import {
   RestartLaunchSettledParams,
+  RestartOfferListParams,
   RestartResumableParams,
   RestartResumeParams
 } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
@@ -26,6 +31,38 @@ import {
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
+// Reused chats can have later work, including work unrelated to the automation. Group the
+// offers for inspection only. Never change eligibility, continuation or dismissal from history.
+function finishedAutomationChats(
+  ctx: RpcContext,
+  sessions: RpcResultByMethod['agentSession.restartResumable']['sessions']
+): string[] | undefined {
+  const chats = new Set(
+    sessions.filter((row) => row.surface !== 'terminal').map((row) => row.sessionId)
+  )
+  if (chats.size === 0) {
+    return []
+  }
+  const runs = ctx.runtime.parts.commands.automationController.getRunsSnapshot()
+  if (!runs) {
+    return undefined
+  }
+  const finished = new Set<string>()
+  for (const run of runs) {
+    const id = run.chatSessionId
+    if (!id || !chats.has(id)) {
+      continue
+    }
+    if (!isFinalAutomationRunStatus(run.status)) {
+      chats.delete(id)
+      finished.delete(id)
+    } else if (automationRunTurnEnded(run) && !run.notStarted && !run.handledInTurn) {
+      finished.add(id)
+    }
+  }
+  return [...finished]
+}
+
 export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
   defineMethod({
     name: 'agentSession.restartResumable',
@@ -33,17 +70,22 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
     share: 'not-shared',
     // History's interrupted-chats banner and its Resume all; phones gate on agent-session.restart-resume.phone.v1.
     callers: { phone: 'execution-host', teammate: 'refused' },
-    params: RestartResumableParams,
-    handler: async (_params, ctx): Promise<RpcResultByMethod['agentSession.restartResumable']> => {
+    params: RestartOfferListParams,
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.restartResumable']> => {
       await ensureStructuredHostInstalled(ctx)
       const host = requireStructuredHost(ctx)
       const audience = structuredAgentsReadBy(ctx, host.reads.knownAgentIds())
+      const sessions = await listRestartOffers(
+        ctx.runtime.parts.recovery.terminalWorkerRestartOffers,
+        host,
+        audience
+      )
+      const finishedAutomationSessionIds = params.includeAutomationHistory
+        ? finishedAutomationChats(ctx, sessions)
+        : undefined
       return {
-        sessions: await listRestartOffers(
-          ctx.runtime.parts.recovery.terminalWorkerRestartOffers,
-          host,
-          audience
-        ),
+        sessions,
+        ...(finishedAutomationSessionIds ? { finishedAutomationSessionIds } : {}),
         // Acted-on offers whose agent did not carry on. Optional on the wire; older clients ignore it.
         failed: await host.restartResume.listFailures(audience)
       }

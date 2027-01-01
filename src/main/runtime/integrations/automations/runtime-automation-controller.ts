@@ -90,6 +90,13 @@ export class RuntimeAutomationController {
     return this.store ? this.store.listAutomations() : this.unavailable()
   }
 
+  /** Read-only history for grouping restart offers without copying and sorting the full run list. */
+  getRunsSnapshot() {
+    return this.store && !this.store.isAutomationStorageUnverified()
+      ? this.store.getAutomationRunsSnapshot()
+      : undefined
+  }
+
   listRuns(automationId?: string) {
     return this.store ? this.store.listAutomationRuns(automationId) : this.unavailable()
   }
