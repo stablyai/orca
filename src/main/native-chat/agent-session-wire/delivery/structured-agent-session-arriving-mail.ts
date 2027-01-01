@@ -31,6 +31,9 @@ export function withoutArrivingAgentMail(
     looks.delete(journal)
     return cards
   }
+  if (cards === published) {
+    return cards
+  }
   const known = new Set(published.map((card) => card.messageId))
   const kept = cards.filter(
     (card) => known.has(card.messageId) || !queuedMessageIsWaitingAgentMail(card)

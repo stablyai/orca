@@ -106,8 +106,15 @@ export class StructuredAgentSessionQueuedMessageDrain {
         })
       })
       .then((looksAgain) => {
-        if (!looksAgain && endQueueLook(journal)) {
-          this.deps.publishWaiting?.(sessionId, journal)
+        if (looksAgain || !endQueueLook(journal)) {
+          return
+        }
+        // Publishing wakes the drain, which has just looked; a failed look waits for its own retry.
+        const due = this.scheduled.has(sessionId)
+        this.scheduled.add(sessionId)
+        this.deps.publishWaiting?.(sessionId, journal)
+        if (!due) {
+          this.scheduled.delete(sessionId)
         }
       })
   }
