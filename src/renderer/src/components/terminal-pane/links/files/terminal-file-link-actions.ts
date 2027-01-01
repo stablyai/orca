@@ -74,7 +74,7 @@ export type TerminalFileLinkActionDeps = {
 export type FileLinkActions = Pick<
   LinkActionRequest,
   'destination' | 'kind' | 'primary' | 'alternate' | 'secondaryActions'
->
+> & { reveal?: LinkActionRequest['primary'] }
 
 export function handleTerminalFileLink(
   filePath: string,
@@ -317,6 +317,7 @@ export function buildFileLinkActions(
     destination: mappedPath,
     kind: worktreeRoot ? 'workspace' : 'file',
     ...rows,
+    ...(revealRow ? { reveal: revealRow } : {}),
     ...(secondaryActions.length > 0 ? { secondaryActions } : {})
   }
 }
