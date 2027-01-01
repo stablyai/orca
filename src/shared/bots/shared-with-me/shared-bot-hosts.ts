@@ -54,9 +54,9 @@ export type SharedBotHostView = {
   holds: boolean
   /** This device's held messages the cloud still reports, oldest first. */
   held: SharedBotHeldView[]
-  /** It is no longer shared, because its owner left the team that had it: shown until removed here. */
-  ownerLeft?: BotOwnerLeft
-  /** Its owner left that team, and its host refuses everyone who has it through the team for now. */
+  /** It is no longer shared, and still shown until removed here. */
+  ended?: true
+  /** Its owner left the team that has it, and its host refuses everyone who has it through the team for now. */
   ownerLeaving?: BotOwnerLeft
 }
 
