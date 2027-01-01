@@ -39,6 +39,27 @@ function takeDraft(draftKey: string): CarriedDiffCommentDraft | undefined {
   return draft
 }
 
+function unregisterDraftListener(draftKey: string, restore: () => void): void {
+  const listeners = draftListeners.get(draftKey)
+  if (!listeners) {
+    return
+  }
+  listeners.delete(restore)
+  if (listeners.size === 0) {
+    draftListeners.delete(draftKey)
+  }
+}
+
+function notifyDraftListeners(draftKey: string): void {
+  const listeners = draftListeners.get(draftKey)
+  if (!listeners) {
+    return
+  }
+  for (const restore of listeners) {
+    restore()
+  }
+}
+
 /**
  * Keeps the notes a leaving editor still holds and gives the last one to the next editor of that diff.
  * Call it above the effects that dispose the draft zone and schedule `pendingDraftRef`.
@@ -75,6 +96,7 @@ export function useUnmountedDiffCommentDrafts(args: {
   } = args
   const draftKeyRef = useRef(draftKey)
   const editorRef = useRef(editor)
+  const activeListenerRef = useRef<{ key: string; restore: () => void } | null>(null)
   useEffect(() => {
     draftKeyRef.current = draftKey
     editorRef.current = editor
@@ -94,15 +116,26 @@ export function useUnmountedDiffCommentDrafts(args: {
       }
       const open = draftZoneRef.current
       const failedQueue = failedSubmitQueueRef.current
-      failedQueue.forEach(({ pending }) => keepDraft(key, pending))
-      keepDraft(key, pendingDraftRef.current)
+      let kept = false
+      failedQueue.forEach(({ pending }) => {
+        kept = keepDraft(key, pending) || kept
+      })
+      kept = keepDraft(key, pendingDraftRef.current) || kept
       // A note being saved is on its way already; only its failure brings the text back.
-      keepDraft(key, open && !open.submitting ? snapshotDiffCommentDraft(open) : null)
+      kept =
+        keepDraft(key, open && !open.submitting ? snapshotDiffCommentDraft(open) : null) || kept
       pendingDraftRef.current = null
       failedQueue.forEach(dismissQueuedDraftToast)
       failedQueue.length = 0
       disposeDraftZone()
       syncDraftProtection()
+      if (key !== undefined && kept) {
+        if (activeListenerRef.current?.key === key) {
+          unregisterDraftListener(key, activeListenerRef.current.restore)
+          activeListenerRef.current = null
+        }
+        notifyDraftListeners(key)
+      }
     },
     [
       disposeDraftZone,
@@ -146,18 +179,20 @@ export function useUnmountedDiffCommentDrafts(args: {
     const listeners = draftListeners.get(draftKey) ?? new Set<() => void>()
     listeners.add(restore)
     draftListeners.set(draftKey, listeners)
+    const entry = { key: draftKey, restore }
+    activeListenerRef.current = entry
     return () => {
-      listeners.delete(restore)
-      if (listeners.size === 0) {
-        draftListeners.delete(draftKey)
+      if (activeListenerRef.current === entry) {
+        activeListenerRef.current = null
       }
+      unregisterDraftListener(draftKey, restore)
     }
   }, [draftKey, editor, restoreDraftForKey])
 
   const keepUnmountedDraft = useCallback(
     (draft: CarriedDiffCommentDraft, targetDraftKey: string | undefined): void => {
       if (targetDraftKey !== undefined && keepDraft(targetDraftKey, draft)) {
-        draftListeners.get(targetDraftKey)?.forEach((restore) => restore())
+        notifyDraftListeners(targetDraftKey)
       }
     },
     []
