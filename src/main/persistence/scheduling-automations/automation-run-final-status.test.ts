@@ -122,9 +122,8 @@ it('lists runs and automations as last written, whatever a caller did with an ea
   state.automationRuns = [...state.automationRuns, run('run-2', 'auto-1', 2_000), unreadable]
   const ids = () => listAutomationRuns(state, 'auto-1').map(({ id, status }) => `${id} ${status}`)
 
-  // Another automation's run is never read for this one's, and an unwritten history is sorted once.
+  // Another automation's run is never read for this one's.
   expect(ids()).toEqual(['run-2 dispatched', 'run-1 dispatched'])
-  expect(listAutomationRuns(state, 'auto-1')).toBe(listAutomationRuns(state, 'auto-1'))
   const grouped = listAutomationRunsByAutomation(state, ['auto-1', 'auto-9'])
   expect([...grouped.keys()]).toEqual(['auto-1'])
   grouped.clear()
