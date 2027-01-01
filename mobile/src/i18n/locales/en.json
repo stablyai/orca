@@ -245,7 +245,10 @@
         "cli": "From the Orca CLI",
         "bot": "Forget, from {{chat}}",
         "undo": "Undo",
-        "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes"
+        "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",
+        "approved": "Approved by {{name}}, asked for by {{asker}}",
+        "theOwner": "the owner",
+        "somebody": "somebody"
       },
       "githubStatus": {
         "notInstalled": "Orca not installed",
