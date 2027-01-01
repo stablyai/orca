@@ -1,5 +1,4 @@
 // Runs in a journal reader worker: reads a received chat as its import will, and writes nothing.
-import { createHash } from 'node:crypto'
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs'
 import type { ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
@@ -13,8 +12,6 @@ export type ReceivedChat = {
   installationId: string
 }
 
-const BLOCK = 1024 * 1024
-
 export function checkReceivedChat({ path, file, sessionId, installationId }: ReceivedChat): void {
   const fd = openSync(path, 'r')
   const read = (at: number, size: number) => {
@@ -24,14 +21,9 @@ export function checkReceivedChat({ path, file, sessionId, installationId }: Rec
   }
   let manifest: ReturnType<typeof readMoveManifest>
   try {
-    const { byteLength, sha256 } = file
-    const end = byteLength - 4
-    check(end > 0 && fstatSync(fd).size === byteLength)
-    const hash = createHash('sha256')
-    for (let at = 0; at < byteLength; at += BLOCK) {
-      hash.update(read(at, Math.min(BLOCK, byteLength - at)))
-    }
-    check(hash.digest('hex') === sha256)
+    // The last piece already checked the sum.
+    const end = file.byteLength - 4
+    check(end > 0 && fstatSync(fd).size === file.byteLength)
     const size = read(end, 4).readUInt32LE()
     check(size < end)
     manifest = readMoveManifest(read(end - size, size).toString(), end - size)

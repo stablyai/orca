@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,7 +16,7 @@ const row = (uuid: string) => ({
 })
 const upload = { uploadId: '10000000-0000-0000-0000-000000000001', name: 'image.png', size: 3 }
 
-async function receive(change: { lines?: unknown[]; entry?: object; sha256?: string }) {
+async function receive(change: { lines?: unknown[]; entry?: object }) {
   const folder = await mkdtemp(join(tmpdir(), 'chat-check-'))
   folders.push(folder)
   const lines = change.lines ?? [
@@ -37,8 +37,7 @@ async function receive(change: { lines?: unknown[]; entry?: object; sha256?: str
   const bytes = Buffer.concat([rows, Buffer.from('png'), index, length])
   const path = join(folder, 'in')
   await writeFile(path, bytes)
-  const sha256 = change.sha256 ?? createHash('sha256').update(bytes).digest('hex')
-  const file = { id: randomUUID(), byteLength: bytes.length, sha256 }
+  const file = { id: randomUUID(), byteLength: bytes.length, sha256: '' }
   return { folder, chat: { path, file, sessionId: 'chat', installationId: 'machine' } }
 }
 
@@ -49,11 +48,10 @@ it('passes a chat that can be installed and writes nothing', async () => {
   expect(await readdir(folder)).toEqual(['in'])
 })
 
-it('refuses a chat its import would refuse, though its checksum fits', async () => {
+it('refuses a chat its import would refuse', async () => {
   const header = { version: 1, sessionId: 'chat', installationId: 'machine' }
   const end = { resumed: false, cards: [] }
   for (const change of [
-    { sha256: '0'.repeat(64) },
     { lines: [{ ...header, version: 2 }, { rows: 0 }, end] },
     { lines: [{ ...header, sessionId: 'another' }, { rows: 0 }, end] },
     { lines: [header, { ...row('a'), ownerFence: 1 }, { rows: 1 }, end] },
