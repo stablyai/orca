@@ -1,4 +1,5 @@
 import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import type { WorkspaceRunContext } from '#shared/work-items/task-source-context'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
@@ -231,13 +232,16 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       },
       ...callerChat()
     })
+    const saved = result.result.automation
+    const showsNextRun = saved.once !== undefined || hasAutomationSchedule(saved)
     // The host names a paused bot only for an automation that is on, so ask again after turning it on.
     const shown =
-      !json && current.bot && !current.enabled && updates.enabled
+      !json && !liveBot && saved.bot && saved.enabled && !current.enabled && showsNextRun
         ? await resolveAutomationMutationState(client, id).catch(() => before)
         : before
-    printSavedAutomation(result, json, on, shown.pausedBotAutomationIds !== undefined, current)
-    const pinned = result.result.automation.bot?.agentSetup
+    const botPaused = liveBot?.paused ?? shown.pausedBotAutomationIds?.includes(saved.id) ?? false
+    printSavedAutomation(result, json, on, botPaused, current)
+    const pinned = saved.bot?.agentSetup
     // Only a setup taken from the bot's current agent is a pin; another agent was asked for.
     if (liveBot && pinned?.agent === liveBot.agent && !json) {
       writeStdoutLine(
