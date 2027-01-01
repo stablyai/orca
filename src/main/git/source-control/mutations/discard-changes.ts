@@ -28,7 +28,8 @@ const DISCARD_WRITE = ['restore', '--worktree'] as const
 export async function discardChanges(
   worktreePath: string,
   filePath: string,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  otherProjects?: readonly string[]
 ): Promise<void> {
   invalidateGitReadCaches()
   try {
@@ -60,7 +61,12 @@ export async function discardChanges(
       return
     }
 
-    const [refusal] = await findNestedWorktreeRefusals(worktreePath, [filePath], options)
+    const [refusal] = await findNestedWorktreeRefusals(
+      worktreePath,
+      [filePath],
+      options,
+      otherProjects
+    )
     if (refusal) {
       throw new Error(refusal.reason)
     }
@@ -107,11 +113,12 @@ async function cleanUntrackedPaths(
   }
 }
 
-/** Discard every path except folders holding a worktree of this repository, which are reported as refused. */
+/** Discard every path except folders holding a worktree of this repository or another Orca project, which are reported as refused. */
 export async function bulkDiscardChanges(
   worktreePath: string,
   filePaths: string[],
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  otherProjects?: readonly string[]
 ): Promise<BulkDiscardResult> {
   invalidateGitReadCaches()
   if (filePaths.length === 0) {
@@ -138,7 +145,8 @@ export async function bulkDiscardChanges(
     const refused = await findNestedWorktreeRefusals(
       worktreePath,
       [...requestedUntracked, ...intentToAddPaths],
-      options
+      options,
+      otherProjects
     )
     const refusedPaths = new Set(refused.map(({ path: refusedPath }) => refusedPath))
     const untrackedPaths = requestedUntracked.filter((filePath) => !refusedPaths.has(filePath))
