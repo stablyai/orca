@@ -71,7 +71,8 @@ beforeEach(async () => {
       acceptedAt: 2
     })
   )
-  const list = () => [makeTestBot({ id: 'ranger', name: 'Scout', shares })]
+  const bots = ['ranger', 'docs'].map((id) => makeTestBot({ id, name: 'Scout', shares }))
+  const list = () => bots
   vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(list)
   const file = () => join(folder, 'roles.json')
   const shareRoles = new BotShareRoles({ file, bots: list, now: () => NOW, changed: () => {} })
@@ -81,7 +82,7 @@ beforeEach(async () => {
     { accountId: 'ben', role: 'admin' as const }
   ]
   const team = { key: 't1', orgId: 'acme', teamName: 'Acme', ownerId: 'maya', readAt: NOW, people }
-  await shareRoles.saveTeams(new Map([['ranger', team]]))
+  await shareRoles.saveTeams(new Map(bots.map(({ id }) => [id, team])))
   mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
     actsFor: [{ kind: 'owner' }]
   })
@@ -299,6 +300,21 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
     'one an automation there sent, made by several people’s helper',
     () => requestFrom(automation({ isFor: { kind: 'unknown', notOwner: true } })),
     'somebody unknown'
+  ],
+  [
+    'one sent there for a chat app’s message that names nobody',
+    () => requestFrom({ origin: 'connector' }),
+    'somebody unknown'
+  ],
+  [
+    'that one, handed on by a second bot',
+    async () => requestFrom(await requestFrom({ origin: 'connector' })),
+    'somebody unknown'
+  ],
+  [
+    'one sent there by a Member on GitHub',
+    () => requestFrom(slack('77', 'lea', { source: 'github' })),
+    'Lea'
   ],
   [
     'one the owner sent from a Member’s chat there',
