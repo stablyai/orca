@@ -1,5 +1,5 @@
-// The Items tab's Needs you group on the phone: approvals, then questions (chats, workers, the items
-// the bot set to Needs you), then access requests, then one row for every connector sign-in. Each is
+// The Items tab's Needs you group on the phone: approvals, then requests for access and for the bot's soul or
+// memory, then questions (chats, workers, the items the bot set to Needs you), then one row for every connector sign-in. Each is
 // a card: what it is about, what it asks, its age and the answers the phone can give. An answered one is a line
 // with Undo in its place until it goes. Five rows, then Show N more; approvals never fold. A tap opens where
 // the ask was made; a row the phone can't reach is dimmed.
@@ -23,6 +23,7 @@ import {
   needsYouAskKey,
   needsYouAskWorker,
   needsYouItemKey,
+  phoneAskRests,
   type PhoneAsk
 } from './phone-needs-you-asks'
 import type { ToastContent } from '../../components/feedback/toast-content'
@@ -47,6 +48,7 @@ import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/pa
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { pairedServerAskRowText } from '../../session/native-chat/input/prompts/paired-server-ask-prompt'
 import { MobileBotRowAge } from './MobileBotItemRow'
+import { MobileBotWishCard } from '../wishes/MobileBotWishCard'
 
 type Row = {
   key: string
@@ -196,7 +198,7 @@ export function MobileBotNeedsYouGroup({
   showToast
 }: {
   botName: string
-  /** Approvals and questions first; access requests and the connectors' row last. */
+  /** Shown with requests first and the connectors' row last. */
   asks: readonly PhoneAsk[]
   workerApprovals: WorkerApprovalScope
   /** In a group's list: the member each ask is from, named under its title. */
@@ -222,12 +224,13 @@ export function MobileBotNeedsYouGroup({
   const [expanded, setExpanded] = useState(false)
   const list = useTouchedList()
   const height = useRef<number | null>(null)
-  const last = (ask: PhoneAsk) =>
-    ask.open !== null && ('access' in ask.open || 'connectors' in ask.open)
+  const first = (ask: PhoneAsk) => ask.open !== null && ('access' in ask.open || 'wish' in ask.open)
+  const last = (ask: PhoneAsk) => ask.open !== null && 'connectors' in ask.open
   const lines = useHeldNeedsYouLines()
   const waitingAsks = new Set(useNeedsYouUnanswered(asks, needsYouAskKey, needsYouAskWorker))
   const waitingItems = new Set(useNeedsYouUnanswered(items, needsYouItemKey))
-  const count = botNeedsYouCount(waitingAsks.size, waitingItems.size)
+  const counted = [...waitingAsks].filter((ask) => !phoneAskRests(ask)).length
+  const count = botNeedsYouCount(counted, waitingItems.size)
   const { say, liveText } = useMobileDictationSpeech()
   const answer = useNeedsYouAnswer(say)
   const takesAnswers = useItemTakesAnswers()
@@ -245,9 +248,10 @@ export function MobileBotNeedsYouGroup({
       approval: ask.approval,
       ask
     })
-  // Items are questions too: after the chats' asks, before access and sign-ins.
+  // Items are questions too: after the chats' asks, before sign-ins.
   const rows: Row[] = [
-    ...asks.filter((ask) => !last(ask)).flatMap(askRows),
+    ...asks.filter(first).flatMap(askRows),
+    ...asks.filter((ask) => !first(ask) && !last(ask)).flatMap(askRows),
     ...items.flatMap((item) =>
       withLines(needsYouItemKey(item), waitingItems.has(item), {
         key: `item:${item.uid}`,
@@ -262,6 +266,16 @@ export function MobileBotNeedsYouGroup({
   const drawRow = (row: Row): ReactNode =>
     row.line ? (
       <AnsweredRow line={row.line} />
+    ) : row.ask?.open && 'wish' in row.ask.open ? (
+      <MobileBotWishCard
+        wish={row.ask.open.wish}
+        reread={row.ask.open.reread}
+        botName={botName}
+        now={now}
+        disabled={disabled}
+        client={client}
+        answer={answer(needsYouAskKey(row.ask))}
+      />
     ) : row.ask?.open && 'connectors' in row.ask.open ? (
       <ConnectorsAskRow
         needs={row.ask.open.connectors}
