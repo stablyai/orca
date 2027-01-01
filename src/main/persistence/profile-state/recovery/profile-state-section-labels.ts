@@ -48,13 +48,6 @@ function sectionLabel(domain: string, translate: ProfileStateSectionLabelTransla
   }
 }
 
-export function knownProfileStateSection(domain: string | null | undefined): string {
-  if (!domain) {
-    return 'unknown'
-  }
-  return sectionLabel(domain, (key) => (key === 'profileState.section.other' ? 'unknown' : domain))
-}
-
 // Losing project lists also loses access to their workspace details.
 const PROJECT_LIST_SECTIONS = new Set(['repos', 'projects', 'folderWorkspaces'])
 

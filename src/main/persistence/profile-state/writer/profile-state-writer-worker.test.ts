@@ -98,7 +98,7 @@ function script(root: string, source: string): string {
 }
 
 describe('persistent profile state write worker', () => {
-  it('records the first refused save without leaking payloads or corruption messages', async () => {
+  it('records ongoing refused saves without leaking payloads or corruption messages', async () => {
     const f = fixture()
     const authority = new ProfileStateWorkerAuthority(f.initialization, { workerPath })
     await authority.assertCurrentRevision()
@@ -110,14 +110,17 @@ describe('persistent profile state write worker', () => {
     const db = openProfileStateDatabase(f.path, f.profileId)
     const marker = 'private-marker'
     const sink = createLocalFileSink({ filePath: join(f.root, 'trace.ndjson') })
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
     setActiveSink(sink)
     try {
-      db.db.exec("UPDATE profile_state_documents SET revision = 7 WHERE domain = 'settings'")
+      db.db.exec("UPDATE profile_state_documents SET domain = 'bots', revision = 7")
       store.updateSettings({ terminalFontFamily: marker })
       const save = () => store.flushPendingOrThrowAsync({ fullCheckpoint: true })
       await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
       await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
-      db.db.exec("UPDATE profile_state_documents SET revision = 1 WHERE domain = 'settings'")
+      clock.mockReturnValue(11 * 60_000)
+      await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+      db.db.exec("UPDATE profile_state_documents SET domain = 'settings', revision = 1")
       await save()
       db.db
         .prepare(
@@ -131,19 +134,18 @@ describe('persistent profile state write worker', () => {
       const records = getCrashBreadcrumbSnapshot().filter(
         (b) => b.name === 'profile_state_write_refused'
       )
-      expect(records.map((b) => b.data)).toEqual([
-        expect.objectContaining({
-          errorCode: 'corrupt-document',
-          domain: 'settings',
-          outcome: 'known-failure',
-          actualRevision: 1,
-          rowRevision: 7
-        }),
-        expect.objectContaining({ domain: 'unknown' })
-      ])
-      expect(trace.match(/profile_state_write_refused/g)).toHaveLength(2)
+      const refusal = {
+        errorCode: 'corrupt-document',
+        domain: 'bots',
+        outcome: 'known-failure',
+        actualRevision: 1,
+        rowRevision: 7
+      }
+      expect(records.map((b) => b.data)).toMatchObject([refusal, refusal, { domain: 'unknown' }])
+      expect(trace.match(/profile_state_write_refused/g)).toHaveLength(3)
       expect(trace + JSON.stringify(records)).not.toContain(marker)
     } finally {
+      clock.mockRestore()
       setActiveSink(null)
       sink.close()
       db.db.close()

@@ -1,10 +1,10 @@
 import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
+import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '#shared/wsl-move/wsl-drive-unc-state-dispositions'
 import {
   recordCoalescedDurableCrashBreadcrumb,
   recordDurableCrashBreadcrumb
 } from '../../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { getSystemPowerState } from '../../../power/system-power-lifecycle'
-import { knownProfileStateSection } from '../recovery/profile-state-section-labels'
 import {
   encodeProfileStateWriterError,
   profileStateWriterFailureOutcome
@@ -45,11 +45,15 @@ export function recordProfileStateWriterSlow(
 
 export function recordProfileStateWriteRefusal(error: unknown): void {
   const data = encodeProfileStateWriterError(error)
-  const domain = knownProfileStateSection(data.domain)
+  const domain =
+    data.domain && Object.hasOwn(WSL_DRIVE_UNC_STATE_DISPOSITIONS, data.domain)
+      ? data.domain
+      : 'unknown'
+  const sqliteCode = data.sqliteCode ?? data.cause?.errcode ?? null
   const name = 'profile_state_write_refused'
   recordCoalescedDurableCrashBreadcrumb({
     name,
-    coalesceKey: `${name}:${data.code}:${domain}`,
+    coalesceKey: `${name}:${data.code}:${domain}:${sqliteCode}`,
     minIntervalMs: 10 * 60_000,
     data: {
       errorCode: data.code,
@@ -58,7 +62,7 @@ export function recordProfileStateWriteRefusal(error: unknown): void {
       expectedRevision: data.expectedRevision ?? null,
       actualRevision: data.actualRevision ?? null,
       rowRevision: data.rowRevision ?? null,
-      sqliteCode: data.sqliteCode ?? data.cause?.errcode ?? null
+      sqliteCode
     }
   })
 }

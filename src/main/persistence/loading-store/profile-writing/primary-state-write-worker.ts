@@ -287,9 +287,7 @@ export async function writePrimaryStateToDiskAsync(
       ? writeProfileStateInWorkerWithSealing(context, runtime.profileStateAuthority, wholeSessions)
       : writeSnapshotSync(context, { expectedGeneration: runtime.changes.generation }))
   } catch (error) {
-    if (!runtime.changes.lastSaveFailed) {
-      recordProfileStateWriteRefusal(error)
-    }
+    recordProfileStateWriteRefusal(error)
     runtime.changes.lastSaveFailed = true
     throw error
   }
