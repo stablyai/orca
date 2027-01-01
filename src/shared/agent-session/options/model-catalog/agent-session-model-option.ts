@@ -1,11 +1,14 @@
 import type { AgentSessionOptionChoice } from '../../agent-session-wire'
 
+export type AgentSessionModelGroup = { id: string; label: string }
+
 export type AgentSessionModelOption = {
   resolvedModel?: string | null
   effortsKnown?: false
   id: string
   label: string
   description?: string
+  group?: AgentSessionModelGroup
   isDefault: boolean
   /** A running model its listing lacks; never folded, nor counted when folding listed rows. */
   runningOnly?: true

@@ -60,7 +60,7 @@ const claudeHomebrewLag: SessionOptionsCliUpdate = {
 
 function picker(
   choices: SessionOptionSelectChoice[],
-  cliUpdate: SessionOptionsCliUpdate,
+  cliUpdate?: SessionOptionsCliUpdate,
   interact?: (frame: HTMLElement) => Promise<void>
 ) {
   return defineFixture({
@@ -106,3 +106,22 @@ export const codexManualUpdate = picker(codexChoices, codexUpdate('idle', false)
 export const codexSearchMatchesUnavailable = picker(codexChoices, codexUpdate('idle'), (frame) =>
   typeSearch(frame, 'gpt-6.2-astra')
 )
+
+const deepseek = { id: 'deepseek-official', label: 'DeepSeek' }
+const openRouter = { id: 'openrouter', label: 'OpenRouter' }
+const groupedChoices: SessionOptionSelectChoice[] = [
+  {
+    value: '["deepseek-official","deepseek-flash"]',
+    label: 'DeepSeek Flash (DeepSeek)',
+    group: deepseek
+  },
+  { value: '["deepseek-official","deepseek-pro"]', label: 'DeepSeek Pro', group: deepseek },
+  {
+    value: '["openrouter","deepseek-flash"]',
+    label: 'DeepSeek Flash (OpenRouter)',
+    group: openRouter
+  },
+  { value: 'saved-model', label: 'Saved model' }
+]
+export const grouped = picker(groupedChoices)
+export const groupedBefore = picker(groupedChoices.map(({ group: _group, ...choice }) => choice))

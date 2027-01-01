@@ -63,6 +63,7 @@ describe('agent model catalog off-main persistence', () => {
     const b = makeEntry('fp-b', 'model-b-1')
     const c = makeEntry('fp-c', 'model-c')
     const bUpdated = makeEntry('fp-b', 'model-b-2')
+    bUpdated.discovered!.models[0].group = { id: 'gateway', label: 'Gateway' }
 
     const emptyPatch = commitGitHubCacheRows({
       id: 1,
@@ -97,6 +98,7 @@ describe('agent model catalog off-main persistence', () => {
         ['fp-c', 'model-c'],
         ['fp-b', 'model-b-2']
       ])
+      expect(loaded[2].models[0].group).toEqual({ id: 'gateway', label: 'Gateway' })
     } finally {
       await reopened.close()
     }

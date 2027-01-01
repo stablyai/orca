@@ -27,7 +27,11 @@ type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 export function acpModelMenuModels(input: {
   dialect: Pick<
     AcpDialect,
-    'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies' | 'wireEffortValue'
+    | 'fallbackModelGroup'
+    | 'modelEfforts'
+    | 'familyEfforts'
+    | 'modelVariantFamilies'
+    | 'wireEffortValue'
   >
   modelOption: SelectOption | null
   effortOption: SelectOption | null
@@ -75,8 +79,10 @@ export function acpModelMenuModels(input: {
         : (modelOption || effortOption) && !advertised
           ? { efforts: [], effortsKnown: false as const }
           : { efforts: [] }
+    const group = model.group ?? dialect.fallbackModelGroup?.(model.id)
     return {
       ...model,
+      ...(group ? { group } : {}),
       isDefault: false,
       // Fall back to the running session's menu when the advertised menu is empty.
       ...(advertised && (advertised.efforts.length > 0 || model.id !== currentModel)
@@ -187,6 +193,7 @@ export function acpEffortAvailability(
 export function buildAcpOptionsMenu(
   dialect: Pick<
     AcpDialect,
+    | 'fallbackModelGroup'
     | 'modelEfforts'
     | 'familyEfforts'
     | 'modelVariantFamilies'
