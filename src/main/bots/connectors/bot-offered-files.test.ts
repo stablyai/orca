@@ -43,14 +43,14 @@ const left = async () => {
   return all.filter((one) => one.isFile()).length
 }
 function cloud(status: number) {
-  const asked: { method?: string; body: string; length: string | null }[] = []
+  const asked: { method?: string; body: string }[] = []
   const request: typeof fetch = async (_url, init) => {
+    // Electron sends the length itself, and nothing at all where a header names it.
+    if (new Headers(init?.headers).has('content-length')) {
+      throw new Error('net::ERR_INVALID_ARGUMENT')
+    }
     const body = await new Response(init?.body).text()
-    asked.push({
-      method: init?.method,
-      body,
-      length: new Headers(init?.headers).get('content-length')
-    })
+    asked.push({ method: init?.method, body })
     return new Response(null, { status })
   }
   return { asked, request }
@@ -63,7 +63,7 @@ it('sends the bytes that were offered, whatever becomes of the file', async () =
   expect(await keepOffer(offer, await sendingFile(file), 4)).toBeNull()
   const { asked, request } = cloud(204)
   expect(await answerOffer(wanted, open, request)).toBe(true)
-  expect(asked).toEqual([{ method: 'PUT', body: 'figs', length: '4' }])
+  expect(asked).toEqual([{ method: 'PUT', body: 'figs' }])
   expect(await left()).toBe(0)
   // Nothing is there any more.
   expect(await answerOffer(wanted, open, request)).toBe(false)

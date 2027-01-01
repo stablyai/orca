@@ -116,11 +116,7 @@ export async function answerOffer(
   const bytes = offer ? await readFile(offer.path).catch(() => null) : null
   const response = await request(url, {
     method: bytes ? 'PUT' : 'DELETE',
-    headers: {
-      authorization: `Bearer ${ticket}`,
-      // Behind a proxy with a password nothing else says it, and the cloud takes none without.
-      ...(bytes ? { 'content-length': String(bytes.length) } : {})
-    },
+    headers: { authorization: `Bearer ${ticket}` },
     ...(bytes ? { body: new Uint8Array(bytes) } : {}),
     redirect: 'error',
     signal: AbortSignal.timeout(SEND_WITHIN_MS)
