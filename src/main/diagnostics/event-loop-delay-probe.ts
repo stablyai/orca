@@ -1,5 +1,5 @@
 import { appendFile } from 'node:fs/promises'
-import { loadavg } from 'node:os'
+import { freemem, loadavg } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
@@ -45,6 +45,7 @@ const MAIN_STALL_SUMMARY: EventLoopStallSummaryOptions = {
 }
 /** Long enough to fit a SQL statement's leading clause, short enough to keep the span small. */
 const SYNC_CALL_LABEL_CHARS = 160
+const BYTES_PER_MB = 1024 * 1024
 
 export type EventLoopDelayWindow = {
   process: 'main' | 'orcad'
@@ -86,6 +87,12 @@ export function traceStallWindow(
         'eventLoop.cpuMs': window.cpuMs,
         'eventLoop.uncountedMaxGapMs': window.uncountedMaxGapMs,
         'eventLoop.idleTickMaxCpuMs': window.idleTickMaxCpuMs,
+        ...(window.minRssBytes === undefined
+          ? {}
+          : { 'eventLoop.minRssMB': Math.round(window.minRssBytes / BYTES_PER_MB) }),
+        ...(window.rssBytesAtMaxGap === undefined
+          ? {}
+          : { 'eventLoop.rssMBAtMaxGap': Math.round(window.rssBytesAtMaxGap / BYTES_PER_MB) }),
         ...(window.maxGapWallDriftMs === undefined
           ? {}
           : { 'eventLoop.maxGapWallDriftMs': window.maxGapWallDriftMs }),
@@ -123,7 +130,9 @@ export function traceStallWindow(
           ? {}
           : { 'host.onBatteryPower': powerContext.onBatteryPower }),
         // A busy machine starves main without main doing anything; Windows reports no load average.
-        ...(process.platform === 'win32' ? {} : { 'host.loadAvg1m': loadavg()[0] })
+        ...(process.platform === 'win32' ? {} : { 'host.loadAvg1m': loadavg()[0] }),
+        // Free physical memory tells paging apart from host contention where loadAvg1m is missing.
+        'host.freeMemMB': Math.round(freemem() / BYTES_PER_MB)
       }
     }).end()
   }
@@ -213,7 +222,8 @@ export function startEventLoopDelayProbe(
   const schedule = (delayMs: number): void => {
     setTimeout(() => {
       const now = performance.now()
-      const nextDelayMs = stallSummary?.tick(now, mainThreadCpuMs(), Date.now()) ?? TICK_MS
+      const nextDelayMs =
+        stallSummary?.tick(now, mainThreadCpuMs(), Date.now(), process.memoryUsage.rss()) ?? TICK_MS
       delayReport?.(now)
       schedule(nextDelayMs)
     }, delayMs).unref?.()
