@@ -1,3 +1,4 @@
+import type { StructuredLaunchRequest } from './structured-agent-account-route'
 // Build agent launch resolvers with production composition over test doubles so tests exercise the shared path.
 
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
@@ -125,12 +126,14 @@ function withTestSpawnToken<L>(
     identity: AgentSessionJournalIdentity
     spawnToken?: string | null
     permissionMode?: AgentChatPermissionChoice
+    resumeAccount?: StructuredLaunchRequest['resumeAccount']
   }) => {
     const spawnToken = input.spawnToken === undefined ? defaultToken : input.spawnToken
     return spawnToken === null
       ? read(input.identity)
       : resolve({
           identity: input.identity,
+          resumeAccount: input.resumeAccount,
           spawnToken,
           ...(input.permissionMode ? { permissionMode: input.permissionMode } : {})
         })

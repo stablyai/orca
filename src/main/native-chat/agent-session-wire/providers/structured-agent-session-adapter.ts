@@ -1,3 +1,4 @@
+import type { ClaudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 import type {
   AgentJournalMcpApp,
   McpAppToolResult
@@ -155,6 +156,7 @@ export type StructuredAgentSessionAcquireInput = Pick<
 > &
   Partial<Omit<StructuredAgentSessionStartupAttempt, 'identity' | 'fence' | 'spawnToken'>> & {
     targetAccount?: TargetAccount
+    resumeAccount?: ClaudeChatAccount
     restartAccountCurrent?: RestartAccountCheck
     startedFor?: string | undefined
     passiveRelayRebind?: boolean | undefined

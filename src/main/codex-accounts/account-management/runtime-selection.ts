@@ -4,6 +4,7 @@ import {
   accountDistroKey
 } from '#shared/agent-accounts/runtime-selection'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { manualAccountMovesEnabled } from '../../runtime/agent-session/launch/structured-agent-account-route'
 import {
   withMatchingHostPick,
   type CodexManagedAccount,
@@ -64,8 +65,8 @@ export function setSelectedCodexAccountIdForTarget(
 ): CodexManagedAccountRuntimeSelection {
   const normalizedTarget = normalizeCodexAccountSelectionTarget(target)
   if (normalizedTarget.runtime === 'host') {
-    const nextPick = by ? { id: accountId, by } : selection.hostPick
-    return withMatchingHostPick(accountId, { ...selection.wsl }, nextPick)
+    const keep = by === 'person' && manualAccountMovesEnabled('codex')
+    return withMatchingHostPick(accountId, { ...selection.wsl }, selection.hostPick, by, keep)
   }
   if (write === 'registration' && !by) {
     const current = resolveRuntimeSelection(selection, normalizedTarget)

@@ -1,3 +1,4 @@
+import { manualAccountMovesEnabled } from '../../providers/accounts/manual-account-moves'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   resolveRuntimeSelection,
@@ -71,8 +72,8 @@ export function setSelectedClaudeAccountIdForTarget(
 ): ClaudeManagedAccountRuntimeSelection {
   const normalizedTarget = normalizeClaudeAccountSelectionTarget(target)
   if (normalizedTarget.runtime === 'host') {
-    const nextPick = by ? { id: accountId, by } : selection.hostPick
-    return withMatchingHostPick(accountId, { ...selection.wsl }, nextPick)
+    const keep = by === 'person' && manualAccountMovesEnabled('claude')
+    return withMatchingHostPick(accountId, { ...selection.wsl }, selection.hostPick, by, keep)
   }
   if (accountId === null && normalizedTarget.wslDistro === null) {
     return withMatchingHostPick(
@@ -94,7 +95,10 @@ export function removeClaudeAccountIdFromSelection(
     nextWsl[distro] = selectedId === accountId ? null : selectedId
   }
   const host = selection.host === accountId ? null : selection.host
-  return withMatchingHostPick(host, nextWsl, selection.hostPick)
+  const pick = selection.hostPick
+  const kept = selection.host === accountId && pick?.id === accountId && pick.keep
+  const next = kept && manualAccountMovesEnabled('claude') ? { ...pick, id: null } : pick
+  return withMatchingHostPick(host, nextWsl, next)
 }
 
 function matchesTarget(
