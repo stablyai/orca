@@ -382,18 +382,17 @@ export class MuseMspSession {
     if (!this._mspSessionId) {
       throw new Error('Muse MSP session is not open')
     }
-    const switched = this.modelEvidence.beginSwitch()
     const applied = await applyMuseMspOption({
       connection: this.connection,
       sessionId: this._mspSessionId,
       key,
       value,
       entries: this.catalogEntries,
+      modelEvidence: this.modelEvidence,
       signal
     })
     if (key === 'model') {
       this.currentModel = value
-      switched(value)
       this.timeline.setActiveModel(value)
     } else if (key === 'effort') {
       this.currentEffort = value

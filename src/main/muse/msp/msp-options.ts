@@ -7,6 +7,7 @@ import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-sessi
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { StructuredAgentSessionModelEvidence } from '../../native-chat/agent-session-wire/options/structured-agent-session-model-evidence'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { StructuredAgentSessionDispatchInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { MspConnection } from './msp-connection'
@@ -160,10 +161,12 @@ export async function applyMuseMspOption(input: {
   key: string
   value: string
   entries: readonly MspModelCatalogEntry[]
+  modelEvidence: StructuredAgentSessionModelEvidence
   signal?: AbortSignal
 }): Promise<Readonly<Record<string, string>>> {
   const { connection, sessionId, key, value, entries, signal } = input
   if (key === 'model') {
+    const switched = input.modelEvidence.beginSwitch()
     await connection.command(
       'session/setModel',
       {
@@ -172,6 +175,7 @@ export async function applyMuseMspOption(input: {
       },
       { signal }
     )
+    switched(value)
     return { model: value }
   }
   if (key === 'effort') {
