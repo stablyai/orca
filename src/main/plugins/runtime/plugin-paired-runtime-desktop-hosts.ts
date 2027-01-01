@@ -72,7 +72,9 @@ export function createDesktopPluginPairedRuntimeHosts(
           ...(signal ? { signal } : {}),
           wake: true,
           personAsked: true,
-          onDispatched: beforeEffect
+          // Recheck plugin consent on the connection immediately before the request is written.
+          // `onDispatched` is too late: it observes a mutation that has already left Orca.
+          prepareGuard: async () => () => beforeEffect()
         }
       )
       if (!response.ok) {

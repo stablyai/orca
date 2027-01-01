@@ -139,6 +139,37 @@ it('isolates paired project failures and exposes only credential-free remote ide
   expect(JSON.stringify(result)).not.toContain('secret-token')
 })
 
+it('marks project results incomplete when paired host discovery fails', async () => {
+  const paired: PluginPairedRuntimeHosts = {
+    list: async () => {
+      throw new Error('paired host catalog unavailable')
+    },
+    call: async () => {
+      throw new Error('unexpected host read')
+    },
+    effect: async () => {
+      throw new Error('unexpected mutation')
+    }
+  }
+
+  await expect(
+    listPluginProjects(async () => ({ repos: [repo('local')] }), { pairedRuntimes: paired })
+  ).resolves.toEqual({
+    projects: [
+      {
+        id: 'local',
+        name: 'local',
+        kind: 'git',
+        hostId: 'local',
+        path: '/local',
+        hidden: false,
+        gitRemoteIdentity: { canonicalKey: 'forge.example/acme/local' }
+      }
+    ],
+    truncated: true
+  })
+})
+
 it('keeps the project limit and replaces a retained runtime twin in place', async () => {
   const hostId = toRuntimeExecutionHostId('wsl:Ubuntu')
   const local = Array.from({ length: PLUGIN_PROJECT_LIST_LIMIT }, (_, index) =>
@@ -773,8 +804,8 @@ it('reports an uncertain result without inviting a duplicate after creation disp
           path: `/worktrees/issue-${ordinal}`,
           displayName: 'issue'
         })
-        throw Object.assign(new Error('The paired Orca server disconnected.'), {
-          code: 'remote_runtime_unavailable'
+        throw Object.assign(new Error('The paired Orca server did not answer in time.'), {
+          code: 'runtime_timeout'
         })
       }
       throw new Error(`unexpected ${method}`)

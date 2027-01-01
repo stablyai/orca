@@ -47,7 +47,7 @@ export function pluginPairedRuntimeRpc(
         (method === 'worktree.create' || method === 'agent.launch') &&
         error instanceof Error &&
         'code' in error &&
-        error.code === 'remote_runtime_unavailable' &&
+        (error.code === 'remote_runtime_unavailable' || error.code === 'runtime_timeout') &&
         !requestWasNotSent(error)
       ) {
         throw new PluginRuntimeMutationOutcomeUnknownError(

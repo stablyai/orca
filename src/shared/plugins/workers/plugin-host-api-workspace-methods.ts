@@ -137,8 +137,10 @@ const projectListResult = lazyZodSchema(() =>
            *  run. Absent before host API 1.9. */
           hidden: z.boolean().optional(),
           /** Credential-free Git remote identity. Only the canonical host/path key is exposed;
-           *  raw remote URLs never cross the plugin boundary. Null means no usable network remote,
-           *  and absence means Orca has not resolved it. Since host API 1.12. */
+           *  raw remote URLs never cross the plugin boundary. Because the key omits a custom port,
+           *  preserve this row's `id` and `hostId` when acting on it instead of using the key as a
+           *  unique project id. Null means no usable network remote, and absence means Orca has not
+           *  resolved it. Since host API 1.12. */
           gitRemoteIdentity: z
             .object({ canonicalKey: z.string().min(1).max(ID_MAX) })
             .nullable()
@@ -307,7 +309,7 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'project.list': spec({
     summary:
-      'Lists your projects (repositories and folders) on this Orca and, from host API 1.12, every reachable paired Orca server or WSL host; `skippedHosts` reports partial results. `gitRemoteIdentity.canonicalKey` identifies a Git remote without exposing its URL or credentials. `id` is what `workspace.list` rows name as `projectId`, and `hostId` is `local`, `ssh:…` or `runtime:…`.',
+      "Lists your projects (repositories and folders) on this Orca and, from host API 1.12, every reachable paired Orca server or WSL host; `skippedHosts` reports partial results. `gitRemoteIdentity.canonicalKey` identifies a Git remote without exposing its URL or credentials, but can collide when servers differ only by port, so callers must preserve the selected row's `id` and `hostId`. `id` is what `workspace.list` rows name as `projectId`, and `hostId` is `local`, `ssh:…` or `runtime:…`.",
     since: 7,
     extendedSince: { gitRemoteIdentity: 12, skippedHosts: 12 },
     scope: 'any-workspace',

@@ -12,8 +12,8 @@ function unsupportedRelayedOption(
   envelope: Rpc.RuntimeOrchestrationEnvelope | undefined,
   options: CallOptions | undefined
 ): string | null {
-  if (options?.prepareGuard || options?.prepareRequest) {
-    return 'a request guard'
+  if (options?.prepareRequest) {
+    return 'request rewriting'
   }
   // The relay names the host itself; an orchestration envelope's fences were minted for one runtime.
   const fenced = Object.entries(envelope ?? {}).some(
@@ -77,6 +77,7 @@ export function callRelayedRuntimeEnvironment(
       ? { orchestrationRequestId: envelope.orchestrationRequestId }
       : {}),
     signal: options?.signal,
+    prepareGuard: options?.prepareGuard,
     onDispatched: options?.onDispatched
   })
   if (!relayed) {

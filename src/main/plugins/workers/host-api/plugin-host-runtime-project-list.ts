@@ -4,19 +4,19 @@ import type { PluginHostResult } from '#shared/plugins/workers/plugin-host-api'
 import type { PluginPairedRuntimeHosts } from './plugin-paired-runtime-hosts'
 import { projectPluginProjects, type PluginProjectRow } from './plugin-project-listing'
 
-export const PLUGIN_RUNTIME_PROJECT_LIST_TIMEOUT_MS = 3000
+const PLUGIN_RUNTIME_PROJECT_LIST_TIMEOUT_MS = 3000
 
-export type PluginSkippedProjectHost = NonNullable<
+type PluginSkippedProjectHost = NonNullable<
   PluginHostResult<'project.list'>['skippedHosts']
 >[number]
 
-export type PluginRuntimeProjectListing = {
+type PluginRuntimeProjectListing = {
   hostId: string
   projects: PluginProjectRow[]
   truncated: boolean
 }
 
-export type PluginRuntimeProjectListings = {
+type PluginRuntimeProjectListings = {
   hosts: PluginRuntimeProjectListing[]
   skipped: PluginSkippedProjectHost[]
   hostsTruncated: boolean
@@ -72,7 +72,16 @@ export async function listPluginRuntimeProjects(
     return { hosts: [], skipped: [], hostsTruncated: false }
   }
   signal?.throwIfAborted()
-  const allHosts = await pairedHosts.list().catch(() => [])
+  let allHosts: Awaited<ReturnType<PluginPairedRuntimeHosts['list']>>
+  try {
+    allHosts = await pairedHosts.list()
+  } catch (error) {
+    if (signal?.aborted) {
+      throw error
+    }
+    // Discovery itself failed, so an empty list is partial rather than authoritative.
+    return { hosts: [], skipped: [], hostsTruncated: true }
+  }
   signal?.throwIfAborted()
   const environments = allHosts.slice(0, PLUGIN_PROJECT_LIST_LIMIT)
   const results = await Promise.all(

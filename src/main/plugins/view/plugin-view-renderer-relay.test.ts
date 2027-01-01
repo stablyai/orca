@@ -23,7 +23,7 @@ vi.mock('electron', () => ({ ipcMain: ipc.ipcMain }))
 import {
   PLUGIN_VIEW_CANCEL_CHANNEL,
   PLUGIN_VIEW_REQUEST_CHANNEL
-} from '../../../shared/plugins/view/plugin-view-protocol'
+} from '#shared/plugins/view/plugin-view-protocol'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 
 it('cancels the exact renderer request and releases listeners when its signal aborts', async () => {

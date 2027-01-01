@@ -187,9 +187,21 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
       // A paired host's terminal handle is not a local terminal id. Returning it could let a
       // plugin address an unrelated local terminal with the same handle.
       if (isWslOrcadEnvironmentId(project.environmentId)) {
-        const { worktree } = worktreeShowAnswer.parse(
-          await call('worktree.show', { worktree: `id:${launched.worktreeId}` })
-        )
+        let worktree: z.output<typeof worktreeRecord>
+        try {
+          ;({ worktree } = worktreeShowAnswer.parse(
+            await call('worktree.show', { worktree: `id:${launched.worktreeId}` })
+          ))
+        } catch (error) {
+          const locator = composeWorktreeHostIdentity(project.hostId, launched.worktreeId)
+          throw new PluginHostCallError(
+            'action_failed',
+            `the agent was launched and the workspace was created: ${locator}; Orca could not confirm its canonical workspace id. Do not repeat the operation; ask the operator to inspect the selected host directly`,
+            undefined,
+            error instanceof Error ? error.message : undefined,
+            { cause: error }
+          )
+        }
         const workspaceId = projectListedId(project, worktree)
         await showCreatedWslWorkspace(ctx, project, workspaceId, open)
         return { workspaceId }

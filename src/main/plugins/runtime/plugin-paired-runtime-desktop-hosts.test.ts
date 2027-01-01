@@ -129,3 +129,31 @@ it('preserves proof that an unavailable workspace mutation was not sent', async 
     data: { requestSent: false }
   })
 })
+
+it('rechecks consent before writing a paired-host mutation', async () => {
+  let sent = false
+  callRuntimeEnvironment.mockImplementation(async (...args: unknown[]) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the production call's final argument is the complete CallOptions object this boundary observes.
+    const options = args.at(-1) as {
+      prepareGuard?: () => Promise<() => void>
+    }
+    const commit = await options.prepareGuard?.()
+    commit?.()
+    sent = true
+    return { id: 'worktree.create', ok: true, result: {} }
+  })
+
+  await expect(
+    createDesktopPluginPairedRuntimeHosts('/profile').effect(
+      'paired-server',
+      'worktree.create',
+      {},
+      {
+        beforeEffect: () => {
+          throw new Error('consent revoked')
+        }
+      }
+    )
+  ).rejects.toThrow('consent revoked')
+  expect(sent).toBe(false)
+})

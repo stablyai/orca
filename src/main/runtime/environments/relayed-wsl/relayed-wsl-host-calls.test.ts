@@ -35,6 +35,17 @@ vi.mock('./relayed-wsl-host-connection', () => ({
   relistRelayedWslHostsOnNextReady: () => {},
   relayedWslHostConnection: (environmentId: string, connection: unknown) => ({
     request: async (...args: unknown[]) => {
+      const options = args.at(-1)
+      if (
+        typeof options === 'object' &&
+        options !== null &&
+        'prepareGuard' in options &&
+        typeof options.prepareGuard === 'function'
+      ) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test guard deliberately ignores the connection value, as the plugin consent guard does.
+        const commit = await options.prepareGuard(undefined as never)
+        commit()
+      }
       sent.push([environmentId, connection, ...args])
       const thrown = rejection.next
       rejection.next = null
@@ -95,6 +106,20 @@ beforeEach(() => {
 })
 
 describe('relayed WSL host calls', () => {
+  it('refuses a relayed mutation before it reaches the paired machine', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+
+    await expect(
+      callRelayedWslHost('/data', target, {
+        method: 'worktree.create',
+        prepareGuard: async () => () => {
+          throw new Error('consent revoked')
+        }
+      })
+    ).rejects.toThrow('consent revoked')
+    expect(sent).toEqual([])
+  })
+
   it('refuses a disconnected machine, and sends a vouched one the call naming its host', async () => {
     snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
     disconnected.add('windows')
