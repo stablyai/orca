@@ -9,7 +9,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { getStatus } from '../../source-control/status/status-read'
@@ -174,37 +174,44 @@ it('keeps an untracked file in an ignored submodule that the target replaces wit
   expect(readFileSync(join(repo, 'replaced', 'new'), 'utf8')).toBe('mine\n')
 })
 
-it('keeps files ignored by a submodule that the target replaces with a file', async () => {
-  git('init', '-q', 'lib')
-  writeFileSync(join(repo, 'lib', '.gitignore'), '*.env\n')
-  git('-C', 'lib', 'add', '.gitignore')
-  git(
-    '-C',
-    'lib',
-    '-c',
-    'user.name=Dev',
-    '-c',
-    'user.email=dev@example.invalid',
-    'commit',
-    '-qm',
-    'ignore local configs'
-  )
-  git('submodule', 'add', './lib', 'lib')
+it.each([
+  { change: 'replaces the submodule', file: 'deps/lib', ignored: 'local.env', refused: true },
+  { change: 'replaces its parent folder', file: 'deps', ignored: 'local.env', refused: true },
+  { change: 'replaces its parent', file: 'deps', ignored: 'nested/local.env', refused: true },
+  { change: 'only removes the submodule', file: 'other', ignored: 'local.env', refused: false }
+])('keeps $ignored in a submodule when the target $change', async ({ file, ignored, refused }) => {
+  const identity = ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.invalid']
+  for (const path of ['deps/lib/nested', 'deps/lib']) {
+    git('init', '-q', path)
+    writeFileSync(join(repo, path, '.gitignore'), '*.env\n')
+    git('-C', path, 'add', '.gitignore')
+    git('-C', path, ...identity, 'commit', '-qm', 'ignore local configs')
+  }
+  git('-C', 'deps/lib', 'submodule', 'add', './nested', 'nested')
+  git('-C', 'deps/lib', ...identity, 'commit', '-qm', 'add nested')
+  git('submodule', 'add', './deps/lib', 'deps/lib')
   git('submodule', 'absorbgitdirs')
   git('config', 'submodule.recurse', 'false')
   git('commit', '-qm', 'add lib')
   git('checkout', '-q', '-B', 'feat')
-  git('rm', '-q', 'lib')
-  writeFileSync(join(repo, 'lib'), 'replacement\n')
-  git('add', 'lib')
-  git('commit', '-qm', 'replace lib')
+  git('rm', '-q', 'deps/lib')
+  rmSync(join(repo, 'deps'), { recursive: true, force: true })
+  mkdirSync(dirname(join(repo, file)), { recursive: true })
+  writeFileSync(join(repo, file), 'replacement\n')
+  git('add', file)
+  git('commit', '-qm', 'drop lib')
   git('checkout', '-q', 'main')
-  git('submodule', 'update', '-q', '--init')
-  const localConfig = join(repo, 'lib', 'local.env')
+  git('submodule', 'update', '-q', '--init', '--recursive')
+  const localConfig = join(repo, 'deps', 'lib', ignored)
   writeFileSync(localConfig, 'MINE=1\n')
 
-  await expect(switchToFeat()).rejects.toThrow(BranchSwitchRefusedError)
-  expect(git('branch', '--show-current')).toBe('main')
+  const switching = switchToFeat()
+  await (refused
+    ? expect(switching).rejects.toThrow(
+        'Commit, stash or clean the changes inside submodule deps/lib before switching branches.'
+      )
+    : switching)
+  expect(git('branch', '--show-current')).toBe(refused ? 'main' : 'feat')
   expect(readFileSync(localConfig, 'utf8')).toBe('MINE=1\n')
 })
 
