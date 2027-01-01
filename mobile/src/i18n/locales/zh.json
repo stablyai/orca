@@ -4459,7 +4459,7 @@
       "agentStarting": "智能体仍在启动",
       "agentStillWorking": "智能体仍在工作",
       "answerUnconfirmed": "你的回答已记录，但智能体未确认",
-      "antigravityNotSignedIn": "尚未登录 Antigravity。请在设置 → 账户 → Antigravity中登录，然后重新发送消息",
+      "antigravityNotSignedIn": "尚未登录 Antigravity。请在设置 → 账户 → Antigravity 中登录，然后重新发送消息",
       "antigravitySystemNotSignedIn": "Antigravity 尚未登录，请在运行此聊天的电脑上运行 `agy` 登录，然后重新发送消息",
       "argumentsMissingValue": "已保存的参数需要为 {{option}} 指定一个值",
       "argumentsMultipleValues": "已保存的参数为 {{option}} 指定了多个值",
@@ -6564,7 +6564,7 @@
       "linearSettingsLink": "打开 Linear 设置",
       "linearTeam": "Linear 团队",
       "origin": "origin",
-      "personalApiKey": "个人API密钥",
+      "personalApiKey": "个人 API 密钥",
       "repository": "仓库",
       "team": "团队",
       "title": "标题",
@@ -9625,7 +9625,7 @@
       "deleteWorkerRunning": "它的文件夹中仍有一个不是由它启动的工作者在运行。请先停止它，再删除 bot",
       "deleteSharedWorkspace": "另一个 bot 正在使用这个 bot 的工作区，因此无法删除",
       "deleteTrashFailed": "无法将它的文件移到废纸篓，因此未删除任何内容",
-      "deleteRecycleBinFailed": "无法将它的文件移到回收站，因此未删除任何内容",
+      "deleteRecycleBinFailed": "可能仍有程序打开着它的某个文件，因此未删除任何内容。请关闭该程序，然后重试",
       "deleteUnfinished": "这个 bot 的一个聊天无法删除。请再次删除 bot 以完成操作"
     },
     "setup": {
