@@ -51,6 +51,8 @@ export async function markGrokFolderTrusted(
   const release = await lock(trustFile, {
     lockfilePath: `${trustFile}.orca-lock`,
     realpath: false,
+    // Losing the lock mid-write can break the file; a lock left by a crash only means Grok asks.
+    stale: 60_000,
     retries: { retries: 50, factor: 1, minTimeout: 20, maxTimeout: 40, randomize: true }
   })
   try {
