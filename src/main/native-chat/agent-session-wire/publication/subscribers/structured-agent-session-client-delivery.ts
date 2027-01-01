@@ -7,7 +7,10 @@ import type { StructuredAgentSessionConversations } from '../../host/structured-
 import { StructuredAgentSessionSavedStatus } from '../../observations/structured-agent-session-saved-status'
 import { createStructuredAgentSessionHostRequestFailures } from '../../observations/structured-agent-session-host-request-failures'
 import { createStructuredAgentSessionCommandReads } from '../../options/structured-agent-session-command-reads'
-import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
@@ -217,6 +220,11 @@ export class StructuredAgentSessionClientDelivery {
       this.queue.onJournalActivity(sessionId, false)
     }
   }
+
+  handoverBegan = (sessionId: string, send: AgentJournalSubmission): void =>
+    this.sendSettlement.handoverBegan(sessionId, send, () =>
+      this.settlementReading(sessionId, this.requireJournal(sessionId))
+    )
 
   /** Publish generation-end evidence even without cleanup rows; wake queue without renewing idle time.
    * restate rebaselines readers after fence movement. */
