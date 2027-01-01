@@ -29453,7 +29453,13 @@
       "onHostSignedOut": "Anmeldung auf {{host}}, abgemeldet",
       "signIn": "Anmelden",
       "hereOnly": "Anmeldung dieses Rechners",
-      "onHostOnly": "Anmeldung auf {{host}}"
+      "onHostOnly": "Anmeldung auf {{host}}",
+      "alsoThisComputer": "Auch die Anmeldung dieses Rechners",
+      "alsoOnHost": "Auch die Anmeldung auf {{host}}",
+      "duplicateHiddenNotice": "{{cliLogin}} ist ausgeblendet, da sie mit {{account}} übereinstimmt.",
+      "showInList": "In Liste anzeigen",
+      "hideFromList": "Aus Liste ausblenden",
+      "hideFromListHint": "Diese doppelte Zeile ohne Abmeldung ausblenden."
     }
   },
   "fileSearch": {

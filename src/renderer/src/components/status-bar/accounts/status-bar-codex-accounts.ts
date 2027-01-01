@@ -1,4 +1,5 @@
 import { resolveRuntimeSelection } from '#shared/agent-accounts/runtime-selection'
+import { resolveCodexCliLoginDuplicateDisplay } from '#shared/agent-accounts/codex/codex-cli-login-duplicate'
 import {
   getManagedAccountDisplayName,
   getManagedAccountPrimaryLabel
@@ -19,7 +20,8 @@ import {
   getCodexStatusWslKey,
   type CodexStatusRuntimeTarget,
   type CodexStatusSwitchGroup,
-  type StatusSwitchGroupOptions
+  type CodexStatusSwitchGroupOptions,
+  type CodexStatusSwitchTarget
 } from './status-bar-runtime-targets'
 
 type CodexStatusAccount = CodexRateLimitAccountsState['accounts'][number]
@@ -109,47 +111,71 @@ function getCodexStatusAccountsForTarget(
   )
 }
 
+function buildCodexStatusGroupTargets(
+  state: CodexRateLimitAccountsState,
+  target: CodexStatusRuntimeTarget,
+  options: CodexStatusSwitchGroupOptions
+): CodexStatusSwitchTarget[] {
+  const activeId = getCodexStatusSelection(state, target)
+  const accountsForTarget = getCodexStatusAccountsForTarget(state, target)
+  const systemDefaultLabel = cliLoginLabel('codex', translate)
+  const duplicate = resolveCodexCliLoginDuplicateDisplay({
+    runtime: target.runtime,
+    systemDefault: state.systemDefault,
+    accounts: accountsForTarget,
+    activeAccountId: activeId,
+    systemDefaultNeedsSignIn: options.systemDefaultNeedsSignIn,
+    showDuplicate: options.showDuplicateCliLogin === true
+  })
+  const savedTargets: CodexStatusSwitchTarget[] = accountsForTarget.map((account) => {
+    const alsoSystemDefault = duplicate.mergedIntoSavedAccountId === account.id
+    const systemDefaultActive = alsoSystemDefault && activeId === null
+    return {
+      id: account.id,
+      label: getCodexAccountDisplayLabel(account, accountsForTarget),
+      name: getManagedAccountPrimaryLabel(account),
+      detail:
+        [
+          account.displayName ? account.email : null,
+          getCodexAccountDisplayDetail(account, accountsForTarget)
+        ]
+          .filter(Boolean)
+          .join(' · ') || null,
+      active: account.id === activeId || systemDefaultActive,
+      ...(alsoSystemDefault ? { alsoSystemDefault: true } : {}),
+      ...(systemDefaultActive ? { systemDefaultActive: true } : {}),
+      runtimeTarget: target
+    }
+  })
+  if (duplicate.hideSystemDefaultRow) {
+    return savedTargets
+  }
+  return [
+    {
+      id: null,
+      label: systemDefaultLabel,
+      name: systemDefaultLabel,
+      detail: null,
+      active: activeId === null,
+      runtimeTarget: target
+    },
+    ...savedTargets
+  ]
+}
+
 export function buildCodexStatusSwitchGroups(
   state: CodexRateLimitAccountsState,
   currentTarget: CodexStatusRuntimeTarget,
-  options: StatusSwitchGroupOptions = {}
+  options: CodexStatusSwitchGroupOptions = {}
 ): CodexStatusSwitchGroup[] {
   const groups: CodexStatusSwitchGroup[] = []
   const normalizedCurrentTarget = normalizeCodexStatusRuntimeTarget(state, currentTarget)
-  const makeGroup = (target: CodexStatusRuntimeTarget): CodexStatusSwitchGroup => {
-    const activeId = getCodexStatusSelection(state, target)
-    const accountsForTarget = getCodexStatusAccountsForTarget(state, target)
-    const systemDefaultLabel = cliLoginLabel('codex', translate)
-    return {
-      key: getCodexStatusRuntimeKey(target),
-      label: getCodexStatusRuntimeLabel(target, options.hostLabel),
-      runtimeTarget: target,
-      targets: [
-        {
-          id: null,
-          label: systemDefaultLabel,
-          name: systemDefaultLabel,
-          detail: null,
-          active: activeId === null,
-          runtimeTarget: target
-        },
-        ...accountsForTarget.map((account) => ({
-          id: account.id,
-          label: getCodexAccountDisplayLabel(account, accountsForTarget),
-          name: getManagedAccountPrimaryLabel(account),
-          detail:
-            [
-              account.displayName ? account.email : null,
-              getCodexAccountDisplayDetail(account, accountsForTarget)
-            ]
-              .filter(Boolean)
-              .join(' · ') || null,
-          active: account.id === activeId,
-          runtimeTarget: target
-        }))
-      ]
-    }
-  }
+  const makeGroup = (target: CodexStatusRuntimeTarget): CodexStatusSwitchGroup => ({
+    key: getCodexStatusRuntimeKey(target),
+    label: getCodexStatusRuntimeLabel(target, options.hostLabel),
+    runtimeTarget: target,
+    targets: buildCodexStatusGroupTargets(state, target, options)
+  })
 
   groups.push(makeGroup({ runtime: 'host', wslDistro: null }))
 
@@ -230,12 +256,15 @@ function withCodexDisplayName(
 }
 
 function getCodexStatusAccountsFromSettings(
-  settings: CodexStatusAccountSettings | null | undefined
+  settings: CodexStatusAccountSettings | null | undefined,
+  runtimeState: CodexRateLimitAccountsState
 ): CodexRateLimitAccountsState | null {
   if (!settings) {
     return null
   }
   return {
+    // Keep live ~/.codex identity from the host roster alongside fresh settings selection.
+    ...(runtimeState.systemDefault ? { systemDefault: runtimeState.systemDefault } : {}),
     accounts: settings.codexManagedAccounts
       .map((account) => ({
         id: account.id,
@@ -274,5 +303,5 @@ export function resolveCodexStatusAccountState(
   if (ownerEnvironmentId) {
     return runtimeState
   }
-  return getCodexStatusAccountsFromSettings(settings) ?? runtimeState
+  return getCodexStatusAccountsFromSettings(settings, runtimeState) ?? runtimeState
 }

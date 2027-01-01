@@ -73,6 +73,7 @@ export function AccountsPane({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const showDuplicateCodexCliLogin = useAppStoreKey('showDuplicateCodexCliLogin')
   const codexRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.codex)
   const codexRateLimitTarget = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.codexTarget)
   const miniMaxRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.minimax)
@@ -288,6 +289,8 @@ export function AccountsPane({
         accountVisibilityOptions
       ),
     ...codexStatus,
+    showDuplicateCodexCliLogin,
+    setShowDuplicateCodexCliLogin: appStoreActions.setShowDuplicateCodexCliLogin,
     codexAccountsLoaded: roster.codexAccountsLoaded,
     claudeAccountsLoaded: roster.claudeAccountsLoaded,
     rosterFailed: roster.rosterFailed,

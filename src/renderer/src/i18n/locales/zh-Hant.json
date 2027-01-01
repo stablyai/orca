@@ -29450,7 +29450,13 @@
       "onHostSignedOut": "{{host}} 上的登入，已登出",
       "signIn": "登入",
       "hereOnly": "這台電腦的登入",
-      "onHostOnly": "{{host}} 上的登入"
+      "onHostOnly": "{{host}} 上的登入",
+      "alsoThisComputer": "也是這台電腦的登入",
+      "alsoOnHost": "也是 {{host}} 上的登入",
+      "duplicateHiddenNotice": "{{cliLogin}} 與 {{account}} 相同，已隱藏。",
+      "showInList": "在清單中顯示",
+      "hideFromList": "從清單中隱藏",
+      "hideFromListHint": "隱藏此重複列，不會登出。"
     }
   },
   "fileSearch": {

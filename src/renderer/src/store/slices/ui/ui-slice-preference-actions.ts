@@ -298,6 +298,11 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       window.api.ui.set({ usageMachine }).catch(console.error)
       set({ usageMachine })
     },
+    showDuplicateCodexCliLogin: false,
+    setShowDuplicateCodexCliLogin: (show) => {
+      window.api.ui.set({ showDuplicateCodexCliLogin: show }).catch(console.error)
+      set({ showDuplicateCodexCliLogin: show })
+    },
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {
       const normalized = normalizeStatusBarUsageMode(mode)

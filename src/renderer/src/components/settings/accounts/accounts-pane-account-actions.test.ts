@@ -25,8 +25,13 @@ import { cliLoginHint } from './cli-login-hint'
 import { readingShowsLogin } from './account-provider'
 import {
   buildCodexStatusSwitchGroups,
-  getCodexStatusSelection
+  getCodexStatusSelection,
+  resolveCodexStatusAccountState
 } from '../../status-bar/accounts/status-bar-codex-accounts'
+import { findLiveUsage } from '../../status-bar/accounts/status-bar-runtime-targets'
+import { codexSystemDefaultIsShown } from './codex/accounts-pane-codex-system-default'
+import { managedProviderSummary } from './managed-provider-summary'
+import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import { cancelAccountAddition, trackAccountAddition } from './sign-in/account-add-cancel-target'
 
 const mocks = vi.hoisted(() => ({
@@ -608,3 +613,207 @@ it.each(['ends without an answer', 'fails'])(
     await act(async () => root.unmount())
   }
 )
+
+describe('duplicate Codex CLI login hiding and merging', () => {
+  const hostTarget = { runtime: 'host' as const, wslDistro: null }
+  const savedWork: CodexRateLimitAccountsState['accounts'][number] = {
+    id: 'work',
+    email: 'work@example.test',
+    managedHomeRuntime: 'host',
+    wslDistro: null,
+    providerAccountId: 'acct-work',
+    workspaceLabel: 'Personal (Pro)',
+    workspaceAccountId: 'acct-work',
+    createdAt: 1,
+    updatedAt: 20,
+    lastAuthenticatedAt: 20
+  }
+  const savedPersonal: CodexRateLimitAccountsState['accounts'][number] = {
+    id: 'personal',
+    email: 'personal@example.test',
+    managedHomeRuntime: 'host',
+    wslDistro: null,
+    providerAccountId: 'acct-personal',
+    workspaceLabel: 'Team',
+    workspaceAccountId: 'acct-personal',
+    createdAt: 1,
+    updatedAt: 10,
+    lastAuthenticatedAt: 10
+  }
+  const matchingSystemDefault = {
+    hasAuth: true,
+    authKind: 'oauth' as const,
+    email: 'work@example.test',
+    providerAccountId: 'acct-work',
+    workspaceLabel: 'Personal (Pro)',
+    workspaceAccountId: 'acct-work'
+  }
+
+  it('preserves runtime systemDefault when resolving local Codex status account state', () => {
+    const settings = {
+      ...getDefaultSettings('/tmp'),
+      codexManagedAccounts: [
+        {
+          ...savedWork,
+          managedHomePath: '/tmp/work'
+        }
+      ],
+      activeCodexManagedAccountId: 'work',
+      activeCodexManagedAccountIdsByRuntime: { host: 'work', wsl: {} }
+    }
+    const runtimeState: CodexRateLimitAccountsState = {
+      accounts: [savedWork],
+      activeAccountId: 'work',
+      systemDefault: matchingSystemDefault
+    }
+
+    const resolved = resolveCodexStatusAccountState(settings, runtimeState, null)
+    expect(resolved.systemDefault).toEqual(matchingSystemDefault)
+  })
+
+  it('omits the duplicate Codex CLI login row from status bar usage groups by default and reveals it when toggled', () => {
+    const state: CodexRateLimitAccountsState = {
+      accounts: [savedWork, savedPersonal],
+      activeAccountId: 'personal',
+      activeAccountIdsByRuntime: { host: 'personal', wsl: {} },
+      systemDefault: matchingSystemDefault
+    }
+
+    const hiddenTargets = buildCodexStatusSwitchGroups(state, hostTarget)[0]?.targets ?? []
+    expect(hiddenTargets.map((target) => target.id)).toEqual(['work', 'personal'])
+    expect(hiddenTargets[0]).toMatchObject({
+      id: 'work',
+      active: false,
+      alsoSystemDefault: true
+    })
+    expect(hiddenTargets[1]).toMatchObject({ id: 'personal', active: true })
+
+    const shownTargets =
+      buildCodexStatusSwitchGroups(state, hostTarget, { showDuplicateCliLogin: true })[0]
+        ?.targets ?? []
+    expect(shownTargets.map((target) => target.id)).toEqual([null, 'work', 'personal'])
+    expect(shownTargets[1]?.alsoSystemDefault).toBeUndefined()
+
+    const signInErrorTargets =
+      buildCodexStatusSwitchGroups(state, hostTarget, { systemDefaultNeedsSignIn: true })[0]
+        ?.targets ?? []
+    expect(signInErrorTargets.map((target) => target.id)).toEqual([null, 'work', 'personal'])
+  })
+
+  it('keeps active status and live usage attached when the hidden duplicate Codex CLI login is active', () => {
+    const state: CodexRateLimitAccountsState = {
+      accounts: [savedWork, savedPersonal],
+      activeAccountId: null,
+      activeAccountIdsByRuntime: { host: null, wsl: {} },
+      systemDefault: matchingSystemDefault
+    }
+    const targets = buildCodexStatusSwitchGroups(state, hostTarget)[0]?.targets ?? []
+    expect(targets.map((target) => target.id)).toEqual(['work', 'personal'])
+    expect(targets[0]).toMatchObject({
+      id: 'work',
+      active: true,
+      alsoSystemDefault: true,
+      systemDefaultActive: true
+    })
+    expect(targets[1]).toMatchObject({ id: 'personal', active: false })
+
+    const liveReading: ProviderRateLimits = {
+      provider: 'codex',
+      session: { usedPercent: 25, windowMinutes: 300, resetsAt: null, resetDescription: null },
+      weekly: null,
+      updatedAt: 1_700_000_000_000,
+      error: null,
+      status: 'ok',
+      usageMetadata: { readingAccount: { accountId: null, runtime: 'host', wslDistro: null } }
+    }
+    const live = findLiveUsage(targets, liveReading)
+    expect(live.target?.id).toBe('work')
+    expect(live.limits).toBe(liveReading)
+  })
+
+  it('hides the duplicate Codex CLI login row in Settings by default and reveals it when toggled', () => {
+    const t = (_key: string, text: string, values?: Record<string, unknown>) =>
+      text.replace('{{agent}}', String(values?.agent ?? ''))
+    const noop = () => {}
+    const asyncNoop = async () => {}
+    const makeModel = (
+      overrides: Partial<AccountsPaneSectionModel> = {}
+    ): AccountsPaneSectionModel => ({
+      settings: getDefaultSettings('/tmp'),
+      accountOwner: { kind: 'local' },
+      updateSettings: noop,
+      updateSettingsOrThrow: asyncNoop,
+      searchQuery: '',
+      recordFeatureInteraction: noop,
+      wslSupportedPlatform: false,
+      wslAvailable: false,
+      wslDistros: [],
+      wslCapabilitiesLoading: false,
+      localAccountRuntime: { runtime: 'host', label: 'This device' },
+      localAccountRuntimeSentenceLabel: 'this device',
+      isRemoteAccountScope: false,
+      remoteServerName: null,
+      accountRuntime: { runtime: 'host', label: 'This device' },
+      accountRuntimeSentenceLabel: 'this device',
+      accountRuntimeUnavailable: false,
+      accountVisibilityOptions: { remoteOwner: false, ownerPlatform: 'darwin' },
+      claudeAccounts: { accounts: [], activeAccountId: null },
+      claudeAction: 'idle',
+      visibleClaudeAccounts: [],
+      claudeAccountsLoaded: true,
+      systemClaudeActive: false,
+      setRemoveClaudeTarget: noop,
+      setRenameTarget: noop,
+      renameAccount: asyncNoop,
+      renamingAccountKeys: new Set<string>(),
+      runClaudeAccountAction: asyncNoop,
+      codexAccounts: {
+        accounts: [savedWork, savedPersonal],
+        activeAccountId: 'personal',
+        activeAccountIdsByRuntime: { host: 'personal', wsl: {} },
+        systemDefault: matchingSystemDefault
+      },
+      codexAction: 'idle',
+      visibleCodexAccounts: [savedWork, savedPersonal],
+      activeCodexAccountId: 'personal',
+      codexAccountsLoaded: true,
+      claudeAccountUsage: new Map(),
+      codexAccountUsage: new Map(),
+      codexRateLimits: null,
+      codexRateLimitTarget: { runtime: 'host', wslDistro: null },
+      codexConfigSync: null,
+      codexConfigSyncWarning: null,
+      systemCodexActive: false,
+      systemCodexIdentity: matchingSystemDefault,
+      systemCodexNeedsSignIn: false,
+      systemCodexMissingSignIn: false,
+      activeCodexAuthWarning: null,
+      setRemoveCodexTarget: noop,
+      runCodexAccountAction: asyncNoop,
+      recordOpenCodeSettingEdit: noop,
+      showDuplicateCodexCliLogin: false,
+      ...overrides
+    })
+
+    expect(codexSystemDefaultIsShown(makeModel())).toBe(false)
+    expect(codexSystemDefaultIsShown(makeModel({ showDuplicateCodexCliLogin: true }))).toBe(true)
+    expect(codexSystemDefaultIsShown(makeModel({ systemCodexNeedsSignIn: true }))).toBe(true)
+
+    const activeSystemModel = makeModel({
+      codexAccounts: {
+        accounts: [savedWork, savedPersonal],
+        activeAccountId: null,
+        activeAccountIdsByRuntime: { host: null, wsl: {} },
+        systemDefault: matchingSystemDefault
+      },
+      activeCodexAccountId: null,
+      systemCodexActive: true
+    })
+    expect(codexSystemDefaultIsShown(activeSystemModel)).toBe(false)
+    expect(managedProviderSummary(activeSystemModel, 'codex', t).current).toBe('work@example.test')
+    expect(
+      managedProviderSummary({ ...activeSystemModel, showDuplicateCodexCliLogin: true }, 'codex', t)
+        .current
+    ).toBe('Codex CLI login')
+  })
+})

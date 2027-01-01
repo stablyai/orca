@@ -59,7 +59,9 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'wslMovedSectionCollapsed',
   'hiddenWslMovedProjectKeys',
   // Host ids are client-relative, like agentsVisibleHostIds; older hosts reject this key.
-  'usageMachine'
+  'usageMachine',
+  // Display-only client choice; older hosts reject unknown keys on ui.set.
+  'showDuplicateCodexCliLogin'
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
 export type PairingLocalUiField = (typeof PAIRING_LOCAL_UI_FIELDS)[number]

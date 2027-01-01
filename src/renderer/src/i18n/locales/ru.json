@@ -30547,7 +30547,13 @@
       "onHostSignedOut": "Вход на {{host}}, не выполнен",
       "signIn": "Войти",
       "hereOnly": "Вход на этом компьютере",
-      "onHostOnly": "Вход на {{host}}"
+      "onHostOnly": "Вход на {{host}}",
+      "alsoThisComputer": "Также вход на этом компьютере",
+      "alsoOnHost": "Также вход на {{host}}",
+      "duplicateHiddenNotice": "{{cliLogin}} скрыт, так как совпадает с {{account}}.",
+      "showInList": "Показать в списке",
+      "hideFromList": "Скрыть из списка",
+      "hideFromListHint": "Скрыть эту дублирующуюся строку без выхода из аккаунта."
     }
   },
   "fileSearch": {

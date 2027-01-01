@@ -6,7 +6,7 @@ import {
 } from './CodexResetCredits'
 import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   AccountRuntimeToggle,
   CodexRestartStatusPrompt
@@ -27,7 +27,11 @@ import { useCodexSwitcherController } from './use-codex-switcher-controller'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { isCodexUsageSignInRequired } from '#shared/agent-accounts/codex/codex-auth-errors'
 import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
-import { findLiveUsage, getCodexStatusRuntimeKey } from './status-bar-runtime-targets'
+import {
+  findLiveUsage,
+  getCodexStatusRuntimeKey,
+  type CodexStatusSwitchTarget
+} from './status-bar-runtime-targets'
 import { scopeCodexAuthFailure } from './status-bar-codex-accounts'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { getAccountOwnerKey } from './owner-account-rows'
@@ -38,6 +42,24 @@ type CodexSwitcherProps = {
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
   renderTriggerContent?: (rowAction: React.ReactNode) => React.ReactNode
+}
+
+function formatCodexSwitcherRowDetail(
+  target: CodexStatusSwitchTarget,
+  limits: ProviderRateLimits | null | undefined,
+  providerAccountHostLabel: string | undefined,
+  t: Translate
+): string | null {
+  const planDetail = formatDetailWithPlan(target.detail, limits)
+  if (!target.alsoSystemDefault) {
+    return planDetail ?? null
+  }
+  const cliLoginNote = providerAccountHostLabel
+    ? t('accounts.cliLogin.alsoOnHost', 'Also the login on {{host}}', {
+        host: providerAccountHostLabel
+      })
+    : t('accounts.cliLogin.alsoThisComputer', "Also this computer's login")
+  return [planDetail, cliLoginNote].filter(Boolean).join(' · ')
 }
 
 export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element {
@@ -107,7 +129,8 @@ function CodexSwitcherForOwner({
   const authFailureMatchesActive =
     authFailureAccount !== undefined &&
     activeTarget !== undefined &&
-    authFailureAccount.accountId === activeTarget.id &&
+    (authFailureAccount.accountId === activeTarget.id ||
+      (activeTarget.systemDefaultActive === true && authFailureAccount.accountId === null)) &&
     getCodexStatusRuntimeKey(authFailureAccount) ===
       getCodexStatusRuntimeKey(activeTarget.runtimeTarget)
   const displayedCodex = scopeCodexAuthFailure(
@@ -128,6 +151,7 @@ function CodexSwitcherForOwner({
     const showSignInAction =
       !hasActiveRuntimeEnvironment &&
       target.id !== null &&
+      !target.systemDefaultActive &&
       (target.active
         ? activeSignInRequired && canSignInLocally
         : isUnavailableInactiveUsage(limits) ||
@@ -180,7 +204,7 @@ function CodexSwitcherForOwner({
   }: (typeof rows)[number]): React.JSX.Element => (
     <AccountSwitchRowItem
       label={target.name}
-      detail={formatDetailWithPlan(target.detail, limits)}
+      detail={formatCodexSwitcherRowDetail(target, limits, providerAccountHostLabel, t)}
       active={target.active}
       paused={
         owner.wslHostDistro === null &&
@@ -262,7 +286,11 @@ function CodexSwitcherForOwner({
     />
   ) : null
   const confirmAccountLabel = providerAccountHostLabel
-    ? selectedGroup?.targets.find((target) => target.id === confirmedResetAccountId)?.label
+    ? selectedGroup?.targets.find(
+        (target) =>
+          target.id === confirmedResetAccountId ||
+          (confirmedResetAccountId === null && target.alsoSystemDefault === true)
+      )?.label
     : rosterKnown
       ? activeTarget?.label
       : undefined

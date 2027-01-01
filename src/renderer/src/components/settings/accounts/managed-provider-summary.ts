@@ -6,6 +6,7 @@ import {
   providerAccountIsActiveInView
 } from '../../provider-accounts/provider-account-visibility'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
+import { codexSystemDefaultDuplicate } from './codex/accounts-pane-codex-system-default'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
 export function managedProviderSummary(
@@ -36,6 +37,10 @@ export function managedProviderSummary(
   const warning = codex
     ? model.activeCodexAuthWarning
     : current && 'needsSignIn' in current && current.needsSignIn
+  const mergedCodexSystem = codex && systemActive ? codexSystemDefaultDuplicate(model) : null
+  const mergedCodexAccount = mergedCodexSystem?.hideSystemDefaultRow
+    ? mergedCodexSystem.duplicateAccount
+    : null
   return {
     loaded,
     /** The one saved account in use; none while several lanes use different ones. */
@@ -46,9 +51,11 @@ export function managedProviderSummary(
         ? t('accounts.directory.multiple', '{{value0}} active', { value0: selected.length })
         : current
           ? getManagedAccountPrimaryLabel(current)
-          : systemActive
-            ? cliLoginLabel(provider, t)
-            : undefined,
+          : mergedCodexAccount
+            ? getManagedAccountPrimaryLabel(mergedCodexAccount)
+            : systemActive
+              ? cliLoginLabel(provider, t)
+              : undefined,
     limits:
       selected.length > 1 || warning
         ? null

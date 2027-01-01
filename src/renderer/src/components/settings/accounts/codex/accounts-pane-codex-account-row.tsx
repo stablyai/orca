@@ -20,13 +20,16 @@ import {
   reauthenticateCodexAccount
 } from './codex-sign-in-again'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
+import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
+import { codexSystemDefaultReading } from './accounts-pane-codex-system-default'
 
 export function renderCodexAccountRow(
   account: CodexRateLimitAccountsState['accounts'][number],
   model: AccountsPaneSectionModel,
   t: Translate = translate,
   intlLocale?: string,
-  orderHandle?: React.ReactNode
+  orderHandle?: React.ReactNode,
+  alsoCliLoginLabel?: string | null
 ): React.JSX.Element {
   const {
     accountRuntime,
@@ -53,9 +56,14 @@ export function renderCodexAccountRow(
   const accountRuntimeView = getProviderAccountRuntime(account)
   const pauseControl = accountRuntimeView.runtime === 'host' ? model.pausedAccounts : undefined
   const isPaused = pauseControl?.isPaused('codex', account.id) === true
+  const mergedActiveSystem = Boolean(alsoCliLoginLabel) && model.systemCodexActive
+  const effectiveActive = isActive || mergedActiveSystem
   const { needsSignIn, canSelect, reading } = readCodexAccountSignIn(account, model)
+  const effectiveReading = reading ?? (mergedActiveSystem ? codexSystemDefaultReading(model) : null)
   const problem = needsSignIn ? codexAccountProblem(account, isActive, t, intlLocale) : null
-  const plan = getObservedCodexAccountPlan(codexAccountUsage, account, accountRuntimeView)
+  const plan =
+    getObservedCodexAccountPlan(codexAccountUsage, account, accountRuntimeView) ??
+    (mergedActiveSystem ? formatPlanLabel(effectiveReading?.planType, 'codex') : null)
   const isEditing = renameTarget?.provider === 'codex' && renameTarget.id === account.id
   const isRenaming = model.renamingAccountKeys.has(`codex:${account.id}`)
   const resetAction = accountResetAction({
@@ -75,6 +83,7 @@ export function renderCodexAccountRow(
     account,
     accounts: codexAccounts.accounts,
     plan,
+    alsoCliLoginLabel,
     scopeRuntimeLabel: accountRuntime.label,
     isRemoteScope: isRemoteAccountScope,
     t,
@@ -125,7 +134,7 @@ export function renderCodexAccountRow(
           <AccountCardTag>{copy.runtimeLabel}</AccountCardTag>
         ) : undefined
       }
-      active={isActive}
+      active={effectiveActive}
       paused={isPaused}
       editing={isEditing}
       renaming={isRenaming}
@@ -135,14 +144,14 @@ export function renderCodexAccountRow(
       info={
         <>
           {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}
-          <AccountUsageDetails limits={reading} />
+          <AccountUsageDetails limits={effectiveReading} />
         </>
       }
       usage={
         needsSignIn ? undefined : (
           <AccountCardUsage
             provider="codex"
-            reading={reading}
+            reading={effectiveReading}
             isRefreshing={usageActions?.refreshingCodex === true}
             onRefresh={usageActions?.refreshCodex}
             refreshDisabled={accountRuntimeUnavailable}

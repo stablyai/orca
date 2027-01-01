@@ -29724,7 +29724,13 @@
       "onHostSignedOut": "Connexion sur {{host}}, déconnectée",
       "signIn": "Se connecter",
       "hereOnly": "Connexion de cet ordinateur",
-      "onHostOnly": "Connexion sur {{host}}"
+      "onHostOnly": "Connexion sur {{host}}",
+      "alsoThisComputer": "Aussi la connexion de cet ordinateur",
+      "alsoOnHost": "Aussi la connexion sur {{host}}",
+      "duplicateHiddenNotice": "{{cliLogin}} est masquée car elle correspond à {{account}}.",
+      "showInList": "Afficher dans la liste",
+      "hideFromList": "Masquer de la liste",
+      "hideFromListHint": "Masquer cette ligne en double sans vous déconnecter."
     }
   },
   "osDocumentOpen": {

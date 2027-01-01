@@ -29485,7 +29485,13 @@
       "onHostSignedOut": "Login on {{host}}, signed out",
       "signIn": "Sign in",
       "hereOnly": "This machine's login",
-      "onHostOnly": "Login on {{host}}"
+      "onHostOnly": "Login on {{host}}",
+      "alsoThisComputer": "Also this computer's login",
+      "alsoOnHost": "Also the login on {{host}}",
+      "duplicateHiddenNotice": "{{cliLogin}} is hidden because it matches {{account}}.",
+      "showInList": "Show in list",
+      "hideFromList": "Hide from list",
+      "hideFromListHint": "Hide this duplicate row without signing out."
     }
   },
   "fileSearch": {

@@ -26,6 +26,10 @@ export type CodexStatusSwitchTarget = {
   name: string
   detail: string | null
   active: boolean
+  /** True when the duplicate Codex CLI login row is merged into this saved account row. */
+  alsoSystemDefault?: boolean
+  /** True when this merged row stands in for an active Codex CLI login (`id: null`). */
+  systemDefaultActive?: boolean
   runtimeTarget: CodexStatusRuntimeTarget
 }
 
@@ -73,7 +77,9 @@ export function findLiveUsage<T extends CodexStatusSwitchTarget | ClaudeStatusSw
     slot
       ? names(target, target.id) ||
         ('identityIds' in target && target.identityIds?.some((id) => names(target, id))) ||
-        ('runsOnSystemDefault' in target && target.runsOnSystemDefault && names(target, null))
+        ((('runsOnSystemDefault' in target && target.runsOnSystemDefault) ||
+          ('alsoSystemDefault' in target && target.alsoSystemDefault)) &&
+          names(target, null))
       : target.active
   )
   const target = live.usageMetadata?.unverifiableOwner
@@ -125,6 +131,11 @@ export type StatusSwitchGroupOptions = {
   fallbackWslDistro?: string | null
   includeFallbackWsl?: boolean
   hostLabel?: string
+}
+
+export type CodexStatusSwitchGroupOptions = StatusSwitchGroupOptions & {
+  showDuplicateCliLogin?: boolean
+  systemDefaultNeedsSignIn?: boolean
 }
 
 export const getCodexStatusWslKey = accountDistroKey

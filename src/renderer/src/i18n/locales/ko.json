@@ -29177,7 +29177,13 @@
       "onHostSignedOut": "{{host}}의 로그인, 로그아웃됨",
       "signIn": "로그인",
       "hereOnly": "이 컴퓨터의 로그인",
-      "onHostOnly": "{{host}}의 로그인"
+      "onHostOnly": "{{host}}의 로그인",
+      "alsoThisComputer": "이 컴퓨터의 로그인과 동일",
+      "alsoOnHost": "{{host}}의 로그인과 동일",
+      "duplicateHiddenNotice": "{{cliLogin}}은(는) {{account}}와(과) 일치하여 숨겨져 있습니다.",
+      "showInList": "목록에 표시",
+      "hideFromList": "목록에서 숨기기",
+      "hideFromListHint": "로그아웃하지 않고 이 중복 행을 숨깁니다."
     }
   },
   "osDocumentOpen": {

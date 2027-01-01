@@ -1,9 +1,8 @@
 import { useContext } from 'react'
-import { normalizeCodexAccountEmail } from '#shared/agent-accounts/codex-account-display-label'
+import { findDuplicateSavedCodexAccount } from '#shared/agent-accounts/codex/codex-cli-login-duplicate'
 import { claudeAccountIdentityKey } from '#shared/claude-account-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
-import { getProviderAccountRuntime } from '../../provider-accounts/provider-account-visibility'
 import { useTrackAccountAction } from './account-action-telemetry'
 import { AccountTextTooltip } from './account-cut-text'
 import { ProviderDirectory } from './account-provider'
@@ -39,14 +38,20 @@ export function cliLoginIsSaved(
   if (codexAccounts.accounts.length === 0 || login?.authKind === 'api-key') {
     return false
   }
-  if (!login?.providerAccountId) {
+  if (
+    !login?.hasAuth ||
+    login.authKind !== 'oauth' ||
+    !login.providerAccountId?.trim() ||
+    !login.email?.trim()
+  ) {
     return null
   }
-  return codexAccounts.accounts.some(
-    (account) =>
-      getProviderAccountRuntime(account).runtime === 'host' &&
-      account.providerAccountId === login.providerAccountId &&
-      normalizeCodexAccountEmail(account.email) === normalizeCodexAccountEmail(login.email)
+  return (
+    findDuplicateSavedCodexAccount({
+      runtime: accountRuntime.runtime,
+      systemDefault: login,
+      accounts: codexAccounts.accounts
+    }) !== null
   )
 }
 

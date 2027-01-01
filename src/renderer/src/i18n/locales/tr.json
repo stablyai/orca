@@ -29453,7 +29453,13 @@
       "onHostSignedOut": "{{host}} üzerindeki oturum, kapalı",
       "signIn": "Oturum aç",
       "hereOnly": "Bu bilgisayarın oturumu",
-      "onHostOnly": "{{host}} üzerindeki oturum"
+      "onHostOnly": "{{host}} üzerindeki oturum",
+      "alsoThisComputer": "Ayrıca bu bilgisayarın oturumu",
+      "alsoOnHost": "Ayrıca {{host}} üzerindeki oturum",
+      "duplicateHiddenNotice": "{{cliLogin}}, {{account}} ile eşleştiği için gizlendi.",
+      "showInList": "Listede göster",
+      "hideFromList": "Listeden gizle",
+      "hideFromListHint": "Oturumu kapatmadan bu yinelenen satırı gizleyin."
     }
   },
   "fileSearch": {

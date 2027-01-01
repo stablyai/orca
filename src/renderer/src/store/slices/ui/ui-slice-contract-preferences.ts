@@ -189,6 +189,8 @@ export type UISlicePreferences = {
   setStatusBarUsageMode: (mode: StatusBarUsageMode) => void
   usageMachine: UsageMachine
   setUsageMachine: (machine: UsageMachine) => void
+  showDuplicateCodexCliLogin: boolean
+  setShowDuplicateCodexCliLogin: (show: boolean) => void
   statusBarUsageFormat: StatusBarUsageFormat
   setStatusBarUsageFormat: (format: StatusBarUsageFormat) => void
 }

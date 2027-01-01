@@ -1,5 +1,9 @@
 import type { Translate } from '@/i18n/use-translate'
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
+import { resolveCodexCliLoginDuplicateDisplay } from '#shared/agent-accounts/codex/codex-cli-login-duplicate'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { Button } from '../../../ui/button'
+import { AccountTextTooltip } from '../account-cut-text'
 import { AddCliLoginButton, cliLoginIsSaved, NoCliLoginButton } from '../add-cli-login'
 import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { AccountCard } from '../account-card'
@@ -57,8 +61,39 @@ function codexSystemDefaultLanes(model: AccountsPaneSectionModel) {
   )
 }
 
+/** Calm label for a saved account row when it absorbs a hidden duplicate Codex CLI login. */
+export function codexAlsoCliLoginLabel(model: AccountsPaneSectionModel, t: Translate): string {
+  if (model.isRemoteAccountScope) {
+    return t('accounts.cliLogin.alsoOnHost', 'Also the login on {{host}}', {
+      host: model.accountRuntimeSentenceLabel
+    })
+  }
+  return t('accounts.cliLogin.alsoThisComputer', "Also this computer's login")
+}
+
+export function codexSystemDefaultDuplicate(
+  model: AccountsPaneSectionModel,
+  orderedAccounts: readonly AccountsPaneSectionModel['visibleCodexAccounts'][number][] = model.visibleCodexAccounts
+) {
+  return resolveCodexCliLoginDuplicateDisplay({
+    runtime: model.accountRuntime.runtime,
+    systemDefault: model.systemCodexIdentity,
+    accounts: orderedAccounts,
+    activeAccountId: model.activeCodexAccountId,
+    systemDefaultNeedsSignIn: codexSystemDefaultSignedOut(model),
+    showDuplicate: model.showDuplicateCodexCliLogin === true,
+    keepVisible: clearsHiddenWslLanes(codexSystemDefaultLanes(model))
+  })
+}
+
 /** Without a login there is nothing to switch back to, except a server's WSL lanes. */
-export function codexSystemDefaultIsShown(model: AccountsPaneSectionModel): boolean {
+export function codexSystemDefaultIsShown(
+  model: AccountsPaneSectionModel,
+  orderedAccounts: readonly AccountsPaneSectionModel['visibleCodexAccounts'][number][] = model.visibleCodexAccounts
+): boolean {
+  if (codexSystemDefaultDuplicate(model, orderedAccounts).hideSystemDefaultRow) {
+    return false
+  }
   return (
     model.systemCodexIdentity?.authKind !== 'none' ||
     model.systemCodexActive ||
@@ -66,7 +101,7 @@ export function codexSystemDefaultIsShown(model: AccountsPaneSectionModel): bool
   )
 }
 
-function codexSystemDefaultReading(model: AccountsPaneSectionModel) {
+export function codexSystemDefaultReading(model: AccountsPaneSectionModel) {
   const { accountRuntime, systemCodexIdentity, systemCodexNeedsSignIn } = model
   return systemCodexNeedsSignIn || systemCodexIdentity?.authKind === 'api-key'
     ? null
@@ -90,6 +125,65 @@ export function codexSystemDefaultHint(model: AccountsPaneSectionModel, t: Trans
   return cliLoginHint('codex', model, codexSystemDefaultSignedOut(model), t)
 }
 
+function HideDuplicateCliLoginButton({
+  identity,
+  onHide,
+  t
+}: {
+  identity: string
+  onHide: () => void
+  t: Translate
+}): React.JSX.Element {
+  const label = t('accounts.cliLogin.hideFromList', 'Hide from list')
+  return (
+    <AccountTextTooltip
+      text={t('accounts.cliLogin.hideFromListHint', 'Hide this duplicate row without signing out.')}
+    >
+      <Button
+        type="button"
+        variant="outline"
+        size="toolbar"
+        aria-label={`${label} · ${identity}`}
+        onClick={onHide}
+      >
+        {label}
+      </Button>
+    </AccountTextTooltip>
+  )
+}
+
+export function CodexHiddenDuplicateCliLoginNotice({
+  account,
+  onShow,
+  t
+}: {
+  account: AccountsPaneSectionModel['visibleCodexAccounts'][number]
+  onShow: () => void
+  t: Translate
+}): React.JSX.Element {
+  return (
+    <div
+      data-settings-row=""
+      data-duplicate-cli-login-hidden=""
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2 pl-6 text-xs text-muted-foreground"
+    >
+      <span className="min-w-0">
+        {t(
+          'accounts.cliLogin.duplicateHiddenNotice',
+          '{{cliLogin}} is hidden because it matches {{account}}.',
+          {
+            cliLogin: cliLoginLabel('codex', t),
+            account: getManagedAccountPrimaryLabel(account)
+          }
+        )}
+      </span>
+      <Button type="button" variant="outline" size="toolbar" onClick={onShow}>
+        {t('accounts.cliLogin.showInList', 'Show in list')}
+      </Button>
+    </div>
+  )
+}
+
 export function renderCodexSystemDefaultButton(
   model: AccountsPaneSectionModel,
   t: Translate
@@ -100,6 +194,7 @@ export function renderCodexSystemDefaultButton(
     accountRuntimeUnavailable,
     codexAction,
     runCodexAccountAction,
+    setShowDuplicateCodexCliLogin,
     systemCodexActive,
     systemCodexIdentity,
     systemCodexMissingSignIn,
@@ -112,14 +207,26 @@ export function renderCodexSystemDefaultButton(
   const reading = codexSystemDefaultReading(model)
   const canAdd =
     Boolean(email) && !codexSystemDefaultSignedOut(model) && !cliLoginIsSaved('codex', model)
+  const duplicate = codexSystemDefaultDuplicate(model)
+  const canHideDuplicate =
+    Boolean(duplicate.duplicateAccount) && !includesWsl && Boolean(setShowDuplicateCodexCliLogin)
+  const identity = systemDefaultIdentity(model, t)
   const hint = codexSystemDefaultHint(model, t)
   return (
     <AccountCard
       title={email ?? name}
       offer={
-        canAdd && <AddCliLoginButton provider="codex" identity={systemDefaultIdentity(model, t)} />
+        canAdd ? (
+          <AddCliLoginButton provider="codex" identity={identity} />
+        ) : canHideDuplicate && setShowDuplicateCodexCliLogin ? (
+          <HideDuplicateCliLoginButton
+            identity={identity}
+            onHide={() => setShowDuplicateCodexCliLogin(false)}
+            t={t}
+          />
+        ) : undefined
       }
-      label={systemDefaultIdentity(model, t)}
+      label={identity}
       selecting={codexAction === 'select:system'}
       info={
         systemCodexNeedsSignIn || systemCodexIdentity?.authKind === 'api-key' ? null : (

@@ -242,4 +242,45 @@ describe('CodexRuntimeHomeService', () => {
       accountId: 'account-b'
     })
   })
+
+  it('exposes workspaceAccountId on the host system-default identity when present in ~/.codex/auth.json', async () => {
+    const payload = Buffer.from(
+      JSON.stringify({
+        email: 'work@example.test',
+        'https://api.openai.com/auth': {
+          chatgpt_account_id: 'acct-work',
+          workspace_account_id: 'ws-team-1',
+          workspace_name: 'Acme'
+        }
+      })
+    ).toString('base64url')
+    writeFileSync(
+      getSystemCodexAuthPath(),
+      JSON.stringify({
+        auth_mode: 'chatgpt',
+        tokens: {
+          account_id: 'acct-work',
+          id_token: `header.${payload}.sig`,
+          access_token: 'access',
+          refresh_token: 'refresh'
+        }
+      }),
+      'utf-8'
+    )
+    const { CodexAccountIdentity } = await import('../../credentials/codex-account-identity')
+    const identity = new CodexAccountIdentity((candidatePath) => candidatePath)
+    const resolved = identity.resolveSystemDefault({
+      skipsOpenAiAuth: false,
+      keepsLoginInFile: true
+    })
+
+    expect(resolved).toEqual({
+      hasAuth: true,
+      authKind: 'oauth',
+      email: 'work@example.test',
+      providerAccountId: 'acct-work',
+      workspaceLabel: 'Acme',
+      workspaceAccountId: 'ws-team-1'
+    })
+  })
 })

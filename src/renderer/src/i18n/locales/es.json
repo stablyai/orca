@@ -28691,7 +28691,13 @@
       "onHostSignedOut": "Inicio de sesión en {{host}}, sesión cerrada",
       "signIn": "Iniciar sesión",
       "hereOnly": "Inicio de sesión de este equipo",
-      "onHostOnly": "Inicio de sesión en {{host}}"
+      "onHostOnly": "Inicio de sesión en {{host}}",
+      "alsoThisComputer": "También el inicio de sesión de este equipo",
+      "alsoOnHost": "También el inicio de sesión en {{host}}",
+      "duplicateHiddenNotice": "{{cliLogin}} está oculto porque coincide con {{account}}.",
+      "showInList": "Mostrar en la lista",
+      "hideFromList": "Ocultar de la lista",
+      "hideFromListHint": "Ocultar esta fila duplicada sin cerrar sesión."
     }
   },
   "osDocumentOpen": {

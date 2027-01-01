@@ -8,7 +8,11 @@ import {
   readCodexAccountSignIn
 } from './codex-sign-in-again'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
 import {
+  CodexHiddenDuplicateCliLoginNotice,
+  codexAlsoCliLoginLabel,
+  codexSystemDefaultDuplicate,
   codexSystemDefaultHint,
   codexSystemDefaultIsShown,
   codexSystemDefaultSignIn,
@@ -85,20 +89,43 @@ function CodexAccounts({
     ) : (
       codexSystemDefaultSignIn(model, t)
     )
+  const ordered = orderedAccountList(
+    model.accountOrder,
+    'codex',
+    model.codexAccounts.accounts,
+    visibleCodexAccounts,
+    codexAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading,
+    ({ id }) => id !== summary.accountId && model.pausedAccounts?.isPaused('codex', id) === true
+  )
+  const duplicate = codexSystemDefaultDuplicate(model, ordered.accounts)
+  const alsoCliLoginLabel = duplicate.mergedIntoSavedAccountId
+    ? codexAlsoCliLoginLabel(model, t)
+    : null
   const showSystem =
-    codexSystemDefaultIsShown(model) &&
+    codexSystemDefaultIsShown(model, ordered.accounts) &&
     match(systemLabel, model.systemCodexIdentity?.email, model.systemCodexIdentity?.workspaceLabel)
+  const hiddenDuplicateAccount = duplicate.hideSystemDefaultRow ? duplicate.duplicateAccount : null
+  const showHiddenDuplicateNotice =
+    hiddenDuplicateAccount !== null &&
+    match(
+      systemLabel,
+      model.systemCodexIdentity?.email,
+      model.systemCodexIdentity?.workspaceLabel,
+      getManagedAccountPrimaryLabel(hiddenDuplicateAccount)
+    )
   return (
     <AccountProvider
       id="accounts-codex"
       name={name}
       count={summary.count}
       current={summary.current}
-      currentHint={summary.systemActive ? codexSystemDefaultHint(model, t) : undefined}
+      currentHint={
+        summary.systemActive ? (alsoCliLoginLabel ?? codexSystemDefaultHint(model, t)) : undefined
+      }
       limits={signInAgain ? null : summary.limits}
       signInAgain={signInAgain}
       shortSignIn={model.systemCodexMissingSignIn}
-      matches={showSystem}
+      matches={showSystem || showHiddenDuplicateNotice}
       matchedCount={
         query
           ? visibleCodexAccounts.filter((account) => match(searchText(account))).length
@@ -152,23 +179,31 @@ function CodexAccounts({
         ) : (
           <>
             <SavedAccountList
-              {...orderedAccountList(
-                model.accountOrder,
-                'codex',
-                model.codexAccounts.accounts,
-                visibleCodexAccounts,
-                codexAction !== 'idle' || accountRuntimeUnavailable || wslCapabilitiesLoading,
-                ({ id }) =>
-                  id !== summary.accountId && model.pausedAccounts?.isPaused('codex', id) === true
-              )}
+              {...ordered}
               resetKey={`${accountOwner.kind}:${accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}:${accountRuntime.runtime}:${accountRuntime.wslDistro ?? ''}`}
               t={t}
               getSearchText={searchText}
               renderAccount={(account, handle) =>
-                renderCodexAccountRow(account, model, t, intlLocale, handle)
+                renderCodexAccountRow(
+                  account,
+                  model,
+                  t,
+                  intlLocale,
+                  handle,
+                  account.id === duplicate.mergedIntoSavedAccountId ? alsoCliLoginLabel : null
+                )
               }
             />
             {showSystem && renderCodexSystemDefaultButton(model, t)}
+            {showHiddenDuplicateNotice &&
+              hiddenDuplicateAccount &&
+              model.setShowDuplicateCodexCliLogin && (
+                <CodexHiddenDuplicateCliLoginNotice
+                  account={hiddenDuplicateAccount}
+                  onShow={() => model.setShowDuplicateCodexCliLogin?.(true)}
+                  t={t}
+                />
+              )}
           </>
         )}
       </div>

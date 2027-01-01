@@ -29165,7 +29165,13 @@
       "onHostSignedOut": "{{host}} のログイン（サインアウト済み）",
       "signIn": "サインイン",
       "hereOnly": "このコンピュータのログイン",
-      "onHostOnly": "{{host}} のログイン"
+      "onHostOnly": "{{host}} のログイン",
+      "alsoThisComputer": "このコンピュータのログインと同一",
+      "alsoOnHost": "{{host}} のログインと同一",
+      "duplicateHiddenNotice": "{{cliLogin}} は {{account}} と一致するため非表示になっています。",
+      "showInList": "一覧に表示",
+      "hideFromList": "一覧から非表示",
+      "hideFromListHint": "サインアウトせずにこの重複行を非表示にします。"
     }
   },
   "osDocumentOpen": {

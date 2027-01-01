@@ -30016,7 +30016,13 @@
       "onHostSignedOut": "Login em {{host}}, desconectado",
       "signIn": "Entrar",
       "hereOnly": "Login deste computador",
-      "onHostOnly": "Login em {{host}}"
+      "onHostOnly": "Login em {{host}}",
+      "alsoThisComputer": "Também o login deste computador",
+      "alsoOnHost": "Também o login em {{host}}",
+      "duplicateHiddenNotice": "{{cliLogin}} está oculto porque corresponde a {{account}}.",
+      "showInList": "Mostrar na lista",
+      "hideFromList": "Ocultar da lista",
+      "hideFromListHint": "Ocultar esta linha duplicada sem sair da conta."
     }
   },
   "fileSearch": {

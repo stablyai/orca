@@ -200,6 +200,9 @@ export function updatePersistedUI(
         ? sanitizedUpdates.usageMachine
         : operations.state.ui?.usageMachine
     ),
+    showDuplicateCodexCliLogin:
+      (sanitizedUpdates.showDuplicateCodexCliLogin ??
+        operations.state.ui?.showDuplicateCodexCliLogin) === true,
     statusBarUsageFormat: normalizeStatusBarUsageFormat(
       sanitizedUpdates.statusBarUsageFormat ?? operations.state.ui?.statusBarUsageFormat
     ),
