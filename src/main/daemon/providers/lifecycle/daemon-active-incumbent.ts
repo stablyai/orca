@@ -50,13 +50,12 @@ export class ActiveIncumbent {
     )
   }
 
-  /** Uses up a clean exit record, so that it can't explain a later death. */
-  consumeCleanExit(): void {
+  /** Uses up the exit record, so that it can't explain a later death. */
+  consumeExit(): void {
     if (
-      this.incarnation &&
       this.exitMatch &&
-      this.exitKind() === 'clean' &&
-      takeLastDaemonExit(undefined, this.exitMatch) !== null
+      takeLastDaemonExit(undefined, this.exitMatch) !== null &&
+      this.incarnation
     ) {
       markIncarnationProvenStopped(this.tracker, this.incarnation)
     }

@@ -103,7 +103,9 @@ function commitInferredSelfRetirement(call: ReplacementCall, allowTelemetry: boo
   const { tracker, reason, active } = call
   const wasUnretired = active.isUnretired()
   const exitKind = active.exitKind()
-  active.consumeCleanExit()
+  if (exitKind === 'clean') {
+    active.consumeExit()
+  }
   active.retireWithCandidates()
   if (!wasUnretired) {
     return
@@ -136,9 +138,8 @@ function settleActiveAfterFailure(
   }
   const { incarnation } = active
   const wasUnretired = active.isUnretired()
-  const exitKind = active.exitKind()
-  if (wasUnretired && exitKind === 'clean') {
-    active.consumeCleanExit()
+  if (wasUnretired && active.exitKind() === 'clean') {
+    active.consumeExit()
     active.retireWithCandidates()
     return
   }
@@ -156,7 +157,10 @@ function settleActiveAfterFailure(
     keepAsLastObservedLive(tracker, incarnation)
     return
   }
-  active.consumeCleanExit()
+  const exitKind = active.exitKind()
+  if (exitKind === 'clean') {
+    active.consumeExit()
+  }
   active.retireWithCandidates()
   if (wasUnretired && exitKind === 'unknown') {
     recordUncertainPredecessor(tracker, incarnation, { eligibleForFlush: isNormalFailure })
@@ -207,7 +211,7 @@ function settleActiveAfterSuccess(
   } else if (evidence.inferredSelfRetirement) {
     commitInferredSelfRetirement(call, true)
   } else if (active.exitKind() === 'clean') {
-    active.consumeCleanExit()
+    active.consumeExit()
     active.retireWithCandidates()
   } else if (next && !evidence.otherProvenReplaced && nextHandle?.adopted !== true) {
     recordPendingDeath(tracker, active.incarnation)
