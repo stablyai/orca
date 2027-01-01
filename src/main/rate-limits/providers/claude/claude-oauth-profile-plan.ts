@@ -41,7 +41,7 @@ async function fetchProfilePlan(
   login.profilePlan = plan && KNOWN_PLAN.test(plan) ? plan : undefined
 }
 
-/** The credential's plan is only written at sign-in, so each fresh usage read asks again. A read waits briefly for a lookup under way. */
+/** Claude Code keeps the sign-in plan when it renews the token, so each fresh usage read asks again. A read waits briefly for a lookup under way. */
 export async function readClaudePlanAndRefresh(
   loginKey: string,
   credentialPlan: string | undefined,
