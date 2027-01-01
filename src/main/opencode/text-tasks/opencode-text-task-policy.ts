@@ -65,6 +65,46 @@ export const OPEN_CODE_LEGACY_TEXT_TASK_TOOLS = {
   todowrite: false
 } as const
 
+type Agents = { name: string; mode: string }[]
+
+/** A command says so itself, or its agent is a subagent and it does not say otherwise. */
+function runsAsSubtask(
+  command: { agent?: string; subtask?: boolean },
+  agents: Agents | undefined,
+  agent: string | undefined
+): boolean {
+  return (
+    command.subtask === true ||
+    (agents?.find((candidate) => candidate.name === (command.agent ?? agent))?.mode ===
+      'subagent' &&
+      command.subtask !== false)
+  )
+}
+
+/** Read-only rules, in the shape each server generation expects. */
+function textTaskPolicy(v2: boolean, subtask: boolean) {
+  const rules: readonly (readonly string[])[] = subtask
+    ? [
+        ['*', '*', 'ask'],
+        ...RULES.slice(1),
+        ['bash', '*', 'deny'],
+        ['edit', '*', 'deny'],
+        ['todowrite', '*', 'deny']
+      ]
+    : RULES
+  return v2
+    ? {
+        permissions: rules.map(([action, resource, effect]) => ({ action, resource, effect }))
+      }
+    : {
+        permission: rules.map(([permission, pattern, action]) => ({
+          permission,
+          pattern,
+          action
+        }))
+      }
+}
+
 export async function prepareOpenCodeTextTaskPolicy(
   input: OpenCodeTextTaskSession,
   http: ReturnType<typeof createOpenCodeTextTaskHttp>,
@@ -74,7 +114,7 @@ export async function prepareOpenCodeTextTaskPolicy(
   const request = http.request
   let agent = input.agent || undefined
   let actualSubtask = false
-  let agents: { name: string; mode: string }[] | undefined
+  let agents: Agents | undefined
   if (!v2 && (agent || input.command)) {
     agents = z
       .array(z.looseObject({ name: z.string(), mode: z.string() }))
@@ -98,35 +138,12 @@ export async function prepareOpenCodeTextTaskPolicy(
     if (!command) {
       throw new Error('OpenCode command is unavailable')
     }
-    actualSubtask =
-      command.subtask === true ||
-      (agents?.find((candidate) => candidate.name === (command.agent ?? agent))?.mode ===
-        'subagent' &&
-        command.subtask !== false)
+    actualSubtask = runsAsSubtask(command, agents, agent)
     if (actualSubtask && input.operation !== 'conversation-name') {
       throw new Error('OpenCode subtask command cannot run as a private text task')
     }
   }
-  const rules: readonly (readonly string[])[] = actualSubtask
-    ? [
-        ['*', '*', 'ask'],
-        ...RULES.slice(1),
-        ['bash', '*', 'deny'],
-        ['edit', '*', 'deny'],
-        ['todowrite', '*', 'deny']
-      ]
-    : RULES
-  const policy = v2
-    ? {
-        permissions: rules.map(([action, resource, effect]) => ({ action, resource, effect }))
-      }
-    : {
-        permission: rules.map(([permission, pattern, action]) => ({
-          permission,
-          pattern,
-          action
-        }))
-      }
+  const policy = textTaskPolicy(v2, actualSubtask)
   return {
     agent,
     actualSubtask,

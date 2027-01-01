@@ -170,6 +170,71 @@ function parseRunArgs(args: readonly string[], v2: boolean, legacyVariantFlag: b
   return { values, flags, files, message }
 }
 
+type RunOptions = ReturnType<typeof parseRunArgs>
+
+/** Refuses runs a person would have to answer, and runs that touch a session of the user's own. */
+function assertHiddenTextTask({
+  values,
+  flags,
+  v2,
+  operation
+}: Pick<RunOptions, 'values' | 'flags'> & {
+  v2: boolean
+  operation: TextGenerationOperation | undefined
+}): void {
+  if (values.has('format') && !['default', 'json'].includes(values.get('format')!)) {
+    throw new Error('OpenCode output format is invalid')
+  }
+  if (flags.get('mini') || flags.get('demo') || values.has('replay-limit')) {
+    throw new Error('OpenCode interactive invocation cannot run as a hidden text task')
+  }
+  if (flags.get('fork') && !flags.get('continue') && !values.has('session')) {
+    throw new Error('OpenCode fork requires a session')
+  }
+  // These modes have user-owned history/account/retention semantics; never silently discard them.
+  if (
+    operation !== 'conversation-name' &&
+    (flags.get('continue') ||
+      flags.get('fork') ||
+      flags.get('share') ||
+      ['session', 'attach', 'server', 'password', 'username'].some((name) => values.has(name)))
+  ) {
+    throw new Error('OpenCode text task requires a fresh private session')
+  }
+  if (v2 && values.has('server') && flags.get('standalone')) {
+    throw new Error('OpenCode server and standalone cannot be combined')
+  }
+}
+
+function joinPrompt(message: readonly string[], prompt: string): string {
+  const positional = message
+    .map((part) => (part.includes(' ') ? `"${part.replace(/"/g, '\\"')}"` : part))
+    .join(' ')
+  return positional && prompt ? `${positional}\n${prompt}` : positional || prompt
+}
+
+function textTaskServerArgs(
+  values: RunOptions['values'],
+  flags: RunOptions['flags'],
+  v2: boolean
+): string[] {
+  const serverArgs: string[] = []
+  if (flags.get('print-logs')) {
+    serverArgs.push('--print-logs')
+  }
+  if (!v2 && flags.get('pure')) {
+    serverArgs.push('--pure')
+  }
+  if (values.has('log-level')) {
+    const level = values.get('log-level')!
+    if (!['DEBUG', 'INFO', 'WARN', 'ERROR'].includes(level)) {
+      throw new Error('OpenCode log level is invalid')
+    }
+    serverArgs.push('--log-level', level)
+  }
+  return serverArgs
+}
+
 /** Resolve the selected CLI's run contract on the host that owns its filesystem. */
 export async function prepareOpenCodeTextTaskInput(input: {
   version: 'v1' | 'v2'
@@ -198,52 +263,14 @@ export async function prepareOpenCodeTextTaskInput(input: {
     // Preserve the existing pre-prompt CLI compatibility projection, including suffix precedence.
     model = `${model.split('#')[0]}#${values.get('variant')}`
   }
-  if (values.has('format') && !['default', 'json'].includes(values.get('format')!)) {
-    throw new Error('OpenCode output format is invalid')
-  }
-  if (flags.get('mini') || flags.get('demo') || values.has('replay-limit')) {
-    throw new Error('OpenCode interactive invocation cannot run as a hidden text task')
-  }
-  if (flags.get('fork') && !flags.get('continue') && !values.has('session')) {
-    throw new Error('OpenCode fork requires a session')
-  }
-  // These modes have user-owned history/account/retention semantics; never silently discard them.
-  if (
-    input.operation !== 'conversation-name' &&
-    (flags.get('continue') ||
-      flags.get('fork') ||
-      flags.get('share') ||
-      ['session', 'attach', 'server', 'password', 'username'].some((name) => values.has(name)))
-  ) {
-    throw new Error('OpenCode text task requires a fresh private session')
-  }
-  if (v2 && values.has('server') && flags.get('standalone')) {
-    throw new Error('OpenCode server and standalone cannot be combined')
-  }
+  assertHiddenTextTask({ values, flags, v2, operation: input.operation })
   const endpoint = values.get(v2 ? 'server' : 'attach')
   const directory = path.resolve(input.cwd, values.get('dir') || '.')
-  const positional = message
-    .map((part) => (part.includes(' ') ? `"${part.replace(/"/g, '\\"')}"` : part))
-    .join(' ')
-  let prompt =
-    positional && input.prompt ? `${positional}\n${input.prompt}` : positional || input.prompt
+  let prompt = joinPrompt(message, input.prompt)
   if (!prompt.trim() && !values.has('command')) {
     throw new Error('OpenCode text task has no input')
   }
-  const serverArgs: string[] = []
-  if (flags.get('print-logs')) {
-    serverArgs.push('--print-logs')
-  }
-  if (!v2 && flags.get('pure')) {
-    serverArgs.push('--pure')
-  }
-  if (values.has('log-level')) {
-    const level = values.get('log-level')!
-    if (!['DEBUG', 'INFO', 'WARN', 'ERROR'].includes(level)) {
-      throw new Error('OpenCode log level is invalid')
-    }
-    serverArgs.push('--log-level', level)
-  }
+  const serverArgs = textTaskServerArgs(values, flags, v2)
   const result: OpenCodeTextTaskInput = {
     directory,
     prompt,

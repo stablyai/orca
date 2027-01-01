@@ -20,13 +20,37 @@ const page = lazyZodSchema(() =>
 )
 
 type Http = ReturnType<typeof createOpenCodeTextTaskHttp>
+type Session = z.infer<typeof session>
+type TargetTask = Pick<
+  OpenCodeTextTaskInput,
+  'sessionId' | 'continue' | 'fork' | 'external' | 'externalDirectory'
+>
+
+/** An attached v1 server says where its session lives, unless the run named a directory. */
+function v1SessionDirectory(
+  task: TargetTask,
+  selected: Session | undefined,
+  directory: string | undefined
+): string | undefined {
+  return task.external ? (task.externalDirectory ?? selected?.directory ?? directory) : directory
+}
+
+function rootSessionsQuery(directory: string, cursor: string | undefined): URLSearchParams {
+  const params = new URLSearchParams({
+    directory,
+    parentID: 'null',
+    limit: '100',
+    order: 'desc'
+  })
+  if (cursor) {
+    params.set('cursor', cursor)
+  }
+  return params
+}
 
 /** Resolve history on its own server; ownership begins only at a native allocation response. */
 export async function openCodeTextTaskTarget(input: {
-  task: Pick<
-    OpenCodeTextTaskInput,
-    'sessionId' | 'continue' | 'fork' | 'external' | 'externalDirectory'
-  >
+  task: TargetTask
   version: 'v1' | 'v2'
   directory: string
   http: Http
@@ -41,16 +65,14 @@ export async function openCodeTextTaskTarget(input: {
   let directory = input.task.external ? input.task.externalDirectory : input.directory
   const query = (dir?: string) => (dir ? `?directory=${encodeURIComponent(dir)}` : '')
   const get = (path: string) => input.http.request('GET', path, undefined, input.signal)
-  let selected: z.infer<typeof session> | undefined
+  let selected: Session | undefined
   if (input.task.sessionId) {
     selected = session.parse(
       await get(`${base}/${encodeURIComponent(input.task.sessionId)}${v2 ? '' : query(directory)}`)
     )
     directory = v2
       ? (selected.location?.directory ?? directory)
-      : input.task.external
-        ? (input.task.externalDirectory ?? selected.directory ?? directory)
-        : directory
+      : v1SessionDirectory(input.task, selected, directory)
   } else {
     if (v2 && (input.task.external || input.task.continue)) {
       const location = z
@@ -67,15 +89,7 @@ export async function openCodeTextTaskTarget(input: {
         let cursor: string | undefined
         do {
           input.signal.throwIfAborted()
-          const params = new URLSearchParams({
-            directory: directory!,
-            parentID: 'null',
-            limit: '100',
-            order: 'desc'
-          })
-          if (cursor) {
-            params.set('cursor', cursor)
-          }
+          const params = rootSessionsQuery(directory!, cursor)
           const result = page.parse(
             await input.http.requestRaw('GET', `${base}?${params}`, undefined, input.signal)
           )
@@ -93,9 +107,7 @@ export async function openCodeTextTaskTarget(input: {
           .array(session)
           .parse(await get(`${base}${query(directory)}`))
           .find((item) => !item.parentID)
-        directory = input.task.external
-          ? (input.task.externalDirectory ?? selected?.directory ?? directory)
-          : directory
+        directory = v1SessionDirectory(input.task, selected, directory)
       }
     }
   }
