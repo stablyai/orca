@@ -42,14 +42,14 @@ export function subscribeStructuredReadOwner(
 const KEPT_RELEASED_READ_OWNERS = 6
 // Only the most-recent released scrolled-up chats keep deep parked history; older kept ones trim to the first page.
 const KEPT_PARKED_RELEASED_READ_OWNERS = 2
-// Chats left before those keep a compact tail. Memory bounds them, not their number: tails cost at most 512 KiB, so at
-// least 16 always fit, and hundreds of small ones.
-const MAX_WARM_SNAPSHOT_TOTAL_BYTES = 8 * 1024 * 1024
+// The last 20 chats reopen warm: those left before the ones above keep only a compact tail of bounded size.
+const KEPT_READ_OWNERS = 20
+const KEPT_WARM_TAIL_SNAPSHOTS = KEPT_READ_OWNERS - KEPT_RELEASED_READ_OWNERS
 const released = new Map<string, StructuredAgentSessionReadOwner>()
 
 const warmSnapshots = new BoundedMap<string, WarmReadSnapshot>({
-  maxEntries: Number.MAX_SAFE_INTEGER,
-  maxBytes: MAX_WARM_SNAPSHOT_TOTAL_BYTES,
+  maxEntries: KEPT_WARM_TAIL_SNAPSHOTS,
+  maxBytes: KEPT_WARM_TAIL_SNAPSHOTS * MAX_WARM_SNAPSHOT_ENTRY_BYTES,
   maxEntryBytes: MAX_WARM_SNAPSHOT_ENTRY_BYTES,
   sizeOf: (entry) => entry.bytes
 })

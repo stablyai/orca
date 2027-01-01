@@ -59,7 +59,7 @@ function visitChat(sessionId: string): void {
 
 afterEach(resetStructuredAgentSessionReadOwnersForTests)
 
-it('keeps sixteen large chats shortened, but whole the one a view was opening meanwhile', () => {
+it('keeps the last twenty chats, older ones shortened, but whole the one a view was opening meanwhile', () => {
   const visited = Array.from({ length: 22 }, (_, index) => `large-${index}`)
   visitChat('opened')
   const opening = getSpeculativeStructuredAgentSessionReadOwner('opened', LOCAL)
@@ -68,7 +68,8 @@ it('keeps sixteen large chats shortened, but whole the one a view was opening me
   const keptRows = (sessionId: string): number =>
     getSpeculativeStructuredAgentSessionReadOwner(sessionId, LOCAL).getSnapshot().state.items.length
   expect(visited.map(keptRows)).toEqual([
-    ...Array.from({ length: 16 }, () => 10),
+    ...Array.from({ length: 2 }, () => 0),
+    ...Array.from({ length: 14 }, () => 10),
     ...Array.from({ length: 6 }, () => ROWS)
   ])
   expect(opening.getSnapshot().state.items).toHaveLength(ROWS)
