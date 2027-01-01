@@ -3,18 +3,38 @@ import { hasActiveTraceSink, startSpan } from './tracer'
 export const SLOW_RPC_THRESHOLD_MS = 2_000
 export const SLOW_RPC_RATE_LIMIT_MS = 15_000
 export const MAX_SLOW_RPC_RATE_LIMIT_ENTRIES = 64
+const MAX_SLOW_RPC_PER_METHOD_PER_WINDOW = 8
+const MAX_SLOW_RPC_GLOBAL_PER_WINDOW = 64
+
+type GapReader = (start: number, end: number) => Record<string, number>
 
 export type SlowRpcScope = 'remote' | 'remote-server' | 'local'
 export type SlowRpcOutcome = 'ok' | 'error' | 'aborted'
 
 type RateLimitEntry = {
-  lastEmittedAt: number
+  windowStartMs: number
+  emittedCount: number
   suppressedCount: number
 }
 
 const rateLimitByMethod = new Map<string, RateLimitEntry>()
+let globalWindowStartMs = -Infinity
+let globalWindowCount = 0
+let globalSuppressedCount = 0
+let readEventLoopGap: GapReader | null = null
 
-/** Time an RPC call and emit a rate-limited `runtime.rpc.slow` span if it runs 2 s past any requested wait. */
+export function setSlowRpcEventLoopGapReader(reader: GapReader | null): void {
+  readEventLoopGap = reader
+}
+
+export function resetSlowRpcTraceStateForTests(): void {
+  rateLimitByMethod.clear()
+  globalWindowStartMs = -Infinity
+  globalWindowCount = 0
+  globalSuppressedCount = 0
+}
+
+/** Time an RPC call and emit a burst-capped `runtime.rpc.slow` span if it runs 2 s past any requested wait. */
 export function beginTrackedRpcCall(
   call: {
     scope: SlowRpcScope
@@ -48,12 +68,22 @@ export function beginTrackedRpcCall(
 
     const key = `${call.scope}:${call.method}`
     const existing = rateLimitByMethod.get(key)
-    if (existing && endMs - existing.lastEmittedAt < SLOW_RPC_RATE_LIMIT_MS) {
+    const inMethod =
+      existing !== undefined && endMs - existing.windowStartMs < SLOW_RPC_RATE_LIMIT_MS
+    if (inMethod && existing.emittedCount >= MAX_SLOW_RPC_PER_METHOD_PER_WINDOW) {
       existing.suppressedCount += 1
       return
     }
-
+    const inGlobal = endMs - globalWindowStartMs < SLOW_RPC_RATE_LIMIT_MS
+    if (inGlobal && globalWindowCount >= MAX_SLOW_RPC_GLOBAL_PER_WINDOW) {
+      globalSuppressedCount += 1
+      return
+    }
     const suppressedCount = existing?.suppressedCount ?? 0
+    const globallySuppressed = globalSuppressedCount
+    globalSuppressedCount = 0
+    globalWindowStartMs = inGlobal ? globalWindowStartMs : endMs
+    globalWindowCount = inGlobal ? globalWindowCount + 1 : 1
     if (existing) {
       rateLimitByMethod.delete(key)
     } else if (rateLimitByMethod.size >= MAX_SLOW_RPC_RATE_LIMIT_ENTRIES) {
@@ -62,7 +92,11 @@ export function beginTrackedRpcCall(
         rateLimitByMethod.delete(oldestKey)
       }
     }
-    rateLimitByMethod.set(key, { lastEmittedAt: endMs, suppressedCount: 0 })
+    rateLimitByMethod.set(key, {
+      windowStartMs: inMethod ? existing.windowStartMs : endMs,
+      emittedCount: inMethod ? existing.emittedCount + 1 : 1,
+      suppressedCount: 0
+    })
 
     const { environmentId } = call
     startSpan('runtime.rpc.slow', {
@@ -71,6 +105,8 @@ export function beginTrackedRpcCall(
         'rpc.scope': call.scope,
         'rpc.method': call.method,
         'rpc.duration_ms': durationMs,
+        ...readEventLoopGap?.(startMs, endMs),
+        ...(globallySuppressed && { globalSuppressedCount: globallySuppressed }),
         'rpc.outcome': outcome,
         ...(environmentId ? { environmentId } : {}),
         ...(suppressedCount > 0 ? { suppressedCount } : {})
