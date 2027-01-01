@@ -20,7 +20,7 @@ it('keeps archive values across an unrelated repo update but refuses changed pro
       commandSourcePolicy: 'local-only',
       scripts: { setup: '', archive: 'cleanup' }
     })
-    store.addRepo(repo)
+    store.addRepo({ ...repo })
     store.addRepo(makeRepo({ id: 'other', path: '/other' }))
     const project = store.parts.projects.getProjectOwner(repo.id)!.project
     store.parts.projects.updateProject(project.id, { config: { envVars: { APP_ENV: 'first' } } })
@@ -35,23 +35,11 @@ it('keeps archive values across an unrelated repo update but refuses changed pro
     expect(prepared?.isCurrent()).toBe(false)
     const next = await archiveProjectEnv(store, repo, 'cleanup', testState.dir)
     expect(next?.env).toEqual({ APP_ENV: 'second' })
-    const { setup } = store.parts.projects.getProjectOwner(repo.id)!
-    const state = store['runtime'].state
-    const { projects, projectHostSetups } = state
-    state.projects = projects.filter((row) => row.id !== project.id)
+    const remote = store.updateRepo(repo, { executionHostId: 'ssh:other' })!
     expect(next?.isCurrent()).toBe(false)
-    state.projects = projects
-    state.projectHostSetups = projectHostSetups.filter((row) => row.id !== setup.id)
-    expect(next?.isCurrent()).toBe(false)
-    state.projectHostSetups = projectHostSetups
+    expect(await archiveProjectEnv(store, remote, 'cleanup', testState.dir)).toBeUndefined()
+    store.updateRepo(remote, { executionHostId: 'local' })
     expect(next?.isCurrent()).toBe(true)
-    setup.hostId = 'ssh:other'
-    expect(next?.isCurrent()).toBe(false)
-    expect(await archiveProjectEnv(store, repo, 'cleanup', testState.dir)).toBeUndefined()
-    setup.hostId = 'local'
-    setup.path = '/moved'
-    expect(next?.isCurrent()).toBe(false)
-    setup.path = repo.path
     store.updateRepo(store.getRepo(repo.id)!, {
       hookSettings: {
         mode: 'auto',
@@ -63,6 +51,13 @@ it('keeps archive values across an unrelated repo update but refuses changed pro
     expect(
       await archiveProjectEnv(store, store.getRepo(repo.id)!, 'cleanup', testState.dir)
     ).toBeUndefined()
+    store.updateRepo(repo, { hookSettings: repo.hookSettings })
+    expect(next?.isCurrent()).toBe(true)
+    const { setup } = store.parts.projects.getProjectOwner(repo.id)!
+    store.deleteProjectHostSetup({ setupId: setup.id })
+    expect(next?.isCurrent()).toBe(false)
+    store.addRepo({ ...repo, path: '/moved' })
+    expect(next?.isCurrent()).toBe(false)
   } finally {
     await closeTestStores()
     await rm(testState.dir, { recursive: true, force: true })
