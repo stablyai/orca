@@ -4,7 +4,7 @@ import {
   parseOrcadLaunchSshSession,
   recordsOrcadLaunchSshSession,
   type OrcadLaunchSshSession
-} from '../install/orcad-launch-ssh-session'
+} from '../install/launch/orcad-launch-ssh-session'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import {
   managedOrcadInstallDir,

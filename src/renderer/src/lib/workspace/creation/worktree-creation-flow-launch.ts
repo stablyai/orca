@@ -11,6 +11,7 @@ import {
   type WorktreeCreationStructuredSessionResult
 } from '@/lib/workspace/creation/worktree-creation-structured-session'
 import type { WorktreeCreationCrossWindowHandoff } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
+import { findHostStartedSetupTab } from '@/lib/workspace/creation/worktree-creation-chat-tab-placement'
 import { completeWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-completion'
 import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktree-creation-ready-toast'
 import { seedBackgroundWorktreeCreationTerminals } from '@/lib/workspace/creation/worktree-creation-background-mount'
@@ -123,6 +124,9 @@ export async function launchCreatedWorktreeInWindow(args: {
         setupTabId = tabId
       }
     })
+    if (structuredLaunch) {
+      setupTabId ??= findHostStartedSetupTab(worktree.id)
+    }
   }
 
   let structuredLaunchAccepted = structuredLaunch

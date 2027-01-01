@@ -77,6 +77,9 @@ export function toggleWorktreePaletteFromShortcut(options?: { openOnly?: boolean
 }
 
 export function toggleFloatingTerminalFromShortcut(): void {
+  if (isModalBackdropShown()) {
+    return
+  }
   window.dispatchEvent(new CustomEvent(TOGGLE_FLOATING_TERMINAL_EVENT))
 }
 

@@ -65,7 +65,7 @@ import { isWslMoveHostReady, prepareWslMoveOrchestratorHost } from './wsl-move-o
 import {
   noteWslMoveFinished,
   wslBridgeProjectsLeft
-} from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+} from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-failures'
 import { wslMoveLeavesProjects } from './wsl-move-leaves-projects'
 import { notingGivenBack, notingLeftBehind } from './wsl-move-left-behind-hold'
 import { notingUsersPreview, notingUsersStart } from './wsl-move-user-failed-hold'
