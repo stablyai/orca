@@ -8,7 +8,7 @@ import type {
 } from '#shared/file-listing/host-directory-browse'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { realpath, stat } from '../../filesystem/asar-transparent-fs'
-import { isDescendantOrEqual } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { isDescendantOrEqualAsync } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { RuntimeServerEnvironmentCommands } from '../../runtime/files/server-browse/runtime-server-environment-commands'
 
 /** A file on a drive mapped to a share keeps its letter; any other way to a share takes the share's name, which needs approval. */
@@ -38,7 +38,7 @@ export async function resolveHostBrowseEntry(
       ? withMappedDriveLetter(realPath, root, await realpath(root))
       : realPath,
     workspaceRelativePath:
-      realRoot && isDescendantOrEqual(realPath, realRoot)
+      realRoot && (await isDescendantOrEqualAsync(realPath, realRoot))
         ? relativePathInsideRoot(realRoot, realPath)
         : null
   }
