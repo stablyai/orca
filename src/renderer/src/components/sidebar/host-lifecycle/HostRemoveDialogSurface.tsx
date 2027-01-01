@@ -18,11 +18,15 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { toSshExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { RemovalUnsavedFilesNotice } from '../workspace-actions/deletion/RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { projectRemovalTargets } from '../workspace-actions/deletion/removal-unsaved-files'
-import { ServerUnsavedTextsNotice } from './ServerUnsavedTextsNotice'
+import { RemovedHostTextsNotice } from './RemovedHostTextsNotice'
 import { clearHostRename } from './host-rename-remove'
 import type { HostRemovalTarget } from './host-rename-remove'
 import { SshHostAutomationsNotice } from './SshHostAutomationsNotice'
@@ -129,6 +133,14 @@ function HostRemoveDialogBody({
       )
     ]
   }, [deleteWorkspaces, detectedWorktreesByRepo, sshResolution, worktreesByRepo])
+
+  // An SSH host's texts go only with its workspaces; a paired server is removed in Settings.
+  const textsLostWithHost =
+    target.kind === 'wsl'
+      ? toRuntimeExecutionHostId(target.environmentId)
+      : sshResolution && allowWorkspaceCleanup && deleteWorkspaces
+        ? toSshExecutionHostId(sshResolution.targetId)
+        : null
 
   const workspaceCount = sshResolution?.workspaceCount ?? 0
   const hasWorkspaces = workspaceCount > 0
@@ -320,9 +332,7 @@ function HostRemoveDialogBody({
       ) : null}
 
       <RemovalUnsavedFilesNotice targets={unsavedTargets} enabled={open} />
-      {target.kind === 'wsl' ? (
-        <ServerUnsavedTextsNotice environmentId={target.environmentId} />
-      ) : null}
+      <RemovedHostTextsNotice hostId={textsLostWithHost} />
 
       <DialogFooter className="gap-2 sm:gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>

@@ -152,6 +152,7 @@ it('sends each note once while a send waits, and lets a failed one go again', as
       text: 'File: a.ts\nLine: 1\nUser comment: "first"',
       enter: true,
       interactivePromptSeen: null,
+      screenQuestionSeen: 'hidden',
       clientWriteId: expect.any(String)
     }
   ]
@@ -162,6 +163,7 @@ it('sends each note once while a send waits, and lets a failed one go again', as
       text: 'File: a.ts\nLine: 1\nUser comment: "second"',
       enter: true,
       interactivePromptSeen: null,
+      screenQuestionSeen: 'hidden',
       clientWriteId: expect.any(String)
     }
   ]
