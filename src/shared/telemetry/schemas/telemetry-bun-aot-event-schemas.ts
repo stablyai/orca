@@ -8,7 +8,6 @@ const BUN_AOT_HELPER_SWITCH_STATES = [
   'killed',
   'all_killed',
   'breaker',
-  'slow_start',
   'opted_out',
   'not_in_rollout',
   'no_binary'

@@ -286,7 +286,6 @@ export async function prepareStagedBunAotHelpers(options: {
       return null
     }
     if (isDaemonJitHeld && helper === jitHelper) {
-      setBunAotHelperSwitch(role, helper, 'slow_start')
       return null
     }
     if (isAllKilled()) {
