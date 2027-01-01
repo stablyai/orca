@@ -101,6 +101,7 @@ export abstract class OrchestrationConnection {
         this.crewDispatchNotice?.(dispatchId, effectiveChange)
         if (dispatchId) {
           this.noteWorkerChanged(dispatchId)
+          this.noteRemoteDockChanged(dispatchId, effectiveChange)
         }
       },
       () => {
@@ -134,6 +135,18 @@ export abstract class OrchestrationConnection {
       return operation()
     } finally {
       this.workerProgressOnlyNoticeDepth -= 1
+    }
+  }
+
+  /** A server-owned Dispatch's chat reads it from remote_dispatches, not worker_dock_facts. */
+  private noteRemoteDockChanged(dispatchId: string, change: DispatchRowChange): void {
+    const row = this.db
+      .prepare(
+        'SELECT creator_orca_session_id AS source FROM remote_dispatches WHERE dispatch_id = ?'
+      )
+      .get(dispatchId)
+    if (typeof row?.source === 'string') {
+      this.workerDockSources?.invalidate(row.source, change !== 'progress')
     }
   }
 

@@ -268,7 +268,16 @@ export class OrchestrationDb extends OrchestrationConnection {
   }
 
   protected creatorSessionOf(dispatchId: string): string | null | undefined {
-    return this.dispatches.getDispatchContextById(dispatchId)?.creator_orca_session_id
+    const local = this.dispatches.getDispatchContextById(dispatchId)?.creator_orca_session_id
+    if (local) {
+      return local
+    }
+    const remote = this.db
+      .prepare(
+        'SELECT creator_orca_session_id AS source FROM remote_dispatches WHERE dispatch_id = ?'
+      )
+      .get(dispatchId)
+    return typeof remote?.source === 'string' ? remote.source : null
   }
 }
 

@@ -4,6 +4,7 @@ import type { WorkerDockAcknowledge } from '#shared/orchestration/dock/worker-do
 import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
 import { workerDockSession } from './worker-dock-source'
 import { OrchestrationError } from '../orchestration-error'
+import { isRemoteOwnedDispatch } from '../db/remote-owned/remote-dispatch-records'
 
 export function acknowledgeWorkerDock(
   db: OrchestrationDb,
@@ -13,7 +14,10 @@ export function acknowledgeWorkerDock(
   let changed = false
   runLifecycleWriteTransaction(db.db, 'worker_dock_acknowledge', () => {
     for (const { dispatchId } of request.settlements) {
-      if (db.federatedDispatches.getFederatedDispatch(dispatchId)) {
+      if (
+        db.federatedDispatches.getFederatedDispatch(dispatchId) ||
+        isRemoteOwnedDispatch(db, dispatchId)
+      ) {
         throw new OrchestrationError(
           'remote_owner_actions_unsupported',
           'Stop or clear this from the computer it runs on.'

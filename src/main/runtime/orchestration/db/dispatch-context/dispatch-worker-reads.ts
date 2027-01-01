@@ -18,6 +18,10 @@ import {
   type BatchedDispatchWorkerRows
 } from './batch-worker-lineage'
 import { listDispatchesCreatedByAny } from './dispatches-created-by-any-read'
+import {
+  listRemoteWorkerDispatchesByCreatorSession,
+  type RemoteWorkerSessionRow
+} from '../remote-owned/remote-worker-session-reads'
 import type { WorkerLineage } from './worker-follow-up-lineage'
 
 export type DispatchWorkerSelector =
@@ -45,6 +49,8 @@ export type DispatchWorkerListing = {
   attentionFacts: Map<string, WorkerAttentionFacts>
   federatedDispatches: FederatedDispatchRow[]
   chatParties: SessionPartyRows[]
+  /** The chat's server-owned Dispatches (worker-start --on), read from this Orca's record of them. */
+  remoteDispatches?: RemoteWorkerSessionRow[]
 }
 
 /** These Dispatches' worker rows, projected attention, federated rows, and chat-assignee party rows. */
@@ -60,12 +66,21 @@ export function readDispatchWorkerListing(
     dispatchIds.length > 0
       ? listWorkerTerminalResources(connection, { dispatchIds: [...dispatchIds] })
       : []
+  const remoteDispatches =
+    'session' in selector
+      ? listRemoteWorkerDispatchesByCreatorSession(
+          connection,
+          selector.session,
+          selector.connectorOnly
+        )
+      : undefined
   if (rows.length === 0) {
     return {
       rows: [],
       attentionFacts: new Map(),
       federatedDispatches: [],
-      chatParties: []
+      chatParties: [],
+      ...(remoteDispatches ? { remoteDispatches } : {})
     }
   }
   const rowIds = rows.map((row) => row.dispatchId)
@@ -80,7 +95,8 @@ export function readDispatchWorkerListing(
       selector.now
     ),
     federatedDispatches: listFederatedDispatchesByIds(connection, rowIds),
-    chatParties: chatSessionIds.length > 0 ? readSessionPartyRows(connection, chatSessionIds) : []
+    chatParties: chatSessionIds.length > 0 ? readSessionPartyRows(connection, chatSessionIds) : [],
+    ...(remoteDispatches ? { remoteDispatches } : {})
   }
 }
 

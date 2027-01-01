@@ -38,6 +38,7 @@ import {
   workerDockDelegationsBackfillStarted
 } from './worker-dock-delegations'
 import { workerDockDelegationWake } from './worker-dock-delegation-wake'
+import { readRemoteWorkerDock } from './worker-dock-remote'
 
 const stateSql = `CASE f.state
   WHEN 'ready' THEN 'unavailable' WHEN 'succeeded' THEN CASE WHEN f.result_lost_at IS NOT NULL THEN 'unavailable' ELSE 'saving' END
@@ -184,6 +185,11 @@ function readWorkerDockOnce(
         }
         return [live ? { ...identity, state: live.state, changedAt: live.changedAt } : identity]
       })
+    const remote = readRemoteWorkerDock(db, source, current, now)
+    identities.push(...remote.identities)
+    if (remote.nextExpiry !== undefined) {
+      nextExpiry = Math.min(nextExpiry ?? remote.nextExpiry, remote.nextExpiry)
+    }
     const providerFailures = current ? null : readProviderFailureIdentities(db, source)
     if (providerFailures?.length) {
       identities.push(...providerFailures)
@@ -208,11 +214,21 @@ function readWorkerDockOnce(
       FROM json_each(?) selected CROSS JOIN worker_dock_facts f ON f.dispatch_id = selected.value
       CROSS JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
       CROSS JOIN dispatch_contexts d ON d.id = f.dispatch_id CROSS JOIN tasks t ON t.id = d.task_id`)
-            .all(JSON.stringify(workers.map((row) => row.dispatchId)))
+            .all(
+              JSON.stringify(
+                workers
+                  .filter((row) => !remote.rows.has(row.dispatchId))
+                  .map((row) => row.dispatchId)
+              )
+            )
             .map((row) => [row.dispatch_id, row])
         : []
     )
-    const rows = workers.map((identity) => {
+    const rows = workers.flatMap((identity) => {
+      const remoteRow = remote.rows.get(identity.dispatchId)
+      if (remoteRow) {
+        return [{ ...remoteRow, state: identity.state, changedAt: identity.changedAt }]
+      }
       const row = details.get(identity.dispatchId)
       if (!row) {
         throw new Error('Worker dock snapshot changed inside its read transaction.')
@@ -222,27 +238,29 @@ function readWorkerDockOnce(
       const active = row.state === 'starting' || row.state === 'ready'
       const live = row.state === 'ready' ? activity?.get(identity.dispatchId) : undefined
       const paneKey = live?.paneKey
-      return WorkerDockEntry.parse({
-        ...identity,
-        source,
-        name: row.display_name ?? launch.name ?? agent ?? 'Worker',
-        title: row.title,
-        ...(agent ? { agent } : {}),
-        model: workerLaunchModel(launch.launch),
-        changedAt: identity.changedAt,
-        startedAt: live?.startedAt ?? epoch(row.created_at),
-        reason: row.reason ?? null,
-        ...(active && typeof row.progress_note === 'string' && row.progress_note
-          ? {
-              progressNote: row.progress_note,
-              progressUpdatedAt: epoch(row.progress_updated_at) ?? undefined
-            }
-          : {}),
-        resultId: row.report_id ?? null,
-        stoppable: row.state === 'ready' || row.state === 'start_unknown',
-        ownerActionsAvailable: row.remote !== 1,
-        ...(paneKey ? { paneKey } : {})
-      })
+      return [
+        WorkerDockEntry.parse({
+          ...identity,
+          source,
+          name: row.display_name ?? launch.name ?? agent ?? 'Worker',
+          title: row.title,
+          ...(agent ? { agent } : {}),
+          model: workerLaunchModel(launch.launch),
+          changedAt: identity.changedAt,
+          startedAt: live?.startedAt ?? epoch(row.created_at),
+          reason: row.reason ?? null,
+          ...(active && typeof row.progress_note === 'string' && row.progress_note
+            ? {
+                progressNote: row.progress_note,
+                progressUpdatedAt: epoch(row.progress_updated_at) ?? undefined
+              }
+            : {}),
+          resultId: row.report_id ?? null,
+          stoppable: row.state === 'ready' || row.state === 'start_unknown',
+          ownerActionsAvailable: row.remote !== 1,
+          ...(paneKey ? { paneKey } : {})
+        })
+      ]
     })
     if (workers.length < selected.length) {
       rows.push(
