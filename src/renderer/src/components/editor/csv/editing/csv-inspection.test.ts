@@ -73,6 +73,13 @@ it('sorts yuan amounts by value with the currency code or the qualified symbol',
   expect(csvInspectionRows(rows, '', { column: 1, direction: 'ascending' })).toEqual([2, 3, 1])
 })
 
+it('sorts amounts with the code of a currency whose symbol is known by value', () => {
+  for (const code of 'AUD BRL CAD CZK DKK HKD JPY NOK NZD PLN SEK'.split(' ')) {
+    const rows = [['total'], [`${code} 1,250.50`], [`${code} 75.00`], [`-900.00 ${code}`]]
+    expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([3, 2, 1])
+  }
+})
+
 it('sorts amounts with direction marks around the sign and currency by value', () => {
   // Hebrew number and USD formats insert invisible marks to position the sign and symbol.
   const rows = [
