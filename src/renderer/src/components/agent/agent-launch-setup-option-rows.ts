@@ -13,7 +13,7 @@ import {
 import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
 import { terminalIgnoresEffort } from './agent-model-start-detail'
-import { agentPickerModelIsFlagOnly } from './agent-launch-picker-cli-model-catalog'
+import { agentPickerModelIsFlagOnly } from './picker-catalog/agent-launch-picker-cli-model-catalog'
 import { translate } from '@/i18n/i18n'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'

@@ -29,7 +29,7 @@ import {
   agentPickerListsCliModels,
   agentPickerModelIsFlagOnly,
   readAgentPickerCliModelCatalog
-} from '../agent-launch-picker-cli-model-catalog'
+} from '../picker-catalog/agent-launch-picker-cli-model-catalog'
 import { resolveWorktreeModelDiscoveryRuntime } from '../../native-chat/session/options/catalog/native-chat-session-option-discovery'
 
 const SETTINGS_LAUNCH = { newLaunch: true, seedsModel: true }

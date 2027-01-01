@@ -6,7 +6,7 @@ import { agentPickerModelRowKey } from '#shared/agent-launch/picker/agent-launch
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { agentModelHomeSections } from './agent-model-home-sections'
 import { agentLaunchSetupCatalogState } from './agent-launch-setup-option-rows'
-import { agentPickerModelIsFlagOnly } from './agent-launch-picker-cli-model-catalog'
+import { agentPickerModelIsFlagOnly } from './picker-catalog/agent-launch-picker-cli-model-catalog'
 import { PENDING_GROUP_ROWS, type AgentModelPickerRow } from './AgentModelPickerSection'
 
 function makeModels(count: number): AgentSessionModelOption[] {

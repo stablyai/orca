@@ -1,6 +1,6 @@
 import { checkOpenCodeTerminals } from '../../pty/opencode-terminal-profile'
 import { execFileSync } from 'node:child_process'
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, assert, expect, it, onTestFinished, vi } from 'vitest'
@@ -37,6 +37,7 @@ import { DegradedDaemonPtyProvider } from '../providers/routing/degraded-daemon-
 import { DaemonPtyRouter } from '../providers/routing/daemon-pty-router'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import * as terminal from '../terminal-host/terminal-host-handover'
+import { writeHandoverBundle } from '../terminal-host/terminal-host-handover-bundle-writer'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonHandoverController, type DaemonHandoverContext } from './daemon-handover-requests'
 import { DaemonServer } from './daemon-server'
@@ -558,3 +559,23 @@ it
   },
   30000
 )
+
+it('ends a handover write that never returns, so no terminal stays locked in the old daemon', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-handover-hang-'))
+  onTestFinished(() => rm(dir, { recursive: true, force: true }))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => void vi.useRealTimers())
+  const stuck = Promise.withResolvers<null>()
+  const written = writeHandoverBundle(
+    dir,
+    { version: 2, killedTombstones: [], automaticSessionIds: [] },
+    [{ exportHandoverRecord: () => stuck.promise }]
+  )
+  const failure = expect(written).rejects.toThrow('took over 8000 ms')
+  await vi.advanceTimersByTimeAsync(3_000)
+  await vi.advanceTimersByTimeAsync(8_000)
+  await failure
+  vi.useRealTimers()
+  stuck.resolve(null)
+  await vi.waitFor(async () => expect(await readdir(dir)).toEqual([]))
+})

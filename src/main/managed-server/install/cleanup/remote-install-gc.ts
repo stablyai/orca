@@ -5,10 +5,13 @@ import { execHostCommand } from '../../../ssh/remote-exec/remote-host-exec'
 import {
   posixLockAgeSecondsAssignment,
   probeInstallLockExistsCommand
-} from '../remote-install-lock-commands'
+} from '../install-lock/remote-install-lock-commands'
 import { RELAY_INSTALL_LOCK_NAME } from '#shared/remote-runtime/relay/relay-install-lock-name'
-import { INSTALL_LOCK_STALE_SECONDS, isRelayInstallLockStale } from '../remote-install-lock'
-import { localInstallGateStatement } from '../remote-install-local-gate'
+import {
+  INSTALL_LOCK_STALE_SECONDS,
+  isRelayInstallLockStale
+} from '../install-lock/remote-install-lock'
+import { localInstallGateStatement } from '../install-lock/remote-install-local-gate'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { errorMessage } from '#shared/errors/error-message'
 import {

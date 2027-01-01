@@ -25,7 +25,7 @@ import {
   readBotNeedsYouStaleAt,
   readLiveBotHostIds
 } from './bot-catalog-snapshot'
-import { createBotReadRetry } from './bot-read-retry'
+import { createBotReadRetry } from './bots/hosts/bot-read-retry'
 import { botHostTarget } from './bot-hosts'
 import {
   botHostLinkReadCurrent,
