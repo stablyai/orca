@@ -11,16 +11,22 @@ export function createChatMoveChecks(
   const set = (next: ReadonlyMap<string, ChatMoveCheckResult>) => publish((answers = next))
   return {
     reach(keys: readonly string[]): void {
+      const reachable = new Set(keys)
+      let remaining: Map<string, ChatMoveCheckResult> | undefined
       for (const [key, asking] of open) {
-        if (!keys.includes(key)) {
+        if (!reachable.has(key)) {
           asking.abort()
           open.delete(key)
+          if (answers.has(key)) {
+            remaining ??= new Map(answers)
+            remaining.delete(key)
+          }
         }
       }
-      if ([...answers.keys()].some((key) => !open.has(key))) {
-        set(new Map([...answers].filter(([key]) => open.has(key))))
+      if (remaining) {
+        set(remaining)
       }
-      for (const key of keys) {
+      for (const key of reachable) {
         if (open.has(key)) {
           continue
         }

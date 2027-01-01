@@ -3,14 +3,8 @@ import { ChevronDown, Server } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
-import {
-  CHAT_MOVE_OFFERED,
-  isMoveHost,
-  NativeChatMoveContext,
-  type MovableChat
-} from './native-chat-move-context'
+import { NativeChatMoveContext, type MovableChat } from './native-chat-move-context'
 
 const NativeChatMoveDialog = lazyWithRetry(() => import('./NativeChatMoveDialog'), {
   reloadKey: 'native-chat-move-dialog'
@@ -20,12 +14,7 @@ const NativeChatMoveDialog = lazyWithRetry(() => import('./NativeChatMoveDialog'
  *  server needs that server paired here too; a teammate's viewed computer never is. */
 export function useMovableChat(supported: boolean): MovableChat | null {
   const chat = useContext(NativeChatMoveContext)
-  const paired = useAppStoreKey('runtimeEnvironments', (environments) => {
-    const hosts = environments.filter(isMoveHost)
-    const home = chat?.target.kind === 'environment' ? chat.target.environmentId : null
-    return home === null ? hosts.length > 0 : hosts.some(({ id }) => id === home)
-  })
-  return CHAT_MOVE_OFFERED && supported && paired ? chat : null
+  return supported ? chat : null
 }
 
 /** The computer's name under the message box, as a new chat has it; it opens the window. */
