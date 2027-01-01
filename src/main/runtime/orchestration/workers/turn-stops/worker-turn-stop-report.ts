@@ -68,6 +68,8 @@ export type WorkerTurnStop = {
   startFailureKind?: string
   /** The turn made no progress, with no tool running, past the model-wait limit; it still runs. */
   hung?: true
+  /** The silent stretch of a `hung` stop: another stretch is another stop. */
+  hungStretch?: string
   /** What the worker left behind, such as the workspace of a start that failed. */
   leftover?: string
   /** A start that never got a terminal has no output to read. */

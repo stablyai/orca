@@ -152,4 +152,36 @@ describe('a stop that arrives while a worker moves to a fallback agent', () => {
       vi.useRealTimers()
     }
   })
+
+  it('answers a later silent stretch once the report of the first one is written', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
+        move.report()
+      })
+      const silent = (hungStretch: string): WorkerTurnStop => ({
+        from: 'term_worker_1',
+        reason: 'errored',
+        lastOutput: undefined,
+        hung: true,
+        hungStretch
+      })
+      const firstReport = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
+      const [again, later] = [vi.fn(() => true), vi.fn(() => true)]
+      handoffs.handOff(fixture.db, dispatch, silent('one'), firstReport)
+      await vi.waitFor(() => expect(firstReport).toHaveBeenCalledTimes(1))
+      handoffs.handOff(fixture.db, dispatch, silent('two'), later)
+      handoffs.handOff(fixture.db, dispatch, silent('one'), again)
+      await vi.advanceTimersByTimeAsync(30_000)
+      await vi.waitFor(() => expect(later).toHaveBeenCalledTimes(1))
+      expect(again).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

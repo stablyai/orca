@@ -156,7 +156,9 @@ type Handoff = {
 }
 
 const sameStop = (a: HandedStop, b: HandedStop): boolean =>
-  a.stop.reason === b.stop.reason && a.presence?.generation === b.presence?.generation
+  a.stop.reason === b.stop.reason &&
+  a.stop.hungStretch === b.stop.hungStretch &&
+  a.presence?.generation === b.presence?.generation
 
 /** One move per Dispatch: while it runs, or its mail still owes the coordinator, the same stop seen
  *  again stays quiet. */

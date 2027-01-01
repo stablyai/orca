@@ -164,7 +164,8 @@ export function reportWorkerModelWait(
       from: notice.from,
       reason: 'errored' as const,
       lastOutput: undefined,
-      hung: true as const
+      hung: true as const,
+      hungStretch: notice.stretchKey
     }
     if (
       notice.kind === 'waiting' &&
