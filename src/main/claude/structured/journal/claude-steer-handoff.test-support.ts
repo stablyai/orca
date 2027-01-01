@@ -46,6 +46,7 @@ function keptRelayChild(initLine: string | undefined): RelayedProviderChild {
 export function openClaudeSessionHarness(options?: {
   holdInterrupt?: boolean
   interrupt?: () => Promise<undefined>
+  refusesMove?: boolean
   onSettled?: (settlement: { sessionId: string } & ClaudeLateDispatchOutcome) => void
   kept?: KeptClaudeHarnessState
 }) {
@@ -148,6 +149,9 @@ export function openClaudeSessionHarness(options?: {
         stopTask: async () => {},
         backgroundTask: async (toolUseId) => {
           moved.push(toolUseId)
+          if (options?.refusesMove) {
+            throw new Error('background tasks are disabled')
+          }
           return true
         },
         supportedModels: async () => [],

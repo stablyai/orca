@@ -1,3 +1,4 @@
+import type { ClaudeWorkMove } from '../../child-work/claude-running-step'
 import * as dispatchInput from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { withClaudeMcpAppContext } from '../mcp-apps/claude-mcp-apps'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
@@ -139,7 +140,7 @@ export async function dispatchClaudeTurn(
   },
   /** `moveWork` is set for a steer. */
   beforeDispatch?: () => Promise<{
-    moveWork?: (toolUseId: string) => Promise<void>
+    moveWork?: ClaudeWorkMove
     modelCommand?: ClaudeModelCommand
   }>
 ): Promise<AgentSessionDispatchOutcome> {

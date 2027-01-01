@@ -1,3 +1,4 @@
+import type { ClaudeWorkMove } from '../../child-work/claude-running-step'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import { claudeBuildPermissionMode } from '../permissions/claude-plan-approval-mode'
@@ -272,7 +273,7 @@ export async function dispatchClaudeMessage(
       let steers =
         session.translator?.openTurnHasInputWork === true &&
         input.body.from?.orchestration?.message !== 'mail-notice'
-      let moveWork: ((toolUseId: string) => Promise<void>) | undefined
+      let moveWork: ClaudeWorkMove | undefined
       if (steers) {
         moveWork = await waitForPromiseWithSignal(
           backgroundClaudeWorkForSteer(session, input, logger),

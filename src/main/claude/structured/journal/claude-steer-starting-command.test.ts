@@ -25,9 +25,9 @@ afterEach(async () => {
 })
 
 /** A Claude chat in its first turn. */
-async function working(interrupt?: () => Promise<undefined>) {
+async function working(options?: { interrupt?: () => Promise<undefined>; refusesMove?: boolean }) {
   const claude = openClaudeSessionHarness({
-    interrupt,
+    ...options,
     onSettled: (settlement) => void rig?.host.mutations.settleLateDispatch(settlement)
   })
   const current = await createQueuedMessageTestRig({
@@ -72,7 +72,7 @@ async function working(interrupt?: () => Promise<undefined>) {
   return {
     claude,
     /** Claude starts its next request and writes a block of this type. */
-    write: (type: 'text' | 'thinking') => {
+    write: (type: 'text' | 'thinking' | 'tool_use') => {
       stream({ type: 'message_start', message: { id: 'msg-w', role: 'assistant', content: [] } })
       stream({ type: 'content_block_start', index: 0, content_block: { type, [type]: '' } })
     },
@@ -228,6 +228,22 @@ it('cuts in on thinking, and on text only for a person who pressed Send now', as
   expect(text.got()).toEqual([['first', 'now']])
 })
 
+it('never cuts into a tool call Claude is still writing, even for Send now', async () => {
+  const chat = await working()
+  chat.write('tool_use')
+  await dispatchWith(chat, letIn, true)
+  expect(chat.got()).toEqual([['first', 'next']])
+})
+
+it('never cuts into a command Claude would not move, even for Send now', async () => {
+  const chat = await working({ refusesMove: true })
+  chat.begin('one')
+  chat.report('one')
+  await dispatchWith(chat, letIn, true)
+  expect(chat.claude.moved).toEqual(['one'])
+  expect(chat.got()).toEqual([['first', 'next']])
+})
+
 it('moves no command of the turn the message opens', async () => {
   const chat = await working()
   chat.begin('one')
@@ -263,12 +279,12 @@ it('moves nothing after a Stop, unless Claude refuses the Stop', async () => {
   const answers: (() => void)[] = []
   const refused = new ClaudeControlRequestError('interrupt', 'no')
   let refuse = true
-  const chat = await working(
-    () =>
+  const chat = await working({
+    interrupt: () =>
       new Promise((resolve, reject) => {
         answers.push(() => (refuse ? reject(refused) : resolve(undefined)))
       })
-  )
+  })
   const stop = () => chat.claude.adapter.cancelTurn({ sessionId: SESSION, fence: 1 })
   chat.begin('one')
   chat.begin('two')

@@ -1,3 +1,4 @@
+import type { ClaudeWorkMove } from '../../child-work/claude-running-step'
 import { claudeLeadForegroundCalls } from '../../child-work/claude-child-work-roster'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -14,11 +15,13 @@ export async function backgroundClaudeWorkForSteer(
   session: ClaudeSession,
   input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
   logger: StructuredAgentSessionLogger
-): Promise<(toolUseId: string) => Promise<void>> {
+): Promise<ClaudeWorkMove> {
   const { childWork, connection } = session
-  const move = async (toolUseId: string): Promise<void> => {
+  const move: ClaudeWorkMove = async (toolUseId) => {
     try {
-      await connection.backgroundTask(toolUseId, { timeoutMs: CLAUDE_STEER_BACKGROUND_TIMEOUT_MS })
+      return await connection.backgroundTask(toolUseId, {
+        timeoutMs: CLAUDE_STEER_BACKGROUND_TIMEOUT_MS
+      })
     } catch (error) {
       neverThrowingStructuredAgentSessionLogger(logger).warn(
         'moving Claude foreground work to the background for a steer failed',
@@ -29,6 +32,7 @@ export async function backgroundClaudeWorkForSteer(
           error
         }
       )
+      return false
     }
   }
   const { step } = childWork
