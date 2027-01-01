@@ -133,7 +133,7 @@ export function MobileBotGitHubSetup(props: {
           copy: command
         }}
         footer={
-          worksAs?.kind === 'bot'
+          worksAs
             ? gitHubWorksAsText(worksAs, hostName, t)
             : t(
                 'bots.github.setup.pushesOnHost',

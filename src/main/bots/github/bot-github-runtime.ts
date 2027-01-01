@@ -18,7 +18,6 @@ import {
   gitHubWorksAs,
   type BotGitHubSignInDeps
 } from './bot-github-sign-in'
-import { readGhLogin } from '../connectors/bot-local-sign-ins'
 import { prepareBotGitHubStandIn, putInPlace } from './bot-github-stand-in'
 
 type HostBots = {
@@ -76,10 +75,8 @@ class BotGitHub {
 
   /** Whose name each bot works under; nothing while the account isn't on for it. */
   async worksAs(bots: readonly Bot[]): Promise<Pick<ConnectorGitHubState, 'worksAs'>> {
-    let login: Promise<string | null> | undefined
-    const deps = { ...this.deps, ghLogin: () => (login ??= readGhLogin()) }
     const all = await Promise.all(
-      bots.map(async (bot) => ({ botId: bot.id, as: await gitHubWorksAs(deps, bot) }))
+      bots.map(async (bot) => ({ botId: bot.id, as: await gitHubWorksAs(this.deps, bot) }))
     )
     const worksAs = all.flatMap(({ botId, as }) => (as ? [{ botId, as }] : []))
     return worksAs.length > 0 ? { worksAs } : {}

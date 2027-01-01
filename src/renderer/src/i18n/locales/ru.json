@@ -34794,7 +34794,7 @@
       "reachOwnName": "Работать в {{service}} от имени {{name}}",
       "controlBriefAsApp": "Они могут поручать {{name}} работу на GitHub от имени orca-bots.",
       "controlBriefIfAddedAsApp": "Любой, кого вы добавите, сможет поручать {{name}} работу на GitHub от имени orca-bots.",
-      "reachAsApp": "Комментировать, делать ревью и отправлять изменения на GitHub от имени orca-bots"
+      "reachGitHubAs": "Комментировать, делать ревью и отправлять изменения на GitHub от имени {{account}}"
     },
     "automations": {
       "failed": "Ошибка",

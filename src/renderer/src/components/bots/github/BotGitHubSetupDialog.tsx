@@ -337,7 +337,7 @@ function BotGitHubSetupFlow({
           <div className="space-y-4">
             <div className="space-y-2">
               <GitHubTryItPreview bot={bot} login={step.login} userId={step.userId} />
-              {worksAs?.kind === 'bot' ? (
+              {worksAs ? (
                 <GitHubWorksAsLine bot={bot} worksAs={worksAs} />
               ) : (
                 <p className="text-xs text-muted-foreground">{gitHubPushesAs(bot, hostName)}</p>

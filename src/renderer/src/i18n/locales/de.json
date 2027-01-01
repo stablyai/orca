@@ -34297,7 +34297,7 @@
       "reachOwnName": "Als {{name}} in {{service}} arbeiten",
       "controlBriefAsApp": "Sie können {{name}} auf GitHub als orca-bots arbeiten lassen.",
       "controlBriefIfAddedAsApp": "Alle, die du hinzufügst, können {{name}} auf GitHub als orca-bots arbeiten lassen.",
-      "reachAsApp": "Auf GitHub als orca-bots kommentieren, Reviews abgeben und pushen"
+      "reachGitHubAs": "Auf GitHub als {{account}} kommentieren, Reviews abgeben und pushen"
     },
     "accessRequest": {
       "toast": "{{person}} hat um Zugriff auf {{name}} gebeten",

@@ -29,7 +29,9 @@ export function useGitHubWhoCanAsk(
   const shown = github ? gitHubUserFor(github, installationId) : null
   const ownerId = shown?.userId ?? null
   const ownerName = shown?.login ?? null
-  const asApp = gitHubWorksAsOf(github, bot.id)?.kind === 'bot'
+  const worksAs = gitHubWorksAsOf(github, bot.id)
+  const asApp = worksAs?.kind === 'bot'
+  const gitHubAs = asApp ? 'orca-bots' : worksAs && `@${worksAs.name}`
   const otherOwnerIds = useMemo(
     () =>
       (github ? gitHubLinkedAccounts(github) : [])
@@ -64,6 +66,7 @@ export function useGitHubWhoCanAsk(
       ownerName,
       kind: 'github',
       ownNameIn: asApp ? 'GitHub' : undefined,
+      gitHubAs,
       connector: 'GitHub',
       workspace: null,
       outsiders: linked
@@ -78,6 +81,18 @@ export function useGitHubWhoCanAsk(
         'Finish setup to link your GitHub account, then pick people here.'
       )
     }),
-    [hostId, name, hostName, linked, installationId, ownerId, otherOwnerIds, ownerName, asApp, t]
+    [
+      hostId,
+      name,
+      hostName,
+      linked,
+      installationId,
+      ownerId,
+      otherOwnerIds,
+      ownerName,
+      asApp,
+      gitHubAs,
+      t
+    ]
   )
 }

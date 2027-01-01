@@ -33425,7 +33425,7 @@
       "reachOwnName": "{{service}} içinde {{name}} olarak çalışma",
       "controlBriefAsApp": "{{name}} botunu GitHub’da orca-bots olarak çalıştırabilirler.",
       "controlBriefIfAddedAsApp": "Eklediğiniz herkes {{name}} botunu GitHub’da orca-bots olarak çalıştırabilir.",
-      "reachAsApp": "GitHub’da orca-bots olarak yorum yapma, değişiklikleri inceleme ve kod gönderme"
+      "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme"
     },
     "automations": {
       "failed": "Başarısız",

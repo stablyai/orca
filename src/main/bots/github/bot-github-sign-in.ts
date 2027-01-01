@@ -12,7 +12,7 @@ import {
   type ConnectorWorksAs
 } from '#shared/connectors/connector-works-as'
 import type { z } from 'zod'
-import { readGhLogin, readGhSignIn } from '../connectors/bot-local-sign-ins'
+import { knownGhLogin, readGhSignIn } from '../connectors/bot-local-sign-ins'
 
 type CloudSignIn = z.infer<typeof ConnectorGitHubBotSignIn>
 type KeptSignIn = Extract<CloudSignIn, { ok: true }>
@@ -56,7 +56,7 @@ export async function botWorksAsApp(
 
 /** Under whose name that bot works on GitHub; undefined where the page says what it did before. */
 export async function gitHubWorksAs(
-  deps: Parameters<typeof botWorksAsApp>[0] & { ghLogin?: typeof readGhLogin },
+  deps: Parameters<typeof botWorksAsApp>[0] & { ghLogin?: typeof knownGhLogin },
   bot: Pick<Bot, 'id' | 'agent'>
 ): Promise<ConnectorWorksAs | undefined> {
   if (
@@ -67,7 +67,7 @@ export async function gitHubWorksAs(
   }
   const gh = await (deps.ghSignIn ?? readGhSignIn)()
   if (gh === 'signed-in') {
-    const name = await (deps.ghLogin ?? readGhLogin)()
+    const name = (deps.ghLogin ?? knownGhLogin)()
     return name ? { kind: 'account', name } : undefined
   }
   return takesAppSignIn(bot.agent) && (await botWorksAsApp(deps, bot.id))

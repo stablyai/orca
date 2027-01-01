@@ -34519,7 +34519,7 @@
       "reachOwnName": "Trabalhar no {{service}} como {{name}}",
       "controlBriefAsApp": "Eles podem fazer {{name}} trabalhar no GitHub como orca-bots.",
       "controlBriefIfAddedAsApp": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no GitHub como orca-bots.",
-      "reachAsApp": "Comentar, revisar e fazer push no GitHub como orca-bots"
+      "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}"
     },
     "automations": {
       "failed": "Falhou",

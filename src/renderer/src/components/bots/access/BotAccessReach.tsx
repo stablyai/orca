@@ -171,7 +171,8 @@ function reachWords(
   bot: Bot,
   line: BotReachLine,
   place: { computer: string },
-  ownNameIn?: string
+  ownNameIn?: string,
+  gitHubAs?: string
 ): { title: string; detail?: string; Icon: React.ElementType } {
   switch (line.kind) {
     case 'computer':
@@ -184,9 +185,12 @@ function reachWords(
       return permissionWords(t, bot, line)
     case 'connector':
       return {
-        title: ownNameIn
-          ? copy(t, ownNameCopy(ownNameIn).reach, { name: bot.name, service: ownNameIn })
-          : copy(t, CONNECTOR_REACH_COPY[line.connector], { name: bot.name }),
+        title:
+          line.connector === 'github' && gitHubAs
+            ? copy(t, 'reachGitHubAs', { account: gitHubAs })
+            : ownNameIn
+              ? copy(t, 'reachOwnName', { name: bot.name, service: ownNameIn })
+              : copy(t, CONNECTOR_REACH_COPY[line.connector], { name: bot.name }),
         Icon: CONNECTOR_ICON[line.connector]
       }
     case 'google':
@@ -200,12 +204,14 @@ function BotAccessReachList({
   connector,
   approvers,
   ownNameIn,
+  gitHubAs,
   className
 }: {
   bot: Bot
   connector: BotAccessConnector | null
   approvers?: BotAccessApprovers
   ownNameIn?: string
+  gitHubAs?: string
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -215,7 +221,7 @@ function BotAccessReachList({
   return (
     <ul className={className ?? 'space-y-2.5 text-sm'}>
       {lines.map((line) => {
-        const { title, detail, Icon } = reachWords(t, bot, line, place, ownNameIn)
+        const { title, detail, Icon } = reachWords(t, bot, line, place, ownNameIn, gitHubAs)
         return (
           <li
             key={line.kind === 'google' ? `google:${line.area}` : line.kind}
@@ -241,13 +247,15 @@ export function BotAccessDetails({
   others,
   connector,
   approvers,
-  ownNameIn
+  ownNameIn,
+  gitHubAs
 }: {
   bot: Bot
   others: number
   connector: BotAccessConnector
   approvers?: BotAccessApprovers
   ownNameIn?: string
+  gitHubAs?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [reachOpen, setReachOpen] = useState(false)
@@ -270,6 +278,7 @@ export function BotAccessDetails({
             connector={connector}
             approvers={approvers}
             ownNameIn={ownNameIn}
+            gitHubAs={gitHubAs}
             className="space-y-2.5 pt-1.5 text-sm"
           />
         </CollapsibleContent>

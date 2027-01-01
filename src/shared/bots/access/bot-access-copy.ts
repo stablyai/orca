@@ -90,7 +90,7 @@ export const BOT_ACCESS_COPY = {
   peopleOrOwnerApprove: 'If it asks, only you and invited people can approve.',
   reachLinear: 'Comment on, update and create Linear issues as you',
   reachOwnName: 'Work in {{service}} as {{name}}',
-  reachAsApp: 'Comment, review and push on GitHub as orca-bots',
+  reachGitHubAs: 'Comment, review and push on GitHub as {{account}}',
   reachSlack: 'Post in Slack as {{name}}',
   reachDiscord: 'Post in Discord as {{name}}',
   reachTeams: 'Post in Microsoft Teams as {{name}}',
@@ -119,15 +119,12 @@ export type BotAccessCopyId = keyof typeof BOT_ACCESS_COPY
 
 /** What people can have a bot do in a service where it doesn't work as its owner. On GitHub the name
  *  shown is the app's, elsewhere the bot's own. */
-export function ownNameCopy(
-  service: string
-): Record<'brief' | 'ifAdded' | 'reach', BotAccessCopyId> {
+export function ownNameCopy(service: string): Record<'brief' | 'ifAdded', BotAccessCopyId> {
   return service === 'GitHub'
-    ? { brief: 'controlBriefAsApp', ifAdded: 'controlBriefIfAddedAsApp', reach: 'reachAsApp' }
+    ? { brief: 'controlBriefAsApp', ifAdded: 'controlBriefIfAddedAsApp' }
     : {
         brief: 'controlBriefOwnName',
-        ifAdded: 'controlBriefIfAddedOwnName',
-        reach: 'reachOwnName'
+        ifAdded: 'controlBriefIfAddedOwnName'
       }
 }
 

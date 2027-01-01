@@ -30,7 +30,10 @@ export const BOT_GITHUB_METHODS = [
     handler: async (_params, context): Promise<RpcResultByMethod['bots.github.state']> => {
       const shared = botShareScopedView(context)?.['bots.github.state']
       const { bots, host } = context.runtime.parts
-      const [state, gh, worksAs] = await Promise.all([
+      // Whose sign-in it is stays with the owner; a server's bots work as before.
+      const worksAs = async () =>
+        shared || host.servesWithoutWindow() ? {} : botGitHubOf(bots).worksAs(bots.records.list())
+      const [state, gh] = await Promise.all([
         withHostCloudClient(context, (client) => {
           const { runtime } = context
           const read = () => client.githubState()
@@ -43,13 +46,13 @@ export const BOT_GITHUB_METHODS = [
             : read()
         }),
         readGhSignIn(),
-        // Whose sign-in it is stays with the owner; a server's bots work as before.
-        shared || host.servesWithoutWindow() ? {} : botGitHubOf(bots).worksAs(bots.records.list())
+        // Starts gh's login read, which is mostly there once the cloud has answered.
+        worksAs()
       ])
       const result = state.ok
         ? {
             ...state,
-            value: { ...state.value, gh, ...worksAs } satisfies ConnectorGitHubState
+            value: { ...state.value, gh, ...(await worksAs()) } satisfies ConnectorGitHubState
           }
         : state
       return viewedAnswer(result, shared)
