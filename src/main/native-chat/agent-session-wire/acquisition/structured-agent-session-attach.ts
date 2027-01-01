@@ -55,6 +55,8 @@ export type AgentSessionAttachParams = {
   runtimeKind: 'native'
   /** Host-only create defaults; remote schemas reject these. */
   move?: MovedChat
+  /** Direct native fork lineage persisted without a journal-copy boundary. */
+  forkedFrom?: AgentSessionRecord['forkedFrom']
   fork?: {
     sessionId: string
     itemId: string
@@ -79,6 +81,8 @@ export type AgentSessionAttachParams = {
     providerHandle: AgentSessionProviderHandle
     /** Omit only for exact replay of an already-imported journal. */
     transcriptPath?: string
+    /** Skip legacy transcript import when the adopted provider handle is a fresh native fork. */
+    skipTranscriptImport?: true
     source?: AdoptedTranscriptSource
     /** The source conversation's title; derived, so not part of the attach fingerprint. */
     conversationName?: string
@@ -249,6 +253,7 @@ export function reserveRequestFor(input: {
     ...(params.hostTab === false ? { hostTab: false as const } : {}),
     ...(authority.launchArgs ? { launchArgs: authority.launchArgs } : {}),
     ...(authority.launchDirectory ? { launchDirectory: authority.launchDirectory } : {}),
+    ...(params.forkedFrom ? { forkedFrom: params.forkedFrom } : {}),
     ...(params.adopt
       ? {
           // New records begin at fence 1, matching the owner probe’s required head fence.

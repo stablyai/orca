@@ -17,16 +17,17 @@ export async function copyClaudeConversation(
   launchEnv: Record<string, string>
 ): ReturnType<NonNullable<StructuredAgentSessionAdapter['copyConversation']>> {
   const checkpoint = input.checkpoint
-  const sourceSessionId =
-    checkpoint?.beforeMessage?.sessionId ??
-    checkpoint?.rootMessage?.sessionId ??
-    checkpoint?.throughMessage?.sessionId
+  const sourceSessionId = checkpoint
+    ? (checkpoint.beforeMessage?.sessionId ??
+      checkpoint.rootMessage?.sessionId ??
+      checkpoint.throughMessage?.sessionId)
+    : input.providerSessionId.trim() || undefined
   const unavailable = () =>
     new AgentConversationNotCopiedError(
       'Claude could not find the saved context for this response. Open the source chat and try again.',
       'savedConversationMissing'
     )
-  if (!checkpoint || !sourceSessionId) {
+  if (!sourceSessionId) {
     throw unavailable()
   }
   const signal = AbortSignal.any([
@@ -35,13 +36,15 @@ export async function copyClaudeConversation(
   ])
   const recordHome = requireLegacyAgentSessionAccountHome(input.accountHome).path
   const router = getClaudeProfileRouter()
-  // A branch is a new chat: write its fork where its launch will look.
-  const destinationHome = await claudeLaunchAccountHome(
-    router,
-    launchEnv,
-    recordHome,
-    await followsDesktopClaudeSelection(launchEnv)
-  )
+  // Checkpointed UI forks write into the active selection; checkpoint-free worker-tip forks stay in the source worker's active account.
+  const destinationHome = checkpoint
+    ? await claudeLaunchAccountHome(
+        router,
+        launchEnv,
+        recordHome,
+        await followsDesktopClaudeSelection(launchEnv)
+      )
+    : recordHome
   const lastLaunchedHome = input.record && claudeLastLaunchedHome(input.record)
   const homes = new Set([
     destinationHome,
@@ -64,7 +67,7 @@ export async function copyClaudeConversation(
       (await materializeClaudeConversationTranscript({
         sourcePath,
         sourceSessionId,
-        checkpoint,
+        ...(checkpoint ? { checkpoint } : { forkTip: true as const }),
         destinationDirectory: join(destinationHome, 'projects', basename(dirname(sourcePath))),
         title: input.title,
         signal

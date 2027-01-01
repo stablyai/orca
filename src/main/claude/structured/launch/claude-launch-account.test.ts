@@ -1,7 +1,7 @@
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { prepareClaudeLaunchAccount } from './claude-launch-account'
+import { claudeSpawnEnvForLaunch, prepareClaudeLaunchAccount } from './claude-launch-account'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 
 describe('Claude chat resume on a desktop-managed WSL host', () => {
@@ -54,5 +54,19 @@ describe('Claude structured launch account auth', () => {
     const systemEnv = { ...inherited }
     await prepareClaudeLaunchAccount(router('system'), systemEnv, '/saved')
     expect(systemEnv).toEqual(inherited)
+  })
+
+  it('pins custom recorded homes for routerless launches while keeping the default home unscoped', async () => {
+    const customHome = join(tmpdir(), 'review-custom-home')
+    const customRecipe = await prepareClaudeLaunchAccount(undefined, {}, customHome)
+    expect(customRecipe).toEqual({ route: 'system', home: customHome, configDir: customHome })
+    expect(claudeSpawnEnvForLaunch({}, customHome, customRecipe)).toEqual({
+      CLAUDE_CONFIG_DIR: customHome
+    })
+
+    const defaultHome = join(homedir(), '.claude')
+    const defaultRecipe = await prepareClaudeLaunchAccount(undefined, {}, defaultHome)
+    expect(defaultRecipe).toEqual({ route: 'system', home: defaultHome, configDir: null })
+    expect(claudeSpawnEnvForLaunch({}, defaultHome, defaultRecipe)).toEqual({})
   })
 })

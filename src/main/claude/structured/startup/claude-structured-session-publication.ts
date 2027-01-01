@@ -25,7 +25,7 @@ import { ClaudeBackgroundTaskTracker } from '../../background-tasks/claude-backg
 import { ClaudeChildWorkDecoder } from '../../child-work/claude-child-work-decoder'
 import { ClaudeLiveSchedules } from '../../child-work/claude-live-schedules'
 import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
-import { withClaudeConfigDirEnv } from '../launch/claude-config-dir-pin'
+import { claudeSpawnEnvForLaunch } from '../launch/claude-launch-account'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
@@ -91,7 +91,7 @@ export function claudeSessionInitialization(input: {
     resumesTranscript: launch.resumesTranscript,
     claudeConfigDir: launch.claudeConfigDir,
     cwd: launch.cwd,
-    env: withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
+    env: claudeSpawnEnvForLaunch(launch.env, launch.claudeConfigDir, launch.accountRecipe),
     ...(launch.options?.mcpServers ? { mcpServers: launch.options.mcpServers } : {}),
     history: {
       leafUuid: launch.resumeLeafUuid,

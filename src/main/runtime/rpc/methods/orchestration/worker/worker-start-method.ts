@@ -40,6 +40,7 @@ import { snapshotCoordinatorChatPermission } from './start/worker-chat-permissio
 import { prepareCodeWorkTip } from './start/worker-code-work-tip'
 import { handoffOfWorkerStart } from './start/worker-handoff-link'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
+import { assertForkCurrentAdmission } from './start/fork/worker-fork-current-source'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
   Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
@@ -232,6 +233,14 @@ export async function prepareWorkerStart(
     callerEvidence: orchestrationCompatibilityEvidence,
     callerSession: orchestrationCaller
   })
+  if (params.forkCurrent && !coordinator) {
+    assertForkCurrentAdmission({
+      params,
+      helperCreator: undefined,
+      caller: orchestrationCaller,
+      followUp
+    })
+  }
   if (params.spec) {
     // Before the Run resolves, so a refused spec cannot leave a new Run bound.
     await assertWorkerStartTaskSpecWithinPromptBudget(params.spec)
@@ -288,6 +297,12 @@ export async function prepareWorkerStart(
       params
     })
   }
+  assertForkCurrentAdmission({
+    params,
+    helperCreator,
+    caller: orchestrationCaller,
+    followUp
+  })
   if (existingTask) {
     await assertWorkerStartTaskSpecWithinPromptBudget(existingTask.spec)
   }
@@ -322,14 +337,25 @@ export async function prepareWorkerStart(
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
     followUp = { ...followUp, reopen, reopensTerminal, retainedChat, assertReusable, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
-  } else {
+  } else if (!params.forkCurrent) {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
+    if (params.forkCurrent) {
+      assertForkCurrentAdmission({
+        params,
+        helperCreator,
+        caller: orchestrationCaller,
+        followUp
+      })
+    }
     if (params.worktree === undefined && params.retryOf) {
       assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
     }
   }
   return {
-    params: followUp ? params : withBotWorkerLaunchDefaults(runtime, orchestrationCaller, params),
+    params:
+      followUp || params.forkCurrent
+        ? params
+        : withBotWorkerLaunchDefaults(runtime, orchestrationCaller, params),
     followUp,
     coordinator,
     bindRun,

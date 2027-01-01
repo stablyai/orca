@@ -26,6 +26,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'enter',
   'everyone',
   'focus',
+  'fork-current',
   'grant-desktop-control',
   'force',
   'fresh',

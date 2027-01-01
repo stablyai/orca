@@ -1,7 +1,6 @@
 import { homedir } from 'node:os'
 import { resolveClaudeDefaultHome } from '../../../claude-accounts/profiles/claude-profile-paths'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
-import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { checkClaudeTarget } from './claude-launch-account'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { readClaudeAuthSources } from '../../../rate-limits/providers/claude/claude-non-subscription-auth'
@@ -236,10 +235,7 @@ export async function resolveClaudeAcquisitionLaunch(args: {
         }
       }
       await check(launch.env ?? {}, configDir)
-      const spawnDir =
-        configDir ??
-        claudeConfigDirEnvPatch(recipe.home, { env: launch.env }).CLAUDE_CONFIG_DIR ??
-        null
+      const spawnDir = configDir
       const beforeSpawn = launch.beforeSpawn
       launch.beforeSpawn = async (cwd, env) => {
         await check(env, spawnDir)

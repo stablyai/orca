@@ -11,6 +11,7 @@ import { publishClaudeConversationTranscript } from './claude-conversation-trans
 import { AgentConversationNotCopiedError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import {
   claudeConversationForkBoundary,
+  claudeCurrentTipForkEntryId,
   isClaudeConversationEntry,
   type ClaudeForkCheckpoint
 } from './claude-conversation-fork-boundary'
@@ -28,6 +29,7 @@ export type ClaudeConversationForkWork = {
   sourceSessionId: string
   throughEntryId?: string
   checkpoint?: ClaudeForkCheckpoint
+  forkTip?: true
   destinationDirectory: string
   temporaryPath: string
   title?: string
@@ -53,7 +55,9 @@ async function fork(input: ClaudeConversationForkWork) {
   }
   const throughEntryId = input.checkpoint
     ? claudeConversationForkBoundary(entries, input.checkpoint)
-    : input.throughEntryId
+    : input.forkTip
+      ? claudeCurrentTipForkEntryId(entries)
+      : input.throughEntryId
   let resumeCursor: string | undefined
   let coverage: string[] = []
   let sourceKeepsSchedules = false
@@ -64,7 +68,8 @@ async function fork(input: ClaudeConversationForkWork) {
       load: async () => entries,
       append: async (key, copied) => {
         // A rewind has no checkpoint: it stays the same chat, so it keeps its schedules.
-        const schedules = input.checkpoint ? leaveSchedulesWithSource(entries, copied) : null
+        const schedules =
+          input.checkpoint || input.forkTip ? leaveSchedulesWithSource(entries, copied) : null
         const kept = schedules?.entries ?? copied
         sourceKeepsSchedules = schedules?.sourceKeepsSchedules ?? false
         // Forked compaction boundaries get new uuids too; covered, catch-up does not redraw them.

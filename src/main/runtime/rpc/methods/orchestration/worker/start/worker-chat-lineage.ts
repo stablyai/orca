@@ -20,7 +20,13 @@ export function startsInChatLineage(
     typeof resolveDispatchCreator
   >[0],
   db: OrchestrationDb,
-  params: { from?: string; retryOf?: string; chatLineage?: true; withoutGitHub?: true },
+  params: {
+    from?: string
+    retryOf?: string
+    chatLineage?: true
+    withoutGitHub?: true
+    forkCurrent?: boolean
+  },
   caller: OrchestrationEntryCaller | undefined,
   followUpOf?: string
 ): boolean {
@@ -30,6 +36,10 @@ export function startsInChatLineage(
   // A paired Orca's start continues its lineage here; nobody else can claim one. Without GitHub is only
   // for chats, whatever that Orca remembers of this one's abilities.
   if ((params.chatLineage === true || params.withoutGitHub === true) && caller?.kind === 'peer') {
+    return true
+  }
+  // Forking a structured worker's current session always creates a structured chat child.
+  if (params.forkCurrent === true) {
     return true
   }
   // A retry or follow-up of a lineage worker stays in it, whoever sends it.
@@ -53,6 +63,7 @@ export function decideStartMode(
     retryOf?: string
     chatLineage?: true
     withoutGitHub?: true
+    forkCurrent?: boolean
   },
   caller: OrchestrationEntryCaller | undefined,
   followUp: { of: string } | undefined

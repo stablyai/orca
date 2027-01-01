@@ -5041,6 +5041,7 @@ const ORCHESTRATION_MARKDOWN = [
   "  the `placement-and-remote` reference (\"Which machine\"). Otherwise your",
   "  current workspace's project runs where you are, with no host check.",
   "- Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it, and use that agent.",
+  "- An active supervised worker running in a natively forkable chat session can pass `--fork-current --worktree current` (without `--on` or `--terminal`) to spawn a nested helper carrying its current session context in the same Run, local workspace and provider account; `--agent` defaults to or must match the calling worker.",
   "- If `worker-start` fails with a `failedStage`, do not rerun it; open the",
   "  `recovery-and-cleanup` reference. Without a `failedStage` (such as",
   "  `runtime_unavailable`), do only what the CLI prints, including a rerun it",

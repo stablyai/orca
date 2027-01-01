@@ -2,8 +2,11 @@ import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
+  prepareClaudePinnedAccount,
   prepareClaudeTarget,
   claudeTargetEnv,
+  claudeSpawnEnvForLaunch,
+  claudeInheritedEnvToDelete,
   claudeAccountProbe,
   prepareClaudeLaunchAccount
 } from './claude-launch-account'
@@ -29,7 +32,6 @@ import {
 import { withClaudeArtifactChoice } from './claude-artifact-env'
 import { CLAUDE_DEFAULT_SETTING_SOURCES, claudeDiscoveryOptions } from './claude-discovery-options'
 import { claudeInChromeDefaultArgs } from '../../configuration/claude-in-chrome-default'
-import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { claudeOwnServerNames } from '../../../bots/tools/bot-tools-claude'
 import { forgetClaudeNeedsAuth } from '../../configuration/claude-needs-auth-cache'
 import {
@@ -159,11 +161,20 @@ export function claudeStructuredLaunchPart(
       resolveAuthPolicy: deps.resolveAuthPolicy
     }
     const sources = await resolveClaudeChildEnvSources(envDeps)
+    const pinForkAccount = !keptAccountHome && record.forkedFrom?.pinnedAccountHome === true
     const followDesktopSelection =
-      !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
+      !keptAccountHome && !pinForkAccount && (await followsDesktopClaudeSelection(sources.overlay))
     const bound = basis.targetAccount
       ? await prepareClaudeTarget(router, basis, sources, !!keptAccountHome, followDesktopSelection)
-      : undefined
+      : pinForkAccount
+        ? await prepareClaudePinnedAccount(
+            router,
+            sources,
+            accountHome.path,
+            record.forkedFrom?.pinnedAccountId,
+            record.forkedFrom?.pinnedConfigDir
+          )
+        : undefined
     const probeLaunch = await claudeAccountProbe(
       sources,
       cwd,
@@ -250,7 +261,7 @@ export function claudeStructuredLaunchPart(
       (await prepareClaudeLaunchAccount(router, baseEnv, accountHome.path, followDesktopSelection))
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
-    const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
+    const launchEnv = claudeSpawnEnvForLaunch(baseEnv, launchHome, accountRecipe)
     const chromeArgs = await claudeInChromeDefaultArgs(launchEnv, [...prefixArgs, ...launchArgs])
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
     if (fork?.throughEntryId && !resumesTranscript) {
@@ -320,7 +331,7 @@ export function claudeStructuredLaunchPart(
       env: withSessionMcpToolsEnv(baseEnv, delivered),
       ...(delivered.servers.length > 0 ? { envDefaults: MCP_STARTUP_WAIT_ENV } : {}),
       configDir: launchHome,
-      inheritedEnvToDelete: refused.envToDelete,
+      inheritedEnvToDelete: claudeInheritedEnvToDelete(refused.envToDelete, accountRecipe),
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command
     }

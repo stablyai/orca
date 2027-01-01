@@ -18,7 +18,7 @@ import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-o
 import { reportClaudeHeldSends } from '../dispatch/claude-held-send-reports'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
-import { withClaudeConfigDirEnv } from '../launch/claude-config-dir-pin'
+import { claudeSpawnEnvForLaunch } from '../launch/claude-launch-account'
 import { claudeProcessIdentity } from './claude-structured-owner-identity'
 import { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import { adoptClaudeStructuredSpawnOptions } from '../launch/claude-structured-spawn-options'
@@ -220,7 +220,7 @@ export async function acquireClaudeSession(
             ),
           options: allowedClaudeLaunchOptions(launch.options),
           cwd: launch.cwd,
-          env: withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
+          env: claudeSpawnEnvForLaunch(launch.env, launch.claudeConfigDir, launch.accountRecipe),
           ...(launch.beforeSpawn ? { beforeSpawn: launch.beforeSpawn } : {}),
           ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {})
         },

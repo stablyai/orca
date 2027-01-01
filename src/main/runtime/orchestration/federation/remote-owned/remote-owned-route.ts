@@ -159,11 +159,12 @@ async function routeServerCall(
   ctx: RpcContext,
   on: string
 ): Promise<Routed> {
-  // A chat named by its session ID, or a bot item's start, is refused by the ordinary start before any server is asked.
+  // A chat named by its session ID, a bot item's start, or --fork-current is refused by the ordinary start before any server is asked.
   if (
     !SERVER_CALLS.has(request.method) ||
     isSessionAddress(values.terminal) ||
-    stringField(values, 'origin') !== undefined
+    stringField(values, 'origin') !== undefined ||
+    values.forkCurrent === true
   ) {
     return LOCAL
   }
