@@ -16,6 +16,7 @@ import {
   focusPaneIfFocusUnclaimed,
   focusPanePreservingOverlays
 } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import { refreshTerminalImeInputContext } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import {
@@ -201,6 +202,14 @@ export function TerminalPaneLazyOverlays({
         }
       : undefined
   const returnFocusToPane = (): void => focusPaneIfFocusUnclaimed(activePane ?? null)
+  const returnFocusFromQuickCommandEditor = (): void => {
+    returnFocusToPane()
+    const textarea = activePane?.terminal.textarea
+    // The dialog's removed field gives focusin no relatedTarget, yet macOS keeps its input context (#23864).
+    if (textarea && document.activeElement === textarea) {
+      refreshTerminalImeInputContext(textarea, {})
+    }
+  }
 
   return (
     <>
@@ -306,7 +315,7 @@ export function TerminalPaneLazyOverlays({
             hostId={quickCommandEditorHostId}
             onOpenChange={setQuickCommandEditorOpen}
             onSave={saveQuickCommand}
-            onCloseAutoFocus={returnFocusToPane}
+            onCloseAutoFocus={returnFocusFromQuickCommandEditor}
           />
         </Suspense>
       )}
