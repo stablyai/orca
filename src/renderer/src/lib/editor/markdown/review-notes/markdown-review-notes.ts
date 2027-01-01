@@ -136,13 +136,12 @@ export function getMarkdownReviewCardText(
   if (!sourceLines[0]?.trimStart().startsWith('>')) {
     return text
   }
-  // Keep a `>` only when its source line shows it typed after the quote markers; edited lines may not match.
+  // Keep a `>` only when its source line shows it typed after the quote and list markers; edited lines may not match.
   const [firstLine] = text.split(/\r?\n/, 1)
   const sourceLine = sourceLines.find((line) => line.includes(firstLine)) ?? ''
-  const markers = /^(?:[ \t]*>)*/.exec(sourceLine)?.[0] ?? ''
-  return sourceLine && sourceLine.indexOf(firstLine) >= markers.length
-    ? text
-    : text.replace(/^(?:[ \t]*>)+/gm, '') || text
+  const markers = /^(?:[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?=[ \t])))*/.exec(sourceLine)?.[0] ?? ''
+  const typed = sourceLine.indexOf(firstLine) >= markers.length ? firstLine : ''
+  return typed + text.slice(typed.length).replace(/^(?:[ \t]*>)+/gm, '') || text
 }
 
 export function formatMarkdownReviewCardQuote(text: string | null | undefined): string | undefined {
