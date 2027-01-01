@@ -246,7 +246,7 @@ export function ChatPromptSuggestionsSetting({
     policyUnsupported,
     policyReadOnly,
     updatePolicy,
-    report
+    activity
   } = state
 
   return (
@@ -309,7 +309,7 @@ export function ChatPromptSuggestionsSetting({
               <FallbackPredictorFields state={state} policy={policy} />
             </>
           ) : null}
-          {report ? <PredictionActivity report={report} /> : null}
+          {activity ? <PredictionActivity {...activity} /> : null}
         </div>
       ) : null}
     </div>

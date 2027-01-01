@@ -1,15 +1,71 @@
+import { RefreshCw } from 'lucide-react'
 import type { PredictionReport } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { Button } from '../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 
 function usd(value: number) {
   return `~$${value.toFixed(7).replace(/0{1,5}$/, '')}`
 }
 
-export function PredictionActivity({ report }: { report: PredictionReport }) {
+export function PredictionActivity({
+  report,
+  refreshing,
+  failed,
+  onRefresh
+}: {
+  report?: PredictionReport
+  refreshing?: boolean
+  failed?: boolean
+  onRefresh: () => void
+}) {
   const t = useTranslate()
+  const refreshLabel = t('components.settings.prediction.refresh', 'Refresh prediction activity')
+  const row = {
+    label: t('components.settings.prediction.last', 'Last prediction'),
+    labelAccessory: (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={refreshLabel}
+            disabled={refreshing}
+            onClick={onRefresh}
+          >
+            <RefreshCw className={refreshing ? 'animate-spin' : undefined} />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {refreshLabel}
+        </TooltipContent>
+      </Tooltip>
+    ),
+    note: failed ? (
+      <p role="status" className="text-xs text-status-warning-text">
+        {t(
+          'components.settings.prediction.refreshFailed',
+          'Could not refresh prediction activity.'
+        )}
+      </p>
+    ) : undefined
+  }
+  if (!report) {
+    return (
+      <SettingsRow
+        {...row}
+        control={
+          <span className="text-xs text-muted-foreground">
+            {t('components.settings.prediction.none', 'No predictions yet')}
+          </span>
+        }
+      />
+    )
+  }
   const source = {
     native: t('components.settings.prediction.native', 'Native'),
     session: t('components.settings.prediction.session', 'Current session'),
@@ -38,7 +94,7 @@ export function PredictionActivity({ report }: { report: PredictionReport }) {
   return (
     <>
       <SettingsRow
-        label={t('components.settings.prediction.last', 'Last prediction')}
+        {...row}
         description={[
           isTuiAgent(report.agent) ? TUI_AGENT_DISPLAY_NAMES[report.agent] : report.agent,
           source,

@@ -19,6 +19,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings } from '../host-scope/host-settings-read'
 import {
   getHostSettingUpdateFailedMessage,
   useHostSetting,
@@ -87,6 +88,45 @@ function useLocalPredictionSnapshot(settings: GlobalSettings, enabled: boolean, 
     settings.antigravityChatAuth
   ])
   return snapshot
+}
+
+function usePredictionActivity(host: PredictorSnapshot | undefined, scope: SettingsHostScope) {
+  const [refresh, setRefresh] = useState<{
+    host: PredictorSnapshot
+    report: PredictorSnapshot['report']
+    state: 'loading' | 'ready' | 'error'
+  }>()
+  // A report read must never overwrite a concurrent settings edit or follow a host switch.
+  const current = refresh?.host === host ? refresh : undefined
+  const report = current ? current.report : host?.report
+  if (!scope.available || !host?.policy) {
+    return undefined
+  }
+  const { target } = scope
+  return {
+    report,
+    refreshing: current?.state === 'loading',
+    failed: current?.state === 'error',
+    async onRefresh() {
+      const request = { host, report, state: 'loading' as const }
+      setRefresh(request)
+      const remote =
+        target.kind === 'environment' ? readHostSettings(target.environmentId, true) : undefined
+      try {
+        const { settings } = await (remote?.result ??
+          callRuntimeRpc(target, 'settings.get', undefined, {
+            timeoutMs: HOST_SETTINGS_TIMEOUT_MS
+          }))
+        setRefresh((prev) =>
+          prev === request ? { host, report: settings.predictionReport, state: 'ready' } : prev
+        )
+      } catch {
+        setRefresh((prev) => (prev === request ? { host, report, state: 'error' } : prev))
+      } finally {
+        remote?.release()
+      }
+    }
+  }
 }
 
 export function usePromptSuggestionHost(settings: GlobalSettings, hostScope: SettingsHostScope) {
@@ -160,7 +200,7 @@ export function usePromptSuggestionHost(settings: GlobalSettings, hostScope: Set
     host.value.model === model
       ? host.route
       : undefined
-  const report = hostScope.available ? host?.report : undefined
+  const activity = usePredictionActivity(host, hostScope)
   const updatePolicy = async (
     next: PredictionPolicy,
     value?: PromptSuggestionPredictorConfig
@@ -195,7 +235,7 @@ export function usePromptSuggestionHost(settings: GlobalSettings, hostScope: Set
     policyUnsupported,
     policyReadOnly,
     updatePolicy,
-    report,
+    activity,
     predictorSetting,
     currentPredictor,
     predictorReadOnly,

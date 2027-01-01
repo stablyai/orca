@@ -72,6 +72,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     const model = child.options.currentModel()
     const current = () =>
       this.children.sessions.get(source.sessionId) === child &&
+      child.journalClosed === null &&
       !child.ended &&
       !child.closeRequested &&
       !child.loginInvalidated &&

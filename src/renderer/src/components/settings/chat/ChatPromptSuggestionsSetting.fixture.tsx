@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -49,6 +50,19 @@ export const enabledAuto = defineFixture({
 
 export const enabledAntigravity = defineFixture({
   width: 680,
+  setup: () => {
+    window.api.runtime.call = async () => ({
+      id: 'fixture',
+      ok: true,
+      _meta: { runtimeId: 'local' },
+      result: {
+        settings: {
+          nativeChatPredictionPolicy: { currentAgent: true },
+          nativeChatPromptSuggestionPredictor: { mode: 'agent', agentId: 'antigravity' }
+        }
+      }
+    })
+  },
   store: withSettings({
     nativeChatPromptSuggestions: true,
     nativeChatPromptSuggestionsFallback: true,
@@ -68,11 +82,12 @@ export const savedDisabledPredictor = defineFixture({
   render: () => <PromptSuggestionsPreview />
 })
 
-export const activity = defineFixture({
-  width: 640,
-  render: () => (
+function ActivityPreview() {
+  const [accepted, setAccepted] = useState(3)
+  return (
     <SettingsGroup id="chat-suggestion-activity" title="Suggested prompts">
       <PredictionActivity
+        onRefresh={() => setAccepted(4)}
         report={{
           agent: 'pi',
           source: 'session',
@@ -90,7 +105,7 @@ export const activity = defineFixture({
           totals: {
             attempts: 8,
             displayed: 6,
-            accepted: 3,
+            accepted,
             metered: 7,
             priced: 5,
             knownCostUsd: 0.0006
@@ -99,4 +114,9 @@ export const activity = defineFixture({
       />
     </SettingsGroup>
   )
+}
+
+export const activity = defineFixture({
+  width: 640,
+  render: () => <ActivityPreview />
 })

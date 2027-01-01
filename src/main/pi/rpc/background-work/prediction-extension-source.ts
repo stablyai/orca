@@ -6,13 +6,31 @@ export function predictionExtensionSource(omp: boolean): string {
     String.raw`
 import { isDeepStrictEqual } from 'node:util'
 
+// Pi moves the last cache marker to the new user message and may unwrap a single text block.
+function predictionMessages(messages) {
+  const prefix = messages.slice(0, -2)
+  const instruction = messages.at(-1)?.content
+  const marker = Array.isArray(instruction) && instruction.at(-1)?.cache_control
+  const last = prefix.at(-1)
+  if (marker?.type !== 'ephemeral' || (last?.role !== 'user' && last?.role !== 'system')) return prefix
+  const content = typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : last.content
+  const block = Array.isArray(content) && content.at(-1)
+  if (block && !block.cache_control) {
+    prefix[prefix.length - 1] = {
+      ...last,
+      content: [...content.slice(0, -1), { ...block, cache_control: marker }]
+    }
+  }
+  return prefix
+}
+
 // Pi runs context_with_system handlers in sequence. Only the encoded request reflects later edits.
-function predictionPrefix(payload, tail = 0) {
+function predictionPrefix(payload, sampling = false) {
   const field = ['messages', 'input', 'contents'].find((k) => Array.isArray(payload?.[k]))
-  if (!field || payload.previous_response_id || payload[field].length <= tail) return
+  if (!field || payload.previous_response_id || payload[field].length <= (sampling ? 2 : 0)) return
   return {
     field,
-    messages: tail ? payload[field].slice(0, -tail) : payload[field],
+    messages: sampling ? predictionMessages(payload[field]) : payload[field],
     system: payload.system ?? payload.instructions ?? payload.config?.systemInstruction,
     tools: payload.tools ?? payload.toolConfig ?? payload.config?.tools
   }
@@ -73,7 +91,7 @@ function installPredictions(pi, dir) {
           reasoning: ctx.thinkingLevel,
           signal,
           onPayload(payload) {
-            verified = !!original && isDeepStrictEqual(original, predictionPrefix(payload, 2))
+            verified = !!original && isDeepStrictEqual(original, predictionPrefix(payload, true))
             if (!verified || signal.aborted) throw new Error('Prediction prefix changed')
           }
         })
