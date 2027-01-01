@@ -2777,7 +2777,7 @@
         "contextFull": "Context is full.",
         "contextFullNotFreed": "Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.",
         "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
-        "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
+        "conversationOpenElsewhere": "This chat is open in another app, terminal or chat. Close it there and try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "couldNotRestart": "{{agent}} couldn't restart.",
         "couldNotStart": "{{agent}} couldn't start.",

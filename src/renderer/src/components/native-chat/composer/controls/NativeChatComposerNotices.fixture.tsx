@@ -212,9 +212,7 @@ function movedProject(width: number, hostListsIt = true) {
             composerError: null,
             movedProject: {
               chat: { distro: 'Ubuntu' },
-              action: hostListsIt
-                ? { label: 'New chat there', primary: true, onClick: () => {} }
-                : undefined
+              action: hostListsIt ? { label: 'New chat there', onClick: () => {} } : undefined
             }
           })}
         />
@@ -349,7 +347,7 @@ export const startFailureNarrow = defineFixture({
   width: 320,
   render: () => <StartFailure items={[startFailureRow]} />,
   interact: async (frame) => {
-    frame.querySelector('summary')?.click()
+    frame.querySelector<HTMLElement>('button[aria-expanded]')?.click()
   }
 })
 

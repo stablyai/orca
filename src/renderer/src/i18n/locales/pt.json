@@ -25810,7 +25810,7 @@
         "mcpServerFailed": "O servidor MCP {{server}} falhou ao conectar. Reconecte-o ou remova-o.",
         "codexSystemHomeMissing": "A pasta do login do Codex CLI estava ausente quando este chat tentou iniciar. No computador que executa este chat, use um terminal com o mesmo HOME deste chat e execute `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` com a mesma instalação compatível do Codex. Quando o Codex tiver criado ~/.codex, pare esse comando e tente o chat novamente.",
         "autoPermissionUnavailable": "{{agent}} não oferece Aprovar por mim neste computador ou nesta conta. Escolha outra permissão e envie sua mensagem novamente.",
-        "conversationOpenElsewhere": "Outra janela, terminal ou chat do Codex está com esta conversa aberta. Feche-a lá e tente novamente.",
+        "conversationOpenElsewhere": "Este chat está aberto em outro app, terminal ou chat. Feche-o lá e tente novamente.",
         "sessionSignInChanged": "A configuração de login mudou, por isso este chat continua em uma nova conversa do Antigravity.",
         "sessionModels": "Os modelos disponíveis no Antigravity não correspondiam à conversa anterior deste chat, por isso ele continua em uma nova conversa.",
         "sessionUnreadable": "O Orca não conseguiu ler o registro salvo desta conversa do Antigravity, por isso o chat continua em uma nova conversa.",
@@ -26494,7 +26494,7 @@
       "fork": {
         "action": "Criar ramificação a partir desta resposta",
         "lockedAction": "Ramificar chat",
-        "lockedHint": "Ou ramifique a partir da última resposta e envie sua mensagem no novo chat.",
+        "lockedHint": "Este chat está aberto em outro app, terminal ou chat. Feche-o lá ou ramifique-o.",
         "hostUnsupported": "Este host executa uma versão antiga do Orca. Atualize o Orca no host e tente novamente.",
         "pending": "Criando ramificação deste chat…",
         "checking": "Verificando se este chat pode ser ramificado…",
