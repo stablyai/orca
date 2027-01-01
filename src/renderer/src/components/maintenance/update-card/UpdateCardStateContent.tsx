@@ -121,7 +121,17 @@ export function UpdateCardStateContent({
     )
   }
   if (errorCard) {
-    return <UpdateErrorCardContent {...errorCard} onClose={onCollapse} />
+    const closeKind =
+      status.state === 'error' && status.requiredByTeam
+        ? 'none'
+        : (errorCard.closeKind ?? 'dismiss')
+    return (
+      <UpdateErrorCardContent
+        {...errorCard}
+        closeKind={closeKind}
+        onClose={closeKind === 'minimize' ? onCollapse : onDismiss}
+      />
+    )
   }
   if (status.state === 'downloaded') {
     if (status.installing) {

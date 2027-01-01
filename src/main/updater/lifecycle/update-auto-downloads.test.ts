@@ -425,3 +425,21 @@ it('transfers an in-flight metered probe to a same-version background reoffer', 
   eq([n(metered), n(dl), outcomes.length], [1, 1, 0])
   match(st(), { state: 'downloading', version: '1.6.0', automaticDownload: true })
 })
+it('marks pinned daemonProtocolDowngrade errors non-retryable and clears dismissible errors to idle', async () => {
+  make(ok)
+  u!.feed.usePinnedBuild('release')
+  u!.check.claimForUser()
+  const attemptId = u!.check.begin()
+  await u!.check.launch(attemptId)
+  bus.emit('checking-for-update')
+  bus.emit('update-available', { version: '1.4.0', vendor: { daemonProtocolVersion: 1 } })
+  match(st(), {
+    state: 'error',
+    messageCode: 'daemonProtocolDowngrade',
+    retryable: false,
+    userInitiated: true
+  })
+  eq(u!.feed.isRoutine, true)
+  u!.status.dismissError()
+  eq(st(), { state: 'idle' })
+})

@@ -264,14 +264,18 @@ export function UpdateCard(): React.JSX.Element | null {
     }, 150)
   }
   const handleKeyDown = (event: React.KeyboardEvent): void => {
-    if (event.key !== 'Escape' || (status.state === 'downloaded' && status.requiredByTeam)) {
+    if (
+      event.key !== 'Escape' ||
+      ((status.state === 'downloaded' || status.state === 'error') && status.requiredByTeam)
+    ) {
       return
     }
     event.preventDefault()
     if (
       status.state === 'downloading' ||
       status.state === 'downloaded' ||
-      status.state === 'error'
+      linuxPackageRecovery !== null ||
+      errorCard?.closeKind === 'minimize'
     ) {
       handleCollapseWithAnimation()
     } else {

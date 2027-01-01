@@ -11,6 +11,18 @@ import {
   normalizeBrowserExtensionSidePanelWidth
 } from '../../../../../shared/browser/extensions/browser-extension-side-panel-types'
 import type { AppStoreGet, AppStoreSet } from '../../types'
+
+function isDismissibleUpdateError(status: UISlice['updateStatus']): boolean {
+  return (
+    status.state === 'error' &&
+    !status.requiredByTeam &&
+    !status.requiredByOrca &&
+    !(status.installOnQuit && status.version) &&
+    status.recovery?.kind !== 'linux-package-install' &&
+    !status.installBlock
+  )
+}
+
 export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     updateStatus: { state: 'idle' },
@@ -122,19 +134,35 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
     },
     dismissUpdate: (versionOverride?: string) =>
       set((s) => {
-        // Why: the 'error' variant has no version field, so the card passes it via versionOverride.
-        const dismissedUpdateVersion =
-          versionOverride ?? ('version' in s.updateStatus ? (s.updateStatus.version ?? null) : null)
+        if (
+          s.updateStatus.state === 'error' &&
+          (s.updateStatus.requiredByTeam || s.updateStatus.requiredByOrca)
+        ) {
+          return {}
+        }
         const activeNudgeId =
           'activeNudgeId' in s.updateStatus ? (s.updateStatus.activeNudgeId ?? null) : null
-        // Why: persist dismissal so relaunch doesn't immediately re-show the same card until a newer release.
-        void window.api.ui.set({ dismissedUpdateVersion }).catch(console.error)
-        // Why: main can't otherwise tell an offered update was abandoned, which keeps a local-build session pinned and stalls background checks.
+        // Why: main can't otherwise tell an offered update or dismissed error was abandoned.
         void window.api.updater.dismissAvailableUpdate().catch(console.error)
         // Why: only consume the nudge campaign for cards from a nudge cycle, not ordinary dismissals.
         if (activeNudgeId) {
           void window.api.updater.dismissNudge().catch(console.error)
         }
+        if (isDismissibleUpdateError(s.updateStatus)) {
+          return {
+            updateStatus: { state: 'idle' },
+            retainedUpdateTarget: null,
+            updateChangelog: null,
+            updateCardCollapsed: false,
+            updateUserInitiatedCycle: false,
+            updateSettingsRun: null
+          }
+        }
+        // Why: retained errors (e.g. Linux package recovery) may pass their version via versionOverride.
+        const dismissedUpdateVersion =
+          versionOverride ?? ('version' in s.updateStatus ? (s.updateStatus.version ?? null) : null)
+        // Why: persist dismissal so relaunch doesn't immediately re-show the same card until a newer release.
+        void window.api.ui.set({ dismissedUpdateVersion }).catch(console.error)
         return { dismissedUpdateVersion, updateUserInitiatedCycle: false }
       }),
     updateCardCollapsed: false,

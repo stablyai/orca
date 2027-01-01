@@ -157,6 +157,26 @@ export class UpdateStatusPublisher {
     }
   }
 
+  /** Clears a dismissible error status back to idle so later status snapshots do not resurrect it. */
+  dismissError(): void {
+    const current = this.status
+    if (
+      current.state !== 'error' ||
+      current.requiredByTeam ||
+      current.requiredByOrca ||
+      (current.installOnQuit && current.version) ||
+      current.recovery?.kind === 'linux-package-install' ||
+      current.installBlock
+    ) {
+      return
+    }
+    if (!this.updater.feed.isRoutine && !this.updater.feed.isSelectingBuild) {
+      this.updater.available.clear()
+      this.updater.feed.restoreRelease()
+    }
+    this.send({ state: 'idle' })
+  }
+
   /** Reports a failed local build and goes back to the release feed. */
   sendLocalBuildError(failure: string | UpdaterCodedMessage, userInitiated?: boolean): void {
     const coded = typeof failure === 'string' ? { message: failure } : failure

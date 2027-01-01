@@ -184,9 +184,11 @@ export function ReleaseChannelSection(): React.JSX.Element {
   )
 
   const handleSwitchTo = (build: ReleaseBuild): void => {
+    appStoreActions.setUpdateStartedInSettings(true)
     void window.api.updater
       .check({ channel: build.channel, targetTag: build.tag })
       .catch((error) => {
+        appStoreActions.setUpdateStartedInSettings(false)
         toast.error(
           t(
             'auto.components.settings.ReleaseChannelSection.switchFailed',
