@@ -2154,6 +2154,7 @@
       "unlockHint": "Telefonunuzun kilidini açın, ardından yeniden denemek için dokunun",
       "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} etkin",
       "offlineSameWifiOnly": "Çevrimdışı · yalnızca aynı Wi-Fi",
+      "tapToConnect": "Bağlan",
       "tapToPairAgain": "Yeniden eşleştirmek için dokunun",
       "serverTooLarge": "{{name}}: listelenemeyecek kadar çok çalışma alanı"
     },
@@ -4091,8 +4092,7 @@
       "removeReviewer": "{{login}} kullanıcısını kaldır",
       "requested": "İstendi",
       "reviewed": "İncelendi",
-      "title": "İnceleyenler",
-      "loadFailed": "İnceleyenler yüklenemedi. Yeniden denemek için Yenile’ye dokunun."
+      "title": "İnceleyenler"
     },
     "tab": {
       "updated": "{{time}} güncellendi",
@@ -7566,6 +7566,7 @@
     },
     "list": {
       "updateOrcaOn": "{{host}} üzerindeki Orca'yı güncelle",
+      "openInFeed": "Bağlanmak için Akış'ta {{host}} adlı bilgisayarı açın.",
       "cantReach": "{{host}} yanıt vermiyor. Yeniden bağlandığında botları görünür.",
       "waitingFor": "{{host}} bekleniyor…",
       "notConnected": "{{host}} bağlı değil. Bilgisayarınızda kontrol edin.",
@@ -8145,7 +8146,30 @@
       "worksAs": {
         "account": "@{{name}} olarak çalışır; gh oturumu: {{host}}.",
         "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için gh auth login komutunu çalıştırın ({{host}}).",
-        "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}})."
+        "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}}).",
+        "connected": "@{{name}} olarak çalışır.",
+        "stopped": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz.",
+        "appTeam": "orca-bots olarak çalışır.",
+        "none": "{{bot}} henüz GitHub’da çalışamıyor ({{host}})."
+      },
+      "connectAccount": {
+        "title": "GitHub hesabı bağlayın",
+        "note": "{{bot}} hangi hesabı kullanacaksa GitHub’da o hesapla oturum açın, ardından bu kodu girin. Herhangi bir tarayıcı olur.",
+        "starting": "Kod alınıyor…",
+        "expired": "Kodun süresi doldu.",
+        "denied": "Oturum açma GitHub’da iptal edildi.",
+        "failed": "GitHub’a ulaşılamadı.",
+        "newCode": "Yeni kod alın",
+        "useTitle": "@{{login}} olarak oturum açıldı",
+        "useNote": "Bu hesap {{bot}} için kullanılsın mı?",
+        "someoneElse": "Başka bir hesapla oturum açın",
+        "use": "@{{login}} hesabını kullanın",
+        "menu": "Başka bir hesapla çalışın…",
+        "again": "Yeniden bağlanın",
+        "disconnectMenu": "@{{login}} bağlantısını kesin…",
+        "disconnectTitle": "@{{login}} bağlantısı kesilsin mi?",
+        "disconnectNote": "{{bot}} artık GitHub’da @{{login}} olarak çalışmaz.",
+        "disconnect": "Bağlantıyı kesin"
       }
     },
     "connect": {
@@ -8165,6 +8189,7 @@
       "turnOnShort": "Aç"
     },
     "google": {
+      "cleanupUnconfirmed": "Bot silindi. Bazı Google kurulum bilgileri hâlâ ana bilgisayarda kayıtlı olabilir.",
       "isOn": "{{name}} için Google erişimi açık",
       "continuesInChat": "Google kurulumu {{name}} ile sohbette devam ediyor.",
       "file": {

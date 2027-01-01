@@ -4,7 +4,6 @@ import { Clock } from 'lucide-react-native'
 import type { StructuredAgentSessionOptionWriteOptions } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, LIST_LEADING_INSET } from '../../../../components/list/ListGroup'
-import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileModelCliUpdate } from './use-mobile-model-cli-update'
@@ -38,6 +37,7 @@ import {
   SessionOptionSummaryRow
 } from './MobileNativeChatSessionOptionRows'
 import {
+  AgentOptionIcon,
   MobileHarnessSwitchQueryBridge,
   MobileNativeChatAgentSubPage,
   MobileNativeChatAgentSummaryRow,
@@ -260,7 +260,7 @@ function PickersBody(
         leading={controller.heldPick || turnPick ? Clock : undefined}
         leadingElement={
           v.switchingTarget && v.pendingSwitch ? (
-            <MobileAgentIcon agentId={v.pendingSwitch.agent} size={15} />
+            <AgentOptionIcon option={v.agentOption(v.pendingSwitch.agent)} size={15} />
           ) : undefined
         }
         accessibleName={pillAccessibleName}
@@ -402,7 +402,7 @@ function PickersBody(
                   <ListGroup>
                     {v.hasAgentSwitch ? (
                       <MobileNativeChatAgentSummaryRow
-                        agent={v.selectedAgent ?? v.activeAgent!}
+                        option={v.agentOption(v.selectedAgent ?? v.activeAgent!)}
                         disabled={busy}
                         onPress={() => onNavigate(SESSION_OPTIONS_AGENT)}
                       />
@@ -426,7 +426,10 @@ function PickersBody(
                     ) : null}
                   </ListGroup>
                 ) : null}
-                <MobileNativeChatHarnessSwitchFooter harnessSwitch={harnessSwitch} />
+                <MobileNativeChatHarnessSwitchFooter
+                  harnessSwitch={harnessSwitch}
+                  agentOption={v.agentOption}
+                />
                 {turnPick ? (
                   <SessionOptionCaption>
                     {t(
