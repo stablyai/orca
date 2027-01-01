@@ -136,7 +136,7 @@ export class CodexSharedServerTurns {
     this.changed()
   }
 
-  private complete(threadId: string, turnId: string): void {
+  complete(threadId: string, turnId: string): void {
     if (this.running.get(threadId) === turnId) {
       this.running.delete(threadId)
     }

@@ -42,6 +42,7 @@ function makeHost(relay: CodexSharedLeaseRelay | undefined): {
     watchUnanswered: () => {},
     trackTurnStart: () => {},
     noteTurnStarted: () => {},
+    completeTurn: () => {},
     release: async () => ({ writerStopped: true, workloadGone: true }),
     workloadVerdict: () => 'exited',
     afterReap: async () => {},

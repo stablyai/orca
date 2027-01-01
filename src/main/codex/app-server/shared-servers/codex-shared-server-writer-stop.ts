@@ -3,7 +3,10 @@ import type {
   CodexAppServerConnection,
   CodexThreadSpawnSources
 } from '../codex-app-server-connection-types'
-import { isCodexAppServerRequestError } from '../codex-app-server-request-error'
+import {
+  isCodexAppServerRequestError,
+  isCodexNoActiveTurnToInterruptError
+} from '../codex-app-server-request-error'
 import { readRecord } from '../codex-item-field-readers'
 import { readCodexTurnStatus } from '../codex-structured-thread-facts'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
@@ -193,10 +196,15 @@ export async function stopCodexLeaseWriter(
             threadId
           )
         )
-        // Unsent or refused: the next Stop sends it again.
+        // Unsent or refused: the next Stop sends it again, unless Codex confirms no active turn.
         await physical.request('turn/interrupt', { threadId, turnId }, options).then(
           () => lease.refusedInterrupts.delete(turnId),
-          () => {
+          (error: unknown) => {
+            if (isCodexNoActiveTurnToInterruptError(error)) {
+              lease.refusedInterrupts.delete(turnId)
+              turns.complete(threadId, turnId)
+              return
+            }
             interrupted.delete(turnId)
             lease.refusedInterrupts.add(turnId)
           }

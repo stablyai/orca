@@ -31,6 +31,18 @@ export function isCodexAppServerRequestError(error: unknown): error is CodexAppS
   return error instanceof Error && error.name === 'CodexAppServerRequestError'
 }
 
+/** Codex's exact refusal when turn/interrupt finds no active turn on the thread. */
+export const CODEX_NO_ACTIVE_TURN_TO_INTERRUPT = 'no active turn to interrupt'
+
+export function isCodexNoActiveTurnToInterruptError(error: unknown): boolean {
+  if (!isCodexAppServerRequestError(error)) {
+    return false
+  }
+  const detail = error.providerDiagnostic?.text
+  const text = detail !== undefined ? detail : error.message
+  return text.trim().toLowerCase() === CODEX_NO_ACTIVE_TURN_TO_INTERRUPT
+}
+
 /** Codex refuses every goal method this way while its config sets `[features] goals = false`. */
 export function isCodexGoalsDisabledError(error: unknown): error is CodexAppServerRequestError {
   return (

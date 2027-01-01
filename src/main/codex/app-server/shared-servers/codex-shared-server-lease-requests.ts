@@ -1,5 +1,8 @@
 import type { CodexAppServerRequestOptions } from '../codex-app-server-connection-types'
-import { CodexAppServerRequestError } from '../codex-app-server-request-error'
+import {
+  CodexAppServerRequestError,
+  isCodexNoActiveTurnToInterruptError
+} from '../codex-app-server-request-error'
 import { CodexAppServerTimeoutError } from '../codex-app-server-session'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../codex-app-server-connection'
 import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
@@ -217,6 +220,14 @@ export async function sendCodexLeaseRequest(
         // Codex opened nothing, so another chat may still open this thread here.
         if (resumed && resumedNewly && !owner.resumedThreads.has(resumed)) {
           owner.unclaim(resumed)
+        }
+        if (
+          method === 'turn/interrupt' &&
+          typeof params?.threadId === 'string' &&
+          typeof params?.turnId === 'string' &&
+          isCodexNoActiveTurnToInterruptError(error)
+        ) {
+          host.completeTurn(params.threadId, params.turnId)
         }
         reject(error instanceof Error ? error : new Error(String(error)))
       }

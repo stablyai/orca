@@ -47,6 +47,7 @@ export function fakeCodex(
     deferUnloads?: boolean
     rejectOtherWriters?: boolean
     interruptRefused?: boolean
+    interruptError?: (params?: Record<string, unknown>) => Error | null
     windowsJob?: () => CodexSharedServerWindowsJob
     /** Replaces the host sweep, so a test can hold a chat's release inside it. */
     sweep?: CodexSharedServerProcessSweep
@@ -150,6 +151,12 @@ export function fakeCodex(
         if (method === 'thread/backgroundTerminals/list' && codex.listUnsupported) {
           throw new CodexAppServerUnsupportedError('codex app-server does not support list')
         }
+        if (method === 'turn/interrupt' && codex.interruptError) {
+          const error = codex.interruptError(params)
+          if (error) {
+            throw error
+          }
+        }
         if (method === 'turn/interrupt' && codex.interruptRefused) {
           throw new Error('codex app-server turn/interrupt failed')
         }
@@ -216,7 +223,10 @@ export function fakeCodex(
         if (method === 'turn/start' && threadId) {
           materializedThreads.add(threadId)
         }
-        let result: unknown = {}
+        let result: unknown =
+          method === 'turn/start' && typeof params?.replyTurnId === 'string'
+            ? { turn: { id: params.replyTurnId } }
+            : {}
         if (method === 'thread/start') {
           const id = `thread-${nextThread++}`
           loadedThreads.add(id)

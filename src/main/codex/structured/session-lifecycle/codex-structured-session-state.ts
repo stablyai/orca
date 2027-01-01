@@ -232,6 +232,8 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   backgroundTasks: CodexBackgroundTaskTracker
   skillReport?: CodexSkillReport
   unbindReadingControl?: () => void
+  /** Delivers a synthetic provider notification through the normal notification path. */
+  deliverNotification?: (method: string, params: unknown) => void
   /** Terminates this exact child as an unexpected death and enters host recovery. */
   forceCloseUnexpected?: (reason: Error) => Promise<boolean>
 }

@@ -275,6 +275,7 @@ export async function acquireCodexStructuredSession(input: {
           translator,
           dispatchEchoes,
           subagentExecutions,
+          notificationRetries,
           setPrimaryThreadId: (threadId) => {
             primaryThreadId = threadId
           },

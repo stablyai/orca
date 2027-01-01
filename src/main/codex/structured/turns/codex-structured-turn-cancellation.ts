@@ -1,4 +1,7 @@
-import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import {
+  isCodexAppServerRequestError,
+  isCodexNoActiveTurnToInterruptError
+} from '../../app-server/codex-app-server-request-error'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import { providerDiagnosticOf } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionCancelOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
@@ -36,6 +39,17 @@ export async function interruptCodexTurn(input: {
   } catch (error) {
     if (!isCodexAppServerRequestError(error) && !isCodexAppServerUnsupportedError(error)) {
       throw error
+    }
+    if (
+      !session.ended &&
+      threadId === session.threadId &&
+      session.activeTurnIds?.has(turnId) &&
+      isCodexNoActiveTurnToInterruptError(error)
+    ) {
+      session.deliverNotification?.('turn/completed', {
+        threadId,
+        turn: { id: turnId, status: 'interrupted' }
+      })
     }
     const detail = providerDiagnosticOf(error)
     return {

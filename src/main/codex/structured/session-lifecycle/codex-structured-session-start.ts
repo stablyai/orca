@@ -44,6 +44,7 @@ import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-la
 import * as codexFreshness from '../launch/codex-launched-cli-freshness'
 import { runWhileSettlingKeptCodexSession } from '../launch/codex-auth-retirement'
 import * as sessionState from './codex-structured-session-state'
+import type { CodexStructuredNotificationRetry } from './codex-structured-notification-retry'
 import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
 
 type CodexOpenContext = {
@@ -61,6 +62,7 @@ type CodexOpenContext = {
   translator: CodexJournalTranslator | null
   dispatchEchoes: CodexDispatchEchoes
   subagentExecutions: CodexSubagentExecutions
+  notificationRetries: CodexStructuredNotificationRetry
   setPrimaryThreadId: (threadId: string) => void
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
   unbindReadingControl?: () => void
@@ -255,6 +257,11 @@ export async function openCodexStructuredSession(
       start.subagentExecutions,
       codexChildWorkSink(sessionId, deps, input.events)
     ),
+    deliverNotification: (method, params) => {
+      if (sessions.get(sessionId) === session && !session.ended) {
+        start.notificationRetries.handle(sessionId, method, params, deps.now?.() ?? Date.now())
+      }
+    },
     forceCloseUnexpected: (reason) =>
       start.forceCloseUnexpected(sessionId, input.fence, generation, reason),
     ...(start.unbindReadingControl ? { unbindReadingControl: start.unbindReadingControl } : {})

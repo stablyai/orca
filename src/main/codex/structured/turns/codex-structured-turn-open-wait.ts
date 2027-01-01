@@ -1,5 +1,6 @@
 import type { AgentSessionCancelOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { CODEX_NO_ACTIVE_TURN_TO_INTERRUPT } from '../../app-server/codex-app-server-request-error'
 import type { CodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import {
   codexThreadStoppedRunning,
@@ -96,8 +97,6 @@ export function codexStopTarget(session: CodexOpeningTurnSession): CodexStopTarg
   return opening ? { opening } : null
 }
 
-const CODEX_NO_ACTIVE_TURN_TO_INTERRUPT = 'no active turn to interrupt'
-
 /** Interrupt immediately; retry once after opening if Codex reports no active turn. */
 export async function interruptOpeningCodexTurn(
   session: CodexOpeningTurnSession,
@@ -108,7 +107,10 @@ export async function interruptOpeningCodexTurn(
 ): Promise<AgentSessionCancelOutcome> {
   const open = (): ReadonlySet<string> => session.activeTurnIds ?? new Set<string>()
   const first = await interrupt()
-  if (first.cancelled || first.refusal?.detail?.text !== CODEX_NO_ACTIVE_TURN_TO_INTERRUPT) {
+  if (
+    first.cancelled ||
+    first.refusal?.detail?.text.trim().toLowerCase() !== CODEX_NO_ACTIVE_TURN_TO_INTERRUPT
+  ) {
     return first
   }
   if (!stillCurrent()) {
