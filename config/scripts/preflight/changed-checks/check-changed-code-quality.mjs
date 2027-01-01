@@ -430,7 +430,8 @@ function isSuppressedDiagnostic(diagnostic, root) {
 
 function runOxlintScan(root, scan, files, cwd = root, env = process.env) {
   const batches = groupByPathLength(files.map((file) => ({ paths: [file] })))
-  if (batches.length > 1) {
+  // Only where the command line needs it: every run loads the type-aware program again.
+  if (process.platform === 'win32' && batches.length > 1) {
     return batches.flatMap((batch) =>
       runOxlintScan(
         root,
