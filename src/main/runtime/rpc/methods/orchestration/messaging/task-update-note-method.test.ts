@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import {
   formatOrcaSessionAddress,
@@ -152,11 +153,12 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
   it('briefs a worker to note each finished step, but not a legacy remote worker whose notes are refused', async () => {
     const { db, ctx } = harness.setup()
     const task = db.tasks.createTask({ spec: 'Work in steps' })
-    const { preamble } = (await harness.call(
+    const dryRun = await harness.call(
       'orchestration.dispatch',
       { task: task.id, to: WORKER_HANDLE, from: 'term_coord', dryRun: true },
       ctx
-    )) as { preamble: string }
+    )
+    const preamble = z.object({ preamble: z.string() }).parse(dryRun).preamble
     expect(preamble).toContain(
       'After each step you finish, use task-update --note to say in one sentence where the work is now and what you will do next.'
     )
