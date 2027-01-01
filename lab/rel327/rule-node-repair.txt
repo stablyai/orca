@@ -22,3 +22,8 @@ WITHOUT AN APP, real shell, real store lock: 1,000 rounds with two installers th
  ADDED before any round was run: what appears is put there by someone who holds the store lock, as every Orca does. 1,000 more rounds with someone who ignores the lock (a person copying by hand) are only counted: between the last look and the rename is a gap of a few milliseconds.
 NOT COVERED, said in the PR: a damaged program that can still be executed (the start fails in another way, and today's repair may replace it only if files of the slot are missing too); Windows hosts; WSL.
 A failed case stands. A case is only run again when its record shows that the lab was at fault, and that is written down here first.
+
+RUN 53095080528. Cases 16 to 28 HELD (16 to 24 also on arm64).
+ Case 15 FAILED on x64 and arm64, and that stands. The marker belonged to root and could not be read. The repair ran, but the install can't keep a copy of such a file for its way back (no hard link, no copy) and stops. Node stays away, and the card's "Connect to install them again" is not true there.
+ Case 29 is VOID on both builds: after three kills within ten minutes the product's own brake stops the starts, and the lab wanted six. Seen in the three starts of each build: the same distinct commands.
+ Again with 11 minutes between the two sets. How often and in which order waiting commands first appear differs from start to start of one build too, so each set of three is compared as a whole: its distinct commands. Same version text, tokens and numbers replaced.

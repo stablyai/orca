@@ -940,6 +940,8 @@ async function nodeCases() {
     await fresh(n)
     for (const set of ['a', 'b']) {
       n[set] = []
+      // The product stops starting a server that ended three times within ten minutes.
+      if (set === 'b') await sleep(660000)
       for (let i = 0; i < 3; i++) {
         r.root('install -m 666 /dev/null /tmp/logsh.full')
         const k = {}
@@ -962,7 +964,8 @@ async function nodeCases() {
     await watchCard()
     // What the killed server still held is freed only then, so the disk is filled after the kill.
     const pid = r.facts().serverPid
-    r.root(`rm '${file}'; kill -9 ${pid}; sleep 0.3; F=$(df -B1 --output=avail '${HOSTS}' | tail -1); head -c $((F - 3000000)) /dev/zero > '${HOSTS}/ballast'`)
+    const fill = `F=$(df -B1 --output=avail '${HOSTS}' | tail -1); [ "$F" -le 3000000 ] || head -c $((F - 3000000)) /dev/zero >> '${HOSTS}/ballast' 2>/dev/null`
+    r.root(`${fill}; rm '${file}'; kill -9 ${pid}; for i in 1 2 3 4 5 6; do sleep 0.3; ${fill}; done; true`)
     n.free = r.root(`df -B1 --output=avail '${HOSTS}' | tail -1`).trim()
     for (const t = Date.now(); Date.now() - t < 120000 && !/disk there is full/.test((await cardSeen()).seen.at(-1)[1]); ) await sleep(1000)
     n.full = (await cardSeen()).seen

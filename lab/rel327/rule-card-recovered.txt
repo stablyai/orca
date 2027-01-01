@@ -10,3 +10,6 @@ CASE 30, one SSH connection from begin to end (a new login makes it VOID):
  The card's menu offers Details while the disk is named, and the raw text is only there.
 SECOND LOSS, limits of rule-card.txt (part 5, all its cases): giving up still works.
 CASES 10 and 11 again (one file gone; no write access, full disk), limits as before: named, then back by themselves.
+
+RUN 53095080528. Part 5 and cases 10 and 11 HELD. Case 30 is VOID for the fix and the control: the lab's command that fills the disk ended with "no space left" before anything was judged, because the app's repair had begun to write at the same moment.
+ Now the disk is filled to 3 MB while the server still runs, and topped up several times after the kill. Limits as before.
