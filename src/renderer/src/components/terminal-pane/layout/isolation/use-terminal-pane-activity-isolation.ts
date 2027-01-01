@@ -1,6 +1,9 @@
-import { cancelTrackedFrames } from '@/lib/dom/tracked-animation-frames'
 import { useEffect, useLayoutEffect } from 'react'
-import { applyExpandedLayoutTo, restoreExpandedLayoutFrom } from '../expand/expanded-pane-layout'
+import {
+  applyExpandedLayoutTo,
+  cancelPendingPaneSizeRefreshFrames,
+  restoreExpandedLayoutFrom
+} from '../expand/expanded-pane-layout'
 import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { resolvePaneKeyForManager } from '@/lib/pane-manager/pane-key-resolution'
 import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
@@ -72,7 +75,7 @@ export function useTerminalPaneActivityIsolation({
     const snapshots = activityIsolationSnapshotRef.current
     return () => {
       restoreExpandedLayoutFrom(snapshots)
-      cancelTrackedFrames(pendingPaneSizeRefreshFrameIdsRef)
+      cancelPendingPaneSizeRefreshFrames({ pendingPaneSizeRefreshFrameIdsRef })
     }
   }, [activityIsolationSnapshotRef, pendingPaneSizeRefreshFrameIdsRef])
 }

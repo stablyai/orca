@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { requestTrackedFrame } from '@/lib/dom/tracked-animation-frames'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
@@ -100,6 +99,36 @@ export function applyExpandedLayoutTo(
   return true
 }
 
+export function cancelPendingPaneSizeRefreshFrames(
+  state: Pick<ExpandCollapseState, 'pendingPaneSizeRefreshFrameIdsRef'>
+): void {
+  for (const frameId of state.pendingPaneSizeRefreshFrameIdsRef.current) {
+    cancelAnimationFrame(frameId)
+  }
+  state.pendingPaneSizeRefreshFrameIdsRef.current = []
+}
+
+function requestPaneSizeRefreshFrame(
+  state: ExpandCollapseState,
+  callback: FrameRequestCallback
+): void {
+  let completed = false
+  let frameId: number | undefined
+  frameId = requestAnimationFrame((timestamp) => {
+    completed = true
+    if (frameId !== undefined) {
+      state.pendingPaneSizeRefreshFrameIdsRef.current =
+        state.pendingPaneSizeRefreshFrameIdsRef.current.filter(
+          (pendingFrameId) => pendingFrameId !== frameId
+        )
+    }
+    callback(timestamp)
+  })
+  if (!completed) {
+    state.pendingPaneSizeRefreshFrameIdsRef.current.push(frameId)
+  }
+}
+
 function createExpandCollapseActions(state: ExpandCollapseState) {
   const setExpandedPane = (paneId: number | null): void => {
     state.expandedPaneIdRef.current = paneId
@@ -114,7 +143,7 @@ function createExpandCollapseActions(state: ExpandCollapseState) {
 
   // Fit after rAF settles ancestor display/flex changes; safeFit owns scroll preservation to avoid matching duplicate scrollback lines.
   const refreshPaneSizes = (focusActive: boolean): void => {
-    requestTrackedFrame(state.pendingPaneSizeRefreshFrameIdsRef, () => {
+    requestPaneSizeRefreshFrame(state, () => {
       const manager = state.managerRef.current
       if (!manager) {
         return
