@@ -146,7 +146,9 @@ async function readRunTurn(
     return unavailable('shared')
   }
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
-  if (throughAnchoredTurns && (!('turn' in placed) || placed.turn?.state !== 'unverifiable')) {
+  const anchored =
+    placed.kind === 'shared' ? placed.turn : placed.kind === 'turn' ? placed : undefined
+  if (throughAnchoredTurns && anchored?.turn.state !== 'unverifiable') {
     return readRunTurn(host, send, signal, waitForBackground, capExpired, undecidedIn)
   }
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
