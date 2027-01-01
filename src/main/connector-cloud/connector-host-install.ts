@@ -56,6 +56,11 @@ export type ConnectorHostOptions = {
   kind: ConnectorRuntimeKind
   /** Quitting or relaunching: nothing new starts. */
   isFenced: () => boolean
+  /** Wired by the startup layer so connector-cloud does not import a connector folder back. */
+  installWeCom?: (options: {
+    userDataPath: string
+    messageTriggers: LocalMessageTriggers
+  }) => () => void
 }
 
 export type ConnectorHost = {
@@ -77,7 +82,8 @@ export function installConnectorHost({
   store,
   userDataPath,
   kind,
-  isFenced
+  isFenced,
+  installWeCom
 }: ConnectorHostOptions): ConnectorHost {
   const cloud = () => ensureActiveOrcaProfile(userDataPath).profile.cloud
   const account = () => cloud()?.userId ?? null
@@ -335,6 +341,9 @@ export function installConnectorHost({
     runtime.parts.bots.larkHostLifecycle = null
     larkInstall.stop()
   })
+  if (installWeCom) {
+    stops.push(installWeCom({ userDataPath, messageTriggers }))
+  }
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.
   let stopped = false

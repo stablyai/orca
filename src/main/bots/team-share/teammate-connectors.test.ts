@@ -24,11 +24,8 @@ import type * as setupHomes from '../../composio/composio-setup-homes'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
-import {
-  BOT_WAKE_CONNECTION_FIELDS,
-  type Bot,
-  type BotWakeConnectionField
-} from '#shared/bot-types'
+import { BOT_WAKE_CONNECTION_FIELDS } from '#shared/bot-types'
+import type { Bot, BotWakeConnectionField } from '#shared/bot-types'
 import { CONNECTOR_SOURCES } from '#shared/connectors/external-conversation-link'
 import { startLarkQrSession } from '../../lark/lark-setup-service'
 import type * as larkRegister from '../../lark/lark-register-client'
@@ -450,7 +447,8 @@ it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors,
     { linearWorkspaces: [{ workspaceId: 'W-OTHER', workspaceName: 'Other' }] },
     { github: { removedInstallationIds: [] } },
     { discordServers: [{ guildId: '123456789012345678', guildName: 'Other' }] },
-    { larkApps: [{ appId: 'L1', region: 'lark' }] }
+    { larkApps: [{ appId: 'L1', region: 'lark' }] },
+    { wecomBots: [{ wecomBotId: 'wb_1' }] }
   ]
   for (const updates of forbidden) {
     await expect(call(TEAMMATE, 'bots.update', { botId: AGENT.id, updates })).rejects.toThrow(
@@ -557,6 +555,7 @@ const LINKS: { [Field in BotWakeConnectionField]-?: Bot[Field] } = {
   ],
   telegramBots: [{ telegramBotId: '7001', botUsername: 'scout_bot', ownerUserId: 'SECRET' }],
   larkApps: [{ appId: 'cli_shared', region: 'lark', ownerUserId: 'SECRET' }],
+  wecomBots: [{ wecomBotId: 'wecom-shared', ownerWeComUserId: 'SECRET' }],
   pluginAccounts: [{ id: 'acme.my-app/my-app//7', pluginKey: 'acme.my-app', appName: 'My App' }]
 }
 const OTHER: Bot = makeTestBot({

@@ -184,7 +184,7 @@ export async function settleReadTurnEnd(input: {
     deps
   } = input
   const turn = await readTurnWithoutShown(end.news, shownAsyncIds)
-  if (linked.link.source === 'lark') {
+  if (linked.link.source === 'lark' || linked.link.source === 'wecom') {
     end.ended.answers = stampedRequests(turn.stamps ?? [], linked.link)
   } else if (linked.link.source === 'telegram' && turn.stamps && turn.opener !== undefined) {
     end.ended.answers = stampedRequests(turn.stamps, linked.link)

@@ -94,6 +94,7 @@ export const BOT_SHARE_SCOPED_METHODS = [
   'bots.telegram.state',
   'bots.lark.state',
   'bots.plugin.state',
+  'bots.wecom.state',
   'bots.teams.offered',
   'google.status',
   'automation.list'

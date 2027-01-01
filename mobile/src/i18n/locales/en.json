@@ -9710,6 +9710,17 @@
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats.",
       "copiesLeft": "Some chats may still be in {{agents}}."
+    },
+    "wecom": {
+      "serviceName": "WeCom",
+      "whoCanAsk": {
+        "emptyHint": "Ask them to send a message to the WeCom bot first.",
+        "search": "Search WeCom people or user IDs",
+        "heading": "People in WeCom",
+        "groupsHeading": "WeCom groups",
+        "noMatch": "No person matching “{{query}}”",
+        "noMatchDetail": "People {{name}} has seen in WeCom appear here. Ask them to send a message to the bot first."
+      }
     }
   },
   "mobileWebShell": {

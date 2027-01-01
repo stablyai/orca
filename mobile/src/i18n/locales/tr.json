@@ -10326,6 +10326,17 @@
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
+    },
+    "wecom": {
+      "serviceName": "WeCom",
+      "whoCanAsk": {
+        "emptyHint": "Önce WeCom botuna mesaj göndermelerini isteyin.",
+        "search": "WeCom kişilerini veya kullanıcı kimliklerini ara",
+        "heading": "WeCom içindeki kişiler",
+        "groupsHeading": "WeCom grupları",
+        "noMatch": "“{{query}}” ile eşleşen kişi yok",
+        "noMatchDetail": "{{name}} adlı botun WeCom’de gördüğü kişiler burada görünür. Önce bota mesaj göndermelerini isteyin."
+      }
     }
   },
   "sidebar": {

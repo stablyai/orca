@@ -14,6 +14,7 @@ import { readBotLinear, useBotLinear } from '@/lib/bot-linear-state'
 import { readBotSlack, useBotSlack } from '@/lib/bot-slack-state'
 import { readBotTeams, useBotTeams, type BotTeamsView } from '@/lib/bot-teams-state'
 import { readBotTelegram, useBotTelegram, type BotTelegramView } from '@/lib/bot-telegram-state'
+import { readBotWeCom, useBotWeCom, type BotWeComView } from '@/lib/bot-wecom-state'
 import { botTeamsCompanies, type Bot } from '../../../../../shared/bot-types'
 import {
   botConnectorEntries as sharedBotConnectorEntries,
@@ -39,6 +40,7 @@ import { linearCardFace } from '../linear/bot-linear-card-face'
 import { slackCardFace } from '../slack/bot-slack-card-face'
 import { teamsCardFace } from '../teams/bot-teams-card-face'
 import { telegramCardFace } from '../telegram/bot-telegram-card-face'
+import { wecomCardFace } from '../wecom/bot-wecom-card-face'
 import { botConnectorTitleSeparator } from './bot-connector-titles'
 import { translate } from '@/i18n/i18n'
 
@@ -55,6 +57,7 @@ export type BotConnectorSources = {
   teams?: BotTeamsView
   telegram?: BotTelegramView
   lark?: BotLarkView
+  wecom?: BotWeComView
   github: BotGitHubView
   google: GoogleHostView
   composio: ComposioBotView
@@ -101,6 +104,7 @@ export function useBotConnectorInventory(
   const shared = useIsSharedBotHost(bot?.hostId)
   const telegram = useBotTelegram(hostId, shown && !shared)
   const lark = useBotLark(hostId, shown && !shared)
+  const wecom = useBotWeCom(hostId, shown && !shared)
   const github = useBotGitHub(hostId, shown)
   // No bot shown (or one without Google) reads nothing, so the host it would read is only a placeholder.
   const google = useGoogleHost(bot ? botTarget(bot) : ownBotHost().target, bot?.google === true)
@@ -128,7 +132,20 @@ export function useBotConnectorInventory(
     }
     const entries = botConnectorEntries(
       bot,
-      { slack, linear, discord, teams, telegram, lark, github, google, composio, tools, imessage },
+      {
+        slack,
+        linear,
+        discord,
+        teams,
+        telegram,
+        lark,
+        wecom,
+        github,
+        google,
+        composio,
+        tools,
+        imessage
+      },
       t
     )
     return { entries, unresolved, loading: tools.status === 'loading' }
@@ -141,6 +158,7 @@ export function useBotConnectorInventory(
     teams,
     telegram,
     lark,
+    wecom,
     github,
     google,
     composio,
@@ -159,6 +177,7 @@ export function botConnectorEntries(
     teams = { status: 'off' },
     telegram = { status: 'off' },
     lark = { status: 'off' },
+    wecom = { status: 'off' },
     github,
     google,
     composio,
@@ -188,6 +207,7 @@ export function botConnectorEntries(
       return tone === 'attention'
     },
     larkNeedsOwner: (app) => larkCardFace(app, lark).status?.tone === 'attention',
+    wecomNeedsOwner: (link) => wecomCardFace(link, wecom).status?.tone === 'attention',
     github: {
       installations:
         github.status === 'ready' && github.github.account ? github.github.installations : [],
@@ -227,6 +247,7 @@ export function readBotConnectorsNeedingOwner(bot: Bot): BotConnectorEntry[] {
     teams: botTeamsCompanies(bot).length > 0 ? readBotTeams(bot) : undefined,
     lark: readBotLark(hostId),
     telegram: readBotTelegram(hostId),
+    wecom: readBotWeCom(hostId),
     github: readBotGitHub(hostId),
     google: readGoogleHost(botTarget(bot)),
     composio: readComposioBot(bot),

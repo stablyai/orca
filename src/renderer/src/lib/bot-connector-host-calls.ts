@@ -236,6 +236,26 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
   }
 }
 
+export function botWeComCalls(hostId: ExecutionHostId) {
+  return {
+    state: () => call(hostId, 'bots.wecom.state'),
+    connect: (args: {
+      botId: string
+      botWid: string
+      secret: string
+      wsUrl?: string
+      replaceBotWid?: string
+    }) => call(hostId, 'bots.wecom.connect', args),
+    claimState: (args: { botWid: string }) => call(hostId, 'bots.wecom.claimState', args),
+    retry: (args: { botWid: string }) => call(hostId, 'bots.wecom.retry', args),
+    people: (args: { botWid: string; query: string }) => call(hostId, 'bots.wecom.people', args),
+    disconnect: (args: { botId: string; botWid: string }) =>
+      call(hostId, 'bots.wecom.disconnect', args),
+    exportDiagnostics: (args: { botWid: string }) =>
+      call(hostId, 'bots.wecom.exportDiagnostics', args)
+  }
+}
+
 export function botTeamsCalls(hostId: ExecutionHostId) {
   return {
     /** Refused with `teams_off` where the computer's Orca account doesn't have Teams. */

@@ -33,7 +33,10 @@ export const CONNECTOR_ACTION_VERBS = [
   'pin',
   'canvas',
   'list',
-  'scheduled'
+  'scheduled',
+  // Local-only surfaces (never sent to Orca Cloud): WeCom office discovery (`tools`) and API call (`call`).
+  'tools',
+  'call'
 ] as const
 export type ConnectorActionVerb =
   | (typeof CONNECTOR_ACTION_VERBS)[number]
@@ -132,6 +135,12 @@ export const ConnectorActionArgs = lazyZodSchema(() =>
       of: z.enum(['place', 'subject', 'project']).optional(),
       // find: the workspace (a ref from `orca bot connectors`) to look a person up in.
       workspace: z.string().min(1).max(2048).optional(),
+      // WeCom office local verbs: service category, dot-path method name, and JSON params object.
+      service: z.string().min(1).max(64).optional(),
+      method: z.string().min(1).max(256).optional(),
+      path: z.string().min(1).max(256).optional(),
+      params: z.record(z.string(), z.unknown()).optional(),
+      refresh: z.boolean().optional(),
       // find: what in a place matches words and filters; sent only to a cloud listing `find.search`.
       search: ConnectorSearch.optional(),
       fields: ConnectorFields.optional(),

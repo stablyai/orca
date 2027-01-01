@@ -10520,6 +10520,17 @@
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
       "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+    },
+    "wecom": {
+      "serviceName": "WeCom",
+      "whoCanAsk": {
+        "emptyHint": "先に WeCom ボットへメッセージを送ってもらってください。",
+        "search": "WeCom のユーザーまたはユーザー ID を検索",
+        "heading": "WeCom のユーザー",
+        "groupsHeading": "WeCom のグループ",
+        "noMatch": "「{{query}}」に一致するユーザーが見つかりません",
+        "noMatchDetail": "{{name}} が WeCom で確認したユーザーがここに表示されます。先に相手からボットへメッセージを送ってもらってください。"
+      }
     }
   },
   "hostMutation": {

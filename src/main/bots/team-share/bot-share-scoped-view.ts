@@ -26,6 +26,7 @@ import type { ConnectorDiscordState } from '../../../shared/connector-bot-discor
 import type { ConnectorTelegramState } from '#shared/connector-bot-telegram-contract'
 import type { ConnectorPluginState } from '#shared/connector-bot-plugin-contract'
 import type { ConnectorLarkState } from '#shared/connector-bot-lark-contract'
+import type { ConnectorWeComState } from '#shared/connector-bot-wecom-contract'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
 import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-bot-slack-contract'
 import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
@@ -43,6 +44,7 @@ import {
   botSharePluginState,
   botShareTeamsState,
   botShareTelegramState,
+  botShareWeComState,
   botShareToolProblems,
   botShareTools,
   type TeamsState
@@ -79,6 +81,7 @@ type BotShareScopedView = EveryScopedMethod<{
   'bots.telegram.state': (state: ConnectorTelegramState) => ConnectorTelegramState
   'bots.lark.state': (state: ConnectorLarkState) => ConnectorLarkState
   'bots.plugin.state': (state: ConnectorPluginState) => ConnectorPluginState
+  'bots.wecom.state': (state: ConnectorWeComState) => ConnectorWeComState
   /** Whether the owner's cloud takes a teammate's Teams setup. */
   'bots.teams.offered': (features: ReadonlySet<string>) => TeamsOffered
   /** Read as the shared bot reads it (its own accounts), without the app's key; `view` strips the rest. */
@@ -166,6 +169,7 @@ export function botShareScopedView(
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
     'bots.lark.state': (state) => botShareLarkState(state, scope.botId, scope.member !== true),
     'bots.plugin.state': (state) => botSharePluginState(state, scope.botId, scope.member !== true),
+    'bots.wecom.state': (state) => botShareWeComState(state, scope.botId, scope.member !== true),
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),

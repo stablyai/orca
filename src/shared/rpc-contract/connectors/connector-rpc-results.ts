@@ -49,6 +49,13 @@ import type {
   TeamsOffered
 } from '#shared/connector-bot-teams-contract'
 import type {
+  ConnectorWeComClaimResult,
+  ConnectorWeComConnectResult,
+  ConnectorWeComDiagnosticsResult,
+  ConnectorWeComPeopleResult,
+  ConnectorWeComState
+} from '#shared/connector-bot-wecom-contract'
+import type {
   ConnectorTelegramCheckPrivacyResult,
   ConnectorTelegramClaimResult,
   ConnectorTelegramDiagnosticsResult,
@@ -183,10 +190,17 @@ export type ConnectorRpcResults = {
   'bots.telegram.retry': BotSlackResult<undefined>
   'bots.telegram.startPairing': BotSlackResult<ConnectorTelegramPairingStartResult>
   'bots.telegram.state': BotSlackResult<ConnectorTelegramState>
+  'bots.wecom.state': BotSlackResult<ConnectorWeComState>
+  'bots.wecom.connect': BotSlackResult<ConnectorWeComConnectResult>
+  'bots.wecom.claimState': BotSlackResult<ConnectorWeComClaimResult>
+  'bots.wecom.retry': BotSlackResult<undefined>
+  'bots.wecom.people': BotSlackResult<ConnectorWeComPeopleResult>
+  'bots.wecom.disconnect': BotSlackResult<undefined>
+  'bots.wecom.exportDiagnostics': BotSlackResult<ConnectorWeComDiagnosticsResult>
   'connector.leaveThread': { ok: true; already?: true }
   'connector.postOwner': {
     status: 'queued'
-    source: 'lark' | 'telegram' | 'imessage' | 'plugin'
+    source: 'lark' | 'telegram' | 'imessage' | 'wecom' | 'plugin'
     place: string
   }
   'connector.react': { ok: true }

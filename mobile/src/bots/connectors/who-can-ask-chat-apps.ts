@@ -3,6 +3,7 @@ import {
   botDiscordServers,
   botLarkApps,
   botLarkServiceName,
+  botWeComBots,
   botMembersFrom,
   botPluginAccounts,
   botTelegramBots,
@@ -25,7 +26,8 @@ import {
   discordPeopleRead,
   larkPeopleRead,
   pluginPeopleRead,
-  telegramPeopleRead
+  telegramPeopleRead,
+  wecomPeopleRead
 } from './bot-connector-people-operations'
 import { HOST_OFFLINE, slackCall } from './bot-slack-operations'
 import type { PhoneBot } from '../core/host-bots-operations'
@@ -77,7 +79,7 @@ export function chatAppConnectors({
   hostName: string
   t: Translate
   titled: (service: string, place: string | null) => string
-}): Record<'discord' | 'telegram' | 'lark' | 'plugin', WhoCanAskConnector[]> {
+}): Record<'discord' | 'telegram' | 'lark' | 'wecom' | 'plugin', WhoCanAskConnector[]> {
   const find = (search: (client: RpcClient, query: string) => ReturnType<typeof found>) => ({
     search: client && canFind ? (query: string) => search(client, query) : null,
     ...(canFind ? {} : { needsUpdate: true as const }),
@@ -212,6 +214,57 @@ export function chatAppConnectors({
         }),
         emptyHint: empty(hint),
         ownerIds: ownerOpenId ? [ownerOpenId] : []
+      }
+    }),
+    wecom: botWeComBots(bot).map((link): WhoCanAskConnector => {
+      const wid = link.wecomBotId
+      const service = t('bots.wecom.serviceName', 'WeCom')
+      return {
+        key: `wecom:${wid}`,
+        kind: 'wecom',
+        title: titled(service, link.botName || null),
+        workspace: link.botName || null,
+        listed: botMembersFrom(bot.members, 'wecom').filter((m) => m.workspaceId === wid),
+        stamp: { source: 'wecom', workspaceId: wid },
+        ...find((host, query) =>
+          found(
+            slackCall(
+              () => wecomPeopleRead.request(hostReadClient(host), { botWid: wid, query }),
+              wecomPeopleRead.interpret
+            ),
+            (value) => ({
+              members: [
+                ...(value.people ?? []).map((person) => ({
+                  id: person.userId,
+                  name: person.name || person.userId,
+                  handle: person.userId
+                })),
+                ...(value.groups ?? []).map((group) => ({
+                  id: group.chatId,
+                  name: group.name || group.chatId,
+                  group: true as const
+                }))
+              ],
+              complete: true
+            })
+          )
+        ),
+        errorMessage: (code) => searchError(code, service, hostName, t),
+        searchPlaceholder: t('bots.wecom.whoCanAsk.search', 'Search WeCom people or user IDs'),
+        peopleHeading: t('bots.wecom.whoCanAsk.heading', 'People in WeCom'),
+        groupsHeading: t('bots.wecom.whoCanAsk.groupsHeading', 'WeCom groups'),
+        noMatch: (query) => ({
+          title: t('bots.wecom.whoCanAsk.noMatch', 'No person matching “{{query}}”', { query }),
+          detail: t(
+            'bots.wecom.whoCanAsk.noMatchDetail',
+            'People {{name}} has seen in WeCom appear here. Ask them to send a message to the bot first.',
+            { name }
+          )
+        }),
+        emptyHint: empty(
+          t('bots.wecom.whoCanAsk.emptyHint', 'Ask them to send a message to the WeCom bot first.')
+        ),
+        ownerIds: link.ownerWeComUserId ? [link.ownerWeComUserId] : []
       }
     }),
     plugin: botPluginAccounts(bot).map((account): WhoCanAskConnector => {

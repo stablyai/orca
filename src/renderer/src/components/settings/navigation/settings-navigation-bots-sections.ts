@@ -106,7 +106,8 @@ export function buildBotSettingsSections({
               connector.id !== 'discord' &&
               connector.id !== 'teams' &&
               connector.id !== 'telegram' &&
-              connector.id !== 'lark'
+              connector.id !== 'lark' &&
+              connector.id !== 'wecom'
           ).map((connector) => connector.label),
           translate('settings.bots.whoCanAsk', 'Who can ask {{bot}}', { bot: bot.name })
         ]

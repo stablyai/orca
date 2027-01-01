@@ -38,6 +38,8 @@ export type OwnerPlaceRuntime = ReplyDrainers & {
       larkHostLifecycle?: LazyHost<OwnerPlaceHost>
       telegramHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
       telegramHostLifecycle?: LazyHost<OwnerPlaceHost>
+      wecomHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+      wecomHostLifecycle?: LazyHost<OwnerPlaceHost>
       imessageHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
       /** Chat apps of plugins. */
       chatAppHostLifecycle?: (PluginOwnerPlaceHost & { repliesFilled(): void }) | null
@@ -73,6 +75,7 @@ export async function ownerPostTarget(
     await Promise.all([
       hostOwnerPlace(bots.larkHost, bots.larkHostLifecycle, botId),
       hostOwnerPlace(bots.telegramHost, bots.telegramHostLifecycle, botId),
+      hostOwnerPlace(bots.wecomHost, bots.wecomHostLifecycle, botId),
       bots.imessageHost ? bots.imessageHost.ownerPlace(botId) : null,
       // A plugin in trouble holds back no post to another app.
       bots.chatAppHostLifecycle?.ownerPlace(botId).catch(() => null) ?? null
@@ -99,7 +102,7 @@ export async function postToOwner(
       ok: false,
       reason: 'no_owner_connector',
       message:
-        'No paired Feishu, Telegram or iMessage owner DM is connected for this bot on this host.'
+        'No paired Feishu, Telegram, WeCom or iMessage owner DM is connected for this bot on this host.'
     }
   }
   const saved = await enqueueLocalConversationPost(runtime, {

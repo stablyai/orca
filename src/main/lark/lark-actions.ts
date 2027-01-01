@@ -140,6 +140,8 @@ export const larkChatActions: LocalChatActions = {
       case 'canvas':
       case 'list':
       case 'scheduled':
+      case 'tools':
+      case 'call':
       case 'capabilities':
       case 'reply':
       case 'places':

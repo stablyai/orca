@@ -12,6 +12,7 @@ import {
   botPluginAccounts,
   botTelegramBots,
   botTelegramHandle,
+  botWeComBots,
   type Bot,
   type BotAgent
 } from './bot-types'
@@ -133,6 +134,7 @@ export function botRosterFields(
     | 'teamsCompanies'
     | 'telegramBots'
     | 'larkApps'
+    | 'wecomBots'
     | 'pluginAccounts'
   >
 ): Omit<BotRosterEntry, 'specialty'> {
@@ -158,6 +160,7 @@ export function botLinkedPlaces(
     | 'teamsCompanies'
     | 'telegramBots'
     | 'larkApps'
+    | 'wecomBots'
     | 'pluginAccounts'
   >
 ): string[] {
@@ -173,6 +176,7 @@ export function botLinkedPlaces(
     ...botLarkApps(bot).map(
       (app) => `${botLarkServiceName(app)} ${app.tenantName || app.botName || app.appId}`
     ),
+    ...botWeComBots(bot).map((w) => `WeCom ${w.botName || w.wecomBotId}`),
     ...botPluginAccounts(bot).map(({ appName, name }) => (name ? `${appName} ${name}` : appName))
   ]
 }

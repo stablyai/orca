@@ -5,8 +5,10 @@ import {
   botLarkApps,
   botPluginAccounts,
   botTelegramBots,
+  botWeComBots,
   type Bot
 } from '../../../../../../shared/bot-types'
+import { wecomConnectorOn } from '../../../../../wecom/wecom-switch'
 import {
   botConnectorServices,
   type BotConnectorWorkspace,
@@ -157,6 +159,33 @@ async function readLocalChatConnectors(
         source: 'telegram',
         ref: `telegram:${encodeURIComponent(tb.telegramBotId)}:workspace`,
         label: `@${tb.botUsername}`
+      }))
+    )
+  }
+  const wecomBots = botWeComBots(bot)
+  if (!covered.has('wecom') && wecomBots.length > 0) {
+    const wecomOn = wecomConnectorOn()
+    const pairedOwner = wecomBots.some((wb) => Boolean(wb.ownerWeComUserId))
+    services.push({
+      source: 'wecom',
+      actsAs: 'bot',
+      available: wecomOn,
+      ...(!wecomOn ? { unavailableReason: 'WeCom is turned off on this host.' } : {}),
+      restrictions: ['no history'],
+      ...(pairedOwner
+        ? await ownerPostRoute(
+            'wecom',
+            bot,
+            runtime,
+            `replies in waking chats; paired owner DM via \`${OWNER_POST}\`; no history`
+          )
+        : { tool: 'orca bot reply', detail: 'replies in waking chats; no history' })
+    })
+    workspaces.push(
+      ...wecomBots.map((wb) => ({
+        source: 'wecom',
+        ref: `wecom:${encodeURIComponent(wb.wecomBotId)}:workspace`,
+        label: wb.botName || `WeCom ${wb.wecomBotId}`
       }))
     )
   }

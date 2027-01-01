@@ -6,6 +6,7 @@ export type ReplyDrainers = {
       getConnectorCloud?: () => ReplyDrainer
       telegramHost?: ReplyDrainer
       larkHost?: ReplyDrainer
+      wecomHost?: ReplyDrainer
       imessageHost?: ReplyDrainer
       chatAppHostLifecycle?: ReplyDrainer
     }
@@ -19,6 +20,7 @@ export function wakeReplyDrainers(runtime: ReplyDrainers): void {
     bots.getConnectorCloud?.(),
     bots.telegramHost,
     bots.larkHost,
+    bots.wecomHost,
     bots.imessageHost,
     bots.chatAppHostLifecycle
   ].forEach((drainer) => drainer?.repliesFilled())

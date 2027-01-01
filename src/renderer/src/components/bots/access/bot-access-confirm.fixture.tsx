@@ -30,6 +30,7 @@ const PLACES: Record<BotAccessConnector, { connector: string; workspace: string 
   teams: { connector: 'Microsoft Teams', workspace: 'acme.example' },
   telegram: { connector: 'Telegram', workspace: '@scout_a8f29c10fe_bot' },
   lark: { connector: 'Feishu', workspace: 'Northstar Labs' },
+  wecom: { connector: 'WeCom', workspace: 'Acme' },
   plugin: { connector: 'Acme Chat', workspace: 'Scout' }
 }
 

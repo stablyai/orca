@@ -16,6 +16,7 @@ import {
   type LocalGroupChatSource
 } from '#shared/connectors/external-conversation-link'
 import { isPluginGroupConversation } from '#shared/connectors/plugin-chat-accounts'
+import { parseWeComConversationExternalId } from '#shared/connectors/wecom-addressing'
 import type { LarkStateStore } from '../lark/lark-state-store'
 import {
   isPrivateTelegramChatId,
@@ -74,7 +75,8 @@ function isTelegramGroupThread({ source, externalId }: ThreadKey): boolean {
 const LOCAL_GROUP_THREADS: Record<LocalGroupChatSource, (key: ThreadKey) => boolean> = {
   lark: isLarkGroupThread,
   telegram: isTelegramGroupThread,
-  plugin: ({ externalId }) => isPluginGroupConversation(externalId)
+  plugin: ({ externalId }) => isPluginGroupConversation(externalId),
+  wecom: ({ externalId }) => parseWeComConversationExternalId(externalId)?.kind === 'group'
 }
 
 export const isLocalGroupThread = (key: ThreadKey): boolean =>

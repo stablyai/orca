@@ -36,6 +36,10 @@ import {
   larkReplyAccount,
   parseLarkConversationExternalId
 } from '../lark/lark-message-text'
+import {
+  parseWeComConversationExternalId,
+  wecomReplyAccount
+} from '#shared/connectors/wecom-addressing'
 import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
 
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
@@ -147,6 +151,10 @@ const LOCAL_REPLY_ACCOUNTS: Record<LocalChatAppSource, (externalId: string) => s
   lark: (id) => {
     const parsed = parseLarkConversationExternalId(id)
     return parsed ? larkReplyAccount(parsed.appId) : null
+  },
+  wecom: (id) => {
+    const parsed = parseWeComConversationExternalId(id)
+    return parsed ? wecomReplyAccount(parsed.botWid) : null
   },
   // A binding's conversation id is its outbox account.
   imessage: (id) => (id.startsWith('imessage:') ? id : null),

@@ -37,6 +37,17 @@ import {
 } from '#shared/connector-bot-lark-contract'
 import { BOT_PLUGIN_OFF, type ConnectorPluginState } from '#shared/connector-bot-plugin-contract'
 import {
+  BOT_WECOM_BOT_ID_IN_USE,
+  BOT_WECOM_CONNECT_FAILED,
+  BOT_WECOM_CREDENTIALS_REJECTED,
+  BOT_WECOM_LINK_LIMIT,
+  BOT_WECOM_NOT_CONNECTED,
+  BOT_WECOM_OFF,
+  BOT_WECOM_PAUSED_BY_PEER,
+  type ConnectorWeComBotStatus,
+  type ConnectorWeComState
+} from '#shared/connector-bot-wecom-contract'
+import {
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   LOCAL_CONNECTOR_HOST_START_FAILED
 } from '#shared/connectors/local-connector-host-contract'
@@ -284,6 +295,24 @@ export function botShareLarkState(
   return { apps: mayPair ? apps : apps.map((app) => ({ ...app, pairingCode: undefined })) }
 }
 
+const wecomBotView = (bot: ConnectorWeComBotStatus): ConnectorWeComBotStatus => ({
+  wecomBotId: bot.wecomBotId,
+  botId: bot.botId,
+  botName: bot.botName,
+  ownerWeComUserId: bot.ownerWeComUserId,
+  ownerName: bot.ownerName,
+  connectionState: bot.connectionState
+})
+
+export function botShareWeComState(
+  state: ConnectorWeComState,
+  sharedBotId: string,
+  mayPair: boolean
+): ConnectorWeComState {
+  const bots = state.bots.filter((b) => b.botId === sharedBotId).map(wecomBotView)
+  return { bots: mayPair ? bots : bots.map((b) => ({ ...b, pairingCode: undefined })) }
+}
+
 const ERROR_CODES: ReadonlySet<string> = new Set([
   ...Object.values(LARK_CONNECT_ERRORS),
   BOT_LARK_OFF,
@@ -293,6 +322,13 @@ const ERROR_CODES: ReadonlySet<string> = new Set([
   BOT_TELEGRAM_NOT_CONNECTED,
   BOT_TELEGRAM_TOKEN_IN_USE,
   BOT_TELEGRAM_TOKEN_REJECTED,
+  BOT_WECOM_OFF,
+  BOT_WECOM_LINK_LIMIT,
+  BOT_WECOM_NOT_CONNECTED,
+  BOT_WECOM_BOT_ID_IN_USE,
+  BOT_WECOM_CONNECT_FAILED,
+  BOT_WECOM_CREDENTIALS_REJECTED,
+  BOT_WECOM_PAUSED_BY_PEER,
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   LOCAL_CONNECTOR_HOST_START_FAILED,
   ...BOT_TEAMS_ERRORS,

@@ -7,6 +7,7 @@ import type {
 import type { ConnectorLarkPeopleResult } from '../../connector-bot-lark-contract'
 import type { ConnectorBotTeamsPeopleResponse } from '../../connector-bot-teams-contract'
 import type { ConnectorTelegramPeopleResult } from '../../connector-bot-telegram-contract'
+import type { ConnectorWeComPeopleResult } from '../../connector-bot-wecom-contract'
 
 export type BotPersonFound = {
   id: string
@@ -133,6 +134,27 @@ export const larkPeopleFound = (found: ConnectorLarkPeopleResult): BotPeopleFoun
   complete: found.complete ?? true,
   ...(found.findsColleagues !== undefined ? { findsColleagues: found.findsColleagues } : {}),
   ...(found.searchFailed ? { searchFailed: true as const } : {})
+})
+
+export const wecomPeopleFound = (
+  found: ConnectorWeComPeopleResult,
+  includeGroups = true
+): BotPeopleFound => ({
+  members: [
+    ...found.people.map((person) => ({
+      id: person.userId,
+      name: person.name || person.userId,
+      handle: person.userId
+    })),
+    ...(includeGroups
+      ? (found.groups ?? []).map((group) => ({
+          id: group.chatId,
+          name: group.name || group.chatId,
+          group: true as const
+        }))
+      : [])
+  ],
+  complete: true
 })
 
 /** A found person as the bot saves them: their picture is kept, their handle isn't. */

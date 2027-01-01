@@ -318,6 +318,10 @@ export const LOOK_AROUND_DISALLOWED_TOOLS = [
 
 /** connector.act from a look-around run: only reads, never joining a channel or downloading a file. */
 export function lookAroundConnectorVerbAllowed(verb: string, args: ConnectorActionArgs): boolean {
+  // WeCom office discovery and call are bot-initiated business queries/writes, never passive look-around.
+  if (verb === 'tools' || verb === 'call') {
+    return false
+  }
   if (verb === 'check') {
     return args.join !== true
   }

@@ -172,7 +172,7 @@ export function pendingChatPrompt(
   )
   const summary = formatConnectorApprovalSummary(body, tool, {
     // A plugin's chat puts all of it in a block.
-    markdown: !['telegram', 'imessage', 'plugin'].includes(link.source)
+    markdown: !['telegram', 'imessage', 'plugin', 'wecom'].includes(link.source)
   })
   return {
     kind: 'approval',

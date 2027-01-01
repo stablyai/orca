@@ -13,6 +13,7 @@ import { BOT_RESULT_PLACES_METHOD } from './bots/connectors/bots-result-places'
 import { BOT_TEAMS_METHODS } from './bots/connectors/bots-teams'
 import { BOT_PLUGIN_METHODS } from './bots/connectors/bots-plugin'
 import { BOT_TELEGRAM_METHODS } from './bots/connectors/bots-telegram'
+import { BOT_WECOM_METHODS } from './bots/connectors/bots-wecom'
 import { BOT_LARK_METHODS } from './bots/connectors/bots-lark'
 import { BOT_CONNECT_METHODS } from './bots/connectors/bots-connect'
 import { BOT_LOOK_AROUND_METHODS } from './bots/work/look-around'
@@ -61,6 +62,7 @@ export const BOT_RPC_METHODS = [
   BOT_RESULT_PLACES_METHOD,
   BOT_IMESSAGE_SETUP,
   ...BOT_TELEGRAM_METHODS,
+  ...BOT_WECOM_METHODS,
   ...BOT_PLUGIN_METHODS,
   ...BOT_LARK_METHODS,
   ...BOT_CONNECT_METHODS,

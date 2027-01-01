@@ -356,6 +356,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     const appIds = rest.larkApps.map((app) => app.appId)
     next.members = membersStillIn(next.members, 'lark', appIds)
   }
+  if (next.wecomBots) {
+    // On every update, like teams/plugin: an add landing after a disconnect must not keep grants.
+    const botWids = next.wecomBots.map((entry) => entry.wecomBotId)
+    next.members = membersStillIn(next.members, 'wecom', botWids)
+  }
   if (permissionMode === null) {
     delete next.permissionMode
   } else if (permissionMode !== undefined) {

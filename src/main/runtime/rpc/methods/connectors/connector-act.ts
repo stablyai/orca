@@ -56,6 +56,9 @@ import {
   stillTaken
 } from './connector-act-capabilities'
 
+/** Local-only verbs stay on the local connector adapter and never reach Orca Cloud. */
+const LOCAL_ONLY_ACT_VERBS: ReadonlySet<string> = new Set(['tools', 'call'])
+
 export { actFailure, ConnectorActError } from './connector-act-error'
 
 /** `slack find --search` with no place searches the Slack workspace of the conversation the run
@@ -209,6 +212,12 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   )
   if (localAnswer !== null) {
     return localAnswer
+  }
+  if (LOCAL_ONLY_ACT_VERBS.has(verb)) {
+    throw new ConnectorActError(
+      'connector_invalid_request',
+      `\`${verb}\` is a local connector verb and requires \`source\` (for example \`source: 'wecom'\`) on a host that supports it.`
+    )
   }
   const { cloud, features } = connectedCloud(runtime, bot.name)
   requireCloudCapabilities(request, features)

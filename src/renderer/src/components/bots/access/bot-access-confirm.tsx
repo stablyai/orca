@@ -131,6 +131,11 @@ function connectorRow(
         text: t('bots.access.reachLark', BOT_ACCESS_COPY.reachLark, { name }),
         Icon: MessageSquare
       }
+    case 'wecom':
+      return {
+        text: t('bots.access.reachWeCom', BOT_ACCESS_COPY.reachWeCom, { name }),
+        Icon: MessageSquare
+      }
     case 'plugin':
       return {
         text: t('bots.access.reachChatApp', BOT_ACCESS_COPY.reachChatApp, { name }),

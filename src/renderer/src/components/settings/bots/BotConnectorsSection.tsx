@@ -22,6 +22,7 @@ import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { BotDiscordCard } from '@/components/bots/discord/BotDiscordCard'
 import { BotGitHubCard } from '@/components/bots/github/BotGitHubCard'
 import { BotTelegramCard } from '@/components/bots/telegram/BotTelegramCard'
+import { BotWeComCard } from '@/components/bots/wecom/BotWeComCard'
 import { BotGoogleCard } from '@/components/bots/google/BotGoogleCard'
 import { BotLarkCard } from '@/components/bots/lark/BotLarkCard'
 import { BotLinearCard } from '@/components/bots/linear/BotLinearCard'
@@ -82,6 +83,8 @@ function BotConnectorEntryCard({
       return <BotTelegramCard bot={bot} link={entry.telegram} title={title} />
     case 'lark':
       return <BotLarkCard bot={bot} app={entry.lark} title={title} />
+    case 'wecom':
+      return <BotWeComCard bot={bot} link={entry.wecom} title={title} />
     case 'plugin':
       return <BotPluginChatCard bot={bot} account={entry.account} title={title} />
     case 'github':
@@ -230,42 +233,46 @@ export function BotConnectorsSection({
     }
   }
   return (
-    <AddConnectorButton
-      bot={bot}
-      trigger={(open) =>
-        entries.length === 0 && !inventory.loading ? (
-          <section className="flex flex-col gap-0.5">
-            {memberReason ? null : <BotConnectorsHostNotice bot={bot} />}
-            <NoConnectors bot={bot} onAdd={canAdd ? open : null} />
-          </section>
-        ) : (
-          <section className="flex flex-col gap-0.5" onKeyDown={onKeyDown}>
-            <BotConnectorList
-              title={t('settings.bots.connectors', 'Connectors')}
-              onAdd={canAdd ? open : null}
-              page={page}
-              notices={
-                memberReason ? null : (
-                  <>
-                    <BotCloudSignInNotice bot={bot} webhooks={webhooks === 'added'} />
-                    <BotConnectorsHostNotice bot={bot} />
-                  </>
-                )
-              }
-            >
-              {entries.length === 0 ? (
-                <DelayedLoadingStatus
-                  label={t('common.loading', 'Loading…')}
-                  className="my-4 justify-center"
-                />
-              ) : null}
-              <ConnectorMemberReason.Provider value={memberReason}>
-                <BotConnectorPageShown.Provider value={page}>{rows}</BotConnectorPageShown.Provider>
-              </ConnectorMemberReason.Provider>
-            </BotConnectorList>
-          </section>
-        )
-      }
-    />
+    <div className="flex flex-col gap-4">
+      <AddConnectorButton
+        bot={bot}
+        trigger={(open) =>
+          entries.length === 0 && !inventory.loading ? (
+            <section className="flex flex-col gap-0.5">
+              {memberReason ? null : <BotConnectorsHostNotice bot={bot} />}
+              <NoConnectors bot={bot} onAdd={canAdd ? open : null} />
+            </section>
+          ) : (
+            <section className="flex flex-col gap-0.5" onKeyDown={onKeyDown}>
+              <BotConnectorList
+                title={t('settings.bots.connectors', 'Connectors')}
+                onAdd={canAdd ? open : null}
+                page={page}
+                notices={
+                  memberReason ? null : (
+                    <>
+                      <BotCloudSignInNotice bot={bot} webhooks={webhooks === 'added'} />
+                      <BotConnectorsHostNotice bot={bot} />
+                    </>
+                  )
+                }
+              >
+                {entries.length === 0 ? (
+                  <DelayedLoadingStatus
+                    label={t('common.loading', 'Loading…')}
+                    className="my-4 justify-center"
+                  />
+                ) : null}
+                <ConnectorMemberReason.Provider value={memberReason}>
+                  <BotConnectorPageShown.Provider value={page}>
+                    {rows}
+                  </BotConnectorPageShown.Provider>
+                </ConnectorMemberReason.Provider>
+              </BotConnectorList>
+            </section>
+          )
+        }
+      />
+    </div>
   )
 }

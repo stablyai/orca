@@ -716,6 +716,7 @@ describe('the share guard', () => {
         'bots.teams.disconnect',
         'bots.teams.state',
         'bots.telegram.state',
+        'bots.wecom.state',
         'files.list',
         'files.read',
         'files.readChunk',

@@ -150,6 +150,7 @@ const CONNECTOR_ICON: Record<BotAccessConnector, React.ElementType> = {
   teams: MessageSquare,
   telegram: MessageSquare,
   lark: MessageSquare,
+  wecom: MessageSquare,
   plugin: MessageSquare
 }
 

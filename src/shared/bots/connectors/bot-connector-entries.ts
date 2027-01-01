@@ -12,13 +12,15 @@ import {
   botTeamsCompanies,
   botTelegramBots,
   botTelegramHandle,
+  botWeComBots,
   type Bot,
   type BotDiscordServer,
   type BotLarkApp,
   type BotLinear,
   type BotPluginAccount,
   type BotTeamsLink,
-  type BotTelegramLink
+  type BotTelegramLink,
+  type BotWeComLink
 } from '../../bot-types'
 import type { BotOwnTool, BotToolProblem } from '../../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../../composio/composio-apps'
@@ -68,6 +70,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
   | { kind: 'imessage'; imessage: IMessageCard }
   | { kind: 'telegram'; telegram: BotTelegramLink }
   | { kind: 'lark'; lark: BotLarkApp }
+  | { kind: 'wecom'; wecom: BotWeComLink }
   | { kind: 'plugin'; account: BotPluginAccount }
   | {
       kind: 'github'
@@ -100,6 +103,7 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
   teamsNeedsOwner?: (company: BotTeamsLink) => boolean
   telegramNeedsOwner?: (tg: BotTelegramLink) => boolean
   larkNeedsOwner?: (app: BotLarkApp) => boolean
+  wecomNeedsOwner?: (link: BotWeComLink) => boolean
   /** iMessage's card when it answers for this bot; the bot's own record doesn't say. */
   imessage?: IMessageCard | null
   github: {
@@ -135,6 +139,7 @@ type ConnectorBot = Pick<
   | 'teamsCompanies'
   | 'telegramBots'
   | 'larkApps'
+  | 'wecomBots'
   | 'pluginAccounts'
   | 'members'
   | 'github'
@@ -272,6 +277,22 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         service: botLarkServiceName(app),
         place: app.tenantName ?? null,
         hints: [app.botName, app.appId]
+      }
+    )
+  }
+  const wecomBots = botWeComBots(bot)
+  for (const link of wecomBots) {
+    add(
+      {
+        kind: 'wecom',
+        key: `wecom:${link.wecomBotId}`,
+        wecom: link,
+        needsOwner: facts.wecomNeedsOwner?.(link) ?? false
+      },
+      {
+        service: 'WeCom',
+        place: wecomBots.length === 1 ? link.botName : null,
+        hints: [link.botName, link.wecomBotId]
       }
     )
   }
