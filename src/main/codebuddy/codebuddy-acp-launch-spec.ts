@@ -13,7 +13,8 @@ import {
 import { parseClaudeResumeArgs } from '../claude/claude-cli-conversations'
 import {
   isWorkBuddyBundledCodebuddyCommand,
-  workBuddyBundledCliDirectories
+  isWorkBuddyElectronExecutable,
+  resolveWorkBuddyLaunchCommand
 } from './workbuddy-bundled-cli'
 
 // Chats and terminals share CodeBuddy's session store, which Session History lists.
@@ -73,11 +74,21 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
   account: CODEBUDDY_ACCOUNT,
   // The native installer's default location.
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
-  fallbackInstallDirectories: workBuddyBundledCliDirectories,
-  specForCommand: (command) =>
-    isWorkBuddyBundledCodebuddyCommand(command)
-      ? WORKBUDDY_BUNDLED_LAUNCH_SPEC
-      : CODEBUDDY_LAUNCH_SPEC,
+  fallbackLaunchCommand: resolveWorkBuddyLaunchCommand,
+  specForCommand: (command, prefixArgs = []) => {
+    if (isWorkBuddyBundledCodebuddyCommand(command)) {
+      return WORKBUDDY_BUNDLED_LAUNCH_SPEC
+    }
+    const runsBundledScript = prefixArgs.some(
+      (arg) => !arg.startsWith('-') && isWorkBuddyBundledCodebuddyCommand(arg, command)
+    )
+    if (!runsBundledScript) {
+      return CODEBUDDY_LAUNCH_SPEC
+    }
+    return isWorkBuddyElectronExecutable(command)
+      ? WORKBUDDY_ELECTRON_BUNDLED_LAUNCH_SPEC
+      : WORKBUDDY_BUNDLED_LAUNCH_SPEC
+  },
   // 2.121.0 added the Full Access mode Orca's full access selects.
   minimumVersions: ['2.121.0'],
   // Its Bypass Permissions mode still asks before risky commands; Full Access asks nothing.
@@ -109,4 +120,14 @@ const WORKBUDDY_BUNDLED_LAUNCH_SPEC: AcpLaunchSpec = {
   ...CODEBUDDY_LAUNCH_SPEC,
   args: () => ['--serve', '--acp', '--acp-transport', 'stdio'],
   env: { ...CODEBUDDY_LAUNCH_SPEC.env, CODEBUDDY_FORCE_LITE_WB_BUNDLE: '1' }
+}
+
+const WORKBUDDY_ELECTRON_BUNDLED_LAUNCH_SPEC: AcpLaunchSpec = {
+  ...WORKBUDDY_BUNDLED_LAUNCH_SPEC,
+  env: {
+    ...WORKBUDDY_BUNDLED_LAUNCH_SPEC.env,
+    ELECTRON_RUN_AS_NODE: '1',
+    // Makes the bundled CLI strip ELECTRON_RUN_AS_NODE from the shell commands it runs.
+    CODEBUDDY_NODE_RUN_AS_NODE: '1'
+  }
 }

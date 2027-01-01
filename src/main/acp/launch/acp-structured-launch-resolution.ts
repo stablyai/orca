@@ -131,7 +131,11 @@ async function readAcpLaunchInvocation(
     invocation = { command: spec.command, prefixArgs: [], kept: 'only' }
   }
   assertStructuredAgentResolutionCurrent(deps.operation)
-  const effectiveSpec = await resolveAcpLaunchSpecForCommand(spec, invocation.command)
+  const effectiveSpec = await resolveAcpLaunchSpecForCommand(
+    spec,
+    invocation.command,
+    invocation.prefixArgs
+  )
   assertStructuredAgentResolutionCurrent(deps.operation)
   const effectiveResolved =
     effectiveSpec === spec

@@ -97,15 +97,11 @@ export async function resolveAcpLaunchCommand(
     }
     const found = await resolve(pathEnv)
     await assertNotAntigravityIde(found.command, pathEnv)
-    if (!explicit && !isAbsolute(found.command) && spec.fallbackInstallDirectories) {
-      const fallbackDirs = spec.fallbackInstallDirectories({ env, homePath })
-      if (fallbackDirs.length > 0) {
-        const fallbackPath = fallbackDirs.join(delimiter)
-        const fallback = await resolve(fallbackPath)
-        if (isAbsolute(fallback.command)) {
-          await assertNotAntigravityIde(fallback.command, fallbackPath)
-          return fallback
-        }
+    // A bare name back means nothing was found; a relative PATH hit is still the user's install.
+    if (!explicit && found.command === spec.command) {
+      const launch = await spec.fallbackLaunchCommand?.({ env, homePath })
+      if (launch) {
+        return withCommandSettingArgs(spec, launch)
       }
     }
     return found
@@ -121,16 +117,22 @@ export async function resolveAcpLaunchCommand(
   return { command: pinned || spec.command, prefixArgs: [] }
 }
 
-/** Specializes `spec` against the resolved binary's real path so symlinks to app-bundled CLIs still match. */
+/** Specializes `spec` against the real paths of the program and its script arguments, so symlinks
+ *  to app-bundled CLIs still match. */
 export async function resolveAcpLaunchSpecForCommand(
   spec: AcpLaunchSpec,
-  command: string
+  command: string,
+  prefixArgs: readonly string[] = []
 ): Promise<AcpLaunchSpec> {
-  if (!spec.specForCommand || !isAbsolute(command)) {
+  if (!spec.specForCommand) {
     return spec
   }
-  const target = await realpath(command).catch(() => command)
-  return spec.specForCommand(target)
+  const real = async (path: string): Promise<string> =>
+    isAbsolute(path) ? realpath(path).catch(() => path) : path
+  const [target, ...args] = await Promise.all([command, ...prefixArgs].map(real))
+  return [target, ...args].some((path) => isAbsolute(path))
+    ? spec.specForCommand(target, args)
+    : spec
 }
 
 /** Chats whose account home a host backend pins launch with its spec. */

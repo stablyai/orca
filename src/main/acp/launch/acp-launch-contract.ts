@@ -8,6 +8,7 @@ import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import type { AcpSkillRootsLoader } from './acp-skill-roots'
 import type { AcpInstructionsDelivery } from './acp-instructions'
+import type { StructuredAgentCommand } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type * as cliConversations from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
@@ -142,7 +143,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   custom?: true
   command: string
   /** Specializes the launch spec for the resolved binary (for example, an app-bundled CLI build). */
-  specForCommand?(command: string): AcpLaunchSpec
+  specForCommand?(command: string, prefixArgs?: readonly string[]): AcpLaunchSpec
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true
   /** Drops Command setting arguments only the terminal agent takes. */
@@ -230,12 +231,11 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   refusedVersionIsAnotherProgram?: true
   /** Searched after PATH. */
   installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
-  /** Searched only after PATH, `installDirectories`, and standard version-manager/system install
-   *  directories miss. */
-  fallbackInstallDirectories?(input: {
+  /** A program run through another one, tried only when no command of this name is found. */
+  fallbackLaunchCommand?(input: {
     env: Readonly<Record<string, string>>
     homePath: string
-  }): string[]
+  }): Promise<StructuredAgentCommand | null>
   /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over
    *  PATH and excludes `minimumVersions`. */
   managedRuntime?: ManagedRuntime
