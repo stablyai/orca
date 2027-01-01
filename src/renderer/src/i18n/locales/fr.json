@@ -1686,7 +1686,7 @@
       "defaultSurfaceServerDescription": "Les agents démarrés par {{host}} utilisent ce réglage par défaut, y compris via la CLI et les workers d’orchestration. Les agents ouverts depuis cet ordinateur suivent le réglage de cet ordinateur.",
       "cliUpdateCheck": {
         "title": "Mises à jour des CLI des agents",
-        "description": "Mettre à jour les CLI locales compatibles entre les sessions",
+        "description": "Afficher des rappels de mise à jour ou mettre à jour automatiquement les CLI compatibles (macOS, Linux) ; mettre à jour les autres manuellement.",
         "keywordCli": "cli",
         "keywordUpdate": "mise à jour",
         "keywordUpdates": "mises à jour",
@@ -31545,6 +31545,7 @@
         "commentFailed": "Impossible de créer le commentaire",
         "projectCreateFailed": "Échec de la création du projet Linear",
         "noApiKey": "Aucune clé API n’est enregistrée.",
+        "changedWhileTested": "Cette connexion Linear a changé pendant le test.",
         "workspaceAuthExpired": "L’authentification Linear a expiré pour cet espace de travail.",
         "projectNameRequired": "Le nom du projet est requis",
         "projectIdRequired": "L’ID du projet est requis",
@@ -36672,7 +36673,8 @@
       "tab": "Personnes",
       "search": "Rechercher des personnes",
       "youOwner": "Vous · propriétaire",
-      "viewTabs": "Voir les onglets",
+      "lastChat": "Dernier chat {{when}}",
+      "notOpened": "N’a pas encore ouvert {{name}}",
       "removeAccess": "Retirer l’accès…",
       "noMatch": "Aucune personne ne correspond.",
       "newSinceLooked": "Nouveau depuis votre dernière visite",
@@ -36964,7 +36966,6 @@
     "sharedAgents": {
       "ownerOffline": "L'ordinateur de {{ownerName}} est hors ligne",
       "unshared": "Cet agent n'est plus partagé.",
-      "ownerLeft": "{{owner}} ne fait plus partie de {{team}}, donc {{bot}} n’est plus partagé.",
       "removeEnded": "Retirer {{bot}}"
     },
     "windowMenu": {
@@ -37618,7 +37619,7 @@
     "unconfirmed": "Non confirmé",
     "loading": "Chargement…",
     "choose": "Choisir…",
-    "automaticHelp": "Mettre à jour les CLI compatibles entre les sessions",
+    "automaticHelp": "Met à jour les CLI compatibles. Mettez à jour les autres manuellement.",
     "automaticDefaultHelp": "Met à jour Claude Code. Sélectionnez à nouveau pour en ajouter d’autres.",
     "autoHelpLabel": "À propos des mises à jour automatiques des CLI d’agents",
     "autoHelpTitle": "Ce que couvre « Mise à jour auto »",
@@ -38837,9 +38838,7 @@
     "alreadyOpen": "Ce fichier est déjà ouvert dans cet espace de travail.",
     "failed": "Impossible de déplacer l’onglet vers cet espace de travail.",
     "otherHost": "Les onglets ne peuvent être déplacés qu’entre des espaces de travail du même hôte.",
-    "menuItem": "Déplacer vers un espace de travail…",
-    "title": "Déplacer l’onglet vers un espace de travail",
-    "description": "Choisissez un espace de travail du même hôte."
+    "menuItem": "Déplacer vers un espace de travail"
   },
   "pullRequestSidebar": {
     "changes": "Modifications",

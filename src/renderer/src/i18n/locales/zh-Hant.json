@@ -30914,6 +30914,7 @@
         "createFailed": "無法在 Linear 建立議題",
         "createdButUnavailable": "議題已建立，但無法擷取",
         "noApiKey": "未儲存 API 金鑰。",
+        "changedWhileTested": "此 Linear 連線在測試期間已變更。",
         "notConnected": "尚未連線至 Linear",
         "projectCreateFailed": "無法在 Linear 建立專案",
         "projectIdRequired": "必須提供專案 ID",
@@ -32128,7 +32129,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
       "unshared": "此代理程式已不再分享。",
-      "ownerLeft": "{{owner}} 已不在 {{team}} 團隊中，因此 {{bot}} 已停止分享。",
       "removeEnded": "移除 {{bot}}"
     },
     "whoCanAsk": {
@@ -35925,7 +35925,8 @@
       "tab": "人員",
       "search": "搜尋人員",
       "youOwner": "你 · 擁有者",
-      "viewTabs": "檢視分頁",
+      "lastChat": "上次聊天：{{when}}",
+      "notOpened": "尚未開啟 {{name}}",
       "removeAccess": "移除存取權限…",
       "noMatch": "沒有符合的人員。",
       "newSinceLooked": "自上次查看後有新動態",
@@ -38124,9 +38125,7 @@
     "alreadyOpen": "此檔案已在該工作區中開啟。",
     "failed": "無法將分頁移到該工作區。",
     "otherHost": "分頁只能在同一主機上的工作區之間移動。",
-    "menuItem": "移至工作區…",
-    "title": "將分頁移至工作區",
-    "description": "選擇同一主機上的工作區。"
+    "menuItem": "移至工作區"
   },
   "pullRequestSidebar": {
     "changes": "變更",

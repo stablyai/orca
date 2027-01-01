@@ -2220,7 +2220,7 @@
       "defaultSurfaceServerDescription": "CLI ve orkestrasyon işçileri dahil, {{host}} tarafından başlatılan ajanlar bu varsayılanı kullanır. Bu bilgisayardan açtığınız ajanlar bu bilgisayarın ayarını kullanır.",
       "cliUpdateCheck": {
         "title": "Ajan CLI güncellemeleri",
-        "description": "Desteklenen yerel CLI’ları oturumlar arasında güncelle",
+        "description": "Desteklenen CLI'lar için güncelleme hatırlatmalarını gösterin veya bunları otomatik güncelleyin (macOS, Linux); diğerlerini elle güncelleyin.",
         "keywordCli": "cli",
         "keywordUpdate": "güncelleme",
         "keywordUpdates": "güncellemeler",
@@ -30818,6 +30818,7 @@
         "createFailed": "Linear'da oluşturma işlemi gerçekleştirilemedi",
         "createdButUnavailable": "Sorun oluşturuldu ancak getirilemedi",
         "noApiKey": "Kayıtlı API anahtarı yok.",
+        "changedWhileTested": "Bu Linear bağlantısı test edilirken değişti.",
         "notConnected": "Linear'a bağlı değil",
         "projectCreateFailed": "Linear projesi oluşturulamadı",
         "projectIdRequired": "Proje kimliği gerekli",
@@ -35761,7 +35762,8 @@
       "tab": "Kişiler",
       "search": "Kişilerde ara",
       "youOwner": "Siz · sahip",
-      "viewTabs": "Sekmeleri görüntüle",
+      "lastChat": "Son sohbet: {{when}}",
+      "notOpened": "Henüz {{name}} botunu açmadı",
       "removeAccess": "Erişimi kaldır…",
       "noMatch": "Eşleşen kimse yok.",
       "newSinceLooked": "Son baktığınızdan beri yeni",
@@ -36053,7 +36055,6 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
       "unshared": "Bu ajan artık paylaşılmıyor.",
-      "ownerLeft": "{{owner}} artık {{team}} ekibinde değil, bu yüzden {{bot}} artık paylaşılmıyor.",
       "removeEnded": "{{bot}} botunu kaldır"
     },
     "windowMenu": {
@@ -36978,7 +36979,7 @@
     "unconfirmed": "Doğrulanmadı",
     "loading": "Yükleniyor…",
     "choose": "Seç…",
-    "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
+    "automaticHelp": "Desteklenen CLI'ları günceller. Diğerlerini elle güncelleyin.",
     "automaticDefaultHelp": "Claude Code'u günceller. Daha fazlasını eklemek için yeniden seçin.",
     "autoHelpLabel": "Ajan CLI otomatik güncellemeleri hakkında",
     "autoHelpTitle": "“Otomatik güncelle” neleri kapsar",
@@ -38138,9 +38139,7 @@
     "alreadyOpen": "Bu dosya o çalışma alanında zaten açık.",
     "failed": "Sekme o çalışma alanına taşınamadı.",
     "otherHost": "Sekmeler yalnızca aynı ana makinedeki çalışma alanları arasında taşınabilir.",
-    "menuItem": "Çalışma Alanına Taşı…",
-    "title": "Sekmeyi Çalışma Alanına Taşı",
-    "description": "Aynı ana makinedeki bir çalışma alanını seçin."
+    "menuItem": "Çalışma Alanına Taşı"
   },
   "pullRequestSidebar": {
     "changes": "Değişiklikler",
