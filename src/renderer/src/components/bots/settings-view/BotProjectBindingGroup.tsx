@@ -52,7 +52,7 @@ export function BotProjectBindingGroup({
           : unknownProject
         : (storeProjects.find((entry) => entry.id === boundProjectId)?.displayName ??
           boundProject?.displayName ??
-          unknownProject)
+          boundProjectId)
   const disabled = controlsOff || !ready
   const selectableProjects = useMemo(
     () =>
