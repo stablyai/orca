@@ -259,12 +259,12 @@ async function isIssueCommandIgnoredByGit(
 }
 
 async function ensureOrcaDirIgnored(repoPath: string): Promise<void> {
-  const gitignorePath = await resolveContainedGitignoreWritePath(repoPath)
-  if (!gitignorePath) {
-    console.warn('[hooks] Skipping .gitignore update because .gitignore links outside repository')
-    return
-  }
   try {
+    const gitignorePath = await resolveContainedGitignoreWritePath(repoPath)
+    if (!gitignorePath) {
+      console.warn('[hooks] Skipping .gitignore update because .gitignore links outside repository')
+      return
+    }
     const current = await readFile(gitignorePath).catch(() => Buffer.alloc(0))
     const content = current.toString('utf8')
     if (/^\.orca\/?$/m.test(content)) {
