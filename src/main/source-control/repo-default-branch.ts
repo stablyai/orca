@@ -86,8 +86,8 @@ export function getRepoDefaultBranchName(
     async () => {
       const exec = createRepoGitExec(repoPath, connectionId, localGitOptions)
       // The checkout's own branch is only a guess; taking it as the default would hide that branch's reviews.
-      const baseRef = exec ? await readRecordedDefaultBaseRefViaExec(exec) : null
-      return baseRef ? baseRef.replace(/^origin\//, '') : null
+      const baseRef = exec ? await readRecordedDefaultBaseRefViaExec(exec).catch(() => null) : null
+      return baseRef ? baseRef.replace(/^(?:origin\/|refs\/heads\/)/, '') : null
     }
   )
 }
