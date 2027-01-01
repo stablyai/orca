@@ -122,6 +122,7 @@ export async function cleanupDeletedBotOrchestration(
       sessionIds,
       listHolderPrefix: teammateTabListKey({ botId, accountId: '' })
     })
+    db.botChatShares.deleteBotChatShares(botId)
     db.botRequests.pruneSettledBotRequests(botId)
     if (sessionIds.length === 0) {
       return
@@ -149,6 +150,17 @@ export async function cleanupDeletedBotOrchestration(
   await forEachWithConcurrency(localIds, MAX_CONCURRENT_WORKER_STOPS, async (id) => {
     await stopWorkerAndHelpers(runtime, id, undefined).catch(() => undefined)
   })
+}
+
+// Deletion has committed. A failed cleanup must not skip the rest or turn it into a failed delete.
+async function cleanUpAfterDelete(label: string, run: () => unknown): Promise<boolean> {
+  try {
+    await run()
+    return true
+  } catch (error) {
+    console.warn(`[bots] could not clear deleted bot ${label}`, error)
+    return false
+  }
 }
 
 const deletes = new Map<string, Promise<void>>()
@@ -189,19 +201,18 @@ async function deleteBotRecord(
     await forgetDeletedBotTools(runtime, bot, before?.tools)
   }
   const deleted = await runtime.parts.bots.records.delete(params)
-  const cleanup = googleSetupRuns()
-    .forget(params.botId)
-    .catch((error) => {
-      console.warn('[bots] could not clear deleted bot Google setup', error)
-    })
+  const cleanup = cleanUpAfterDelete('Google setup', () => googleSetupRuns().forget(params.botId))
   if (bot) {
-    releaseDeletedBotLinks(runtime, bot)
-    await composioBotsOf(runtime).forget(bot.id)
+    void cleanUpAfterDelete('workspace links', () => releaseDeletedBotLinks(runtime, bot))
+    await cleanUpAfterDelete('Composio connections', () => composioBotsOf(runtime).forget(bot.id))
   }
-  await dropUnreadBotRequests(runtime, params.botId, 'deleted')
+  await cleanUpAfterDelete('unread requests', () =>
+    dropUnreadBotRequests(runtime, params.botId, 'deleted')
+  )
   await cleanupDeletedBotOrchestration(runtime, params.botId, sessionIds)
-  await Promise.all([cleanup, composioSetupHomes().forget(params.botId)])
-  return deleted
+  await cleanUpAfterDelete('Composio setup home', () => composioSetupHomes().forget(params.botId))
+  const cleared = await cleanup
+  return cleared ? deleted : { ...deleted, googleSetupCleanupUnconfirmed: true }
 }
 
 /** What deleting `botId` will do now. Refuses while a worker the bot didn't start runs in its folder. */

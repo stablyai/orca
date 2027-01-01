@@ -28,7 +28,7 @@ import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-cata
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { recomputeOn } from '@/lib/recompute-on'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
+import { onProviderAccountOrderChanged } from '@/lib/provider-accounts/provider-account-order-window-event'
 import { structuredAgentSessionOptionStamp } from '#shared/agent-session/options/reconciliation/structured-agent-session-option-state'
 import { createStructuredAgentSessionOptionsReadOwner } from '#shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
 import { runtimeEnvironmentLifetime } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'

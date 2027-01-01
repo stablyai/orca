@@ -2,6 +2,7 @@ import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 import type { Repo } from '#shared/repository/repo-types'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { isWorkspacePausedForMove } from '@/lib/workspace/sleep/move-paused-workspaces'
 import {
@@ -12,6 +13,7 @@ import { useAppStore } from '@/store/index'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import type { AppState } from '@/store/types'
 import { isTopLevelBotWorkspace } from '#shared/bots/workspaces/bot-homes'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { parseExactHostId } from '#shared/window-ownership/window-claim-codec'
 import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
@@ -23,13 +25,24 @@ import { workspaceTabCanLeave } from './move-tab-to-workspace'
 
 type TabMoveTarget = Worktree & { project?: string }
 
+/** The path of a server's file. The server opens it only in a workspace that holds it, or by the grant its
+ *  terminal gave, so its tab can't go anywhere else. */
+function serverFilePath(state: AppState, from: WindowWorkspaceRef, tabId: string): string | null {
+  const tab = state.unifiedTabsByWorktree[from.workspaceKey]?.find(({ id }) => id === tabId)
+  return tab?.contentType === 'editor' && runtimeEnvironmentIdUnlessTwin(state, from.workspaceKey)
+    ? (state.openFiles.find(({ id }) => id === tab.entityId)?.filePath ?? null)
+    : null
+}
+
 function* targetsFrom(
   state: AppState,
   from: WindowWorkspaceRef,
   tabId: string
 ): Generator<Worktree> {
+  const heldPath = serverFilePath(state, from, tabId)
   const takesTabs = (row: Worktree): boolean =>
     row.id !== from.workspaceKey &&
+    (heldPath === null || relativePathInsideRoot(row.path, heldPath) !== null) &&
     !row.isArchived &&
     !row.isBare &&
     !isWorktreeRetiredByRemoval(row) &&
@@ -69,8 +82,12 @@ function* targetsFrom(
   }
 }
 
-export function tabMoveProject(from: WindowWorkspaceRef): Repo | null {
+/** The project a new workspace for the tab would belong to. */
+export function tabMoveProject(from: WindowWorkspaceRef, tabId: string): Repo | null {
   const state = useAppStore.getState()
+  if (serverFilePath(state, from, tabId) !== null) {
+    return null
+  }
   const source = state.getKnownWorktreeById(from.workspaceKey, from.hostId)
   return source ? (findRepoOfTwinSafeWorktree(state.repos, source) ?? null) : null
 }
@@ -80,7 +97,8 @@ export function canMoveTabToAnotherWorkspace(worktreeId: string, tabId: string):
   const from = workspaceTabCanLeave(worktreeId, tabId)
   return (
     from !== null &&
-    (tabMoveProject(from) !== null || !targetsFrom(useAppStore.getState(), from, tabId).next().done)
+    (tabMoveProject(from, tabId) !== null ||
+      !targetsFrom(useAppStore.getState(), from, tabId).next().done)
   )
 }
 

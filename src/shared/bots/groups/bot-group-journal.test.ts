@@ -7,13 +7,14 @@ import type {
 import { botGroupCompletedText, readBotGroupDisplayTurn } from './bot-group'
 import { botGroupTurnChain } from './bot-group-turn-chain.test-fixture'
 import { createBotGroupJournalIndexer, indexBotGroupJournal } from './bot-group-journal'
+import { structuredAgentTurnAnchors } from '../../native-chat/transcript/turns/native-chat-turn-membership'
 import {
   botGroupAnsweredOperation,
   botGroupLatestOperation,
   botGroupTurnContinued,
-  botGroupTurnOpenedBy,
   botGroupTurnOperation
 } from './bot-group-turn-operations'
+import { botGroupSendOperation, indexTurnTakeovers } from './bot-group-turn-takeovers'
 
 /** One turn `open` started, with `steer` joining it before a tool call and the room reply. */
 function steeredTurn() {
@@ -428,11 +429,12 @@ it('finds the turn an operation opened, whichever way its send names it', () => 
     shared: 'turn-3',
     'taken-back': 'turn-4'
   }
+  const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+  const { openers } = indexTurnTakeovers(snapshot, anchors, undefined, true)
+  expect([...openers].map(([turn, send]) => [botGroupSendOperation(send), turn])).toEqual(
+    Object.entries(opened)
+  )
   for (const [operationId, turnItemId] of Object.entries(opened)) {
-    expect(botGroupTurnOpenedBy(snapshot, operationId)?.itemId).toBe(turnItemId)
     expect(botGroupTurnOperation(snapshot, turnItemId)).toBe(operationId)
-  }
-  for (const operationId of ['card-send', 'steer', 'shared-steer', 'unknown']) {
-    expect(botGroupTurnOpenedBy(snapshot, operationId)).toBeUndefined()
   }
 })
