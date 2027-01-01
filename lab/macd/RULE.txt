@@ -671,3 +671,7 @@ EARLY   Added before its run, asked for by the coordinator. Explains the two una
           Recorded: how often the request is lost ("front" still in front). That alone is no fault. Active tab, size and text of every pane, and a screenshot, when it is lost or something fails.
           Blocks the release only if BLANK or CLICK fails on the hourly and not on v1.4.329. Fails on both: old, reported. Fewer than 3 lost requests on a version: the lost case is
           undecided there, and said as such. A relaunch that couldn't run is unanswered, never passed.
+          Run 53166726162 (6dd4005c0ee1), macOS 15 arm64: BLANK and CLICK held in all 20 relaunches on v1.4.329 and all 20 on hourly 1501. Nothing blocks.
+          Lost requests: 0 of 20 on v1.4.329, 1 of 20 on 1501 (block 5, 0). There "front" stayed in front with its text, and a click brought "live" up. Under 3 on both, so the lost case is
+          undecided on both by the rule. In 7 (v1.4.329) and 10 (1501) relaunches the first request wasn't confirmed and came back after about 10 s; the script asked again, which the rule
+          didn't say. What the first one answered was not recorded.
