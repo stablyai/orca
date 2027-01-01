@@ -6,10 +6,7 @@ import { attachRepoAndOpenTerminal, createRestartSession } from '../electron-fix
 import { waitForSessionReady } from '../renderer-probes/store'
 import { createSeededTestRepo } from '../../workspaces/repository-fixtures/seeded-test-repo'
 import { cleanupTestRepository } from '../../global-teardown'
-import {
-  demuxBackendPort,
-  isDirectMethod
-} from '#shared/backend/backend-terminal-port-contract'
+import { demuxBackendPort, isDirectMethod } from '#shared/backend/backend-terminal-port-contract'
 
 const UNANSWERED_BACKEND_HANDLER_RE =
   /Backend core IPC handler is not registered: |No lazy IPC handler registered for |Lazy group loaded without handlers for: /
