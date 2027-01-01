@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { restartOrcaFromUi } from '@/lib/app-restart/restart-orca-from-ui'
@@ -45,7 +46,8 @@ export function useHelpMenuController(
     if (isRestartingOrca) {
       return
     }
-    setIsRestartingOrca(true)
+    // A cancelled browser reload is not always reported, so only desktop disables the row.
+    setIsRestartingOrca(!isWebClientLocation())
     restartOrcaFromUi(t, {
       canReport: () => mountedRef.current,
       onFailed: () => setIsRestartingOrca(false)
