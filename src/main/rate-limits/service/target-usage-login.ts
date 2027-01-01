@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { access, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import { claudeStateLogin } from '../../claude-accounts/sign-in/claude-account-folder'
 import { readClaudeStateObjectAsync } from '../../claude-accounts/sign-in/claude-state-login'

@@ -49,7 +49,8 @@ describe.runIf(process.platform !== 'win32')('commands after a lost connection',
     listener = createServer((socket) => {
       if (refusesNext) {
         refusesNext = false
-        socket.resetAndDestroy()
+        // Reset any earlier and ssh may report a failed connect, which gets no second try.
+        socket.once('data', () => socket.resetAndDestroy())
         return
       }
       sockets.push(socket)

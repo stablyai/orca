@@ -1,5 +1,5 @@
 // Lazy host installer for Feishu/Lark: loads zero service/WS modules and opens zero files until a Lark app is configured or setup starts.
-import { botLarkApps } from '../../shared/bot-types'
+import { botLarkApps } from '#shared/bot-types'
 import {
   installLocalConnectorHost,
   type InstalledLocalConnectorHost

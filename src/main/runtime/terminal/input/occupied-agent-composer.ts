@@ -1,4 +1,4 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import { agentComposerHoldsTextAtCursor, composerDraftCursor } from './agent-composer-unsent-text'
@@ -33,6 +33,17 @@ export function composerOccupiedRefusal(handle: string): OrchestrationError {
     COMPOSER_OCCUPIED,
     `The agent in terminal ${handle} has unsent text in its input box, so the task was not typed there. Submit or clear that text, or use another terminal, then dispatch again.`
   )
+}
+
+/** The agent's own box may be empty under the editor, so nothing here tells the sender to clear it. */
+class AgentEditorOpenRefusal extends OrchestrationError {}
+
+export function editorOpenRefusal(handle: string): OrchestrationError {
+  return new AgentEditorOpenRefusal(COMPOSER_OCCUPIED, `Input refused by ${handle}.`)
+}
+
+export function isEditorOpenRefusal(error: unknown): boolean {
+  return error instanceof AgentEditorOpenRefusal
 }
 
 /** Thrown before a prompt's first write, so nothing was typed. */

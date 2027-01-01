@@ -89,7 +89,7 @@ it('only continues the interrupted lead and restores a permission wait without i
       options: { expectedBinding: { ptyId: string; processIncarnation: string } }
     ) => {
       const { ptyId, processIncarnation } = options.expectedBinding
-      continued.push([runtime.getTerminalPaneKey(handle), ptyId, processIncarnation])
+      continued.push([runtime.parts.records.getTerminalPaneKey(handle), ptyId, processIncarnation])
       return { handle, accepted: true, bytesWritten: 1 }
     }
   })

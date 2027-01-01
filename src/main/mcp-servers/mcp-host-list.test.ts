@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import {
   botToolCredentialsReader,
   commitBotToolOAuth,
@@ -108,6 +108,23 @@ describe("a host's MCP server list", () => {
     })
   })
 
+  // Without a new revision, another window's open editor keeps its old version and loses its next edit.
+  it('gives a server a new revision when only a masked argument changed', async () => {
+    const folder = tempDir('mcp-host-list-')
+    const command = { name: 'acme', command: 'npx', args: ['acme-mcp', '--token', 'made-up-a'] }
+    const [added] = await addMcpServers([command], { nameGiven: true }, folder)
+    await setMcpServerAgentEnabled(added.id, 'grok', false, folder)
+    const [before] = await listMcpServers(folder)
+    expect(before.revision).toEqual(added.revision)
+    const { version } = await mcpServerDetails(added.id, folder)
+    const args = ['acme-mcp', '--token', 'made-up-b']
+    await updateMcpServer(added.id, version, { ...command, args, env: [] }, {}, folder)
+    const [after] = await listMcpServers(folder)
+    expect(after.detail).toBe(before.detail)
+    expect(after.revision?.digest).not.toBe(before.revision?.digest)
+    expect(JSON.stringify([before, after])).not.toContain('made-up')
+  })
+
   // Two editors open on "All workspaces": each saves its own exclusion from what it was showing.
   it('keeps an exclusion another editor saved while this one still showed the old choice', async () => {
     const folder = tempDir('mcp-host-list-')
@@ -158,5 +175,20 @@ describe("a host's MCP server list", () => {
       Authorization: 'Bearer manual-token'
     })
     expect(botToolCredentialsReader(folder).oauth(oauthId)).toBeNull()
+  })
+
+  it('lets any client turn a server back on after an old phone turned it off for a versioned agent id', async () => {
+    const folder = tempDir('mcp-host-list-')
+    const [added] = await addMcpServers(
+      [{ name: 'linear', url: 'https://mcp.linear.app/mcp', transport: 'http' }],
+      { nameGiven: true },
+      folder
+    )
+
+    const disabled = await setMcpServerAgentEnabled(added!.id, 'opencode2', false, folder)
+    expect(disabled.agentsOff).toEqual(['opencode', 'opencode2'])
+
+    const reenabled = await setMcpServerAgentEnabled(added!.id, 'opencode', true, folder)
+    expect(reenabled.agentsOff).toEqual([])
   })
 })

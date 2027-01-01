@@ -5,9 +5,9 @@ import { botCreateDefaultUnavailableHint } from '../create/bot-create-default-ho
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
-import { UNRESOLVED_OWNER_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { isBotAgent, type BotAgent } from '../../../../../shared/bot-types'
-import { agentMenuRowTooOld } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { UNRESOLVED_OWNER_HOST_ID } from '#shared/execution-host/execution-host'
+import { isBotAgent, type BotAgent } from '#shared/bot-types'
+import { agentMenuRowTooOld } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { chatUnavailableLabel } from '../../agent/launch-menu/agent-menu-row-presentation'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { COMBOBOX_FIELD_SHELL } from '../../new-workspace/type-ahead/type-ahead-combobox-styles'
@@ -51,6 +51,7 @@ export function BotRunsOnPicker({
   keptPermission,
   onAddHost,
   onManageHosts,
+  onLeaveForSettings,
   showSubmitFeedback = false,
   chatDefault,
   agentAsked,
@@ -70,6 +71,8 @@ export function BotRunsOnPicker({
   keptPermission?: BotPermissionIntent
   onAddHost?: (mode: 'ssh' | 'server') => void
   onManageHosts?: () => void
+  /** Closes the dialog for Settings, asking first about an unsaved draft. */
+  onLeaveForSettings: (afterClose: () => void) => void
   showSubmitFeedback?: boolean
   /** Chat default as the Agent menu's first choice (`useBotAgentSetup`). */
   chatDefault?: BotAgentChatDefault
@@ -241,6 +244,7 @@ export function BotRunsOnPicker({
         state={setupState}
         onCancel={wslSetup.cancel}
         onRetry={wslSetup.retry}
+        onLeaveForSettings={onLeaveForSettings}
         onChooseAnother={() => {
           wslSetup.cancel()
           // Opens the Computer list, as a click on the field does.

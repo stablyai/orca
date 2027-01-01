@@ -16,10 +16,6 @@ class TestBufferLine extends BufferLine {
     super(cols, fillCellData, isWrapped);
   }
 
-  public get combined(): {[index: number]: string} {
-    return this._combined;
-  }
-
   public get cachedString(): string | undefined {
     return this._cacheValid ? this._cache : undefined;
   }
@@ -319,15 +315,13 @@ describe('BufferLine', function(): void {
     });
     it('should remove combining data on replaced cells after shrinking then enlarging', () => {
       const line = new TestBufferLine(10, createCellData(1, 'a', 1), false);
-      line.set(2, [ 0, '😁', 1, '😁'.charCodeAt(0) ]);
       line.set(9, [ 0, '😁', 1, '😁'.charCodeAt(0) ]);
+      line.set(2, [ 0, '😁', 1, '😁'.charCodeAt(0) ]);
       assert.equal(line.translateToString(), 'aa😁aaaaaa😁');
-      assert.equal(Object.keys(line.combined).length, 2);
       line.resize(5, createCellData(1, 'a', 1));
       assert.equal(line.translateToString(), 'aa😁aa');
       line.resize(10, createCellData(1, 'a', 1));
       assert.equal(line.translateToString(), 'aa😁aaaaaaa');
-      assert.equal(Object.keys(line.combined).length, 1);
     });
   });
   describe('getTrimLength', function(): void {

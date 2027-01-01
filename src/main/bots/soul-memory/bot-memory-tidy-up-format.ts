@@ -1,6 +1,6 @@
 // Which reply a bot's Tidy-up asks for: the whole new MEMORY.md, or, for a bot in the ops pilot, ops
 // on numbered lines after the status move. Both are applied through the memory record.
-import { applyBotMemoryChange } from '../../../shared/bot-memory-lines'
+import { applyBotMemoryChange } from '#shared/bot-memory-lines'
 import { memorySnapshot } from './bot-memory-ops'
 import { type TidyUpChat, type TidyUpMemoryFile, tidyUpPrompt } from './bot-memory-tidy-up'
 import { applyTidyUpDraft, applyTidyUpOps } from './bot-memory-tidy-up-apply'
@@ -16,6 +16,7 @@ const CHATS_SECTION_MARKER =
 export function tidyUpFormat(input: {
   memory: string
   files: readonly TidyUpMemoryFile[]
+  skills: string
   chats: readonly TidyUpChat[]
   today: string
   pilot: boolean
@@ -28,10 +29,10 @@ export function tidyUpFormat(input: {
     run: { botId: string; folder: string; reply: string; signal?: AbortSignal }
   ) => ReturnType<typeof applyTidyUpDraft>
 } {
-  const { memory, files, chats, today } = input
+  const { memory, files, skills, chats, today } = input
   if (!input.pilot) {
     return {
-      prompt: tidyUpPrompt({ memory, files, chats, today }),
+      prompt: tidyUpPrompt({ memory, files, skills, chats, today }),
       apply: (deps, run) => applyTidyUpDraft(deps, { ...run, memory, today })
     }
   }
@@ -57,10 +58,11 @@ export async function prepareTidyUpFormat(
   }
 ): Promise<ReturnType<typeof tidyUpFormat>> {
   const { stripChats, ...rest } = input
-  const format = tidyUpFormat(rest)
   if (!stripChats) {
-    return format
+    return tidyUpFormat(rest)
   }
+  rest.skills = await stripChats(rest.skills)
+  const format = tidyUpFormat(rest)
   // Compute the exact chats-section offset with empty chats so neither MEMORY.md nor chat text can spoof it.
   const emptyPrompt = tidyUpFormat({ ...rest, chats: [] }).prompt
   const markerAt = emptyPrompt.lastIndexOf(CHATS_SECTION_MARKER)

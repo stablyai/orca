@@ -1,4 +1,4 @@
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   workingHookOwnsIdleTitleInterval,
   codexHookReportsRunningTurn,
@@ -8,10 +8,10 @@ import {
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusAuthorityObservedAt
-} from '../../../../shared/agent-status/contracts/agent-status-freshness'
+} from '#shared/agent-status/contracts/agent-status-freshness'
 import { isClaudeLeadAwaitingWatchedShell } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   classifyAgentTitle,
   terminalTitleBlocksExplicitAgentStatus
@@ -93,6 +93,7 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     stateStartedAt,
     paneKey: status.paneKey,
     stateHistory: [],
+    ...(status.personSentAt !== undefined ? { personSentAt: status.personSentAt } : {}),
     ...(status.agentType ? { agentType: status.agentType } : {}),
     // The model outlives the turn, not the agent: a shell title means it quit (#26191).
     ...(terminalTitleBlocksExplicitAgentStatus(pty.lastOscTitle)
@@ -198,7 +199,8 @@ export function selectRuntimeHookAgentRowForPane(
     if (
       entry.agentType &&
       (entry.providerSessionOnly !== true ||
-        (entry.agentType === 'pi' && entry.providerSession != null)) &&
+        // A resumed idle Pi has only its resume-only row (#10814); after its exit that row stays for resume alone.
+        (entry.agentType === 'pi' && entry.providerSession != null && entry.agentEnded !== true)) &&
       (entry.paneSleep || (entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter) &&
       (!agent || entry.receivedAt > agent.receivedAt)
     ) {

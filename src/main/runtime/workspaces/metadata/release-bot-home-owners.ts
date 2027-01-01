@@ -3,14 +3,14 @@ import {
   folderWorkspaceKey,
   worktreeWorkspaceKey,
   type WorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
+} from '#shared/workspace/identity/workspace-scope'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 
-export type ReleaseBotHomeOwnersInput = {
+type ReleaseBotHomeOwnersInput = {
   store: RuntimeStore
   homeInstallationId?: string
   botId?: string

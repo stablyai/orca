@@ -1,10 +1,6 @@
-import type { ClassifiedError } from '../../../shared/errors/classified-error'
-import type {
-  GitLabCommentResult,
-  GitLabIssueInfo,
-  MRComment
-} from '../../../shared/gitlab/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+import type { ClassifiedError } from '#shared/errors/classified-error'
+import type { GitLabCommentResult, GitLabIssueInfo, MRComment } from '#shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { mapGitLabIssueInfo } from '../requests/gitlab-response-mapping'
 // prettier-ignore
 import { glabApiWithHeaders, acquire, release } from '../requests/glab-request-admission'
@@ -19,11 +15,8 @@ import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { isTaskRepositoryIneligible } from '../../git/remotes/task-repository-eligibility'
 import { gitLabSearchParam } from '../requests/gitlab-search-param'
-import {
-  codeHostFailure,
-  classifiedFailure
-} from '../../../shared/source-control/code-host-failure-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Distinguish a confirmed empty list from fetch failure.
 export type IssueListResult = {
@@ -42,7 +35,12 @@ export async function getIssue(
   explicitProject?: ProjectRef
 ): Promise<GitLabIssueInfo | null> {
   const projectRef = explicitProject
-    ? await resolveAuthorizedGlabProjectRef(explicitProject, connectionId, localGitOptions)
+    ? await resolveAuthorizedGlabProjectRef(
+        repoPath,
+        explicitProject,
+        connectionId,
+        localGitOptions
+      )
     : await getIssueProjectRef(
         repoPath,
         await getGlabKnownHosts(connectionId, localGitOptions),
@@ -60,7 +58,7 @@ export async function getIssue(
         'api',
         ...(explicitProject
           ? ['--hostname', projectRef.host]
-          : glabHostnameArgs(projectRef, connectionId)),
+          : glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)),
         `projects/${encodedProject(projectRef.path)}/issues/${issueNumber}`
       ],
       glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
@@ -116,10 +114,10 @@ export async function listIssues(
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
     const scopeParam = assignee === '@me' ? '&scope=assigned_to_me' : ''
-    const searchParam = gitLabSearchParam(query, '#')
+    const searchParam = gitLabSearchParam(query, '#', projectRef)
     const { body, headers } = await glabApiWithHeaders(
       [
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         `projects/${encodedProject(projectRef.path)}/issues?page=${currentPage}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${scopeParam}${searchParam}`
       ],
       glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
@@ -176,7 +174,7 @@ export async function createIssue(
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         '-X',
         'POST',
         `projects/${encodedProject(projectRef.path)}/issues`,
@@ -214,7 +212,12 @@ export async function addIssueComment(
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabCommentResult> {
   const projectRef = projectRefOverride
-    ? await resolveAuthorizedGlabProjectRef(projectRefOverride, connectionId, localGitOptions)
+    ? await resolveAuthorizedGlabProjectRef(
+        repoPath,
+        projectRefOverride,
+        connectionId,
+        localGitOptions
+      )
     : (
         await resolveIssueSource(
           repoPath,
@@ -232,7 +235,7 @@ export async function addIssueComment(
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         '-X',
         'POST',
         `projects/${encodedProject(projectRef.path)}/issues/${issueNumber}/notes`,

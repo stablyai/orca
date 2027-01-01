@@ -1,9 +1,9 @@
-import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
+import { isClaudeSyncedSkillCopy } from '#shared/skills/discovery/claude-synced-skill'
 import type {
   DiscoveredSkill,
   SkillDiscoverySource,
   SkillSourceKind
-} from '../../../../../shared/skills/discovery/skills'
+} from '#shared/skills/discovery/skills'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -30,7 +30,7 @@ export type InstalledAgentSkillScan = {
   sourceKinds?: readonly SkillSourceKind[]
 }
 
-export type InstalledAgentSkillVerdict = {
+type InstalledAgentSkillVerdict = {
   /** Nothing proves the skill absent, so no surface may render it as undone. */
   installedUnverifiable: boolean
   /** The request itself failed, unlike an unreadable folder, which affects only its readers. */
@@ -65,9 +65,5 @@ export function getInstalledAgentSkillVerdict(
 
 // Why: Claude desktop owns `~/.claude/skills/synced/<bucket>/<name>` copies; they are not Orca feature installs.
 export function isClaudeDesktopSyncedSkill(skill: DiscoveredSkill): boolean {
-  if (skill.sourceKind !== 'home' || !skill.providers.includes('claude')) {
-    return false
-  }
-  const segments = relativePathInsideRoot(skill.rootPath, skill.directoryPath)?.split('/') ?? []
-  return segments.length >= 3 && segments[0] === 'synced'
+  return skill.sourceKind === 'home' && isClaudeSyncedSkillCopy(skill)
 }

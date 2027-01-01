@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { isAcpAuthRequiredCodeError } from '../protocol/acp-session-call'

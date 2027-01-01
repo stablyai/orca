@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNow } from '@/lib/window-activity/use-now'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import { getGitHubPRCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getGitHubPRCacheKey } from '#shared/github/cache/github-cache-key'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { isStaleMergedGitHubReviewForHead } from '@/store/slices/hosted-review/hosted-review-cache-state'
 import { selectReviewCacheEntry } from '../../source-control/review/review-cache-entry-selection'
 import { selectChecksPanelReview } from './checks-panel-review'
-import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo as ChecksPanelReview } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { useHostedReviewActionState } from '../../hosted-review/provider-actions/use-hosted-review-action-state'
 import { isGitLabChecksPanelReview } from '../review-data/gitlab-review-client'
 import { clearPendingPRCommentAiAck } from '../comments/pr-comments-ai-launch-ack'
@@ -18,8 +18,8 @@ import {
 } from '@/store/github/refresh/pr-refresh-state'
 import { recordChecksPanelPRRefreshBreadcrumb } from '../refresh/checks-panel-pr-refresh-breadcrumb'
 import { isChecksPanelHardRefreshErrorType } from '../review-actions/checks-panel-review-creation'
-import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { PRRefreshErrorType } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { PRRefreshErrorType } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 
 export function useChecksPanelContextState({
@@ -34,8 +34,8 @@ export function useChecksPanelContextState({
   agentLaunch,
   title
 }: ChecksPanelControllerState) {
-  const { activeWorktree, activeWorktreeId, branch, ownerCopyHostId, repo, settings } = workspace
-  const { panelContextKey, panelContextKeyRef } = panel
+  const { activeWorktree, activeWorktreeId, branch, repo, settings } = workspace
+  const { panelContextKey, panelContextKeyRef, worktreeActionKey } = panel
   const { setChecksLoading } = checksRead
   const { setCommentsLoading } = commentsRead
   const {
@@ -44,7 +44,6 @@ export function useChecksPanelContextState({
     refreshInFlightRef,
     refreshRequestKeyRef,
     setConflictDetailsRefreshing,
-    setEmptyRefreshing,
     setIsRefreshing
   } = refreshState
   const { pollIntervalRef, prevChecksRef } = readTracking
@@ -59,7 +58,6 @@ export function useChecksPanelContextState({
     setGitStatusProbeErrorContextKey,
     setGitStatusRefreshNonce,
     setGitStatusSnapshot,
-    setIsPublishingBranch,
     gitStatusSnapshotRetryTimerRef
   } = gitStatus
   const {
@@ -102,12 +100,10 @@ export function useChecksPanelContextState({
     setChecksLoading(false)
     setCommentsLoading(false)
     setIsRefreshing(false)
-    setEmptyRefreshing(false)
     setConflictDetailsRefreshing(false)
     createPrInFlightRef.current = null
     setIsCreatingPr(false)
     setCreatePrError(null)
-    setIsPublishingBranch(false)
     setAgentComposerState(null)
     // Accepted launches retain their snapshot; clear only unaccepted queues, with ref writes deferred to the context effect.
     if (!commentResolutionLaunchAcceptedRef.current) {
@@ -203,8 +199,6 @@ export function useChecksPanelContextState({
     linkedAzureDevOpsPR,
     linkedGiteaPR
   })
-  // Not panelContextKey: a background link or push-target write would drop an action still in flight.
-  const worktreeActionKey = `${ownerCopyHostId ?? ''}::${activeWorktreeId ?? ''}`
   const reviewActionKey = `${worktreeActionKey}::${activeReview?.provider ?? ''}::${activeReview?.number ?? ''}`
   const hostedReviewActionState = useHostedReviewActionState(reviewActionKey)
   const activeGitLabReview = isGitLabChecksPanelReview(activeReview) ? activeReview : null

@@ -32,7 +32,7 @@ export function createTabListClients(
   projectForClient: WorkspaceTabFrames['projectForClient']
 ) {
   const { window, host, records, catalog, browser, chats } = deps
-  const getBots = () => host.store?.getBots?.() ?? []
+  const getBots = () => host.store?.getBots() ?? []
   const workspaceSelectors = {
     getBots,
     explicitWorktreeId: (selector: string) =>

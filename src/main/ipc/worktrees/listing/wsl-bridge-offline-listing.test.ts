@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
 
 const { readTranslatedWorktreeGraph } = vi.hoisted(() => ({
@@ -14,7 +14,7 @@ vi.mock('../../../runtime/workspaces/catalog/repo-worktree-admin-fingerprint', (
   createLocalAdminFingerprintVerifier: () => undefined
 }))
 
-import { composeWorktreeId } from '../../../../shared/worktree/id'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { WorktreeRecordsUnreadableError } from '../../../git/worktrees/catalog/worktree-list-from-records'

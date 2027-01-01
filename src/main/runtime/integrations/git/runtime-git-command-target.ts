@@ -1,20 +1,21 @@
+import type { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import {
   guardWslUncPathAccess,
   wslDistroForPath,
   wslStopTripwireForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { readLinkedCheckoutProject } from '../../workspaces/catalog/local-checkout-owner'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import type { FolderDiffCatalog } from '../../../source-control/original-folder-diff'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { SourceControlAiSettingsInput } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { SourceControlAiSettingsInput } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GitPushTarget, GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitPushTarget, GitWorktreeInfo, Worktree } from '#shared/worktree/types'
 import type { GitRuntimeOptions } from '../../../git/command-runner/git-runtime-options'
 import {
   getInteractiveSharedLinkPaths,
@@ -50,8 +51,12 @@ export type RuntimeGitTarget = {
 export type RuntimeGitCommandHost = {
   resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
   getFolderDiffCatalog?(): FolderDiffCatalog
+  /** Orca's other projects in this worktree, which a discard must keep. */
+  getOtherProjectsInside?(worktree: Pick<Worktree, 'repoId' | 'path'>): Promise<string[]>
+  /** Shares the create's fetch queue and freshness. */
+  getRemoteFetches?(): RuntimeRemoteFetchController
   getRuntimeSettings(): SourceControlAiSettingsInput &
-    Partial<Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl'>>
+    Partial<Pick<GlobalSettings, 'agentDefaultArgs' | 'agentDefaultEnv' | 'httpProxyUrl'>>
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined
   getStructuredAgentModelCatalog?(): Promise<AgentModelCatalogService | undefined>
   /** `undefined` keeps cached metadata; `null` is the authoritative unlinked answer. */
@@ -103,7 +108,7 @@ export function requireLocalRuntimeGitRoute(
 /** A provider for the target's own host; an `ssh:` host and a `runtime:` host both throw. */
 export function requireRuntimeGitProvider(
   target: RuntimeGitTarget,
-  options?: Pick<LocalGitProviderOptions, 'diffContent'>
+  options?: Pick<LocalGitProviderOptions, 'diffContent' | 'forgeRemotes'>
 ): LocalGitProvider {
   const { repo } = target
   const local = localGitOptionsForTarget(target)

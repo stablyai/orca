@@ -3,26 +3,23 @@
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
-import {
-  NODE_RUNTIME_ASSETS,
-  type ServerTarget
-} from '../../../shared/node-runtime/node-runtime-pin'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { NODE_RUNTIME_ASSETS, type ServerTarget } from '#shared/node-runtime/node-runtime-pin'
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_VERSION_FILENAME,
   orcadNodeRuntimeRelativePath
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneExecutable } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import {
   ORCAD_NATIVE_PREFLIGHT_FLAG,
   parseOrcadNativePreflightReport
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-native-preflight-report'
+} from '#shared/remote-runtime/orcad-distribution/orcad-native-preflight-report'
 import {
   SERVE_RUNTIME_ELECTRON,
   SERVE_RUNTIME_ENV,
   type ServeRuntimeSelection
-} from '../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
+} from '#shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import { resolveBundledOrcadRuntime } from '../runtime-launch/orcad-bundled-runtime'
 import { detectNativeHostAbi, nativeSlotName } from '../native-runtime/native-host-abi'
 import { materializeOrcadArtifact } from '../artifact-slots/orcad-artifact-materializer'
@@ -32,7 +29,7 @@ import {
   type AppImageNodeRuntime
 } from '../../node-runtime/appimage-bundled-node-runtime'
 import { serveProfileHasSshTargets } from '../profile-state/serve-profile-ssh-targets'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const NATIVE_PREFLIGHT_TIMEOUT_MS = 30_000
 

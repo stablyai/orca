@@ -1,6 +1,9 @@
-import { awaitGitHubChange } from '@/lib/bot-github-state'
-import { openConnectorPageByDefault, openConnectorPageIn } from '@/lib/connector-page-browser-open'
-import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
+import { awaitGitHubChange } from '@/lib/bots/connectors/bot-github-state'
+import {
+  openConnectorPageByDefault,
+  openConnectorPageIn
+} from '@/lib/bots/connectors/connector-page-browser-open'
+import type { ConnectorBrowser } from '@/lib/bots/connectors/connector-page-browser-policy'
 import type { BotRef } from '@/lib/bot-hosts'
 
 /** Opens GitHub when the add-access flow hands off directly to the install page. */

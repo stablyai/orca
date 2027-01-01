@@ -1,14 +1,19 @@
 import { memo, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import type { HostInstance } from 'react-native'
 import {
   botGroupOperationAdmitted,
+  botGroupWokenOperation,
   createBotGroupJournalIndexer,
   type BotGroupLiveReader
-} from '../../../src/shared/bots/groups/bot-group'
-import { botGroupTakesOverOf } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
+} from '#shared/bots/groups/bot-group'
+import { botGroupTakesOverOf } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { latestStructuredAgentSessionRequest } from '#shared/agent-session/requests/structured-agent-session-latest-request'
 import { createKeyedUpdateListeners } from '../host-screen/identity/updates/keyed-update-listeners'
 import { useAppActive } from '../hooks/use-now'
 import type { StructuredMobileSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-contract'
 import type { StructuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
+import { useMobileChatAttentionRead } from '../session/native-chat/status/use-mobile-chat-attention-read'
 import { useMobileStructuredAgentSession } from '../session/native-chat/agent-session/use-mobile-structured-agent-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileBotGroupReaderTurn } from './use-mobile-bot-group-transcript'
@@ -22,8 +27,12 @@ export type MobileBotGroupSession = StructuredMobileSession & {
 
 function createRoomSessions() {
   const current = new Map<string, MobileBotGroupSession>()
-  // Only working state and pending prompts affect the room outside the turns.
-  let header = { working: new Set<string>(), prompts: new Map<string, MobileBotGroupSession>() }
+  // Only loading, working state and pending prompts affect the room outside the turns.
+  let header = {
+    loaded: new Set<string>(),
+    working: new Set<string>(),
+    prompts: new Map<string, MobileBotGroupSession>()
+  }
   const listeners = createKeyedUpdateListeners()
   const read = (id: string) => current.get(id)
   const snapshot = () => header
@@ -38,10 +47,20 @@ function createRoomSessions() {
     }
     const busy = !!session?.isWorking
     const pending = session?.permission || session?.question ? session : undefined
-    const headerChanged = busy !== header.working.has(id) || pending !== header.prompts.get(id)
+    const ready = session?.session.transcriptLoading === false
+    const headerChanged =
+      ready !== header.loaded.has(id) ||
+      busy !== header.working.has(id) ||
+      pending !== header.prompts.get(id)
     if (headerChanged) {
+      const loaded = new Set(header.loaded)
       const working = new Set(header.working)
       const prompts = new Map(header.prompts)
+      if (ready) {
+        loaded.add(id)
+      } else {
+        loaded.delete(id)
+      }
       if (busy) {
         working.add(id)
       } else {
@@ -52,7 +71,7 @@ function createRoomSessions() {
       } else {
         prompts.delete(id)
       }
-      header = { working, prompts }
+      header = { loaded, working, prompts }
     }
     listeners.notify([id], !headerChanged)
   }
@@ -72,12 +91,12 @@ export type RoomSessionUpdates = Pick<
 
 export function useMobileBotGroupSessions() {
   const [updates] = useState(createRoomSessions)
-  const { working, prompts } = useSyncExternalStore(
+  const { loaded, working, prompts } = useSyncExternalStore(
     updates.subscribe,
     updates.snapshot,
     updates.snapshot
   )
-  return { working, prompts, report: updates.report, updates }
+  return { loaded, working, prompts, report: updates.report, updates }
 }
 
 export const MobileBotGroupReader = memo(function Reader({
@@ -89,6 +108,8 @@ export const MobileBotGroupReader = memo(function Reader({
   report,
   onError,
   visible,
+  shownPromptId,
+  endMark,
   connected
 }: {
   turn: MobileBotGroupReaderTurn
@@ -97,6 +118,10 @@ export const MobileBotGroupReader = memo(function Reader({
   sourceIdentity?: string
   support: StructuredAgentSessionHostSupport
   visible: boolean
+  /** The member whose request the room shows; the others' are only counted. */
+  shownPromptId: string | null
+  /** Sits after the room's newest row. */
+  endMark: HostInstance | null
   connected: boolean
   report: (id: string, session: MobileBotGroupSession | null) => void
   onError: (message: string) => void
@@ -117,6 +142,37 @@ export const MobileBotGroupReader = memo(function Reader({
   const groupTurnItems = useMemo(
     () => indexJournal(session.journal, turn.operationIds, undefined, takesOver),
     [indexJournal, session.journal.items, session.journal.submissions, turn.operationIds, takesOver]
+  )
+  const promptShown = (!session.permission && !session.question) || shownPromptId === turn.sessionId
+  // The session can answer a post before the room lists it; an answer the room never draws stays unread.
+  const { items, submissions } = session.journal
+  const latestDrawn = useMemo(() => {
+    const latest = latestStructuredAgentSessionRequest(items, submissions)
+    // A long turn's own record can be older than the loaded rows.
+    const row = items.findLast((item) =>
+      latest
+        ? item.itemId === latest.id || readAgentJournalTurn(item.body)?.turnId === latest.id
+        : item.turnScope?.kind === 'turn'
+    )
+    return (
+      row !== undefined &&
+      turn.operationIds.some((id) => {
+        const { items: drawn, openerKeepsTurn } = groupTurnItems.readTurn(id)
+        // Once the turn ends, only its opener's post draws the answer.
+        if (openerKeepsTurn && latest?.turnState !== 'running') {
+          return false
+        }
+        return (
+          id === botGroupWokenOperation(turn.sessionId, row.itemId) ||
+          groupTurnItems.readOperation(id).prompt === row ||
+          drawn.includes(row)
+        )
+      })
+    )
+  }, [groupTurnItems, items, submissions, turn])
+  useMobileChatAttentionRead(
+    visible && promptShown && latestDrawn ? session.attentionRead : null,
+    endMark
   )
   const { hasMore, loadEarlier, status } = session.session
   const active = useAppActive()

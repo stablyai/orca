@@ -2,11 +2,11 @@ import {
   getPreferredPairedRuntimeConnection,
   getOrcadSshDeployment,
   runtimePairingRepairRoute
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { runtimeEnvironmentConnectionPairingKey } from '../connections/runtime-environment-capability-evidence'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { isRuntimeRelayEndpoint } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { errorMessage } from '#shared/errors/error-message'
+import { isRuntimeRelayEndpoint } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { managedOrcadRefusalNeedingUserCode } from '../../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 import {
   managedOrcadPairingFailureStands,

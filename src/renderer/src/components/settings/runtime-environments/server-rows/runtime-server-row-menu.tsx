@@ -14,7 +14,7 @@ import {
   getUpdateCheckClickOptions,
   getUpdateCheckHint
 } from '@/app-shell/updates/update-check-click-options'
-import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
+import type { UpdateCheckOptions } from '#shared/updater/update-status-types'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-menu'
 
 type RuntimeServerRowMenuProps = {
@@ -28,6 +28,7 @@ type RuntimeServerRowMenuProps = {
   sshAccessLinked: boolean | null
   detailsExpanded: boolean
   actionBusy: boolean
+  disconnectDisabled: boolean
   isBusy: boolean
   connectDisabled: boolean
   /** Managed-server lifecycle items, placed between setup and removal. */
@@ -53,6 +54,7 @@ export function RuntimeServerRowMenuItems({
   sshAccessLinked,
   detailsExpanded,
   actionBusy,
+  disconnectDisabled,
   isBusy,
   connectDisabled,
   managedItems,
@@ -76,7 +78,7 @@ export function RuntimeServerRowMenuItems({
         </DropdownMenuItem>
       ) : null}
       {showDisconnect ? (
-        <DropdownMenuItem disabled={actionBusy} onSelect={onDisconnect}>
+        <DropdownMenuItem disabled={disconnectDisabled} onSelect={onDisconnect}>
           <ServerOff />
           {t('auto.components.settings.RuntimeEnvironmentsPane.disconnect', 'Disconnect')}
         </DropdownMenuItem>

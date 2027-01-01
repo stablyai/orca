@@ -1,14 +1,14 @@
 /** Everything a workspace owns on its execution host that outlives a client. */
-export const OWNED_SESSION_KINDS = [
+const OWNED_SESSION_KINDS = [
   'pty',
   'structured-chat',
   'host-browser',
   'launch',
   'emulator'
 ] as const
-export type OwnedSessionKind = (typeof OWNED_SESSION_KINDS)[number]
+type OwnedSessionKind = (typeof OWNED_SESSION_KINDS)[number]
 
-export type OwnedSessionTeardownEntryPoint =
+type OwnedSessionTeardownEntryPoint =
   | 'worktree-removal'
   | 'folder-removal'
   | 'project-removal'
@@ -26,7 +26,7 @@ const REMOVAL = {
 } as const
 
 /** Require an explicit policy for every entry point and session kind; disconnect stops nothing because lost contact proves no exit. */
-export const OWNED_SESSION_TEARDOWN = {
+const OWNED_SESSION_TEARDOWN = {
   'worktree-removal': REMOVAL,
   'folder-removal': REMOVAL,
   'project-removal': REMOVAL,

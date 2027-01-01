@@ -1,9 +1,35 @@
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { mountedGitLabIssueIdentity } from '#shared/work-items/task-repository-scope'
+import { getTaskRepoProjectKey } from '#shared/work-items/task-repo-selection'
+import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
-import { shouldApplyWorkspaceSourceAutoName } from '../../../../../shared/new-workspace/workspace-source'
-import { resolveComposerManualBranchNameChange } from '../../../../../shared/new-workspace/composer-branch-selection'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
+import { shouldApplyWorkspaceSourceAutoName } from '#shared/new-workspace/workspace-source'
+import { resolveComposerManualBranchNameChange } from '#shared/new-workspace/composer-branch-selection'
+
+function getMountedGitLabIssueContext(repo: Repo | undefined, item: GitLabWorkItem) {
+  if (
+    !repo ||
+    repo.id !== item.repoId ||
+    (item.repoHostId && item.repoHostId !== getRepoExecutionHostId(repo))
+  ) {
+    return null
+  }
+  const providerIdentity = mountedGitLabIssueIdentity(repo, item)
+  return (
+    providerIdentity &&
+    buildTaskSourceContextFromRepo({
+      provider: 'gitlab',
+      repo,
+      projectId: getTaskRepoProjectKey(repo),
+      projectHostSetupId: repo.id,
+      providerIdentity
+    })
+  )
+}
 
 export function useSourceIdentityActions(
   groups: Pick<
@@ -35,7 +61,7 @@ export function useSourceIdentityActions(
 
   // Clear the other provider’s hidden slots so stale identity cannot win review routing.
   const applyLinkedGitLabWorkItem = useCallback(
-    (item: GitLabWorkItem): void => {
+    (item: GitLabWorkItem, repo?: Repo): void => {
       smartSourceSelectionRef.current = null
       if (item.type === 'issue') {
         setLinkedGitLabIssue(item.number)
@@ -46,7 +72,7 @@ export function useSourceIdentityActions(
       }
       setLinkedIssue('')
       setLinkedPR(null)
-      setLinkedTaskSourceContext(null)
+      setLinkedTaskSourceContext(getMountedGitLabIssueContext(repo, item))
       setLinkedWorkItem({
         type: item.type,
         provider: 'gitlab',

@@ -28,7 +28,7 @@ import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agen
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useAllBotOthersWorkPaneKeys } from '@/lib/bot-own-work'
 import { useAppStore } from '@/store'
-import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { useShallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
 import { useAppStoreFields } from '@/store/use-app-store-keys'

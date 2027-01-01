@@ -2,12 +2,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PluginImageCache } from '../media/plugin-image-cache'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   InFlightPromiseDedupe,
   stableInFlightKey
-} from '../../../shared/concurrency/in-flight-promise-dedupe'
-import { parsePluginImageUrl } from '../../../shared/plugins/images/plugin-image-url'
+} from '#shared/concurrency/in-flight-promise-dedupe'
+import { parsePluginImageUrl } from '#shared/plugins/images/plugin-image-url'
 import type { PluginMarketplaceListing } from './plugin-marketplace-service'
 import type { PluginMarketplaceInstallPreview } from './plugin-marketplace-installer-types'
 

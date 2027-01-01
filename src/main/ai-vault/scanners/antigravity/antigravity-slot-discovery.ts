@@ -1,8 +1,8 @@
 import { join } from 'node:path'
-import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
+import { errorMessage } from '#shared/errors/error-message'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   isNativeChatScratchFolderName,
   nativeChatScratchFolderName

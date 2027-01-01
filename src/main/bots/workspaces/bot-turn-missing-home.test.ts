@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
 import { localBotHomeFilesystem } from './bot-home'
 import { createBotMemoryRecord } from '../soul-memory/bot-memory-record'
 import { createBotTurnContext } from '../turns/bot-turn-context'

@@ -1,4 +1,4 @@
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 
 export type GetStatusOptions = GitRuntimeOptions & {

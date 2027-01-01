@@ -1,26 +1,24 @@
-import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   waitForPromiseWithSignal,
   throwIfSignalAborted
-} from '../../../../../shared/concurrency/abort-signal-reason'
-import { buildWslExecArgs } from '../../../../../shared/shell/wsl/wsl-login-shell-command'
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+} from '#shared/concurrency/abort-signal-reason'
+import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { resolveWslExecutablePathAsync } from '../../../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../../../wsl/execution/wsl-interop-spawn-directory'
 import { waitForWslProcessesInCloseGrace } from '../../../../wsl/execution/wsl-command-channel'
 import { admitWslTranscriptPath } from '../../../../native-chat/transcript-filesystem/wsl-transcript-running-admission'
 import { noteWslDistroMayHaveStopped } from '../../../../wsl/discovery/wsl-background-distro-gate'
 import { createOpenCodeSqliteProcessClient } from './session-scanner-opencode-sqlite-process-client'
-import { OPENCODE_SQLITE_PROCESS_TIMEOUT_EXIT_CODE } from './session-scanner-opencode-sqlite-process-framing'
 import type { OpenCodeSqliteWorkerClient } from './session-scanner-opencode-sqlite-worker-client'
-import { reportGuestReaderFailure } from './opencode-wsl-guest-reader-failure'
 import type { OpenCodeWslRuntime } from './session-scanner-opencode-wsl-runtime'
 import { buildRelayAiVaultServiceEnv } from '../../../scan-service/session-scanner-service-env'
 import { AiVaultScanIssueError } from '../../../parsing/session-scan-issues'
 import {
   AI_VAULT_SCAN_ISSUE_COPY,
   aiVaultScanIssueText
-} from '../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+} from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 
 const runtimes = new Map<string, OpenCodeWslRuntime>()
 const clients = new Map<string, OpenCodeSqliteWorkerClient>()
@@ -125,21 +123,7 @@ export async function openCodeWslClient(
           await waitForPromiseWithSignal(admitWslTranscriptPath(dbPath), spawnSignal)
         },
         // The reader dying may mean its distro stopped: a respawn must not trust an older running read.
-        onUnexpectedExit: (code) => {
-          noteWslDistroMayHaveStopped(distro)
-          if (runtime.isGuestProgram && code !== 0) {
-            reportGuestReaderFailure({
-              distro,
-              reason: code === OPENCODE_SQLITE_PROCESS_TIMEOUT_EXIT_CODE ? 'timed_out' : 'crashed',
-              code
-            })
-          }
-        },
-        onOverdue: () => {
-          if (runtime.isGuestProgram) {
-            reportGuestReaderFailure({ distro, reason: 'timed_out', code: null })
-          }
-        }
+        onUnexpectedExit: () => noteWslDistroMayHaveStopped(distro)
       })
       clients.set(key, client)
     }

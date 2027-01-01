@@ -22,7 +22,7 @@ export type ReadyGraphWorkspaces = {
   resolveWorkspaceSelector(selector: string): Promise<ResolvedWorktree>
 }
 
-export type WorktreeTerminalStopsHost = {
+type WorktreeTerminalStopsHost = {
   getStore(): RuntimeStore | null
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getPtyController(): RuntimePtyController | null
@@ -72,7 +72,7 @@ export class WorktreeTerminalStops {
   hostFenceOf(
     worktree: { id: string; repoId?: string } & Parameters<typeof getWorktreeExecutionHostId>[0]
   ): WorktreePtyHostFence {
-    const repo = worktree.repoId ? this.store?.getRepo?.(worktree.repoId) : undefined
+    const repo = worktree.repoId ? this.store?.getRepo(worktree.repoId) : undefined
     const parsedHost = parseExecutionHostId(getWorktreeExecutionHostId(worktree, repo))
     return parsedHost?.kind === 'runtime'
       ? { resolvedRuntimeEnvironmentId: parsedHost.environmentId }

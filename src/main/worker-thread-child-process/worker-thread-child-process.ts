@@ -1,6 +1,6 @@
 import { assertWslNotLatchedAbsent } from '@orca/process-host/wsl-not-installed-latch'
-import { monotonicNow } from '../../shared/concurrency/deadline-settle-notifier'
-import { errorMessage } from '../../shared/errors/error-message'
+import { monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
+import { errorMessage } from '#shared/errors/error-message'
 import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import { createChildProcessHost, isHelper, replaceWhenStalled } from './child-process-helper'
@@ -33,6 +33,14 @@ export function isAbandonedWorkerChildError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error
     ? error.code === WORKER_CHILD_ABANDONED_CODE
     : false
+}
+
+/** The worker died or could not take the launch; says nothing about the program itself. */
+export function isWorkerLossError(error: unknown): boolean {
+  return (
+    isAbandonedWorkerChildError(error) ||
+    (error instanceof Error && 'code' in error && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE')
+  )
 }
 
 export class WorkerThreadChildProcessHost {

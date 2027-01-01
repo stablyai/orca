@@ -1,12 +1,22 @@
 import { defineMethod } from '../../../core'
 import { linearError } from '../../../../../linear/issues/context/linear-access-errors'
-import { isLinearUuid } from '../../../../../../shared/linear/uuid'
+import type { LinearAgentWriteTarget } from '../../../../integrations/linear/linear-agent-write-target'
+import { isLinearUuid } from '#shared/linear/uuid'
 import {
   isSameLinearIssue,
   WAKING_PLACE_REFUSAL,
   wakingLinearIssue,
   withAskedBy
 } from '../../../../../bots/access/bot-owner-writes'
+import { underLinearOwnName } from '../../../../../bots/connectors/bot-linear-own-name'
+import { namedIn } from './linear-own-name-methods'
+import {
+  commentUnderOwnName,
+  createUnderOwnName,
+  statusUnderOwnName,
+  taskUnderOwnName
+} from './linear-own-name-writes'
+import { issueUnderOwnName, searchUnderOwnName, teamsUnderOwnName } from './linear-own-name-reads'
 import { readBotWriteTurn } from '../../bots/access/write-turn'
 import {
   AgentIssueContext,
@@ -25,7 +35,7 @@ import {
   LinearSaveIssue,
   LinearTeamLookup,
   LinearWorkspaceRead
-} from '../../../../../../shared/rpc-contract/linear/linear-agent-access-params'
+} from '#shared/rpc-contract/linear/linear-agent-access-params'
 
 function parseLinearWriteId(writeId: string | undefined): string | undefined {
   if (writeId === undefined) {
@@ -53,12 +63,18 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: AgentSearchIssues,
-    handler: async (params, { runtime }) =>
-      runtime.linearSearchForAgents({
-        query: params.query,
-        limit: params.limit,
-        workspaceId: params.workspaceId
-      })
+    handler: (params, context) =>
+      underLinearOwnName(
+        context,
+        () => params,
+        (own) => searchUnderOwnName(own, params),
+        () =>
+          context.runtime.linearSearchForAgents({
+            query: params.query,
+            limit: params.limit,
+            workspaceId: params.workspaceId
+          })
+      )
   }),
   defineMethod({
     name: 'linear.issueContext',
@@ -66,7 +82,13 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: AgentIssueContext,
-    handler: async (params, { runtime }) => runtime.linearIssueContext(params)
+    handler: (params, context) =>
+      underLinearOwnName(
+        context,
+        () => namedIn(params, context.runtime),
+        (own) => issueUnderOwnName(own, params, context.runtime),
+        () => context.runtime.linearIssueContext(params)
+      )
   }),
   defineMethod({
     name: 'linear.agentTeamList',
@@ -74,7 +96,13 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LinearWorkspaceRead,
-    handler: async (params, { runtime }) => runtime.linearTeamListForAgents(params)
+    handler: (params, context) =>
+      underLinearOwnName(
+        context,
+        () => params,
+        teamsUnderOwnName,
+        () => context.runtime.linearTeamListForAgents(params)
+      )
   }),
   defineMethod({
     name: 'linear.agentTeamMembers',
@@ -131,7 +159,13 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LinearIssueSetState,
-    handler: async (params, { runtime, signal }) => runtime.linearIssueSetState(params, signal)
+    handler: (params, context) =>
+      underLinearOwnName(
+        context,
+        () => namedIn(params, context.runtime),
+        (own) => statusUnderOwnName(own, params, context.runtime),
+        () => context.runtime.linearIssueSetState(params, context.signal)
+      )
   }),
   defineMethod({
     name: 'linear.issueUpdateTask',
@@ -139,7 +173,13 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LinearIssueUpdateTask,
-    handler: async (params, { runtime, signal }) => runtime.linearIssueUpdateTask(params, signal)
+    handler: (params, context) =>
+      underLinearOwnName(
+        context,
+        () => namedIn(params, context.runtime),
+        (own) => taskUnderOwnName(own, params, context.runtime),
+        () => context.runtime.linearIssueUpdateTask(params, context.signal)
+      )
   }),
   defineMethod({
     name: 'linear.issueRelationWrite',
@@ -155,28 +195,35 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LinearIssueAddComment,
-    handler: async ({ callerSessionId, ...params }, { runtime, signal, pairedDeviceId }) => {
+    handler: async ({ callerSessionId, ...params }, context) => {
+      const { runtime, signal, pairedDeviceId } = context
       const write = await readBotWriteTurn(runtime, callerSessionId, pairedDeviceId).catch(
         (error: unknown) => {
           console.warn('[bots] could not read the turn for a Linear comment', error)
           return null
         }
       )
-      // Only a run a Linear issue woke pays for this read: its answer there is `orca bot reply`.
-      const waking = wakingLinearIssue(write)
-      if (waking) {
-        const { issue } = await runtime.resolveLinearAgentWriteTarget(params, signal)
-        if (isSameLinearIssue(waking, issue.identifier)) {
-          throw linearError('linear_waking_issue', WAKING_PLACE_REFUSAL)
+      const request = { ...params, writeId: parseLinearWriteId(params.writeId) }
+      return underLinearOwnName(
+        context,
+        () => namedIn(params, runtime),
+        (own) => commentUnderOwnName(own, request, write, runtime),
+        async () => {
+          // Only a run a Linear issue woke pays for this read: its answer there is `orca bot reply`.
+          const waking = wakingLinearIssue(write)
+          let target: LinearAgentWriteTarget | undefined
+          if (waking) {
+            target = await runtime.resolveLinearAgentWriteTarget(params, signal)
+            if (isSameLinearIssue(waking, target.issue.identifier)) {
+              throw linearError('linear_waking_issue', WAKING_PLACE_REFUSAL)
+            }
+          }
+          return runtime.linearIssueAddComment(
+            { ...request, body: withAskedBy(params.body, write) },
+            signal,
+            target
+          )
         }
-      }
-      return runtime.linearIssueAddComment(
-        {
-          ...params,
-          body: withAskedBy(params.body, write),
-          writeId: parseLinearWriteId(params.writeId)
-        },
-        signal
       )
     }
   }),
@@ -214,7 +261,14 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LinearIssueCreate,
-    handler: async (params, { runtime, signal }) =>
-      runtime.linearIssueCreate({ ...params, writeId: parseLinearWriteId(params.writeId) }, signal)
+    handler: async (params, context) => {
+      const request = { ...params, writeId: parseLinearWriteId(params.writeId) }
+      return underLinearOwnName(
+        context,
+        () => params,
+        (own) => createUnderOwnName(own, request),
+        () => context.runtime.linearIssueCreate(request, context.signal)
+      )
+    }
   })
 ]

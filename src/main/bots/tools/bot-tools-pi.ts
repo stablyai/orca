@@ -1,6 +1,6 @@
 // A Pi bot's own tools reach its session through an extension Orca loads with it, which registers
 // them for that session only (Pi 0.99+); nothing is written to the owner's mcp.json or the folder's.
-import type { BotToolServer } from '../../../shared/bot-tools'
+import type { BotToolServer } from '#shared/bot-tools'
 import type { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 
 export const PI_BOT_TOOLS_ENV = 'ORCA_PI_BOT_TOOLS'

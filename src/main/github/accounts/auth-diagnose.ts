@@ -1,12 +1,12 @@
 // Environment tokens override keyring credentials and cannot be refreshed through gh auth refresh.
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
-import { ghTokenEnvVarForHost } from '../../../shared/github/accounts/account-binding'
+import { ghTokenEnvVarForHost } from '#shared/github/accounts/account-binding'
 import type {
   GhAuthDiagnostic,
   GhAuthAccount,
   GhAuthEnvToken
-} from '../../../shared/github/accounts/auth-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/github/accounts/auth-types'
+import { errorMessage } from '#shared/errors/error-message'
 
 function toGhAuthEnvToken(label: string): GhAuthEnvToken | null {
   if (

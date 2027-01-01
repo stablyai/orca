@@ -1,32 +1,35 @@
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../source-control/hosted-review-execution-host'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult
-} from '../../shared/source-control/hosted-review/hosted-review-contracts'
-import {
-  normalizeHostedReviewBaseRef,
-  normalizeHostedReviewHeadRef
-} from '../../shared/source-control/hosted-review/hosted-review-refs'
-import { errorMessage } from '../../shared/errors/error-message'
-import {
-  HostedReviewApiRequestError,
-  requestHostedReviewJson
-} from '../source-control/hosted-review-api-request'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { errorMessage } from '#shared/errors/error-message'
+import { HostedReviewApiRequestError } from '../source-control/hosted-review-api-request'
 import { hostedReviewCreateErrorText } from '../source-control/hosted-review-create-error-text'
 import type { ForgeReviewCreationOptions } from '../source-control/forge-provider'
 import { getHostedReviewLocalGitOptions } from '../source-control/hosted-review-git-options'
-import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
+import {
+  EXISTING_PULL_REQUEST,
+  UNCONFIRMED_PULL_REQUEST,
+  findCreatedPullRequest,
+  postPullRequest,
+  resolvePullRequestFields,
+  withExistingPullRequest,
+  type CreatePullRequestFailure
+} from '../source-control/rest-pull-request-creation'
 import {
   getGiteaAuthConfig,
   giteaApiBaseUrlForRepo,
   giteaAuthHeadersForBaseUrl
 } from './auth-config'
 import { getGiteaPullRequestForBranch, invalidateGiteaPullRequestScanForRepo } from './client'
-import { mapGiteaPullRequest, type RawGiteaPullRequest } from './pull-request-mappers'
+import {
+  mapGiteaPullRequest,
+  type GiteaPullRequestInfo,
+  type RawGiteaPullRequest
+} from './pull-request-mappers'
 import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
-
-const CREATE_REQUEST_TIMEOUT_MS = 60_000
 
 export async function isGiteaReviewCreationAuthenticated(): Promise<boolean> {
   const config = await getGiteaAuthConfig()
@@ -44,7 +47,7 @@ function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
 }
 
-export function classifyCreateError(error: unknown): CreateHostedReviewResult {
+export function classifyCreateError(error: unknown): CreatePullRequestFailure {
   const message = errorMessage(error)
   if (message) {
     console.warn('createGiteaPullRequest failed:', message)
@@ -69,20 +72,10 @@ export function classifyCreateError(error: unknown): CreateHostedReviewResult {
     }
   }
   if (status === 409 || lower.includes('already exists') || lower.includes('already open')) {
-    return {
-      ok: false,
-      code: 'already_exists',
-      error: 'A pull request already exists for this branch.',
-      reason: 'existing_review'
-    }
+    return EXISTING_PULL_REQUEST
   }
   if (error instanceof HostedReviewApiRequestError && error.unconfirmed) {
-    return {
-      ok: false,
-      code: 'unknown_completion',
-      error: 'PR creation may have completed. Refreshing branch review state...',
-      reason: 'creation_unconfirmed'
-    }
+    return UNCONFIRMED_PULL_REQUEST
   }
   if (status === 400 || status === 422 || lower.includes('validation')) {
     return {
@@ -106,7 +99,7 @@ async function findExistingPullRequest(
   head: string,
   connectionId?: string | null,
   options: ForgeReviewCreationOptions = {}
-): Promise<{ number: number; url: string } | null> {
+): Promise<GiteaPullRequestInfo | null> {
   // A create attempt may already have mutated the remote; discard pre-POST listings.
   const repo = await getGiteaRepoRef(
     repoPath,
@@ -116,8 +109,7 @@ async function findExistingPullRequest(
   if (repo) {
     await invalidateGiteaPullRequestScanForRepo(repo)
   }
-  const existing = await getGiteaPullRequestForBranch(repoPath, head, null, connectionId, options)
-  return existing ? { number: existing.number, url: existing.url } : null
+  return getGiteaPullRequestForBranch(repoPath, head, null, connectionId, options)
 }
 
 export async function createGiteaPullRequest(
@@ -152,30 +144,11 @@ export async function createGiteaPullRequest(
     }
   }
 
-  const base = normalizeHostedReviewBaseRef(input.base)
-  const head = input.head ? normalizeHostedReviewHeadRef(input.head) : ''
-  const title = input.title.trim()
-  if (!base || !head || !title) {
-    return {
-      ok: false,
-      code: 'validation',
-      error: 'Create PR failed: base branch, head branch, and title are required.',
-      reason: 'base_head_title_required'
-    }
+  const fields = await resolvePullRequestFields(repoPath, input, connectionId)
+  if (!fields.ok) {
+    return fields
   }
-  if (head === base) {
-    return {
-      ok: false,
-      code: 'validation',
-      error: 'Create PR failed: choose a different base branch before creating a pull request.',
-      reason: 'same_base_branch'
-    }
-  }
-
-  const body =
-    input.useTemplate && !input.body?.trim()
-      ? await readHostedPullRequestTemplate(repoPath, connectionId)
-      : (input.body ?? '')
+  const { base, head, title, body } = fields
   // Gitea has no draft field. It marks a draft by the default WIP: or [WIP] title prefix.
   const requestBody = {
     base,
@@ -184,56 +157,21 @@ export async function createGiteaPullRequest(
     body
   }
 
+  const findPullRequest = () => findExistingPullRequest(repoPath, head, connectionId, options)
   try {
     const targetBaseUrl = await giteaApiBaseUrlForRepo(repo)
-    const raw = await requestHostedReviewJson<RawGiteaPullRequest>(
+    const raw = await postPullRequest<RawGiteaPullRequest>(
       apiUrl(targetBaseUrl, `/repos/${encodedRepoPath(repo)}/pulls`),
-      {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          ...giteaAuthHeadersForBaseUrl(targetBaseUrl, await getGiteaAuthConfig())
-        },
-        body: JSON.stringify(requestBody)
-      },
-      CREATE_REQUEST_TIMEOUT_MS
+      giteaAuthHeadersForBaseUrl(targetBaseUrl, await getGiteaAuthConfig()),
+      requestBody
     )
     const created = mapGiteaPullRequest(raw, 'neutral')
     if (created) {
       await invalidateGiteaPullRequestScanForRepo(repo)
       return { ok: true, number: created.number, url: created.url }
     }
-    const found = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
-      () => null
-    )
-    return found
-      ? { ok: true, ...found }
-      : {
-          ok: false,
-          code: 'unknown_completion',
-          error: 'PR creation may have completed. Refreshing branch review state...',
-          reason: 'creation_unconfirmed'
-        }
+    return await findCreatedPullRequest(findPullRequest)
   } catch (error) {
-    const classified = classifyCreateError(error)
-    if (
-      !classified.ok &&
-      (classified.code === 'already_exists' || classified.code === 'unknown_completion')
-    ) {
-      const existing = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
-        () => null
-      )
-      if (existing) {
-        return {
-          ok: false,
-          code: 'already_exists',
-          error: 'A pull request already exists for this branch.',
-          reason: 'existing_review',
-          existingReview: existing
-        }
-      }
-    }
-    return classified
+    return withExistingPullRequest(classifyCreateError(error), findPullRequest)
   }
 }

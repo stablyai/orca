@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { ResourcePtyRow } from './resource-pty-view-model'
 
-export function resourcePtyBindingLabel(
+function resourcePtyBindingLabel(
   binding: ResourcePtyRow['binding'],
   t: Translate = translate
 ): string {

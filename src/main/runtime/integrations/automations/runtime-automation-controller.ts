@@ -1,28 +1,26 @@
+import type { BeforeManualRun } from '../../../automations/dispatch/automation-run-place'
 import { hostQualifiedRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AutomationService } from '../../../automations/automation-service'
-import type {
-  Automation,
-  AutomationUpdateInput
-} from '../../../../shared/automations/automation-definition'
+import type { Automation, AutomationUpdateInput } from '#shared/automations/automation-definition'
 import type {
   AutomationRun,
   AutomationRunStarter
-} from '../../../../shared/automations/history/automation-run'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/automations/history/automation-run'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { AutomationRunEvent } from '../../../../shared/automation-event-triggers'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
 import { AutomationWebhookSaves } from '../../../webhooks/automation-webhook-saves'
 import type {
   AutomationListParams,
   AutomationListResult
-} from '../../../../shared/automations/ownership/automation-list-scope'
+} from '#shared/automations/ownership/automation-list-scope'
 import type {
   AutomationOwnerFenceOperation,
   AutomationOwnerPrecondition,
   AutomationDestination,
   AutomationUpdatePreconditions
-} from '../../../../shared/automations/ownership/automation-owner-precondition'
+} from '#shared/automations/ownership/automation-owner-precondition'
 import type { EventRunOptions } from '../../../automations/automation-trigger-runs'
 import * as BatchUpdate from './runtime-automation-batch-update'
 import * as AutomationDelete from './runtime-automation-delete'
@@ -31,7 +29,9 @@ import type {
   RuntimeAutomationUpdateInput
 } from './runtime-automation-run-context'
 import type { ConnectorRefResolver } from '../../../connector-cloud/connector-ref-resolution'
-import type { Bot } from '../../../../shared/bot-types'
+import type { ResultPlaceLookup } from '../../../bots/runs/bot-result-place'
+import type { Bot } from '#shared/bot-types'
+import type { LocalTriggerRefLookup } from '../../../local-connectors/message-trigger-refs'
 import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
 import { NO_CLOUD_TRIGGERS } from '../../../automations/bot-trigger-people'
 import type { BotChatLookup, RuntimeAutomationTargetResolvers } from './runtime-automation-target'
@@ -47,8 +47,12 @@ export class RuntimeAutomationController {
   takesThreadReplies: () => boolean = () => false
   /** Looks places up as refs where this host's Orca Cloud takes them; set with the connector. */
   placeRefs: () => ConnectorRefResolver | null = () => null
+  /** The place a result's channel names, in any of the bot's chat apps; set with the runtime. */
+  resultPlaces: ResultPlaceLookup = async (_bot, _askers, _written, inSlack) => inSlack()
   /** Who a rule's from= names, where this host's Orca Cloud takes it; set with the connector. */
   triggerPeople: (bot: Bot) => TriggerPeopleSearch | null = () => null
+  /** What rules on this host's own chat apps name; set with the runtime, which runs them. */
+  localTriggerRefs: LocalTriggerRefLookup = async (_bot, on) => on
   /** Which rules this host's Orca Cloud takes (CloudTriggers); set with the connector. */
   cloudTriggers = () => NO_CLOUD_TRIGGERS
   /** A bot's chat a run may continue; set with the runtime, which reads its chats. */
@@ -221,9 +225,14 @@ export class RuntimeAutomationController {
     if (current.bot ? targetChanged : botChanged) {
       throw new Error('An automation cannot move between a bot and a project.')
     }
-    assertThreadReplies(this.takesThreadReplies, updates.bot, current)
+    assertThreadReplies(this.takesThreadReplies, updates.bot, updates.on ?? current.on, current)
     if (current.bot) {
       await patchBotAutomationUpdate(this, store, { ...current, bot: current.bot }, updates, patch)
+    } else if (patch.agentId !== undefined) {
+      const { isTuiAgent } = await import('#shared/agent-launch/catalog/tui-agent-config')
+      if (!isTuiAgent(patch.agentId)) {
+        throw new Error('Custom ACP agents are currently supported only on bot automations.')
+      }
     }
     let resolvedRepo: Repo | undefined
     if (targetChanged) {
@@ -296,9 +305,11 @@ export class RuntimeAutomationController {
   async runNow(
     id: string,
     expectedOwner?: AutomationOwnerPrecondition,
-    startedBy?: AutomationRunStarter
+    startedBy?: AutomationRunStarter,
+    beforeRun?: BeforeManualRun
   ): Promise<AutomationRun> {
     const service = this.requireService()
+    await beforeRun?.(service.manualRunPlaces(id))
     const { runAutomationNowFenced } =
       await import('../../../automations/dispatch/refused-manual-run')
     return await runAutomationNowFenced({

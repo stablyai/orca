@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import { SessionShellReadyBarrier } from '../../../../daemon/sessions/session-shell-ready-barrier'
 import { captureWorkerResumeSession } from '../../../rpc/methods/orchestration/worker/follow-up/worker-resume-session-capture'
@@ -30,7 +30,7 @@ async function launchedWorker(agent: 'antigravity' | 'grok', agentArgs: string) 
     launchAgent: null,
     getPublicAgentStatusSnapshotForPane: () => statuses
   })
-  runtime.registerPty(PTY_ID, WORKTREE_ID, null, {
+  runtime.parts.registry.registerPty(PTY_ID, WORKTREE_ID, null, {
     tabId: TAB_ID,
     leafId: LEAF_ID,
     incarnationId: 'mailbox-incarnation',
@@ -98,7 +98,7 @@ async function launchedWorker(agent: 'antigravity' | 'grok', agentArgs: string) 
         stateStartedAt: 1
       })
       const worker = database.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
-      captureWorkerResumeSession(runtime, database, worker, 0)
+      captureWorkerResumeSession(runtime.parts.workers, database, worker, 0)
       const saved = readWorkerResumeSession(
         database.workerTerminals.getWorkerTerminalResource(worker.id)
       )

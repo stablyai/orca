@@ -1,6 +1,6 @@
 // A window's stream on a view, as the window's other environment streams are kept: the preload's
 // subscription events, its unsubscribe and binary sends, and the window's own lifetime.
-import type { DocumentDeliveryEndpoint } from '../../../../shared/backend/document-delivery-endpoint'
+import type { DocumentDeliveryEndpoint } from '#shared/backend/document-delivery-endpoint'
 import type {
   RetainedRemoteRuntimeSubscription,
   RuntimeEnvironmentSubscribeArgs

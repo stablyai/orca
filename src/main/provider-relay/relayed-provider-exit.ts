@@ -1,5 +1,5 @@
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import { readProviderRelayErrorCode } from '../daemon/protocol/provider-relay-error'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import type { RelayedProviderOutput } from './relayed-provider-output'
@@ -110,7 +110,7 @@ export class RelayedProviderExitCleanup {
 }
 
 /** Give the reader time to take the tail before the chat hears the exit. */
-export function finishRelayedProviderExit(
+function finishRelayedProviderExit(
   output: RelayedProviderOutput,
   unbind: () => void,
   notify: (event: 'exit' | 'close') => void,

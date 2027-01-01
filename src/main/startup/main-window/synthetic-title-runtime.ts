@@ -1,5 +1,10 @@
-import { registerPaneKeyTeardownListener, getPtyIdForPaneKey } from '../../pty/pane/key-state'
-import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { onPtyDeliveryChanged, type DeliveryChange } from '../../pty/pane/delivery-changed'
+import {
+  registerPaneKeyTeardownListener,
+  getPtyIdForPaneKey,
+  ptyPaneKey
+} from '../../pty/pane/key-state'
+import type { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import { isTransientAuthBlockStatus } from '../../../shared/agent-status/lifecycle/agent-transitions'
 import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
@@ -16,9 +21,8 @@ import {
 } from '../../runtime/terminal/title/synthetic-title-spinner'
 import { shouldSendSyntheticTitleFrame } from '../../runtime/terminal/title/synthetic-title-visibility'
 import { shouldCopySyntheticTitleFrameToPtyData } from '../../runtime/terminal/title/synthetic-title-frame-routing'
-import { mainProcessState as state } from '../main-process-state'
-import { mainWindow } from '../../window/app-window-registry'
-import { resolvePtyHolderWindow } from '../../ipc/pty/delivery/pty-window-holder'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
 import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 
@@ -41,9 +45,21 @@ type NeedsInputBellState = {
 // question stays open), so ringing on each restatement becomes an OS notification every few seconds.
 const needsInputBellByPaneKey = new Map<string, NeedsInputBellState>()
 
-function isSyntheticTitleWindowVisible(ptyId?: string): boolean {
-  const window = (ptyId ? resolvePtyHolderWindow(ptyId) : null) ?? mainWindow()
-  return window !== null && !window.isDestroyed() && window.isVisible() && !window.isMinimized()
+type Question = { promptKey: string; asyncQuestion: boolean; suppressBell?: boolean }
+const pendingBells = new Map<string, { question: Question; label: string }>()
+
+type SyntheticTitleHost = {
+  deliverBell?: (ptyId: string, emit: () => void) => boolean
+  runtime: () => OrcaRuntimeService | null | undefined
+  windowFor: (ptyId: string) => PtyRendererDelivery | null
+  isVisible: (window: PtyRendererDelivery) => boolean
+  getSettings: () => Parameters<typeof shouldCopySyntheticTitleFrameToPtyData>[0]
+}
+
+let host: SyntheticTitleHost | undefined
+
+function isSyntheticTitleWindowVisible(window: PtyRendererDelivery | null | undefined): boolean {
+  return !!window && !window.isDestroyed() && !!host?.isVisible(window)
 }
 
 function sendSyntheticTitle(
@@ -51,42 +67,31 @@ function sendSyntheticTitle(
   data: string,
   options: { force?: boolean; semantic?: boolean } = {}
 ): void {
+  const window = host?.windowFor(ptyId)
   // Throttle decorative frames; force final/permission frames because they drive BEL.
   const deliverToWindow = shouldSendSyntheticTitleFrame({
     force: options.force === true,
-    windowVisible: isSyntheticTitleWindowVisible(ptyId)
+    windowVisible: isSyntheticTitleWindowVisible(window)
   })
   // Semantic updates must reach unseen/headless trackers or readiness retains stale ready titles.
   if (!deliverToWindow && options.semantic !== true) {
     return
   }
   // Feed the tracker before checking for windows; fabricated bytes must never enter emulator/tails/transcripts/stats.
-  state.core.runtime?.parts.ingestion.ingestSyntheticTitleFrame(ptyId, data)
-  const window = resolvePtyHolderWindow(ptyId) ?? mainWindow()
+  host?.runtime()?.parts.ingestion.ingestSyntheticTitleFrame(ptyId, data)
   if (!deliverToWindow || !window || window.isDestroyed() || !windowHearsPty(ptyId)) {
     return
   }
   // Only legacy renderer authority parses these bytes; main authority would mint phantom ACKs (synthetic-title-frame-routing.ts).
-  if (shouldCopySyntheticTitleFrameToPtyData(state.store?.getSettings())) {
+  if (shouldCopySyntheticTitleFrameToPtyData(host?.getSettings())) {
     window.webContents.send('pty:data', { id: ptyId, data })
   }
 }
 
 function canSendDecorativeSyntheticTitle(): boolean {
-  if (
-    shouldSendSyntheticTitleFrame({ force: false, windowVisible: isSyntheticTitleWindowVisible() })
-  ) {
-    return true
-  }
   for (const paneKey of syntheticTitleSpinnerByPaneKey.keys()) {
     const ptyId = getPtyIdForPaneKey(paneKey)
-    if (
-      ptyId &&
-      shouldSendSyntheticTitleFrame({
-        force: false,
-        windowVisible: isSyntheticTitleWindowVisible(ptyId)
-      })
-    ) {
+    if (ptyId && isSyntheticTitleWindowVisible(host?.windowFor(ptyId))) {
       return true
     }
   }
@@ -94,7 +99,12 @@ function canSendDecorativeSyntheticTitle(): boolean {
 }
 
 export function stopSyntheticTitleSpinner(paneKey: string): void {
+  pendingBells.delete(paneKey)
   needsInputBellByPaneKey.delete(paneKey)
+  removeSpinner(paneKey)
+}
+
+function removeSpinner(paneKey: string): void {
   if (syntheticTitleSpinnerByPaneKey.delete(paneKey)) {
     stopSyntheticTitleSpinnerTimerIfIdle()
   }
@@ -152,23 +162,115 @@ function isNeedsInputState(agentState: AgentStatusState): boolean {
   return agentState === 'blocked' || agentState === 'waiting'
 }
 
+function rememberQuestion(paneKey: string, question: Question): void {
+  const state = needsInputBellByPaneKey.get(paneKey) ?? {
+    lastPromptKey: '',
+    rungAsyncQuestionKeys: new Set<string>()
+  }
+  state.lastPromptKey = question.promptKey
+  if (question.asyncQuestion) {
+    state.rungAsyncQuestionKeys.add(question.promptKey)
+  }
+  needsInputBellByPaneKey.set(paneKey, state)
+}
+
+function sendQuestion(paneKey: string, question: Question, label: string): void {
+  const ptyId = getPtyIdForPaneKey(paneKey)
+  if (!ptyId && !host?.deliverBell) {
+    return
+  }
+  const bell = needsInputBellByPaneKey.get(paneKey)
+  // Approvals have no request id, but async questions can resurface after another prompt.
+  const rings =
+    bell?.lastPromptKey !== question.promptKey &&
+    !(question.asyncQuestion && bell?.rungAsyncQuestionKeys.has(question.promptKey))
+  const title = `\x1b]0;${label}\x07`
+  if (ptyId && host?.deliverBell && !windowHearsPty(ptyId)) {
+    pendingBells.delete(paneKey)
+    sendSyntheticTitle(ptyId, title, { force: true })
+    return
+  }
+  if (rings && host?.deliverBell) {
+    if (!ptyId || !host.windowFor(ptyId)) {
+      pendingBells.set(paneKey, { question, label })
+      if (ptyId) {
+        sendSyntheticTitle(ptyId, title, { force: true })
+      }
+      return
+    }
+    if (
+      !host.deliverBell(ptyId, () => sendSyntheticTitle(ptyId, `${title}\x07`, { force: true }))
+    ) {
+      pendingBells.set(paneKey, { question, label })
+      return
+    }
+  } else if (ptyId) {
+    sendSyntheticTitle(ptyId, rings ? `${title}\x07` : title, { force: true })
+  }
+  pendingBells.delete(paneKey)
+  rememberQuestion(paneKey, question)
+}
+
+function retryPendingBell(paneKey: string): void {
+  const pending = pendingBells.get(paneKey)
+  if (pending) {
+    sendQuestion(paneKey, pending.question, pending.label)
+  }
+}
+
+function resumeSyntheticTitles(change: DeliveryChange): void {
+  if (change === 'visible') {
+    ensureSyntheticTitleSpinnerTimer()
+    return
+  }
+  if ('paneKey' in change) {
+    retryPendingBell(change.paneKey)
+    return
+  }
+  // The new holder never saw the last frame. Paint it immediately when resuming a paused turn.
+  const paused = !syntheticTitleSpinnerTimer
+  ensureSyntheticTitleSpinnerTimer()
+  if (paused && syntheticTitleSpinnerTimer) {
+    tickSyntheticTitleSpinners()
+  }
+  if ('ptyIds' in change) {
+    for (const id of change.ptyIds) {
+      const paneKey = ptyPaneKey.get(id)
+      if (paneKey && getPtyIdForPaneKey(paneKey) === id) {
+        retryPendingBell(paneKey)
+      }
+    }
+    return
+  }
+  for (const paneKey of pendingBells.keys()) {
+    const id = getPtyIdForPaneKey(paneKey)
+    if (id && host?.windowFor(id)?.webContents.id === change.defaultWindowId) {
+      retryPendingBell(paneKey)
+    }
+  }
+}
+
 export function driveSyntheticTitleFromHook(
   paneKey: string,
   agentState: AgentStatusState,
   profile: SyntheticAgentTitleProfile,
   /** Identifies what the agent is waiting on; a new prompt in the same wait rings again. */
-  needsInput: { promptKey: string; asyncQuestion: boolean; suppressBell?: boolean } = {
+  needsInput: Question = {
     promptKey: '',
     asyncQuestion: false
   }
 ): void {
+  const needsUserInput = isNeedsInputState(agentState)
+  if (needsUserInput && !needsInput.suppressBell) {
+    removeSpinner(paneKey)
+    sendQuestion(paneKey, needsInput, profile.permissionLabel)
+    return
+  }
+  pendingBells.delete(paneKey)
+  needsInputBellByPaneKey.delete(paneKey)
   const ptyId = getPtyIdForPaneKey(paneKey)
   if (!ptyId) {
     return
-  }
-  const needsUserInput = isNeedsInputState(agentState)
-  if (!needsUserInput) {
-    needsInputBellByPaneKey.delete(paneKey)
   }
   if (agentState === 'working') {
     // Emit immediately so visible startup does not wait for the next 80ms tick.
@@ -187,22 +289,9 @@ export function driveSyntheticTitleFromHook(
     return
   }
   // Stop before the next tick can restore working; only permission frames ring BEL, completion owns its own notifications.
-  const bell = needsInputBellByPaneKey.get(paneKey)
   stopSyntheticTitleSpinner(paneKey)
   const label = needsUserInput ? profile.permissionLabel : profile.idleLabel
-  let ringsBell = false
-  if (needsUserInput && !needsInput.suppressBell) {
-    const next = bell ?? { lastPromptKey: '', rungAsyncQuestionKeys: new Set<string>() }
-    // Approvals carry no request id (Codex PermissionRequest), so a repeat after another prompt is new.
-    ringsBell = bell === undefined || next.lastPromptKey !== needsInput.promptKey
-    if (needsInput.asyncQuestion) {
-      ringsBell &&= !next.rungAsyncQuestionKeys.has(needsInput.promptKey)
-      next.rungAsyncQuestionKeys.add(needsInput.promptKey)
-    }
-    next.lastPromptKey = needsInput.promptKey
-    needsInputBellByPaneKey.set(paneKey, next)
-  }
-  sendSyntheticTitle(ptyId, `\x1b]0;${label}\x07${ringsBell ? '\x07' : ''}`, { force: true })
+  sendSyntheticTitle(ptyId, `\x1b]0;${label}\x07`, { force: true })
 }
 
 // Why: a profile that leaves working titles to the agent never overwrites the rest label Orca
@@ -210,7 +299,7 @@ export function driveSyntheticTitleFromHook(
 // as at rest for the whole next turn, to tui-idle, mailbox delivery and the tab alike.
 function retractSyntheticRestTitle(paneKey: string, profile: SyntheticAgentTitleProfile): void {
   const ptyId = getPtyIdForPaneKey(paneKey)
-  const title = ptyId ? state.core.runtime?.getTrackedPtyTitle(ptyId) : null
+  const title = ptyId ? host?.runtime()?.parts.output.getTrackedPtyTitle(ptyId) : null
   if (
     !ptyId ||
     !title ||
@@ -226,22 +315,39 @@ function retractSyntheticRestTitle(paneKey: string, profile: SyntheticAgentTitle
   })
 }
 
-export function initializeSyntheticTitleRuntime(): void {
+export function initializeSyntheticTitleRuntime(
+  agentHookServer: AgentHookServer,
+  desktop: SyntheticTitleHost
+): () => void {
+  host = desktop
+  const offDelivery = onPtyDeliveryChanged(resumeSyntheticTitles)
   // Drop torn-down PTYs explicitly or the shared timer loops forever on no-op sends.
-  registerPaneKeyTeardownListener((paneKey) => stopSyntheticTitleSpinner(paneKey))
+  const offTeardown = registerPaneKeyTeardownListener(stopSyntheticTitleSpinner)
   // Retire spinners on both pane-status clear and user dismissal; either can otherwise leave finished agents looking active (#13890).
-  agentHookServer.subscribePaneStatusClear((clear) => {
+  const offClear = agentHookServer.subscribePaneStatusClear((clear) => {
     const paneKey = getSyntheticTitleSpinnerPaneKeyToStop(clear)
     if (paneKey) {
       stopSyntheticTitleSpinner(paneKey)
     }
   })
-  agentHookServer.subscribeStatusDrop(stopSyntheticTitleSpinner)
-  // Process-scope subscription covers headless readiness without any window listener.
-  agentHookServer.subscribeEnrichedStatus(driveSyntheticTitleFromHookStatus)
+  const offDrop = agentHookServer.subscribeStatusDrop(stopSyntheticTitleSpinner)
+  // Window-only replays after startup must never trigger another bell.
+  const offStatus = agentHookServer.subscribeEnrichedStatus(driveSyntheticTitleFromHookStatus)
+  return () => {
+    offDelivery()
+    offStatus()
+    offDrop()
+    offClear()
+    offTeardown()
+    stopSyntheticTitleSpinnerTimer()
+    syntheticTitleSpinnerByPaneKey.clear()
+    pendingBells.clear()
+    needsInputBellByPaneKey.clear()
+    host = undefined
+  }
 }
 
-export function driveSyntheticTitleFromHookStatus(event: {
+type TitleStatus = {
   paneKey: string
   payload: {
     state: AgentStatusState
@@ -253,11 +359,40 @@ export function driveSyntheticTitleFromHookStatus(event: {
   programStatus?: ProgramStatusFacet | null
   providerSessionOnly?: boolean
   structuredHost?: unknown
-}): void {
+  restoredUnconfirmed?: boolean
+}
+
+function questionOf(event: TitleStatus): Question {
+  const { toolName, toolInput, interactivePrompt, state } = event.payload
+  return {
+    promptKey: JSON.stringify([toolName ?? null, interactivePrompt ?? toolInput ?? null]),
+    asyncQuestion: toolName === CODEX_ASYNC_QUESTION_TOOL,
+    suppressBell: isTransientAuthBlockStatus({ state, programStatus: event.programStatus })
+  }
+}
+
+export function restoreSyntheticTitleQuestion(row: TitleStatus, saved?: TitleStatus): void {
+  if (!isNeedsInputState(row.payload.state) || row.providerSessionOnly || row.structuredHost) {
+    return
+  }
+  const prior = row.restoredUnconfirmed ? row : saved
+  if (prior && isNeedsInputState(prior.payload.state)) {
+    const question = questionOf(prior)
+    if (!question.suppressBell) {
+      rememberQuestion(row.paneKey, question)
+    }
+  }
+  if (!row.restoredUnconfirmed) {
+    driveSyntheticTitleFromHookStatus(row)
+  }
+}
+
+export function driveSyntheticTitleFromHookStatus(event: TitleStatus): void {
   // Identity refreshes have no turn state; structured rows have no PTY title.
   if (event.providerSessionOnly || event.structuredHost) {
     return
   }
+  pendingBells.delete(event.paneKey)
   // Inject hook-derived idle/permission frames that native OSC titles can omit.
   const profile = getSyntheticAgentTitleProfile(event.payload.agentType)
   if (!profile) {
@@ -269,17 +404,12 @@ export function driveSyntheticTitleFromHookStatus(event: {
     needsInputBellByPaneKey.delete(event.paneKey)
   }
   if (shouldDriveSyntheticAgentTitleFromHook(event.payload.agentType, event.payload.state)) {
-    const { toolName, toolInput, interactivePrompt } = event.payload
-    driveSyntheticTitleFromHook(event.paneKey, event.payload.state, profile, {
-      promptKey: needsInput
-        ? JSON.stringify([toolName ?? null, interactivePrompt ?? toolInput ?? null])
-        : '',
-      asyncQuestion: toolName === CODEX_ASYNC_QUESTION_TOOL,
-      suppressBell: isTransientAuthBlockStatus({
-        state: event.payload.state,
-        programStatus: event.programStatus
-      })
-    })
+    driveSyntheticTitleFromHook(
+      event.paneKey,
+      event.payload.state,
+      profile,
+      needsInput ? questionOf(event) : undefined
+    )
   } else if (event.payload.state === 'working' && profile.synthesizeTerminalTitle !== false) {
     retractSyntheticRestTitle(event.paneKey, profile)
   }

@@ -1,5 +1,5 @@
 import React from 'react'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getRuntimeRepoBaseRefDefault,
   searchRuntimeRepoBaseRefs
@@ -8,7 +8,7 @@ import { isRuntimeRepoRefSearchQueryWithinLimit } from '@/runtime/source-control
 import {
   isWslDistroStoppedRefusal,
   wslNotRunningRefusalDistro
-} from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 const SEARCH_LIMIT = 30
 const LAST_KNOWN_MAX_REPOS = 64
@@ -31,7 +31,7 @@ function rememberRefs(key: string, patch: Partial<LastKnownRefs>): void {
 }
 
 /** `unverifiable`: WSL gave no answer, so the distro may well be running. */
-export type RefusedWslDistro = { distro: string; state: 'stopped' | 'unverifiable' }
+type RefusedWslDistro = { distro: string; state: 'stopped' | 'unverifiable' }
 
 function wslRefusalOf(error: unknown): RefusedWslDistro | null {
   const distro = wslNotRunningRefusalDistro(error)
@@ -50,10 +50,12 @@ function withKnownSpelling(
     : next
 }
 
-export type CreateFromPickerRefs = {
+type CreateFromPickerRefs = {
   defaultBaseRef: string | null
   searchResults: string[]
   isSearching: boolean
+  /** The current branch search failed for a non-WSL reason. */
+  searchFailed: boolean
   /** The WSL distro that refused the last read; null when the refs are current. */
   refusedWslDistro: RefusedWslDistro | null
   /** The user's Retry: reads again as a user act, which may start the distro. */
@@ -69,9 +71,11 @@ export function useCreateFromPickerRefs(args: {
 }): CreateFromPickerRefs {
   const { repoHostId, repoId, open, query } = args
   const repoKey = repoHostId && repoId ? `${repoHostId}\0${repoId}` : null
+  const trimmedQuery = query.trim()
   const [defaultBaseRef, setDefaultBaseRef] = React.useState<string | null>(null)
   const [searchResults, setSearchResults] = React.useState<string[]>([])
   const [isSearching, setIsSearching] = React.useState(false)
+  const [failedSearchKey, setFailedSearchKey] = React.useState<string | null>(null)
   const [refusedWslDistro, setRefusedWslDistro] = React.useState<RefusedWslDistro | null>(null)
   // Retry's wake rides only the next dispatch of each read; a cancelled search drops it.
   const [wakeSeq, setWakeSeq] = React.useState(0)
@@ -81,6 +85,12 @@ export function useCreateFromPickerRefs(args: {
     defaultRef: null,
     search: null
   })
+  const currentSearchKey = open && repoKey ? `${repoKey}\0${trimmedQuery}\0${wakeSeq}` : null
+  const searchFailed =
+    !isSearching &&
+    refusedWslDistro === null &&
+    currentSearchKey !== null &&
+    failedSearchKey === currentSearchKey
 
   React.useEffect(() => {
     if (!repoKey || !repoHostId) {
@@ -121,21 +131,28 @@ export function useCreateFromPickerRefs(args: {
   }, [repoHostId, repoId, repoKey, wakeSeq])
 
   React.useEffect(() => {
-    const trimmedQuery = query.trim()
     const ownsWake = (): boolean =>
       pendingWake.current.search !== null && pendingWake.current.search <= wakeSeq
     // List branches on empty queries too; minimum query length would hide nondefault branches without worktrees.
-    if (!isRuntimeRepoRefSearchQueryWithinLimit(query) || !open || !repoKey || !repoHostId) {
+    if (
+      !isRuntimeRepoRefSearchQueryWithinLimit(query) ||
+      !open ||
+      !repoKey ||
+      !repoHostId ||
+      !currentSearchKey
+    ) {
       if (ownsWake()) {
         pendingWake.current.search = null
       }
       setSearchResults([])
+      setFailedSearchKey(null)
       setIsSearching(false)
       return
     }
     let stale = false
     let dispatched = false
     setIsSearching(true)
+    setFailedSearchKey(null)
     const timer = window.setTimeout(() => {
       dispatched = true
       const wakeWslDistro = ownsWake()
@@ -153,6 +170,7 @@ export function useCreateFromPickerRefs(args: {
             rememberRefs(repoKey, { refs: results })
           }
           setRefusedWslDistro(null)
+          setFailedSearchKey(null)
           setSearchResults(results)
         })
         .catch((error: unknown) => {
@@ -162,6 +180,10 @@ export function useCreateFromPickerRefs(args: {
           const refusal = wslRefusalOf(error)
           if (refusal) {
             setRefusedWslDistro((current) => withKnownSpelling(refusal, current))
+            setFailedSearchKey(null)
+          } else {
+            console.error('[CreateFromPicker] searchBaseRefs failed', error)
+            setFailedSearchKey(currentSearchKey)
           }
           setSearchResults(
             refusal && !trimmedQuery ? (lastKnownRefsByRepo.get(repoKey)?.refs ?? []) : []
@@ -181,15 +203,23 @@ export function useCreateFromPickerRefs(args: {
         pendingWake.current.search = null
       }
     }
-  }, [repoHostId, open, query, repoId, repoKey, wakeSeq])
+  }, [currentSearchKey, open, query, repoHostId, repoId, repoKey, trimmedQuery, wakeSeq])
 
   const retryStartingWslDistro = React.useCallback(() => {
     const next = wakeSeqRef.current + 1
     wakeSeqRef.current = next
     pendingWake.current = { defaultRef: next, search: next }
     setRefusedWslDistro(null)
+    setFailedSearchKey(null)
     setWakeSeq(next)
   }, [])
 
-  return { defaultBaseRef, searchResults, isSearching, refusedWslDistro, retryStartingWslDistro }
+  return {
+    defaultBaseRef,
+    searchResults,
+    isSearching,
+    searchFailed,
+    refusedWslDistro,
+    retryStartingWslDistro
+  }
 }

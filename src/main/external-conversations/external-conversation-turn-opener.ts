@@ -1,17 +1,19 @@
-import { orchestrationMailNotice } from '../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalConnectorDelivery } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalConnectorDelivery } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnOpener,
   type AgentJournalTurnOpenerRows
-} from '../../shared/agent-session/journal/agent-session-journal-turn-opener'
-import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journal-connector-reply-turn'
-import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-turn-opener'
+import { connectorReplyStampsOf } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
 import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/items/journal-turn-opener-rows'
-import { readAutomationRunMessage } from '../../shared/automations/automation-run-message'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { readAutomationRunMessage } from '#shared/automations/automation-run-message'
+import { stampedPerson, workspaceOfConversation } from '../bots/access/bot-stamped-askers'
+import { isOnePerson, type DispatchAsker } from '#shared/bots/access/bot-acts-for'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 
 /** Resolve the completed request's persisted opener, never a newer turn or a joined delivery. */
 /** The ended turn's own row: its lifecycle record, or the item the turn id names. */
@@ -165,6 +167,26 @@ export function openerAnswerDeliveryId(
   }
   const ids = (body.from?.senders ?? []).map((sender) => sender.answerDeliveryId)
   return ids.length > 0 && ids[0] && ids.every((id) => id === ids[0]) ? ids[0] : undefined
+}
+
+/** The request that work for `people` answers: the opener's, while they are the one person who asked it. */
+export function askersDeliveryId(
+  body: AgentJournalRenderItem['body'] | undefined,
+  conversation: { source: string; externalId: string },
+  people: readonly DispatchAsker[]
+): string | undefined {
+  if (body?.kind !== 'message' || !isOnePerson(people)) {
+    return undefined
+  }
+  const { asker } = body
+  const theirs =
+    body.memorySource !== undefined ||
+    // Mail and continues name no asker: what they answer was one person's when it was kept.
+    (body.connectorDelivery
+      ? asker !== undefined &&
+        isOnePerson([...people, stampedPerson(asker, workspaceOfConversation(conversation))])
+      : people.every(({ kind }) => kind !== 'unknown'))
+  return theirs ? openerAnswerDeliveryId(body, conversation) : undefined
 }
 
 /** The requests of one conversation among a turn's delivery stamps. */

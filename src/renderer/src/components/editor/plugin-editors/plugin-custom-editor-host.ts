@@ -8,11 +8,8 @@ import {
   readCustomEditorEdit,
   type CustomEditorDocument,
   type CustomEditorEdit
-} from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
-import {
-  EDITOR_METHODS,
-  FRAME_EVENTS
-} from '../../../../../shared/plugins/frames/plugin-frame-bridge'
+} from '#shared/plugins/frames/plugin-custom-editor-bridge'
+import { EDITOR_METHODS, FRAME_EVENTS } from '#shared/plugins/frames/plugin-frame-bridge'
 import {
   pluginError,
   pluginEvent,
@@ -23,11 +20,11 @@ import {
   readPluginEnvelope,
   type PluginEnvelope,
   type PluginError
-} from '../../../../../shared/plugins/frames/plugin-protocol'
+} from '#shared/plugins/frames/plugin-protocol'
 import {
   createPanelMessageBudget,
   structuredCloneMessageBytes
-} from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
+} from '#shared/plugins/frames/plugin-panel-message-budget'
 
 import { handleCustomEditorFrameEvent } from './plugin-custom-editor-frame-events'
 import { createPendingOutsideMerge } from './plugin-custom-editor-outside-merge'

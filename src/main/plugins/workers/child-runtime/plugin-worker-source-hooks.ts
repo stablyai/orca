@@ -3,8 +3,8 @@ import * as nodeModule from 'node:module'
 import type { LoadHookSync, ResolveHookSync } from 'node:module'
 import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isPluginWorkerSourcePath } from '../../../../shared/plugins/frames/plugin-frame-source-modules'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { isPluginWorkerSourcePath } from '#shared/plugins/frames/plugin-frame-source-modules'
+import { errorMessage } from '#shared/errors/error-message'
 import { pluginModuleCandidatePaths } from '../../source-loading/plugin-module-candidate-paths'
 import type { transformPluginSource as TransformPluginSource } from '../../source-loading/plugin-source-sucrase-transform'
 import { isOrcaSpecifier, pluginWorkerOrcaImportMessage } from './plugin-worker-orca-import'
@@ -17,7 +17,7 @@ const NOT_FOUND_CODES: ReadonlySet<unknown> = new Set([
   'ERR_UNSUPPORTED_DIR_IMPORT'
 ])
 
-export type PluginWorkerSourceHooks = { resolve: ResolveHookSync; load: LoadHookSync }
+type PluginWorkerSourceHooks = { resolve: ResolveHookSync; load: LoadHookSync }
 
 const isRelativeSpecifier = (specifier: string): boolean =>
   specifier.startsWith('./') || specifier.startsWith('../')
@@ -40,7 +40,7 @@ function isFile(url: URL): boolean {
  * `util.ts`). Only files under `pluginRoot` are affected; everything Node resolves on its own
  * (builtins, packages, exact paths) resolves exactly as it does for a JavaScript worker.
  */
-export function createPluginWorkerSourceHooks(
+function createPluginWorkerSourceHooks(
   pluginRoot: string,
   transformPluginSource: typeof TransformPluginSource
 ): PluginWorkerSourceHooks {
@@ -128,14 +128,14 @@ type BunPluginApi = {
   }): void
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+declare const Bun: { plugin?: BunPluginApi['plugin'] } | undefined
+
 function getBunPluginApi(): BunPluginApi | null {
-  const globalBun: unknown = 'Bun' in globalThis ? Reflect.get(globalThis, 'Bun') : undefined
-  if (typeof globalBun === 'object' && globalBun !== null && 'plugin' in globalBun) {
-    const pluginFn = globalBun.plugin
-    if (typeof pluginFn === 'function') {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Verified globalThis.Bun.plugin is a function at runtime.
-      return globalBun as unknown as BunPluginApi
-    }
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- Bun is an optional runtime global; direct access avoids tainting globalThis for Bun AOT --trim.
+  if (typeof Bun !== 'undefined' && typeof Bun.plugin === 'function') {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Verified Bun.plugin is a function at runtime.
+    return Bun as BunPluginApi
   }
   return null
 }
@@ -145,7 +145,10 @@ export async function registerPluginWorkerSourceHooks(pluginRoot: string): Promi
   if (typeof nodeModule.setSourceMapsSupport === 'function') {
     nodeModule.setSourceMapsSupport(true)
   }
-  if (typeof nodeModule.registerHooks === 'function') {
+  if (
+    !(typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) &&
+    typeof nodeModule.registerHooks === 'function'
+  ) {
     // Bun transpiles TypeScript itself, so only Node hosts load sucrase.
     const { transformPluginSource } =
       await import('../../source-loading/plugin-source-sucrase-transform')

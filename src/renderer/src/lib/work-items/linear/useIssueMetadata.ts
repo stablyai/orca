@@ -4,13 +4,10 @@ import {
   linearTeamMembers,
   linearTeamStates
 } from '@/runtime/linear/runtime-linear-project-client'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getLinearRuntimeTarget } from '@/runtime/linear/runtime-linear-client'
 import type { RowLessSource as RuntimeLinearSettings } from '@/runtime/hosts/selection/default-creation-host'
-import type {
-  LinearLabel,
-  LinearMember,
-  LinearWorkflowState
-} from '../../../../../shared/linear/workspace-types'
+import type { LinearLabel, LinearMember, LinearWorkflowState } from '#shared/linear/workspace-types'
 import { unionLinearMetadataById } from './linear-issue-attribute-filter-team-ids'
 import {
   getFreshMetadata,
@@ -144,36 +141,28 @@ function useTeamsMetadataList<T extends { id: string }>(
       stateKey: requestKey
     }))
 
-    void Promise.all(
+    // One team's failure must not hide the options the other teams returned.
+    void Promise.allSettled(
       stableTeamIds.map((teamId) => {
         const cacheKey = linearMetadataCacheKey(teamId, settingsRef.current, workspaceId)
         return loadMetadata(store, cacheKey, () =>
           loadTeam(settingsRef.current, teamId, workspaceId)
         )
       })
-    )
-      .then((groups) => {
-        if (activeKeyRef.current !== requestKey) {
-          return
-        }
-        setState({
-          data: unionLinearMetadataById(groups),
-          loading: false,
-          error: null,
-          stateKey: requestKey
-        })
+    ).then((results) => {
+      if (activeKeyRef.current !== requestKey) {
+        return
+      }
+      const failure = results.find((result) => result.status === 'rejected')
+      setState({
+        data: unionLinearMetadataById(
+          results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
+        ),
+        loading: false,
+        error: failure ? (readIpcErrorDetail(failure.reason) ?? errorFallback) : null,
+        stateKey: requestKey
       })
-      .catch((err) => {
-        if (activeKeyRef.current !== requestKey) {
-          return
-        }
-        activeKeyRef.current = null
-        setState((s) => ({
-          ...s,
-          loading: false,
-          error: err instanceof Error ? err.message : errorFallback
-        }))
-      })
+    })
   }, [requestKey, stableTeamIds, workspaceId, store, loadTeam, errorFallback])
 
   // Until the effect runs, state belongs to the previous team set; report it as loading so the prune cannot use it.

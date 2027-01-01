@@ -7,15 +7,15 @@ import {
   type SetStateAction
 } from 'react'
 import type { JSONContent } from '@tiptap/react'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItemCommentSkill } from '../../../../../../shared/bots/items/bot-items'
-import { sentBotItemCommentSkills } from '../../../../../../shared/bots/items/bot-item-comment-skills'
-import { SkillRefLimitError } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { MAX_SKILL_REFS } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import type { Bot } from '#shared/bot-types'
+import type { BotItemCommentSkill } from '#shared/bots/items/bot-items'
+import { sentBotItemCommentSkills } from '#shared/bots/items/bot-item-comment-skills'
+import { SkillRefLimitError } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { MAX_SKILL_REFS } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { useTranslate } from '@/i18n/use-translate'
 import { promptSkillRefs } from '../../../native-chat/composer/editor/native-chat-prompt-document'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import type { SlashCommandSuggestion } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
+import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
+import type { SlashCommandSuggestion } from '#shared/native-chat/input/commands/native-chat-slash-commands'
 import type { NativeChatComposerNotice } from '../../../native-chat/composer/controls/native-chat-composer-notice'
 import type { NativeChatComposerInput } from '../../../native-chat/composer/editor/native-chat-composer-input'
 import { useNativeChatPickerState } from '../../../native-chat/composer/pickers/use-native-chat-picker-state'
@@ -77,7 +77,8 @@ export function useBotItemCommentPickers(args: {
     terminalTabId: scopeKey,
     structuredWorktreeId: worktreeId,
     caret,
-    notices
+    notices,
+    setActiveSuggestion: args.setActiveSuggestion
   })
   // A scanned skill names no file chat would send; the comment's mail names the one it was found at.
   const { completeItem } = picker

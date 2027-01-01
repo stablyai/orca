@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import type { RefObject } from 'react'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { useAppStore } from '@/store/index'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { resolveAgentStagingWorktreePath } from '@/runtime/files/imports/agent-file-staging'
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
 import { prepareOsFileDropPaths } from '@/lib/files/drop/os-file-drop-preparation'
@@ -13,7 +13,11 @@ import {
   type NativeTerminalFileDropArgs
 } from '../input/file-drop/terminal-native-file-drop-destination'
 import { reportUnpastedDropUploads } from '../input/file-drop/terminal-native-file-drop'
-import { readTerminalTypedAt, markLastTerminalInputUntyped } from '../input/terminal-typed-input'
+import {
+  hasTerminalDraftSince,
+  markLastTerminalInputUntyped,
+  readTerminalTypedAt
+} from '../input/terminal-typed-input'
 import {
   getLocalWslDropTarget,
   toLocalWslDropPath
@@ -61,14 +65,15 @@ export function createTerminalClipboardCopiedFiles(
       return wsl ? toLocalWslDropPath(path, wsl) : path
     },
     pasteUploadedImage: async (path, paste) => {
-      if (transport && readTerminalTypedAt(tabId, pane.leafId, transport) !== typedAtPaste) {
+      if (transport && hasTerminalDraftSince(tabId, pane.leafId, transport, typedAtPaste)) {
         reportUnpastedDropUploads({ tabId, pane }, [path])
         return false
       }
+      const typedAt = transport && readTerminalTypedAt(tabId, pane.leafId, transport)
       const pasted = await paste()
       if (pasted && transport) {
         // The paste was recorded as typing, which would hold back an overlapping upload.
-        markLastTerminalInputUntyped(tabId, pane.leafId, transport, typedAtPaste)
+        markLastTerminalInputUntyped(tabId, pane.leafId, transport, typedAt)
       }
       return pasted
     }

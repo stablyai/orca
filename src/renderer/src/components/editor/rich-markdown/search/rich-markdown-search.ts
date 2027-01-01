@@ -5,7 +5,7 @@ import {
   findTextMatchRanges,
   isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge,
   type TextMatchOptions
-} from '../../../../../../shared/text-search/text-match-ranges'
+} from '#shared/text-search/text-match-ranges'
 import {
   createRichMarkdownVisibleTextMap,
   type RichMarkdownVisibleTextSegment
@@ -18,7 +18,7 @@ export type RichMarkdownSearchMatch = {
   decorationRanges?: { from: number; to: number; kind: 'inline' | 'node' }[]
 }
 
-export type RichMarkdownSearchStats = { segmentVisits: number }
+type RichMarkdownSearchStats = { segmentVisits: number }
 
 type RichMarkdownSearchState = {
   activeIndex: number
@@ -51,7 +51,7 @@ export function findRichMarkdownSearchMatches(
 
   const matches: RichMarkdownSearchMatch[] = []
   const visibleMap = createRichMarkdownVisibleTextMap(doc, 0, doc.content.size, {
-    paragraphSoftBreaksAsSpaces: true
+    paragraphWhitespace: / {2}|\t/.test(query) ? 'soft-breaks' : 'collapse'
   })
   const ranges = findTextMatchRanges(visibleMap.text, query, { ...options, foldFinalSigma: true })
   let segmentIndex = 0
@@ -122,7 +122,7 @@ function mapSegmentEnd(segment: RichMarkdownVisibleTextSegment, visibleTo: numbe
   return segment.kind === 'text' ? mapTextSegmentOffset(segment, visibleTo) : segment.to
 }
 
-// A collapsed soft-break run is shorter than its source, so its visible end maps to the run's end.
+// A collapsed whitespace segment maps its visible end to the full source run.
 function mapTextSegmentOffset(segment: RichMarkdownVisibleTextSegment, visible: number): number {
   return visible >= segment.visibleTo
     ? segment.to

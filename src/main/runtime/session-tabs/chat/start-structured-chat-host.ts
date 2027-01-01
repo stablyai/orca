@@ -1,4 +1,4 @@
-import { backfillInstalledBotBackgroundChats } from '../../../bots/runs/bot-background-chat-backfill'
+import { scheduleLazyCompileCacheRelease } from '../../../shutdown-hooks/compile-cache-release'
 import type { RuntimeStructuredAgentSessionHostBootstrapContext as ChatHostBootstrap } from '../../agent-session/installation/runtime-structured-agent-session-bootstrap'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { ChatWorkerRuntimeEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
@@ -40,6 +40,7 @@ export async function startStructuredChatHost(
   )
   // Starts watches not yet running once the host has served: a failed first start or a teardown retries here.
   deps.commands().startPullRequestWatches()
+  scheduleLazyCompileCacheRelease()
 }
 
 function storageDeps({ host, orchestration, chats, commands, agents }: StructuredChatHostDeps) {
@@ -51,6 +52,7 @@ function storageDeps({ host, orchestration, chats, commands, agents }: Structure
     resolveRuntimeFileTarget: (selector) => commands().resolveRuntimeFileTarget(selector),
     getCommitMessageAgentEnvironmentResolvers: () =>
       host.accounts.getCommitMessageAgentEnvironment(),
+    awaitHostAccount: () => host.accounts.prepareHostAgentLaunch(null),
     openedDb: () => orchestration.openedDb,
     getExistingOrchestrationDb: () => orchestration.getExistingOrchestrationDb(),
     withOrchestrationDb: (write) => orchestration.withOrchestrationDb(write),
@@ -86,7 +88,7 @@ function accountDeps({
 
 /** Who hears what a chat does: mail, workers, the crew, bots, notifications and the chat's own tab. */
 function sessionEventDeps(
-  { host, orchestration, events, bots, mail, chats, workers }: StructuredChatHostDeps,
+  { host, orchestration, events, bots, mail, chats, workers, threads }: StructuredChatHostDeps,
   { chatWorkerEvents }: ChatHostOwner
 ) {
   const { structuredSessionMail } = mail
@@ -99,7 +101,11 @@ function sessionEventDeps(
     onStructuredUserClosedProviderForMail: (closed) => chatWorkerEvents.closedByUser(closed),
     notifyCrewChanges: (change) => orchestration.crewChanges.notify(change),
     onStructuredSessionStatusForMail: (summary) => structuredSessionMail.onStatus(summary),
-    onStructuredSessionTabHidden: (sessionId) => structuredSessionMail.onTabHidden(sessionId),
+    onSessionTabsChanged: () => events.worktreeRowsChanges?.changed(),
+    onStructuredSessionTabHidden: (sessionId) => {
+      structuredSessionMail.onTabHidden(sessionId)
+      threads().chatTabHidden(sessionId)
+    },
     structuredChatMessageOwed: (sessionId, from) => structuredSessionMail.owed(sessionId, from),
     redriveRestoredStructuredMail: () => mail.redriveRestoredStructuredMail(),
     workerAutoReleaseActivity: workers().workerAutoReleaseActivity,
@@ -110,9 +116,13 @@ function sessionEventDeps(
     firstWorkRenameRuntime: host.service,
     structuredAgentStatusSinkFn: host.inputs.structuredAgentStatusSink,
     botAttentionDeliveryDeps: () => bots.botAttentionDeliveryDeps(),
-    // Gives installed bots' older background chats their rows once the chat host is up.
-    backfillBotBackgroundChats: () => backfillInstalledBotBackgroundChats(() => bots.wiredBots()),
+    // Runs with no bots too: until the backfill is recorded, no chat counts as closed.
+    backfillBotBackgroundChats: async () => {
+      const { backfillInstalledBotBackgroundChats } =
+        await import('../../../bots/runs/bot-background-chat-backfill')
+      await backfillInstalledBotBackgroundChats(() => bots.wiredBots())
+    },
     dispatchMobileNotification: (event, retry) => events.mobileNotifications.dispatch(event, retry),
-    reconcileStructuredPromptAttention: (state) => events.promptSettlements.settle(state)
+    settleStructuredPrompts: (state) => events.promptSettlements.settle(state)
   } satisfies Partial<ChatHostBootstrap>
 }

@@ -99,10 +99,10 @@ export function NativeChatSubagentSheet({
       className="@container/subagent-sheet absolute inset-0 z-40 flex flex-col overflow-hidden bg-chat-canvas [--chat-pane:var(--chat-canvas)] outline-none animate-in fade-in-0 duration-100 motion-reduce:animate-none"
     >
       {children}
-      {/* At most half the sheet, so a tall prompt scrolls inside; the rows' gutter keeps its edges on theirs. */}
+      {/* At most half the sheet, or in a short one the room an approval needs to show its request and answers, so a tall prompt scrolls inside; the rows' gutter keeps its edges on theirs. */}
       <div
         ref={host?.setPromptSlot}
-        className="flex max-h-1/2 min-h-0 shrink-0 flex-col scrollbar-sleek overflow-y-auto px-4 pb-4 [scrollbar-gutter:stable_both-edges] empty:hidden"
+        className="flex max-h-[max(50%,min(calc(var(--spacing)*80),calc(100%-var(--spacing)*16)))] min-h-0 shrink-0 flex-col scrollbar-sleek overflow-y-auto px-4 pb-4 [scrollbar-gutter:stable_both-edges] empty:hidden"
       />
     </div>,
     element

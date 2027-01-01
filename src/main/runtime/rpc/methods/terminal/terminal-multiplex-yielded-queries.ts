@@ -1,13 +1,13 @@
-import { isStatelessRendererReplyCsiQuery } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { isStatelessRendererReplyCsiQuery } from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import {
   EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
   scanTerminalReplyQuerySequences
-} from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
+} from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { RuntimeTerminalDataMeta } from '../../../terminal/output/runtime-terminal-stream-consumers'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream, TerminalOutputChunk } from './terminal-stream-types'
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
-import { encodeTerminalStreamText } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import { encodeTerminalStreamText } from '#shared/terminal/stream/terminal-stream-protocol'
 import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 
 // Why: half of fish's 10s DA1 wait (fish-shell src/input/decode.rs LONG_READ_TIMEOUT); older replies risk landing at a prompt as junk.
@@ -42,7 +42,7 @@ export function recordYieldedTerminalQueries(
   if (
     stream.isMobile ||
     typeof meta?.seq !== 'number' ||
-    !runtime.isSoleRemoteTerminalQueryOwner(stream.ptyId)
+    !runtime.parts.views.isSoleRemoteTerminalQueryOwner(stream.ptyId)
   ) {
     stream.yieldedQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
     return false
@@ -60,7 +60,7 @@ export function recordYieldedTerminalQueries(
     const seq = mapsToSeq ? query.endSeq : meta.seq
     if (isStatelessRendererReplyCsiQuery(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at })
-    } else if ((stream.buffering || stream.snapshotLead) && !isMode2031Change(query.data)) {
+    } else if (stream.buffering && !isMode2031Change(query.data)) {
       stream.yieldedQueries.push({ seq, data: query.data, at, stateful: true })
     }
   }
@@ -264,6 +264,6 @@ export function answerUndeliveredYieldedQueries(
   stream.yieldedQueries = []
   stream.yieldedQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   if (data) {
-    runtime.answerYieldedTerminalQueries(stream.ptyId, data)
+    runtime.parts.views.answerYieldedTerminalQueries(stream.ptyId, data)
   }
 }

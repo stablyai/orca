@@ -31,6 +31,8 @@ export type MobileQueuedMessageCard = QueuedMessageCard & {
   /** Orca or an automation, above the line; empty when the line itself says it. */
   sender?: string
   needsAttention: boolean
+  /** The host marks the queue as held by a usage limit, in place of a pause. */
+  limitHeld?: true
   // Leave plain waits uncaptioned; the question or queue-pause row already explains the hold.
   caption: string | null
   /** Set on the switch that only this chat's background commands hold. */
@@ -47,7 +49,13 @@ function queuedMessageCardCaption(
 ): string | null {
   switch (card.hold) {
     case 'returned': {
-      const notice = queuedMessageReturnedNotice(card, agentName, statedFailures)
+      const notice = queuedMessageReturnedNotice(
+        card,
+        card.returnedRejection?.kind === 'attachmentInvalid' && card.switchesTo
+          ? mobileTuiAgentLabel(card.switchesTo)
+          : agentName,
+        statedFailures
+      )
       if (notice === null) {
         return null
       }
@@ -75,7 +83,6 @@ function queuedMessageCardCaption(
             "Couldn't send — tap Send to retry once the agent finishes"
           )
         : t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
-    // The phone draws no card for a send still on its way.
     case 'sending':
       return null
     case 'turn':
@@ -141,6 +148,33 @@ export function mobileQueuedMessageCards(
       facts.agentWorking === true
     )
   }))
+}
+
+export type MobileQueueingSend = Pick<AgentSessionQueuedMessage, 'body' | 'targetAgent'> & {
+  clientMessageId: string
+}
+
+/** This phone's sends on their way to the queue, read as the cards the host will list last. */
+export function mobileSendingQueuedMessageCards(
+  sends: readonly MobileQueueingSend[],
+  queuedMessages: readonly AgentSessionQueuedMessage[] | null | undefined,
+  submissions: readonly AgentJournalSubmission[],
+  t: Translate,
+  facts: Parameters<typeof mobileQueuedMessageCards>[3]
+): MobileQueuedMessageCard[] {
+  const sending = sends.map(
+    ({ clientMessageId, body, targetAgent }, index): AgentSessionQueuedMessage => ({
+      messageId: clientMessageId,
+      position: Number.MAX_SAFE_INTEGER - sends.length + index,
+      body,
+      state: 'waiting',
+      ...(targetAgent ? { targetAgent } : {})
+    })
+  )
+  const sendingIds = new Set(sending.map((message) => message.messageId))
+  return mobileQueuedMessageCards([...(queuedMessages ?? []), ...sending], submissions, t, facts)
+    .filter((card) => sendingIds.has(card.messageId))
+    .map((card) => ({ ...card, hold: 'sending', resumeEligible: undefined }))
 }
 
 const NO_FACTS: readonly AgentSessionFailureFact[] = []

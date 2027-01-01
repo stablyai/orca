@@ -1,7 +1,12 @@
 import { normalizePosixUnderRoot } from './import-candidate-paths'
-import { extractJavaPackageName } from './package-sibling-resolver'
+import {
+  normalizePythonImportText,
+  PYTHON_DOTTED_NAME_PATTERN,
+  PYTHON_IDENTIFIER_PATTERN
+} from './import-path-resolver'
+import { extractJavaPackageName, JAVA_IDENTIFIER_PATTERN } from './package-sibling-resolver'
 
-export type PolyglotImportMatch = {
+type PolyglotImportMatch = {
   candidates: string[]
   importedName: string
   isModuleTarget?: boolean
@@ -13,12 +18,35 @@ export type PolyglotImportMatch = {
 const MAX_CANDIDATES = 64
 const MAX_CPP_INCLUDES = 16
 
-const PY_ABS_FROM_IMPORT =
-  /^[^\S\r\n]*from\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
+const PY_ABS_FROM_IMPORT = new RegExp(
+  String.raw`^[^\S\r\n]*from\s+(${PYTHON_DOTTED_NAME_PATTERN})\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))`,
+  'gmu'
+)
 const PY_ABS_IMPORT = /^[^\S\r\n]*import\s+([^\n#]{1,512})/gm
-const JAVA_IMPORT =
-  /^[^\S\r\n]*import\s+(static\s+)?([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\.\*)?)\s*;/gm
+const PY_ALIAS_PATTERN = new RegExp(
+  `^(${PYTHON_IDENTIFIER_PATTERN})\\s+as\\s+(${PYTHON_IDENTIFIER_PATTERN})$`,
+  'u'
+)
+const PY_DOTTED_ALIAS_PATTERN = new RegExp(
+  `^(${PYTHON_DOTTED_NAME_PATTERN})\\s+as\\s+(${PYTHON_IDENTIFIER_PATTERN})$`,
+  'u'
+)
+const PY_DOTTED_NAME = new RegExp(`^${PYTHON_DOTTED_NAME_PATTERN}$`, 'u')
+const JAVA_IMPORT = new RegExp(
+  String.raw`^[^\S\r\n]*import\s+(static\s+)?(${JAVA_IDENTIFIER_PATTERN}(?:\.${JAVA_IDENTIFIER_PATTERN})*(?:\.\*)?)\s*;`,
+  'gmu'
+)
 const CPP_LOCAL_INCLUDE = /^[^\S\r\n]*#\s*include\s*"([^"\n]{1,512})"/gm
+// Literals match before comments so comment markers inside them never hide a later `#include`; the lookbehind skips digit separators.
+const CPP_NON_CODE =
+  /\b(?:u8|[uUL])?R"([^\s()\\]{0,16})\([\s\S]*?(?:\)\1"|$)|"(?:\\[\s\S]|[^"\\\n])*"?|(?<!\b\d[\w.']{0,24})'(?:\\(?:\w{1,9}|[\s\S])|[^'\\\n]){1,4}'|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g
+const CPP_COMMENT_OR_RAW_STRING = /^(?:\/|(?:u8|[uUL])?R")/
+
+function blankCppCommentsAndRawStrings(sourceText: string): string {
+  return sourceText.replace(CPP_NON_CODE, (match) =>
+    CPP_COMMENT_OR_RAW_STRING.test(match) ? match.replace(/[^\n]+/g, ' ') : match
+  )
+}
 
 const CPP_SOURCE_EXTS = new Set(['.c', '.cc', '.cpp', '.cxx'])
 const CPP_HEADER_EXTS = new Set(['.h', '.hh', '.hpp', '.hxx'])
@@ -46,7 +74,8 @@ export function stripPythonTripleQuotedStrings(sourceText: string): string {
  * `importText` must already exclude docstrings (see `stripPythonTripleQuotedStrings`). */
 export function findPythonAbsoluteSymbolImport(
   importText: string,
-  symbolName: string
+  symbolName: string,
+  passive = false
 ): PolyglotImportMatch | null {
   if (!symbolName || !importText.includes(symbolName)) {
     return null
@@ -54,21 +83,26 @@ export function findPythonAbsoluteSymbolImport(
   const addModulePaths = (out: string[], dotted: string): void => {
     const seen = new Set<string>()
     const slashPath = dotted.replace(/\./g, '/')
-    pushUniqueCandidate(out, seen, `${slashPath}/__init__.py`)
-    pushUniqueCandidate(out, seen, `${slashPath}.py`)
-    pushUniqueCandidate(out, seen, `src/${slashPath}/__init__.py`)
-    pushUniqueCandidate(out, seen, `src/${slashPath}.py`)
+    // Prefer implementations across both roots. Plain hover keeps its four source probes.
+    for (const ext of passive ? ['py'] : ['py', 'pyi']) {
+      for (const base of [slashPath, `src/${slashPath}`]) {
+        pushUniqueCandidate(out, seen, `${base}/__init__.${ext}`)
+        pushUniqueCandidate(out, seen, `${base}.${ext}`)
+      }
+    }
   }
 
-  for (const match of importText.matchAll(PY_ABS_FROM_IMPORT)) {
+  const code = normalizePythonImportText(importText)
+
+  for (const match of code.matchAll(PY_ABS_FROM_IMPORT)) {
     const modPath = match[1]
-    const rawList = (match[2] ?? match[3] ?? '').replace(/#[^\n]*/g, '')
+    const rawList = match[2] ?? match[3] ?? ''
     for (const part of rawList.split(',')) {
       const item = part.trim()
       if (!item || item === '*') {
         continue
       }
-      const alias = /^([A-Za-z_]\w*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)
+      const alias = PY_ALIAS_PATTERN.exec(item)
       const importedName = alias ? alias[1] : item
       const localName = alias ? alias[2] : item
       if (localName !== symbolName) {
@@ -82,12 +116,12 @@ export function findPythonAbsoluteSymbolImport(
     }
   }
 
-  for (const match of importText.matchAll(PY_ABS_IMPORT)) {
+  for (const match of code.matchAll(PY_ABS_IMPORT)) {
     for (const rawItem of match[1].split(',')) {
       const item = rawItem.trim()
-      const alias = /^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+as\s+([A-Za-z_]\w*)$/.exec(item)
+      const alias = PY_DOTTED_ALIAS_PATTERN.exec(item)
       const dotted = alias ? alias[1] : item
-      if (!/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(dotted)) {
+      if (!PY_DOTTED_NAME.test(dotted)) {
         continue
       }
       // Unaliased `import a.b` binds `a` (the top-level package), whereas `import a.b as x` binds `x` to `a.b`.
@@ -102,6 +136,53 @@ export function findPythonAbsoluteSymbolImport(
     }
   }
   return null
+}
+
+/** Where a type named by `import b.B;` can be declared in any module, or null when the cursor is on another type's member, as in `Other.B`. */
+export function findJavaTypeImport({
+  sourceText,
+  lineText,
+  lineNumber,
+  column,
+  symbolName
+}: {
+  sourceText: string
+  lineText: string
+  lineNumber: number
+  column: number
+  symbolName: string
+}): {
+  isNamedLike: (relativePath: string) => boolean
+  isDeclaredIn: (fileText: string) => boolean
+} | null {
+  const cleanText = sourceText.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (comment) =>
+    comment.replace(/[^\n]/g, ' ')
+  )
+  const imported = [...cleanText.matchAll(JAVA_IMPORT)].find(
+    (match) => !match[1] && match[2].endsWith(`.${symbolName}`)
+  )?.[2]
+  if (!imported) {
+    return null
+  }
+  const linesAbove = cleanText.split('\n').slice(0, lineNumber - 1)
+  const textBeforeCursor = [...linesAbove, lineText.slice(0, column - 1)].join('\n')
+  const isQualified = /\.\s*[$\p{XID_Continue}]*$/u.test(textBeforeCursor)
+  if (isQualified && [...lineText.matchAll(JAVA_IMPORT)][0]?.[2] !== imported) {
+    return null
+  }
+  const parts = imported.split('.')
+  const typePaths = [parts]
+  // `import b.Outer.B;` is declared in `b/Outer.java`; caseless scripts lack uppercase, so only a lowercase initial stops peeling.
+  for (let end = parts.length - 1; end >= 1 && /^(?!\p{Ll})\p{L}/u.test(parts[end - 1]); end -= 1) {
+    typePaths.push(parts.slice(0, end))
+  }
+  const packageNames = typePaths.map((path) => path.slice(0, -1).join('.'))
+  return {
+    isNamedLike: (relativePath) =>
+      typePaths.some((path) => `/${relativePath}`.endsWith(`/${path.join('/')}.java`)),
+    // The path alone also matches `x/b/B.java`, which declares `x.b.B`.
+    isDeclaredIn: (fileText) => packageNames.includes(extractJavaPackageName(fileText) ?? '')
+  }
 }
 
 function inferJavaSourceRoots(currentRelativePath: string, packageName: string | null): string[] {
@@ -148,7 +229,15 @@ export function findJavaLocalSymbolImport(
   const roots = inferJavaSourceRoots(currentRelativePath, packageName)
   const wildcardCandidates: string[] = []
   const wildcardSeen = new Set<string>()
-  const enclosingTypePaths: string[] = []
+  const enclosingTypeTiers: string[][] = []
+  const pushEnclosingTypePath = (tier: number, fqnSlash: string): void => {
+    let bucket = enclosingTypeTiers[tier]
+    if (!bucket) {
+      bucket = []
+      enclosingTypeTiers[tier] = bucket
+    }
+    bucket.push(fqnSlash)
+  }
   const addClassPath = (out: string[], seen: Set<string>, fqnSlash: string): void => {
     for (const root of roots) {
       pushUniqueCandidate(out, seen, root ? `${root}/${fqnSlash}.java` : `${fqnSlash}.java`)
@@ -159,12 +248,18 @@ export function findJavaLocalSymbolImport(
     const isStatic = Boolean(match[1])
     const imported = match[2]
     if (imported.endsWith('.*')) {
-      const pkgSlash = imported.slice(0, -2).replace(/\./g, '/')
+      const prefixParts = imported.slice(0, -2).split('.')
+      const pkgSlash = prefixParts.join('/')
       if (isStatic) {
         addClassPath(wildcardCandidates, wildcardSeen, pkgSlash)
+        for (let end = prefixParts.length - 1, tier = 0; end >= 1; end -= 1, tier += 1) {
+          pushEnclosingTypePath(tier, prefixParts.slice(0, end).join('/'))
+        }
       } else {
         addClassPath(wildcardCandidates, wildcardSeen, `${pkgSlash}/${symbolName}`)
-        enclosingTypePaths.push(pkgSlash)
+        for (let end = prefixParts.length, tier = 0; end >= 1; end -= 1, tier += 1) {
+          pushEnclosingTypePath(tier, prefixParts.slice(0, end).join('/'))
+        }
       }
       continue
     }
@@ -175,14 +270,10 @@ export function findJavaLocalSymbolImport(
     }
     const explicitCandidates: string[] = []
     const explicitSeen = new Set<string>()
-    if (isStatic && parts.length >= 2) {
-      addClassPath(explicitCandidates, explicitSeen, parts.slice(0, -1).join('/'))
-      return explicitCandidates.length > 0
-        ? { candidates: explicitCandidates, importedName: symbolName }
-        : null
+    if (!isStatic || parts.length < 2) {
+      addClassPath(explicitCandidates, explicitSeen, parts.join('/'))
     }
-    addClassPath(explicitCandidates, explicitSeen, parts.join('/'))
-    // Member types (`import q.Outer.Inner;`) are declared inside `q/Outer.java`.
+    // Member types (`import q.Outer.Inner;`) and nested static members (`import static q.Outer.Inner.member;`) live in enclosing type files.
     for (let end = parts.length - 1; end >= 1; end -= 1) {
       addClassPath(explicitCandidates, explicitSeen, parts.slice(0, end).join('/'))
     }
@@ -191,9 +282,11 @@ export function findJavaLocalSymbolImport(
       : null
   }
 
-  // `import q.Outer.*` can name a type in `q/Outer.java`; added last so package candidates keep the shared budget.
-  for (const enclosingTypePath of enclosingTypePaths) {
-    addClassPath(wildcardCandidates, wildcardSeen, enclosingTypePath)
+  // Enclosing type files for nested wildcard imports are added last by peel depth so primary candidates keep the shared budget.
+  for (const tier of enclosingTypeTiers) {
+    for (const enclosingTypePath of tier) {
+      addClassPath(wildcardCandidates, wildcardSeen, enclosingTypePath)
+    }
   }
 
   return wildcardCandidates.length > 0
@@ -233,7 +326,7 @@ export function findCppLocalSymbolCandidates(
   }
 
   // 1. Explicit local `#include "..."` headers first so they are never truncated by speculative companions.
-  const cleanText = sourceText.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+  const cleanText = blankCppCommentsAndRawStrings(sourceText)
   let includeCount = 0
   for (const match of cleanText.matchAll(CPP_LOCAL_INCLUDE)) {
     if (includeCount >= MAX_CPP_INCLUDES) {

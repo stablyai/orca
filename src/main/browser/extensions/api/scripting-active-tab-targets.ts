@@ -2,11 +2,11 @@ import { randomBytes } from 'node:crypto'
 import { readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, relative, sep } from 'node:path'
 import { Script } from 'node:vm'
-import { parseChromeExtensionUrl } from '../../../../shared/browser/extensions/browser-extension-url'
+import { parseChromeExtensionUrl } from '#shared/browser/extensions/browser-extension-url'
 import {
   BROWSER_EXTENSION_ORIGINAL_MANIFEST_FILE,
   BROWSER_EXTENSION_WORKER_TOKEN_FILE
-} from '../../../../shared/browser/extensions/browser-extension-worker-api'
+} from '#shared/browser/extensions/browser-extension-worker-api'
 import {
   BrowserExtensionApiError,
   extensionHasPermission,

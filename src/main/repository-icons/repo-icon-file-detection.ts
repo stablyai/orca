@@ -1,16 +1,14 @@
 import { open, stat } from 'node:fs/promises'
-import { buildImageDataUri } from '../../shared/file-preview/image-data-uri'
-import {
-  MAX_REPO_ICON_UPLOAD_BYTES,
-  type RepoIcon
-} from '../../shared/repository/appearance/repo-icon'
+import { stripHtmlComments } from '#shared/text/html-comments'
+import { buildImageDataUri } from '#shared/file-preview/image-data-uri'
+import { MAX_REPO_ICON_UPLOAD_BYTES, type RepoIcon } from '#shared/repository/appearance/repo-icon'
 import {
   LOCAL_READ_OPEN_FLAGS,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
 import type { ExecutionHostFilesystemRoute } from '../providers/execution-host-provider-dispatch'
-import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
-import { extractIconHref } from './repo-icon-source-href'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { extractIconHrefs } from './repo-icon-source-href'
 import { iconHrefCandidates } from './repo-icon-href-candidates'
 import { joinWorktreeRelativePath } from '../filesystem/runtime-relative-paths'
 
@@ -148,24 +146,31 @@ async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon | null> 
   if (conventionalIcon) {
     return conventionalIcon
   }
+  const triedPaths = new Set<string>(REPO_ICON_FILE_CANDIDATES)
   for (const sourceFile of REPO_ICON_SOURCE_FILE_CANDIDATES) {
     try {
       const source = await readLocalIconFile(repoPath, sourceFile, MAX_REPO_ICON_SOURCE_BYTES)
       if (!source) {
         continue
       }
-      const href = extractIconHref(source.toString('utf8'))
-      if (!href) {
-        continue
-      }
-      for (const relativePath of iconHrefCandidates(href, sourceFile)) {
-        try {
-          const icon = await readLocalImageIcon(repoPath, relativePath)
-          if (icon) {
-            return icon
+      const text = source.toString('utf8')
+      const iconHrefs = extractIconHrefs(
+        sourceFile.endsWith('.html') ? stripHtmlComments(text) : text
+      )
+      for (const href of iconHrefs) {
+        for (const relativePath of iconHrefCandidates(href, sourceFile)) {
+          if (triedPaths.has(relativePath)) {
+            continue
           }
-        } catch {
-          // Missing or unreadable icon; try the next href.
+          triedPaths.add(relativePath)
+          try {
+            const icon = await readLocalImageIcon(repoPath, relativePath)
+            if (icon) {
+              return icon
+            }
+          } catch {
+            // Missing or unreadable icon; try the next href.
+          }
         }
       }
     } catch {

@@ -11,10 +11,10 @@ import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 import type * as WorktreeListReader from '../../../git/worktrees/catalog/worktree-list-reader'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 
 const { worktreeListRuns } = vi.hoisted(() => ({ worktreeListRuns: { count: 0 } }))
 
@@ -298,7 +298,10 @@ it('projects accepted background removal without rescanning Git and holds mid-re
         runWorktreeChangeInvalidators(changedRepoId)
       }
       sendWorktreesChanged()
-    }
+    },
+    workspaceMetadataSet: () => {},
+    workspaceCleanupRunFinished: () => {},
+    codexHistorySizeChanged: () => {}
   })
 
   let acceptanceCheck: Promise<void> | undefined
@@ -312,17 +315,20 @@ it('projects accepted background removal without rescanning Git and holds mid-re
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      acquireFileWatcherRemoval: async () => ({
-        finish: async () => {
-          enteredGateFinish()
-          await gateFinishRelease
-        }
-      }),
-      closeFileWatchersForRemoval: async () => {},
-      clearOptimisticReconcileToken: () => {},
-      releaseRemovedWorktreeHostSessions: () => {},
       parts: {
+        browser: { releaseRemovedWorktreeHostSessions: () => {} },
+        commands: {
+          acquireFileWatcherRemoval: async () => ({
+            finish: async () => {
+              enteredGateFinish()
+              await gateFinishRelease
+            }
+          }),
+          closeFileWatchersForRemoval: async () => {}
+        },
+        ptyHost: { getPtyLivenessVerdict: () => null },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: () => {} },
         workspaceRemoval: {
           publishWorktreeRemovalChange: (changedRepoId: string) => {
             const scansBeforePublish = worktreeListRuns.count
@@ -351,18 +357,19 @@ it('projects accepted background removal without rescanning Git and holds mid-re
     options: {}
   } as unknown as WorktreeIpcContext
 
-  const accepted = await removeRegisteredLocalWorktree(
+  const accepted = await removeRegisteredLocalWorktree({
     context,
-    { worktreeId, force: true },
+    args: { worktreeId, force: true },
     repo,
-    repo.id,
-    listedWorktree,
-    'local',
-    undefined,
-    {},
-    false,
-    true
-  )
+    repoId: repo.id,
+    registeredWorktree: listedWorktree,
+    removalHostId: 'local',
+    removedMeta: undefined,
+    localWorktreeGitOptions: {},
+    hasLocalWorktreeGitOptions: false,
+    deleteBranch: true,
+    assertShown: async () => {}
+  })
   expect(acceptanceCheck).toBeDefined()
   await acceptanceCheck
   await settle()

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { basename } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { materializeNodeRuntimeArchive } from '../../node-runtime/pinned-runtime-materializer'
 import { probeLinuxLibc } from '../../node-runtime/linux-libc-probe'
 import {
@@ -23,7 +23,7 @@ import type { WslSpec } from './wsl-runner'
 const downloads = new Map<string, Promise<string>>()
 const DOWNLOAD_TIMEOUT_MS = 180_000
 /** Runs one command in the distro and returns its trimmed stdout; throws on failure. */
-export type WslRuntimeCommand = (spec: WslSpec, timeoutMs?: number) => Promise<string>
+type WslRuntimeCommand = (spec: WslSpec, timeoutMs?: number) => Promise<string>
 
 /** Use the shared guest-store pinned Node, installed from host archive cache on first use; never substitute user runtimes. */
 export async function ensureWslPinnedRuntime(

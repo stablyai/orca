@@ -1,6 +1,6 @@
 // Tiny pre-whenReady leaf helpers stay isolated from the controller/menu backend-ready chunk.
 export const PRE_READY_LEAF_ROOT_SUFFIXES = [
-  '/src/main/wsl/host-lifecycle/wsl-host-early-wake.ts',
+  '/src/main/wsl/host-lifecycle/connecting/wsl-host-early-wake.ts',
   '/src/main/startup/diagnostics/event-loop-stall-probe.ts'
 ] as const
 
@@ -25,7 +25,10 @@ export const RENDERER_RECOVERY_ROOT_SUFFIXES = [
 export const PACKED_BACKEND_AGENT_SESSION_CHUNK = 'packed-backend-lazy-agent-session'
 export const AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-agents.ts',
-  '/src/main/runtime/rpc/methods/structured-sessions/structured-agent-session.ts'
+  '/src/main/runtime/rpc/methods/structured-sessions/structured-agent-session.ts',
+  '/src/main/native-chat/agent-model-catalog/agent-model-catalog-persistence.ts',
+  '/src/main/native-chat/agent-model-catalog/agent-model-catalog-service.ts',
+  '/src/main/zcode/structured/catalog/zcode-model-catalog-probe.ts'
 ] as const
 
 // The database class and the services an existing database starts at boot; inside
@@ -58,7 +61,9 @@ export const DESKTOP_BROWSER_MODULE_PATHS = [
   '/src/main/ipc/browser/',
   '/src/main/ipc/runtime-environments/browser-hosting/',
   '/src/main/runtime/environments/browser-hosting/',
-  '/src/main/ipc/doc-preview-grant-ipc.ts'
+  '/src/main/ipc/doc-preview-grant-ipc.ts',
+  // Only document preview uses the image loader in the desktop process.
+  '/src/shared/native-chat/visuals/native-chat-visual-image-loading.ts'
 ] as const
 
 export const WSL_STARTUP_ROOT_SUFFIXES = [
@@ -105,12 +110,28 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/startup/wsl-startup/wsl-cli-reconciliation-startup-barrier.ts',
   '/src/main/host/serve-keychain-guard.ts',
   '/src/main/window/clipboard/clipboard-remote-file-copy.ts',
+  '/src/main/window/clipboard/clipboard-ipc-handlers.ts',
   '/src/main/computer/macos-permissions/macos-permission-status-leftover-reap.ts',
+  // Permission status is read at startup; in the browser chunk it pulls in agents and integrations.
+  '/src/main/computer/macos-permissions/macos-computer-use-permission-status.ts',
+  '/src/main/computer/macos-permissions/macos-computer-use-permission-status-gate.ts',
+  '/src/main/ipc/computer-use-permissions.ts',
   '/src/main/cli/appimage/appimage-copy-pre-extraction.ts',
   '/src/main/runtime/push/desktop-push-service.ts',
   '/src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts',
   '/src/main/notifications/execution-host-push-coverage.ts',
+  '/src/main/notifications/notification-delivery-service.ts',
+  '/src/main/notifications/notification-chat-facts.ts',
+  '/src/main/ipc/notifications/native-notification-delivery.ts',
+  '/src/main/ipc/notifications/notification-authorization-status.ts',
+  '/src/main/ipc/notifications/notification-permission-probe.ts',
   '/src/main/star-nag/service.ts',
+  '/src/main/star-nag/secondary-run-recorder.ts',
+  '/src/main/hang-watchdog/previous-native-hang-telemetry.ts',
+  '/src/main/hang-watchdog/unrecovered-stall-report.ts',
+  '/src/main/crash-reporting/reports/windows-abrupt-exit.ts',
+  '/src/main/window/desktop-integration/system-fonts.ts',
+  '/src/main/macos-update-requirement/macos-upgrade-support.ts',
   '/src/main/plugins/installation/plugin-git-temp-sweep.ts',
   '/src/main/ipc/skills/skills.ts',
   '/src/main/workspaces/removal/worktree-trash.ts',
@@ -120,11 +141,16 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/opencode/status-hooks/opencode-status-plugin-startup-refresh.ts',
   '/src/main/orcad/artifact-slots/orcad-artifact-cache-retention.ts',
   '/src/main/codex/history/index/codex-state-db-backfill-recovery.ts',
+  '/src/main/codex/history/backfill/codex-session-backfill.ts',
+  '/src/main/codex/history/index/codex-session-index-heal.ts',
   '/src/main/codex/configuration/homes/codex-home-paths.ts',
   '/src/main/mcp-servers/agent-files/mcp-agent-file-sync.ts',
   '/src/main/theme/external-palette-watcher.ts',
   // Desktop maintenance and worker recovery.
   '/src/main/agent-hooks/installation/managed-agent-hook-controls.ts',
+  '/src/main/agent-hooks/installation/local-agent-hook-footprint.ts',
+  '/src/main/agent-hooks/installation/agent-hook-settings-transition.ts',
+  '/src/shared/browser/automation/orca-browser-cli-commands.ts',
   '/src/main/agent-cli-update/agent-cli-auto-update.ts',
   '/src/main/agent-acp/acp-text-task-homes-at-launch.ts',
   '/src/main/memory/hydrate-local-pty-registry.ts',
@@ -136,6 +162,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts',
   // The new-tab menu's shell checks on Windows; packed-backend-lazy-misc would also load every lazy domain.
   '/src/main/runtime/rpc/methods/host-management/host-capabilities.ts',
+  // Stats & usage settings; the same reason.
+  '/src/main/runtime/rpc/methods/host-management/stats.ts',
   // Initial renderer requests, including the empty workspace.
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.
@@ -143,7 +171,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   // Plugin guests and filesystem downloads share these helpers with the on-demand browser.
   '/src/main/browser/guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding.ts',
   '/src/main/window/editing/editable-context-menu.ts',
-  '/src/main/ipc/filesystem/downloads/filesystem-download-promotion.ts',
+  '/src/main/window/editing/editable-context-menu-popup.ts',
+  '/src/main/filesystem/downloads/filesystem-download-promotion.ts',
   '/src/main/ipc/mobile.ts',
   '/src/main/ipc/preflight/preflight.ts',
   '/src/main/linear/accounts/linear-account-client.ts',
@@ -191,17 +220,31 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/bots/chats/bot-chat-status-line.ts',
   // Google Docs and Telegram share this pattern. PR refresh must not pull in bots through it.
   '/src/shared/markdown/markdown-glob-stars.ts',
+  // Gmail drafts and paired-server replies share this. PR refresh must not pull in the orchestration database through it.
+  '/src/shared/remote-runtime/paired-request-budget.ts',
   // PR file contents and the plugin catalog share this; PR files must not load plugin startup through it.
   '/src/main/git/objects/git-blob-sha1.ts',
   // Boot agentSession.availability, preflight RPCs and plugin workspace names; inside
   // packed-backend-lazy-orchestration-db they would load the database graph on every profile.
   '/src/main/runtime/agent-session/launch/structured-agent-availability.ts',
   '/src/main/runtime/rpc/methods/preflight/preflight.ts',
-  '/src/shared/worktree/naming/worktree-name-suggestion.ts'
+  '/src/shared/worktree/naming/worktree-name-suggestion.ts',
+  // Pure filename deconfliction shared by workspace imports and emulator/browser downloads.
+  '/src/shared/file-import/import-copy-name.ts',
+  '/src/shared/file-names/bounded-filename-suffix.ts',
+  // Lightweight workspace provenance helpers shared by worktree RPCs and automations.
+  '/src/main/automations/ownership/workspace-provenance.ts',
+  // Shared by terminal.subscribe and agentSession.subscribe; in agent-session it pulls 340 KB into terminal-rpc.
+  '/src/main/telemetry/mobile-client-telemetry.ts',
+  // Shared by Codex delegated prompts and browser; in browser-shared it pulls 218 KB into lazy-agents.
+  '/src/shared/text/html-entities.ts',
+  // Shared by chat visual validation and browser document preview; in browser-shared it pulls 218 KB into lazy-agents.
+  '/src/shared/native-chat/visuals/native-chat-visual-image-source.ts'
 ] as const
 
 // Core plugin startup + base IPC stay isolated from marketplace/skills/capture/misc lazy domains.
 export const PLUGIN_STARTUP_ROOT_SUFFIXES = [
+  '/src/main/startup/plugin-startup/desktop-plugin-startup.ts',
   '/src/main/startup/plugin-startup/main-process-plugins.ts',
   '/src/main/ipc/plugins/plugins.ts'
 ] as const
@@ -237,6 +280,8 @@ export const FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES = [
   '/src/main/plugins/catalog/plugin-install-stats-service.ts',
   '/src/main/startup/plugin-startup/main-process-plugin-rpc.ts',
   '/src/main/startup/plugin-startup/register-plugin-image-protocol.ts',
+  '/src/main/startup/plugin-startup/lazy-plugin-image-handler.ts',
+  '/src/main/startup/plugin-startup/bind-plugin-runtime-events.ts',
   '/src/main/startup/plugin-startup/team-plugin-policy-reconciliation.ts',
   '/src/main/runtime/rpc/methods/plugins/plugins.ts',
   '/src/main/runtime/rpc/methods/plugins/plugin-install-methods.ts',

@@ -1,5 +1,5 @@
 // The file with the unsaved texts of paired servers can't be read at startup, and a WSL move writes it later.
-import type * as FileOperations from '../../../shared/file-write/windows-retry-file-operations'
+import type * as FileOperations from '#shared/file-write/windows-retry-file-operations'
 import {
   mkdirSync,
   mkdtempSync,
@@ -12,9 +12,9 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { unsavedDraftFiles } from '../../../shared/workspace-session/repeated-editor-files'
-import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import {
   REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
   RemoteServerDesktopOverlayStore
@@ -25,7 +25,7 @@ const locked = vi.hoisted(() => ({
   lastRead: Promise.resolve(''),
   onSetAside: (_aside: string): void => {}
 }))
-vi.mock('../../../shared/file-write/windows-retry-file-operations', async (original) => {
+vi.mock('#shared/file-write/windows-retry-file-operations', async (original) => {
   const actual = await original<typeof FileOperations>()
   return {
     ...actual,

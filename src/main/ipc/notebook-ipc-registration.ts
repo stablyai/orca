@@ -1,4 +1,4 @@
-import { NOTEBOOK_IPC_CHANNELS } from '../../shared/backend/backend-notebook-ipc-channels'
+import { NOTEBOOK_IPC_CHANNELS } from '#shared/backend/backend-notebook-ipc-channels'
 import type { Store } from '../persistence/loading-store/store'
 import type { LazyFilesystemIpcGroupRegistrar } from './filesystem/source-control/filesystem-git-ipc-registration'
 import {

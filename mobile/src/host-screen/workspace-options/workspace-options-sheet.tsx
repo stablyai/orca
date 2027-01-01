@@ -1,6 +1,5 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { useBackClaim } from '../../navigation/use-back-claim'
 import {
   BottomDrawer,
   OptionPager,
@@ -12,7 +11,7 @@ import {
   getShownWorkspaceViewSections,
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
-} from '../../../../src/shared/workspace-view/workspace-view-options'
+} from '#shared/workspace-view/workspace-view-options'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
@@ -33,36 +32,42 @@ function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, str
     cardLayout: t('hostScreen.workspaceOptionsSheet.cardLayout', 'Card layout'),
     cardProperties: t('hostScreen.workspaceOptionsSheet.showProperties', 'Show properties'),
     cardDisplay: t('hostScreen.workspaceOptionsSheet.cardDisplay', 'Card display'),
-    hideSleepingWorkspaces: t('hostScreen.workspaceOptionsSheet.showSleeping', 'Sleeping'),
+    hideSleepingWorkspaces: t('hostScreen.workspaceOptionsSheet.hideSleeping', 'Hide sleeping'),
     alwaysShowDefaultBranchWorkspace: t(
       'hostScreen.workspaceOptionsSheet.exceptDefaultBranch',
       'Except default branch'
     ),
     hideDefaultBranchWorkspace: t(
-      'hostScreen.workspaceOptionsSheet.showDefaultBranch',
-      'Default branch'
+      'hostScreen.workspaceOptionsSheet.hideDefaultBranch',
+      'Hide default branch'
     ),
     hideAutomationGeneratedWorkspaces: t(
-      'hostScreen.workspaceOptionsSheet.showAutomationWorkspaces',
-      'Automations'
+      'hostScreen.workspaceOptionsSheet.hideAutomationWorkspaces',
+      'Hide automation-created'
     ),
-    hideCliCreatedWorkspaces: t('hostScreen.workspaceOptionsSheet.showCliWorkspaces', 'CLI'),
+    hideCliCreatedWorkspaces: t(
+      'hostScreen.workspaceOptionsSheet.hideCliWorkspaces',
+      'Hide CLI-created'
+    ),
     hideWorkspacesFromOtherDevices: t(
-      'hostScreen.workspaceOptionsSheet.showOtherDevicesWorkspaces',
-      'Other devices'
+      'hostScreen.workspaceOptionsSheet.hideOtherDevicesWorkspaces',
+      'Hide created by other devices'
     ),
-    hideDetachedHeadWorkspaces: t('hostScreen.workspaceOptionsSheet.showNoBranch', 'No branch')
+    hideDetachedHeadWorkspaces: t(
+      'hostScreen.workspaceOptionsSheet.hideNoBranch',
+      'Hide detached HEAD'
+    )
   }
 }
 
 function workspaceSectionLabels(t: Translate): Record<WorkspaceViewSection, string | null> {
-  // One "Show" per sheet: the switches. Computers and Projects, and Group by with the arrange rows,
-  // are plain groups, as in Settings.
+  // One "Filters" per sheet: the switches. Computers and Projects, and Group by with the arrange
+  // rows, are plain groups, as in Settings.
   return {
     show: null,
     group: null,
     arrange: null,
-    filters: t('hostScreen.workspaceOptionsSheet.show', 'Show')
+    filters: t('hostScreen.workspaceOptionsSheet.filters', 'Filters')
   }
 }
 
@@ -162,7 +167,7 @@ function WorkspaceOptionsContent({
         hasRemoteHosts: model.hostFilter.hasRemote,
         projectCount: model.uniqueRepos.length,
         mayHaveServerHosts: model.mayHaveServerHosts,
-        supportsCardDisplayOptions: false
+        supportsCardDisplayOptions: model.supportsCardDisplayOptions ?? false
       })
     )
   ).map(({ section, options }) => ({
@@ -174,17 +179,19 @@ function WorkspaceOptionsContent({
     .flatMap(({ options }) => options)
     .find((option) => option.key === pager.page)
   const pageControl = pageOption ? WORKSPACE_OPTION_CONTROLS[pageOption.key] : null
-  // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
-  useBackClaim(
-    pageOption
-      ? () => {
-          pager.close()
-          return true
-        }
-      : null
-  )
+  // A live list or card style refresh can remove the active page. Reset the slide with it.
+  const { page: activePage, forget } = pager
+  useLayoutEffect(() => {
+    if (activePage && !pageControl) {
+      forget()
+    }
+  }, [activePage, pageControl, forget])
   const title = t('hostScreen.workspaceOptionsSheet.workspaceOptions', 'Workspace options')
-  const done = { label: t('hostScreen.workspaceOptionsSheet.done', 'Done'), onPress: onDone }
+  const done = {
+    label: t('hostScreen.workspaceOptionsSheet.done', 'Done'),
+    symbol: 'check' as const,
+    onPress: onDone
+  }
   const page =
     pageOption && pageControl?.kind === 'page' ? (
       <>
@@ -207,6 +214,7 @@ function WorkspaceOptionsContent({
         subtitle={model.pendingLine ?? undefined}
         leading={{
           label: t('hostScreen.workspaceOptionsSheet.reset', 'Reset'),
+          symbol: 'reset',
           onPress: settings.clearFilters,
           disabled: model.activeFilterCount === 0
         }}

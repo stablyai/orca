@@ -6,14 +6,14 @@ import {
   validateProfileProjectDomainChanges,
   type ProfileProjectDomainChanges
 } from './profile-project-domain-changes'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 const PROFILE_MOVE_INTENT_VERSION = 1
 const INTENT_FILE_PATTERN = /^[0-9a-f-]{36}\.json$/
 const PROFILE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 
-export type ProfileProjectMoveIdentity = {
+type ProfileProjectMoveIdentity = {
   id: string
   sourceProfileId: string
   targetProfileId: string

@@ -142,7 +142,7 @@ beforeEach(() => {
         : {})
     })
   vi.spyOn(runtime.parts.chats, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([linkedBot(SHARED), linkedBot(OTHER)])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([SHARED, OTHER].map(linkedBot))
   // The shared bot's home, a file outside it, and a symlink in the home that points out.
   homes = { shared: join(directory, 'home-shared'), other: join(directory, 'home-other') }
   mkdirSync(join(homes.shared, 'notes'), { recursive: true })
@@ -162,12 +162,12 @@ beforeEach(() => {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only the folder's path and host.
       return { worktree: { path }, executionHostId: 'local' } as Awaited<
-        ReturnType<OrcaRuntimeService['resolveRuntimeFileTarget']>
+        ReturnType<OrcaRuntimeService['parts']['commands']['resolveRuntimeFileTarget']>
       >
     }
   )
   // What the owner's roster holds: where each bot is linked and what its SOUL.md says.
-  vi.spyOn(runtime.bots, 'roster').mockResolvedValue(
+  vi.spyOn(runtime.parts.bots.records, 'roster').mockResolvedValue(
     [SHARED, OTHER].map((bot) => ({
       id: bot.id,
       name: bot.id,
@@ -609,8 +609,10 @@ describe('the share guard', () => {
     const response = await call('status.get', undefined)
     const status: object | null = response.ok ? Object(response.result) : null
     expect(status).toMatchObject({
-      runtimeId: runtime.getRuntimeId(),
-      capabilities: runtime.getStatus().capabilities,
+      runtimeId: runtime.parts.host.getRuntimeId(),
+      capabilities: runtime.parts.host
+        .getStatus()
+        .capabilities?.filter((name) => name !== 'notifications.desktop-presence.v1'),
       authoritativeWindowId: null,
       liveTabCount: 0,
       liveLeafCount: 0
@@ -665,6 +667,14 @@ describe('the share guard', () => {
         'agentSessionAttachment.uploadCommit',
         'agentSessionAttachment.uploadStart',
         'agentSessionAttachment.uploadStream',
+        'automation.cancelRun',
+        'automation.delete',
+        'automation.list',
+        'automation.rerun',
+        'automation.runNow',
+        'automation.runs',
+        'automation.show',
+        'automation.update',
         'bots.agentChoices',
         'bots.avatar.read',
         'bots.chat.open',
@@ -673,6 +683,8 @@ describe('the share guard', () => {
         'bots.chats',
         'bots.chats.own',
         'bots.chats.search',
+        'bots.chats.share',
+        'bots.connection.set',
         'bots.items.owner.comment',
         'bots.items.owner.list',
         'bots.items.owner.mark',
@@ -683,8 +695,14 @@ describe('the share guard', () => {
         'bots.items.owner.status',
         'bots.list',
         'bots.offer.answer',
+        'bots.plugin.state',
         'bots.roster',
         'bots.session.start',
+        'bots.wishes.decide',
+        'bots.wishes.list',
+        'bots.wishes.say',
+        'bots.wishes.show',
+        'bots.wishes.soulHistory',
         'botShare.provisionPhone',
         'botShare.revokePhone',
         'pairing.getEndpoints',
@@ -694,7 +712,11 @@ describe('the share guard', () => {
         'bots.activity',
         'bots.discord.state',
         'bots.github.state',
+        'bots.lark.state',
         'bots.linear.state',
+        'bots.teams.disconnect',
+        'bots.teams.state',
+        'bots.telegram.state',
         'files.list',
         'files.read',
         'files.readChunk',
@@ -703,6 +725,14 @@ describe('the share guard', () => {
         'files.searchPaths',
         'files.stat',
         'files.watch',
+        'bots.teams.file',
+        'bots.teams.name',
+        'bots.teams.people',
+        'bots.teams.offered',
+        'bots.teams.setUp',
+        'bots.teams.redeem',
+        'bots.teams.cancel',
+        'bots.teams.wait',
         'bots.update'
       ].sort()
     )

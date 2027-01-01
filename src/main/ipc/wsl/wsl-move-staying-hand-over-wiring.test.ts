@@ -2,17 +2,18 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   noteWslHostWorktreeListing,
   setWslHostWorktreeListingListener
 } from '../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import { ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { wslMoveMainPorts } from './wsl-move-main-ports'
 import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'
 
 const mocks = vi.hoisted(() => ({ userDataPath: '', isConnected: false, call: vi.fn() }))
@@ -57,10 +58,15 @@ it.each([true, false])(
       {} as Store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the overlay is waited for.
       {
-        remoteServerLayouts: {
-          partitions: { overlay: { ready: async () => {}, isMoveHandedOver: () => true } }
+        parts: {
+          layout: {
+            remoteServerLayouts: {
+              partitions: { overlay: { ready: async () => {}, isMoveHandedOver: () => true } }
+            }
+          }
         }
-      } as unknown as OrcaRuntimeService
+      } as unknown as OrcaRuntimeService,
+      wslMoveMainPorts()
     )
     const worktrees = [{ id: 'app::/mnt/z/trees/wt', path: '/mnt/z/trees/wt', prunable: true }]
     noteWslHostWorktreeListing(
@@ -104,16 +110,21 @@ it('asks the host to keep a name someone chose there since it listed the workspa
     } as unknown as Store,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the overlay is used.
     {
-      remoteServerLayouts: {
-        partitions: {
-          overlay: {
-            ready: async () => {},
-            isMoveHandedOver: () => false,
-            stageMovedDrafts: () => {}
+      parts: {
+        layout: {
+          remoteServerLayouts: {
+            partitions: {
+              overlay: {
+                ready: async () => {},
+                isMoveHandedOver: () => false,
+                stageMovedDrafts: () => {}
+              }
+            }
           }
         }
       }
-    } as unknown as OrcaRuntimeService
+    } as unknown as OrcaRuntimeService,
+    wslMoveMainPorts()
   )
   const id = 'app::/mnt/z/trees/wt'
   noteWslHostWorktreeListing(
@@ -160,16 +171,21 @@ it.each([
     } as unknown as Store,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the overlay is used.
     {
-      remoteServerLayouts: {
-        partitions: {
-          overlay: {
-            ready: async () => {},
-            isMoveHandedOver: () => false,
-            stageMovedDrafts: () => {}
+      parts: {
+        layout: {
+          remoteServerLayouts: {
+            partitions: {
+              overlay: {
+                ready: async () => {},
+                isMoveHandedOver: () => false,
+                stageMovedDrafts: () => {}
+              }
+            }
           }
         }
       }
-    } as unknown as OrcaRuntimeService
+    } as unknown as OrcaRuntimeService,
+    wslMoveMainPorts()
   )
   noteWslHostWorktreeListing(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the kind is read.

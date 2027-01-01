@@ -10,7 +10,7 @@ import type {
   KernelFrameEvent,
   KernelStartResult,
   PythonEnvironment
-} from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
+} from '#shared/editor/notebooks/notebook-kernel-types'
 import {
   applyNotebookOutput,
   resetNotebookDisplays
@@ -25,6 +25,7 @@ import {
   notebookBinding,
   notebookPathOfKernel,
   queueCells,
+  removeSession,
   renameNotebookSession,
   runningCellKey,
   setEnvironment,
@@ -216,9 +217,11 @@ export function interruptKernel(filePath: string): void {
   const binding = notebookBinding(filePath)
   const session = getSession(filePath)
   const key = runningCellKey(session)
-  if (!binding || key === null) {
-    // Cells waiting for a starting kernel have no execution to interrupt, so drop them instead.
+  // The running cell can catch KeyboardInterrupt and finish successfully.
+  if (session.queue.length > 0) {
     updateSession(filePath, () => ({ queue: [] }))
+  }
+  if (!binding || key === null) {
     return
   }
   void window.api.notebook.interrupt({ kernelId: binding.kernelId })
@@ -372,13 +375,16 @@ useAppStore.subscribe((state, previous) => {
     return
   }
   for (const [filePath, { binding }] of Object.entries(store.getState().sessions)) {
-    if (!state.openFiles.some((file) => file.filePath === filePath)) {
+    // Why: a same-path notebook on another host must not keep this kernel alive.
+    const open = state.openFiles.some(
+      (file) =>
+        file.filePath === filePath &&
+        resolveNotebookExecutionHost(state, file.worktreeId) !== 'remote'
+    )
+    if (!open) {
       currentStarts.delete(binding.kernelId)
       void window.api.notebook.shutdownKernel({ kernelId: binding.kernelId })
-      store.setState(({ sessions }) => {
-        const { [filePath]: _closed, ...rest } = sessions
-        return { sessions: rest }
-      })
+      removeSession(binding)
     }
   }
 })

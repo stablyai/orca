@@ -271,6 +271,7 @@ export async function acquireCodexStructuredSession(input: {
           acquisitions,
           attempt,
           connection,
+          sharedServer: sharedServer(),
           translator,
           dispatchEchoes,
           subagentExecutions,

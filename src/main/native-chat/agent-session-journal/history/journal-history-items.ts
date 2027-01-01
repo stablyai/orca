@@ -1,8 +1,8 @@
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { claudePromptUuidForSubmission } from '../../../claude/structured/lifecycle/claude-structured-session-id'
 import { JOURNAL_KEY_BATCH_KEYS, journalKeyBatch } from './journal-key-batches'
 
@@ -17,7 +17,7 @@ export type JournalHistoryItem = {
   openedTurnIds?: readonly string[]
 }
 
-export type JournalHistoryItemSource = {
+type JournalHistoryItemSource = {
   canonicalItemId: (key: string) => string
   item: (key: string) => AgentJournalRenderItem | null
   presentationRemoved: (key: string) => boolean

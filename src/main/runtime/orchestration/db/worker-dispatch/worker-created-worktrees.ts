@@ -10,7 +10,7 @@ import {
   readCreatedWorktreeEffect,
   resolveCreatedWorkerStartedAt
 } from '../../terminal-authority/release/terminal-less-worker-release'
-import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import { findUnheldExternalWorkerTerminalIds } from './external-worker-terminal-holds'
 
 export type WorkerCreatedWorktree = {

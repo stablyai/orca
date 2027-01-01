@@ -18,7 +18,7 @@ export function useEditorPanelSave({
   // Why the bare context: panels rendered outside the provider (tests, isolated surfaces) just refuse.
   const confirm = useContext(ConfirmationDialogContext)
   const handleSaveForFile = useCallback(
-    async (file: OpenFile | null, content: string): Promise<boolean> => {
+    async (file: OpenFile | null, content: string | undefined): Promise<boolean> => {
       if (!file) {
         return false
       }
@@ -38,7 +38,7 @@ export function useEditorPanelSave({
     [confirm, openFiles, requestRenameForFile]
   )
   const handleSave = useCallback(
-    (content: string): Promise<boolean> => handleSaveForFile(activeFile, content),
+    (content: string | undefined): Promise<boolean> => handleSaveForFile(activeFile, content),
     [activeFile, handleSaveForFile]
   )
   return { handleSave, handleSaveForFile }

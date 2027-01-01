@@ -1,11 +1,11 @@
 /** Read-only export preflight: catalog rows and representable dormant state can migrate; ownership, live leases and untransferred dependencies block. */
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
-import { isLiveSshPtyLease } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { isLiveSshPtyLease } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   OrcadMigrationBlocker,
   OrcadMigrationPreflight
-} from '../../../shared/orcad-migration/orcad-migration-preflight'
+} from '#shared/orcad-migration/orcad-migration-preflight'
 import {
   createOrcadMigrationManifest,
   type OrcadMigrationExportStore

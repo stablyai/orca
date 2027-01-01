@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { OPENCODE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
 import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
@@ -212,6 +212,7 @@ async function startChat(
     kind:
       | 'providerResponseFailed'
       | 'providerSafetyStopped'
+      | 'contextFull'
       | 'providerUnavailable'
       | 'usageLimitReached',
     turn = 'work',
@@ -437,13 +438,15 @@ describe('settleFailedWorkerTurn', () => {
   })
 
   it.each([
-    ['local', false],
-    ['paired', true]
-  ])('fails the Dispatch of a %s worker stopped by a safety check', async (_, paired) => {
+    ['local', 'providerSafetyStopped', false],
+    ['paired', 'providerSafetyStopped', true],
+    ['local', 'contextFull', false],
+    ['paired', 'contextFull', true]
+  ] as const)('fails the Dispatch of a %s worker ended by %s', async (_, kind, paired) => {
     const w = await startChat(paired)
-    await w.failTurn('providerSafetyStopped')
+    await w.failTurn(kind)
     const mail = await w.mail()
-    const failed = { failureKind: 'providerSafetyStopped', outcome: 'failed' }
+    const failed = { failureKind: kind, outcome: 'failed' }
     if (!paired) {
       expect(mail).toMatchObject([failed])
       expect(w.cur().status).toBe('failed')
@@ -484,6 +487,59 @@ describe('settleFailedWorkerTurn', () => {
     expect(w.relayed()[0]?.payload).toContain('usageLimitReached')
     expect(w.target()).toMatchObject({ attachment: { state: 'ready' } })
   })
+
+  it.each(['within-deadline', 'earlier-account', 'late-write'] as const)(
+    'reports a worker quota stop once on %s without sending a second escalation',
+    async (mode) => {
+      const w = await startChat(false, undefined, { enabled: true })
+      const [resetRead, entered] = [deferred<void>(), deferred<void>()]
+      const [resetsAt, turnItemId] = [NOW + 60_000, lane!.turnItemId('work')]
+      rig!.host.deps.adapter.usageLimitResetRead = (id, turn) =>
+        id === SESSION && turn === turnItemId
+          ? (entered.resolve(undefined), resetRead.promise)
+          : undefined
+      const fill = async () => {
+        const fact = agentSessionFailureFact('usageLimitReached', {
+          usageLimit: { window: 'weekly', resetsAt }
+        })
+        const body = {
+          kind: 'status' as const,
+          ...agentSessionFailureWords(fact, { surface: 'row' })
+        }
+        lane!.apply([{ type: 'item.update', item: 'f-work', join: { turn: 'work' }, body }])
+        await w.sink.written?.()
+      }
+      await w.failTurn('usageLimitReached')
+      await entered.promise
+      expect(await rig!.host.usageLimitContinue.disposition(SESSION, 'other-turn')).toBe('ended')
+      const earlier = resetsAt - 30_000
+      if (mode === 'earlier-account') {
+        rig!.host.deps.usageLimitAutoContinue!.earliestSwitchResetAt = () => earlier
+      }
+      if (mode !== 'late-write') {
+        await fill()
+      }
+      resetRead.resolve(undefined)
+      const escalations = await w.mail()
+      expect(escalations).toHaveLength(1)
+      if (mode !== 'late-write') {
+        const iso = new Date(resetsAt).toISOString()
+        expect(escalations[0]).toMatchObject({
+          orcaContinues: true,
+          resetsAt: iso,
+          continuesAt: mode === 'earlier-account' ? new Date(earlier).toISOString() : iso
+        })
+      } else {
+        expect(escalations[0]).not.toHaveProperty('orcaContinues')
+        await fill()
+        const { journal } = await rig!.host.conversation(SESSION)
+        expect([(await journal.reads.usageLimitCut())?.resetsAt, (await w.mail()).length]).toEqual([
+          resetsAt,
+          1
+        ])
+      }
+    }
+  )
 
   it.each(['new generation', 'closed attachment', 'reassigned attachment', 'accepted move'])(
     'discards a remote quota escalation on %s',

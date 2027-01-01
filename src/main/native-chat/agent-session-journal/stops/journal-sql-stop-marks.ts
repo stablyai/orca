@@ -9,7 +9,7 @@ import type {
 } from '../queued-messages/queued-message-pause-marks'
 import type { JournalStopSettleFact } from '../writing/journal-writer-host-facts'
 
-export type JournalSqlStopReads = {
+type JournalSqlStopReads = {
   latestStop: () => Promise<JournalLatestStop | null>
   latestAcceptedSendUnopened: () => Promise<boolean>
 }

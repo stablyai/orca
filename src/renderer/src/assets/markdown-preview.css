@@ -41,20 +41,19 @@
 }
 
 .markdown-preview-search {
-  position: sticky;
-  top: 0;
+  /* Overlay find controls like Monaco/RichMarkdown so Cmd/Ctrl+F cannot shift document content. */
+  position: absolute;
+  top: 8px;
+  right: 12px;
   z-index: 20;
   display: flex;
   align-items: center;
   gap: 0;
   width: fit-content;
-  max-width: min(100%, 460px);
-  margin-left: auto;
-  margin-right: -20px;
-  margin-bottom: 6px;
-  padding: 0 2px 0 4px;
+  max-width: min(calc(100% - 24px), 460px);
+  padding: 4px;
   border: 1px solid var(--border);
-  border-radius: 0 0 0 4px;
+  border-radius: 4px;
   background: var(--background);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
 }
@@ -70,8 +69,9 @@
 }
 
 .markdown-preview-search-status {
-  min-width: 0;
+  min-width: 4rem;
   padding: 0 6px;
+  text-align: right;
   font-size: 12px;
   color: var(--muted-foreground);
   font-variant-numeric: tabular-nums;
@@ -174,28 +174,44 @@
 
 .markdown-annotation-block,
 .markdown-annotation-list-block {
+  /* Why: every block reaches past the quotes around it, so nested notes share the page's rail. */
+  --md-rail-inset: var(--md-nested-rail-inset, 0px);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--md-rail-width);
   /* Why: must equal the 32px in --md-rail-space so the rail fills the body's right padding exactly. */
-  column-gap: 32px;
+  column-gap: calc(32px + var(--md-rail-inset));
   align-items: start;
-  margin-right: calc(-1 * var(--md-rail-space));
+  margin-right: calc(-1 * (var(--md-rail-space) + var(--md-rail-inset)));
 }
 
-/* Why: a nested block's rail stays inside its parent's text column, as before. */
-:is(.markdown-annotation-block, .markdown-annotation-list-block)
-  :is(.markdown-annotation-block, .markdown-annotation-list-block) {
-  margin-right: 0;
-}
+/* Why: 22px fits one add button, so each nesting level has its own. */
+@container markdown-doc (width > 696px) {
+  .markdown-body .markdown-annotation-block > :is(blockquote, [data-callout]),
+  .markdown-annotation-list-content:has(.markdown-annotation-block) {
+    --md-nested-rail-inset: calc(var(--md-rail-inset) + 22px);
+    padding-right: 22px;
+  }
 
-/* Why: an empty nested rail would squeeze quote text; the kept gap still holds the add button. */
-:is(.markdown-annotation-block, .markdown-annotation-list-block)
-  :is(.markdown-annotation-block, .markdown-annotation-list-block):not(
-    .has-review-notes,
-    .is-adding-note
-  ) {
-  grid-template-columns: minmax(0, 1fr) 0px;
+  /* Why: main.css clips open sections, which would cut off their rail. */
+  .markdown-body details[open]::details-content {
+    overflow-x: visible;
+  }
+
+  /* Why: nested cards already fill this stretch of the rail, so the outer block's own go below them. */
+  :is(.markdown-annotation-block, .markdown-annotation-list-block):is(
+      .has-review-notes,
+      .is-adding-note
+    ):has(
+      :is(.markdown-annotation-block, .markdown-annotation-list-block):is(
+        .has-review-notes,
+        .is-adding-note
+      )
+    )
+    > .markdown-annotation-controls {
+    grid-row: 2;
+    margin-top: 8px;
+  }
 }
 
 .markdown-annotation-block > :not(.markdown-annotation-controls),
@@ -220,7 +236,7 @@
 
 .markdown-annotation-controls {
   /* Keep note cards inside source blocks so they share document scrolling. */
-  position: relative;
+  z-index: 1;
   grid-column: 2;
   grid-row: 1;
   min-width: 0;
@@ -230,7 +246,7 @@
 .markdown-annotation-add {
   position: absolute;
   top: 2px;
-  left: -26px;
+  right: calc(var(--md-rail-width) + var(--md-rail-inset) + 6px);
   display: inline-flex;
   width: 20px;
   height: 20px;
@@ -328,6 +344,8 @@
   }
 
   .markdown-annotation-controls {
+    position: relative;
+    z-index: auto;
     margin-top: 6px;
   }
 
@@ -542,11 +560,11 @@
   font-family: var(--markdown-code-font-family, var(--font-mono, monospace));
 }
 
-.markdown-dark .markdown-body code {
+.markdown-dark .markdown-body code:not(pre code) {
   background: rgba(255, 255, 255, 0.1);
 }
 
-.markdown-light .markdown-body code {
+.markdown-light .markdown-body code:not(pre code) {
   background: rgba(0, 0, 0, 0.07);
 }
 
@@ -600,7 +618,8 @@
   top: 0;
   right: 28px;
 }
-.code-block-wrapper:hover .code-block-copy-btn {
+.code-block-wrapper:hover .code-block-copy-btn,
+.code-block-copy-btn:focus-visible {
   opacity: 1;
 }
 .code-block-copy-btn:hover {
@@ -643,7 +662,6 @@
 }
 
 /* GFM supplies checkbox inputs; suppress duplicate browser markers. */
-.markdown-body ul.contains-task-list,
 .markdown-body li.task-list-item {
   list-style: none;
 }
@@ -718,6 +736,21 @@
   font-size: 0.95em;
 }
 
+/* Why: a table wider than the pane scrolls on its own instead of squeezing its columns. */
+.markdown-table-scroll {
+  margin: 0.95em 0;
+  overflow-x: auto;
+}
+
+.markdown-table-scroll > table {
+  margin: 0;
+}
+
+.markdown-table-scroll td[style*='--md-column-min'],
+.markdown-table-scroll th[style*='--md-column-min'] {
+  min-width: var(--md-column-min);
+}
+
 .markdown-body th,
 .markdown-body td {
   padding: 8px 14px;
@@ -787,10 +820,12 @@
   overflow-wrap: anywhere;
 }
 
-.markdown-preview table[data-preview-table-start='false'] {
+.markdown-table-scroll:has(> table[data-preview-table-start='false']) {
   margin-top: 0;
 }
 
-.markdown-preview table[data-preview-table-end='false'] {
+/* Pieces scroll together, so only the last one shows a scroll bar. */
+.markdown-table-scroll:has(> table[data-preview-table-end='false']) {
   margin-bottom: 0;
+  scrollbar-width: none;
 }

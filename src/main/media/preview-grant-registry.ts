@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
-import type { LocalFileAccess } from '../../shared/file-access/local-file-access'
-import { MEDIA_PREVIEW_SCHEME } from '../../shared/file-preview/media-preview-scheme'
-import { isDocumentPreview, type FilePreview } from '../../shared/file-preview/file-preview-kind'
-import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
+import { MEDIA_PREVIEW_SCHEME } from '#shared/file-preview/media-preview-scheme'
+import { isDocumentPreview, type FilePreview } from '#shared/file-preview/file-preview-kind'
+import type { RemoteFilePreviewAddress } from '#shared/file-preview/remote-file-preview-address'
 import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
 import {
   RemotePreviewGrantLapsedError,
@@ -19,8 +19,8 @@ export type LocalPreviewTarget = {
   connectionId?: string
   access?: LocalFileAccess
 }
-export type RemotePreviewTarget = { remote: RemoteFilePreviewAddress }
-export type PreviewTarget = LocalPreviewTarget | RemotePreviewTarget
+type RemotePreviewTarget = { remote: RemoteFilePreviewAddress }
+type PreviewTarget = LocalPreviewTarget | RemotePreviewTarget
 export type PreviewGrant = {
   target: PreviewTarget
   store: Store
@@ -36,7 +36,7 @@ export type PreviewGrant = {
   renewal?: Promise<RemoteFilePreviewAddress>
 }
 /** A remote file's version together with the address that saw it. */
-export type RemotePreviewVersion = {
+type RemotePreviewVersion = {
   remote: RemoteFilePreviewAddress
   snapshot: RemotePreviewFileSnapshot
 }
@@ -229,9 +229,7 @@ async function callRemotePreview<T>(
   }
 }
 
-export type RemotePreviewReader = <T>(
-  call: (remote: RemoteFilePreviewAddress) => Promise<T>
-) => Promise<T>
+type RemotePreviewReader = <T>(call: (remote: RemoteFilePreviewAddress) => Promise<T>) => Promise<T>
 
 /**
  * Host calls for one response that serves `served`: they stay on the grant that saw that version

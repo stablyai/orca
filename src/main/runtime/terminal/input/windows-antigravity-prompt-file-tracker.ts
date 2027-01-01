@@ -2,20 +2,17 @@ import { lstat, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
-} from '../../../../shared/file-write/windows-transient-lock-removal'
+} from '#shared/file-write/windows-transient-lock-removal'
 import { daemonRuntimeDirFor } from '../../../daemon/endpoint/publication/daemon-runtime-dir'
 
 export const WINDOWS_ANTIGRAVITY_PROMPT_DIR_NAME = 'orca-antigravity-prompts'
 export const WINDOWS_ANTIGRAVITY_PROMPT_FILE_PREFIX = 'prompt-'
 export const WINDOWS_ANTIGRAVITY_PROMPT_STALE_MS = 60 * 60 * 1000
-export const WINDOWS_ANTIGRAVITY_PROMPT_CONSUMED_GRACE_MS = 2 * 60 * 1000
+const WINDOWS_ANTIGRAVITY_PROMPT_CONSUMED_GRACE_MS = 2 * 60 * 1000
 
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000
 const FAILED_DELETE_RETRY_MS = 60 * 1000
@@ -54,7 +51,7 @@ function isTransientLockError(error: unknown): boolean {
 }
 
 /** Single-file removal: Node ignores rm maxRetries without recursive: true, so retry Windows locks explicitly. */
-export async function removeWindowsAntigravityPromptFile(filePath: string): Promise<boolean> {
+async function removeWindowsAntigravityPromptFile(filePath: string): Promise<boolean> {
   const maxAttempts = process.platform === 'win32' ? WINDOWS_RM_MAX_RETRIES + 1 : 1
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {

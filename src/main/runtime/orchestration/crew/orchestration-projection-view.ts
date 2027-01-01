@@ -21,6 +21,7 @@ export type OrchestrationProjectionReads = OrchestrationDbConnection & {
     | 'getLatestDispatchForTerminal'
     | 'hasRecordedStructuredWorkerSession'
     | 'listSessionDispatchesForPresentation'
+    | 'latestSettledAssignments'
   >
   workerTerminals: Pick<
     WorkerTerminalStore,
@@ -69,7 +70,9 @@ export class OrchestrationProjectionView implements OrchestrationProjectionReads
         this.orchestration.dispatchLookup.hasRecordedStructuredWorkerSession(session, process)
       ),
     listSessionDispatchesForPresentation: (now, sessions) =>
-      this.facts.candidates.sessions(now, sessions)
+      this.facts.candidates.sessions(now, sessions),
+    latestSettledAssignments: (sessions) =>
+      this.orchestration.dispatchLookup.latestSettledAssignments(sessions)
   }
 
   readonly workerTerminals: OrchestrationProjectionReads['workerTerminals'] = {

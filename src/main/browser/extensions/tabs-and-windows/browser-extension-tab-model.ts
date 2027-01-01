@@ -1,5 +1,5 @@
 /// <reference types="chrome" />
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { webContents } from 'electron'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { closeBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-close'
@@ -194,9 +194,10 @@ export function listBrowserExtensionTabs(sess: Electron.Session): BrowserExtensi
 /** A tab the caller may touch: it must live in the caller's session. */
 export function requireCallerTab(
   caller: BrowserExtensionCaller,
-  tabId: number
+  tabId: number,
+  resolve = resolveBrowserExtensionTab
 ): BrowserExtensionTabEntry {
-  const entry = resolveBrowserExtensionTab(tabId)
+  const entry = resolve(tabId)
   if (!entry || entry.contents.session !== caller.session) {
     throw new BrowserExtensionApiError(`No tab with id: ${tabId}.`)
   }

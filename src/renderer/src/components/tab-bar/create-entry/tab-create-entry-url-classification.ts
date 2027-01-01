@@ -5,10 +5,10 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   classifySchemeLessLocalDevAddress,
   LOCAL_DOMAIN_PATTERN
-} from '../../../../../shared/browser/navigation/browser-url'
-import { IPV4_PATTERN } from '../../../../../shared/browser/navigation/http-default-local-host'
-import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+} from '#shared/browser/navigation/browser-url'
+import { IPV4_PATTERN } from '#shared/browser/navigation/http-default-local-host'
+import { parseLocalFileUrl } from '#shared/file-links/html-file-url'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const HOST_FILE_EXTENSIONS = new Set([
   'css',
@@ -32,16 +32,16 @@ const BRACKETED_IPV6_ATTEMPT_PATTERN = /^\[[0-9a-f:]+\](?::[^/?#]*)?(?:[/?#].*)?
 const SCHEME_PREFIX_PATTERN = /^[a-z][a-z0-9+.-]*:/i
 const SCHEME_WITH_SLASHES_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i
 
-export type ExplicitUrlClassification =
+type ExplicitUrlClassification =
   | { kind: 'blocked'; message: string }
   | { kind: 'explicit-url'; url: string }
   | { kind: 'file-url'; filePath: string; hash?: string }
 
-export type HostUrlClassification =
+type HostUrlClassification =
   | { kind: 'blocked'; message: string }
   | { kind: 'host-url'; url: string }
 
-export type HostUrlClassificationOptions = {
+type HostUrlClassificationOptions = {
   /** Require a listed suffix even without a path, so `App.vue` is not a host. */
   requireListedDomain?: boolean
 }
@@ -67,7 +67,7 @@ function parseHttpUrl(query: string, t?: Translate): ExplicitUrlClassification {
   }
 }
 
-export type ListedDomainParserStatus = 'idle' | 'loading' | 'loaded' | 'failed'
+type ListedDomainParserStatus = 'idle' | 'loading' | 'loaded' | 'failed'
 
 const PARSER_RETRY_COOLDOWN_MS = 5_000
 

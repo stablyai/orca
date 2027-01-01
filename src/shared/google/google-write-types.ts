@@ -14,6 +14,8 @@ export type GmailDraftView = {
   kind: 'new' | 'reply' | 'forward'
   /** True when --draft revised an existing draft. */
   updated: boolean
+  /** The mail a new reply answers is in Spam, where Gmail hides it from the thread. */
+  answersSpam?: boolean
   attachments: string[]
   link: string
 }
@@ -27,6 +29,11 @@ export type GmailSendView = {
   bcc: string[]
   subject: string
 }
+
+export type GmailTrashDraftView = Pick<
+  GmailDraftView,
+  'account' | 'ref' | 'to' | 'cc' | 'bcc' | 'subject'
+>
 
 export type GmailModifyView = {
   account: string

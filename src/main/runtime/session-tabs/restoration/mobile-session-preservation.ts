@@ -1,4 +1,4 @@
-import { isStructuredAgentSessionHostTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { isStructuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import {
   normalizeMobileSessionTabSelection,
   preserveLegacyPendingNavigation,
@@ -10,12 +10,12 @@ import type { RendererRetiredTerminalTabs } from './renderer-retired-terminal-ta
 import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
 import { shouldPreserveServerBrowserSessionTab } from '../../session-lifecycle/projection/server-popup-browser-tabs'
 import type { RuntimeBrowserClientPage } from '../../browser/client-pages/runtime-browser-page-registry'
-import { sameRuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { sameRuntimeBrowserPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   appendChatTabOrder,
   clearAppendToGroup,
@@ -29,7 +29,7 @@ import {
   collectBrowserGroupAssignment
 } from '../../session-lifecycle/projection/mobile-session-browser-group-projection'
 
-export type HeadlessMobileTabPreservationHost = {
+type HeadlessMobileTabPreservationHost = {
   getClientPage(browserPageId: string): RuntimeBrowserClientPage | undefined
   hasOffscreenBrowserBackend(): boolean
   getBrowserBridge(): Parameters<typeof shouldPreserveServerBrowserSessionTab>[0]['bridge']

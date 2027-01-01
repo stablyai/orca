@@ -42,9 +42,6 @@ export class DaemonRequestTimeoutError extends DaemonProtocolError {
   }
 }
 
-/** Route an unresponsive but still-connected daemon through legacy reconnect matching. */
-export const DAEMON_UNAVAILABLE_RECONNECT_MESSAGE = 'Daemon temporarily unavailable; reconnect'
-
 export class SessionNotFoundError extends Error {
   constructor(sessionId: string) {
     super(`Session not found: ${sessionId}`)

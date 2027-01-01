@@ -1,12 +1,12 @@
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import {
   isOrcaSessionId,
   parseOrcaSessionAddress,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
-import { isTerminalHandle } from '../../../shared/terminal/terminal-handle-prefix'
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { AGENT_CONVERSATION_REFUSAL_CODES as CODES } from '../../../shared/agent-conversations/agent-conversation-contracts'
+} from '#shared/agent-session/identity/orca-session-address'
+import { isTerminalHandle } from '#shared/terminal/terminal-handle-prefix'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { AGENT_CONVERSATION_REFUSAL_CODES as CODES } from '#shared/agent-conversations/agent-conversation-contracts'
 import { lookupOrcaAgentSession } from '../orchestration/mailbox/routing/structured-session-mail-address'
 import {
   conversationRecordReader,
@@ -33,7 +33,7 @@ export type ResolvedAgentConversation =
  *  store alone, then this host's terminal agent ids. Resolution reads records only; it never
  *  needs, starts or wakes a running agent. */
 export async function resolveAgentConversation(
-  runtime: { openAgentSessionRecordStore(): Promise<AgentSessionRecordStore> },
+  host: { openAgentSessionRecordStore(): Promise<AgentSessionRecordStore> },
   input: string
 ): Promise<ResolvedAgentConversation> {
   const text = input.trim()
@@ -46,7 +46,7 @@ export async function resolveAgentConversation(
   const id = orcaSessionIdOf(text)
   const store =
     readAgentSessionRecordStore() ??
-    (await runtime
+    (await host
       .openAgentSessionRecordStore()
       .then(conversationRecordReader)
       .catch(() => null))
@@ -122,6 +122,16 @@ function orcaSessionIdOf(text: string): OrcaSessionId | null {
     : isOrcaSessionId(bare)
       ? bare
       : null
+}
+
+export function terminalAgentSendRefusal(orcaSessionId: OrcaSessionId): AgentConversationRefusal {
+  return new AgentConversationRefusal(
+    CODES.terminalUnsupported,
+    `Agent ${orcaSessionId} is a terminal agent. Nothing was sent. ` +
+      `For a connected terminal, find \`terminalHandle\` in \`orca agent show ${ORCA_SESSION_ADDRESS_PREFIX}${orcaSessionId} --json\`. ` +
+      'From another Orca terminal, run `orca orchestration send --to <handle> --subject <topic> --body <text>`. ' +
+      'For a paired server, add `--environment <server>` to `agent show` and `--on <server>` to `orchestration send`.'
+  )
 }
 
 function providerIdRefusal(

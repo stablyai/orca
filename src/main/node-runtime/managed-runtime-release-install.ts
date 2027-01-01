@@ -1,20 +1,25 @@
 // Verify/start in staging, then publish by rename; commit precedes cleanup so later failures cannot undo installation.
 
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { chmod, lstat, mkdir, rename, rm, statfs } from 'node:fs/promises'
+import { access, chmod, lstat, mkdir, rename, rm, statfs } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail,
   stripAnsiControlSequences
-} from '../../shared/source-control/ai/generation/commit-message-agent-output'
-import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installation/managed-runtime-install'
+} from '#shared/source-control/ai/generation/commit-message-agent-output'
+import type {
+  ManagedRuntimeInstallFailure,
+  ManagedRuntimeOperation
+} from '#shared/agent-launch/installation/managed-runtime-install'
+import { connectionFailure } from '../network/connection-failure'
+import { isRetryableDownloadError, type HttpStatusError } from '../network/transient-download-error'
+import { findInErrorChain } from '../provider-process/provider-error-chain'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
-import { formatFileSize } from '../../shared/text/format-bytes'
-import { errorMessage } from '../../shared/errors/error-message'
+import { formatFileSize } from '#shared/text/format-bytes'
+import { errorMessage } from '#shared/errors/error-message'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import {
-  resolveInstalledRuntimeRelease,
   ManagedRuntimeStartError,
   RUNTIME_RELEASE_RECEIPT,
   writeRuntimeReleaseReceipt,
@@ -23,11 +28,13 @@ import {
   type ManagedRuntimePin,
   type ManagedRuntimeStartFailure
 } from './managed-runtime-release'
+import { resolveInstalledRuntimeReleaseAsync } from './managed-runtime-release-async'
 import { verifyFileSha256 } from './pinned-runtime-materializer'
 import { extractPinnedZipMembers } from './pinned-zip-members'
 import { publishRuntimeRelease } from './managed-runtime-release-publication'
 import {
   downloadFailureMessage,
+  ReleaseMismatchError,
   downloadVerifiedArchive,
   extractRuntimeArchive,
   RUNTIME_ARCHIVE_RETRY_DELAYS_MS
@@ -39,7 +46,7 @@ const PROGRESS_INTERVAL_MS = 250
 const UNPACKED_RATIO = 3
 const EXTRACT_TIMEOUT_MS = 10 * 60_000
 
-export type RuntimeReleaseInstall = {
+type RuntimeReleaseInstall = {
   agent: string
   runtime: Pick<ManagedRuntime, 'label' | 'validate' | 'prepare'>
   root: string
@@ -54,14 +61,21 @@ export type RuntimeReleaseInstall = {
   commit: () => void
 }
 
+async function pathExists(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false
+  )
+}
+
 export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promise<void> {
   const { agent, root, pin, signal, publish } = input
   const { label } = input.runtime
   const folder = join(root, pin.version)
   await mkdir(root, { recursive: true })
-  if (existsSync(folder)) {
-    const receiptCurrent = (): boolean =>
-      resolveInstalledRuntimeRelease(root, pin).release?.current === true
+  if (await pathExists(folder)) {
+    const receiptCurrent = async (): Promise<boolean> =>
+      (await resolveInstalledRuntimeReleaseAsync(root, pin)).release?.current === true
     publish({ phase: 'verifying' })
     // Without member hashes, only a receipt for this exact archive proves a copy whole.
     const whole =
@@ -74,11 +88,11 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
               return false
             }
           )
-        : receiptCurrent()
+        : await receiptCurrent()
     if (whole) {
       await validate(input, folder)
       signal.throwIfAborted()
-      if (!receiptCurrent()) {
+      if (!(await receiptCurrent())) {
         // Complete members without a valid receipt need repair to escape damaged status.
         await rm(join(folder, RUNTIME_RELEASE_RECEIPT), { force: true })
         await writeRuntimeReleaseReceipt(folder, pin)
@@ -139,7 +153,7 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
           (file) => file.size === pin.archiveBytes,
           () => false
         ))
-      const Failure = whole ? ArchiveHashMismatchError : Error
+      const Failure = whole ? ArchiveHashMismatchError : ArchiveDownloadError
       throw new Failure(downloadFailureMessage(label, error), { cause: error })
     })
     publish({ phase: 'extracting', downloadedBytes: pin.archiveBytes })
@@ -159,7 +173,7 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     input.commit()
   } finally {
     // Preserve the displaced copy if a filesystem failure also prevents restoration.
-    if (published || !existsSync(previous)) {
+    if (published || !(await pathExists(previous))) {
       await rm(staging, { recursive: true, force: true })
     }
   }
@@ -196,7 +210,8 @@ async function extractWholeArchive(
   signal.throwIfAborted()
   if (result.code !== 0 || result.timedOut) {
     const detail = (result.stderr || result.stdout).trim()
-    throw new Error(`Couldn't unpack the ${label} download.${detail ? ` ${detail}` : ''}`)
+    const text = `Couldn't unpack the ${label} download.${detail ? ` ${detail}` : ''}`
+    throw /no space left on device/i.test(detail) ? new DiskSpaceError(text) : new Error(text)
   }
   // The archive is no longer needed once unpacked; free its space before checking.
   await rm(archive, { force: true })
@@ -211,8 +226,9 @@ function assertFreeSpace(
   const manual = needed + FREE_SPACE_MARGIN_BYTES
   if (automaticMargin === undefined) {
     if (available !== null && available < manual) {
-      throw new Error(
-        `${label} needs ${formatFileSize(manual, 'up')} of free disk space to install.`
+      throw new DiskSpaceError(
+        `${label} needs ${formatFileSize(manual, 'up')} of free disk space to install.`,
+        manual
       )
     }
     return
@@ -232,6 +248,15 @@ function assertFreeSpace(
 
 /** The whole archive downloaded and its hash isn't the pinned one: the release itself differs. */
 class ArchiveHashMismatchError extends Error {}
+class ArchiveDownloadError extends Error {}
+class DiskSpaceError extends Error {
+  constructor(
+    message: string,
+    readonly neededBytes?: number
+  ) {
+    super(message)
+  }
+}
 
 /** The downloaded release ran in its check and refused to start, or answered as another version. */
 class RuntimeStartRefusedError extends Error {
@@ -250,6 +275,55 @@ export function isFinalInstallFailure(error: unknown): boolean {
   return (
     error instanceof ArchiveHashMismatchError ||
     (error instanceof RuntimeStartRefusedError && error.ranAndRefused)
+  )
+}
+
+/** Only what the error's type proves; anything else is `other`. */
+export function installFailureKind(
+  error: unknown
+): 'checksum' | 'disk' | 'download_failed' | 'other' {
+  if (error instanceof DiskSpaceError || storageCapacityErrorCode(error) !== null) {
+    return 'disk'
+  }
+  return error instanceof ArchiveHashMismatchError
+    ? 'checksum'
+    : error instanceof ArchiveDownloadError
+      ? 'download_failed'
+      : 'other'
+}
+
+/** The cause a client can put in its own words, and only what the error proves. */
+export function installFailureForClients(error: unknown): ManagedRuntimeInstallFailure | null {
+  if (installFailureKind(error) === 'disk') {
+    const needed = error instanceof DiskSpaceError ? error.neededBytes : undefined
+    return { code: 'disk', ...(needed !== undefined && { neededBytes: needed }) }
+  }
+  return isNetworkFailure(error) ? { code: 'network' } : null
+}
+
+// The release lacks the file, which no better connection changes.
+const MISSING_FILE_STATUSES = new Set([404, 410])
+
+function isNetworkFailure(error: unknown): boolean {
+  const cause = error instanceof ArchiveDownloadError ? error.cause : error
+  // A body of another size with a wrong hash is a cut-off download or a proxy's own page.
+  if (error instanceof ArchiveDownloadError && isChecksumMismatch(cause)) {
+    return true
+  }
+  if (cause instanceof ReleaseMismatchError) {
+    return false
+  }
+  // `<`: a proxy answered the lookup with its own page instead of JSON.
+  return (
+    isRetryableDownloadError(cause) ||
+    connectionFailure(cause) !== null ||
+    findInErrorChain(cause, (link: HttpStatusError) =>
+      (link.httpStatusCode !== undefined && !MISSING_FILE_STATUSES.has(link.httpStatusCode)) ||
+      link.name === 'TimeoutError' ||
+      /net::ERR_|fetch failed|(?:Unexpected|Unrecognized) token '<'/.test(link.message)
+        ? true
+        : undefined
+    ) === true
   )
 }
 

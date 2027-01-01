@@ -1,11 +1,9 @@
-import {
-  sanitizeCrashReportBreadcrumbs,
-  sanitizeCrashReportDetails
-} from '../../../shared/crash-reporting/crash-report-redaction'
+import { sanitizeCrashReportBreadcrumbs } from '#shared/crash-reporting/crash-breadcrumb-redaction'
+import { sanitizeCrashReportDetails } from '#shared/crash-reporting/crash-report-redaction'
 import type {
   CrashReportBreadcrumbData,
   CrashReportBreadcrumb
-} from '../../../shared/crash-reporting/crash-reporting'
+} from '#shared/crash-reporting/crash-reporting'
 
 const MAX_BREADCRUMBS = 30
 const MAX_RETAINED_BREADCRUMBS = 10
@@ -297,10 +295,15 @@ export function getCrashBreadcrumbSnapshot(reporterOrigin?: string): CrashReport
     isVisibleToReporter(breadcrumb, reporterOrigin)
   )
   const recent = visibleReportWindow(visibleRecent, MAX_BREADCRUMBS - retained.length)
-  return [...retained, ...recent]
-    .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-    .map((breadcrumb) => ({
-      ...breadcrumb,
-      ...(breadcrumb.data ? { data: { ...breadcrumb.data } } : {})
-    }))
+  return (
+    [...retained, ...recent]
+      // ISO-8601 UTC timestamps sort identically in ASCII order without pulling Intl into the daemon.
+      .sort((left, right) =>
+        left.createdAt < right.createdAt ? -1 : left.createdAt > right.createdAt ? 1 : 0
+      )
+      .map((breadcrumb) => ({
+        ...breadcrumb,
+        ...(breadcrumb.data ? { data: { ...breadcrumb.data } } : {})
+      }))
+  )
 }

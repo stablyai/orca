@@ -30,7 +30,7 @@ export function openAttentionUpdate(
       return
     }
     state.setUpdateCardCollapsed(false)
-  } else if (id === 'servers') {
+  } else if (id === 'servers' || id === 'outdated-servers') {
     state.setRemoteServerUpdateDialogOpen(true)
   } else if (id === 'wsl-runtime') {
     // One host opens its own row, with Update; several open the WSL hosts list.

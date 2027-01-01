@@ -1,10 +1,10 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { parseAppSshPtyId } from '../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { getPtyExecutionHost } from '../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 import {
   executionHostOfPartition,
   type WorkspaceSessionPartitionId
-} from '../../../shared/workspace-session/teammate-homes-session-partition'
+} from '#shared/workspace-session/teammate-homes-session-partition'
 import { hasLiveOrUnprovenDaemonInDir } from '../../daemon/endpoint/publication/daemon-live-endpoint-scan'
 import { getDaemonRuntimeDirPath } from '../../daemon/launch/daemon-launch-paths'
 import { relayRuntimeDirFor } from '../../daemon/provider-relay/lazy-relay-daemon-host'
@@ -23,7 +23,7 @@ function isLocalPersistedPtyId(ptyId: string | null | undefined): boolean {
   return host === null || host === LOCAL_EXECUTION_HOST_ID
 }
 
-export function hasPersistedLocalPtys(store: Store): boolean {
+function hasPersistedLocalPtys(store: Store): boolean {
   const partitionIds: readonly WorkspaceSessionPartitionId[] =
     typeof store.getAllWorkspaceSessionPartitionIds === 'function'
       ? store.getAllWorkspaceSessionPartitionIds()

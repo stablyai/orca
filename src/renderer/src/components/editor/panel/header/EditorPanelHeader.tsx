@@ -1,9 +1,10 @@
-import type { GitExecutableBitChange } from '../../../../../../shared/git/status/git-status-types'
-import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import type { GitExecutableBitChange } from '#shared/git/status/git-status-types'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useMemo, useRef } from 'react'
 import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publish-flow'
-import { Eye } from 'lucide-react'
+import { Copy, Eye } from 'lucide-react'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -61,6 +62,7 @@ type EditorPanelHeaderProps = GitExecutableBitChange & {
   sideBySide: boolean
   openFileState: EditorHeaderOpenFileState
   onCopyPath: () => void
+  onCopyMarkdown?: () => void
   onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich') => void
   onOpenPreview: () => void
   onOpenMarkdownPreview: () => void
@@ -100,6 +102,7 @@ export function EditorPanelHeader({
   openFileState,
   executableBitChange,
   onCopyPath,
+  onCopyMarkdown,
   onOpenDiffTargetFile,
   onOpenPreview,
   onOpenMarkdownPreview,
@@ -237,7 +240,15 @@ export function EditorPanelHeader({
           activeFile.mode === 'edit' ||
           activeFile.mode === 'markdown-preview' ||
           (isSingleDiff && openFileState.canOpen) ? (
-            <EditorFileLocationMenuItems file={activeFile} onCopyPath={onCopyPath} />
+            <>
+              <EditorFileLocationMenuItems file={activeFile} onCopyPath={onCopyPath} />
+              {onCopyMarkdown ? (
+                <DropdownMenuItem onSelect={onCopyMarkdown}>
+                  <Copy />
+                  {t('editor.panelHeader.copyAsMarkdown', 'Copy as Markdown')}
+                </DropdownMenuItem>
+              ) : null}
+            </>
           ) : undefined
         }
         reloadAction={reloadControls.menuItem}

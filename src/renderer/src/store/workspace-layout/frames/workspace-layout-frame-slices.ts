@@ -1,21 +1,25 @@
 // Build main-owned frame slices through Serializer/restore builders; global selection stays window-owned, remote server workspaces mirror-owned. Sleeping/closed records, default marks and startup reattach remain outside frames.
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { pendingShownTabId } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type {
   CarriedSessionFields,
   DesktopLayoutView,
   LayoutContentFacts
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { workspaceLayoutModelFromPublished } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { saveWorkspaceLayout } from '../../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { workspaceLayoutModelFromPublished } from '#shared/workspace-layout/published-layout/workspace-layout-from-published'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { projectHydratedBrowserSession } from '../../slices/browser/hydration/browser-hydration-state'
 import { buildHydratedEditorSessionState } from '../../slices/editor/hydration/hydrated-editor-session-state'
 import { editorPlacementIndex } from '../../slices/editor/tabs/workspace-editor-files'
 import { migrateHydratedEditorTabsAndGroups } from '../../slices/editor/file-ids/hydrated-editor-file-ids'
 import { buildHydratedTabState } from '../../slices/tabs/tabs-hydration'
-import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-id-index'
+import { buildByIdIndex } from '#shared/collections/first-row-by-id-index'
 import { restoreActiveTabIdByWorktree } from '../../terminals/hydration/workspace-terminal-active-tabs'
 import { buildWorkspaceTerminalLayoutPlan } from '../../terminals/hydration/workspace-terminal-layout-plan'
 import { buildWorkspaceTerminalRowPlan } from '../../terminals/hydration/workspace-terminal-row-plan'
@@ -59,6 +63,7 @@ export type LayoutFrameSlices = Pick<
   | 'activeFileIdByWorktree'
   | 'browserTabsByWorktree'
   | 'browserPagesByWorkspace'
+  | 'browserAnnotationsByPageId'
   | 'remoteBrowserPageHandlesByPageId'
   | 'activeBrowserTabIdByWorktree'
   | 'activeTabTypeByWorktree'
@@ -90,7 +95,8 @@ function stampExecutionHosts(
   )
 }
 
-/** A group shows the view's tab, else its most recently active surviving tab, else its first. */
+/** A group shows the view's tab, else the one it is opening (it may have replaced the view's
+ *  preview), else its most recently active surviving tab, else its first. */
 function withShownTabs(
   groupsByWorktree: AppState['groupsByWorktree']
 ): AppState['groupsByWorktree'] {
@@ -102,7 +108,7 @@ function withShownTabs(
           return group
         }
         const recent = group.recentTabIds ?? []
-        const activeTabId = recent.at(-1) ?? group.tabOrder[0]!
+        const activeTabId = pendingShownTabId(group.tabOrder) ?? recent.at(-1) ?? group.tabOrder[0]!
         const recentTabIds =
           recent.at(-1) === activeTabId
             ? recent
@@ -206,9 +212,31 @@ function buildLayoutFrameSlicesTitledBy(
     // A frame redraws the window's own selection: one it never made stays none.
     { unchosenStaysUnset: true }
   )
+  let browserAnnotationsByPageId = browser.browserAnnotationsByPageId
+  for (const layout of Object.values(layouts)) {
+    if (!layout.browserAnnotationsByPageId) {
+      continue
+    }
+    for (const [pageId, notes] of Object.entries(layout.browserAnnotationsByPageId)) {
+      if (notes.length > 0 && !browserAnnotationsByPageId[pageId]?.length) {
+        if (browserAnnotationsByPageId === browser.browserAnnotationsByPageId) {
+          browserAnnotationsByPageId = { ...browser.browserAnnotationsByPageId }
+        }
+        browserAnnotationsByPageId[pageId] = [...notes]
+      }
+    }
+  }
   const editorTabs = {
     ...tabs,
     ...migrateHydratedEditorTabsAndGroups(tabs, editor.editorFileIdMigrationsByWorktree)
+  }
+  // This build's own records: each tab a paired server's frame draws knows it came from there.
+  for (const tab of Object.keys(layouts).flatMap(
+    (k) => editorTabs.unifiedTabsByWorktree[k] ?? []
+  )) {
+    if (parseExecutionHostId(tab.executionHostId)?.kind === 'runtime') {
+      tab.serverEntityId = tab.entityId
+    }
   }
   return {
     tabsByWorktree: rows.tabsByWorktree,
@@ -223,6 +251,7 @@ function buildLayoutFrameSlicesTitledBy(
     activeFileIdByWorktree: editor.state.activeFileIdByWorktree,
     browserTabsByWorktree: browser.browserTabsByWorktree,
     browserPagesByWorkspace: browser.browserPagesByWorkspace,
+    browserAnnotationsByPageId,
     remoteBrowserPageHandlesByPageId: browser.remoteBrowserPageHandlesByPageId,
     activeBrowserTabIdByWorktree: browser.activeBrowserTabIdByWorktree,
     activeTabTypeByWorktree: browser.activeTabTypeByWorktree

@@ -1,7 +1,7 @@
 import {
   CODEX_MINIMUM_SUPPORTED_VERSION,
   parseCodexCliVersion
-} from '../../../../shared/agent-launch/startup/codex-cli-installation'
+} from '#shared/agent-launch/startup/codex-cli-installation'
 import {
   checkAgentCliVersion,
   readAgentCliVersion,
@@ -17,7 +17,7 @@ import {
 export const readCodexCliVersion: AgentCliVersionReader = (input) =>
   readAgentCliVersion(input, parseCodexCliVersion)
 
-export async function requireSupportedCodexCli(
+async function requireSupportedCodexCli(
   input: Parameters<AgentCliVersionReader>[0],
   readVersion: AgentCliVersionReader = readCodexCliVersion
 ): Promise<string | null> {

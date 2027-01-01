@@ -1,7 +1,7 @@
-import type { ClaudeManagedAccountSummary } from '../../../shared/agent-accounts/managed-account-types'
-import { claudeAccountIdentityKey } from '../../../shared/claude-account-identity'
+import type { ClaudeManagedAccountSummary } from '#shared/agent-accounts/managed-account-types'
+import { claudeAccountIdentityKey } from '#shared/claude-account-identity'
 
-export type ClaudeAccountIdentityCandidate = {
+type ClaudeAccountIdentityCandidate = {
   email: string | null
   organizationUuid: string | null
   managedAuthRuntime: 'host' | 'wsl'

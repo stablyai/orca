@@ -1,13 +1,11 @@
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import type { Repo } from '#shared/repository/repo-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
+import { gitRepoAccessDenied } from '../../git/repositories/discovery/git-repo-access-denied'
 import { getRepoName } from '../../git/repositories/repository-name'
-import {
-  isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { findProjectAtSameRealPath } from '../../workspaces/catalog/project-realpath-identity'
 import { matchLinkedWorktreeMainCheckout } from '../../workspaces/catalog/linked-worktree-main-checkout'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
@@ -16,6 +14,11 @@ import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-
 import { createLocalProjectRecord } from '../../workspaces/catalog/local-project-record'
 import { hasGitMarker } from '../../runtime/files/server-browse/browse-git-repo-marker'
 import { reopenProjectAsFolder } from '../../workspaces/catalog/reopen-project-as-folder'
+import { errorMessage } from '#shared/errors/error-message'
+import {
+  admitProjectFolder,
+  type ProjectFolderAdmission
+} from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
 
 export async function addLocalRepoFromPath(
@@ -25,8 +28,17 @@ export async function addLocalRepoFromPath(
   displayName?: string,
   options?: { preserveExistingKind?: boolean; keepFolderKind?: boolean }
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
-  const path = withoutWin32Namespace(requestedPath)
   const repoKind = kind === 'folder' ? 'folder' : 'git'
+  let admitted: ProjectFolderAdmission
+  try {
+    admitted = await admitProjectFolder(store, withoutWin32Namespace(requestedPath))
+  } catch (error) {
+    return { error: errorMessage(error) }
+  }
+  if (admitted.saved) {
+    return { repo: admitted.saved, alreadyExisted: true }
+  }
+  const path = admitted.folder
   if (repoKind === 'git') {
     await awaitWindowsHostGitEnvironmentReady({ cwd: path })
   }
@@ -36,6 +48,7 @@ export async function addLocalRepoFromPath(
       error:
         gitInfo.ownershipError ??
         (await describeWslUncAccessDenied(path, store.getSettings())) ??
+        (await gitRepoAccessDenied(path))?.message ??
         `Not a valid git repository: ${path}`
     }
   }
@@ -70,10 +83,9 @@ export async function addLocalRepoFromPath(
       return { repo: existingAfterRootResolve, alreadyExisted: true }
     }
   }
-  const existingAtRealPath = await findProjectAtSameRealPath(
-    store.getRepos().filter(isRepoOnCatalogHost),
-    resolvedPath
-  )
+  const existingAtRealPath =
+    admitted.savedThroughWsl(resolvedPath) ??
+    (await findProjectAtSameRealPath(store.getRepos().filter(isRepoOnCatalogHost), resolvedPath))
   if (existingAtRealPath) {
     return reuse(existingAtRealPath)
   }

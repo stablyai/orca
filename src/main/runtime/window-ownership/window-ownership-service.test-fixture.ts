@@ -1,24 +1,61 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
   workspaceIdentityOf,
+  type Stage1WindowClaim,
+  type WorkspaceIdentity,
+  WINDOW_OWNERSHIP_PAYLOAD_VERSION as v,
   type BotWindowClaim,
   type WindowClaim,
   type WindowOwnershipPayload,
   type WindowWorkspaceRef,
   type WorkspaceWindowClaim
-} from '../../../shared/window-ownership/window-claims'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import type { FolderLineageRecordOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
-import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { FolderLineageRecordOf } from '#shared/worktree/lineage/folder-lineage-parents'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { Worktree } from '#shared/worktree/types'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
+import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
+
+export function readyWindowPorts(): WindowOwnershipPorts['windows'] {
+  return {
+    ...createNoopWindowOwnershipPorts().windows,
+    isLive: () => true,
+    isReady: () => true,
+    openWindow: () => true,
+    waitUntilReady: async () => true
+  }
+}
+
+export function restartCatalog(rows?: readonly Worktree[]) {
+  return {
+    ...createNoopWindowOwnershipPorts().catalog,
+    getRestoreCatalogSnapshot: () => ({
+      registeredProjects: new Set(['repo-1', 'repo-2'].map((id) => projectIdentityOf('local', id))),
+      existingFolderWorkspaces: new Set<WorkspaceIdentity>()
+    }),
+    hasProject: () => true,
+    findWorkspaceRow: (hostId: ExecutionHostId, key: string) => ({
+      exists: rows?.some((row) => row.hostId === hostId && row.id === key) ?? true,
+      isArchived: false
+    })
+  }
+}
+
+export function restoreRecord(windowKey: string, ...claims: Stage1WindowClaim[]) {
+  const first = claims[0]
+  const activeWorkspace =
+    first.kind === 'workspace' ? { hostId: first.hostId, workspaceKey: first.workspaceKey } : null
+  const view = { activeWorkspace, activeRepoId: first.kind === 'project' ? first.repoId : null }
+  return { windowKey, kind: first.kind, payload: { v, claims, view } }
+}
 
 export const OWNERSHIP_TEST_HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 export const REPO_A = 'repo-a'

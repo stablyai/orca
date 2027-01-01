@@ -5,26 +5,42 @@ import { writeOrcadActivationRecord } from './orcad-activation-record-store'
 import type { OrcadActivateTransaction } from './orcad-activation-transaction'
 import { writeOrcadActivationTransaction } from './orcad-activation-transaction-store'
 import { withOrcadActivationCandidateReady } from './orcad-activation-transaction-transitions'
-import { OrcadActiveReadinessError } from './orcad-active-readiness'
+import { OrcadActiveReadinessError, OrcadLaunchReadinessError } from './orcad-active-readiness'
 import { orcadLivenessProvenExited } from '../install/orcad-remote-launch'
 import {
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
   type OrcadManagedRefusal
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   ensureOrcadSlotServing,
   orcadSlotDir,
   resolveOrcadSlotIdentity,
-  slotLiveness
+  slotLiveness,
+  type OrcadSlotOptions
 } from './orcad-recovery-slot'
 import type { OrcadIncumbentRecoveryOptions } from './orcad-incumbent-recovery'
+import { clearOrcadFailedStarts } from './orcad-failed-starts'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
+import { readOrcadSlotProcess, waitOutInterruptedStart } from './orcad-interrupted-start'
+import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
+import { isWindowsRemoteHost } from '../../ssh/remote-host/ssh-remote-platform'
 
-/** Under the held fence, return null (or the candidate's launch failure) for undo; a refusal leaves the host untouched for an operator. */
+/** The candidate ran and did not pass its start; `process` is set while it may still run. */
+type OrcadCandidateStartFailure = {
+  startFailed: {
+    reason: string
+    process: OrcadSlotProcess | null
+    launchFailure?: Error
+    /** False when the host named another cause, such as a data folder in use. */
+    blamesBuild: boolean
+  }
+}
+
+/** Under the held fence, return null (or how the candidate's start failed) for undo; a refusal leaves the host untouched for an operator. */
 export async function resumeInterruptedOrcadCandidate(
   options: OrcadIncumbentRecoveryOptions,
   transaction: OrcadActivateTransaction
-): Promise<ServeReadiness | OrcadManagedRefusal | { launchFailure: Error } | null> {
+): Promise<ServeReadiness | OrcadManagedRefusal | OrcadCandidateStartFailure | null> {
   const snapshotState = transaction.snapshot.state
   const incumbent = transaction.recordBefore.active
   if (
@@ -61,6 +77,10 @@ export async function resumeInterruptedOrcadCandidate(
   if (candidateLiveness === 'UNKNOWN') {
     return null
   }
+  const watched =
+    candidateLiveness === 'LIVE' && !isWindowsRemoteHost(options.host)
+      ? await waitOutInterruptedStart(options, candidate.remoteDir, transaction.updatedAt)
+      : null
   let readiness: ServeReadiness
   try {
     readiness = await ensureOrcadSlotServing(options, candidate)
@@ -68,10 +88,27 @@ export async function resumeInterruptedOrcadCandidate(
     // Only candidate evidence permits undo; unanswered hosts retain the fence.
     if (error instanceof OrcadActiveReadinessError && error.verdict !== 'unverifiable') {
       // Undo still follows; the failed candidate launch is a failed run all the same.
-      return isOrcadLaunchFailure(error) ? { launchFailure: error } : null
+      const launchFailure = isOrcadLaunchFailure(error) ? { launchFailure: error } : {}
+      const blamesBuild = !(error instanceof OrcadLaunchReadinessError && error.code)
+      // A relaunch is a new process, which has just had its whole wait.
+      const process =
+        isOrcadLaunchFailure(error) && !isWindowsRemoteHost(options.host)
+          ? await readOrcadSlotProcess(options, candidate.remoteDir)
+          : watched
+      return { startFailed: { reason: error.message, process, blamesBuild, ...launchFailure } }
     }
     throw error
   }
+  await commitReadyOrcadCandidate(options, transaction, snapshotState)
+  return readiness
+}
+
+/** Under the held fence, once the candidate is proven ready. */
+export async function commitReadyOrcadCandidate(
+  options: OrcadSlotOptions,
+  transaction: OrcadActivateTransaction,
+  snapshotState: 'captured' | 'empty'
+): Promise<void> {
   const now = new Date()
   const recordAfter = withActivatedVersion(
     transaction.recordBefore,
@@ -80,7 +117,7 @@ export async function resumeInterruptedOrcadCandidate(
       ? {
           dirName: transaction.snapshot.dirName,
           takenBeforeVersion: transaction.candidateVersion,
-          readableByVersion: incumbent,
+          readableByVersion: transaction.recordBefore.active,
           takenAt: transaction.startedAt
         }
       : null,
@@ -92,5 +129,5 @@ export async function resumeInterruptedOrcadCandidate(
     withOrcadActivationCandidateReady(transaction, recordAfter, now)
   )
   await writeOrcadActivationRecord(options, recordAfter)
-  return readiness
+  await clearOrcadFailedStarts(options)
 }

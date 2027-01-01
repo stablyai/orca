@@ -2,9 +2,9 @@ import { z } from 'zod'
 import {
   getOrcadSshDeployment,
   type KnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { getSshHostServerStatus } from '../../../ssh/host-server/ssh-host-server-status'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { removeAutomationLeftDisabled } from './managed-server-notes-over-setup'
 import { publishHostServerStatus } from './runtime-environment-managed-tunnel'
 
 const TurnedOnSchema = lazyZodSchema(() =>
@@ -19,18 +19,16 @@ export function settleAutomationLeftDisabled(
   params: unknown
 ): void {
   const targetId = getOrcadSshDeployment(environment)?.sshTargetId
-  const status = targetId ? getSshHostServerStatus(targetId) : undefined
-  if (!targetId || status?.kind !== 'managed' || status.environmentId !== environment.id) {
+  if (!targetId) {
     return
   }
   const schema = method === 'automation.update' ? TurnedOnSchema : DeletedSchema
   const settled = schema.safeParse(params).data?.id
-  const { automationsLeftDisabled = [], ...others } = status
-  const left = automationsLeftDisabled.filter((id) => id !== settled)
-  if (left.length < automationsLeftDisabled.length) {
-    publishHostServerStatus(targetId, {
-      ...others,
-      ...(left.length > 0 ? { automationsLeftDisabled: left } : {})
-    })
+  if (settled === undefined) {
+    return
+  }
+  const status = removeAutomationLeftDisabled(targetId, environment.id, settled)
+  if (status) {
+    publishHostServerStatus(targetId, status)
   }
 }

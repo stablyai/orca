@@ -11,7 +11,7 @@ import { hasChangedHostedReviewLinkUpdates } from './hosted-review-link-mutation
 import { getHostedReviewPushTargetLookup } from './hosted-review-push-target'
 
 /** The head branch of a pull request the user linked by number, as looked up for one checkout. */
-export type LinkedPullRequestTarget = {
+type LinkedPullRequestTarget = {
   prNumber: number
   /** The branch checked out when the lookup started. */
   branch: string

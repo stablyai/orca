@@ -1,9 +1,9 @@
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { hasLiveOrUnprovenDaemonInDir } from '../../endpoint/publication/daemon-live-endpoint-scan'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import type { DaemonSpawner } from '../../launch/daemon-spawner'
 
-export const DEFERRED_EMPTY_PROOF_TIMEOUT_MS = 3_000
+const DEFERRED_EMPTY_PROOF_TIMEOUT_MS = 3_000
 
 const activeStartupSpawners = new Set<DaemonSpawner>()
 const abandonedSpawners = new Set<DaemonSpawner>()
