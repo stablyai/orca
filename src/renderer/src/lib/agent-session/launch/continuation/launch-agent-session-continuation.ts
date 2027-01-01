@@ -168,7 +168,6 @@ export async function launchAgentSessionContinuation({
         ),
         {
           description: workspaceName,
-          duration: Infinity,
           dismissible: true,
           action: workspaceNavigationToastAction({
             workspaceId: worktreeId,
