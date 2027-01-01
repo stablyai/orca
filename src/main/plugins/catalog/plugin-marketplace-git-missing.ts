@@ -2,23 +2,10 @@ import {
   CATALOG_GIT_MISSING,
   CATALOG_WINDOWS_GIT_MISSING
 } from '../../../shared/plugins/catalog/plugin-catalog-git-error'
-import { win32 } from 'node:path'
-import { isMissingCommandBinaryError } from '../../git/command-runner/process-capture/exec-error'
-
-export function isMissingCatalogGit(error: unknown): boolean {
-  if (!(error instanceof Error) || !isMissingCommandBinaryError(error)) {
-    return false
-  }
-  const { syscall = '' }: NodeJS.ErrnoException = error
-  // A missing cwd retains the spawn fields but the Git runner replaces its message.
-  return (
-    error.message === `${syscall} ENOENT` &&
-    /^git(?:\.exe)?$/i.test(win32.basename(syscall.slice('spawn '.length)))
-  )
-}
+import { isMissingGitBinaryError } from '../../git/command-runner/process-capture/exec-error'
 
 export function rethrowMissingCatalogGit(cause: unknown): never {
-  if (!isMissingCatalogGit(cause)) {
+  if (!isMissingGitBinaryError(cause)) {
     throw cause
   }
   const code = process.platform === 'win32' ? CATALOG_WINDOWS_GIT_MISSING : CATALOG_GIT_MISSING
