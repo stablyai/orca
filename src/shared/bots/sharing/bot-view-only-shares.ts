@@ -10,6 +10,7 @@ import {
   type BotAccountShare,
   type BotShare
 } from './bot-team-shares'
+import { isTeamShareId } from './bot-share-role'
 
 export type BotShareLists = {
   shares?: readonly BotShare[]
@@ -51,7 +52,29 @@ export function withBotShareListEdited(
   return list && next !== saved ? editOf(list, next) : {}
 }
 
-/** Invites on `list` for each email on neither list; throws BOT_SHARES_FULL past the cap both share. */
+/** Whether a View only entry holds this person, by account or, until its invite resolves, by email. It
+ *  is a limit: answered or not, nothing a team gives them counts until the owner removes it. */
+export function viewOnlyLimits(
+  bot: Pick<BotShareLists, 'viewOnlyShares'> | undefined,
+  person: { accountId?: string; email?: string }
+): boolean {
+  return (
+    bot?.viewOnlyShares?.some((share) =>
+      share.kind === 'account' ? share.accountId === person.accountId : share.email === person.email
+    ) ?? false
+  )
+}
+
+/** A share through the team of somebody a View only entry limits: it gives nothing, and is ended. */
+export function isLimitedTeamShare(
+  bot: Pick<BotShareLists, 'viewOnlyShares'> | undefined,
+  share: BotShare
+): boolean {
+  return isTeamShareId(share.shareId) && viewOnlyLimits(bot, share)
+}
+
+/** Invites on `list` for each email on neither list; throws BOT_SHARES_FULL past the cap both share. Who
+ *  has the bot through the team alone can still be added as View only, which ends that. */
 export function withBotInvitesOn(
   bot: BotShareLists,
   list: BotShareListName,
@@ -59,7 +82,9 @@ export function withBotInvitesOn(
   mint: () => { shareId: string; addedAt: number }
 ): BotShareListsEdit {
   const elsewhere = bot[otherList(list)] ?? []
-  const listed = new Set(elsewhere.map((share) => share.email))
+  const listed = new Set(
+    elsewhere.flatMap((share) => (isTeamShareId(share.shareId) ? [] : [share.email]))
+  )
   const next = withBotShareInvites(
     bot[list] ?? [],
     emails.filter((email) => !listed.has(normalizeShareEmail(email))),
@@ -71,8 +96,8 @@ export function withBotInvitesOn(
   return editOf(list, next)
 }
 
-/** `withBotShareResolved` on the list that holds the invite. An account already on the other list keeps
- *  the access it has, and this invite goes. */
+/** `withBotShareResolved` on the list that holds the invite. An account already on the other list by hand
+ *  keeps the access it has, and this invite goes. */
 export function withBotShareListResolved(
   bot: BotShareLists,
   resolved: Parameters<typeof withBotShareResolved>[1]
@@ -87,7 +112,10 @@ export function withBotShareListResolved(
     (share) => share.kind === 'invite' && share.shareId === resolved.shareId
   )
   const elsewhere = bot[otherList(list)]?.some(
-    (share) => share.kind === 'account' && share.accountId === resolved.accountId
+    (share) =>
+      share.kind === 'account' &&
+      share.accountId === resolved.accountId &&
+      !isTeamShareId(share.shareId)
   )
   if (invite && elsewhere) {
     return editOf(
@@ -98,18 +126,19 @@ export function withBotShareListResolved(
   return next === saved ? {} : editOf(list, next)
 }
 
-/** Whether the account may only read the bot's page. Never for one on `shares`, usable there or not. */
+/** Whether the account may only read the bot's page. Never for one on `shares` by hand, usable there or
+ *  not; a share through the team doesn't count beside it. */
 export function botViewOnlyFor(bot: BotShareLists | undefined, accountId: string): boolean {
   const theirs = (share: BotShare): share is BotAccountShare =>
     share.kind === 'account' && share.accountId === accountId
   return (
-    !bot?.shares?.some(theirs) &&
+    !bot?.shares?.some((share) => theirs(share) && !isTeamShareId(share.shareId)) &&
     (bot?.viewOnlyShares?.some((share) => theirs(share) && botShareUsable(share)) ?? false)
   )
 }
 
-/** The view-only people as they count: one also on Bot.shares, as after an older Orca invited them
- *  there, is on that list alone. */
+/** The view-only people as they count: one also on Bot.shares by hand, as after an older Orca invited
+ *  them there, is on that list alone. */
 export function viewOnlySharesBeside(
   shares: readonly BotShare[],
   viewOnly: readonly BotShare[]
@@ -118,5 +147,6 @@ export function viewOnlySharesBeside(
     one.shareId === other.shareId ||
     one.email === other.email ||
     (one.kind === 'account' && other.kind === 'account' && one.accountId === other.accountId)
-  return viewOnly.filter((share) => !shares.some((other) => same(share, other)))
+  const byHand = shares.filter((share) => !isTeamShareId(share.shareId))
+  return viewOnly.filter((share) => !byHand.some((other) => same(share, other)))
 }

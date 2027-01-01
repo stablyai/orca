@@ -79,6 +79,7 @@ function deps(sent: { ok: true } | { ok: false; error: string }) {
   const mintOffer = vi.fn<BotShareAcceptDeps['mintOffer']>(async () => offer)
   const value: BotShareAcceptDeps = {
     bots: { list: () => [{ id: 'bot-1', shares }] },
+    accessOf: () => 'full',
     mintOffer,
     revokeDevices: vi.fn(async () => true),
     putOffer
@@ -97,6 +98,7 @@ describe('share accept on the host', () => {
     expect(mintOffer).toHaveBeenCalledWith({
       botId: 'bot-1',
       accountId: 'acct-alice',
+      acceptedShareId: 'share-alice',
       devicePublicKey: key(device.publicKey)
     })
     const [botId, shareId, body] = putOffer.mock.calls[0]!
@@ -167,12 +169,13 @@ describe('a view-only share on the host', () => {
     }
     const asked = accept('share-alice', 'acct-alice')
     const phone = { ...asked, phone: true as const, phonePass: 'pass' }
-    await expect(acceptBotShare({ ...value, bots }, phone)).resolves.toBe(false)
+    const viewer = { ...value, bots, accessOf: () => 'view' as const }
+    await expect(acceptBotShare(viewer, phone)).resolves.toBe(false)
     expect(mintOffer).not.toHaveBeenCalled()
 
     const markAccepted = (answer: Parameters<typeof answerBotShare>[1]) =>
       answerBotShare(bots, answer, 5)
-    await expect(acceptBotShare({ ...value, bots, markAccepted }, asked)).resolves.toBe(true)
+    await expect(acceptBotShare({ ...viewer, markAccepted }, asked)).resolves.toBe(true)
     expect(saved).toEqual({
       id: 'bot-1',
       shares: [],
@@ -188,6 +191,7 @@ describe('a view-only share on the host', () => {
       {
         ...value,
         bots: { list: () => [{ id: 'bot-1', shares: [], viewOnlyShares }] },
+        accessOf: () => (viewOnlyShares.length > 0 ? 'view' : 'none'),
         revokeDevices,
         mintOffer: async () => {
           viewOnlyShares = []
@@ -271,10 +275,14 @@ describe('invite resolved on the host', () => {
 
   it('is refused, writing nothing, when the invite was removed before or during the write', async () => {
     const removedBefore = hostWith([], [])
-    await expect(resolveBotShareInvite(removedBefore.bots, resolved)).resolves.toBe(false)
+    await expect(
+      resolveBotShareInvite(removedBefore.bots, resolved, async () => true)
+    ).resolves.toBe(false)
     expect(removedBefore.writes).toEqual([])
     const removedDuring = hostWith([invite], [])
-    await expect(resolveBotShareInvite(removedDuring.bots, resolved)).resolves.toBe(false)
+    await expect(
+      resolveBotShareInvite(removedDuring.bots, resolved, async () => true)
+    ).resolves.toBe(false)
     expect(removedDuring.writes).toEqual([undefined])
   })
 })
@@ -403,16 +411,20 @@ describe('a changed share list', () => {
       resendMethod.handler({ botId: 'bot-1', shareId, emailOnly: true }, context)
     const register = async (email: string) => {
       const { shareId } = harness.bot().shares!.find((share) => share.email === email)!
-      await resolveBotShareInvite(records, {
-        kind: 'share_resolved',
-        deliveryId: `resolved-${shareId}`,
-        expiresAt: 2,
-        conversation: { source: 'orca', externalId: shareId },
-        botId: 'bot-1',
-        shareId,
-        email,
-        accountId: `acct-${email}`
-      })
+      await resolveBotShareInvite(
+        records,
+        {
+          kind: 'share_resolved',
+          deliveryId: `resolved-${shareId}`,
+          expiresAt: 2,
+          conversation: { source: 'orca', externalId: shareId },
+          botId: 'bot-1',
+          shareId,
+          email,
+          accountId: `acct-${email}`
+        },
+        async () => true
+      )
       return shareId
     }
     const emails = ['dora@example.com', 'erin@example.com', 'finn@example.com']

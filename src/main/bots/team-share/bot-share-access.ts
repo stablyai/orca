@@ -12,6 +12,7 @@ import type {
   BotWakeConnectionField
 } from '../../../shared/bot-types'
 import {
+  botAccountShare,
   botShareJoined,
   botShareUsable,
   type BotShare
@@ -19,6 +20,7 @@ import {
 import {
   botShareListOf,
   botViewOnlyFor,
+  isLimitedTeamShare,
   withBotShareListEdited,
   type BotShareListsEdit
 } from '#shared/bots/sharing/bot-view-only-shares'
@@ -28,6 +30,7 @@ import {
   botHomeStartedAt,
   type BotHomeOf
 } from '../../../shared/bots/chats/bot-home-of'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -85,33 +88,59 @@ export type BotShareDevices = {
 /** Whether the account may use the bot: every teammate device but a view-only person's stands on this
  *  alone. Never true for View only. */
 export function botSharedWithAccount(
-  bots: readonly Pick<Bot, 'id' | 'shares'>[],
+  bots: readonly Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>[],
   grant: { botId: string; accountId: string }
 ): boolean {
-  const bot = bots.find((entry) => entry.id === grant.botId)
+  return usableShareOf(bots, grant) !== undefined
+}
+
+/** Whether a share device counts: for the share its accept was for alone, whatever its person has by
+ *  now. A row from before rows kept that stands on a share by hand. */
+export function shareDeviceGranted(
+  bots: readonly Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>[],
+  device: { botId: string; accountId: string; acceptedShareId?: string }
+): boolean {
+  const shareId = usableShareOf(bots, device)?.shareId
   return (
-    bot?.shares?.some(
-      (share) =>
-        share.kind === 'account' && share.accountId === grant.accountId && botShareUsable(share)
-    ) ?? false
+    shareId !== undefined &&
+    (device.acceptedShareId ? device.acceptedShareId === shareId : !isTeamShareId(shareId))
   )
 }
 
-/** Whether a share device may sign in. A view-only person's own computer may; a phone of theirs, by
- *  its own sign-in or through that computer, never. */
+/** Whether a share device may sign in. A view-only person's own computer may, for the View only share it
+ *  accepted; a phone of theirs, by its own sign-in or through that computer, never. */
 export function botShareDeviceGranted(
   bots: readonly Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>[],
-  device: Pick<BotShareDevice, 'botId' | 'accountId' | 'scope' | 'accountPhone' | 'parentDeviceId'>
+  device: Pick<
+    BotShareDevice,
+    'botId' | 'accountId' | 'scope' | 'accountPhone' | 'parentDeviceId' | 'acceptedShareId'
+  >
 ): boolean {
+  const { botId, accountId, acceptedShareId } = device
+  const bot = bots.find((entry) => entry.id === botId)
   return (
-    botSharedWithAccount(bots, device) ||
+    shareDeviceGranted(bots, device) ||
     (device.scope === 'runtime' &&
       device.accountPhone === undefined &&
       device.parentDeviceId === undefined &&
-      botViewOnlyFor(
-        bots.find((bot) => bot.id === device.botId),
-        device.accountId
-      ))
+      botViewOnlyFor(bot, accountId) &&
+      (acceptedShareId === undefined ||
+        botAccountShare(bot?.viewOnlyShares, acceptedShareId, accountId) !== null))
+  )
+}
+
+/** Their usable share on `shares`; none through the team for somebody who is View only. */
+function usableShareOf(
+  bots: readonly Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>[],
+  { botId, accountId }: { botId: string; accountId: string }
+): BotShare | undefined {
+  const bot = bots.find((entry) => entry.id === botId)
+  return bot?.shares?.find(
+    (share) =>
+      share.kind === 'account' &&
+      share.accountId === accountId &&
+      botShareUsable(share) &&
+      !isLimitedTeamShare(bot, share)
   )
 }
 

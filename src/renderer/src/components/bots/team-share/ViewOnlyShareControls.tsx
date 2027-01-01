@@ -18,7 +18,8 @@ import { BOT_SHARE_PAGE_PARTS, type BotSharePagePart } from '#shared/bots/sharin
 import { TONE } from '../access/bot-access-confirm'
 import type { TeamShareAccess } from './bot-team-share-people'
 import { TeamShareRowsInset } from './BotTeamShareRows'
-import type { ViewOnlyPageChoices } from './use-bot-team-share-list'
+import { teamShareWarning } from './team-share-warning'
+import type { BotTeamShareList, ViewOnlyPageChoices } from './use-bot-team-share-list'
 
 const ACCESSES = ['full', 'view'] as const satisfies readonly TeamShareAccess[]
 
@@ -73,7 +74,7 @@ export function TeamShareAccessPicker({
 export function teamShareAccessNote(
   t: Translate,
   access: TeamShareAccess,
-  { name, host }: { name: string; host: string }
+  { name, host, everyone }: { name: string; host: string; everyone: BotTeamShareList['everyone'] }
 ): string {
   return access === 'view'
     ? t(
@@ -81,11 +82,17 @@ export function teamShareAccessNote(
         'People you add as View only can open one page about {{name}}. They can’t chat with it, open its files or use your accounts.',
         { name }
       )
-    : t(
-        'bots.teamShare.accessWarning',
-        'People you share with use {{host}} and your accounts through {{name}}, with the same access you have.',
-        { name, host }
-      )
+    : teamShareWarning(t, name, host, everyone)
+}
+
+/** Over the people listed: beside the team they are those with full access, unless View only ones are too. */
+export function teamSharePeopleTitle(
+  t: Translate,
+  { beyondTeam, people }: Pick<BotTeamShareList, 'beyondTeam' | 'people'>
+): string {
+  return beyondTeam && !people.some(({ viewOnly }) => viewOnly)
+    ? t('bots.teamShare.fullAccess', 'Full access')
+    : t('bots.teamShare.peopleWithAccess', 'People with access')
 }
 
 export function TeamShareAccessIcon({ access }: { access: TeamShareAccess }): React.JSX.Element {

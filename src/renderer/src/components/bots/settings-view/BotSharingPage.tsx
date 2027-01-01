@@ -39,14 +39,20 @@ import { BotShareStopDialog } from '../sharing/BotShareStopDialog'
 import { ShareLinkCopyButton } from '../sharing/ShareLinkCopyButton'
 import { useBotShareLink, type BotShareLink, type LinkRead } from '../sharing/use-bot-share-link'
 import { TeamShareAddField } from '../team-share/BotTeamShareAddField'
-import { TeamSharePeopleList, TeamShareRowsInset } from '../team-share/BotTeamShareRows'
+import {
+  TeamShareEveryoneRow,
+  TeamSharePeopleList,
+  TeamShareRowsInset
+} from '../team-share/BotTeamShareRows'
 import {
   TeamShareAccessPicker,
   teamShareAccessNote,
+  teamSharePeopleTitle,
   viewOnlyPageNote,
   ViewOnlyPageSwitches,
   viewOnlyPageTitle
 } from '../team-share/ViewOnlyShareControls'
+import { useBotTeamEveryone } from '../team-share/use-bot-team-everyone'
 import { useBotTeamShareList } from '../team-share/use-bot-team-share-list'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
@@ -67,16 +73,23 @@ export function BotSharingGroup({
   const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   // Sharing off: the row tells only of the link, whatever share list is stored.
   const shares = useTeamSharingOffered() ? botInvitedShares(bot) : undefined
+  const everyone = useBotTeamEveryone(bot, false)?.on === true
   const state = botSharingState(shares, read.kind === 'read' ? read.link : undefined)
   return (
     <SettingsInsetGroup>
       <SettingsInsetRow
-        icon={state.teammates.length > 0 ? <Users /> : state.link ? <Link2 /> : <Share2 />}
+        icon={
+          everyone || state.teammates.length > 0 ? <Users /> : state.link ? <Link2 /> : <Share2 />
+        }
         title={t('bots.settingsView.sharing', 'Sharing')}
-        value={botSharingValue(state, {
-          on: t('bots.settingsView.sharingOn', 'On'),
-          off: t('bots.settingsPage.off', 'Off')
-        })}
+        value={
+          everyone
+            ? t('bots.settingsView.sharingOn', 'On')
+            : botSharingValue(state, {
+                on: t('bots.settingsView.sharingOn', 'On'),
+                off: t('bots.settingsPage.off', 'Off')
+              })
+        }
         page="sharing"
         onOpen={() => open('sharing')}
       />
@@ -190,14 +203,24 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const list = useBotTeamShareList(bot)
   const host = useBotHostLabel(bot.hostId) ?? t('bots.teamShare.thisComputer', 'this computer')
+  const people = <TeamSharePeopleList {...list} className={INSET_LIST_HAIRLINES} />
   return (
     <TeamShareRowsInset.Provider value>
       <SettingsInsetGroup
         title={t('bots.sharingPage.teammates', 'Teammates')}
         // Room for the Add field's suggestions to open past the group.
         overflowVisible
-        foot={teamShareAccessNote(t, list.access, { name: bot.name, host })}
+        foot={teamShareAccessNote(t, list.access, {
+          name: bot.name,
+          host,
+          everyone: list.everyone
+        })}
       >
+        {list.everyone ? (
+          <ul data-inset-row="">
+            <TeamShareEveryoneRow everyone={list.everyone} agent={bot.name} hostName={host} />
+          </ul>
+        ) : null}
         <div data-inset-row="" className="flex min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3">
           <UserPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <TeamShareAddField {...list} />
@@ -219,8 +242,11 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
             />
           </div>
         ) : null}
-        <TeamSharePeopleList {...list} className={INSET_LIST_HAIRLINES} />
+        {list.beyondTeam ? null : people}
       </SettingsInsetGroup>
+      {list.beyondTeam && list.people.length > 0 ? (
+        <SettingsInsetGroup title={teamSharePeopleTitle(t, list)}>{people}</SettingsInsetGroup>
+      ) : null}
       {list.page ? (
         <SettingsInsetGroup title={viewOnlyPageTitle(t)} foot={viewOnlyPageNote(t)}>
           <ViewOnlyPageSwitches {...list.page} />

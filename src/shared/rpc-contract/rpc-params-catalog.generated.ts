@@ -349,6 +349,7 @@ import {
 import {
   BotSharePageRead,
   BotTeamSharesAdd,
+  BotTeamSharesEveryone,
   BotTeamSharesRemove,
   BotTeamSharesResend,
   BotTeamSharesSetPage
@@ -366,6 +367,13 @@ import {
   BotToolsList,
   BotToolsSetHostMcpServers
 } from './bots-tools-params'
+import {
+  BotWishesAsk,
+  BotWishesDecide,
+  BotWishesList,
+  BotWishesSay,
+  BotWishesShow
+} from './bots-wishes-params'
 import { BotWorkForget, BotWorkList } from './bots-work-params'
 import {
   AudioMuted,
@@ -1744,6 +1752,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.takeOver': BotTakeOverParams,
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.addViewOnly': BotTeamSharesAdd,
+  'bots.teamShares.everyone': BotTeamSharesEveryone,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesResend,
   'bots.teamShares.setPage': BotTeamSharesSetPage,
@@ -1793,6 +1802,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.upNext.seen': BotUpNextSeen,
   'bots.upNext.unseen': null,
   'bots.update': BotUpdate,
+  'bots.wishes.ask': BotWishesAsk,
+  'bots.wishes.decide': BotWishesDecide,
+  'bots.wishes.list': BotWishesList,
+  'bots.wishes.say': BotWishesSay,
+  'bots.wishes.show': BotWishesShow,
+  'bots.wishes.soulHistory': BotWishesList,
   'bots.work.forget': BotWorkForget,
   'bots.work.list': BotWorkList,
   'browser.addWordToDictionary': PageMenuWord,

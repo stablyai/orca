@@ -2,6 +2,7 @@
 // Slack and GitHub people are Who can ask's, not the Share dialog's.
 import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import type { useTranslate } from '@/i18n/use-translate'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import {
   BotShareEmailSchema,
   botShareUnemailed,
@@ -132,7 +133,8 @@ export function teamShareSuggestions(
   if (!BotShareEmailSchema.safeParse(email).success) {
     return []
   }
-  return (shares ?? []).some((share) => share.email === email)
+  // Who has it through the team can still be given full access, or only the page.
+  return (shares ?? []).some((share) => share.email === email && !isTeamShareId(share.shareId))
     ? []
     : [{ kind: 'invite', key: email, email }]
 }
@@ -146,5 +148,7 @@ export function teamShareOtherAccess(
   const email = normalizeShareEmail(query)
   const other = picked === 'view' ? 'full' : 'view'
   const theirs = other === 'full' ? bot.shares : bot.viewOnlyShares
-  return email !== '' && theirs?.some((share) => share.email === email) ? other : null
+  return theirs?.some((share) => share.email === email && !isTeamShareId(share.shareId))
+    ? other
+    : null
 }

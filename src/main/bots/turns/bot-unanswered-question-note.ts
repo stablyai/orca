@@ -75,7 +75,7 @@ export function botNeedsYouInChatNote(
       memo.delete(memo.keys().next().value ?? '')
     }
   }
-  const unsay = (): void => {
+  const unsay = (): undefined => {
     if (memo.get(sessionId) === key) {
       memo.delete(sessionId)
     }

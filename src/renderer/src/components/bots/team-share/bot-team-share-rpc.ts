@@ -5,6 +5,7 @@ import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { BotSharePagePart } from '#shared/bots/sharing/bot-share-page'
+import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import type { Bot } from '../../../../../shared/bot-types'
 
 type TeamShareChange =
@@ -13,6 +14,18 @@ type TeamShareChange =
   | 'bots.teamShares.setPage'
   | 'bots.teamShares.remove'
   | 'bots.teamShares.resend'
+
+/** "Everyone on the team" on the bot's host; null with no team, and on an older Orca. */
+export async function callBotTeamEveryone(
+  target: BotRef,
+  change: Omit<RpcSendParams<'bots.teamShares.everyone'>, 'botId'>
+): Promise<BotTeamEveryoneView | null> {
+  const answer = await callBotRpc(target, 'bots.teamShares.everyone', {
+    botId: target.id,
+    ...change
+  })
+  return answer.everyone
+}
 
 /** Shown on the host's answer, then the host is re-read. */
 async function changeShares<Method extends TeamShareChange>(

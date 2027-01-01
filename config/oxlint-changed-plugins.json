@@ -6,5 +6,6 @@
     "./oxlint-code-quality-native-plugins.json",
     "./oxlint-side-effect-imports.json"
   ],
+  "rules": { "no-empty": ["error", { "allowEmptyCatch": false }] },
   "ignorePatterns": ["**/node_modules", "**/dist", "**/out"]
 }
