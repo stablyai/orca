@@ -15,7 +15,7 @@ import {
   type JournalQueuePauseMarks,
   type JournalReopenFloor
 } from './queued-message-pause-marks'
-import { queuedByPersonInOrca } from './queued-message-table'
+import { queuedByPersonInOrca, type QueuedMessageRow } from './queued-message-table'
 
 /** Marks the Stop that pausing a bot makes. */
 export const BOT_PAUSE_CALLER = 'bot-pause'
@@ -41,6 +41,7 @@ export type DerivedQueuePause = {
 }
 
 export type QueueCard = {
+  returnedRejection?: QueuedMessageRow['returnedRejection']
   recovers?: string
   messageId?: string
   state: string
@@ -197,12 +198,23 @@ function contextPauseHolds(
   )
 }
 
+function interruptedSend(card: QueueCard): boolean {
+  return (
+    card.state === 'waiting' &&
+    card.holdReason === null &&
+    card.returnedRejection?.kind === 'hostRestarted'
+  )
+}
+
 /** `passesFailure`: a pick with no held card ahead skips a failure owned by the agent it leaves. */
 export function queuePauseHoldingInContext(
   context: QueuePauseContext,
   card: QueueCard,
   passesFailure = false
 ): DerivedQueuePause | undefined {
+  if (interruptedSend(card)) {
+    return { reason: 'restarted', since: null, messageIds: [card.messageId!] }
+  }
   return context.pauses.find(
     (pause) =>
       !(passesFailure && pause.reason === 'failed') && contextPauseHolds(context, pause, card)
@@ -214,7 +226,7 @@ export function deriveQueuePauses(
   input: QueuePauseFacts & { cards: readonly QueueCard[] }
 ): DerivedQueuePause[] {
   const context = createQueuePauseContext(input)
-  return context.pauses.flatMap((pause) => {
+  const pauses = context.pauses.flatMap((pause) => {
     if (pause.reason === 'stopped' || pause.reason === 'failed') {
       return [pause]
     }
@@ -223,6 +235,15 @@ export function deriveQueuePauses(
     )
     return messageIds.length > 0 ? [{ ...pause, messageIds }] : []
   })
+  const interrupted = input.cards.flatMap((card) =>
+    card.messageId && interruptedSend(card) && !queuePauseHolding(pauses, card)
+      ? [card.messageId]
+      : []
+  )
+  if (interrupted.length) {
+    pauses.push({ reason: 'restarted', since: null, messageIds: interrupted })
+  }
+  return pauses
 }
 
 function heldSince(pause: DerivedQueuePause, card: QueueCard, input: QueuePauseFacts): boolean {
