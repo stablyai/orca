@@ -104,6 +104,7 @@ export async function persistVisibilityAwareSettings(args: {
   const target = defaultScopeHost(currentSettings)
   if ('worktreeVisibilityDefaults' in normalizedUpdates && target.kind === 'environment') {
     const { worktreeVisibilityDefaults, ...localUpdates } = normalizedUpdates
+    const targetHostId = toRuntimeExecutionHostId(target.environmentId)
     const isStillFocused = (settings: GlobalSettings | null): boolean => {
       const current = defaultScopeHost(settings)
       return current.kind === 'environment' && current.environmentId === target.environmentId
@@ -131,9 +132,8 @@ export async function persistVisibilityAwareSettings(args: {
         if (writtenLocalSettings && shouldPublish({ invalidateOwnerHydration: false })) {
           set((state) => {
             const defaults =
-              state.worktreeVisibilityDefaultsByHost[
-                toRuntimeExecutionHostId(target.environmentId)
-              ] ?? currentSettings?.worktreeVisibilityDefaults
+              state.worktreeVisibilityDefaultsByHost[targetHostId] ??
+              currentSettings?.worktreeVisibilityDefaults
             return {
               settings:
                 isStillFocused(state.settings) && defaults
@@ -155,7 +155,7 @@ export async function persistVisibilityAwareSettings(args: {
     if (nextSettings) {
       onAcknowledged?.(nextSettings)
     }
-    if (!shouldPublish()) {
+    if (!shouldPublish({ ownerHostId: targetHostId })) {
       return false
     }
     set((state) => {
@@ -175,8 +175,7 @@ export async function persistVisibilityAwareSettings(args: {
           nextSettings?.worktreeVisibilityDefaults
             ? {
                 ...state.worktreeVisibilityDefaultsByHost,
-                [toRuntimeExecutionHostId(target.environmentId)]:
-                  nextSettings.worktreeVisibilityDefaults
+                [targetHostId]: nextSettings.worktreeVisibilityDefaults
               }
             : state.worktreeVisibilityDefaultsByHost
       }
@@ -185,7 +184,12 @@ export async function persistVisibilityAwareSettings(args: {
   }
   const nextSettings = await writeLocalSettings(normalizedUpdates)
   onAcknowledged?.(nextSettings)
-  if (!shouldPublish()) {
+  const publishOptions =
+    'worktreeVisibilityDefaults' in normalizedUpdates &&
+    !('activeRuntimeEnvironmentId' in normalizedUpdates)
+      ? { ownerHostId: LOCAL_EXECUTION_HOST_ID }
+      : undefined
+  if (!shouldPublish(publishOptions)) {
     return false
   }
   set((state) => ({

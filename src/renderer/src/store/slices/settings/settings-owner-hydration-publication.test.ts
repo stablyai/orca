@@ -545,4 +545,77 @@ describe('overlapping settings saves', () => {
 
     expect(store().settings?.worktreeVisibilityDefaults).toEqual(savedDefaults)
   })
+
+  it('keeps new server hydration when an older server visibility save finishes', async () => {
+    const saveA = gate()
+    const probeB = gate()
+    let readB: Gate | undefined
+    const defaultsA = defaultsFor('/srv/a-saved')
+    const defaultsB = defaultsFor('/srv/b-hydrated')
+    let saved: GlobalSettings = {
+      ...getDefaultSettings('/Users/test'),
+      activeRuntimeEnvironmentId: 'env-a',
+      worktreeVisibilityDefaults: defaultsFor('/srv/a-before')
+    }
+    callRuntimeRpcMock.mockImplementation(
+      async ({ environmentId }: { environmentId: string }, method: string) => {
+        if (method === 'settings.update') {
+          if (environmentId === 'env-a') {
+            await saveA.promise
+          }
+          return { settings: { worktreeVisibilityDefaults: defaultsA } }
+        }
+        readB = gate()
+        await readB.promise
+        return { settings: { worktreeVisibilityDefaults: defaultsB } }
+      }
+    )
+    const setDefaultHost = async ({ environmentId }: { environmentId: string | null }) => {
+      saved = { ...saved, activeRuntimeEnvironmentId: environmentId }
+      return { ...saved }
+    }
+    vi.stubGlobal('window', {
+      api: {
+        runtimeEnvironments: {
+          getStatus: async () => {
+            await probeB.promise
+            return {
+              ok: true,
+              result: {
+                runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
+                minCompatibleRuntimeClientVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
+              }
+            }
+          }
+        },
+        settings: { setActiveRuntimeEnvironmentPreference: setDefaultHost }
+      }
+    })
+    useAppStore.setState({
+      settings: saved,
+      fetchRepos: vi.fn(async () => {}),
+      fetchAllWorktrees: vi.fn(async () => []),
+      fetchWorktreeLineage: vi.fn(async () => {}),
+      fetchBrowserSessionProfiles: vi.fn(async () => {}),
+      worktreeVisibilityDefaultsByHost: { 'runtime:env-a': defaultsFor('/srv/a-before') },
+      worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+      worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: 'env-a'
+    })
+
+    const saveOnA = store().updateSettingsOrThrow({ worktreeVisibilityDefaults: defaultsA })
+    const switchToB = store().setActiveRuntimeEnvironmentPreference('env-b')
+    probeB.open()
+    await vi.waitFor(() => expect(readB).toBeDefined())
+    saveA.open()
+    await saveOnA
+    readB!.open()
+    expect(await switchToB).toBe(true)
+
+    expect(store().settings).toMatchObject({
+      activeRuntimeEnvironmentId: 'env-b',
+      worktreeVisibilityDefaults: defaultsB
+    })
+    expect(store().worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId).toBe('env-b')
+    expect(store().worktreeVisibilityDefaultsByHost['runtime:env-a']).toEqual(defaultsA)
+  })
 })
