@@ -367,24 +367,19 @@ export function ChatAskAnswers({
   )
 }
 
-/** A question's options as buttons: the recommended one filled, else the first. */
+/** A question's options as buttons: only one the agent recommends is filled. */
 function questionDecisions(choices: readonly Choice[], t: Translate): Decision[] {
   const options = choices.map((choice) => ({
     choice,
     ...nativeChatQuestionOptionLabel(choice.label)
   }))
-  const lead = Math.max(
-    0,
-    options.findIndex(({ recommended }) => recommended)
-  )
-  return options.map(({ choice, shown, recommended }, at) => ({
+  return options.map(({ choice, shown, recommended }) => ({
     ...choice,
     label: shown,
-    // The first is filled too when none is, so the fill alone doesn't say it.
     detail: [recommended && t('chat.ask.recommended', 'Recommended'), choice.detail]
       .filter(Boolean)
       .join(' · '),
-    ...(at === lead ? { role: 'primary' as const } : {})
+    ...(recommended ? { role: 'primary' as const } : {})
   }))
 }
 

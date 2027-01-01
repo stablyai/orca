@@ -35,6 +35,8 @@ export type InstallOrcadBundleOptions = {
   packed?: PackedSlotSource
   /** Replaces the files of a slot already marked complete. The caller proves that its server is stopped. */
   replaceInstalled?: boolean
+  /** Installs the shared Node program only where nothing is in its place. */
+  keepPresentNode?: boolean
   target: NodeRuntimeTarget
   /** Lazily acquire verified runtime bytes only if the host needs them. */
   nodeRuntimeArchive: () => Promise<string>
