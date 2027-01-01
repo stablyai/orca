@@ -3,15 +3,19 @@ import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
-import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { botHomeActsFor, botShareAskerOf } from '#shared/bots/chats/bot-home-of'
+import type { BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { viewOnlyText } from '#shared/bots/sharing/bot-view-only-text'
+import { botAutomationServiceOptions } from '../../automations/bot-automation-service-wiring'
 import { ConnectorBotPurposes } from '../../connector-cloud/connector-bot-purposes'
 import { connectorBots } from '../../connector-cloud/connector-places'
 import { postSlackMirrorMessage } from '../../external-conversations/slack-mirror-cloud'
 import { journalCloseLabel } from '../soul-memory/bot-memory-journal'
+import { runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
 import { askedByLine } from '../access/bot-owner-writes'
 import { botTurnAskerLine, botTurnAudienceOf } from '../turns/bot-turn-audience'
 import { makeTestBot } from '../core/bot.test-fixture'
@@ -31,6 +35,18 @@ import {
   type BotShareDevices
 } from './bot-share-access'
 import { botSharePageOf } from './bot-share-page-read'
+import {
+  matesComputer,
+  rig,
+  rolesOf,
+  saveTeam,
+  settleTeamRig,
+  team
+} from './team-member-role.test-fixture'
+import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
+import { B, OTHER, TEAMMATE } from './teammate-tabs.test-support'
+
+const PageAnswer = z.object({ result: z.object({ page: z.looseObject({}) }) })
 
 const alice: BotShare = {
   kind: 'account',
@@ -219,6 +235,113 @@ describe('a person the bot is shared with as View only', () => {
       expect(sent()).toBe('Signs in, password: invented-pass')
     } finally {
       vi.unstubAllEnvs()
+    }
+  })
+})
+
+describe('somebody View only, on the host’s real runtime', () => {
+  withTeamSharingOn()
+  afterEach(settleTeamRig)
+
+  it('reads one page and nothing else when the agent is shared with them as View only', async () => {
+    const r = await rig()
+    // On the agent's team as an Admin too: it never makes it more.
+    await r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
+      viewOnlyShares: shares.flatMap((share) =>
+        share.kind === 'account' && share.accountId === TEAMMATE.accountId
+          ? [{ ...share, shareId: 'view-mate' }]
+          : []
+      )
+    }))
+    await saveTeam(r, team('admin'))
+    expect(rolesOf(r).accessOf(TEAMMATE)).toBe('view')
+    const mate = await matesComputer(r)
+
+    const { botId } = TEAMMATE
+    const read = await mate.call('bots.sharePage.read', { botId })
+    expect(read).toMatchObject({ ok: true })
+    expect(Object.keys(PageAnswer.parse(read).result.page).sort()).toEqual([
+      'avatar',
+      'counts',
+      'name',
+      'ownerName',
+      'paused',
+      'purpose'
+    ])
+    const refused = { ok: false, error: { code: 'forbidden', data: { reason: 'bot_view_only' } } }
+    const worktree = `id:${r.home}`
+    const calls: [string, object][] = [
+      ['bots.list', {}],
+      ['bots.chat.open', { botId }],
+      ['agentSession.history', { sessionId: B, direction: 'tail' }],
+      ['agentSession.subscribeStatus', {}],
+      ['files.readDir', { worktree, relativePath: '' }],
+      ['files.watch', { worktree }],
+      ['terminal.list', {}],
+      ['automation.list', {}],
+      ['bots.update', { botId, updates: { name: 'Mine' } }],
+      ['bots.teamShares.setPage', { botId, part: 'access', shown: true }],
+      ['bots.teamShares.add', { botId, emails: ['mate@example.com'] }],
+      ['agentSessionAttachment.uploadAbort', { uploadId: 'upload-1' }]
+    ]
+    for (const [method, params] of calls) {
+      expect(await mate.call(method, params), method).toMatchObject(refused)
+    }
+  })
+
+  const viewing = {
+    kind: 'account',
+    shareId: 'view-mate',
+    accountId: TEAMMATE.accountId,
+    name: 'Mate',
+    email: 'usr_mate@example.com',
+    addedAt: 1
+  } as const
+  const invited = {
+    kind: 'invite',
+    shareId: 'view-mate',
+    email: 'mate@example.com',
+    addedAt: 1
+  } as const
+  it.each<[string, 'view' | 'none', BotShare, BotTeam | null]>([
+    ['is View only now', 'view', { ...viewing, acceptedAt: 1 }, null],
+    ['declined their View only invite', 'none', { ...viewing, declinedAt: 2 }, null],
+    // Nothing but the team says whose email it is.
+    ['is only invited as View only, by their email on the team', 'none', invited, team('admin')]
+  ])('does no work for somebody who %s, nor a check command', async (_, access, share, onTeam) => {
+    const r = await rig()
+    const { records } = r.runtime.parts.bots
+    await records.update(TEAMMATE.botId, ({ shares = [] }) => ({
+      shares: shares.filter(({ shareId }) => shareId !== 'team-key-1-mate'),
+      viewOnlyShares: [share]
+    }))
+    await saveTeam(r, onTeam)
+    expect(rolesOf(r).accessOf(TEAMMATE)).toBe(access)
+    const bot = records.list().find((entry) => entry.id === TEAMMATE.botId)!
+    const sessions = runtimeBotAutomationSessions(r.runtime)
+    const { botPrecheckRefusal } = botAutomationServiceOptions(r.runtime)
+    const madeFor = (home: string) =>
+      ({ botId: bot.id, runsIn: 'new', resultsTo: 'none', home }) as const
+
+    const mates = madeFor(TEAMMATE.accountId)
+    expect(() => sessions.homeOf(bot, mates)).toThrow('has this bot as View only')
+    expect(botPrecheckRefusal(bot, mates)).toContain('has this bot as View only')
+    // Known by a login linked to their account, in any app, also in a chat of somebody with full access.
+    const { accountId: mate } = TEAMMATE
+    for (const login of [{ viaAccount: mate }, { sharedAccount: mate }]) {
+      const person = { kind: 'person', source: 'github', userId: '77', workspaceId: null } as const
+      const isFor = { ...person, role: 'member', ...login } as const
+      const { home: _home, ...inNoHome } = { ...mates, isFor }
+      const targets: AutomationBotTarget[] = [inNoHome, { ...inNoHome, home: OTHER.accountId }]
+      for (const target of targets) {
+        expect(() => sessions.homeOf(bot, target)).toThrow('has this bot as View only')
+        expect(botPrecheckRefusal(bot, target)).toContain('has this bot as View only')
+      }
+    }
+    // Shared by hand, and on neither list, as after the owner resumed a removed person's.
+    for (const accountId of [OTHER.accountId, 'usr_removed']) {
+      expect(sessions.homeOf(bot, madeFor(accountId))).toEqual({ accountId })
+      expect(botPrecheckRefusal(bot, madeFor(accountId))).toBeNull()
     }
   })
 })
