@@ -1,4 +1,4 @@
-// "Lea stopped sharing …" above the message box of the Home Chat, until closed or the next message.
+// "“…” is no longer shared with you." above the message box of the Home Chat, until closed or the next message.
 import { useSyncExternalStore } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -31,8 +31,7 @@ function ReleasedNotice({ home, sessionId, focusComposer }: HomeChat): React.JSX
           {
             key: `chat-share:${share.chatId}`,
             kind: 'chat-share' as const,
-            text: t('bots.chatShare.ended', '{{name}} stopped sharing “{{title}}”.', {
-              name: share.sharer,
+            text: t('bots.chatShare.ended', '“{{title}}” is no longer shared with you.', {
               title: share.title
             }),
             onDismiss: () => {

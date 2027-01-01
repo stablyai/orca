@@ -36522,7 +36522,7 @@
       "note": "Tamamını okuyabilir ve yazabilirler.",
       "share": "Sohbeti paylaş",
       "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi",
-      "ended": "{{name}}, “{{title}}” sohbetini paylaşmayı durdurdu."
+      "ended": "“{{title}}” artık sizinle paylaşılmıyor."
     }
   },
   "plugins": {

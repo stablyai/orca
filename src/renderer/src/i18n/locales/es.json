@@ -37446,7 +37446,7 @@
       "note": "Pueden leerlo todo y escribir en él.",
       "share": "Compartir chat",
       "failed": "No se pudo cambiar con quién se comparte este chat",
-      "ended": "{{name}} dejó de compartir «{{title}}»."
+      "ended": "«{{title}}» ya no se comparte contigo."
     }
   },
   "plugins": {

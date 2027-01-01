@@ -75,7 +75,7 @@ export function BotChatTabShareMark(tab: ChatTabOfSession): React.JSX.Element | 
 function ReleasedTabShareMark(tab: ChatTabOfSession): React.JSX.Element | null {
   const { bot, chat } = useBotChatOfTab(tab)
   const t = useTranslate()
-  const sharer = bot && chat && chatSharerName(bot, chat, t)
+  const isSharedWithViewer = bot && chat && chatSharerName(bot, chat, t) !== null
   const { workspaceId, hostId, sessionId } = tab
   useEffect(() => {
     // The list can lose the chat before its tab goes, so a chat it lacks stays noted.
@@ -83,10 +83,10 @@ function ReleasedTabShareMark(tab: ChatTabOfSession): React.JSX.Element | null {
       const { chatId, title } = chat
       noteSharedChatTab(
         { workspaceId, hostId, sessionId },
-        sharer ? { bot, chatId, title, sharer } : null
+        isSharedWithViewer ? { bot, chatId, title } : null
       )
     }
-  }, [bot, chat, sharer, workspaceId, hostId, sessionId])
+  }, [bot, chat, isSharedWithViewer, workspaceId, hostId, sessionId])
   return bot && chat?.sharedWith ? (
     <span className="mr-1.5 flex shrink-0">
       <BotChatShareMark bot={bot} chat={chat} />

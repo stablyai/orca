@@ -36671,7 +36671,7 @@
       "note": "他们可以阅读全部内容并在其中发言。",
       "share": "共享聊天",
       "failed": "无法更改此聊天的共享对象",
-      "ended": "{{name}} 已停止共享“{{title}}”。"
+      "ended": "“{{title}}”已不再与你共享。"
     }
   },
   "speechModelUpdate": {

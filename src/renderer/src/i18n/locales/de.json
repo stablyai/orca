@@ -36631,7 +36631,7 @@
       "note": "Sie können alles lesen und mitschreiben.",
       "share": "Chat teilen",
       "failed": "Die Freigabe dieses Chats konnte nicht geändert werden",
-      "ended": "{{name}} teilt „{{title}}“ nicht mehr."
+      "ended": "„{{title}}“ wird nicht mehr mit dir geteilt."
     }
   },
   "plugins": {

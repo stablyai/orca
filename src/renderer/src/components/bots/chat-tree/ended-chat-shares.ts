@@ -14,7 +14,6 @@ type OpenSharedChat = {
   bot: BotRef
   chatId: string
   title: string
-  sharer: string
 }
 export type EndedChatShare = Omit<OpenSharedChat, 'tab'>
 
