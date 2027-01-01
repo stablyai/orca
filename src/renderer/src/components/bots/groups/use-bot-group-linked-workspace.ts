@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
-import { readBots, useBots } from '@/lib/bot-catalog'
+import { readBots, readBotsEnabled, useBots } from '@/lib/bot-catalog'
+import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
+import { findBotGroupByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
@@ -54,6 +56,21 @@ export function resolveActiveBotGroupFilesWorktreeId(group: BotGroup | null): st
     selectedWorkspaceKey: rememberedWorkspaceKeyByGroup.get(botRefKey(group)) ?? null
   })
   return resolution.status === 'resolved' ? resolution.selected.worktreeId : null
+}
+
+/** Resolves the workspace targeted by global Files/Search shortcuts on the active page. */
+export function resolveActivePageFilesWorktreeId(): string | null {
+  const state = useAppStore.getState()
+  const activeWorktreeId = state.activeWorktreeId
+  if (!activeWorktreeId || !readBotsEnabled()) {
+    return activeWorktreeId
+  }
+  const activeHostId = state.activeWorkspaceExecutionHostId ?? undefined
+  const group = findBotGroupByWorkspace(readBotGroups(), activeWorktreeId, activeHostId)
+  if (!group) {
+    return activeWorktreeId
+  }
+  return resolveActiveBotGroupFilesWorktreeId(group) ?? activeWorktreeId
 }
 
 export function useBotGroupLinkedWorkspace(group: BotGroup | null): {

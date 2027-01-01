@@ -1,6 +1,6 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { isEphemeralSetupTerminalWorktreeId } from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
-import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AppState } from '@/store/types'
 import { resolveOwnerOrLocal } from './worktree-runtime-owner'
@@ -51,7 +51,8 @@ function ownershipForRuntimeEnvironmentId(
 export function resolveTerminalHostOwnership(
   state: WorktreeRuntimeOwnerState,
   worktreeId: string | null | undefined,
-  purpose: TerminalHostOwnershipPurpose
+  purpose: TerminalHostOwnershipPurpose,
+  hostId?: ExecutionHostId
 ): TerminalHostOwnership {
   if (!worktreeId) {
     // Why: a tab with no owning row proves nothing about its host, so teardown cannot claim its PTY.
@@ -61,7 +62,10 @@ export function resolveTerminalHostOwnership(
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID ||
     parseWorkspaceKey(worktreeId)?.type === 'folder'
   ) {
-    const owner = resolveOwnerOrLocal(state, { workspaceId: worktreeId })
+    const owner = resolveOwnerOrLocal(state, {
+      workspaceId: worktreeId,
+      ...(hostId ? { hostId } : {})
+    })
     if (owner.kind !== 'resolved') {
       // Spawn must refuse twins; their runtime PTYs use remote: IDs, so unqualified IDs remain local/SSH.
       return purpose === 'spawn' ? UNRESOLVED_TERMINAL_HOST : LOCAL_OR_SSH_TERMINAL_HOST
@@ -83,7 +87,7 @@ export function resolveTerminalHostOwnership(
       getSingleFocusedRuntimeEnvironmentId(state)
     )
   }
-  const resolution = resolveGitWorktreeRoute(state, worktreeId)
+  const resolution = resolveGitWorktreeRoute(state, worktreeId, hostId)
   if (resolution.kind === 'resolved') {
     if (resolution.route.runtimeEnvironmentId) {
       // Real worktrees retain runtime ownership on teardown: HUB wake hints use ssh: rather than remote:, so local fallback would kill/strand the wrong PTY (#9994).
@@ -100,11 +104,15 @@ export function resolveTerminalHostOwnership(
 /** A named host takes the strict route, so rival servers for one `ssh:` target never read as direct. */
 function resolveGitWorktreeRoute(
   state: WorktreeRuntimeOwnerState,
-  worktreeId: string
+  worktreeId: string,
+  hostId?: ExecutionHostId
 ): WorktreeOperationRouteResolution {
-  const hostId = namedHostForOwnerRef(state, { workspaceId: worktreeId })
-  return hostId
-    ? resolveWorktreeOperationRouteResultForHost(state, worktreeId, hostId)
+  const resolvedHostId = namedHostForOwnerRef(state, {
+    workspaceId: worktreeId,
+    ...(hostId ? { hostId } : {})
+  })
+  return resolvedHostId
+    ? resolveWorktreeOperationRouteResultForHost(state, worktreeId, resolvedHostId)
     : resolveWorktreeOperationRouteResult(state, worktreeId)
 }
 
@@ -187,9 +195,10 @@ function resolveFloatingScopeOwnership(
 
 export function resolveTerminalWorktreeRoute(
   state: AppState,
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): TerminalWorktreeRoute | null {
-  const ownership = resolveTerminalHostOwnership(state, worktreeId, 'spawn')
+  const ownership = resolveTerminalHostOwnership(state, worktreeId, 'spawn', hostId)
   return ownership.kind === 'unresolved'
     ? null
     : { runtimeEnvironmentId: ownership.runtimeEnvironmentId }

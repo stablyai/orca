@@ -26,6 +26,7 @@ import {
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
 import { createEditorFocusRequest } from '../focus/editor-focus-reveal'
 import { inheritFileReadAuthority } from './markdown-preview-read-authority'
+import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { normalizeMarkdownDefaultViewMode } from '#shared/editor/markdown/markdown-default-view-mode'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -93,9 +94,26 @@ export function createMarkdownPreviewActions(
           : (file.runtimeEnvironmentId ??
             initialState.settings?.activeRuntimeEnvironmentId?.trim() ??
             undefined)
+      let capturedProvenance = file.operationProvenance
+      if (!capturedProvenance && options?.executionHostId) {
+        try {
+          capturedProvenance = captureEditorFileOperationProvenance(
+            initialState,
+            file.worktreeId,
+            resolvedRuntimeEnvironmentId,
+            resolvedRuntimeEnvironmentId !== undefined,
+            options.executionHostId
+          )
+        } catch {
+          // Leave unset when ownership cannot yet be proven; read paths still fail closed.
+        }
+      }
+      const previewFile = capturedProvenance
+        ? { ...file, operationProvenance: capturedProvenance }
+        : file
       const { id, sourceFileId } = resolveMarkdownPreviewTarget(
         initialState,
-        file,
+        previewFile,
         resolvedRuntimeEnvironmentId,
         options?.sourceFileId
       )
@@ -140,10 +158,10 @@ export function createMarkdownPreviewActions(
         )
         const source = s.openFiles.find((openFile) => openFile.id === sourceFileId)
         const operationProvenance =
-          file.externalSshTargetId !== undefined
-            ? (file.operationProvenance ?? source?.operationProvenance)
+          previewFile.externalSshTargetId !== undefined
+            ? (previewFile.operationProvenance ?? source?.operationProvenance)
             : (existing?.operationProvenance ??
-              file.operationProvenance ??
+              previewFile.operationProvenance ??
               source?.operationProvenance)
         const runtimeEnvironmentId = resolvedRuntimeEnvironmentId
         const activeResult = buildEditorActiveResult(s, placementWorkspaceId, id)

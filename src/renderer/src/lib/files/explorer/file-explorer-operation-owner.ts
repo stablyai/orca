@@ -98,7 +98,7 @@ export function useFileListOperationOwner(
       restoredRuntimeHostIdByWorkspaceSessionKey: s.restoredRuntimeHostIdByWorkspaceSessionKey
     }))
   )
-  const hostId = useAppStore((s) => getSelectedFolderTwinHostId(s, worktreeId, folderHostId))
+  const hostId = useAppStore((s) => folderHostId ?? getSelectedFolderTwinHostId(s, worktreeId))
   return useMemo(
     () => getFileExplorerOperationOwnerFromState(state, worktreeId, hostId),
     [hostId, state, worktreeId]

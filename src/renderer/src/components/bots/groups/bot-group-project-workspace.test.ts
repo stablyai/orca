@@ -666,6 +666,65 @@ describe('resolveBotGroupLinkedWorkspace', () => {
     expect(findBotGroupByWorkspace(groups, 'folder:fw-shared', 'local')?.id).toBe('group-local')
     expect(findBotGroupByWorkspace(groups, 'folder:fw-shared', 'runtime:other')).toBeNull()
   })
+
+  it('does not surface unstamped local worktrees as bogus SSH candidates when local and SSH share a repo id', () => {
+    const localRepo = makeRepo({
+      id: 'repo-shared',
+      path: '/code/shared',
+      displayName: 'shared-local',
+      executionHostId: 'local'
+    })
+    const sshRepo = makeRepo({
+      id: 'repo-shared',
+      path: '/srv/shared',
+      displayName: 'shared-ssh',
+      connectionId: 'devbox',
+      executionHostId: 'ssh:devbox'
+    })
+    const unstampedLocalWt = makeWorktree({
+      id: 'repo-shared::/code/shared',
+      repoId: 'repo-shared',
+      path: '/code/shared',
+      isMainWorktree: true
+    })
+    const stampedSshWt = makeWorktree({
+      id: 'repo-shared::/srv/shared',
+      repoId: 'repo-shared',
+      path: '/srv/shared',
+      hostId: 'ssh:devbox',
+      isMainWorktree: true
+    })
+    const project = makeProject({
+      id: 'proj-shared-ssh',
+      displayName: 'Shared SSH',
+      sourceRepoIds: ['repo-shared']
+    })
+    const bot = makeBot({ id: 'bot-local', hostId: 'local', projectId: 'proj-shared-ssh' })
+    const group = makeGroup({
+      id: 'g-shared-ssh',
+      hostId: 'local',
+      members: [{ botId: 'bot-local', sessionId: 's-shared-ssh' }]
+    })
+
+    const resolved = resolveBotGroupLinkedWorkspace({
+      group,
+      bots: [bot],
+      projects: [project],
+      projectHostSetups: [],
+      repos: [localRepo, sshRepo],
+      worktreeBuckets: { 'repo-shared': [unstampedLocalWt, stampedSshWt] },
+      detectedWorktreeBuckets: {},
+      folders: []
+    })
+
+    expect(resolved.status).toBe('resolved')
+    if (resolved.status === 'resolved') {
+      expect(resolved.candidates.map((c) => `${c.hostId}:${c.worktreeId}`)).toEqual([
+        'local:repo-shared::/code/shared',
+        'ssh:devbox:repo-shared::/srv/shared'
+      ])
+    }
+  })
 })
 
 describe('bot group right-sidebar Files visibility, toggle, and width clamping', () => {

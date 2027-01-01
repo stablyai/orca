@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { createWebRuntimeSessionTerminal } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
@@ -11,6 +12,7 @@ export function createNewTerminalTab(
   options?: {
     startupCwd?: string
     command?: string
+    executionHostId?: ExecutionHostId
     /** Reports whether the tab was created; a caller that passes it reports failure itself. */
     onSettled?: (started: boolean) => void
   }
@@ -20,7 +22,11 @@ export function createNewTerminalTab(
     return
   }
   const state = useAppStore.getState()
-  const worktreeRoute = resolveTerminalWorktreeRoute(state, activeWorktreeId)
+  const worktreeRoute = resolveTerminalWorktreeRoute(
+    state,
+    activeWorktreeId,
+    options?.executionHostId
+  )
   if (!worktreeRoute) {
     options?.onSettled?.(false)
     return

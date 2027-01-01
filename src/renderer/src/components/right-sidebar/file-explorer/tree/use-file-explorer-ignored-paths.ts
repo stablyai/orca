@@ -157,7 +157,7 @@ export function useFileExplorerIgnoredPaths({
         (scopedHostId
           ? getConnectionIdForWorktreeCopy(useAppStore.getState(), activeWorktreeId, scopedHostId)
           : getConnectionId(activeWorktreeId)) ?? undefined
-      const target = getWorktreeGitOwnerTarget(activeWorktreeId)
+      const target = getWorktreeGitOwnerTarget(activeWorktreeId, scopedHostId)
       if (!target) {
         return
       }

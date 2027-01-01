@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '../index'
 import { useAppStoreFields, useAppStoreKey } from '../use-app-store-keys'
 import { useShallow } from '@/store/shallow'
@@ -11,12 +12,13 @@ export const useActiveRepo = () =>
 
 export const useRepoMap = () => useAppStoreKey('repos', (repos) => getCachedRepoMap(repos))
 
-export const useRepoById = (repoId: string | null) =>
+export const useRepoById = (repoId: string | null, hostId?: ExecutionHostId) =>
   useAppStoreFields(
     ['repos', 'activeRepoId', 'activeWorkspaceExecutionHostId'],
     ({ repos, activeRepoId, activeWorkspaceExecutionHostId }) =>
       selectRepoByIdForActiveWorkspace(
         { repos, activeRepoId, activeWorkspaceExecutionHostId },
-        repoId
+        repoId,
+        hostId
       )
   )

@@ -77,10 +77,10 @@ function FileExplorerFiles({
   const runtimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId, targetHostId)
   )
-  const wslHostUnavailable = useWslHostUnavailableReason(activeWorktreeId)
-  const stoppedWslHost = useWslHostReadOutage(activeWorktreeId)
+  const wslHostUnavailable = useWslHostUnavailableReason(activeWorktreeId, targetHostId)
+  const stoppedWslHost = useWslHostReadOutage(activeWorktreeId, targetHostId)
   const activeWorktree = useWorktreeById(activeWorktreeId, targetHostId)
-  const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
+  const activeRepo = useRepoById(activeWorktree?.repoId ?? null, targetHostId)
   // Why: a folder workspace has no repo row, so only the catalog owner names its SSH host.
   const openInOwner = useAppStoreFields(workspaceOwnerKeys, (s) =>
     getWorkspaceFileRevealOwner(s, activeWorktreeId, {

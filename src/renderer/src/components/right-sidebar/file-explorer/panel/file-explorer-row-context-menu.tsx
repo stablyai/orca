@@ -62,8 +62,39 @@ import {
   useFileExplorerWorkspaceScope
 } from './file-explorer-workspace-context'
 import { appStoreActions } from '@/store/actions'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 const isMac = navigator.userAgent.includes('Mac')
+
+function openExplorerMarkdownPreview(args: {
+  node: FileExplorerRowProps['node']
+  worktreeId: string
+  scopedPlacementId: string | null | undefined
+  scopedHostId: ExecutionHostId | undefined
+}): void {
+  const { node, worktreeId, scopedPlacementId, scopedHostId } = args
+  const placementId = resolveExplorerPlacementWorkspaceId(worktreeId, scopedPlacementId)
+  appStoreActions.openMarkdownPreview(
+    {
+      filePath: node.path,
+      relativePath: fileExplorerNodeTabRelativePath(node),
+      worktreeId,
+      // Why never undefined: that would read the file from the default host.
+      runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(
+        useAppStore.getState(),
+        worktreeId,
+        scopedHostId
+      ),
+      language: 'markdown'
+    },
+    placementId || scopedHostId
+      ? {
+          ...(placementId ? { placementWorkspaceId: placementId } : {}),
+          ...(scopedHostId ? { executionHostId: scopedHostId } : {})
+        }
+      : undefined
+  )
+}
 
 type FileExplorerRowContextMenuProps = Pick<
   FileExplorerRowProps,
@@ -144,7 +175,6 @@ function FileExplorerRowActions({
   onPaneOpening: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const copyPathShortcutLabel = useOptionalShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useOptionalShortcutLabel('fileExplorer.copyRelativePath')
   const findInFolderShortcutLabel = useOptionalShortcutLabel('sidebar.search.toggle')
@@ -260,17 +290,18 @@ function FileExplorerRowActions({
           {t('auto.components.right.sidebar.FileExplorerRow.1bb9be455c', 'Add as Project...')}
         </ContextMenuItem>
       )}
-      {shouldShowOpenInTerminalAction(node) && !memberReason && (
-        <ContextMenuItem
-          onSelect={() => {
-            onPaneOpening()
-            onOpenInTerminal()
-          }}
-        >
-          <SquareTerminal />
-          {t('auto.components.right.sidebar.FileExplorerRow.e887fa4b2e', 'Open in Terminal')}
-        </ContextMenuItem>
-      )}
+      {shouldShowOpenInTerminalAction(node, scopedPlacementId, activeWorktreeId) &&
+        !memberReason && (
+          <ContextMenuItem
+            onSelect={() => {
+              onPaneOpening()
+              onOpenInTerminal()
+            }}
+          >
+            <SquareTerminal />
+            {t('auto.components.right.sidebar.FileExplorerRow.e887fa4b2e', 'Open in Terminal')}
+          </ContextMenuItem>
+        )}
       {shouldShowViewFileAction(node) && (
         <ContextMenuItem onSelect={onViewFile}>
           <File />
@@ -285,27 +316,14 @@ function FileExplorerRowActions({
       )}
       {!node.isDirectory && activeWorktreeId && detectLanguage(node.path) === 'markdown' && (
         <ContextMenuItem
-          onSelect={() => {
-            const placementId = resolveExplorerPlacementWorkspaceId(
-              activeWorktreeId,
-              scopedPlacementId
-            )
-            openMarkdownPreview(
-              {
-                filePath: node.path,
-                relativePath: fileExplorerNodeTabRelativePath(node),
-                worktreeId: activeWorktreeId,
-                // Why never undefined: that would read the file from the default host.
-                runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(
-                  useAppStore.getState(),
-                  activeWorktreeId,
-                  scopedHostId
-                ),
-                language: 'markdown'
-              },
-              placementId ? { placementWorkspaceId: placementId } : undefined
-            )
-          }}
+          onSelect={() =>
+            openExplorerMarkdownPreview({
+              node,
+              worktreeId: activeWorktreeId,
+              scopedPlacementId,
+              scopedHostId
+            })
+          }
         >
           <Eye />
           {t('auto.components.right.sidebar.FileExplorerRow.d87a4c42e1', 'Open Markdown Preview')}

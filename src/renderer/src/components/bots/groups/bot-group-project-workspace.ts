@@ -222,6 +222,13 @@ function findMatchingRepoForWorktree(
   if (explicitHostId) {
     return matching.find((repo) => getRepoExecutionHostId(repo) === explicitHostId)
   }
+  // Unstamped rows in a bucket with a local repo belong to local rather than a same-id remote repo.
+  const localOwner = matching.find(
+    (repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+  )
+  if (localOwner) {
+    return localOwner
+  }
   const allowed = matching.filter((repo) =>
     isHostAllowedForScope(getRepoExecutionHostId(repo), scopeHostId)
   )
@@ -383,6 +390,15 @@ function collectProjectCandidates(
     const combined = sortWorktreesWithinRepo([...known, ...detected])
     for (const worktree of combined) {
       const explicitHost = explicitWorktreeHostId(worktree)
+      const unstampedRowBelongsToLocal =
+        !explicitHost &&
+        repoHostId !== LOCAL_EXECUTION_HOST_ID &&
+        (reposById.get(repo.id) ?? []).some(
+          (owner) => getRepoExecutionHostId(owner) === LOCAL_EXECUTION_HOST_ID
+        )
+      if (unstampedRowBelongsToLocal) {
+        continue
+      }
       if (
         explicitHost &&
         explicitHost !== repoHostId &&

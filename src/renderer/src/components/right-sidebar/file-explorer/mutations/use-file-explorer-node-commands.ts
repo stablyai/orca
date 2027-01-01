@@ -89,6 +89,7 @@ export function useFileExplorerNodeCommands({
   const explorerScope = useFileExplorerWorkspaceScope()
   const scopedWorktreeId = explorerScope?.worktreeId
   const scopedHostId = explorerScope?.hostId
+  const scopedPlacementId = explorerScope?.placementWorkspaceId
   const collapseDirSubtree = appStoreActions.collapseDirSubtree
   const openModal = appStoreActions.openModal
   const showRightSidebarSearch = appStoreActions.showRightSidebarSearch
@@ -202,12 +203,19 @@ export function useFileExplorerNodeCommands({
   )
   const handleOpenInTerminal = useCallback(
     (node: TreeNode) => {
-      if (!activeWorktreeId || !node.isDirectory) {
+      if (
+        !activeWorktreeId ||
+        !node.isDirectory ||
+        (scopedPlacementId && scopedPlacementId !== activeWorktreeId)
+      ) {
         return
       }
-      createNewTerminalTab(activeWorktreeId, undefined, { startupCwd: node.path })
+      createNewTerminalTab(activeWorktreeId, undefined, {
+        startupCwd: node.path,
+        ...(scopedHostId ? { executionHostId: scopedHostId } : {})
+      })
     },
-    [activeWorktreeId]
+    [activeWorktreeId, scopedHostId, scopedPlacementId]
   )
 
   return {

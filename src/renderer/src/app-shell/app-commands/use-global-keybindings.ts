@@ -16,6 +16,7 @@ import {
 } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { selectedExplorerFolderIncludeGlob } from '@/components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
+import { resolveActivePageFilesWorktreeId } from '@/components/bots/groups/use-bot-group-linked-workspace'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -199,9 +200,13 @@ export function useGlobalKeybindings(args: {
         if (includePattern !== null && activeWorktreeId) {
           input.preventDefault()
           notifyCapture('sidebar.search.toggle')
-          runBuiltInOrReplacement('sidebar.search.toggle', () =>
-            actions.showRightSidebarSearch({ includePattern })
-          )
+          runBuiltInOrReplacement('sidebar.search.toggle', () => {
+            const worktreeId = resolveActivePageFilesWorktreeId()
+            actions.showRightSidebarSearch({
+              includePattern,
+              ...(worktreeId ? { worktreeId } : {})
+            })
+          })
           return
         }
 
@@ -209,9 +214,13 @@ export function useGlobalKeybindings(args: {
         if (selectedText) {
           input.preventDefault()
           notifyCapture('sidebar.search.toggle')
-          runBuiltInOrReplacement('sidebar.search.toggle', () =>
-            actions.showRightSidebarSearch({ query: selectedText })
-          )
+          runBuiltInOrReplacement('sidebar.search.toggle', () => {
+            const worktreeId = resolveActivePageFilesWorktreeId()
+            actions.showRightSidebarSearch({
+              query: selectedText,
+              ...(worktreeId ? { worktreeId } : {})
+            })
+          })
           return
         }
       }
