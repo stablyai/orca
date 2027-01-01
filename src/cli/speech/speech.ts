@@ -1,18 +1,14 @@
-import {
-  HOSTS_BEFORE,
-  isMethodMissing,
-  isMethodUnknown
-} from '../../shared/older-versions/hosts-before'
-import type { OpenAiSpeechKeyStatus } from '../../shared/rpc-contract/speech/speech-rpc-results'
-import type { RpcResultByMethod } from '../../shared/rpc-contract/rpc-result-by-method'
-import type { RpcSendParams } from '../../shared/rpc-contract/rpc-send-params'
-import type { ParamsThen, TypedReplyMethod } from '../../shared/rpc-contract/rpc-typed-call'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { OPENAI_SPEECH_KEY_MAX_LENGTH } from '../../shared/rpc-contract/speech/speech-params'
+import { HOSTS_BEFORE, isMethodMissing, isMethodUnknown } from '#shared/older-versions/hosts-before'
+import type { OpenAiSpeechKeyStatus } from '#shared/rpc-contract/speech/speech-rpc-results'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { OPENAI_SPEECH_KEY_MAX_LENGTH } from '#shared/rpc-contract/speech/speech-params'
 import {
   MAX_DICTATION_VOCABULARY_LIMIT,
   type DictationVocabularySnapshot
-} from '../../shared/speech/dictation/dictation-vocabulary-types'
+} from '#shared/speech/dictation/dictation-vocabulary-types'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { readApiKeyFromStdin } from '../arguments/stdin-api-key'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'

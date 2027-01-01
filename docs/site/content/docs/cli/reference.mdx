@@ -636,7 +636,7 @@ orca agent hooks off --json
 
 ## Speech and dictation vocabulary
 
-Read sanitized workspace symbol terms and spoken aliases for external dictation tools (such as Voxt or Voltip), or manage the host OpenAI dictation key:
+Read filtered workspace symbol terms, agent conversation identifiers, and personal dictation dictionary terms with spoken aliases for external dictation tools (such as Voxt or Voltip), or manage the host OpenAI dictation key:
 
 ```bash
 orca speech vocabulary --json
@@ -646,7 +646,7 @@ orca speech openai-key status --json
 
 - `orca speech vocabulary` defaults to Orca’s active worktree when `--worktree` is omitted, and works even when Orca’s built-in voice dictation engine is disabled.
 - Sharing is opt-in per project (**Project Settings → General → Share dictation vocabulary**). Projects that have not opted in return `shared: false` and an empty `entries` list.
-- Each entry returns only the exact `term`, normalized spoken `aliases`, and `source` (`manual` or `workspace`), alongside `revision` and `expiresAt` so external consumers discard stale terms when switching projects. Source code, file paths, and chat transcripts are never returned.
+- Each entry returns only the exact `term`, normalized spoken `aliases`, and `source` (`manual` or `workspace`), alongside `revision` and `expiresAt` so external consumers discard stale terms when switching projects. Vocabulary entries never include source code, file paths, or chat transcripts; top-level snapshot metadata includes `worktreeId` (Orca’s standard worktree identifier, which embeds the worktree path) and `repoId` for scope matching.
 
 ## Agent habits
 

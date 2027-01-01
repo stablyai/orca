@@ -1,3 +1,4 @@
+import { constants as fsConstants } from 'node:fs'
 import { open, opendir, realpath, stat } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import {
@@ -23,6 +24,9 @@ const SCORE_RECENT_FILE_BASE = 20
 const SCORE_RECENT_FILE_BONUS = 10
 const MAX_COUNT_BONUS = 20
 
+const OPEN_READ_NOFOLLOW_FLAGS =
+  fsConstants.O_RDONLY | (typeof fsConstants.O_NOFOLLOW === 'number' ? fsConstants.O_NOFOLLOW : 0)
+
 export type OpenWorkspaceFileInput = {
   filePath: string
   active?: boolean
@@ -38,6 +42,13 @@ type ScanWorkspaceSymbolsOptions = {
   signal?: AbortSignal
 }
 
+type VerifiedWorktreeFile = {
+  realPath: string
+  dev: number
+  ino: number
+  mtimeMs: number
+}
+
 function addWeightedIdentifiers(
   scores: Map<string, number>,
   counts: ReadonlyMap<string, number>,
@@ -46,7 +57,6 @@ function addWeightedIdentifiers(
   for (const [term, count] of counts) {
     const increment = baseScore + Math.min(count, MAX_COUNT_BONUS)
     const previous = scores.get(term) ?? 0
-    // Keep highest tier weight plus a small bonus for recurring symbols across files.
     scores.set(
       term,
       previous === 0 ? increment : Math.max(previous, increment) + Math.min(count, 5)
@@ -54,10 +64,21 @@ function addWeightedIdentifiers(
   }
 }
 
-async function readBoundedTextFile(filePath: string, maxBytes: number): Promise<string | null> {
+/**
+ * Reads up to `maxBytes` from a pre-validated regular file using O_NOFOLLOW + fstat identity binding
+ * so a symlink swap between containment validation and open cannot escape the worktree (CWE-367).
+ */
+export async function readVerifiedBoundedTextFile(
+  target: Pick<VerifiedWorktreeFile, 'realPath' | 'dev' | 'ino'>,
+  maxBytes: number
+): Promise<string | null> {
   let handle: Awaited<ReturnType<typeof open>> | null = null
   try {
-    handle = await open(filePath, 'r')
+    handle = await open(target.realPath, OPEN_READ_NOFOLLOW_FLAGS)
+    const openedStat = await handle.stat()
+    if (!openedStat.isFile() || openedStat.dev !== target.dev || openedStat.ino !== target.ino) {
+      return null
+    }
     const buffer = Buffer.allocUnsafe(maxBytes)
     const { bytesRead } = await handle.read(buffer, 0, maxBytes, 0)
     if (bytesRead === 0) {
@@ -84,7 +105,7 @@ async function readBoundedTextFile(filePath: string, maxBytes: number): Promise<
 async function resolveSafeWorktreeFile(
   worktreeRootRealPath: string,
   candidatePath: string
-): Promise<string | null> {
+): Promise<VerifiedWorktreeFile | null> {
   if (!candidatePath || candidatePath.includes('\0')) {
     return null
   }
@@ -98,15 +119,14 @@ async function resolveSafeWorktreeFile(
     if (!rel || isSensitiveOrExcludedPath(rel)) {
       return null
     }
-    return real
+    const info = await stat(real)
+    if (!info.isFile()) {
+      return null
+    }
+    return { realPath: real, dev: info.dev, ino: info.ino, mtimeMs: info.mtimeMs }
   } catch {
     return null
   }
-}
-
-type DiscoveredFile = {
-  realPath: string
-  mtimeMs: number
 }
 
 async function collectRecentWorktreeFiles(
@@ -114,12 +134,12 @@ async function collectRecentWorktreeFiles(
   alreadyScanned: ReadonlySet<string>,
   remainingBudget: number,
   signal?: AbortSignal
-): Promise<DiscoveredFile[]> {
+): Promise<VerifiedWorktreeFile[]> {
   if (remainingBudget <= 0) {
     return []
   }
   const queue: { dirPath: string; depth: number }[] = [{ dirPath: worktreeRootRealPath, depth: 0 }]
-  const discovered: DiscoveredFile[] = []
+  const discovered: VerifiedWorktreeFile[] = []
   let totalVisited = 0
 
   while (queue.length > 0 && totalVisited < DEFAULT_MAX_VISITED_ENTRIES) {
@@ -165,18 +185,11 @@ async function collectRecentWorktreeFiles(
         if (isSensitiveOrExcludedPath(rel)) {
           continue
         }
-        const safePath = await resolveSafeWorktreeFile(worktreeRootRealPath, fullPath)
-        if (!safePath || alreadyScanned.has(safePath)) {
+        const safeFile = await resolveSafeWorktreeFile(worktreeRootRealPath, fullPath)
+        if (!safeFile || alreadyScanned.has(safeFile.realPath)) {
           continue
         }
-        try {
-          const info = await stat(safePath)
-          if (info.isFile()) {
-            discovered.push({ realPath: safePath, mtimeMs: info.mtimeMs })
-          }
-        } catch {
-          // Skip files that disappeared or became unreadable mid-scan.
-        }
+        discovered.push(safeFile)
       }
     } finally {
       try {
@@ -228,15 +241,15 @@ export async function scanWorkspaceSymbols(
     if (scannedPaths.size >= maxFiles || options.signal?.aborted) {
       break
     }
-    const safePath = await resolveSafeWorktreeFile(worktreeRootRealPath, openFile.filePath)
-    if (!safePath || scannedPaths.has(safePath)) {
+    const safeFile = await resolveSafeWorktreeFile(worktreeRootRealPath, openFile.filePath)
+    if (!safeFile || scannedPaths.has(safeFile.realPath)) {
       continue
     }
-    scannedPaths.add(safePath)
+    scannedPaths.add(safeFile.realPath)
     const content =
       typeof openFile.dirtyDraftContent === 'string'
         ? openFile.dirtyDraftContent.slice(0, maxBytesPerFile)
-        : await readBoundedTextFile(safePath, maxBytesPerFile)
+        : await readVerifiedBoundedTextFile(safeFile, maxBytesPerFile)
     if (!content) {
       continue
     }
@@ -267,7 +280,7 @@ export async function scanWorkspaceSymbols(
       break
     }
     const file = recentFiles[index]!
-    const content = await readBoundedTextFile(file.realPath, maxBytesPerFile)
+    const content = await readVerifiedBoundedTextFile(file, maxBytesPerFile)
     if (!content) {
       continue
     }

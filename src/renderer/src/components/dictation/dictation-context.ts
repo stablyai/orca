@@ -1,5 +1,11 @@
 import { useAppStore } from '@/store'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
+import {
+  getRepoExecutionHostId,
+  isRemoteExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { extractConversationIdentifiers } from '#shared/speech/dictation/dictation-symbol-extractor'
 import type { DictationContext } from '#shared/speech/speech-types'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -8,7 +14,7 @@ import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '#shared/w
 const MAX_CONTEXT_OPEN_FILES = 20
 const MAX_CONTEXT_CONVERSATION_TERMS = 40
 
-/** The worktree a dictation starts in, with its repo's terms and active open-file/conversation hints. */
+/** The worktree a dictation starts in, scoped to its execution host so remote paths are never read locally. */
 export function captureDictationContext(): DictationContext {
   const state = useAppStore.getState()
   const worktreeId = state.activeWorktreeId
@@ -20,27 +26,42 @@ export function captureDictationContext(): DictationContext {
     scope?.type === 'folder'
       ? state.folderWorkspaces.find((workspace) => workspace.id === scope.folderWorkspaceId)
       : undefined
-  const worktreePath =
-    folderWorkspace?.folderPath ?? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
   const repo =
     scope?.type === 'folder'
       ? undefined
       : selectRepoByIdForActiveWorkspace(state, getRepoIdFromWorktreeId(worktreeId))
+  const executionHostId: ExecutionHostId =
+    state.activeWorkspaceExecutionHostId ??
+    (folderWorkspace
+      ? getRepoExecutionHostId(folderWorkspace)
+      : repo
+        ? getRepoExecutionHostId(repo)
+        : LOCAL_EXECUTION_HOST_ID)
+  const isLocalWorkspace = !isRemoteExecutionHostId(executionHostId)
+
+  const worktreePath = isLocalWorkspace
+    ? (folderWorkspace?.folderPath ?? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath)
+    : undefined
 
   const openFilePaths: string[] = []
-  const worktreeFiles = state.openFiles.filter((file) => file.worktreeId === worktreeId)
-  const activeFile = state.activeFileId
-    ? worktreeFiles.find((file) => file.id === state.activeFileId)
-    : undefined
-  if (activeFile?.filePath) {
-    openFilePaths.push(activeFile.filePath)
-  }
-  for (const file of worktreeFiles) {
-    if (openFilePaths.length >= MAX_CONTEXT_OPEN_FILES) {
-      break
+  if (isLocalWorkspace) {
+    const worktreeFiles = state.openFiles.filter(
+      (file) =>
+        file.worktreeId === worktreeId && !file.externalSshTargetId && !file.runtimeEnvironmentId
+    )
+    const activeFile = state.activeFileId
+      ? worktreeFiles.find((file) => file.id === state.activeFileId)
+      : undefined
+    if (activeFile?.filePath) {
+      openFilePaths.push(activeFile.filePath)
     }
-    if (file.filePath && !openFilePaths.includes(file.filePath)) {
-      openFilePaths.push(file.filePath)
+    for (const file of worktreeFiles) {
+      if (openFilePaths.length >= MAX_CONTEXT_OPEN_FILES) {
+        break
+      }
+      if (file.filePath && !openFilePaths.includes(file.filePath)) {
+        openFilePaths.push(file.filePath)
+      }
     }
   }
 
@@ -58,6 +79,7 @@ export function captureDictationContext(): DictationContext {
 
   return {
     worktreeId,
+    executionHostId,
     ...(worktreePath ? { worktreePath } : {}),
     ...(openFilePaths.length > 0 ? { openFilePaths } : {}),
     ...(conversationTerms.length > 0 ? { conversationTerms } : {}),

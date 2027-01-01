@@ -26664,7 +26664,7 @@
           "repoNameHintDescription": "Aide à reconnaître le nom du dépôt.",
           "repoSaveFailed": "Impossible d’enregistrer les termes du dépôt. L’hôte de ce dépôt doit peut-être mettre Orca à jour.",
           "workspaceSymbols": "Générer le vocabulaire depuis les symboles de l'espace de travail",
-          "workspaceSymbolsDescription": "Extrait les identifiants des fichiers ouverts et récemment modifiés dans l'espace de travail actif. Les graphies manuelles ont toujours la priorité. Le partage externe est activé sur option par projet dans les paramètres du projet."
+          "workspaceSymbolsDescription": "Extrait les identifiants de symboles des fichiers ouverts et récemment modifiés ainsi que des conversations avec les agents dans l'espace de travail actif pour la dictée intégrée (et les envoie comme mots-clés lorsque la transcription cloud est activée). Les graphies manuelles ont toujours la priorité. Le partage du vocabulaire avec des outils externes est contrôlé séparément par projet dans les paramètres du projet."
         },
         "micTest": {
           "test": "Tester",
@@ -27709,7 +27709,7 @@
     },
     "RepositoryDictationVocabularySection": {
       "title": "Partager le vocabulaire de dictée",
-      "description": "Autorise les outils de dictée externes à lire des termes de symboles nettoyés et des alias vocaux pour ce projet via la CLI locale ou RPC. Ne partage jamais le code source ni les transcriptions de chat.",
+      "description": "Autorise les outils de dictée externes à lire des termes filtrés de symboles de l'espace de travail, des identifiants issus des conversations avec les agents et les termes de votre dictionnaire personnel de dictée avec leurs alias vocaux pour ce projet via la CLI locale ou RPC. Ne partage jamais les fichiers source ni les transcriptions de chat.",
       "keywordDictation": "dictée",
       "keywordVocabulary": "vocabulaire",
       "keywordSymbols": "symboles de l'espace de travail",

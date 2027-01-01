@@ -1,7 +1,7 @@
 import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
 import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
-import type { IpcMainEvent, IpcMainInvokeEvent, MessagePortMain } from 'electron'
+import type { IpcMainEvent, IpcMainInvokeEvent, MessagePortMain, WebContents } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cleanup'
@@ -38,14 +38,23 @@ import {
 import type { DictationContext, OpenAiCompatibleSpeechProvider } from '#shared/speech/speech-types'
 import type { Store } from '../persistence/loading-store/store'
 import type { DictationCleanupResult } from '#shared/speech/dictation/dictation-cleanup'
-import { cancelDictationCleanup, cleanUpDictatedText } from '../speech/dictation-cleanup-service'
+import {
+  beginPendingDictationCleanup,
+  cancelDictationCleanup,
+  cleanUpDictatedText
+} from '../speech/dictation-cleanup-service'
 import type { CommitMessageAgentEnvironmentResolvers } from '../text-generation/execution/commit-message-agent-environment'
 
 // Ten minutes of fast speech is under 20,000 characters; anything far past it isn't dictation.
 const MAX_CLEANUP_TEXT_LENGTH = 100_000
 
+export type SpeechIpcStore = Pick<
+  Store,
+  'getSettings' | 'updateSettings' | 'getRepo' | 'getFolderWorkspace' | 'getWorkspaceSession'
+>
+
 export function registerSpeechHandlers(
-  store: Store,
+  store: SpeechIpcStore,
   agentEnvResolvers: CommitMessageAgentEnvironmentResolvers | undefined,
   ipc: IpcHandleRegistrar,
   requestMicrophone: () => Promise<unknown>
@@ -64,18 +73,27 @@ export function registerSpeechHandlers(
           reason: 'Dictated text is too long to clean up.'
         }
       }
-      const terms = await resolveBuiltInDictationTerms(store, args.context, {
-        timeoutMs: 250,
-        readConversationTexts: collectAgentConversationTexts
-      })
-      return cleanUpDictatedText(
-        {
-          text: args.text,
-          terms,
-          requestId: typeof args.requestId === 'string' ? args.requestId : undefined
-        },
-        { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnvResolvers }
-      )
+      const requestId = typeof args.requestId === 'string' ? args.requestId : undefined
+      const pending = beginPendingDictationCleanup(requestId)
+      try {
+        const terms = await resolveBuiltInDictationTerms(store, args.context, {
+          timeoutMs: 250,
+          readConversationTexts: collectAgentConversationTexts
+        })
+        if (pending.isCanceled()) {
+          return { status: 'canceled' }
+        }
+        return await cleanUpDictatedText(
+          {
+            text: args.text,
+            terms,
+            requestId
+          },
+          { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnvResolvers }
+        )
+      } finally {
+        pending.release()
+      }
     }
   )
 
@@ -218,8 +236,72 @@ function sendReplayProgress(
   sender.send(`speech:${msg.type}`, payload, { generation, samples: msg.samples })
 }
 
+function forwardDictationEvent(ctx: {
+  store: SpeechIpcStore
+  sender: WebContents
+  sessionId: string
+  owner: string
+  backend: boolean
+  run: DesktopRun
+  audioPort: MessagePortMain | undefined
+  cleanupSessionListener: () => void
+  onDirectAudio: (attached: boolean) => void
+  msg: Parameters<Parameters<ReturnType<typeof getSpeechSttService>['startDictation']>[1]>[0]
+}): void {
+  const {
+    store,
+    sender,
+    sessionId,
+    owner,
+    backend,
+    run,
+    audioPort,
+    cleanupSessionListener,
+    onDirectAudio,
+    msg
+  } = ctx
+  switch (msg.type) {
+    case 'ready':
+      if (backend && audioPort) {
+        const direct = getSpeechSttService(store).attachAudioPort(owner, audioPort, (control) => {
+          run.replay = control
+        })
+        onDirectAudio(direct)
+        run.streaming = !direct
+      }
+      sender.send('speech:ready', { sessionId })
+      break
+    case 'partial':
+      sender.send('speech:partial', { text: msg.text ?? '', sessionId })
+      break
+    case 'final':
+    case 'coverage':
+    case 'replay':
+      if (msg.type === 'final' && msg.samples === undefined) {
+        sender.send('speech:final', { text: msg.text ?? '', sessionId })
+      } else {
+        sendReplayProgress(sender, sessionId, owner, msg)
+      }
+      break
+    case 'speech-pending':
+      sender.send('speech:pending', { pending: msg.pending, sessionId })
+      break
+    case 'stopped':
+      cleanupSessionListener()
+      sender.send('speech:stopped', { sessionId })
+      break
+    case 'error':
+      sender.send('speech:error', { error: msg.error ?? '', sessionId })
+      void getSpeechSttService(store)
+        .stopDictation(owner, { discard: backend })
+        .catch(() => undefined)
+        .finally(cleanupSessionListener)
+      break
+  }
+}
+
 function registerDictationHandlers(
-  store: Store,
+  store: SpeechIpcStore,
   ipc: IpcHandleRegistrar,
   requestMicrophone: () => Promise<unknown>
 ): (event: IpcMainEvent, sessionId: string) => void {
@@ -239,6 +321,7 @@ function registerDictationHandlers(
 
   // The preload posts a session's audio port just before its start, on the same ordered pipe.
   const pendingPermissions = new Set<string>()
+  const activeStarts = new Set<string>()
   const pendingAudioPorts = new Map<string, MessagePortMain>()
   const handleAudioPort = (event: IpcMainEvent, sessionId: string): void => {
     const port = event.ports[0]
@@ -280,12 +363,14 @@ function registerDictationHandlers(
         }
         rendererRetired = true
         pendingPermissions.delete(owner)
+        activeStarts.delete(owner)
         cleanupSessionListener()
         void getSpeechSttService(store)
           .stopDictation(owner, { discard: true })
           .catch(() => {})
       }
       const cleanupSessionListener = (): void => {
+        activeStarts.delete(owner)
         if (runs.get(key)?.owner === owner) {
           runs.delete(key)
           if (!directAudio) {
@@ -300,9 +385,15 @@ function registerDictationHandlers(
       }
       rendererLifetime.signal.addEventListener('abort', cleanupOnRendererGone, { once: true })
       const run: DesktopRun = { owner, close: cleanupSessionListener, streaming: false }
+      activeStarts.add(owner)
       if (backend) {
         runs.set(key, run)
       }
+      const isRunCanceled = (): boolean =>
+        rendererRetired ||
+        sender.isDestroyed() ||
+        !activeStarts.has(owner) ||
+        (backend && runs.get(key) !== run)
 
       try {
         // macOS can return silent microphone streams without TCC permission; request it before capture.
@@ -319,8 +410,11 @@ function registerDictationHandlers(
           }
         }
 
-        if (rendererRetired || sender.isDestroyed()) {
+        if (isRunCanceled()) {
           cleanupSessionListener()
+          if (backend) {
+            throw new Error('dictation_canceled')
+          }
           return { directAudio }
         }
 
@@ -328,6 +422,13 @@ function registerDictationHandlers(
           timeoutMs: 250,
           readConversationTexts: collectAgentConversationTexts
         })
+        if (isRunCanceled()) {
+          cleanupSessionListener()
+          if (backend) {
+            throw new Error('dictation_canceled')
+          }
+          return { directAudio }
+        }
         await getSpeechSttService(store).startDictation(
           modelId,
           (msg) => {
@@ -337,57 +438,37 @@ function registerDictationHandlers(
             if (rendererRetired || sender.isDestroyed() || (backend && runs.get(key) !== run)) {
               return
             }
-            switch (msg.type) {
-              case 'ready':
-                if (backend && audioPort) {
-                  directAudio = getSpeechSttService(store).attachAudioPort(
-                    owner,
-                    audioPort,
-                    (control) => {
-                      run.replay = control
-                    }
-                  )
-                  run.streaming = !directAudio
-                }
-                sender.send('speech:ready', { sessionId })
-                break
-              case 'partial':
-                sender.send('speech:partial', { text: msg.text ?? '', sessionId })
-                break
-              case 'final':
-              case 'coverage':
-              case 'replay':
-                if (msg.type === 'final' && msg.samples === undefined) {
-                  sender.send('speech:final', { text: msg.text ?? '', sessionId })
-                } else {
-                  sendReplayProgress(sender, sessionId, owner, msg)
-                }
-                break
-              case 'speech-pending':
-                sender.send('speech:pending', { pending: msg.pending, sessionId })
-                break
-              case 'stopped':
-                cleanupSessionListener()
-                sender.send('speech:stopped', { sessionId })
-                break
-              case 'error':
-                sender.send('speech:error', { error: msg.error ?? '', sessionId })
-                void getSpeechSttService(store)
-                  .stopDictation(owner, { discard: backend })
-                  .catch(() => undefined)
-                  .finally(cleanupSessionListener)
-                break
-            }
+            forwardDictationEvent({
+              store,
+              sender,
+              sessionId,
+              owner,
+              backend,
+              run,
+              audioPort,
+              cleanupSessionListener,
+              onDirectAudio: (attached) => {
+                directAudio = attached
+              },
+              msg
+            })
           },
           dictationTerms,
           owner,
           dictationTextSettingsFor(store.getSettings())
         )
-        // Coalesced starts install no sink; only an accepted start supersedes the close hook.
-        if (backend) {
-          if (!sessionReady || runs.get(key) !== run) {
+        // Coalesced or canceled starts must release any newly allocated STT session before returning.
+        if (isRunCanceled() || (backend && !sessionReady)) {
+          await getSpeechSttService(store)
+            .stopDictation(owner, { discard: true })
+            .catch(() => undefined)
+          cleanupSessionListener()
+          if (backend) {
             throw new Error('dictation_canceled')
           }
+          return { directAudio }
+        }
+        if (backend) {
           if (getCatalogModel(modelId)?.provider !== 'local') {
             return { directAudio, cloudSampleLimit: MAX_CLOUD_AUDIO_SAMPLES }
           }
@@ -437,6 +518,7 @@ function registerDictationHandlers(
       const run = runs.get(key)
       const owner = run?.owner ?? key
       if (discard) {
+        activeStarts.delete(owner)
         run?.close()
       }
       pendingPermissions.delete(owner)

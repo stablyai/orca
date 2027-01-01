@@ -26807,7 +26807,7 @@
           "repoNameHintDescription": "Helps recognize the repo's name.",
           "repoSaveFailed": "Couldn't save the repo's terms. The host running this repo may need an Orca update.",
           "workspaceSymbols": "Generate vocabulary from workspace symbols",
-          "workspaceSymbolsDescription": "Extracts identifiers from open and recently edited files in the active workspace. Manual spellings always take priority. External sharing is opt-in per project in Project Settings."
+          "workspaceSymbolsDescription": "Extracts symbol identifiers from open and recently edited files and agent conversations in the active workspace for built-in dictation (and sends them as keywords when cloud transcription is enabled). Manual spellings always take priority. Sharing vocabulary with external tools is controlled separately per project in Project Settings."
         },
         "micTest": {
           "test": "Test",
@@ -27822,7 +27822,7 @@
     },
     "RepositoryDictationVocabularySection": {
       "title": "Share dictation vocabulary",
-      "description": "Let external dictation tools read sanitized symbol terms and spoken aliases for this project through local CLI or RPC. Never shares source code or chat transcripts.",
+      "description": "Let external dictation tools read filtered workspace symbol terms, agent conversation identifiers, and your personal dictation dictionary terms with spoken aliases for this project through local CLI or RPC. Never shares source files or chat transcripts.",
       "keywordDictation": "dictation",
       "keywordVocabulary": "vocabulary",
       "keywordSymbols": "workspace symbols",

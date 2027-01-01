@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { dictationVocabulary, normalizeDictationTerms } from './dictation-dictionary'
+import { createDictationDictionary } from './dictation-term-spelling'
 import {
   extractConversationIdentifiers,
   extractWorkspaceIdentifiers,
@@ -9,8 +11,6 @@ import {
   buildDictationVocabularyEntries,
   mergeDictationTermsWithWorkspaceVocabulary
 } from './dictation-vocabulary-merge'
-import { dictationVocabulary } from './dictation-dictionary'
-import { createDictationDictionary } from './dictation-term-spelling'
 
 describe('generateSpokenAliases', () => {
   it('generates normalized spoken aliases for PascalCase, camelCase, snake_case, SCREAMING_SNAKE_CASE, kebab-case, and acronyms', () => {
@@ -36,7 +36,7 @@ describe('extractWorkspaceIdentifiers', () => {
         readonly pitch_limit: number
         readonly maxRetryCount: number
       }
-      const HTTPServer = createServer({ 'dictation-vocabulary': true })
+      const HTTPServer = createServer({ dictation-vocabulary: true })
       const PITCH_LIMIT = 42
     `
     const counts = extractWorkspaceIdentifiers(source)
@@ -93,13 +93,76 @@ describe('extractWorkspaceIdentifiers', () => {
       expect(counts.has(forbidden), `expected "${forbidden}" to be excluded`).toBe(false)
     }
   })
+
+  it('excludes string literals and sensitive assignment values while preserving source code identifiers', () => {
+    const source = [
+      'const databasePassword = "WinterIsComing"',
+      "const secretPhrase = 'AutumnLeavesFall'",
+      'const greeting = `HiddenTemplateValue ${PitchLimit}`',
+      'api_secret: SuperSecretPhrase',
+      'password = MyUnquotedSecret'
+    ].join('\n')
+    const counts = extractWorkspaceIdentifiers(source)
+    expect(counts.has('databasePassword')).toBe(true)
+    expect(counts.has('PitchLimit')).toBe(true)
+    for (const forbidden of [
+      'WinterIsComing',
+      'AutumnLeavesFall',
+      'HiddenTemplateValue',
+      'SuperSecretPhrase',
+      'MyUnquotedSecret'
+    ]) {
+      expect(counts.has(forbidden), `expected "${forbidden}" to be excluded`).toBe(false)
+    }
+  })
+
+  it('strips both complete and truncated unterminated PEM blocks before extracting identifiers', () => {
+    const completePem = [
+      'const BeforePemSymbol = 1',
+      '-----BEGIN PRIVATE KEY-----',
+      'CompletePemBody_SecretToken',
+      '-----END PRIVATE KEY-----',
+      'const AfterPemSymbol = 2'
+    ].join('\n')
+    const truncatedPem = [
+      'const ValidHeaderSymbol = 1',
+      '-----BEGIN RSA PRIVATE KEY-----',
+      'TruncatedPemBody_LeakedChunk',
+      'MoreTruncated_Base64Line'
+    ].join('\n')
+
+    const completeCounts = extractWorkspaceIdentifiers(completePem)
+    expect(completeCounts.has('BeforePemSymbol')).toBe(true)
+    expect(completeCounts.has('AfterPemSymbol')).toBe(true)
+    expect(completeCounts.has('CompletePemBody_SecretToken')).toBe(false)
+
+    const truncatedCounts = extractWorkspaceIdentifiers(truncatedPem)
+    expect(truncatedCounts.has('ValidHeaderSymbol')).toBe(true)
+    expect(truncatedCounts.has('TruncatedPemBody_LeakedChunk')).toBe(false)
+    expect(truncatedCounts.has('MoreTruncated_Base64Line')).toBe(false)
+  })
+
+  it('does not extract partial identifiers adjacent to $ or Unicode letters', () => {
+    const source = `
+      const result = db.$queryRaw()
+      const note = 解析PitchLimit + PitchLimit解析
+      const ok = db.queryRawSafe()
+      const good = PitchLimitValue
+    `
+    const counts = extractWorkspaceIdentifiers(source)
+    expect(counts.has('queryRaw')).toBe(false)
+    expect(counts.has('PitchLimit')).toBe(false)
+    expect(counts.has('queryRawSafe')).toBe(true)
+    expect(counts.has('PitchLimitValue')).toBe(true)
+  })
 })
 
 describe('extractConversationIdentifiers', () => {
-  it('extracts only technical identifier tokens and never raw prose or secrets', () => {
+  it('extracts only technical identifier tokens and never raw prose, sensitive assignments, or truncated PEM blocks', () => {
     const fakeKey = ['sk', 'proj', 'AbCdEf1234567890GhIjKl'].join('-')
     const counts = extractConversationIdentifiers([
-      `Please refactor \`PitchLimit\` and \`pitch_limit\` in the audio pipeline, ignoring ${fakeKey} and https://secret.internal/private_route.`
+      `Please refactor \`PitchLimit\` and \`pitch_limit\` in the audio pipeline, ignoring ${fakeKey}, password = SecretConversationVal, api_token: AnotherSecretVal, and https://secret.internal/private_route.`,
+      '-----BEGIN PRIVATE KEY-----\nLeakedConv_PemPayload'
     ])
     expect(counts.has('PitchLimit')).toBe(true)
     expect(counts.has('pitch_limit')).toBe(true)
@@ -108,6 +171,9 @@ describe('extractConversationIdentifiers', () => {
     expect(counts.has('pipeline')).toBe(false)
     expect(counts.has('private_route')).toBe(false)
     expect(counts.has(fakeKey)).toBe(false)
+    expect(counts.has('SecretConversationVal')).toBe(false)
+    expect(counts.has('AnotherSecretVal')).toBe(false)
+    expect(counts.has('LeakedConv_PemPayload')).toBe(false)
   })
 })
 
@@ -235,5 +301,20 @@ describe('buildDictationVocabularyEntries and manual override priority', () => {
     )
     expect(dictationVocabulary(manualOverrideTerms)).toContain('CustomPitch')
     expect(dictationVocabulary(manualOverrideTerms)).not.toContain('PitchLimit')
+  })
+
+  it('preserves workspace hint flags through normalizeDictationTerms without triggering near-miss rewrites', () => {
+    const normalized = normalizeDictationTerms([
+      { term: 'SupaBase', heardAs: 'supa base', hint: true },
+      { term: 'Orca', heardAs: 'orka' }
+    ])
+    expect(normalized).toEqual([
+      { term: 'SupaBase', heardAs: 'supa base', hint: true },
+      { term: 'Orca', heardAs: 'orka' }
+    ])
+
+    const rewrite = createDictationDictionary(normalized, ['en'])
+    expect(rewrite?.('use supa base here')).toBe('use SupaBase here')
+    expect(rewrite?.('Use Superbase here.')).toBe('Use Superbase here.')
   })
 })

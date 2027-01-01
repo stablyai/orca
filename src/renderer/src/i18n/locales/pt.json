@@ -28137,7 +28137,7 @@
           "repoNameHintDescription": "Ajuda a reconhecer o nome do repositório.",
           "repoSaveFailed": "Não foi possível salvar os termos do repositório. O host deste repositório pode precisar de uma atualização do Orca.",
           "workspaceSymbols": "Gerar vocabulário a partir de símbolos do espaço de trabalho",
-          "workspaceSymbolsDescription": "Extrai identificadores de arquivos abertos e editados recentemente no espaço de trabalho ativo. Grafias manuais sempre têm prioridade. O compartilhamento externo é opcional por projeto nas Configurações do projeto."
+          "workspaceSymbolsDescription": "Extrai identificadores de símbolos de arquivos abertos e editados recentemente e de conversas com agentes no espaço de trabalho ativo para o ditado integrado (e os envia como palavras-chave quando a transcrição na nuvem está ativada). Grafias manuais sempre têm prioridade. Compartilhar o vocabulário com ferramentas externas é controlado separadamente por projeto nas Configurações do projeto."
         },
         "micTest": {
           "test": "Testar",
@@ -29200,7 +29200,7 @@
     },
     "RepositoryDictationVocabularySection": {
       "title": "Compartilhar vocabulário de ditado",
-      "description": "Permite que ferramentas externas de ditado leiam termos de símbolos higienizados e aliases falados deste projeto via CLI local ou RPC. Nunca compartilha código-fonte nem transcrições de chat.",
+      "description": "Permite que ferramentas externas de ditado leiam termos filtrados de símbolos do espaço de trabalho, identificadores de conversas com agentes e termos do seu dicionário pessoal de ditado com aliases falados deste projeto via CLI local ou RPC. Nunca compartilha arquivos-fonte nem transcrições de chat.",
       "keywordDictation": "ditado",
       "keywordVocabulary": "vocabulário",
       "keywordSymbols": "símbolos do espaço de trabalho",

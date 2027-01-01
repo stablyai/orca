@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { DictationVocabularySnapshot } from '../../shared/speech/dictation/dictation-vocabulary-types'
+import type { DictationVocabularySnapshot } from '#shared/speech/dictation/dictation-vocabulary-types'
 import { SPEECH_COMMAND_SPECS } from '../specs/speech'
 import { formatDictationVocabulary, handleSpeechVocabulary, SPEECH_HANDLERS } from './speech'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
@@ -99,12 +99,13 @@ describe('orca speech vocabulary CLI', () => {
       })
     )
 
-    await expect(
-      handleSpeechVocabulary({
-        flags: new Map(),
-        json: false,
-        client: makeClient(call)
-      })
-    ).rejects.toThrow(RuntimeClientError)
+    const error = await handleSpeechVocabulary({
+      flags: new Map(),
+      json: false,
+      client: makeClient(call)
+    }).catch((err: unknown) => err)
+
+    expect(error).toBeInstanceOf(RuntimeClientError)
+    expect(error).toMatchObject({ code: 'incompatible_runtime' })
   })
 })

@@ -41,6 +41,29 @@ export function cancelDictationCleanup(requestId: string): void {
   skipsByRequest.get(requestId)?.()
 }
 
+/** Registers cancellation before async vocabulary resolution so early skips prevent launching cleanup. */
+export function beginPendingDictationCleanup(requestId: string | undefined): {
+  isCanceled: () => boolean
+  release: () => void
+} {
+  if (!requestId) {
+    return { isCanceled: () => false, release: () => undefined }
+  }
+  let canceled = false
+  const skip = (): void => {
+    canceled = true
+  }
+  skipsByRequest.set(requestId, skip)
+  return {
+    isCanceled: () => canceled,
+    release: () => {
+      if (skipsByRequest.get(requestId) === skip) {
+        skipsByRequest.delete(requestId)
+      }
+    }
+  }
+}
+
 // One folder for every run, so the agent reads no project and keeps one history bucket, not one per dictation.
 const cleanupFolder = (): string => join(tmpdir(), 'orca-dictation-cleanup')
 

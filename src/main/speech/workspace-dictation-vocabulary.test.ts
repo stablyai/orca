@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -7,6 +7,7 @@ import {
   getDefaultWorkspaceSession
 } from '#shared/orca-profiles/constants'
 import type { Repo } from '#shared/repository/repo-types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { composeWorktreeId } from '#shared/worktree/id'
 import { createDictationDictionary } from '#shared/speech/dictation/dictation-term-spelling'
 import { partialRuntimeStore } from '../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -15,7 +16,7 @@ import {
   resolveBuiltInDictationTerms,
   resolveExternalDictationVocabulary
 } from './workspace-dictation-vocabulary-service'
-import { scanWorkspaceSymbols } from './workspace-symbol-scanner'
+import { readVerifiedBoundedTextFile, scanWorkspaceSymbols } from './workspace-symbol-scanner'
 
 const tempDirs: string[] = []
 
@@ -107,6 +108,28 @@ describe('scanWorkspaceSymbols', () => {
       const terms = candidates.map((candidate) => candidate.term)
       expect(terms).toContain('InsideSafeSymbol')
       expect(terms).not.toContain('OutsideEscapedSymbol')
+
+      // O_NOFOLLOW rejects opening a symlink directly, and fstat dev/ino binding rejects swapped files.
+      const insideFile = join(worktree, 'inside.ts')
+      const insideInfo = await stat(insideFile)
+      expect(
+        await readVerifiedBoundedTextFile(
+          { realPath: insideFile, dev: insideInfo.dev, ino: insideInfo.ino },
+          4096
+        )
+      ).toContain('InsideSafeSymbol')
+      expect(
+        await readVerifiedBoundedTextFile(
+          { realPath: insideFile, dev: insideInfo.dev, ino: insideInfo.ino + 1 },
+          4096
+        )
+      ).toBeNull()
+      expect(
+        await readVerifiedBoundedTextFile(
+          { realPath: escapeLink, dev: insideInfo.dev, ino: insideInfo.ino },
+          4096
+        )
+      ).toBeNull()
     }
   )
 
@@ -118,11 +141,11 @@ describe('scanWorkspaceSymbols', () => {
       join(worktree, 'src', 'huge.ts'),
       `export const HeadWithinBudgetSymbol = 1\n${bigPadding}\nexport const TailPastByteCapSymbol = 2\n`
     )
-    const now = Date.now()
+    const baseMs = Date.UTC(2026, 0, 1, 0, 0, 0)
     for (let index = 0; index < 55; index += 1) {
       const file = join(worktree, 'src', `mod_${String(index).padStart(2, '0')}.ts`)
       await writeFile(file, `export const BoundedFileSymbol${index} = ${index}\n`)
-      const time = new Date(now - (60 - index) * 1000)
+      const time = new Date(baseMs - (60 - index) * 1000)
       await utimes(file, time, time)
     }
 
@@ -284,5 +307,159 @@ describe('resolveBuiltInDictationTerms', () => {
     expect(createDictationDictionary(disabledTerms)?.('check pitch limit in orka')).toBe(
       'check pitch limit in Orca'
     )
+  })
+
+  it('retains the active open file when more than 20 files are open in the session', async () => {
+    const worktreePath = await createTempDir('orca-active-cap-')
+    const repo = makeRepo({ id: 'repo-cap', path: worktreePath, dictationVocabularySharing: true })
+    const worktreeId = composeWorktreeId(repo.id, worktreePath)
+    const openFiles: PersistedOpenFile[] = []
+    for (let index = 0; index < 21; index += 1) {
+      const filePath = join(worktreePath, `file_${index}.ts`)
+      await writeFile(filePath, `export const IdleFileSym${index} = ${index}\n`)
+      openFiles.push({
+        filePath,
+        relativePath: `file_${index}.ts`,
+        worktreeId,
+        language: 'typescript',
+        ...(index === 20
+          ? { dirtyDraftContent: 'export const ActiveTwentyFirstSymbol = 99\n' }
+          : {})
+      })
+    }
+    const activeFilePath = openFiles[20]!.filePath
+    const store = partialRuntimeStore({
+      getRepo: (id) => (id === repo.id ? repo : undefined),
+      getWorkspaceSession: () => ({
+        ...getDefaultWorkspaceSession(),
+        activeWorktreeId: worktreeId,
+        openFilesByWorktree: { [worktreeId]: openFiles },
+        activeFileIdByWorktree: { [worktreeId]: activeFilePath }
+      })
+    })
+
+    const snapshot = await resolveExternalDictationVocabulary({
+      store,
+      worktreeId,
+      worktreePath,
+      limit: 50
+    })
+    expect(snapshot.entries.map((entry) => entry.term)).toContain('ActiveTwentyFirstSymbol')
+  })
+
+  it('invalidates the vocabulary cache on same-length draft content edits', async () => {
+    const worktreePath = await createTempDir('orca-draft-hash-')
+    const filePath = join(worktreePath, 'router.ts')
+    await writeFile(filePath, 'export const DiskFallbackRouter = 1\n')
+    const repo = makeRepo({ id: 'repo-hash', path: worktreePath, dictationVocabularySharing: true })
+    const worktreeId = composeWorktreeId(repo.id, worktreePath)
+
+    let draft = 'export const AlphaRouter = 1\n'
+    const store = partialRuntimeStore({
+      getRepo: (id) => (id === repo.id ? repo : undefined),
+      getWorkspaceSession: () => ({
+        ...getDefaultWorkspaceSession(),
+        activeWorktreeId: worktreeId,
+        openFilesByWorktree: {
+          [worktreeId]: [
+            {
+              filePath,
+              relativePath: 'router.ts',
+              worktreeId,
+              language: 'typescript',
+              dirtyDraftContent: draft
+            }
+          ]
+        },
+        activeFileIdByWorktree: { [worktreeId]: filePath }
+      })
+    })
+
+    const first = await resolveExternalDictationVocabulary({
+      store,
+      worktreeId,
+      worktreePath,
+      now: 1_700_000_000_000
+    })
+    expect(first.entries.map((entry) => entry.term)).toContain('AlphaRouter')
+
+    draft = 'export const BravoRouter = 1\n'
+    const second = await resolveExternalDictationVocabulary({
+      store,
+      worktreeId,
+      worktreePath,
+      now: 1_700_000_001_000
+    })
+    expect(second.entries.map((entry) => entry.term)).toContain('BravoRouter')
+    expect(second.entries.map((entry) => entry.term)).not.toContain('AlphaRouter')
+    expect(second.revision).not.toBe(first.revision)
+  })
+
+  it('preserves session dirtyDraftContent when desktop context supplies openFilePaths', async () => {
+    const worktreePath = await createTempDir('orca-context-draft-')
+    const filePath = join(worktreePath, 'router.ts')
+    await writeFile(filePath, 'export const SavedRouter = 1\n')
+    const repo = makeRepo({ id: 'repo-draft', path: worktreePath })
+    const worktreeId = composeWorktreeId(repo.id, worktreePath)
+    const store = partialRuntimeStore({
+      getSettings: () => ({
+        voice: { ...getDefaultVoiceSettings(), enabled: true, dictationWorkspaceVocabulary: true }
+      }),
+      getRepo: (id) => (id === repo.id ? repo : undefined),
+      getWorkspaceSession: () => ({
+        ...getDefaultWorkspaceSession(),
+        activeWorktreeId: worktreeId,
+        openFilesByWorktree: {
+          [worktreeId]: [
+            {
+              filePath,
+              relativePath: 'router.ts',
+              worktreeId,
+              language: 'typescript',
+              dirtyDraftContent: 'export const UnsavedRouter = 2\n'
+            }
+          ]
+        },
+        activeFileIdByWorktree: { [worktreeId]: filePath }
+      })
+    })
+
+    const terms = await resolveBuiltInDictationTerms(store, {
+      worktreeId,
+      worktreePath,
+      openFilePaths: [filePath]
+    })
+    expect(terms.map((entry) => entry.term)).toContain('UnsavedRouter')
+    expect(terms.map((entry) => entry.term)).not.toContain('SavedRouter')
+  })
+
+  it('refuses to scan local disk paths for workspaces owned by a remote SSH or runtime execution host', async () => {
+    const localLookalikeDir = await createTempDir('orca-local-lookalike-')
+    const filePath = join(localLookalikeDir, 'local.ts')
+    await writeFile(filePath, 'export const WrongLocalHostSymbol = 1\n')
+    const remoteRepo = makeRepo({
+      id: 'repo-ssh',
+      path: localLookalikeDir,
+      executionHostId: 'ssh:prod-box',
+      dictationTerms: [{ term: 'RemoteManualTerm', heardAs: 'remote manual' }]
+    })
+    const worktreeId = composeWorktreeId(remoteRepo.id, localLookalikeDir)
+    const store = partialRuntimeStore({
+      getSettings: () => ({
+        voice: { ...getDefaultVoiceSettings(), enabled: true, dictationWorkspaceVocabulary: true }
+      }),
+      getRepo: (id) => (id === remoteRepo.id ? remoteRepo : undefined)
+    })
+
+    const terms = await resolveBuiltInDictationTerms(store, {
+      worktreeId,
+      worktreePath: localLookalikeDir,
+      executionHostId: 'ssh:prod-box',
+      openFilePaths: [filePath],
+      conversationTerms: ['RemoteConversationSymbol']
+    })
+    expect(terms.map((entry) => entry.term)).toContain('RemoteManualTerm')
+    expect(terms.map((entry) => entry.term)).toContain('RemoteConversationSymbol')
+    expect(terms.map((entry) => entry.term)).not.toContain('WrongLocalHostSymbol')
   })
 })

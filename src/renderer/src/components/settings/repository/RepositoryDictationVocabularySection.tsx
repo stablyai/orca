@@ -14,7 +14,7 @@ export function getRepositoryDictationVocabularySearchEntry(
     title: t('components.RepositoryDictationVocabularySection.title', 'Share dictation vocabulary'),
     description: t(
       'components.RepositoryDictationVocabularySection.description',
-      'Let external dictation tools read sanitized symbol terms and spoken aliases for this project through local CLI or RPC. Never shares source code or chat transcripts.'
+      'Let external dictation tools read filtered workspace symbol terms, agent conversation identifiers, and your personal dictation dictionary terms with spoken aliases for this project through local CLI or RPC. Never shares source files or chat transcripts.'
     ),
     keywords: searchKeywords(
       [
