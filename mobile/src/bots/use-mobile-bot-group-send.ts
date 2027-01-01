@@ -8,7 +8,10 @@ import {
   useState
 } from 'react'
 import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/groups/bot-group'
-import type { BotGroupTranscriptAction } from '../../../src/shared/bots/groups/bot-group-transcript'
+import {
+  sameBotGroupAudience,
+  type BotGroupTranscriptAction
+} from '../../../src/shared/bots/groups/bot-group-transcript'
 import { draftTextHash } from '../drafts/durable-draft-rows'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
 import {
@@ -31,8 +34,8 @@ import {
   usePendingBotGroupPosts,
   type PendingBotGroupPost
 } from './bot-group-pending-posts'
-import { botErrorText } from './core/bot-failure-message'
-import { sendGroupPost } from './bot-group-operations'
+import { botErrorText, botFailureCode } from './core/bot-failure-message'
+import { groupRead, sendGroupPost } from './bot-group-operations'
 import type { useBotDraftImages } from './core/use-bot-draft-images'
 import type { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
 
@@ -50,34 +53,47 @@ const sameUnconfirmedPost = (
   )
 }
 
-/** A read or send recovery clears only the banner it owns. */
-export function useMobileBotGroupRoomError() {
-  const [error, setState] = useState<{
-    message: string
-    postId?: string
-    transcriptRead?: true
-  } | null>(null)
-  const setError = useCallback((message: string | null) => {
-    setState(message === null ? null : { message })
-  }, [])
-  const setTranscriptReadError = useCallback((message: string | null) => {
-    if (message !== null) {
-      // A good read clears its own error, so it must not take the place of any other.
-      setState((current) =>
-        current && !current.transcriptRead ? current : { message, transcriptRead: true }
-      )
-    } else {
-      setState((current) => (current?.transcriptRead ? null : current))
-    }
-  }, [])
-  const setPostError = useCallback((message: string | null, postId?: string) => {
-    setState(message === null ? null : { message, postId })
-  }, [])
-  const clearPostError = useCallback((postId: string) => {
-    setState((current) => (current?.postId === postId ? null : current))
-  }, [])
+type RoomError = { message: string; postId?: string; transcriptRead?: true }
+
+/** Each room's own error: one that comes in for a room left meanwhile waits there. A read or send
+ *  recovery clears only the banner it owns. */
+export function useMobileBotGroupRoomError(roomId: string) {
+  const [errors, setErrors] = useState<Readonly<Record<string, RoomError | null>>>({})
+  const change = useCallback(
+    (next: (current: RoomError | null) => RoomError | null) =>
+      setErrors((held) => {
+        const current = held[roomId] ?? null
+        const error = next(current)
+        return error === current ? held : { ...held, [roomId]: error }
+      }),
+    [roomId]
+  )
+  const setError = useCallback(
+    (message: string | null) => change(() => (message === null ? null : { message })),
+    [change]
+  )
+  const setTranscriptReadError = useCallback(
+    (message: string | null) =>
+      change((current) => {
+        if (message === null) {
+          return current?.transcriptRead ? null : current
+        }
+        // A good read clears its own error, so it must not take the place of any other.
+        return current && !current.transcriptRead ? current : { message, transcriptRead: true }
+      }),
+    [change]
+  )
+  const setPostError = useCallback(
+    (message: string | null, postId?: string) =>
+      change(() => (message === null ? null : { message, postId })),
+    [change]
+  )
+  const clearPostError = useCallback(
+    (postId: string) => change((current) => (current?.postId === postId ? null : current)),
+    [change]
+  )
   return {
-    message: error?.message ?? null,
+    message: errors[roomId]?.message ?? null,
     setError,
     setTranscriptReadError,
     setPostError,
@@ -167,15 +183,29 @@ export function useMobileBotGroupSend({
 
   const deliver = async (post: PendingBotGroupPost, to: BotGroup): Promise<boolean> => {
     clearError(post.id)
-    try {
-      const result = await sendGroupPost(client, {
-        groupId: to.id,
-        revision: to.revision,
+    const sendTo = ({ id, revision }: BotGroup) =>
+      sendGroupPost(client, {
+        groupId: id,
+        revision,
         threadId,
         messageId: post.id,
         text: post.text,
         queueFollowUps: followUps,
         images: post.images.map(({ path }) => path)
+      })
+    try {
+      const result = await sendTo(to).catch(async (error: unknown) => {
+        // Stop moves the group on as well: with the same bots answering, the post still means what it did.
+        if (botFailureCode(error) !== 'groupChangedBeforeSend') {
+          throw error
+        }
+        const { group: now } = groupRead.interpret(
+          await groupRead.request(client, { groupId: to.id, threadId })
+        )
+        if (!sameBotGroupAudience(to, now)) {
+          throw error
+        }
+        return sendTo(now)
       })
       apply({ kind: 'sent', message: result.message })
       dropPendingBotGroupPost(key, post.id)

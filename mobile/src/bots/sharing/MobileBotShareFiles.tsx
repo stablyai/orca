@@ -163,7 +163,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   binary: { fontSize: 13, color: colors.textMuted, paddingHorizontal: spacing.xs },
   box: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     padding: spacing.md

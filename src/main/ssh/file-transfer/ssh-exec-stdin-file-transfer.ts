@@ -58,7 +58,7 @@ async function writeViaExecStdin(
   }
 }
 
-export async function uploadFileViaExecStdin(
+async function uploadFileViaExecStdin(
   conn: RemoteInstallTransport,
   localPath: string,
   remotePath: string,

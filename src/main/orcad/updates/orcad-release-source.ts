@@ -62,7 +62,7 @@ export async function stagedOrcadReleaseStands(
   )
 }
 
-export type OrcadReleaseResolution =
+type OrcadReleaseResolution =
   | { available: true; release: OrcadReleaseTarget }
   | { available: false; reason: 'not-published' | 'asset-missing' | 'non-stable-latest' }
 

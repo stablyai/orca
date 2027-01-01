@@ -308,6 +308,24 @@ describe('staging and discard preserve index authority', () => {
     expect(await git(['diff', '--cached', '--name-only'])).toBe('staged.txt\n')
   })
 
+  it('stages a tracked file inside an ignored folder without reporting failure', async () => {
+    await mkdir(path.join(repo, 'src', 'release'), { recursive: true })
+    await writeFile(path.join(repo, 'src', 'release', 'x.ts'), 'committed\n')
+    await writeFile(path.join(repo, '.gitignore'), 'release/\n')
+    await git(['add', '--force', '--', 'src/release/x.ts'])
+    gitCommit(repo, 'initial')
+    await writeFile(path.join(repo, 'src', 'release', 'x.ts'), 'edited\n')
+    await writeFile(path.join(repo, 'notes.txt'), 'notes\n')
+
+    await stageFile(repo, 'src/release/x.ts')
+    expect(await git(['show', ':src/release/x.ts'])).toBe('edited\n')
+    await writeFile(path.join(repo, 'src', 'release', 'x.ts'), 'edited again\n')
+    await bulkStageFiles(repo, ['src/release/x.ts', 'notes.txt'])
+
+    expect(await git(['status', '--porcelain'])).toBe('A  notes.txt\nM  src/release/x.ts\n')
+    expect(await git(['show', ':src/release/x.ts'])).toBe('edited again\n')
+  })
+
   it.each(modes)('rejects an unresolved conflict on bulk=$bulk', async (mode) => {
     await writeFile(path.join(repo, 'file.txt'), 'base\n')
     gitCommit(repo, 'initial')

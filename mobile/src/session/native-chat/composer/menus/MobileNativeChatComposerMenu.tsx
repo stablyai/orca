@@ -1,6 +1,10 @@
+import { glassSurface } from '../../../../components/glass/glass-surface'
 import { MobileNativeChatComposerMenuReservation } from '../field/MobileNativeChatComposerAllocation'
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
-import { MobileNativeChatComposerMenuLayer } from './MobileNativeChatComposerMenuLayer'
+import {
+  MobileNativeChatComposerMenuLayer,
+  type ComposerMenuMotion
+} from './MobileNativeChatComposerMenuLayer'
 import {
   FlatList,
   Platform,
@@ -11,6 +15,7 @@ import {
   View,
   type HostInstance
 } from 'react-native'
+import { MotionView } from '../../../../components/motion/css-transition'
 import { AtSign, FileText, Folder, Package, Terminal } from 'lucide-react-native'
 import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
 import { localizeSkillUnavailableReason } from '#shared/native-chat/input/composer/native-chat-reported-skill'
@@ -112,8 +117,14 @@ export function MobileNativeChatComposerSuggestions({
     <>
       <MobileNativeChatComposerMenuReservation />
       <MobileNativeChatComposerMenuLayer anchorRef={anchorRef} open={open}>
-        {/* react-doctor-disable-next-line react-doctor/no-ref-current-in-render */}
-        <MobileNativeChatComposerMenu {...props} rows={open ? props.rows : listed.current} />
+        {(motion) => (
+          <MobileNativeChatComposerMenu
+            {...props}
+            motion={motion}
+            // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
+            rows={open ? props.rows : listed.current}
+          />
+        )}
       </MobileNativeChatComposerMenuLayer>
     </>
   )
@@ -148,12 +159,14 @@ export function MobileNativeChatComposerMenu({
   rows,
   onPick,
   onOpenBotChats,
-  nestedScrollEnabled
+  nestedScrollEnabled,
+  motion
 }: {
   rows: readonly ComposerMenuRow[]
   onPick: (row: ComposerMenuRow) => void
   onOpenBotChats?: (row: Extract<ComposerMenuRow, { kind: 'bot' }>) => void
   nestedScrollEnabled?: boolean
+  motion?: ComposerMenuMotion
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -180,7 +193,11 @@ export function MobileNativeChatComposerMenu({
     [renderMenuRow, rows, t]
   )
   return (
-    <View testID="native-chat-composer-menu-card" style={styles.card}>
+    <MotionView
+      ref={motion?.ref}
+      testID="native-chat-composer-menu-card"
+      style={[styles.card, motion?.style]}
+    >
       {nestedRows ? (
         // Inside a vertical ScrollView (queued-message editor), keep a bounded plain ScrollView so RN never nests a VirtualizedList.
         <ScrollView keyboardShouldPersistTaps="always" nestedScrollEnabled style={styles.scroll}>
@@ -201,7 +218,7 @@ export function MobileNativeChatComposerMenu({
           removeClippedSubviews={Platform.OS !== 'web'}
         />
       )}
-    </View>
+    </MotionView>
   )
 }
 
@@ -288,16 +305,18 @@ function MenuRow({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   card: {
     flexShrink: 1,
     marginHorizontal: 10,
     marginBottom: spacing.sm,
     paddingVertical: 6,
-    borderRadius: radii.floating,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.composerBorder,
-    backgroundColor: colors.chatPanel,
+    borderRadius: radii.menu,
+    ...glassSurface('docked', scheme, {
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder,
+      backgroundColor: colors.chatPanel
+    }),
     overflow: 'hidden'
   },
   scroll: {

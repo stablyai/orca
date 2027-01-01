@@ -9,7 +9,7 @@ const JOIN_AFTER_PARTS = 8_192
 // The only letter whose lowercase form is longer (two code units).
 const DOTTED_I = '\u0130'
 
-type PreviewText = { original: string; folded: string }
+type PreviewText = { original: string; folded: string; inCell: boolean }
 type FoundText = { foldedNeedle: string; text: PreviewText; starts: number[] }
 
 /** Offsets must be asked for in ascending order; undefined means inside a lowercase expansion. */
@@ -27,7 +27,7 @@ function sourceOffsets({ original, folded }: PreviewText): (at: number) => numbe
 
 /** The doc's text as each replacement would leave it. Only changed paragraphs are folded again. */
 export async function createDocReplacementPreview(
-  originals: readonly string[],
+  originals: readonly { text: string; inCell: boolean }[],
   matchCase: boolean
 ) {
   // The caller just read the whole doc, so a large one yields at the first clock check.
@@ -49,11 +49,11 @@ export async function createDocReplacementPreview(
 
   const texts: PreviewText[] = []
   let size = 0
-  for (const original of originals) {
+  for (const { text: original, inCell } of originals) {
     if (yieldDue(original.length + STEP_UNITS)) {
       await pause()
     }
-    texts.push({ original, folded: fold(original) })
+    texts.push({ original, folded: fold(original), inCell })
     size += original.length
   }
   // An already larger document may still shrink.
@@ -92,7 +92,7 @@ export async function createDocReplacementPreview(
         if (yieldDue(text.folded.length + STEP_UNITS)) {
           await pause()
         }
-        if (acrossBreaks && text.folded.search(acrossBreaks) !== -1) {
+        if (text.inCell && acrossBreaks && text.folded.search(acrossBreaks) !== -1) {
           return true
         }
       }

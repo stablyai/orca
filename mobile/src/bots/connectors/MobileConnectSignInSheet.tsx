@@ -50,7 +50,7 @@ export function MobileConnectSignInSheet(
               app: BOT_CONNECTOR_NAMES[source]
             })}
             subtitle={pageHost(tab.url)}
-            leading={{ label: t('common.cancel', 'Cancel'), onPress: onCancel }}
+            leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: onCancel }}
           />
           <View style={styles.page}>
             <MobileBrowserTabBody

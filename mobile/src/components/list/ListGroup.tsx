@@ -48,12 +48,13 @@ export function ListGroup({ children, separatorInset = LIST_ROW_PADDING, style }
 
 const stylesSheet = themedStyleSheet((colors) => ({
   group: {
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     backgroundColor: colors.sheetGroup,
     overflow: 'hidden'
   },
   separator: {
     height: StyleSheet.hairlineWidth,
+    marginRight: LIST_ROW_PADDING,
     backgroundColor: colors.separator
   }
 }))

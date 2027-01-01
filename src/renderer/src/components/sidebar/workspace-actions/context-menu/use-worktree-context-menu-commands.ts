@@ -196,7 +196,7 @@ export function useWorktreeContextMenuCommands(args: {
     },
     [args]
   )
-  const handleRename = useCallback(() => {
+  const handleEditDetails = useCallback(() => {
     args.openModal('edit-meta', {
       worktreeId: args.worktree.id,
       repoId: args.worktree.repoId,
@@ -246,7 +246,7 @@ export function useWorktreeContextMenuCommands(args: {
     },
     [args]
   )
-  const handleCloseTerminals = useCallback(() => {
+  const handleSleep = useCallback(() => {
     sleepWorktreesAfterMenuClose(args.sleepableWorktrees)
   }, [args.sleepableWorktrees, sleepWorktreesAfterMenuClose])
   const handleSleepSubtree = useCallback(() => {
@@ -293,7 +293,7 @@ export function useWorktreeContextMenuCommands(args: {
       repo: resolveChildWorktreeRepository(args.getState().repos, args.worktree)
     }),
     handleAssignWorkspaceStatus,
-    handleCloseTerminals,
+    handleSleep,
     handleCopyName,
     handleCopyRenameError,
     handleCopyPath,
@@ -304,7 +304,7 @@ export function useWorktreeContextMenuCommands(args: {
     handleNewChildWorktree,
     handleOpenParent,
     handleRemoveProjectFromGroup,
-    handleRename,
+    handleEditDetails,
     handleSleepSubtree,
     handleSleepSubtreeWithVm,
     handleSubmitNewProjectGroup,

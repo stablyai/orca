@@ -2,12 +2,12 @@ import { feedStartActions } from './feed-start-actions'
 import { useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native'
 import { BottomDrawer, PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { useBottomDrawerFollowUp } from '../../components/bottom-drawer/use-bottom-drawer-follow-up'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useBackClaim } from '../../navigation/use-back-claim'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -39,19 +39,11 @@ export function HomeFeedStartSheet(props: {
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const [allBots, setAllBots] = useState(false)
+  const start = useRef<ScrollViewInstance>(null)
   // Every close resets the page, including Feed closing it when the last bot goes.
   if (!props.visible && allBots) {
     setAllBots(false)
   }
-  // Back from All bots returns to Start; the drawer's own claim closes it from there.
-  useBackClaim(
-    allBots
-      ? () => {
-          setAllBots(false)
-          return true
-        }
-      : null
-  )
   const followUp = useBottomDrawerFollowUp(props.onClose)
   // Runs once Start's Modal is gone: iOS won't present New bot's over one still closing.
   const pick = (action: () => void) => () => followUp.closeThen(action)
@@ -69,18 +61,24 @@ export function HomeFeedStartSheet(props: {
     // Each level scrolls itself, so All bots' search stays above its list.
     <BottomDrawer visible={props.visible} {...followUp.drawerProps} contentScrollable={false}>
       <PushLevels level={allBots ? 'all' : 'start'} depth={allBots ? 1 : 0} shrink>
+        {allBots ? null : <SheetTopFade list={start} />}
         {allBots ? (
           <>
             <View style={styles.header}>
               <SheetHeader
                 title={sideChatWith}
-                leading={{ label: t('common.back', 'Back'), onPress: () => setAllBots(false) }}
+                leading={{
+                  label: t('common.back', 'Back'),
+                  symbol: 'back',
+                  onPress: () => setAllBots(false)
+                }}
               />
             </View>
             <SideChatBotSearch rows={shown} nameComputer={named} onOpen={startByKey} />
           </>
         ) : (
           <ScrollView
+            ref={start}
             style={styles.shrink}
             bounces={false}
             keyboardShouldPersistTaps="handled"
@@ -154,6 +152,7 @@ function SideChatBotSearch(props: {
     : props.rows
   return (
     <>
+      <SheetTopFade list={list} />
       <ScrollView
         ref={list}
         style={searchStyles.list}

@@ -31,7 +31,7 @@ export function updateTerminalCounts(
   }
 }
 
-export type FencedStop<Stopped, Refused> = {
+type FencedStop<Stopped, Refused> = {
   /** Present when the serving slot understands instance-bound admission proof. */
   admissionFenceId?: string
   /** Counts again, closing admission; called under the host lock, so no peer's fence is touched. */

@@ -276,8 +276,9 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
    *  its chats start without them and are told so, and its Tools rows show them off. */
   botToolsOff?: string
   /** The agent rejects a session's stdio MCP server whose `command` is not an absolute path, so
-   *  Orca sends the path it finds and leaves out a server whose command it can't find. */
-  absoluteMcpCommands?: true
+   *  Orca sends the path it finds and leaves out a server whose command it can't find;
+   *  `'when-refused'` does so only once the agent refused a command as written. */
+  absoluteMcpCommands?: true | 'when-refused'
   /** How a session's standing instructions reach the agent's system prompt; absent, a session
    *  with any cannot start. */
   instructions?: AcpInstructionsDelivery

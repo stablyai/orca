@@ -54,6 +54,7 @@ import type {
   RemoveWorktreeResult,
   RunApprovedWorktreeSetupArgs,
   RunApprovedWorktreeSetupResult,
+  RunSetupBeforeChatArgs,
   SparsePreset
 } from '#shared/worktree/create-types'
 import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
@@ -93,6 +94,8 @@ export type WorktreeApi = {
   adoptProvisionedRoot: (args: AdoptProvisionedRootArgs) => Promise<CreateWorktreeResult>
   /** Absent on clients whose host cannot run an existing worktree's approved setup. */
   runApprovedSetup?: (args: RunApprovedWorktreeSetupArgs) => Promise<RunApprovedWorktreeSetupResult>
+  /** Absent in the web client, whose hosts run Setup themselves. */
+  runSetupBeforeChat?: (args: RunSetupBeforeChatArgs) => Promise<{ started: boolean }>
   /** Local creates report progress by creationId; remote/runtime creates emit nothing. */
   onCreateProgress: (callback: (data: CreateWorktreeProgressEvent) => void) => () => void
   prefetchCreateBase: (args: { repoId: string; baseBranch?: string }) => Promise<void>
@@ -136,6 +139,10 @@ export type WorktreeApi = {
     // Only explicit Force Delete waives PTY-stop proof; force merely skips dirty-file prompts.
     allowUnverifiedPtyStop?: boolean
     skipArchive?: boolean
+    // Hash of the shared archive script the user approved; any other content is refused.
+    approvedArchiveHash?: string
+    // The checkout the person was shown (null: no id, not checked); any other is refused.
+    shownCheckoutId?: string | null
     // Waives a failed hook, unlike skipArchive; force does not imply this approval.
     allowFailedArchiveHook?: boolean
     snapshotPruneBatchId?: string
@@ -252,7 +259,9 @@ export type FolderWorkspacesApi = {
   delete: (args: {
     folderWorkspaceId: string
     runHooks?: boolean
+    approvedArchiveHash?: string
     allowFailedArchiveHook?: boolean
+    deletingGroupId?: string
     /** Unsaved texts the user confirmed discarding; main refuses while it holds any other. */
     confirmedDrafts?: readonly ConfirmedDraft[]
   }) => Promise<

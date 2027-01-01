@@ -5,7 +5,7 @@ import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-pla
 import { useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { hashKey, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { GitBranch, FileText } from 'lucide-react-native'
 import * as z from 'zod'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
@@ -174,7 +174,8 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   const selected = query.data?.repositories.find((r) => r.rootPath === open?.root)
   const change = selected?.changes.find((c) => c.path === open?.path)
   const queryClient = useQueryClient()
-  const diffKey = [...key, 'diff', open, selected?.statusToken ?? query.dataUpdatedAt]
+  const openFileKey = [...key, 'diff', open]
+  const diffKey = [...openFileKey, selected?.statusToken ?? query.dataUpdatedAt]
   const diffOpenKey = taskDiffOpenKey(worktreeId, open?.root, open?.path)
   const diffEnabled = !!client && state === 'connected' && !!change
   const diff = useQuery({
@@ -182,6 +183,11 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
     enabled: diffEnabled,
     retry: false,
     gcTime: 0,
+    // An edit elsewhere in the checkout gives the open file a new key; its lines stay up while they are read again.
+    placeholderData: (shown, shownBy) =>
+      shownBy && hashKey(shownBy.queryKey.slice(0, -1)) === hashKey(openFileKey)
+        ? shown
+        : undefined,
     queryFn: async () => {
       // Only the tap that opened the diff, or Refresh/Retry, may start a stopped WSL distro.
       const wake = takeUserOpen(diffOpenKey)
