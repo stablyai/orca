@@ -156,12 +156,14 @@ export function useCombinedDiffSectionLoader({
       } catch {
         return
       }
+      // Another file took this row; its own read has to fill it.
+      if (sectionsRef.current[index]?.key !== section?.key) {
+        reloadAgain()
+        return
+      }
       const invalidatedMidFlight = (sectionLoadTokensRef.current.get(index) ?? 0) !== loadToken
       // A pinned refetch may be discarded at settle, so a first load keeps its body as the fallback.
-      const keepsFirstBody =
-        sectionsRef.current[index]?.key === section?.key &&
-        !sectionsRef.current[index]?.diffResult &&
-        indexPins.has(index)
+      const keepsFirstBody = !sectionsRef.current[index]?.diffResult && indexPins.has(index)
       if (invalidatedMidFlight && !keepsFirstBody && !supersededLoadIndicesRef.current.has(index)) {
         // Refetch once at settlement after mid-flight invalidation rather than racing a duplicate load.
         supersededLoadIndicesRef.current.add(index)
