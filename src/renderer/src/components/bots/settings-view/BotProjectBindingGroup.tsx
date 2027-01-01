@@ -76,10 +76,13 @@ export function BotProjectBindingGroup({
   }
 
   const handleToggleSecretGrant = (name: string): void => {
+    if (!boundProject) {
+      return
+    }
     const next = grantedSet.has(name)
       ? [...grantedSet].filter((entry) => entry !== name)
       : [...grantedSet, name]
-    save({ projectSecretGrants: next })
+    save({ projectId: boundProject.id, projectSecretGrants: next })
   }
 
   return (
