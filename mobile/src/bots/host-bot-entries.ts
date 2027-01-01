@@ -2,7 +2,10 @@ import { isHome } from '../../../src/shared/bots/workspaces/bot-homes'
 import { botPreviewFacts } from '../../../src/shared/bots/sidebar/bot-collapsed-preview'
 import { hostBotActivity } from './work/host-bot-activity'
 import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
-import { getBotSidebarEntries } from '../../../src/shared/bots/sidebar/bot-sidebar-entries'
+import {
+  botsWithoutGroupMembers,
+  getBotSidebarEntries
+} from '../../../src/shared/bots/sidebar/bot-sidebar-entries'
 import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/sidebar/bot-row-status'
 import {
   botFoldLiveStatus,
@@ -89,11 +92,13 @@ export function drawHostBotEntries(
       ? [{ id: scope.folderWorkspaceId, executionHostId: hostId, row }]
       : []
   })
-  const entries = getBotSidebarEntries(
-    listing.bots.map((bot) => ({ ...bot, hostId })),
-    listedHostBotGroups(listing.groups, hostId),
-    folderHomes
+  const groupEntries = listedHostBotGroups(listing.groups, hostId)
+  const bots = listing.bots.map((bot) => ({ ...bot, hostId }))
+  const listedBots = botsWithoutGroupMembers(
+    bots,
+    groupEntries.map(({ group, hostId }) => ({ ...group, hostId }))
   )
+  const entries = getBotSidebarEntries(listedBots, groupEntries, folderHomes)
   let agentByPaneKey: ReturnType<typeof hostAgentsByPaneKey> | undefined
   const query = inputs.search.trim().toLowerCase()
   const lineQuery = toComposedSearchQuery(foldSearchText(query))

@@ -1,7 +1,26 @@
 import type { BotGroup } from '../groups/bot-group-schema'
+import { botGroupMemberBots } from '../groups/bot-group-roster'
+import { botHostKey } from '../hosts/bot-host-key'
 import { getBotHomes, type BotHomeOwner, type BotPlacedAt } from '../workspaces/bot-homes'
 
 type BotHomeWorkspace = Parameters<typeof getBotHomes>[1][number]
+
+/** Bots that are represented by a group row instead of a standalone Bots row. */
+export function botsWithoutGroupMembers<
+  B extends { id: string; hostId?: string },
+  G extends Pick<BotGroup, 'members' | 'remoteMembers'> & { hostId?: string }
+>(bots: readonly B[], groups: readonly G[]): B[] {
+  if (groups.length === 0) {
+    return [...bots]
+  }
+  const memberKeys = new Set<string>()
+  for (const group of groups) {
+    for (const member of botGroupMemberBots(group, bots)) {
+      memberKeys.add(botHostKey(member.hostId, member.id))
+    }
+  }
+  return bots.filter((bot) => !memberKeys.has(botHostKey(bot.hostId, bot.id)))
+}
 
 /** One row of the Bots section, a bot's or a group's, with its loaded home. */
 export type BotSidebarEntry<B, G, W> =

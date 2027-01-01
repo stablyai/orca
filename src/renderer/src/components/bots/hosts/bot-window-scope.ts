@@ -130,7 +130,7 @@ export function useBotWindowScopedLists(
   const bots = scoped ? scoped.bots : allBots
   const groups = scoped ? scoped.groups : allGroups
   const workspaces = useBotHomeWorkspaces(allBots, allGroups)
-  const allEntries = useHostKeyedBotSidebarEntries(allBots, allGroups, workspaces)
+  const allEntries = useHostKeyedBotSidebarEntries(allBots, allGroups, workspaces, !windowScoped)
   const savedEntries = useMemo(() => {
     const here = scoped && new Set([...scoped.bots, ...scoped.groups].map(botSidebarEntryKey))
     return here ? allEntries.filter(({ id }) => here.has(id)) : allEntries
