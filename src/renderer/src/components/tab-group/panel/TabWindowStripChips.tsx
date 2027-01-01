@@ -57,14 +57,14 @@ function useSplitTabsStatus(tabIds: readonly string[]): ChipStatus {
 }
 
 // Each further chip needs about 180px more before whole labels leave room for the tabs.
-function countOnlyClasses(chipCount: number): { label: string; count: string } {
+function countOnlyClasses(chipCount: number): { whole: string; short: string } {
   if (chipCount === 1) {
-    return { label: '@max-[500px]/tab-strip:hidden', count: '@max-[500px]/tab-strip:inline' }
+    return { whole: '@max-[500px]/tab-strip:hidden', short: '@max-[500px]/tab-strip:inline' }
   }
   if (chipCount === 2) {
-    return { label: '@max-[680px]/tab-strip:hidden', count: '@max-[680px]/tab-strip:inline' }
+    return { whole: '@max-[680px]/tab-strip:hidden', short: '@max-[680px]/tab-strip:inline' }
   }
-  return { label: '@max-[860px]/tab-strip:hidden', count: '@max-[860px]/tab-strip:inline' }
+  return { whole: '@max-[860px]/tab-strip:hidden', short: '@max-[860px]/tab-strip:inline' }
 }
 
 const TabWindowStripChip = React.memo(function TabWindowStripChip({
@@ -116,10 +116,10 @@ const TabWindowStripChip = React.memo(function TabWindowStripChip({
               ) : (
                 <AppWindow className="size-3 shrink-0" aria-hidden="true" />
               )}
-              <span ref={labelRef} className={cn('truncate', countOnly.label)}>
+              <span ref={labelRef} className={cn('truncate', countOnly.whole)}>
                 {label}
               </span>
-              <span className={cn('hidden', countOnly.count)}>{split.tabIds.length}</span>
+              <span className={cn('hidden', countOnly.short)}>{split.tabIds.length}</span>
             </button>
           </ContextMenuTrigger>
         </TooltipTrigger>
