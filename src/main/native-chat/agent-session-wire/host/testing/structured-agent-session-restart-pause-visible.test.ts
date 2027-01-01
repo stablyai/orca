@@ -6,6 +6,7 @@ import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-se
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionHandingOver } from '../../delivery/structured-agent-session-handing-over'
 import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import {
   HOST_TEST_NOW,
@@ -50,8 +51,9 @@ async function dispatched(id: string) {
       rig.proveOpen()
     }
     expect(rig.dispatch.mock.calls.some(([call]) => call.clientMessageId === id)).toBe(true)
-    expect((await rig.submission(id))?.handedOverAt).toBeDefined()
   })
+  // Changing accounts during admission can replace the child before it receives the send.
+  await structuredAgentSessionHandingOver(journal()).get(id)?.input?.finalization.completion
 }
 
 describe('a queue held across a restart', () => {
