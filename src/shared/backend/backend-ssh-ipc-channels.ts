@@ -37,6 +37,7 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
   'sharedBotHosts:decline',
   'sharedBotHosts:dialHeldNow',
   'sharedBotHosts:setSidebarOrder',
+  'sharedBotHosts:removeEnded',
   'ssh:browseDir',
   'ssh:submitCredential',
   'runtimeEnvironments:list',

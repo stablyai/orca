@@ -5,6 +5,7 @@ import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { armDeadlineAfterSpawn } from '../../provider-process/provider-child'
 import type { ProviderProcessClosePolicy } from '../../provider-process/provider-process-close'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../provider-process/provider-process-supervisor'
@@ -114,7 +115,7 @@ async function runAgentModelCatalogListingOnce(
     options.maxOutputBytes ?? AGENT_MODEL_CATALOG_PROBE_MAX_OUTPUT_BYTES
   )
   const stderrDetail = (): string => providerStderrDetail(managed.stderrTail())
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let cancelTimer = (): void => {}
   let partialTimer: ReturnType<typeof setTimeout> | undefined
   let spawnError: Error | undefined
   let onAbort = (): void => {}
@@ -144,17 +145,11 @@ async function runAgentModelCatalogListingOnce(
           ? failUnlessReady(`${launch.command} listing timed out`, 'timeout')
           : fail(`${launch.command} listing stopped`, 'stopped')
       options.signal?.addEventListener('abort', onAbort, { once: true })
-      timer =
-        timeoutMs === null
-          ? undefined
-          : setTimeout(
-              () =>
-                failUnlessReady(
-                  `${launch.command} did not list models within ${timeoutMs}ms`,
-                  'timeout'
-                ),
-              timeoutMs
-            )
+      if (timeoutMs !== null) {
+        cancelTimer = armDeadlineAfterSpawn(child, timeoutMs, () =>
+          failUnlessReady(`${launch.command} did not list models within ${timeoutMs}ms`, 'timeout')
+        )
+      }
       child.stdout.on('data', (chunk: Buffer | string) => {
         output.write(chunk)
         if (output.truncated()) {
@@ -220,7 +215,7 @@ async function runAgentModelCatalogListingOnce(
   } catch (error) {
     return { ok: false, error, spawnError }
   } finally {
-    clearTimeout(timer)
+    cancelTimer()
     clearTimeout(partialTimer)
     options.signal?.removeEventListener('abort', onAbort)
     await managed.close()
@@ -243,7 +238,11 @@ export function isAgentModelCatalogWorkTimeout(signal?: AbortSignal): boolean {
 
 export type AgentModelCatalogReady<T> = (cleanup: () => Promise<unknown>, partial?: () => T) => void
 
-export type AgentModelCatalogProbeConnection = { close(): Promise<unknown> }
+export type AgentModelCatalogProbeConnection = {
+  close(): Promise<unknown>
+  readonly pid?: number | undefined
+  readonly spawned?: Promise<void>
+}
 
 export async function runAgentModelCatalogSession<C extends AgentModelCatalogProbeConnection, T>(
   open: () => C,
@@ -254,7 +253,7 @@ export async function runAgentModelCatalogSession<C extends AgentModelCatalogPro
     options.timeoutMs === undefined ? AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS : options.timeoutMs
   throwIfStopped(options.signal, options.label)
   const connection = open()
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let cancelTimer = (): void => {}
   let cleanup: (() => Promise<unknown>) | undefined
   let partial: (() => T) | undefined
   let settled = false
@@ -278,17 +277,20 @@ export async function runAgentModelCatalogSession<C extends AgentModelCatalogPro
       if (isAgentModelCatalogWorkTimeout(options.signal)) {
         expire()
       } else {
+        settled = true
         reject(new AgentModelCatalogProbeError(`${options.label} listing stopped`, 'stopped'))
       }
     }
     options.signal?.addEventListener('abort', onAbort, { once: true })
-    timer = timeoutMs === null ? undefined : setTimeout(expire, timeoutMs)
+    if (timeoutMs !== null) {
+      cancelTimer = armDeadlineAfterSpawn(connection, timeoutMs, expire)
+    }
   })
   try {
     return await Promise.race([body(connection, ready), deadline])
   } finally {
     settled = true
-    clearTimeout(timer)
+    cancelTimer()
     options.signal?.removeEventListener('abort', onAbort)
     if (cleanup) {
       await withTimeout(cleanup(), 1_000, undefined)

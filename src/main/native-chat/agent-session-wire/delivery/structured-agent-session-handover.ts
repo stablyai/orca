@@ -16,7 +16,10 @@ import {
   liveInputNotDelivered,
   refuseLiveInput
 } from '../providers/structured-agent-session-dispatch-input'
-import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
+import {
+  hasInputOffer,
+  StructuredAgentSessionInputNotAdmitted
+} from './structured-agent-session-input-admission'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
@@ -98,7 +101,9 @@ export async function beginSubmissionHandover(
       carried ? withStoppedHistory(body, carried.messages) : body,
       providerHandoffText
     )
+  let clearConsumedHandoff = false
   const loadProviderHandoff = async (): Promise<void> => {
+    clearConsumedHandoff = false
     const rec = ctx.record?.()
     const boundary = rec?.providerContextBoundary
     const switched = boundary?.operationId.startsWith('switch:') ? boundary.afterFence : undefined
@@ -113,7 +118,7 @@ export async function beginSubmissionHandover(
       ) {
         retained.switchFence = fence
         if (pending) {
-          await ctx.clearProviderHandoff?.()
+          clearConsumedHandoff = true
         }
         needsHandoff = false
       } else if (!pending) {
@@ -138,7 +143,7 @@ export async function beginSubmissionHandover(
   let preparedFence = submission.fence
   // Preserve the first preparation's time so neither the claim nor turn-open re-anchors elapsed work.
   let requestedAt: number | undefined
-  let claimed = false
+  let claimed: { fence: number; scope: typeof turnScope; carries: readonly string[] } | undefined
   let lost = false
   let fresh = false
   const release = ctx.deliveryOrder?.activateSend(ctx.sessionId, clientMessageId)
@@ -167,22 +172,48 @@ export async function beginSubmissionHandover(
     await rideAlong.claim(fence, scope, prepared.personal)
   }
   const claim = async (fence: number): Promise<void> => {
-    const won = await ctx.journal.claimHandover({
-      clientMessageId,
-      fence,
-      turnScope: fresh
-        ? AGENT_JOURNAL_THREAD_SCOPE
-        : await readContextStructuredAgentSessionTurnScope(ctx),
-      acceptedSequence: submission.acceptedSequence,
-      carries: carried?.covers ?? [],
-      handedOverAt: requestedAt!,
-      renew: claimed
-    })
+    const scope = fresh
+      ? AGENT_JOURNAL_THREAD_SCOPE
+      : await readContextStructuredAgentSessionTurnScope(ctx)
+    const carries = carried?.covers ?? []
+    if (clearConsumedHandoff) {
+      await ctx.clearProviderHandoff?.()
+      clearConsumedHandoff = false
+    }
+    await rideAlong.markRead(fence)
+    if (
+      claimed &&
+      claimed.fence === fence &&
+      claimed.scope.kind === scope.kind &&
+      (scope.kind !== 'turn' ||
+        (claimed.scope.kind === 'turn' && claimed.scope.turnItemId === scope.turnItemId)) &&
+      claimed.carries.length === carries.length &&
+      claimed.carries.every((id, i) => id === carries[i])
+    ) {
+      return
+    }
+    const won = await ctx.journal
+      .claimHandover({
+        clientMessageId,
+        fence,
+        turnScope: scope,
+        acceptedSequence: submission.acceptedSequence,
+        carries,
+        handedOverAt: requestedAt!,
+        renew: claimed !== undefined
+      })
+      .catch((error: unknown) => {
+        if (!claimed) {
+          closing ??= 'hostRestarted'
+          throw new StructuredAgentSessionInputNotAdmitted(liveInputNotDelivered())
+        }
+        throw error
+      })
     if (!won) {
       lost = true
       refuseLiveInput()
     }
-    claimed = true
+    claimed = { fence, scope, carries }
     preparedFence = fence
   }
   try {
@@ -216,6 +247,24 @@ export async function beginSubmissionHandover(
     }
     return outgoing()
   }
+  const checkDelivery = (
+    outcome: AgentSessionDispatchOutcome | null
+  ): AgentSessionDispatchOutcome | null => {
+    if (
+      (outcome?.state === 'admitted' || outcome?.state === 'accepted') &&
+      (!claimed || !hasInputOffer(outcome))
+    ) {
+      console.warn('Agent reported delivery without a handover')
+      return { state: 'unknown', reason: 'Agent reported delivery without a handover' }
+    } else if (claimed && unwritten && closing) {
+      unwritten = false
+      return { state: 'unknown', reason: 'Closed after handover' }
+    } else if (outcome?.state === 'unknown' && !claimed) {
+      unwritten = true
+      return liveInputNotDelivered()
+    }
+    return outcome
+  }
   return {
     run: async (commit) => {
       try {
@@ -240,13 +289,6 @@ export async function beginSubmissionHandover(
                 ) {
                   throw new StructuredAgentSessionInputNotAdmitted(undefined, 'account')
                 }
-                if (!ctx.adapter.admitsEverySend?.(ctx.sessionId)) {
-                  await commit(async () => {
-                    if (!isSignalAborted(attempt?.signal) && ownsChild()) {
-                      await claim(ctx.fence)
-                    }
-                  })
-                }
               }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
@@ -260,7 +302,7 @@ export async function beginSubmissionHandover(
                       requestedAt!,
                       executionOptions,
                       ownsChild,
-                      { prepare: prepareFresh, claim },
+                      { prepare: prepareFresh, claim, isCurrent: ownsChild },
                       attempt?.signal
                     )
                   : null
@@ -314,10 +356,7 @@ export async function beginSubmissionHandover(
         if (lost) {
           return
         }
-        if (outcome?.state === 'unknown' && !claimed) {
-          unwritten = true
-          outcome = liveInputNotDelivered()
-        }
+        outcome = checkDelivery(outcome)
         // Provider proof must precede the host tail that may be closing its child.
         if (outcome?.state !== 'unknown' && (!unwritten || !closing)) {
           await resolveHandover(ctx, clientMessageId, outcome)

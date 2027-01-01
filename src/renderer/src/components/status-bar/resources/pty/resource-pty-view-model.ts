@@ -124,8 +124,11 @@ export function buildResourcePtyRows(args: {
       )
       .map((workspace) => workspace.id)
   )
+  // Why: another host can hold the same workspace id; this computer's tabs must stay bound.
   const tabsByWorktree = Object.fromEntries(
-    Object.entries(args.bindings.tabsByWorktree).filter(([id]) => !remoteIds.has(id))
+    Object.entries(args.bindings.tabsByWorktree).filter(
+      ([id]) => worktrees.has(id) || !remoteIds.has(id)
+    )
   )
   const localTabIds = new Set(
     Object.values(tabsByWorktree).flatMap((tabs) => tabs.map((tab) => tab.id))

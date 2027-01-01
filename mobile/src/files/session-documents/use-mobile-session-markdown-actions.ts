@@ -160,17 +160,17 @@ export function useMobileSessionMarkdownActions(
   )
 
   const requestLeaveSession = useCallback(
-    (pending?: DirtyMarkdownDraft[]) => {
+    (pending?: DirtyMarkdownDraft[], leave: () => void = leaveSession) => {
       if (holdLeaveForDictation()) {
         return
       }
       const dirtyDrafts = pending ?? getDirtyMarkdownDrafts()
       if (dirtyDrafts.length === 0) {
-        leaveSession()
+        leave()
         return
       }
       Keyboard.dismiss()
-      scopeRef.current.documents.setUnsavedNotes({ drafts: dirtyDrafts, proceed: leaveSession })
+      scopeRef.current.documents.setUnsavedNotes({ drafts: dirtyDrafts, proceed: leave })
     },
     [getDirtyMarkdownDrafts, holdLeaveForDictation, leaveSession]
   )
