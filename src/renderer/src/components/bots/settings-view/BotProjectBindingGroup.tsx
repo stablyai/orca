@@ -28,7 +28,8 @@ export function BotProjectBindingGroup({
   const t = useTranslate()
   const projects = useBotProjectBindingCatalog(bot.hostId)
   const boundProject = projects?.find((entry) => entry.id === bot.projectId)
-  const selectedValue = boundProject?.id ?? (projects && !bot.projectId ? STANDALONE_VALUE : '')
+  const selectedValue =
+    boundProject?.id ?? (projects !== undefined && !bot.projectId ? STANDALONE_VALUE : '')
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
