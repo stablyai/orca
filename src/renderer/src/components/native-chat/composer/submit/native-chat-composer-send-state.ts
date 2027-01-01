@@ -13,6 +13,10 @@ import type { Translate } from '../../../../i18n/use-translate'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '#shared/agent-session/agent-session-attachments'
+import {
+  isAgentConvertibleImagePath,
+  isAgentInlineImagePath
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
 
 type ImageTransport = Pick<NativeChatStructuredComposerTransport, 'harnessSwitch' | 'acceptsImages'>
 
@@ -36,7 +40,14 @@ function imageCountHintForDraft(
 ): NativeChatComposerSendState['imageCountHint'] {
   const { structuredTransport: transport, editSession, draft, goalMode } = input
   const agent = editSession?.targetAgent ?? input.agent
-  const count = input.imageAttachments.length
+  // Named pending files that upload as text references are not images toward the cap.
+  const count = input.imageAttachments.filter(
+    (attachment) =>
+      !attachment.pending ||
+      !attachment.pendingName ||
+      isAgentInlineImagePath(attachment.pendingName) ||
+      isAgentConvertibleImagePath(attachment.pendingName)
+  ).length
   const limit = composerImageLimit(agent, transport)
   if (limit === undefined || count === 0) {
     return undefined
