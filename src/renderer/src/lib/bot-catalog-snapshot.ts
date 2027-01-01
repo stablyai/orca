@@ -169,10 +169,7 @@ export function markBotWorkSaves(
   const keys = BOT_WORK_TOPICS.filter((topic) => updates[topic] !== undefined).map((topic) =>
     botWorkSaveKey(bot, topic)
   )
-  if (
-    bot.hostId !== LOCAL_EXECUTION_HOST_ID &&
-    (updates.projectId !== undefined || updates.projectSecretGrants !== undefined)
-  ) {
+  if (updates.projectId !== undefined || updates.projectSecretGrants !== undefined) {
     keys.push(botWorkSaveKey(bot, 'project'))
   }
   if (keys.length > 0) {
