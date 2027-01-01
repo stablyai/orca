@@ -2,11 +2,14 @@ import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from '
 import {
   computeSingleLineMaxHeightPx,
   INITIAL_COMPACT_COMPOSER_STATE,
+  readScopedInlineChromeWidth,
   resolveEditorContentHeightPx,
   resolveNativeChatCompactComposerState,
+  writeScopedInlineChromeWidth,
   type NativeChatCompactComposerMeasurements,
   type NativeChatCompactComposerMode,
-  type NativeChatCompactComposerState
+  type NativeChatCompactComposerState,
+  type ScopedInlineChromeWidth
 } from '#shared/native-chat/input/composer/native-chat-compact-composer-layout'
 import { nativeChatUsesCompactComposer } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
@@ -82,28 +85,29 @@ function measureCompactComposerDom(
   bodyEl: HTMLElement,
   editorSlotEl: HTMLElement,
   currentMode: NativeChatCompactComposerMode,
-  lastChromeWidthPx: number | null
+  scopedChromeWidthPx: number | null
 ): {
   readonly measurements: NativeChatCompactComposerMeasurements
-  readonly measuredChromeWidthPx: number | null
+  readonly newlyMeasuredChromeWidthPx: number | null
 } {
   const editorEl = editorSlotEl.querySelector<HTMLElement>('[data-native-chat-prompt-editor]')
   const containerWidthPx = bodyEl.clientWidth > 0 ? bodyEl.clientWidth : null
-  let measuredChromeWidthPx = lastChromeWidthPx
+  let newlyMeasuredChromeWidthPx: number | null = null
   if (currentMode === 'compact' && containerWidthPx !== null) {
     const slotWidth = editorSlotEl.getBoundingClientRect().width
     if (slotWidth > 0 && slotWidth <= containerWidthPx) {
-      measuredChromeWidthPx = Math.max(0, containerWidthPx - slotWidth)
+      newlyMeasuredChromeWidthPx = Math.max(0, containerWidthPx - slotWidth)
     }
   }
+  const inlineChromeWidthPx = newlyMeasuredChromeWidthPx ?? scopedChromeWidthPx
   if (!editorEl) {
     return {
       measurements: {
         ...NO_MEASUREMENTS,
         containerWidthPx,
-        inlineChromeWidthPx: measuredChromeWidthPx
+        inlineChromeWidthPx
       },
-      measuredChromeWidthPx
+      newlyMeasuredChromeWidthPx
     }
   }
   const style = getComputedStyle(editorEl)
@@ -134,14 +138,14 @@ function measureCompactComposerDom(
   return {
     measurements: {
       containerWidthPx,
-      inlineChromeWidthPx: measuredChromeWidthPx,
+      inlineChromeWidthPx,
       contentHeightPx,
       scrollHeightPx: editorEl.scrollHeight > 0 ? editorEl.scrollHeight : null,
       singleLineMaxHeightPx,
       singleLineContentWidthPx,
       maxHeightPx
     },
-    measuredChromeWidthPx
+    newlyMeasuredChromeWidthPx
   }
 }
 
@@ -226,24 +230,48 @@ export function useNativeChatCompactComposerLayout({
   const enabled = settingEnabled && isDockedChat
   const bodyRef = useRef<HTMLDivElement>(null)
   const editorSlotRef = useRef<HTMLDivElement>(null)
+  const lastChromeWidthRef = useRef<ScopedInlineChromeWidth | null>(null)
   const bindBody = useCallback((node: HTMLDivElement | null) => {
     bodyRef.current = node
+    if (!node) {
+      lastChromeWidthRef.current = null
+    }
   }, [])
   const bindEditorSlot = useCallback((node: HTMLDivElement | null) => {
     editorSlotRef.current = node
+    if (!node) {
+      lastChromeWidthRef.current = null
+    }
   }, [])
-  const lastChromeWidthRef = useRef<number | null>(null)
   const [stored, setStored] = useState<StoredCompactLayout>(() => ({
     scopeKey: draftScopeKey,
     composing: false,
     state: INITIAL_COMPACT_COMPOSER_STATE
   }))
-  const previousForSync =
+  const previousForScope =
     stored.scopeKey === draftScopeKey ? stored.state : INITIAL_COMPACT_COMPOSER_STATE
+  const composingForScope = stored.scopeKey === draftScopeKey ? stored.composing : false
+  const derived = enabled
+    ? resolveNativeChatCompactComposerState(previousForScope, {
+        settingEnabled,
+        isDockedChat,
+        draft,
+        isComposing: composingForScope,
+        hasAttachments,
+        hasReplyQuote,
+        isDictating,
+        hasGoalMode,
+        hasHeaderHint,
+        hasDraftNotSaved,
+        measurements: NO_MEASUREMENTS
+      })
+    : INITIAL_COMPACT_COMPOSER_STATE
+  const renderedMode = enabled ? derived.mode : 'standard'
 
   const syncLayout = useEffectEvent((composingOverride?: boolean) => {
     const composing = composingOverride ?? isComposing()
     if (!enabled) {
+      lastChromeWidthRef.current = null
       setStored((current) =>
         current.scopeKey === draftScopeKey &&
         !current.composing &&
@@ -256,15 +284,24 @@ export function useNativeChatCompactComposerLayout({
     const bodyEl = bodyRef.current
     const editorSlotEl = editorSlotRef.current
     if (!bodyEl || !editorSlotEl) {
+      lastChromeWidthRef.current = null
       return
     }
-    const { measurements, measuredChromeWidthPx } = measureCompactComposerDom(
+    const scopedChromeWidthPx = readScopedInlineChromeWidth(
+      lastChromeWidthRef.current,
+      draftScopeKey
+    )
+    const { measurements, newlyMeasuredChromeWidthPx } = measureCompactComposerDom(
       bodyEl,
       editorSlotEl,
-      previousForSync.mode,
-      lastChromeWidthRef.current
+      renderedMode,
+      scopedChromeWidthPx
     )
-    lastChromeWidthRef.current = measuredChromeWidthPx
+    lastChromeWidthRef.current = writeScopedInlineChromeWidth(
+      lastChromeWidthRef.current,
+      draftScopeKey,
+      newlyMeasuredChromeWidthPx
+    )
     setStored((current) => {
       const previous =
         current.scopeKey === draftScopeKey ? current.state : INITIAL_COMPACT_COMPOSER_STATE
@@ -338,21 +375,6 @@ export function useNativeChatCompactComposerLayout({
       ...buildComposerLayoutClasses('standard', launch, oneRow, editSession, hasImages)
     }
   }
-  const previous = stored.scopeKey === draftScopeKey ? stored.state : INITIAL_COMPACT_COMPOSER_STATE
-  const composing = stored.scopeKey === draftScopeKey ? stored.composing : false
-  const derived = resolveNativeChatCompactComposerState(previous, {
-    settingEnabled,
-    isDockedChat,
-    draft,
-    isComposing: composing,
-    hasAttachments,
-    hasReplyQuote,
-    isDictating,
-    hasGoalMode,
-    hasHeaderHint,
-    hasDraftNotSaved,
-    measurements: NO_MEASUREMENTS
-  })
   return {
     bindBody,
     bindEditorSlot,

@@ -42,6 +42,36 @@ export type NativeChatCompactComposerState = {
   readonly scrollsInternally: boolean
 }
 
+export type ScopedInlineChromeWidth = {
+  readonly scopeKey: string
+  readonly widthPx: number
+}
+
+/** Returns the cached inline chrome width only when it belongs to the active draft scope. */
+export function readScopedInlineChromeWidth(
+  cached: ScopedInlineChromeWidth | null,
+  scopeKey: string
+): number | null {
+  return cached !== null &&
+    cached.scopeKey === scopeKey &&
+    Number.isFinite(cached.widthPx) &&
+    cached.widthPx >= 0
+    ? cached.widthPx
+    : null
+}
+
+/** Updates the scoped inline chrome width cache for the active draft scope, clearing stale cross-scope entries. */
+export function writeScopedInlineChromeWidth(
+  cached: ScopedInlineChromeWidth | null,
+  scopeKey: string,
+  measuredWidthPx: number | null
+): ScopedInlineChromeWidth | null {
+  if (measuredWidthPx !== null && Number.isFinite(measuredWidthPx) && measuredWidthPx >= 0) {
+    return { scopeKey, widthPx: measuredWidthPx }
+  }
+  return cached !== null && cached.scopeKey === scopeKey ? cached : null
+}
+
 export const DEFAULT_INLINE_CHROME_WIDTH_PX = 160
 export const MIN_COMPACT_INLINE_TEXT_WIDTH_PX = 160
 export const COMPACT_SHRINK_HYSTERESIS_PX = 24

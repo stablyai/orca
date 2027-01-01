@@ -5,10 +5,13 @@ import {
   DEFAULT_INLINE_CHROME_WIDTH_PX,
   INITIAL_COMPACT_COMPOSER_STATE,
   MIN_COMPACT_INLINE_TEXT_WIDTH_PX,
+  readScopedInlineChromeWidth,
   resolveEditorContentHeightPx,
   resolveNativeChatCompactComposerState,
+  writeScopedInlineChromeWidth,
   type NativeChatCompactComposerInput,
-  type NativeChatCompactComposerMeasurements
+  type NativeChatCompactComposerMeasurements,
+  type ScopedInlineChromeWidth
 } from './native-chat-compact-composer-layout'
 
 function makeMeasurements(
@@ -546,5 +549,99 @@ describe('nativeChatCompactComposerLayout', () => {
       })
     )
     expect(scrollViaScrollHeight.scrollsInternally).toBe(true)
+  })
+
+  it('scopes cached inline chrome width per draftScopeKey so switching chats never inherits stale chrome width', () => {
+    // Chat A measured wide inline chrome (210px). At a 340px container width, 340 - 210 = 130 < 160 -> expanded.
+    let cached: ScopedInlineChromeWidth | null = null
+    cached = writeScopedInlineChromeWidth(cached, 'chat-a', 210)
+    expect(readScopedInlineChromeWidth(cached, 'chat-a')).toBe(210)
+
+    const chatAAt340 = resolveNativeChatCompactComposerState(
+      INITIAL_COMPACT_COMPOSER_STATE,
+      makeInput({
+        draft: '',
+        measurements: makeMeasurements({
+          containerWidthPx: 340,
+          inlineChromeWidthPx: readScopedInlineChromeWidth(cached, 'chat-a')
+        })
+      })
+    )
+    expect(chatAAt340.mode).toBe('expanded')
+
+    // Switching to chat B must ignore chat A's cached width and fall back to null (DEFAULT_INLINE_CHROME_WIDTH_PX = 160),
+    // leaving 340 - 160 = 180 >= 160 so an empty draft in chat B stays compact instead of getting stuck expanded.
+    expect(readScopedInlineChromeWidth(cached, 'chat-b')).toBeNull()
+    expect(writeScopedInlineChromeWidth(cached, 'chat-b', null)).toBeNull()
+
+    const chatBAt340 = resolveNativeChatCompactComposerState(
+      INITIAL_COMPACT_COMPOSER_STATE,
+      makeInput({
+        draft: '',
+        measurements: makeMeasurements({
+          containerWidthPx: 340,
+          inlineChromeWidthPx: readScopedInlineChromeWidth(cached, 'chat-b')
+        })
+      })
+    )
+    expect(chatBAt340.mode).toBe('compact')
+    expect(chatBAt340.inlineAvailableWidthPx).toBe(340 - DEFAULT_INLINE_CHROME_WIDTH_PX)
+
+    // Re-measuring chat B updates the cache scoped to chat B, and preserves it across compact -> expanded -> compact.
+    cached = writeScopedInlineChromeWidth(cached, 'chat-b', 110)
+    expect(cached).toEqual({ scopeKey: 'chat-b', widthPx: 110 })
+    expect(readScopedInlineChromeWidth(cached, 'chat-b')).toBe(110)
+
+    // Entering expanded mode on chat B (no new inline measurement) keeps chat B's cached 110px for hysteresis.
+    cached = writeScopedInlineChromeWidth(cached, 'chat-b', null)
+    expect(readScopedInlineChromeWidth(cached, 'chat-b')).toBe(110)
+
+    const chatBExpanded = resolveNativeChatCompactComposerState(
+      chatBAt340,
+      makeInput({
+        draft: 'Wrapped line in chat B',
+        measurements: makeMeasurements({
+          containerWidthPx: 340,
+          inlineChromeWidthPx: readScopedInlineChromeWidth(cached, 'chat-b'),
+          contentHeightPx: 52,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: null
+        })
+      })
+    )
+    expect(chatBExpanded.mode).toBe('expanded')
+    expect(chatBExpanded.inlineAvailableWidthPx).toBe(230)
+
+    // Still in chat B: text of 215px exceeds 230 - 24 (206px), so it stays expanded without oscillating.
+    const chatBInDeadband = resolveNativeChatCompactComposerState(
+      chatBExpanded,
+      makeInput({
+        draft: 'Wrapped line in chat B',
+        measurements: makeMeasurements({
+          containerWidthPx: 340,
+          inlineChromeWidthPx: readScopedInlineChromeWidth(cached, 'chat-b'),
+          contentHeightPx: 32,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: 215
+        })
+      })
+    )
+    expect(chatBInDeadband.mode).toBe('expanded')
+
+    // Deleting below 230 - 24 = 206px shrinks chat B cleanly back to compact.
+    const chatBShrunk = resolveNativeChatCompactComposerState(
+      chatBInDeadband,
+      makeInput({
+        draft: 'Short',
+        measurements: makeMeasurements({
+          containerWidthPx: 340,
+          inlineChromeWidthPx: readScopedInlineChromeWidth(cached, 'chat-b'),
+          contentHeightPx: 32,
+          singleLineMaxHeightPx: 40,
+          singleLineContentWidthPx: 180
+        })
+      })
+    )
+    expect(chatBShrunk.mode).toBe('compact')
   })
 })
