@@ -5,6 +5,7 @@ import { useLinearIssuePublication } from '@/lib/work-items/linear/useLinearIssu
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
+import { taskSourceEnvironmentId } from '@/lib/work-items/task-source-runtime-target'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
@@ -17,6 +18,8 @@ import type {
   LinearLocalComment
 } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import type { LinearComment, LinearIssue } from '#shared/linear/issue-types'
+import { closeSignedOutLinearIssue } from './close-signed-out-linear-issue'
+import { hasRefusedLinearIssueText, linearIssueTextDraftKey } from './linear-issue-text-draft-state'
 
 function mergeLinearIssueComments(
   fetched: LinearComment[],
@@ -43,10 +46,12 @@ type LinearIssueWorkspaceDetailState = {
 export function useLinearIssueWorkspaceDetail({
   issue,
   providerSettings,
+  defaultEnvironmentId,
   requestKey
 }: {
   issue: LinearIssue
   providerSettings: RuntimeLinearSettings
+  defaultEnvironmentId: string | null | undefined
   requestKey: string
 }): LinearIssueWorkspaceDetailState {
   const publication = useLinearIssuePublication(issue, providerSettings)
@@ -61,6 +66,14 @@ export function useLinearIssueWorkspaceDetail({
   const commentsRequestIdRef = useRef(0)
   const hydrationRequestIdRef = useRef(0)
   const mountedRef = useMountedRef()
+  // The store knows the sign-in of the default host only, so another host is asked. Not while refused
+  // text is back on screen: the editor shows it once, and closing the issue would lose it.
+  const [asksOwnHost] = useState(
+    () =>
+      providerSettings.kind === 'task-source' &&
+      taskSourceEnvironmentId(providerSettings) !== (defaultEnvironmentId?.trim() || null) &&
+      !hasRefusedLinearIssueText(linearIssueTextDraftKey(providerSettings, issue.id))
+  )
 
   const handleCommentAdded = useCallback((comment: LinearLocalComment) => {
     const added: LinearComment = {
@@ -126,6 +139,8 @@ export function useLinearIssueWorkspaceDetail({
       mountedRef.current && requestId === hydrationRequestIdRef.current && isCurrent()
     const initialRequest = { issue, providerSettings }
     let initial = true
+    let opening = asksOwnHost
+    let views = 0
     const release = observeLinearIssueRead(
       useAppStore
         .getState()
@@ -139,6 +154,16 @@ export function useLinearIssueWorkspaceDetail({
         const seed = initial && view.kind === 'loading'
         initial = false
         publication.read(lease, view, seed)
+        const turn = ++views
+        // Only the opening read asks: an edit refused later leaves its text on screen.
+        if (opening && view.kind === 'data' && !view.data) {
+          void closeSignedOutLinearIssue(
+            scope,
+            initialRequest.issue.id,
+            () => turn === views && current()
+          )
+        }
+        opening &&= view.kind === 'loading'
       }
     )
     void loadComments(initialRequest.issue, initialRequest.providerSettings)

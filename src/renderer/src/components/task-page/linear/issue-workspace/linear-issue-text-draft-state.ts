@@ -226,6 +226,10 @@ export function keepRefusedLinearIssueText(
   })
 }
 
+export function hasRefusedLinearIssueText(draftKey: string): boolean {
+  return refusedAfterClose.has(draftKey)
+}
+
 export function forgetRefusedLinearIssueText(draftKey: string): void {
   refusedAfterClose.delete(draftKey)
 }

@@ -7,10 +7,13 @@ import type { LinearReadScope } from './linear-slice-scope'
 
 export type ConfirmedLinearIssueWrite = {
   id: string
-  value: Partial<LinearIssue>
-  /** What the issue held before the write, and when the write began. */
-  base: Partial<LinearIssue>
-  startedAt: number
+  /** One entry per edited field; values read together, such as label names and ids, stay together. */
+  fields: {
+    value: Partial<LinearIssue>
+    /** What the issue held before the write, and when the write began. */
+    base: Partial<LinearIssue>
+    startedAt: number
+  }[]
 }
 
 /** Brings a saved edit to the issue as other sources of the scope's host hold it, such as a workspace card. */
@@ -32,15 +35,19 @@ export function copyLinearIssueWriteToHost(
       continue
     }
     // Zero means edited here or expired; then, as after a later read, a different value may be newer.
-    const readBefore = entry.fetchedAt > 0 && entry.fetchedAt < write.startedAt
-    const older = Object.entries(write.value).filter(
-      ([field]) =>
-        readBefore ||
-        JSON.stringify(Reflect.get(entry.data ?? {}, field)) ===
-          JSON.stringify(Reflect.get(write.base, field))
+    const older = write.fields.filter(
+      ({ base, startedAt }) =>
+        (entry.fetchedAt > 0 && entry.fetchedAt < startedAt) ||
+        Object.entries(base).every(
+          ([key, value]) =>
+            JSON.stringify(Reflect.get(entry.data ?? {}, key)) === JSON.stringify(value)
+        )
     )
     // Expired, so the next read settles what this copy could not know.
-    next[key] = { data: { ...entry.data, ...Object.fromEntries(older) }, fetchedAt: 0 }
+    next[key] = {
+      data: Object.assign({}, entry.data, ...older.map(({ value }) => value)),
+      fetchedAt: 0
+    }
   }
   return { linearIssueCache: next }
 }

@@ -228,7 +228,7 @@ export async function runLinearIssueWrite<T extends { ok: boolean }>(args: {
       retire(scope, issue.id)
     }
     const delta: Delta = {}
-    const confirmed = { id: issue.id, value: {}, base: {}, startedAt: Infinity }
+    const confirmed: ConfirmedLinearIssueWrite = { id: issue.id, fields: [] }
     for (const [field, group] of owner.fields) {
       if (!enrolled.includes(group)) {
         continue
@@ -249,9 +249,11 @@ export async function runLinearIssueWrite<T extends { ok: boolean }>(args: {
       if (!group.contributions.some((entry) => entry.operation)) {
         owner.fields.delete(field)
         if (group.contributions.length) {
-          Object.assign(confirmed.value, value(group))
-          Object.assign(confirmed.base, group.base)
-          confirmed.startedAt = Math.min(confirmed.startedAt, group.startedAt)
+          confirmed.fields.push({
+            value: value(group),
+            base: group.base,
+            startedAt: group.startedAt
+          })
         }
       }
     }
@@ -265,7 +267,7 @@ export async function runLinearIssueWrite<T extends { ok: boolean }>(args: {
       if (attached) {
         notifyPublication(() => args.publish(delta))
         publishLocal(scope, issue.id, delta)
-        if (Object.keys(confirmed.value).length) {
+        if (confirmed.fields.length) {
           notifyPublication(() => args.confirm?.(confirmed))
         }
       }
