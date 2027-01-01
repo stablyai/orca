@@ -65,12 +65,14 @@ describe('terminal threads whose conversation a chat holds', () => {
       stateStartedAt: 2_000
     }
     expect(synced(threadsWith(done, [open]))).toEqual([done])
-    expect(synced(threadsWith(done, []))[0]?.choice?.state).toBe('deleted')
+    const retired = synced(threadsWith(done, [])).find((record) => !record.chat)
+    expect(retired?.choice?.state).toBe('deleted')
   })
 
   it('answers a desktop that reports such a thread with its delete', () => {
     installChats([chat])
-    const [answer] = synced(threadsWith(undefined, []), [{ ...thread, last }])
+    const answers = synced(threadsWith(undefined, []), [{ ...thread, last }])
+    const answer = answers.find((record) => !record.chat)
     expect(answer?.choice?.state).toBe('deleted')
     expect(answer?.last).toBeUndefined()
     // The same conversation id in another workspace is not that chat's.
