@@ -13,17 +13,20 @@ import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 
 export function LinearWorksAsLine({
   bot,
+  workspaceId,
   worksAs
 }: {
   bot: Pick<Bot, 'id' | 'hostId' | 'name'>
+  workspaceId: string
   worksAs: ConnectorWorksAs
 }): React.JSX.Element {
   const t = useTranslate()
   const computer = useBotComputerLabel(bot.hostId)
-  const owner = `works-as:${bot.id}`
+  const owner = `works-as:${bot.id}:${workspaceId}`
   const connect = useConnectorConnect(bot.hostId, 'linear', owner)
   const pagesOpen = useBotHostPagesOpen(bot.hostId)
-  const canSignIn = !isPairedWebClientWindow() && pagesOpen
+  const canSignIn =
+    !isPairedWebClientWindow() && pagesOpen && (worksAs.kind !== 'bot' || worksAs.canSignIn)
   const action = {
     actionDisabled: connect.status === 'waiting',
     error: connect.status === 'failed' ? botLinearErrorMessage(connect.error, computer) : null,
@@ -66,7 +69,7 @@ export function LinearWorksAsLine({
                   values
                 )
           }
-          {...action}
+          {...(canSignIn ? action : {})}
         />
       )
     }
@@ -75,7 +78,7 @@ export function LinearWorksAsLine({
       return (
         <ConnectorWorksAsLine
           text={
-            canSignIn && worksAs.canSignIn
+            canSignIn
               ? t(
                   'bots.linear.worksAs.botSignIn',
                   'Works as {{bot}} (via Orca). <action>Sign in to Linear</action> to work as yourself.',
@@ -83,7 +86,7 @@ export function LinearWorksAsLine({
                 )
               : t('bots.linear.worksAs.bot', 'Works as {{bot}} (via Orca).', values)
           }
-          {...action}
+          {...(canSignIn ? action : {})}
         />
       )
     }

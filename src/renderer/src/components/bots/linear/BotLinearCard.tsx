@@ -100,7 +100,11 @@ export function BotLinearCard({
           : face.description
       }
       status={face.status}
-      lead={worksAs ? <LinearWorksAsLine bot={bot} worksAs={worksAs} /> : null}
+      lead={
+        worksAs ? (
+          <LinearWorksAsLine bot={bot} workspaceId={linear.workspaceId} worksAs={worksAs} />
+        ) : null
+      }
       checking={view.status === 'loading'}
       fix={
         face.status?.tone === 'attention' && !bot.shareViewer

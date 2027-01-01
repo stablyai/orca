@@ -27,7 +27,7 @@ export function useLinearWhoCanAsk(
     view.status === 'ready'
       ? view.linear.workspaces.find((entry) => entry.workspaceId === workspaceId)
       : undefined
-  const ownName = botLinearWorksAs(view, bot.id, workspaceId)?.kind === 'bot'
+  const ownName = linked && botLinearWorksAs(view, bot.id, workspaceId)?.kind === 'bot'
   const ownerId = owner?.userId ?? null
   const ownerName = owner ? owner.userName || owner.userId : null
   return useMemo(

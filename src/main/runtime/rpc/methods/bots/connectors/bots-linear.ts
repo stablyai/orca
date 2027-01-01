@@ -62,11 +62,13 @@ export const BOT_LINEAR_METHODS = [
     share: SHARE_SCOPED,
     callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
-    handler: async (_params, context): Promise<RpcResultByMethod['bots.linear.state']> =>
-      viewedAnswer(
+    handler: async (_params, context): Promise<RpcResultByMethod['bots.linear.state']> => {
+      const shared = botShareScopedView(context)?.['bots.linear.state']
+      return viewedAnswer(
         await withHostCloudClient(context, async (client) => {
           const state = await client.linearState()
-          return state.ok
+          // Whose sign-in it is stays with the owner.
+          return state.ok && !shared
             ? {
                 ...state,
                 value: {
@@ -76,8 +78,9 @@ export const BOT_LINEAR_METHODS = [
               }
             : state
         }),
-        botShareScopedView(context)?.['bots.linear.state']
+        shared
       )
+    }
   }),
   defineMethod({
     name: 'bots.linear.unlink',

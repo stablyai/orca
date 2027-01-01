@@ -69,6 +69,8 @@ const linear = createConnectorHostState<BotLinearView>({
     const linked = new Set(workspaces.map(({ workspaceId }) => workspaceId))
     if (
       workspaces.some(({ installed }) => !installed) ||
+      // Mended elsewhere, such as in Settings, it shows at the next look.
+      view.linear.worksAs?.some(({ as }) => as.kind === 'stopped') ||
       botsExpect(hostId, (bot) =>
         botLinearWorkspaces(bot).some(({ workspaceId }) => !linked.has(workspaceId))
       )
