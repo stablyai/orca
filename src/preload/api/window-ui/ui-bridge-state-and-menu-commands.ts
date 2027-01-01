@@ -1,4 +1,5 @@
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
+import type { RightSidebarShortcutOptions } from '#shared/keybindings/window-shortcut-dispatch'
 import type { BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
 import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces/browser-tab-create-request'
 import { ipcRenderer } from 'electron'
@@ -103,12 +104,10 @@ export const uiStateAndMenuCommandsApi = {
     return subscribeToIpc('ui:toggleLeftSidebar', listener)
   },
   onToggleRightSidebar: (
-    callback: (options?: { preferBrowserAddressBar?: boolean }) => void
+    callback: (options?: RightSidebarShortcutOptions) => void
   ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      options?: { preferBrowserAddressBar?: boolean }
-    ) => callback(options)
+    const listener = (_event: Electron.IpcRendererEvent, options?: RightSidebarShortcutOptions) =>
+      callback(options)
     return subscribeToIpc('ui:toggleRightSidebar', listener)
   },
   onToggleWorktreePalette: (callback: (options?: { openOnly?: boolean }) => void): (() => void) => {

@@ -1,4 +1,6 @@
 import { canShowRightSidebarForView } from '@/store/slices/right-sidebar/right-sidebar-visibility'
+import type { RightSidebarShortcutOptions } from '#shared/keybindings/window-shortcut-dispatch'
+import { tryAddSelectionToChat } from '@/lib/keyboard/add-selection-to-chat'
 import { tryFocusActiveBrowserAddressBar } from '@/components/browser-pane/assemble-chrome/address-bar/focus-active-browser-address-bar'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -35,11 +37,12 @@ export function toggleLeftSidebarFromShortcut(): void {
   })
 }
 
-export function toggleRightSidebarFromShortcut(options?: {
-  preferBrowserAddressBar?: boolean
-}): void {
+export function toggleRightSidebarFromShortcut(options?: RightSidebarShortcutOptions): void {
   const store = useAppStore.getState()
   if (options?.preferBrowserAddressBar && tryFocusActiveBrowserAddressBar(store)) {
+    return
+  }
+  if (options?.preferChatSelection && tryAddSelectionToChat()) {
     return
   }
   if (!canShowRightSidebarForView(store.activeView)) {

@@ -1,6 +1,16 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
 import { Quote } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
+import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
+import { ADD_SELECTION_TO_CHAT } from '@/lib/keyboard/add-selection-to-chat'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { formatShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
 import { useTranslate } from '@/i18n/use-translate'
@@ -41,6 +51,7 @@ export function SelectionAddToChatPopover({
   const t = useTranslate()
   const [request, setRequest] = useState<QuoteRequest | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
   const virtualRef = useMemo(() => ({ current: request?.anchor ?? null }), [request])
   // Why: inline callbacks must not re-install the document listeners every render.
   const readLatestQuotable = useEffectEvent(readQuotable)
@@ -134,6 +145,24 @@ export function SelectionAddToChatPopover({
     }
   }, [enabled, rootRef])
 
+  const takeSelection = (): boolean => {
+    const button = buttonRef.current
+    const root = rootRef.current
+    // The offer can outlive its selection, or scroll out of view before the shortcut arrives.
+    if (
+      !enabled ||
+      !request ||
+      !root ||
+      !button?.checkVisibility({ visibilityProperty: true }) ||
+      button.closest('[inert], [aria-hidden="true"], [data-state="closed"]') ||
+      readQuotable(root)?.text !== request.text
+    ) {
+      return false
+    }
+    button.click()
+    return true
+  }
+
   return (
     <Popover open={request !== null} onOpenChange={(open) => !open && setRequest(null)}>
       <PopoverAnchor virtualRef={virtualRef} />
@@ -154,6 +183,7 @@ export function SelectionAddToChatPopover({
         >
           <div className="p-0.5">
             <Button
+              ref={buttonRef}
               variant="ghost"
               size="xs"
               onClick={(event) => {
@@ -164,10 +194,57 @@ export function SelectionAddToChatPopover({
             >
               <Quote />
               {t('components.native-chat.addSelectionToChat', 'Add to Chat')}
+              <SelectionShortcut take={takeSelection} />
             </Button>
           </div>
         </PopoverContent>
       ) : null}
     </Popover>
   )
+}
+
+function SelectionShortcut({ take }: { take: () => boolean }): React.JSX.Element | null {
+  const keybindings = useAppStoreKey('keybindings')
+  const [shortcut] = formatShortcutKeyComboDetails('chat.addSelectionToChat', keybindings)
+  const takeOffer = useEffectEvent(take)
+
+  useEffect(() => {
+    if (!shortcut) {
+      return
+    }
+    const platform = getShortcutPlatform()
+    const taps = createKeyboardDoubleTapReader()
+    const claim = (event: Event): void => {
+      if (!event.defaultPrevented && !isEditableTarget(document.activeElement) && takeOffer()) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+      }
+    }
+    // Web, secondary windows and bindings not intercepted by main arrive as key events.
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const tap = taps.readKeyDown(event)
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        textInputOwnsComposition(event) ||
+        isEditableTarget(event.target)
+      ) {
+        return
+      }
+      const input = tap ? { doubleTapModifier: tap.modifier } : event
+      if (keybindingMatchesAction('chat.addSelectionToChat', input, platform, keybindings)) {
+        claim(event)
+      }
+    }
+    window.addEventListener(ADD_SELECTION_TO_CHAT, claim)
+    addAppKeyListener('keydown', onKeyDown, { first: true })
+    addAppKeyListener('keyup', taps.readKeyUp)
+    return () => {
+      window.removeEventListener(ADD_SELECTION_TO_CHAT, claim)
+      removeAppKeyListener('keydown', onKeyDown)
+      removeAppKeyListener('keyup', taps.readKeyUp)
+    }
+  }, [keybindings, shortcut])
+
+  return shortcut ? <ShortcutKeyCombo {...shortcut} size="compact" /> : null
 }
