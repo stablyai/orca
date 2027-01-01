@@ -216,6 +216,25 @@ export function getOptionalPositiveIntegerFlag(
   return value
 }
 
+// A present but blank positive-integer flag (e.g. `--limit "$LIMIT"`) must fail, not fall back to the default.
+export function getPresentPositiveIntegerFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): number | undefined {
+  if (!flags.has(name)) {
+    return undefined
+  }
+  const raw = flags.get(name)
+  if (typeof raw === 'string' && raw.trim().length === 0) {
+    throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
+  }
+  const value = getOptionalPositiveIntegerFlag(flags, name)
+  if (value === undefined) {
+    throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
+  }
+  return value
+}
+
 export function getOptionalNonNegativeIntegerFlag(
   flags: Map<string, string | boolean>,
   name: string

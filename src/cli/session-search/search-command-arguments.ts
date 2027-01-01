@@ -7,9 +7,10 @@ import {
 import { AiVaultSearchFiltersSchema } from '#shared/ai-vault/search/ai-vault-search-contract'
 import type { AiVaultSearchRequest } from '#shared/ai-vault/search/ai-vault-search-types'
 import {
-  getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
-  getRepeatedStringFlag
+  getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
+  getPresentPositiveIntegerFlag
 } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -35,7 +36,7 @@ function readEnum<TValue extends string>(
   name: string,
   allowed: readonly TValue[]
 ): TValue | undefined {
-  const value = getOptionalStringFlag(flags, name)
+  const value = getPresentNonBlankStringFlag(flags, name)
   if (value === undefined) {
     return undefined
   }
@@ -50,7 +51,7 @@ function readEnum<TValue extends string>(
 }
 
 function readAgents(flags: Map<string, string | boolean>): AiVaultAgent[] | undefined {
-  const agents = getRepeatedStringFlag(flags, 'agent')
+  const agents = getPresentNonBlankRepeatedStringFlag(flags, 'agent')
   return agents.length > 0 ? agents : undefined
 }
 
@@ -74,7 +75,7 @@ export async function assertSearchAgentsExist(
 }
 
 function readScopePaths(flags: Map<string, string | boolean>): string[] | undefined {
-  const paths = getRepeatedStringFlag(flags, 'path')
+  const paths = getPresentNonBlankRepeatedStringFlag(flags, 'path')
   if (paths.length === 0) {
     return undefined
   }
@@ -89,7 +90,7 @@ function readScopePaths(flags: Map<string, string | boolean>): string[] | undefi
 
 // Reuse the host schema so timestamp offset requirements cannot drift.
 function readSince(flags: Map<string, string | boolean>): string | undefined {
-  const since = getOptionalStringFlag(flags, 'since')
+  const since = getPresentNonBlankStringFlag(flags, 'since')
   if (since === undefined) {
     return undefined
   }
@@ -143,8 +144,8 @@ export function parseSearchCommand(flags: Map<string, string | boolean>): Search
 
   const query = readQuery(flags)
   const scope = readEnum(flags, 'scope', ['conversation', 'all'] as const)
-  const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-  const cursor = getOptionalStringFlag(flags, 'cursor')
+  const limit = getPresentPositiveIntegerFlag(flags, 'limit')
+  const cursor = getPresentNonBlankStringFlag(flags, 'cursor')
   const filters = readFilters(flags)
   return {
     kind: 'search',
