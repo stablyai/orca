@@ -60,6 +60,11 @@ export function useBotChatSharePeople(
   return people.length > 0 ? people : null
 }
 
+const shareOf = ({ sharedWith }: BotChatTreeChat): ChatShare => ({
+  everyone: sharedWith?.everyone === true,
+  accountIds: sharedWith?.people.map(({ accountId }) => accountId) ?? []
+})
+
 const pickKey = (bot: Bot, chat: BotChatTreeChat): string => `${botRefKey(bot)}:${chat.chatId}`
 
 /** Saves whom a chat is shared with; nobody stops it. */
@@ -73,7 +78,15 @@ export function useSaveChatShare(bot: Bot, chat: BotChatTreeChat): (next: ChatSh
         everyone: next.everyone,
         accountIds: [...next.accountIds]
       })
-    sendChatSharePick(pickKey(bot, chat), next, send, chat.sharedWith).catch((error: unknown) => {
+    const readBack = async () => {
+      const { chats } = await callBotRpc(bot, 'bots.chatTree', {
+        botId: bot.id,
+        chatId: chat.chatId
+      })
+      const now = chats.find(({ chatId }) => chatId === chat.chatId)
+      return now ? shareOf(now) : null
+    }
+    sendChatSharePick(pickKey(bot, chat), next, send, readBack).catch((error: unknown) => {
       console.error('[bots] could not share a chat:', error)
       toast.error(t('bots.chatShare.failed', "Couldn't change who this chat is shared with"))
     })
@@ -88,13 +101,8 @@ export function useBotChatShare(
 ): { share: ChatShare; toggleEveryone: () => void; toggle: (accountId: string) => void } {
   const key = pickKey(bot, chat)
   const save = useSaveChatShare(bot, chat)
-  const picked = useSyncExternalStore(subscribeToChatSharePicks, () =>
-    chatSharePick(key, chat.sharedWith)
-  )
-  const share = picked ?? {
-    everyone: chat.sharedWith?.everyone === true,
-    accountIds: chat.sharedWith?.people.map(({ accountId }) => accountId) ?? []
-  }
+  const picked = useSyncExternalStore(subscribeToChatSharePicks, () => chatSharePick(key))
+  const share = picked ?? shareOf(chat)
   return {
     share,
     toggleEveryone: () => save({ everyone: !share.everyone, accountIds: [] }),

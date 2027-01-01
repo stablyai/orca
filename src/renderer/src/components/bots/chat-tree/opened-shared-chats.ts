@@ -23,7 +23,8 @@ function readSaved(): string[] {
 }
 
 function load(): void {
-  opened = new Set(readSaved())
+  // What could not be saved stays for this window.
+  opened = new Set([...(opened ?? []), ...readSaved()])
   changes.notify()
 }
 
@@ -68,7 +69,7 @@ export function useSharedChatOpened(chatId: string | null): void {
     if (!chatId || opened?.has(chatId)) {
       return
     }
-    const ids = [...readSaved().filter((id) => id !== chatId), chatId].slice(-KEPT)
+    const ids = [...new Set([...(opened ?? []), ...readSaved(), chatId])].slice(-KEPT)
     opened = new Set(ids)
     try {
       localStorage.setItem(KEY, JSON.stringify(ids))
