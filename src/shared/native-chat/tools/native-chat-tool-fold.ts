@@ -226,6 +226,10 @@ export function foldToolMessages(
     ) {
       const blocks = kind === 'tool' ? message.blocks : message.blocks.filter(isToolResultBlock)
       joinTurn(output, sources, open, message, blocks, kind === 'tool' ? undefined : output.length)
+      // The row's newest tool end anchors the pause after it, so the folded row carries the last one.
+      if (kind === 'tool' && message.completedAt !== undefined) {
+        output[open.index]!.completedAt = message.completedAt
+      }
       if (open.calls) {
         indexRunCalls(open.calls, blocks)
       }

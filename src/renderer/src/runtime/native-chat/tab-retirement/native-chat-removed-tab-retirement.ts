@@ -91,6 +91,9 @@ export function retireRemovedNativeChatTabs(
       if (!next) {
         removed.push(tab)
       }
+    } else if (tab.contentType === 'terminal' && !next) {
+      // Terminal tabs hold native chat view memory too; it ends with the tab.
+      removed.push(tab)
     }
   }
   releaseRemovedChatTabsLater(removed)

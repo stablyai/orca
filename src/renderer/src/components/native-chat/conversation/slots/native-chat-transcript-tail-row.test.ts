@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, renderHook } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
@@ -9,7 +9,7 @@ import type { NativeChatLiveTail } from '#shared/native-chat/tools/native-chat-l
 import {
   NativeChatViewTabContext,
   releaseNativeChatViewTabs
-} from '../../pane/ownership/native-chat-view-memory'
+} from '@/components/native-chat/pane/ownership/native-chat-view-memory'
 import { useNativeChatLiveStep } from './native-chat-transcript-tail-row'
 
 const TAB = { tabId: 'unified-1', worktreeId: 'wt-1' }
@@ -31,9 +31,8 @@ function setTabs(ids: readonly string[]): void {
   })
 }
 
-const inTab = ({ children }: { children: ReactNode }) => (
-  <NativeChatViewTabContext value={TAB}>{children}</NativeChatViewTabContext>
-)
+const inTab = ({ children }: { children: ReactNode }) =>
+  createElement(NativeChatViewTabContext, { value: TAB }, children)
 
 beforeEach(() => setTabs([TAB.tabId]))
 afterEach(() => {

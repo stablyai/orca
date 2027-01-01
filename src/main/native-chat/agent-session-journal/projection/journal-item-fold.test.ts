@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type {
+  AgentJournalBoundedPayload,
   AgentJournalRenderItem,
   AgentJournalToolCallItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { journalItemRevisionValue } from './journal-item-fold'
+
+const payload = (head: string): AgentJournalBoundedPayload => ({
+  head,
+  byteLength: head.length,
+  digest: head,
+  truncated: false
+})
 
 const toolCall = (
   body: Partial<AgentJournalToolCallItem>,
@@ -29,13 +37,38 @@ describe('journalItemRevisionValue tool-call completion', () => {
     // Why: the pause after a tool needs the host's end time, and observedAt keeps the call's start.
     const running = toolCall({}, { revision: 1, observedAt: 1_000 })
     const ended = toolCall(
-      { state: 'completed', output: 'ok' },
+      { state: 'completed', output: payload('ok') },
       { revision: 2, observedAt: 4_500, sequence: 9 }
     )
     const written = journalItemRevisionValue(running, ended)
-    expect(written.body).toMatchObject({ state: 'completed', completedAt: 4_500, output: 'ok' })
+    expect(written.body).toMatchObject({
+      state: 'completed',
+      completedAt: 4_500,
+      output: payload('ok')
+    })
     expect(written.observedAt).toBe(1_000)
     expect(written.sequence).toBe(3)
+  })
+
+  it('uses the host write time when the revision backdates observedAt to the call start', () => {
+    // Why: Codex writes a completed item with observedAt = startedAt, so observedAt is not the end.
+    const running = toolCall({}, { revision: 1, observedAt: 1_000 })
+    const ended = toolCall(
+      { state: 'completed', output: payload('ok') },
+      { revision: 2, observedAt: 1_000 }
+    )
+    const written = journalItemRevisionValue(running, ended, 61_000)
+    expect(written.body).toMatchObject({ completedAt: 61_000 })
+    expect(written.observedAt).toBe(1_000)
+  })
+
+  it('stamps nothing when the write time is unknown, as after crash recovery', () => {
+    const running = toolCall({}, { revision: 1, observedAt: 1_000 })
+    const ended = toolCall(
+      { state: 'failed', endedAs: 'interrupted' },
+      { revision: 2, observedAt: 1_000 }
+    )
+    expect('completedAt' in journalItemRevisionValue(running, ended, null).body).toBe(false)
   })
 
   it('stamps a failed call the same way', () => {
@@ -52,9 +85,9 @@ describe('journalItemRevisionValue tool-call completion', () => {
 
   it('does not stamp a revision that leaves the call running', () => {
     const running = toolCall({})
-    const next = toolCall({ output: 'partial' }, { revision: 2, observedAt: 4_500 })
+    const next = toolCall({ output: payload('partial') }, { revision: 2, observedAt: 4_500 })
     const written = journalItemRevisionValue(running, next)
-    expect(written.body).toMatchObject({ state: 'running', output: 'partial' })
+    expect(written.body).toMatchObject({ state: 'running', output: payload('partial') })
     expect('completedAt' in written.body).toBe(false)
   })
 
@@ -64,17 +97,20 @@ describe('journalItemRevisionValue tool-call completion', () => {
       { revision: 2, observedAt: 1_000 }
     )
     const later = toolCall(
-      { state: 'completed', output: 'full' },
+      { state: 'completed', output: payload('full') },
       { revision: 3, observedAt: 9_000 }
     )
     const written = journalItemRevisionValue(ended, later)
-    expect(written.body).toMatchObject({ completedAt: 4_500, output: 'full' })
+    expect(written.body).toMatchObject({ completedAt: 4_500, output: payload('full') })
   })
 
   it('leaves a call that was already settled when first written unanchored', () => {
     // Why: history entries carry no live end; inventing one would misplace their pause.
     const history = toolCall({ state: 'completed' }, { revision: 1, observedAt: 1_000 })
-    const later = toolCall({ state: 'completed', output: 'x' }, { revision: 2, observedAt: 9_000 })
+    const later = toolCall(
+      { state: 'completed', output: payload('x') },
+      { revision: 2, observedAt: 9_000 }
+    )
     const written = journalItemRevisionValue(history, later)
     expect('completedAt' in written.body).toBe(false)
   })

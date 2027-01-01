@@ -64,13 +64,15 @@ export function upsertJournalItem(
 function toolCallRevisionBody(
   existing: AgentJournalItemBody,
   next: AgentJournalItemBody,
-  revisionAt: number
+  endedAt: number | null
 ): AgentJournalItemBody | null {
   if (existing.kind !== 'tool-call' || next.kind !== 'tool-call' || next.state === 'running') {
     return null
   }
   if (existing.state === 'running') {
-    return next.completedAt === undefined ? { ...next, completedAt: revisionAt } : null
+    return next.completedAt === undefined && endedAt !== null
+      ? { ...next, completedAt: endedAt }
+      : null
   }
   // A later revision of an ended call keeps the end it was first seen with.
   if (existing.completedAt !== undefined && next.completedAt === undefined) {
@@ -82,13 +84,15 @@ function toolCallRevisionBody(
 /** Revisions preserve the current placement, including a handover or rejection's later move. */
 export function journalItemRevisionValue(
   existing: AgentJournalRenderItem,
-  next: AgentJournalRenderItem
+  next: AgentJournalRenderItem,
+  /** Host time the revision was written; null when unknown (crash recovery) so nothing is stamped. */
+  endedAt: number | null = next.observedAt
 ): AgentJournalRenderItem {
   const submitted =
     existing.body.kind === 'message' &&
     existing.body.role === 'user' &&
     parseAgentJournalItemKey(existing.itemId)?.provider === 'orca'
-  const completed = toolCallRevisionBody(existing.body, next.body, next.observedAt)
+  const completed = toolCallRevisionBody(existing.body, next.body, endedAt)
   const { sequenceIndex: _revisedAt, ...revised } = next
   return {
     ...revised,
