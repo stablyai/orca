@@ -2180,6 +2180,35 @@
     "windowMenu": {
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
       "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
+    },
+    "wish": {
+      "approve": "Approve",
+      "askAdd": "Add this line?",
+      "askChange": "Change this line?",
+      "askConflict": "Which one should stay?",
+      "askForget": "Forget this?",
+      "askGone": "What should happen?",
+      "askRemember": "Remember this?",
+      "askRemove": "Remove this line?",
+      "askSeveral": "Make this change?",
+      "close": "Close",
+      "conflict": "{{name}}’s suggestion conflicts with {{other}}’s newer change.",
+      "decline": "Decline",
+      "declines": "{{name}}’s wish is declined.",
+      "lineGone": "This line has changed or was removed since then.",
+      "list": "{{file}}: {{title}}",
+      "listConflict": "{{file}} conflict: {{title}}",
+      "memory": "Memory",
+      "original": "Original line",
+      "somebody": "Somebody",
+      "soul": "Soul",
+      "theirs": "{{name}}’s version",
+      "there": "This is already saved.",
+      "today": "Today’s line",
+      "todayFor": "{{file}} today, approved for {{name}}",
+      "unread": "{{file}} can’t be read now.",
+      "wantedBy": "Wanted by {{name}}",
+      "wordsGo": "{{name}}’s “{{words}}” goes away."
     }
   },
   "browser": {
@@ -3863,7 +3892,6 @@
         "owner": "You, in Settings",
         "secret": "{{author}} · Can’t be undone: it held a secret",
         "somebody": "somebody",
-        "theOwner": "the owner",
         "tidied_one": "Tidied {{count}} line",
         "tidied_other": "Tidied {{count}} lines",
         "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",
