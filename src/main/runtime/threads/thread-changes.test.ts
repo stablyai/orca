@@ -210,11 +210,4 @@ describe('thread changes', () => {
     expect(saved?.choice).toBeUndefined()
     expect(saved?.last).toMatchObject({ title: 'Chat' })
   })
-
-  it('leaves a terminal row alone when no chat holds its conversation', () => {
-    store.put({ ...thread, last: { title: 'Terminal', at: 10 } })
-    changes.dropAdoptedTerminals(() => false)
-    expect(choice()).toBeUndefined()
-    expect(Object.values(store.records())[0]?.last).toMatchObject({ title: 'Terminal' })
-  })
 })

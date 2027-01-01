@@ -115,25 +115,18 @@ export class ThreadChanges {
 
   /** Nothing can open a deleted chat again, so no device may go on listing it. */
   dropDeletedChats(deleted: Pick<DeletedChats, 'hasSession'> | undefined): void {
-    const { store } = this.deps
-    const gone = Object.values(store.records()).filter(
-      ({ chat, choice }) => chat && choice?.state !== 'deleted' && deleted?.hasSession(chat)
-    )
-    if (gone.length > 0) {
-      store.batch(() => {
-        for (const { choice: _choice, last: _last, ...thread } of gone) {
-          this.markDeleted(thread)
-        }
-      })
-    }
+    this.markAllDeleted(({ chat }) => !!chat && !!deleted?.hasSession(chat))
   }
 
-  /** A chat now holds a terminal's conversation: only the chat lists it, so the terminal's row is retired. */
-  dropAdoptedTerminals(owned: (record: ThreadRecord) => boolean): void {
+  /** `isAdopted`: a chat holds its conversation now, and no terminal has it open. */
+  dropAdoptedTerminals(isAdopted: (record: ThreadRecord) => boolean): void {
+    this.markAllDeleted((record) => !record.chat && isAdopted(record))
+  }
+
+  private markAllDeleted(isGone: (record: ThreadRecord) => boolean): void {
     const { store } = this.deps
     const gone = Object.values(store.records()).filter(
-      (record) =>
-        !record.chat && !!record.provider && record.choice?.state !== 'deleted' && owned(record)
+      (record) => record.choice?.state !== 'deleted' && isGone(record)
     )
     if (gone.length > 0) {
       store.batch(() => {
