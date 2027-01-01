@@ -36,7 +36,7 @@ export function usePluginDeclarativeHostValue<T>(options: {
     local: value ?? options.defaultValue ?? options.fallback,
     remote: value,
     acked,
-    sent: 0
+    sent: acked
   }))
   let current = state
   if (!Object.is(state.remote, value) || state.acked !== acked) {
