@@ -109,9 +109,7 @@ export function MobileBotItemRow({
   }${owner?.source ? `, ${owner.source}` : ''}`
   if (asking) {
     const lead = question ?? item.title
-    const gist = item.question?.decisions?.length
-      ? askContextPreview(item.question.gist, askImages?.length, lead)
-      : ''
+    const gist = itemQuestionGist(item, lead)
     return (
       <MobileBotNeedsYouCard
         anchorRef={anchor}
@@ -176,13 +174,27 @@ export function MobileBotItemRow({
   )
 }
 
+function plainQuestion(raw: string, imageCount: number): string {
+  return botItemQuestionLine(stripSentImagePromptMarkers(raw, imageCount))
+}
+
+function itemQuestionGist(item: BotItem, lead: string): string {
+  const { decisions, gist, images } = item.question ?? {}
+  if (!gist || !decisions?.length) {
+    return ''
+  }
+  // The localized count belongs to the heading, not the question being compared.
+  const imageCount = images?.length ?? 0
+  const first = decisions.length > 1 ? plainQuestion(decisions[0]!.question, imageCount) : lead
+  return askContextPreview(gist, imageCount, first)
+}
+
 /** What a Needs you item asks: its first question (with count when several), else its prose. */
 export function itemQuestionLine(item: BotItem, t: Translate): string | undefined {
   const imageCount = item.question?.images?.length ?? 0
-  const plain = (raw: string) => botItemQuestionLine(stripSentImagePromptMarkers(raw, imageCount))
   const decisions = item.question?.decisions ?? []
   if (decisions.length > 1) {
-    const first = plain(decisions[0]!.question)
+    const first = plainQuestion(decisions[0]!.question, imageCount)
     return first
       ? t('bots.needs.questionWithCount', '{{question}} · {{count}} questions', {
           question: first,
@@ -192,12 +204,12 @@ export function itemQuestionLine(item: BotItem, t: Translate): string | undefine
   }
   const decisionText = decisions[0]?.question
   if (decisionText) {
-    const line = plain(decisionText)
+    const line = plainQuestion(decisionText, imageCount)
     if (line) {
       return line
     }
   }
-  const prose = item.question?.text ? plain(item.question.text) : ''
+  const prose = item.question?.text ? plainQuestion(item.question.text, imageCount) : ''
   if (prose) {
     return prose
   }
