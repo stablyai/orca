@@ -69,6 +69,14 @@ export type ActiveSessionTabsSubscription = WindowVisibilitySubscriptionParking 
   reconsiderSelected: () => void
 }
 
+function openStream(
+  streamed: streamEvents.SessionTabsStreamWorkspace,
+  ...subscription: Parameters<typeof subscribeRuntimeEnvironment>
+): ReturnType<typeof subscribeRuntimeEnvironment> {
+  streamEvents.noteSessionTabsStreamStarted(streamed)
+  return subscribeRuntimeEnvironment(...subscription)
+}
+
 export function installActiveSessionTabsSubscription({
   activeWorktreeId,
   activeWorktreeRuntimeEnvironmentId,
@@ -218,7 +226,8 @@ export function installActiveSessionTabsSubscription({
   const parking = installWindowVisibilitySubscriptionParking([
     holdWhileRelayedHostAsleep(environmentId, {
       subscribe: (isCurrent, { ended }) =>
-        subscribeRuntimeEnvironment(
+        openStream(
+          streamed,
           {
             selector: environmentId,
             method: 'session.tabs.subscribe',

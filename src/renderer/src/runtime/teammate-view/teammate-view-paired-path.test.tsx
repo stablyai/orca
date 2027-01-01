@@ -17,6 +17,7 @@ import { resetWebSessionTabsSyncTestState } from '../web-session-tabs-sync/testi
 import { clearRuntimeCompatibilityCache } from '../rpc/compatibility/runtime-compatibility-cache'
 import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { moveTabToNewPaneColumn } from '@/components/tab-bar/pane-actions/tab-move-to-pane-column'
+import { sessionTabsStreamFailure } from '@/runtime/web-session-tabs-sync/subscriptions/session-tabs-stream-events'
 import { useTeammateViewLifetime } from './teammate-view-lifetime'
 import { endTeammateView, viewTeammateWorkspace } from './teammate-view-owner'
 import {
@@ -29,7 +30,10 @@ import {
   patchWorkspaceSessionByHost
 } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { withTeammateViewGlobalsRouted } from '@/lib/workspace/persistence/workspace-session-view-routing'
-import { teammateViewHostId } from '#shared/workspace/identity/teammate-view-owner-name'
+import {
+  teammateViewHostId,
+  teammateViewOwner
+} from '#shared/workspace/identity/teammate-view-owner-name'
 import { markHydratedBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import { BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES } from '#shared/browser/client-hosting/browser-client-hosting-eligibility'
 import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
@@ -482,6 +486,8 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
         return lists[count - 1]!
       }
 
+      const failure = () => sessionTabsStreamFailure(teammateViewOwner(K), K)
+
       act(() => host.tabStream().onClose?.())
       expect(useAppStore.getState().activeWorktreeId).toBe(K)
       const retry = await resubscribed(2)
@@ -493,7 +499,9 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
         })
       )
       expect(useAppStore.getState().activeWorktreeId).toBe(K)
+      expect(failure()).toBe('failed')
       const last = await resubscribed(3)
+      expect(failure()).toBe('retrying')
       act(() => last.onResponse({ id: 's', ok: false, error: refused }))
       expect(useAppStore.getState().activeWorktreeId).toBe(HOME)
       window.unmount()

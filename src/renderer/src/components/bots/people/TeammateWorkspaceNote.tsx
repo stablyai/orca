@@ -6,7 +6,7 @@ import {
   subscribeHostSessionMirrorHydration
 } from '@/runtime/web-session-tabs-sync/hydration/host-session-mirror-hydration'
 import {
-  hasSessionTabsStreamFailed,
+  sessionTabsStreamFailure,
   subscribeSessionTabsStreamFailures
 } from '@/runtime/web-session-tabs-sync/subscriptions/session-tabs-stream-events'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
@@ -27,8 +27,8 @@ export function TeammateWorkspaceNote({
   const loaded = useSyncExternalStore(subscribeHostSessionMirrorHydration, () =>
     hasHostSessionMirrorHydrated(teammateViewOwner(view), view)
   )
-  const failed = useSyncExternalStore(subscribeSessionTabsStreamFailures, () =>
-    hasSessionTabsStreamFailed(teammateViewOwner(view), view)
+  const failure = useSyncExternalStore(subscribeSessionTabsStreamFailures, () =>
+    sessionTabsStreamFailure(teammateViewOwner(view), view)
   )
   if (name === null || !resolved || resolved.person === 'owner' || tabs?.length) {
     return null
@@ -36,17 +36,17 @@ export function TeammateWorkspaceNote({
   const bot = resolved.agent.name
   return (
     <p
-      key={loaded || failed ? 'answer' : 'loading'}
+      key={loaded || failure ? 'answer' : 'loading'}
       role="status"
       className="pointer-events-none absolute inset-0 m-0 flex animate-in items-center justify-center px-6 text-center text-sm text-muted-foreground fade-in-0 fill-mode-backwards delay-150 motion-reduce:duration-0"
     >
-      {failed
+      {failure === 'failed'
         ? t(
             'bots.people.workspaceFailed',
             'Couldn’t load {{name}}’s workspace. Go back and open it again.',
             { name }
           )
-        : !loaded
+        : !loaded || failure === 'retrying'
           ? t('bots.people.workspaceLoading', 'Loading {{name}}’s workspace…', { name })
           : resolved.homeSessionId === null
             ? t(
