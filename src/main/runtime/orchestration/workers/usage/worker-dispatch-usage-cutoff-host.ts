@@ -43,6 +43,8 @@ export function hostWorkerDispatchUsageCutoff(
     void client?.getAutomationRunUsage(NO_RUN).catch(() => {})
   }
   const retries = new Map<string, number>()
+  // A stop also waits for the worker's helpers; a check meanwhile would only join it, not try again.
+  const stopping = new Set<string>()
   return watchWorkerDispatchUsageCutoff({
     listRunning: () => {
       // Not open means no worker was started or recovered in this process.
@@ -61,6 +63,10 @@ export function hostWorkerDispatchUsageCutoff(
     readUsage: (dispatch, measuredAt) =>
       readRunningDispatchUsage(runtime, measured, dispatch, measuredAt),
     halt: (dispatch, reason, usage) => {
+      if (stopping.has(dispatch.id)) {
+        return
+      }
+      stopping.add(dispatch.id)
       const retry = dispatch.stopUnproven ? (retries.get(dispatch.id) ?? 0) + 1 : 0
       retries.set(dispatch.id, retry)
       void stopWorkerOverUsage(runtime, dispatch, reason, usage.providerSessionId)
@@ -68,6 +74,7 @@ export function hostWorkerDispatchUsageCutoff(
           console.warn('[orchestration] per-dispatch usage cutoff stop failed', dispatch.id, error)
         })
         .then(() => {
+          stopping.delete(dispatch.id)
           const worker = runtime.parts.orchestration.openedDb?.workerDispatches.getWorkerDispatch(
             dispatch.id
           )

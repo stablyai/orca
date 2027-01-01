@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { AutomationUsageInput } from '#shared/backend/backend-service-contract'
 import { resolveAutomationRunUsage } from '../../../../claude-usage/claude-usage-automation-attribution'
 import type { ClaudeUsagePersistedState, ClaudeUsageSession } from '../../../../claude-usage/types'
@@ -23,6 +24,7 @@ import {
 } from '../../db/reader-worker/orchestration-reader-entry'
 import {
   createWorkerReleaseFixture,
+  deferred,
   workerIncarnation,
   workerPaneKey
 } from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
@@ -635,6 +637,9 @@ describe('a cutoff stop whose terminal close failed', () => {
       codex: { getAutomationRunUsage }
     })
     return {
+      runtime,
+      db,
+      dispatchId,
       close,
       getAutomationRunUsage,
       stopWatching,
@@ -665,6 +670,50 @@ describe('a cutoff stop whose terminal close failed', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(close).toHaveBeenCalledTimes(6)
     expect(worker()).toMatchObject({ state: 'stop_unknown', last_error: 'close refused' })
+    stopWatching()
+  })
+
+  it('keeps its five retries while the stop still waits for a helper', async () => {
+    const { runtime, db, dispatchId, close, stopWatching, worker } = await overLimitWorker()
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'help' })
+    const { dispatch: helper } = db.workerStarts.createStartingWorkerDispatch({
+      creator: {
+        kind: 'session',
+        orcaSessionId: createOrcaSessionId(() => '11111111-1111-4111-8111-111111111111')
+      },
+      maxDepth: 10,
+      taskId: task.id,
+      startOptions: {}
+    })
+    db.workerAuthority.prepareStartingWorkerAuthority({
+      dispatchId: helper.id,
+      handle: 'term_helper',
+      paneKey: 'tab_helper:cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      processIncarnation: 'pty-helper:22222222-2222-4222-8222-222222222222',
+      worktreeId: 'repo::worktree',
+      hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+      setupState: 'succeeded',
+      effects: [],
+      terminalOwnership: 'created'
+    })
+    db.workerDispatches.markWorkerDispatchReady(helper.id)
+    db.db
+      .prepare('UPDATE dispatch_contexts SET creator_dispatch_id = ? WHERE id = ?')
+      .run(dispatchId, helper.id)
+    const helperStop = deferred<never>()
+    const showTerminal = vi.mocked(runtime.parts.queries.showTerminal)
+    const show = showTerminal.getMockImplementation()
+    showTerminal.mockImplementation((handle) =>
+      handle === 'term_helper' || !show ? helperStop.promise : show(handle)
+    )
+
+    await vi.advanceTimersByTimeAsync(45_000)
+    expect(close).toHaveBeenCalledTimes(1)
+
+    helperStop.reject(new Error('terminal_handle_stale'))
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(close).toHaveBeenCalledTimes(2)
+    expect(worker()?.state).toBe('stop_unknown')
     stopWatching()
   })
 
