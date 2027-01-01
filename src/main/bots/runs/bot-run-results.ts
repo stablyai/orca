@@ -196,7 +196,9 @@ export async function deliverBotRunResult(
   if (resultsTo === 'none' || (resultsTo === 'chat' && target.runsIn === 'chat')) {
     return completed
   }
-  if (!message) {
+  const pages = quietBotResultText(ended.messageWithPages ?? '')
+  // Only the Chat can show a page; anywhere else an answer without words has nothing to post.
+  if (!message && !(pages && resultsTo === 'chat')) {
     return failNotDelivered(COPY.emptyResult)
   }
   if (resultsTo === 'thread') {
@@ -215,8 +217,8 @@ export async function deliverBotRunResult(
     }
     return completed
   }
-  if (resultNote.takesNote(target)) {
-    const noted = await resultNote.leave(deps, result, 'finished', message)
+  if (resultNote.takesNote(target, message)) {
+    const noted = await resultNote.leave(deps, result, 'finished', message, pages)
     return noted.error ? failNotDelivered(noted.error, { skipNote: true }) : completed
   }
   if (resultsTo === 'chat') {

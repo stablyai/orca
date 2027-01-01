@@ -272,6 +272,9 @@ export function botItemLinkRowsWithRecency(links: readonly BotItemLinkView[]): {
           )
         }
         break
+      case 'item':
+        // What a Waiting item waits for is in its note and Activity.
+        break
     }
   }
   for (const [key, pr] of prs) {

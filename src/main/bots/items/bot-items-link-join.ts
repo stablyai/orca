@@ -250,6 +250,8 @@ export class BotItemLinkJoin {
       }
       case 'file':
         return { kind: link.kind, ref: link.ref }
+      case 'item':
+        return { kind: link.kind, ref: link.ref }
       case 'automation': {
         // A wait is deleted once it has run, so a gone one wakes nobody.
         const automation = automationsById
