@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AGENT_TUI_CLEAR_INPUT_MAX } from '#shared/agent-launch/startup/agent-tui-input-clear'
 import { threadPromptDigest } from '#shared/notifications/thread-snooze'
+import { readTerminalQuestion } from '#shared/terminal/input/terminal-question'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import { CLIENT_WRITE_METHODS } from '../client-writes/client-write-methods'
@@ -220,6 +221,60 @@ describe('mobile terminal driver identity boundary', () => {
       expect(writes).toEqual(['1', 'a', 'b'])
     } finally {
       vi.useRealTimers()
+      await runtime.parts.exits.onPtyExit('pty-1', 0)
+    }
+  })
+
+  // Two helpers ask at once: as one is answered the next takes its place, and the hooks name neither in time.
+  it('answers only the question the terminal shows, and lets a message begun before it go on', async () => {
+    const asks = (summary: string) => JSON.stringify({ approval: { tool: 'Bash', summary } })
+    const rule = '\u2500'.repeat(40)
+    const question = (command: string) => [rule, ` ${command}`, ' Do you want to proceed?']
+    const live = (command: string) => [...question(command), ' \u276f 1. Yes', '   2. No']
+    const box = ['   1. Yes', '   2. No', rule, '\u276f please', rule]
+    const writes: string[] = []
+    const runtime = new OrcaRuntimeService()
+    runtime.parts.ptyHost.setPtyController({
+      write: (_ptyId, data) => writes.push(data) > 0,
+      kill: () => true,
+      getSize: () => ({ cols: 40, rows: 16 }),
+      getForegroundProcess: async () => 'claude'
+    })
+    const pane = { tabId: 'tab-1', leafId: '11111111-1111-4111-8111-111111111111' }
+    runtime.parts.registry.registerPty('pty-1', 'wt-1', null, pane)
+    const { records, agents, ingestion } = runtime.parts
+    const pty = records.ptysById.get('pty-1')!
+    pty.launchAgent = 'claude'
+    const terminal = records.issuePtyHandle(pty)
+    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_SEND_METHODS })
+    const draw = (screen: string[]) =>
+      ingestion.onPtyData('pty-1', `\x1b[2J\x1b[H${screen.join('\r\n')}`, Date.now())
+    const send = (text: string, meantFor: object) =>
+      dispatcher.dispatch({
+        id: text,
+        authToken: '',
+        method: 'terminal.send',
+        params: { terminal, text, interactivePromptSeen: null, ...meantFor }
+      })
+    const sawFirst = {
+      screenQuestionSeen: threadPromptDigest(readTerminalQuestion(live('touch notes'))!)
+    }
+    try {
+      for (const command of ['touch notes', 'rm -rf build']) {
+        const status = { state: 'waiting' as const, interactivePrompt: asks(command) }
+        agents.askedPrompts.follow(`${pane.tabId}:${pane.leafId}`, status, () => {})
+      }
+      draw(live('touch notes'))
+      await send('allow build', { requireInteractivePrompt: asks('rm -rf build') })
+      await send('looks good', { screenQuestionSeen: 'hidden', enter: true })
+      await send('1', sawFirst)
+      draw(live('rm -rf build'))
+      await send('2', sawFirst)
+      // With a message begun Claude takes no key for an answer.
+      draw([...question('rm -rf build'), ...box])
+      await send('y', { screenQuestionSeen: null })
+      expect(writes).toEqual(['1', 'y'])
+    } finally {
       await runtime.parts.exits.onPtyExit('pty-1', 0)
     }
   })
