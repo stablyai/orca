@@ -36,6 +36,15 @@ browser, so give it normal page padding. Use one whenever a visual would make th
 - `<audio>` and `<video>` elements can't load media here, even from `data:` URLs. To share a
   recording, save it as its own file in the `ORCA_CHAT_SCRATCH_DIR` folder (in the workspace only
   if the user wants it in the project) and give its path in your reply instead.
+- To let the user populate the current chat's composer draft from a control inside the visual, put
+  `data-orca-prompt="..."` on a button or clickable element. Because Orca reads `data-orca-prompt`
+  during document click capture (before the clicked element's own click handler runs), update a
+  separate prompt button's `dataset.orcaPrompt` as the user adjusts sliders, checkboxes, or tabs
+  rather than updating the attribute inside the prompt element's click handler. Clicking it appends
+  that text into the chat's editable draft and focuses the composer without auto-sending
+  (`data-orca-prompt` takes precedence over links, so keep external `a[href]` links outside prompt
+  elements). Keep the visible label honest about the prompt it drafts and stay under 4,096
+  characters.
 - Don't size anything to the viewport height (`100vh`).
 - If a box needs its own background (a mock of a screen, a panel that must stand apart), give it at
   least 16px of padding and `var(--radius)` corners.

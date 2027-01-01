@@ -34,6 +34,7 @@ function rememberVisualHeight(revision: string, height: number): void {
 }
 // Allow one link per Chromium activation window so one click cannot open multiple pages.
 const LINK_COOLDOWN_MS = 5_000
+const DRAFT_PROMPT_COOLDOWN_MS = 400
 
 /** Use an opaque script-only frame and restyle in place; unanswered later loads retire it as a tripwire, not a security boundary. */
 export function NativeChatVisualFrame({
@@ -41,7 +42,8 @@ export function NativeChatVisualFrame({
   title,
   themeScope,
   onRetired,
-  onReaderGesture
+  onReaderGesture,
+  onDraftPrompt
 }: {
   document: NativeChatVisualDocument
   title: string
@@ -50,6 +52,8 @@ export function NativeChatVisualFrame({
   onRetired: () => void
   /** Uncancelled input; the transcript owner checks whether the conversation moved. */
   onReaderGesture?: (gesture: ReaderGesture) => void
+  /** Populates the owning chat's composer draft on a trusted click of a `data-orca-prompt` control. */
+  onDraftPrompt?: (prompt: string) => void
 }): React.JSX.Element {
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const theme = useNativeChatVisualTheme(themeScope)
@@ -58,12 +62,14 @@ export function NativeChatVisualFrame({
   // The latest theme for the next document build and the load-time post, without rebuilding on it.
   const themeRef = useRef(theme)
   const onReaderGestureRef = useRef(onReaderGesture)
+  const onDraftPromptRef = useRef(onDraftPrompt)
   const revisionRef = useRef(visual.revision)
   useLayoutEffect(() => {
     themeRef.current = theme
     onReaderGestureRef.current = onReaderGesture
+    onDraftPromptRef.current = onDraftPrompt
     revisionRef.current = visual.revision
-  }, [onReaderGesture, theme, visual.revision])
+  }, [onDraftPrompt, onReaderGesture, theme, visual.revision])
   const [height, setHeight] = useState(
     () => keptVisualHeights.get(visual.revision) ?? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
   )
@@ -106,6 +112,7 @@ export function NativeChatVisualFrame({
     let deferred: ReturnType<typeof setTimeout> | null = null
     let latestReported: number | null = null
     let lastLinkAt = -Infinity
+    let lastDraftPromptAt = -Infinity
     const applyHeight = (): void => {
       deferred = null
       if (latestReported === null) {
@@ -150,6 +157,23 @@ export function NativeChatVisualFrame({
               ? { kind: 'content-press' }
               : { kind: 'touch-drag' }
         )
+        return
+      }
+      if (message.kind === 'draft-prompt') {
+        const handler = onDraftPromptRef.current
+        const now = performance.now()
+        // Same activation gate as open-link; never run while a late load ping is still unanswered.
+        if (
+          !handler ||
+          unansweredRef.current !== null ||
+          window.document.activeElement !== frame ||
+          navigator.userActivation?.isActive !== true ||
+          now - lastDraftPromptAt < DRAFT_PROMPT_COOLDOWN_MS
+        ) {
+          return
+        }
+        lastDraftPromptAt = now
+        handler(message.prompt)
         return
       }
       // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
