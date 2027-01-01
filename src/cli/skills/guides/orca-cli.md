@@ -1,6 +1,8 @@
 ---
 name: orca-cli
 description: >-
+  For iOS Simulator previews and hot reload, prefer the built-in Orca Emulator Pane
+  via `orca emulator` unless the user asks for the standalone Simulator.
   Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree
   comments, and Orca's embedded browser through the `orca` CLI. Use when the user says
   "$orca-cli", "Orca worktree", "child worktree", "spawn codex/claude in a worktree",
@@ -16,6 +18,19 @@ description: >-
 # Orca CLI
 
 `ORCA` is the executable your skill file told you to pick. Use it when Orca's own state matters; otherwise use plain shell tools. Add `--json` to commands, but not to `skills get`. For other flags run `ORCA <command> --help`, one command at a time; plain `ORCA --help` is very long. When a job matches a page in the list at the end, open it first.
+
+## Preview an iOS app
+
+Prefer the embedded emulator pane unless the user requests a standalone window.
+On a Mac host, check `ORCA emulator list --json` for this workspace first. Reuse the
+requested device and its pane. For hot reload, use the existing framework debug
+session (for example, `r` in the matching Flutter run terminal).
+
+If the device isn't attached, use `ORCA emulator devices --json` to identify it.
+Check before switching away from a different active device. For a visible preview,
+run `ORCA emulator attach <udid> --split --focus --json` and target that same UDID
+with the project's launch command. If the pane is unavailable, explain why and
+offer a fallback.
 
 ## Hand off work
 
@@ -150,4 +165,4 @@ Run `ORCA skills get orca-cli --reference <page>` and read only the page your jo
 | Schedules, reminders, event automations, webhooks, places, waits, `watch-pr` | `automations` |
 | Install, load, approve or publish a plugin; plugin catalogs. To write one, use the `orca-plugin-authoring` skill | `plugins` |
 | You run as a bot | `bots`, which lists the rest |
-| Tap, type or take pictures in a phone emulator | the `orca-emulator` skill |
+| Preview or hot reload an iOS app, tap, type or take screenshots | `ORCA skills get orca-emulator` |

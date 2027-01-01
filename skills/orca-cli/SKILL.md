@@ -1,6 +1,8 @@
 ---
 name: orca-cli
 description: >-
+  For iOS Simulator previews and hot reload, prefer the built-in Orca Emulator Pane
+  via `orca emulator` unless the user asks for the standalone Simulator.
   Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree
   comments, and Orca's embedded browser through the `orca` CLI. Use when the user says
   "$orca-cli", "Orca worktree", "child worktree", "spawn codex/claude in a worktree",
