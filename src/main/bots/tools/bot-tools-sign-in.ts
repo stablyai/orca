@@ -56,8 +56,14 @@ function isLoopbackCallbackUrl(url: URL): boolean {
   )
 }
 
+type Run = {
+  key: string
+  end: AbortController
+  ended: Promise<unknown>
+  stopped?: Promise<unknown>
+}
 /** Every sign-in whose CLI still runs, an earlier try of the same tool too. */
-const running = new Set<{ key: string; end: AbortController; ended: Promise<unknown> }>()
+const running = new Set<Run>()
 
 function callbackOf(authorizationUrl: string | null): string | null {
   if (!authorizationUrl) {
@@ -91,14 +97,15 @@ export async function endBotToolSignIns(botId: string, name?: string): Promise<v
       signIns.delete(key)
     }
   }
-  // One told to end before was waited for then.
-  const ending = [...running].filter(({ key, end }) => ends(key) && !end.signal.aborted)
-  ending.forEach(({ end }) => end.abort(new BotFailureError('toolSignInEnded')))
-  // A slow CLI isn't killed harder: it may be writing the owner's own login file.
-  await Promise.race([
-    Promise.all(ending.map(({ ended }) => ended)),
-    delay(SIGN_IN_END_WAIT_MS, undefined, { ref: false })
-  ])
+  const stop = (run: Run) => {
+    run.end.abort(new BotFailureError('toolSignInEnded'))
+    // A slow CLI isn't killed harder: it may be writing the owner's own login file.
+    return Promise.race([run.ended, delay(SIGN_IN_END_WAIT_MS, undefined, { ref: false })])
+  }
+  // One wait per run, shared by everyone who ends it.
+  await Promise.all(
+    [...running].filter(({ key }) => ends(key)).map((run) => (run.stopped ??= stop(run)))
+  )
 }
 
 /** Claude on a Windows host opens its own browser there, so its sign-in asked from another computer
@@ -130,7 +137,7 @@ export async function connectBotTool(
     ...(await startLogin(cli, name, caller, end.signal))
   }))
   const ended = started.then((login) => login.finished).catch(() => false)
-  const run = { key, end, ended }
+  const run: Run = { key, end, ended }
   running.add(run)
   void ended.finally(() => running.delete(run))
   started.catch(() => {
@@ -229,36 +236,40 @@ async function codexLogin(
   }
   const link = Promise.withResolvers<string>()
   const launch = await cliWithLaunchTools(cli, servers)
-  const login = codexSession(launch.cli, SIGN_IN_TIMEOUT_MS, async (rpc) => {
-    const { threadId } = await codexThread(
-      rpc,
-      launch.cli,
-      launch.tools,
-      ownerStdioNames,
-      (refused) => {
-        if (refused === name) {
-          throw new BotFailureError('toolNameTakenByCodexStdio', { name })
+  const login = codexSession(
+    launch.cli,
+    SIGN_IN_TIMEOUT_MS,
+    async (rpc) => {
+      const { threadId } = await codexThread(
+        rpc,
+        launch.cli,
+        launch.tools,
+        ownerStdioNames,
+        (refused) => {
+          if (refused === name) {
+            throw new BotFailureError('toolNameTakenByCodexStdio', { name })
+          }
         }
+      )
+      const started = await rpc.request('mcpServer/oauth/login', { name, threadId })
+      const url = LoginStarted.safeParse(started).data?.authorizationUrl
+      if (!url) {
+        throw new BotFailureError('toolCodexNoSignInPage', { name })
       }
-    )
-    const started = await rpc.request('mcpServer/oauth/login', { name, threadId })
-    const url = LoginStarted.safeParse(started).data?.authorizationUrl
-    if (!url) {
-      throw new BotFailureError('toolCodexNoSignInPage', { name })
-    }
-    link.resolve(url)
-    // The session must stay up until the browser reaches its callback.
-    return await waitUntil(SIGN_IN_TIMEOUT_MS, async () => {
-      signal.throwIfAborted()
-      const answer = await rpc.request('mcpServerStatus/list', {
-        threadId,
-        serverName: name,
-        detail: 'toolsAndAuthOnly'
+      link.resolve(url)
+      // The session must stay up until the browser reaches its callback.
+      return await waitUntil(SIGN_IN_TIMEOUT_MS, async () => {
+        const answer = await rpc.request('mcpServerStatus/list', {
+          threadId,
+          serverName: name,
+          detail: 'toolsAndAuthOnly'
+        })
+        return !codexToolProblems(answer, [name]).has(name)
       })
-      return !codexToolProblems(answer, [name]).has(name)
-    })
-  })
-  login.catch((error: unknown) => link.reject(error))
+    },
+    signal
+  )
+  login.catch((error: unknown) => link.reject(signal.aborted ? signal.reason : error))
   return { authorizationUrl: await link.promise, finished: login }
 }
 

@@ -25,13 +25,23 @@ async function signInShared(cli: BotToolsCli, server: BotToolServer | undefined)
   )
 }
 
-async function signOut(home: BotToolsHome, name: string, server: BotToolServer | undefined) {
+async function signOut(
+  home: BotToolsHome,
+  name: string,
+  server: BotToolServer | undefined,
+  endSignIns?: () => Promise<void>
+) {
   // Relayed (saved values or Orca's own sign-in): the CLI never signed in; removal revokes Orca's.
   // Another agent has no CLI Orca signed it in through.
   if ((server && 'url' in server && server.credential) || !hasBotToolsCli(home)) {
     return
   }
   const cli = home
+  if (endSignIns) {
+    // Another bot's unreadable tools file refuses the removal, so look before ending a sign-in.
+    await signInShared(cli, server)
+    await endSignIns()
+  }
   const keepSignIn = await signInShared(cli, server)
   if (cli.agent === 'claude') {
     if (
@@ -55,14 +65,20 @@ async function signOut(home: BotToolsHome, name: string, server: BotToolServer |
   }
 }
 
-export async function removeBotTool(cli: BotToolsHome, name: string): Promise<void> {
+/** `endSignIns` runs once nothing refuses, so a sign-in finishing later can't put its token back. */
+export async function removeBotTool(
+  cli: BotToolsHome,
+  name: string,
+  endSignIns?: () => Promise<void>
+): Promise<void> {
   // Before the sign-out, which a refused removal could not undo.
   await assertBotHomePresent(cli.folder)
   const servers = await readBotToolServers(cli.folder)
   await signOut(
     cli,
     name,
-    servers.find((server) => server.name === name)
+    servers.find((server) => server.name === name),
+    endSignIns
   )
   await changeBotToolServers(cli.folder, (current) =>
     current.filter((server) => server.name !== name)

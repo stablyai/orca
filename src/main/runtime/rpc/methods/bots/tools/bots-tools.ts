@@ -291,10 +291,10 @@ export const BOT_TOOLS_METHODS = [
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
       const cli = await botToolsHome(context.runtime, bot)
-      // Before the sign-out, so a sign-in finishing meanwhile can't put its token back.
-      await endBotToolSignIns(bot.id, params.name)
-      await notifyAfterToolWrite(context, bot, () => removeBotTool(cli, params.name))
-      await endBotToolSignIns(bot.id, params.name)
+      const endSignIns = () => endBotToolSignIns(bot.id, params.name)
+      await notifyAfterToolWrite(context, bot, () => removeBotTool(cli, params.name, endSignIns))
+      // A Connect asked for while it was being removed.
+      await endSignIns()
       return { removed: params.name }
     }
   }),

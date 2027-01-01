@@ -6,11 +6,9 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { BotToolServer } from '#shared/bot-tools'
-import { canonicalJson } from '#shared/json/canonical-json'
 import {
   claudeMirrorArgs,
   claudeMirrorChanges,
-  claudeServerConfigs,
   claudeUnmirrorArgs,
   readClaudeMirror
 } from './bot-tools-claude'
@@ -24,8 +22,8 @@ export async function claudeSignInFolder(
   cli: BotToolsCli,
   allServers: readonly BotToolServer[]
 ): Promise<string> {
-  // Command tools and ones with saved values never sign in, so Claude's config never holds their keys.
-  const servers = allServers.filter((server) => 'url' in server && !server.credential)
+  // A tool with saved values goes through the relay and never signs in, so Claude's config never holds it.
+  const servers = allServers.filter((server) => !('url' in server && server.credential))
   const folder = cli.signInFolder
   await mkdir(folder, { recursive: true })
   if (!existsSync(join(folder, '.git'))) {
@@ -37,12 +35,8 @@ export async function claudeSignInFolder(
     }
   }
   const mirror = await readClaudeMirror(cli.accountHome, folder)
-  // An older Orca copied command tools too: a copy goes only while it is exactly what Orca wrote.
-  const copied = await claudeServerConfigs(allServers.filter((server) => !('url' in server)))
-  for (const [name, entry] of Object.entries(mirror)) {
-    const edited =
-      Object.hasOwn(copied, name) && canonicalJson(entry) !== canonicalJson(copied[name])
-    if (!edited && !servers.some((server) => server.name === name)) {
+  for (const name of Object.keys(mirror)) {
+    if (!servers.some((server) => server.name === name)) {
       await runBotToolsCli(cli, claudeUnmirrorArgs(name), folder)
     }
   }
