@@ -87,7 +87,9 @@ it('lets no agent or plugin change the host’s MCP servers', async () => {
       const method = [...MCP_SERVER_METHODS, ...MCP_SERVER_AGENT_FILE_METHODS].find(
         (one) => one.name === name
       )
-      await expect(method!.handler(params as never, context)).rejects.toThrow(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each call is refused before it reads its params.
+      const handler = method!.handler as (params: unknown, context: RpcContext) => Promise<unknown>
+      await expect(handler(params, context)).rejects.toThrow(
         'Only a person using Orca desktop or mobile can change host MCP servers.'
       )
     }
