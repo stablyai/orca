@@ -48,4 +48,8 @@ export async function reserveLauncherStartId(
   return { id, again: false }
 }
 
-export const releaseLauncherStartId = (key: string) => updateDurableDraftField(key, 'start', '')
+/** A newer start may have saved its own id by now; that one stays. */
+export const releaseLauncherStartId = (key: string, id: string) =>
+  updateDurableDraftField(key, 'start', (current) =>
+    readSavedStart(current)?.id === id ? '' : current
+  )
