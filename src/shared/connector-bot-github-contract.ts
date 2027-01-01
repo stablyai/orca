@@ -25,7 +25,7 @@ const GitHubUser = lazyZodSchema(() =>
 )
 
 /** The Orca app's own user, `<app>[bot]`. */
-export const ConnectorGitHubAppUser = lazyZodSchema(() =>
+const GitHubAppUser = lazyZodSchema(() =>
   z.object({ userId: GitHubId, login: z.string().regex(/^[a-z0-9-]+\[bot\]$/) })
 )
 
@@ -79,7 +79,7 @@ export const ConnectorGitHubState = lazyZodSchema(() =>
     ),
     /** For the name on the commits of a bot that works as the app; absent from an older cloud and while
      *  that is off. */
-    app: ConnectorGitHubAppUser.optional().catch(undefined),
+    app: GitHubAppUser.optional().catch(undefined),
     /** True when GitHub refuses Orca because the organization's IP allow list blocks it. */
     ipAllowListBlocked: z.boolean().optional().catch(undefined),
     /** The first linked user's default (see `accounts`). */
