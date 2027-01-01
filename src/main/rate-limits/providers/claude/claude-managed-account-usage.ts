@@ -154,4 +154,4 @@ function signInAgain(): ProviderRateLimits {
   })
 }
 
-const INACTIVE_WSL_READ_TIMEOUT_MS = 10_000
+const INACTIVE_WSL_READ_TIMEOUT_MS = 12_000
