@@ -8,6 +8,7 @@ import {
   lastViewUnsavedFiles,
   unsavedTextViewIds
 } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
+import { flushEditorFrames } from '../../editor/buffers/editor-pending-flush'
 import { worktreePurgeClosedFileIds } from './purge/worktree-purge-closed-files'
 import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import {
@@ -88,6 +89,18 @@ export function flushPurgedWorkspaceEdits(
   flushRemovalPendingEdits(state, worktreePurgeClosedFileIds(state, targets))
 }
 
+/** Text an editor in a frame still holds; each flush has its own deadline. */
+export async function flushPurgedWorkspaceFrames(
+  state: AppState,
+  targets: readonly WorktreePurgeTarget[]
+): Promise<void> {
+  await Promise.all(
+    [...worktreePurgeClosedFileIds(state, targets)].map((fileId) =>
+      flushEditorFrames(state, fileId)
+    )
+  )
+}
+
 /** Superset flush for a host retirement: tabs owned by a removed host, or whose owner is unknown. */
 export function flushRetiredHostEdits(state: AppState, removed: ReadonlySet<string>): void {
   flushRemovalPendingEdits(
@@ -104,7 +117,7 @@ export function flushRetiredHostEdits(state: AppState, removed: ReadonlySet<stri
   )
 }
 
-function workspaceLabel(s: AppState, worktreeId: string): string {
+export function workspaceLabel(s: AppState, worktreeId: string): string {
   const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(s) ?? {}, worktreeId)
   const scope = parseWorkspaceKey(worktreeId)
   const folder =

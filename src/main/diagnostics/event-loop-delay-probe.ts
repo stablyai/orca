@@ -2,6 +2,7 @@ import { appendFile } from 'node:fs/promises'
 import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
+import { setSlowRpcEventLoopGapReader } from '../observability/slow-rpc-trace'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
 import { createLayoutFallbackWindowTracker } from '#shared/workspace-layout/layout-fallback-counters'
 import {
@@ -189,6 +190,7 @@ export function startEventLoopDelayProbe(
           startedAt,
           {
             ...MAIN_STALL_SUMMARY,
+            canConfirmAwake: processKind === 'main',
             ...(delayReport ? {} : { idle: MAIN_IDLE_TICKS }),
             syncCalls: { longest: longestSyncCall, reset: resetSyncCalls },
             onWindowReset: fallbacks?.reset,
@@ -205,6 +207,7 @@ export function startEventLoopDelayProbe(
     return
   }
   if (stallSummary) {
+    setSlowRpcEventLoopGapReader(stallSummary.overlap)
     // Most of the recording cost is the per-call CPU read; orcad skips it and keeps maxGapCpuMs.
     recordSyncCallsOnThisThread(true, processKind === 'main')
     subscribeSystemPowerLifecycle({

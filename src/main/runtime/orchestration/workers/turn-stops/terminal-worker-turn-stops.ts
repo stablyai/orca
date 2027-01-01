@@ -117,7 +117,9 @@ export class TerminalWorkerTurnStops {
    *  its user stopped, or a session boundary, is no news here either, as it is live. */
   async reportRestingPane(paneKey: string, skipLimitSwitch = false): Promise<void> {
     const row = this.deps.readHookRow(paneKey)
-    if (this.backgroundWaits.reportFailedLeadTurn(paneKey, row)) {
+    const failed = this.backgroundWaits.reportFailedLeadTurn(paneKey, row)
+    if (failed) {
+      await failed
       return
     }
     if (row && hookRowTransition('working', hookRowAgentPhase(row), row) !== null) {

@@ -109,7 +109,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
           dispatchId: z.string().min(1),
           generation: z.number().int().nonnegative()
         })
-        .optional()
+        .optional(),
+      /** Only from the paired Orca coordinating this Run: the worker's bot doesn't work as anybody here. */
+      withoutGitHub: z.literal(true).optional()
     })
     .superRefine((params, ctx) => {
       if (!params.task && !params.spec) {

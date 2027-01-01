@@ -1,6 +1,4 @@
 // One `agentSessionAttachment.*` call on the host that holds a chat's attachment store.
-import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
-import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { AgentSessionAttachmentUploadTarget } from '#shared/agent-session/agent-session-attachments'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -9,12 +7,14 @@ import {
   RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
 } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { relayedWslHostCall } from '../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
+import {
+  ATTACHMENT_CALL_TIMEOUT_MS,
+  type AgentSessionAttachmentCall
+} from '../../native-chat/agent-session-attachments/agent-session-attachment-upload-client'
 import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { teammateViewCall } from '../../runtime/environments/teammate-view/teammate-view-channel'
 import { isTeammateViewSelector } from '../../bots/team-share/teammate-view-caller'
-
-export const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
 
 type AttachmentCallContext = AgentSessionAttachmentUploadTarget & {
   userDataPath: string
@@ -22,26 +22,6 @@ type AttachmentCallContext = AgentSessionAttachmentUploadTarget & {
   fromWindow: boolean
   signal?: AbortSignal
 }
-
-type AgentSessionAttachmentCallOptions = {
-  abort?: boolean
-  timeoutMs?: number
-  signal?: AbortSignal
-  onDispatched?: () => void
-}
-
-type AgentSessionAttachmentUploadMethod = Extract<
-  TypedReplyMethod,
-  `agentSessionAttachment.upload${string}`
->
-
-/** One `agentSessionAttachment.*` call on the store's host; `abort` is the cleanup call, sent even
- *  after the transfer's signal fired. */
-export type AgentSessionAttachmentCall = <Method extends AgentSessionAttachmentUploadMethod>(
-  method: Method,
-  params: RpcSendParams<Method>,
-  options?: AgentSessionAttachmentCallOptions
-) => Promise<unknown>
 
 export function environmentCall(context: AttachmentCallContext): AgentSessionAttachmentCall {
   return async (method, params, options) => {

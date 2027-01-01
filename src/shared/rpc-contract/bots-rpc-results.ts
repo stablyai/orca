@@ -167,6 +167,7 @@ export type BotRpcResults = {
     focused: boolean
     opensRoom?: boolean
   }
+  'bots.chats.share': { ok: true }
   'bots.chats.own': {
     /** An empty list, not a record, from v1.4.283 to v1.4.290 while bots are off. */
     chats: Record<string, BotRowLineChat[]>

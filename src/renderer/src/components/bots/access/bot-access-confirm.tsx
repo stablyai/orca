@@ -41,7 +41,7 @@ export type BotAccessConfirm = BotAccessGrant & {
     connector: BotAccessConnector
     workspaceId?: string
     ownNameIn?: string
-    gitHubAs?: string
+    gitHubAs?: string | null
   }
 }
 
@@ -67,7 +67,7 @@ function useAccessConfirm(grant: BotAccessConfirm): ReturnType<typeof botAccessC
   return botAccessConfirm({
     // No longer listed: its settings can't be read, so it may never ask and Google may reach anything.
     permission: listed ? permission : { mode: null, fellBackFrom: null },
-    connector: grant.details.connector,
+    connector: grant.details.gitHubAs === null ? null : grant.details.connector,
     // Unknown counts: until the status loads, Google may reach anything.
     google: !listed || google.length > 0 || googleUnknown
   })

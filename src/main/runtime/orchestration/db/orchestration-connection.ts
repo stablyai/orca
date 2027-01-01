@@ -1,6 +1,7 @@
 import Database from '../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { revokeAgentSessionPublicationFences } from '../../agent-session/agent-session-publication-fence'
+import { createRemoteWorkerStatusNotices } from './remote-worker-status-notices'
 import { CrewChanges } from '../crew/crew-changes'
 import type { MailHandBack } from './messages/helper-mailbox-hand-back'
 import type { WorkerDockSourcePresence } from './worker-dock-source-presence'
@@ -13,6 +14,7 @@ import {
 /** The open connection, what it remembers between calls, and who it tells about changes. */
 export abstract class OrchestrationConnection {
   readonly crewChanges = new CrewChanges()
+  private readonly remoteNotices = createRemoteWorkerStatusNotices(this)
   workerStatusRevision = 0
   // Initialize slots up front so subclasses never mutate OrchestrationConnection's shape on connect().
   db: Database.Database = undefined!
@@ -83,8 +85,7 @@ export abstract class OrchestrationConnection {
     `)
   }
 
-  /** `onRemoteDispatchCreator`: told the creator session of a paired server's own worker written here. */
-  protected installNotices(onRemoteDispatchCreator?: (sessionId: string) => void): void {
+  protected installNotices(): void {
     installWorkerStatusNotice(
       this.db,
       (dispatchId, change, workerSessionId) => {
@@ -107,12 +108,19 @@ export abstract class OrchestrationConnection {
       () => {
         this.armedAutoReleasePaneIdentities = null
       },
-      onRemoteDispatchCreator
+      (sessionId, dockChange) => {
+        if (this.workerStatusNoticeSuppressedDepth === 0) {
+          this.remoteNotices.changed(sessionId, dockChange)
+        }
+      }
     )
   }
 
   protected watchIdleness(): void {
-    this.db.onActivity(() => this.idleShrink.noteActivity(this.getShrinkableDb))
+    this.db.onActivity(() => {
+      this.idleShrink.noteActivity(this.getShrinkableDb)
+      this.remoteNotices.schedule()
+    })
     this.idleShrink.schedule(this.getShrinkableDb)
   }
 

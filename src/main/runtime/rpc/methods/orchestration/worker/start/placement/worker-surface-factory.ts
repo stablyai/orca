@@ -5,6 +5,8 @@ import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launc
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
+import { worksAwayFromComputersGitHub } from '../../../../../../../bots/github/worker-without-github'
+import { cannotKeepGitHubApart } from '../../../../../../orchestration/workers/launch/worker-without-github-mark'
 import { withoutBotLaunchChoicesOffHost } from '../worker-bot-launch-defaults'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import type { WorkerStartInput } from '../worker-start-input'
@@ -85,6 +87,9 @@ export function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
+      if (await worksAwayFromComputersGitHub(args.runtime.parts, args.db, args.dispatchId)) {
+        throw cannotKeepGitHubApart(agent)
+      }
       recordSurfaceStage(args, worktreeId)
       // Read before the launch is settled again below, which rebuilds it without the account.
       const { accountEnv } = args.launch

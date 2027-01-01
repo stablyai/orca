@@ -16,6 +16,7 @@ import {
 } from '../agent-view'
 import { explainOlderRuntimeRunRequired } from '../recovery/older-runtime-run-binding'
 import { withResolvedNextCommands } from '../recovery/orchestration-mutation-recovery'
+import { refuseWhitespaceOnlyText } from '../../arguments/command-body-input'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
 import { buildWorkerStartParams } from './worker-start-params'
@@ -25,6 +26,8 @@ import { formatPlacementExplanation } from '#shared/orchestration/hosts/host-pla
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
     const { flags, client, json } = ctx
+    // Before any RPC; --spec-file may block on stdin, so it is read after the wake note.
+    refuseWhitespaceOnlyText(flags, 'spec')
     // Read first, while the starting turn still runs, so a later turn this start wakes is told where
     // it came from.
     const wakeNote = await readWorkerStartWakeNote(client)

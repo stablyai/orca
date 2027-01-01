@@ -1,4 +1,4 @@
-import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
+import { handlePaletteButtonKeyDown } from '@/lib/keyboard/palette-button-keydown'
 import React, { useMemo } from 'react'
 import { ListFilter, X } from 'lucide-react'
 import { CollapsePresence } from '@/components/ui/collapse'

@@ -98,6 +98,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
+    withoutGitHub: _withoutGitHub,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
     inheritedWorktree: _inheritedWorktree,
     inheritedCustomAcpAgent: _inheritedCustomAcpAgent,
@@ -116,7 +117,8 @@ export async function startRemoteOwnedWorker(
   runtime: OrcaRuntimeService,
   requested: StartParams,
   ctx: StartContext,
-  callerRequestId: string | undefined
+  callerRequestId: string | undefined,
+  gitHub: { withoutGitHub?: true } = {}
 ): Promise<unknown> {
   const startParams = await withRemoteWorktreeDefault(runtime, requested, ctx.orchestrationCaller)
   if (startParams.terminal) {
@@ -203,7 +205,8 @@ export async function startRemoteOwnedWorker(
         }),
     adoptTaskId: task.id,
     ...remoteLinkage,
-    ...lineage
+    ...lineage,
+    ...gitHub
   }
   let retryWarning = launch.warning
   let receipt: unknown

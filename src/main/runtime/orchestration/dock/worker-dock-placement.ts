@@ -24,14 +24,23 @@ export function workerDockPlacementField(
   return placement ? { placement } : {}
 }
 
+const wherePoolSql = (
+  environmentId: string
+) => `(SELECT CASE WHEN json_valid(h.labels) THEN json_extract(h.labels, '$.pool') END
+        FROM host_registry h WHERE h.environment_id = ${environmentId}) AS where_pool_name,
+      (EXISTS(SELECT 1 FROM host_pool_members m WHERE m.environment_id = ${environmentId})
+        OR EXISTS(SELECT 1 FROM host_registry h WHERE h.environment_id = ${environmentId}
+          AND h.host_class = 'ephemeral')) AS where_pool`
+
 /** The joined columns workerDockWhereField reads: the remote host a federated dispatch runs on, and
  *  the pool its pod belongs to (declared pools and joinable pools both label members pool=<name>). */
 export const WORKER_DOCK_WHERE_SQL = `fd.environment_name AS where_name,
-      (SELECT CASE WHEN json_valid(h.labels) THEN json_extract(h.labels, '$.pool') END
-        FROM host_registry h WHERE h.environment_id = fd.environment_id) AS where_pool_name,
-      (EXISTS(SELECT 1 FROM host_pool_members m WHERE m.environment_id = fd.environment_id)
-        OR EXISTS(SELECT 1 FROM host_registry h WHERE h.environment_id = fd.environment_id
-          AND h.host_class = 'ephemeral')) AS where_pool`
+      ${wherePoolSql('fd.environment_id')}`
+
+/** The same columns for a paired server's own worker `rd`, named by its pairing. */
+export const remoteDockWhereSql = `(SELECT l.server_name FROM remote_run_links l
+        WHERE l.conversation_id = rd.conversation_id) AS where_name,
+      ${wherePoolSql('rd.environment_id')}`
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 
