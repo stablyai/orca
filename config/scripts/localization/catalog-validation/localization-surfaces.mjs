@@ -125,7 +125,14 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
       path.join('src', 'shared', 'remote-runtime', 'relay', 'relayed-wsl-hosts.ts'),
       path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts'),
-      path.join('src', 'shared', 'native-chat', 'tools', 'native-chat-tool-identity.ts')
+      path.join('src', 'shared', 'native-chat', 'tools', 'native-chat-tool-identity.ts'),
+      path.join(
+        'src',
+        'shared',
+        'agent-session',
+        'view',
+        'agent-session-thread-goal-presentation.ts'
+      )
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
     // Keys built at runtime whose every call passes the source's own English (pinned equal to

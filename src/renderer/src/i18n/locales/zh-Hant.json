@@ -2499,6 +2499,9 @@
         "undoAction": "復原",
         "nothingToUndo": "沒有可復原的內容：這幾行的內容後來又變更了。",
         "empty": "還沒有更改。",
+        "approved": "核准者：{{name}}，請求者：{{asker}}",
+        "theOwner": "擁有者",
+        "somebody": "某人",
         "tidied_one": "已整理 {{count}} 行"
       },
       "muteNotifications": "將通知設為靜音",
@@ -26107,6 +26110,7 @@
       "duration": {
         "seconds": "{{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
+        "hoursMinutes": "{{hours}} 小時 {{minutes}} 分",
         "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒"
       },
       "workflowRun": {

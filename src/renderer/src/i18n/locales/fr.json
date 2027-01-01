@@ -2148,7 +2148,10 @@
         "secret": "{{author}} · Annulation impossible : une ligne contenait un secret",
         "undoAction": "Annuler",
         "nothingToUndo": "Plus rien à annuler : ces lignes ont changé depuis.",
-        "empty": "Aucune modification pour l’instant."
+        "empty": "Aucune modification pour l’instant.",
+        "approved": "Approuvé par {{name}}, demandé par {{asker}}",
+        "theOwner": "le propriétaire",
+        "somebody": "quelqu’un"
       },
       "tidyUp": {
         "readChats_one": "{{count}} chat lu",
@@ -25835,6 +25838,7 @@
         "messageTrust": "Ne plus demander pour cette application dans ce chat"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} h {{minutes}} min",
         "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
         "minutesSeconds": "{{minutes}} min {{seconds}} s",
         "seconds": "{{seconds}} s"
