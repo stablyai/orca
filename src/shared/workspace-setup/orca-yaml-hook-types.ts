@@ -51,6 +51,7 @@ export type OrcaVmRecipe = {
   create: string
   checkoutMode?: EphemeralVmCheckoutMode
   description?: string
+  beforeSuspend?: string
   suspend?: string
   resume?: string
   destroy?: string
@@ -62,7 +63,12 @@ export type OrcaVmRecipe = {
   passEnv?: string[]
 }
 
-export type OrcaVmRecipeLifecycleMode = 'create' | 'suspend' | 'resume' | 'destroy'
+export type OrcaVmRecipeLifecycleMode =
+  | 'create'
+  | 'beforeSuspend'
+  | 'suspend'
+  | 'resume'
+  | 'destroy'
 
 export type OrcaVmRecipeTimeoutSeconds = Partial<Record<OrcaVmRecipeLifecycleMode, number>>
 

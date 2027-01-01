@@ -158,6 +158,23 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         })
         return null
       }
+      let beforeSuspend: string | undefined
+      if (record.beforeSuspend !== undefined && record.beforeSuspend !== null) {
+        const parsedBeforeSuspend =
+          typeof record.beforeSuspend === 'string' && !record.beforeSuspend.includes('\0')
+            ? asTrimmedString(record.beforeSuspend)
+            : undefined
+        if (!parsedBeforeSuspend) {
+          diagnostics.push({
+            index,
+            recipeId: id,
+            field: 'beforeSuspend',
+            message: `Recipe "${id}" beforeSuspend must be a non-empty command string.`
+          })
+          return null
+        }
+        beforeSuspend = parsedBeforeSuspend
+      }
       const suspend = asTrimmedString(record.suspend)
       const resume = asTrimmedString(record.resume)
       const destroyValue = asTrimmedString(record.destroy) ?? asTrimmedString(record.cleanup)
@@ -191,6 +208,7 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         create,
         ...(checkoutMode ? { checkoutMode } : {}),
         ...(description ? { description } : {}),
+        ...(beforeSuspend ? { beforeSuspend } : {}),
         ...(suspend ? { suspend } : {}),
         ...(resume ? { resume } : {}),
         ...(destroyValue && !destroyDisabled ? { destroy: destroyValue } : {}),

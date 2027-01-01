@@ -102,6 +102,36 @@ const COPY: Record<
   },
   suspendExitedWithoutCode: (t) =>
     t('ephemeralVm.errors.suspendExitedWithoutCode', EN.suspendExitedWithoutCode),
+  sleepActiveChat: (t) => t('ephemeralVm.errors.sleepActiveChat', EN.sleepActiveChat),
+  sleepUnsavedEdits: (t) => t('ephemeralVm.errors.sleepUnsavedEdits', EN.sleepUnsavedEdits),
+  beforeSuspendRefused: (t, p) => {
+    const reason = text(p, 'reason')
+    return reason === null
+      ? null
+      : t('ephemeralVm.errors.beforeSuspendRefused', EN.beforeSuspendRefused, { reason })
+  },
+  beforeSuspendExited: (t, p) => {
+    const exitCode = num(p, 'exitCode')
+    return exitCode === null
+      ? null
+      : t('ephemeralVm.errors.beforeSuspendExited', EN.beforeSuspendExited, { exitCode })
+  },
+  beforeSuspendExitedWithoutCode: (t) =>
+    t('ephemeralVm.errors.beforeSuspendExitedWithoutCode', EN.beforeSuspendExitedWithoutCode),
+  beforeSuspendTimedOut: (t, p) => {
+    const timeout = text(p, 'timeout')
+    return timeout === null
+      ? null
+      : t('ephemeralVm.errors.beforeSuspendTimedOut', EN.beforeSuspendTimedOut, { timeout })
+  },
+  beforeSuspendCancelled: (t) =>
+    t('ephemeralVm.errors.beforeSuspendCancelled', EN.beforeSuspendCancelled),
+  beforeSuspendSpawnFailed: (t, p) => {
+    const reason = text(p, 'reason')
+    return reason === null
+      ? null
+      : t('ephemeralVm.errors.beforeSuspendSpawnFailed', EN.beforeSuspendSpawnFailed, { reason })
+  },
   resumeExited: (t, p) => {
     const exitCode = num(p, 'exitCode')
     return exitCode === null

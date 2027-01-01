@@ -78,8 +78,22 @@ export function doctorEphemeralVmRecipe(args: {
     })
   }
 
-  if (recipe.suspend) {
-    checks.push(checkCommandPath(args.repoPath, recipe.suspend, 'recipe.suspend'))
+  // Check suspend and its optional beforeSuspend preflight together.
+  for (const [step, command] of [
+    ['beforeSuspend', recipe.beforeSuspend],
+    ['suspend', recipe.suspend]
+  ] as const) {
+    if (command) {
+      checks.push(checkCommandPath(args.repoPath, command, `recipe.${step}`))
+    }
+  }
+  if (recipe.beforeSuspend && !recipe.suspend) {
+    checks.push({
+      id: 'recipe.before_suspend_without_suspend',
+      status: 'warn',
+      message: 'Recipe defines beforeSuspend without suspend.',
+      remediation: 'Add suspend and resume, or remove beforeSuspend.'
+    })
   }
   if (recipe.resume) {
     checks.push(checkCommandPath(args.repoPath, recipe.resume, 'recipe.resume'))

@@ -9,6 +9,7 @@ import type {
   WorkspaceSleepHost,
   WorkspaceSleepTarget
 } from '#shared/workspace/lifecycle/workspace-sleep'
+import { hasWorkspaceOpenFileUnsavedEdits } from '@/lib/workspace/sleep/workspace-unsaved-edits'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
@@ -75,11 +76,13 @@ export function workspaceSleepTarget(
   const chatHosts: WorkspaceSleepHost[] = local
     ? [{ kind: 'self' }]
     : [...chatHostTargets(state, worktreeId).values()].map(sleepHostOf)
+  const hasUnsavedEdits = hasWorkspaceOpenFileUnsavedEdits(state, worktreeId)
   return {
     worktreeId,
     terminalHost: owner.runtimeEnvironmentId
       ? { kind: 'environment', environmentId: owner.runtimeEnvironmentId }
       : { kind: 'self' },
-    chatHosts
+    chatHosts,
+    ...(hasUnsavedEdits ? { hasUnsavedEdits: true } : {})
   }
 }

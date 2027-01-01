@@ -24,7 +24,8 @@ const EphemeralVmRuntimeFeatureEntrySchema = lazyZodSchema(() =>
       recipeId: z.string().min(1),
       createdAt: z.number().finite(),
       recipeCheckoutMode: z.enum(['orca-worktree', 'provisioned-root']).optional(),
-      resultCheckoutMode: z.literal('provisioned-root').optional()
+      resultCheckoutMode: z.literal('provisioned-root').optional(),
+      recipeBeforeSuspend: z.string().min(1).optional()
     })
     .strict()
 )
@@ -56,15 +57,19 @@ export function getEphemeralVmRuntimeFeatureStorePath(userDataPath: string): str
   return join(userDataPath, EPHEMERAL_VM_RUNTIME_FEATURES_FILE)
 }
 
-export function assertEphemeralVmRuntimeCheckoutModeCanPersist(
+export function assertEphemeralVmRuntimeFeaturesCanPersist(
   userDataPath: string,
   args: {
     id: string
     recipeId: string
     createdAt: number
-    checkoutMode: NonNullable<NonNullable<EphemeralVmRuntimeRecord['recipe']>['checkoutMode']>
+    checkoutMode?: NonNullable<NonNullable<EphemeralVmRuntimeRecord['recipe']>['checkoutMode']>
+    beforeSuspend?: string
   }
 ): void {
+  if (!args.checkoutMode && !args.beforeSuspend) {
+    return
+  }
   const snapshot = readEphemeralVmRuntimeFeatureStore(userDataPath)
   if (!snapshot.writable) {
     throw new Error('Could not preserve ephemeral VM runtime compatibility metadata.')
@@ -73,8 +78,9 @@ export function assertEphemeralVmRuntimeCheckoutModeCanPersist(
     id: args.id,
     recipeId: args.recipeId,
     createdAt: args.createdAt,
-    recipeCheckoutMode: args.checkoutMode,
-    ...(args.checkoutMode === 'provisioned-root' ? { resultCheckoutMode: 'provisioned-root' } : {})
+    ...(args.checkoutMode ? { recipeCheckoutMode: args.checkoutMode } : {}),
+    ...(args.checkoutMode === 'provisioned-root' ? { resultCheckoutMode: 'provisioned-root' } : {}),
+    ...(args.beforeSuspend ? { recipeBeforeSuspend: args.beforeSuspend } : {})
   }
   try {
     assertFeatureStoreCanPersist(snapshot, mergeFeatureEntries(snapshot.features, [required]))
@@ -157,7 +163,8 @@ export function featureEntryFromRuntime(
   const recipeCheckoutMode = runtime.recipe?.checkoutMode
   const resultCheckoutMode =
     runtime.recipeResult?.schemaVersion === 2 ? runtime.recipeResult.checkoutMode : undefined
-  if (!recipeCheckoutMode && !resultCheckoutMode) {
+  const recipeBeforeSuspend = runtime.recipe?.beforeSuspend
+  if (!recipeCheckoutMode && !resultCheckoutMode && !recipeBeforeSuspend) {
     return null
   }
   return {
@@ -165,7 +172,8 @@ export function featureEntryFromRuntime(
     recipeId: runtime.recipeId,
     createdAt: runtime.createdAt,
     ...(recipeCheckoutMode ? { recipeCheckoutMode } : {}),
-    ...(resultCheckoutMode ? { resultCheckoutMode } : {})
+    ...(resultCheckoutMode ? { resultCheckoutMode } : {}),
+    ...(recipeBeforeSuspend ? { recipeBeforeSuspend } : {})
   }
 }
 
@@ -194,8 +202,14 @@ function restoreRuntimeFeatures(
   }
   return EphemeralVmRuntimeRecordSchema.parse({
     ...runtime,
-    ...(runtime.recipe && feature.recipeCheckoutMode
-      ? { recipe: { ...runtime.recipe, checkoutMode: feature.recipeCheckoutMode } }
+    ...(runtime.recipe && (feature.recipeCheckoutMode || feature.recipeBeforeSuspend)
+      ? {
+          recipe: {
+            ...runtime.recipe,
+            ...(feature.recipeCheckoutMode ? { checkoutMode: feature.recipeCheckoutMode } : {}),
+            ...(feature.recipeBeforeSuspend ? { beforeSuspend: feature.recipeBeforeSuspend } : {})
+          }
+        }
       : {}),
     ...(feature.resultCheckoutMode && runtime.recipeResult
       ? {

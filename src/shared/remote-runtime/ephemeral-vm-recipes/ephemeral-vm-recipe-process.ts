@@ -3,6 +3,7 @@ import { overlayEnvironmentKeepingNames } from '../../shell/launch/environment-o
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import { endSubprocessStdin } from '../../process-streams/subprocess-stdin-write'
+import type { OrcaVmRecipeLifecycleMode } from '../../workspace-setup/orca-yaml-hook-types'
 import type { EphemeralVmRecipeContext } from './ephemeral-vm-recipe-runner'
 import { buildRecipeInheritedEnv } from './ephemeral-vm-recipe-env'
 import { admitProcessTreeKill } from '@orca/process-host/process-tree-kill-gate'
@@ -34,7 +35,7 @@ export async function runRecipeCommand(args: {
   command: string
   repoPath: string
   context: EphemeralVmRecipeContext
-  mode: 'create' | 'suspend' | 'resume' | 'destroy'
+  mode: OrcaVmRecipeLifecycleMode
   resultSchemaVersion: 1 | 2
   stdin?: string
   env?: NodeJS.ProcessEnv
@@ -256,7 +257,7 @@ export function killRecipeProcess(child: ChildProcessWithoutNullStreams, force =
 
 function buildRecipeEnv(
   { env, passEnv }: { env?: NodeJS.ProcessEnv; passEnv?: readonly string[] },
-  mode: 'create' | 'suspend' | 'resume' | 'destroy',
+  mode: OrcaVmRecipeLifecycleMode,
   context: EphemeralVmRecipeContext,
   resultSchemaVersion: 1 | 2
 ): NodeJS.ProcessEnv {

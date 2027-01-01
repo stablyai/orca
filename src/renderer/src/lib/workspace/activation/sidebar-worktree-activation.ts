@@ -8,8 +8,12 @@ import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { EphemeralVmWorkspaceLifecycleResult } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
+import { hasWorkspaceOpenFileUnsavedEdits } from '@/lib/workspace/sleep/workspace-unsaved-edits'
 import { showVmWakeFailure } from './vm-wake-failure-toast'
-import { ephemeralVmFailureFromError } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import {
+  ephemeralVmFailure,
+  ephemeralVmFailureFromError
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
 /** Coded failures render through the catalog; a thrown IPC error only has its message. */
 async function settleLifecycleCall(
@@ -102,6 +106,13 @@ export async function suspendEphemeralVmWorkspace(worktreeId: string): Promise<v
   if (typeof window === 'undefined' || !window.api?.ephemeralVm?.suspendWorkspace) {
     return
   }
+  const store = (await import('@/store/index')).useAppStore
+  if (hasWorkspaceOpenFileUnsavedEdits(store.getState(), worktreeId)) {
+    toast.error(translate('workspace.vm.suspendFailed', 'Failed to suspend VM workspace'), {
+      description: ephemeralVmErrorText(ephemeralVmFailure('sleepUnsavedEdits'))
+    })
+    return
+  }
   const result = await settleLifecycleCall(
     window.api.ephemeralVm.suspendWorkspace({ workspaceId: worktreeId })
   )
@@ -110,7 +121,6 @@ export async function suspendEphemeralVmWorkspace(worktreeId: string): Promise<v
       description: ephemeralVmErrorText(result)
     })
   }
-  const store = (await import('@/store/index')).useAppStore
   await store
     .getState()
     .refreshEphemeralVmRuntimes()

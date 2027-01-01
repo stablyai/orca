@@ -17,6 +17,7 @@ import {
   type EphemeralVmRecipeLifecycleArgs,
   type EphemeralVmRecipeStartArgs
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
+import { runEphemeralVmRecipeBeforeSuspend } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-before-suspend'
 import { EPHEMERAL_VM_FAILURE_COPY } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { getProvisionedRootResumeIntegrityError } from '../ephemeral-vm/resume-integrity'
 import {
@@ -77,6 +78,14 @@ export class ShellRecipeDriver implements EnvironmentProviderDriver {
   // Recipe-shaped steps keep stdout/stderr and failure copy for runtime records and diagnostics.
   runCreate(args: RecipeStepArgs<EphemeralVmRecipeStartArgs>) {
     return runEphemeralVmRecipeStart({ ...args, recipe: this.recipe, repoPath: this.repoPath })
+  }
+
+  runBeforeSuspend(args: RecipeStepArgs<EphemeralVmRecipeLifecycleArgs>) {
+    return runEphemeralVmRecipeBeforeSuspend({
+      ...args,
+      recipe: this.recipe,
+      repoPath: this.repoPath
+    })
   }
 
   runSuspend(args: RecipeStepArgs<EphemeralVmRecipeLifecycleArgs>) {

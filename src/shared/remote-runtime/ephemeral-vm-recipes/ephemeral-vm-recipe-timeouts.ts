@@ -6,14 +6,16 @@ import type {
 
 const LIFECYCLE_MODES: readonly OrcaVmRecipeLifecycleMode[] = [
   'create',
+  'beforeSuspend',
   'suspend',
   'resume',
   'destroy'
 ]
 
-// No default limit: a step only times out when its recipe sets timeoutSeconds, so recipes that
-// work today (including legitimately slow image builds) never start failing. Create and destroy
-// already have a user-facing cancel.
+// No default limit on create/suspend/resume/destroy so slow builds keep working; beforeSuspend runs
+// interactively before Sleep stops anything and therefore always stays bounded.
+export const DEFAULT_EPHEMERAL_VM_BEFORE_SUSPEND_TIMEOUT_SECONDS = 30
+const MAX_EPHEMERAL_VM_BEFORE_SUSPEND_TIMEOUT_SECONDS = 300
 // Bounds typos (e.g. milliseconds) while still allowing slow image builds.
 export const MAX_EPHEMERAL_VM_RECIPE_TIMEOUT_SECONDS = 24 * 60 * 60
 
@@ -21,7 +23,13 @@ export function getEphemeralVmRecipeTimeoutSeconds(
   recipe: Pick<OrcaVmRecipe, 'timeoutSeconds'>,
   mode: OrcaVmRecipeLifecycleMode
 ): number | undefined {
-  return recipe.timeoutSeconds?.[mode]
+  const configured = recipe.timeoutSeconds?.[mode]
+  if (mode === 'beforeSuspend') {
+    return configured === undefined
+      ? DEFAULT_EPHEMERAL_VM_BEFORE_SUSPEND_TIMEOUT_SECONDS
+      : Math.min(configured, MAX_EPHEMERAL_VM_BEFORE_SUSPEND_TIMEOUT_SECONDS)
+  }
+  return configured
 }
 
 /** Runtime records keep a recipe snapshot under a strict schema that current and older builds
@@ -51,7 +59,7 @@ type EphemeralVmRecipeTimeoutParse =
   | { ok: true; timeoutSeconds?: OrcaVmRecipeTimeoutSeconds }
   | { ok: false; message: string }
 
-/** Accepts one number for every mode, or a map keyed by create/suspend/resume/destroy. */
+/** Accepts one number for every mode, or a map keyed by create/beforeSuspend/suspend/resume/destroy. */
 export function parseEphemeralVmRecipeTimeoutSeconds(
   value: unknown
 ): EphemeralVmRecipeTimeoutParse {
@@ -64,13 +72,21 @@ export function parseEphemeralVmRecipeTimeoutSeconds(
     }
     return {
       ok: true,
-      timeoutSeconds: Object.fromEntries(LIFECYCLE_MODES.map((mode) => [mode, value]))
+      timeoutSeconds: Object.fromEntries(
+        LIFECYCLE_MODES.map((mode) => [
+          mode,
+          mode === 'beforeSuspend'
+            ? Math.min(value, MAX_EPHEMERAL_VM_BEFORE_SUSPEND_TIMEOUT_SECONDS)
+            : value
+        ])
+      )
     }
   }
   if (typeof value !== 'object' || Array.isArray(value)) {
     return {
       ok: false,
-      message: 'timeoutSeconds must be a number or a map of create/suspend/resume/destroy.'
+      message:
+        'timeoutSeconds must be a number or a map of create/beforeSuspend/suspend/resume/destroy.'
     }
   }
   const timeoutSeconds: OrcaVmRecipeTimeoutSeconds = {}
@@ -78,11 +94,15 @@ export function parseEphemeralVmRecipeTimeoutSeconds(
     if (!isLifecycleMode(key)) {
       return {
         ok: false,
-        message: `timeoutSeconds.${key} is not a lifecycle step; use create, suspend, resume, or destroy.`
+        message: `timeoutSeconds.${key} is not a lifecycle step; use create, beforeSuspend, suspend, resume, or destroy.`
       }
     }
-    if (typeof seconds !== 'number' || !isValidTimeoutSeconds(seconds)) {
-      return { ok: false, message: invalidSecondsMessage(`timeoutSeconds.${key}`) }
+    const maxSeconds =
+      key === 'beforeSuspend'
+        ? MAX_EPHEMERAL_VM_BEFORE_SUSPEND_TIMEOUT_SECONDS
+        : MAX_EPHEMERAL_VM_RECIPE_TIMEOUT_SECONDS
+    if (typeof seconds !== 'number' || !isValidTimeoutSeconds(seconds, maxSeconds)) {
+      return { ok: false, message: invalidSecondsMessage(`timeoutSeconds.${key}`, maxSeconds) }
     }
     timeoutSeconds[key] = seconds
   }
@@ -93,10 +113,16 @@ function isLifecycleMode(value: string): value is OrcaVmRecipeLifecycleMode {
   return LIFECYCLE_MODES.some((mode) => mode === value)
 }
 
-function isValidTimeoutSeconds(value: number): boolean {
-  return Number.isInteger(value) && value >= 1 && value <= MAX_EPHEMERAL_VM_RECIPE_TIMEOUT_SECONDS
+function isValidTimeoutSeconds(
+  value: number,
+  maxSeconds = MAX_EPHEMERAL_VM_RECIPE_TIMEOUT_SECONDS
+): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= maxSeconds
 }
 
-function invalidSecondsMessage(field: string): string {
-  return `${field} must be a whole number of seconds from 1 to ${MAX_EPHEMERAL_VM_RECIPE_TIMEOUT_SECONDS}.`
+function invalidSecondsMessage(
+  field: string,
+  maxSeconds = MAX_EPHEMERAL_VM_RECIPE_TIMEOUT_SECONDS
+): string {
+  return `${field} must be a whole number of seconds from 1 to ${maxSeconds}.`
 }

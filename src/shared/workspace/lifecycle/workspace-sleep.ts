@@ -24,6 +24,8 @@ export type WorkspaceSleepTarget = {
   terminalHost: WorkspaceSleepHost
   /** Every host whose chats this workspace may run; none for a directly dialed SSH place. */
   chatHosts: WorkspaceSleepHost[]
+  /** Set by a desktop window when it holds unsaved editor buffers for this workspace. */
+  hasUnsavedEdits?: boolean
 }
 
 export type WorkspaceSleepRequest = {
@@ -43,8 +45,11 @@ export type WorkspaceChatStopReceipt = {
 
 export type WorkspaceSleepOutcome = {
   worktreeId: string
-  /** Why the workspace was kept open: the terminal stop's error message. */
+  /** Why the workspace was kept open: the pre-stop refusal or terminal stop's error message. */
   failure?: string
+  /** Optional catalog code for desktop localization of `failure`. */
+  failureCode?: string
+  failureParams?: Record<string, string | number>
   /** The terminals and chats slept, but the workspace's VM could not be suspended and still runs. */
   vmSuspendFailure?: string
   /** A host could not confirm a chat stopped; stopped terminals stay stopped. */

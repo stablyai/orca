@@ -29,6 +29,16 @@ export const EPHEMERAL_VM_FAILURE_COPY = {
     'Recipe result requests provisioned-root checkout, but the recipe is not configured for it.',
   suspendExited: 'Suspend exited with code {{exitCode}}.',
   suspendExitedWithoutCode: 'Suspend exited with code unknown.',
+  sleepActiveChat:
+    'Active Chat is still running in this workspace. Finish or stop it before sleeping.',
+  sleepUnsavedEdits: 'This workspace has unsaved edits. Save or discard them before sleeping.',
+  beforeSuspendRefused: 'Before-suspend check refused sleep: {{reason}}',
+  beforeSuspendExited: 'Before-suspend check exited with code {{exitCode}}.',
+  beforeSuspendExitedWithoutCode: 'Before-suspend check exited with code unknown.',
+  beforeSuspendTimedOut:
+    'The recipe beforeSuspend check did not finish within {{timeout}}, so Orca kept the workspace running.',
+  beforeSuspendCancelled: 'Before-suspend check was cancelled.',
+  beforeSuspendSpawnFailed: 'Before-suspend check could not start: {{reason}}',
   resumeExited: 'Resume exited with code {{exitCode}}.',
   resumeExitedWithoutCode: 'Resume exited with code unknown.',
   recipeTimedOut:
@@ -53,6 +63,7 @@ type EphemeralVmFailureParams = {
   mode?: OrcaVmRecipeLifecycleMode
   timeout?: string
   timeoutSeconds?: number
+  reason?: string
 }
 
 /** Wire/persisted shape: `error` stays English for older clients; the code is optional and open. */
@@ -68,7 +79,7 @@ export function ephemeralVmFailure(
 ): EphemeralVmFailure {
   // One pass so an id containing "{{ref}}" stays verbatim.
   const error = EPHEMERAL_VM_FAILURE_COPY[errorCode].replace(
-    /\{\{(repoId|recipeId|runtimeId|ref|exitCode|mode|timeout)\}\}/g,
+    /\{\{(repoId|recipeId|runtimeId|ref|exitCode|mode|timeout|reason)\}\}/g,
     (_slot, slot: keyof EphemeralVmFailureParams) => String(params[slot] ?? '')
   )
   const errorParams = Object.fromEntries(
@@ -85,6 +96,7 @@ export function ephemeralVmFailure(
 
 const EXIT_FAILURE_CODES = {
   recipe: ['recipeExited', 'recipeExitedWithoutCode'],
+  beforeSuspend: ['beforeSuspendExited', 'beforeSuspendExitedWithoutCode'],
   suspend: ['suspendExited', 'suspendExitedWithoutCode'],
   resume: ['resumeExited', 'resumeExitedWithoutCode'],
   destroy: ['destroyExited', 'destroyExitedWithoutCode']

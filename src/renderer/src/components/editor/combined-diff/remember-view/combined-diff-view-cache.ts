@@ -1,4 +1,5 @@
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import { registerUnsavedCombinedDiffWorktreeIdsReader } from '@/lib/workspace/sleep/workspace-unsaved-edits'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 import {
@@ -108,6 +109,9 @@ export function claimCombinedDiffView(
   succession?: CombinedDiffViewSuccession,
   mayHaveChanged: (section: DiffSection) => boolean = () => true
 ): CombinedDiffViewLease {
+  registerUnsavedCombinedDiffWorktreeIdsReader(() =>
+    unsavedCombinedDiffSections().map((entry) => entry.worktreeId)
+  )
   if (memoryByViewKey.get(viewKey)?.worktreeId !== worktreeId) {
     memoryByViewKey.delete(viewKey)
   }
