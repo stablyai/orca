@@ -23,7 +23,6 @@ function elements(node: Element): Element[] | null {
 }
 
 type PlainTable = {
-  table: Element
   head: Element
   headerRow: Element
   headerCells: Element[]
@@ -51,13 +50,17 @@ function readPlainTable(table: Element): PlainTable | null {
   if (!headers || headers.length !== 1 || !rows?.length) {
     return null
   }
-  const [headerRow] = headers
+  const headerRow = headers[0]
   const headerCells = elements(headerRow)
   if (!headerCells?.length) {
     return null
   }
-  const plain = [headerRow, ...rows].every((row) => isPlainRow(row, headerCells.length))
-  return plain ? { table, head, headerRow, headerCells, body, rows } : null
+  for (const row of [...headers, ...rows]) {
+    if (!isPlainRow(row, headerCells.length)) {
+      return null
+    }
+  }
+  return { head, headerRow, headerCells, body, rows }
 }
 
 function isPlainRow(row: Element, cellCount: number): boolean {
@@ -175,6 +178,7 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
     .join(', ')
     .slice(0, 512)
   const firstBodyGroup = groups.findIndex((groupRows) => groupRows.length > 0)
+  const headerEnd = headerChunkEnd(plain)
   const columnWidths = markdownPreviewColumnWidths([headerRow, ...rows], 'fixed')
   if (!columnWidths) {
     return [node]
@@ -182,31 +186,38 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
   let rowOffset = 0
   return groups.map((groupRows, index) => {
     const isFirst = index === 0
+    const properties = tableChunkProperties(node, columnWidths, columnLabel, {
+      isFirst,
+      isLast: index === groups.length - 1
+    })
+    const colgroup = tableColgroup(columnWidths)
     const chunkRows = groupRows.map((row, rowIndex) => ({
       ...row,
       properties: { ...row.properties, dataPreviewTableRowEven: (rowOffset + rowIndex) % 2 === 1 }
     }))
     rowOffset += groupRows.length
-    const chunkBody: Element = {
-      ...body,
-      properties:
-        index === firstBodyGroup ? body.properties : { ...body.properties, id: undefined },
-      position: undefined,
-      children: chunkRows
-    }
     const start = isFirst ? node.position?.start : groupRows[0].position?.start
-    const end = groupRows.at(-1)?.position?.end ?? headerChunkEnd(plain)
+    const end = groupRows.at(-1)?.position?.end ?? headerEnd
     return {
       ...node,
-      properties: tableChunkProperties(node, columnWidths, columnLabel, {
-        isFirst,
-        isLast: index === groups.length - 1
-      }),
+      properties,
       position: start && end ? { start, end } : undefined,
       children: [
-        tableColgroup(columnWidths),
+        colgroup,
         ...(isFirst ? [head] : []),
-        ...(chunkRows.length ? [chunkBody] : [])
+        ...(chunkRows.length
+          ? [
+              {
+                ...body,
+                properties:
+                  index === firstBodyGroup
+                    ? body.properties
+                    : { ...body.properties, id: undefined },
+                position: undefined,
+                children: chunkRows
+              }
+            ]
+          : [])
       ]
     }
   })

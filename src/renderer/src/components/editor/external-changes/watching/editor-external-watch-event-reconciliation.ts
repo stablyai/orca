@@ -156,12 +156,11 @@ function changeNotification(
 }
 
 function isSelfMoveEcho(dirtyFiles: OpenFile[], changedPath: string): boolean {
-  const movedFiles = dirtyFiles.filter((file) => file.pendingSelfMoveEcho)
-  if (movedFiles.length === 0) {
+  if (!dirtyFiles.some((file) => file.pendingSelfMoveEcho)) {
     return false
   }
   const normalizedChangedPath = normalizeRuntimePathForComparison(changedPath)
-  return movedFiles.some(
+  return dirtyFiles.some(
     (file) =>
       file.pendingSelfMoveEcho &&
       normalizeRuntimePathForComparison(file.pendingSelfMoveEcho.targetPath) ===
@@ -336,6 +335,9 @@ export function buildEditorExternalWatchEventHandler(
 
     if (payload.events.some((event) => event.kind === 'overflow')) {
       reconcileEditorTabsAfterOverflow(target, payload.resync === true)
+      return
+    }
+    if (batchPaths.changes.length === 0) {
       return
     }
     for (const change of batchPaths.changes) {

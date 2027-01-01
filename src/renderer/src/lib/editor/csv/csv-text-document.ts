@@ -79,7 +79,7 @@ type CsvColumnMutation = Extract<
   { kind: 'insert-column' | 'delete-columns' | 'move-column' }
 >
 
-/** The table after an edit. `sourceRows` and `columns` hold the old index of each row and column, -1 for a new one. */
+/** An editable copy of the table. `sourceRows` and `columns` hold the old index of each row and column, -1 for a new one. */
 type EditedCsvTable = { rows: string[][]; sourceRows: number[]; columns: number[] }
 
 function editCsvRows(
@@ -101,10 +101,10 @@ function editCsvRows(
       columns
     }
   }
-  const deleted = new Set(mutation.rows)
-  for (const row of deleted) {
+  for (const row of new Set(mutation.rows)) {
     checkedIndex(row, rows.length)
   }
+  const deleted = new Set(mutation.rows)
   return {
     rows: rows.filter((_, index) => !deleted.has(index)),
     sourceRows: sourceRows.filter((index) => !deleted.has(index)),
@@ -118,32 +118,42 @@ function editCsvColumnOrder(columns: number[], mutation: CsvColumnMutation): num
     if (columns.length >= CSV_MAX_COLUMNS) {
       throw new CsvPreviewError('column-limit')
     }
-    return columns.toSpliced(mutation.at, 0, -1)
+    columns.splice(mutation.at, 0, -1)
+    return columns
   }
   if (mutation.kind === 'delete-columns') {
-    const deleted = new Set(mutation.columns)
-    for (const column of deleted) {
+    for (const column of new Set(mutation.columns)) {
       checkedIndex(column, columns.length)
     }
+    const deleted = new Set(mutation.columns)
     return columns.filter((column) => !deleted.has(column))
   }
   checkedIndex(mutation.from, columns.length)
   checkedIndex(mutation.to, columns.length)
-  return columns.toSpliced(mutation.from, 1).toSpliced(mutation.to, 0, columns[mutation.from]!)
+  const column = columns.splice(mutation.from, 1)[0]!
+  columns.splice(mutation.to, 0, column)
+  return columns
 }
 
-function editCsvColumns(table: EditedCsvTable, mutation: CsvColumnMutation): EditedCsvTable {
-  const columns = editCsvColumnOrder(table.columns, mutation)
+function editCsvColumns(
+  { rows, sourceRows, columns: oldColumns }: EditedCsvTable,
+  mutation: CsvColumnMutation
+): EditedCsvTable {
+  const columns = editCsvColumnOrder(oldColumns, mutation)
   const label = mutation.kind === 'insert-column' ? mutation.label : ''
   // Column edits pad every row. Even empty cells need a separator between consecutive fields or records.
-  assertCsvTableEditBytes(Math.max(0, table.rows.length * columns.length - 1))
-  if (!table.rows.length && mutation.kind === 'insert-column') {
-    return { rows: [[label]], sourceRows: [-1], columns }
+  assertCsvTableEditBytes(Math.max(0, rows.length * columns.length - 1))
+  for (let index = 0; index < rows.length; index += 1) {
+    const original = rows[index]!
+    rows[index] = columns.map((column) =>
+      column < 0 ? (index === 0 ? label : '') : (original[column] ?? '')
+    )
   }
-  const rows = table.rows.map((row, index) =>
-    columns.map((column) => (column < 0 ? (index === 0 ? label : '') : (row[column] ?? '')))
-  )
-  return { rows, sourceRows: table.sourceRows, columns }
+  if (!rows.length && mutation.kind === 'insert-column') {
+    rows.push([label])
+    sourceRows.push(-1)
+  }
+  return { rows, sourceRows, columns }
 }
 
 /** Writes the edited table. Only a column edit rewrites every record; otherwise a kept row keeps its source text. */
@@ -156,7 +166,8 @@ function writeCsvRecords(
   const parts = [document.bom]
   let bytes = document.bom ? 3 : 0
   let previousEnding = ''
-  for (const [index, row] of rows.entries()) {
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index]!
     const sourceRow = sourceRows[index]!
     const hasFollowing = index < rows.length - 1
     const originalEnding =
@@ -255,9 +266,10 @@ export function mutateCsvTextDocument(
   if (mutation.kind === 'cells') {
     return editCsvTextCells(document, mutation.edits)
   }
+  const rows = [...document.rows]
   const table: EditedCsvTable = {
-    rows: document.rows,
-    sourceRows: document.rows.map((_, index) => index),
+    rows,
+    sourceRows: rows.map((_, index) => index),
     columns: Array.from({ length: document.columnCount }, (_, index) => index)
   }
   const columnsEdited = mutation.kind !== 'insert-rows' && mutation.kind !== 'delete-rows'

@@ -18,6 +18,8 @@ function stepMenuSelection(
   return true
 }
 
+const DOC_LINK_MENU_KEYS = ['ArrowDown', 'ArrowUp', 'Enter', 'Tab']
+
 /** Undefined: no doc-link menu is open, or the key isn't one of its keys. */
 export function handleDocLinkMenuKey(
   ctx: KeyHandlerContext,
@@ -34,7 +36,7 @@ export function handleDocLinkMenuKey(
     ctx.setDocLinkMenu(null)
     return true
   }
-  if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab'].includes(event.key)) {
+  if (!DOC_LINK_MENU_KEYS.includes(event.key)) {
     // Selection/content updates resync the trigger and popover.
     return undefined
   }
