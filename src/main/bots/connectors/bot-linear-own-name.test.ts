@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as z from 'zod'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import type * as sessionCaller from '../../runtime/rpc/orchestration/callers/orchestration-session-caller'
 import {
   askedBy,
@@ -105,15 +106,15 @@ const signIn = () =>
 async function usedBy(
   chat: string | undefined,
   signal?: AbortSignal,
-  named = {},
-  terminal?: { terminalHandle: string }
+  named: () => object = () => ({}),
+  terminal?: OrchestrationCompatibilityEvidence
 ): Promise<unknown> {
   const used = await runWithActiveRpcCaller(
     { kind: 'local-cli' },
     () =>
       underLinearOwnName<unknown>(
         { runtime: mail.runtime, signal, orchestrationCompatibilityEvidence: terminal },
-        () => named,
+        named,
         (own) => own.ask({ op: 'teams' }, z.object({ teams: z.array(z.string()) })),
         async () => "the computer's Linear"
       ),
@@ -127,7 +128,7 @@ const turnBy = (chat: string, body: Record<string, unknown>) => {
   journals[chat] = [message('u1', body), message('t1', turn)]
 }
 
-function startWorker(): string {
+function startWorker(id = 'ctx_guide'): string {
   const { db } = mail
   const { orcaSessionId } = caller(RANGER_THREAD)
   const run = db.runs.createRun({
@@ -136,7 +137,6 @@ function startWorker(): string {
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: orcaSessionId
   })
-  const id = 'ctx_guide'
   insertStartingDispatchContextRow(db.db, {
     id,
     runId: run.id,
@@ -248,7 +248,7 @@ it('takes nobody named in an app this computer serves itself for the owner', asy
 
 it("names a stopped sign-in for an issue's address the bot's record doesn't say", async () => {
   turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
-  const address = { urlKey: 'acme' }
+  const address = () => ({ urlKey: 'acme' })
   expect(await usedBy(RANGER_CHAT, undefined, address)).toMatchObject({ workspaceId: 'org-1' })
   asked.mockClear()
   await signIn()
@@ -259,22 +259,37 @@ it("names a stopped sign-in for an issue's address the bot's record doesn't say"
   expect(asked).not.toHaveBeenCalled()
 })
 
-it('holds a worker in a plain terminal to the same', async () => {
+it('holds a worker in a plain terminal to the same, by its newest task alone', async () => {
   await signIn()
   onTeam = true
   const terminal = { terminalHandle: 'term_guide' }
-  const inTerminal = () => usedBy(undefined, undefined, {}, terminal)
+  const inTerminal = (named?: () => object, host?: object) =>
+    usedBy(undefined, undefined, named, { ...terminal, ...host })
+  const close = (id: string) => mail.db.dispatchCompletion.completeDispatch(id)
+  const handTask = (id: string) => {
+    startWorker(id)
+    mail.db.db
+      .prepare(
+        'UPDATE dispatch_contexts SET assignee_orca_session_id = NULL, assignee_handle = ? WHERE id = ?'
+      )
+      .run(terminal.terminalHandle, id)
+  }
   expect(await inTerminal()).toBe("the computer's Linear")
-  const task = startWorker()
-  mail.db.db
-    .prepare(
-      'UPDATE dispatch_contexts SET assignee_orca_session_id = NULL, assignee_handle = ? WHERE id = ?'
-    )
-    .run(terminal.terminalHandle, task)
+  handTask('ctx_older')
   expect(await inTerminal()).toMatchObject({ workspaceId: 'org-1', turnFor: 'someone_else' })
   asked.mockClear()
-  mail.db.dispatchCompletion.completeDispatch(task)
+  // A terminal over SSH or in WSL isn't this computer's, whatever it is called.
+  const ssh = { kind: 'ssh', targetId: 's', connectionIncarnation: 'c', attachmentId: 'a' }
+  expect(await inTerminal(undefined, { host: ssh })).toBe("the computer's Linear")
+  handTask('ctx_newer')
+  const endedMeanwhile = () => {
+    close('ctx_newer')
+    return {}
+  }
+  await expect(inTerminal(endedMeanwhile)).rejects.toThrow('has ended or changed')
+  // The older task is still open, but the terminal is its person's again.
   expect(await inTerminal()).toBe("the computer's Linear")
+  expect(asked).not.toHaveBeenCalled()
 })
 
 const ISSUE = {

@@ -5,26 +5,32 @@ import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-p
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import type { DispatchContextRow } from '../../runtime/orchestration/db/orchestration-records'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import { dispatchReadsMail } from '../../runtime/orchestration/db/dispatch-mailbox-selection'
 import { dispatchCreator } from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { stampedActsFor } from '../access/bot-stamped-askers'
 import { botOfSession } from '../chats/bot-session-tabs'
-import { helperWorksFor } from '../turns/bot-read-for'
 
-type BotWorker = { bot: Bot; working: boolean; actsFor: BotRequestAsker[] }
+type BotWorker = { bot: Bot; taskId: string; working: boolean; actsFor: BotRequestAsker[] }
 
-const botWorker = (
-  bot: Bot | null | undefined,
+function workerOf(
+  bots: Pick<RuntimeBotsPart, 'records'>,
+  db: OrchestrationDb,
   dispatch: DispatchContextRow | undefined
-): BotWorker | null =>
-  bot && dispatch
+): BotWorker | null {
+  const starter = dispatch && dispatchCreator(db, dispatch).sessionId
+  const bot = starter ? botOfSession(bots.records, starter) : null
+  return dispatch && bot
     ? {
         bot,
+        taskId: dispatch.id,
         working: dispatchReadsMail(dispatch),
         actsFor: dispatch.acts_for ? stampedActsFor(dispatch.acts_for) : []
       }
     : null
+}
 
 /** The bot whose chat started this worker's chat, also through other workers; null for any other chat.
  *  `working`: its newest task is still open, which also keeps it from moving to another workspace.
@@ -44,24 +50,28 @@ export function botOfWorkerChat(
     return null
   }
   const id = db.dispatchBriefs.workerChatDispatch(canonicalOrcaSessionId(sessionId))
-  const dispatch = id ? db.dispatches.getDispatchContextById(id) : undefined
-  const starter = dispatch && dispatchCreator(db, dispatch).sessionId
-  const bot = starter ? botOfSession(bots.records, starter) : null
-  return botWorker(bot, dispatch)
+  return workerOf(bots, db, id ? db.dispatches.getDispatchContextById(id) : undefined)
 }
 
-/** `botOfWorkerChat` for any worker: one without a chat is known by the terminal its command names. */
-export async function botOfWorker(
+/** `botOfWorkerChat` for any worker: one without a chat is known by the terminal its command names, on
+ *  this computer alone, and by that terminal's newest task alone. */
+export function botOfWorker(
   runtime: OrcaRuntimeService,
   sessionId: string | undefined,
-  terminal: { terminalHandle?: string; paneKey?: string } | undefined
-): Promise<BotWorker | null> {
-  const { bots, orchestration } = runtime.parts
+  terminal: OrchestrationCompatibilityEvidence | undefined
+): BotWorker | null {
+  const { bots, orchestration, records } = runtime.parts
   if (sessionId) {
     return botOfWorkerChat(bots, orchestration, sessionId)
   }
-  const helper = bots.records.enabled()
-    ? await helperWorksFor(runtime, undefined, terminal)
-    : undefined
-  return botWorker(helper?.bot, helper?.dispatch)
+  const { terminalHandle, paneKey, host } = terminal ?? {}
+  if (host || !(terminalHandle || paneKey) || !bots.records.enabled()) {
+    return null
+  }
+  // A restart gives the pane a new handle; its shell keeps the old one.
+  const handle = (paneKey && records.getTerminalHandleForPaneKey(paneKey)) || terminalHandle || ''
+  const db = orchestration.getExistingOrchestrationDbForReceipts()
+  return db
+    ? workerOf(bots, db, db.dispatchLookup.getLatestDispatchForTerminal(handle, paneKey))
+    : null
 }

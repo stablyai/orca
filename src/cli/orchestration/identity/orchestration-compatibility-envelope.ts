@@ -93,6 +93,8 @@ export class OrchestrationRequestEvidence {
   private readonly chatCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
   private readonly bridgeCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
 
+  private readonly linearCaller: RuntimeOrchestrationEnvelope['orchestrationCompatibilityEvidence']
+
   constructor(env: NodeJS.ProcessEnv) {
     this.orchestration = createOrchestrationCompatibilityEnvelope(env)
     const { agentSessionId: _session, ...shell } =
@@ -107,6 +109,11 @@ export class OrchestrationRequestEvidence {
     this.bridgeCaller =
       this.chatCaller || terminalHandle
         ? { ...this.chatCaller, ...(terminalHandle ? { terminalHandle } : {}) }
+        : undefined
+    const { paneKey } = shell.host ? {} : shell
+    this.linearCaller =
+      this.bridgeCaller || paneKey
+        ? { ...this.bridgeCaller, ...(paneKey ? { paneKey } : {}) }
         : undefined
   }
 
@@ -129,13 +136,16 @@ export class OrchestrationRequestEvidence {
       }
     }
     // An item read names its chat, or its worker's terminal, so it reaches only what that caller may;
-    // a saved automation, so it is kept for whom that caller works; Linear, for whose name it uses.
-    const isNamed = NAMES_CHAT_OR_TERMINAL.has(method) || method.startsWith('linear.')
-    if (isNamed && !request.remote) {
+    // a saved automation, so it is kept for whom that caller works.
+    if (NAMES_CHAT_OR_TERMINAL.has(method) && !request.remote) {
       const evidence = { ...this.remoteRead.orchestrationCompatibilityEvidence, ...this.chatCaller }
       return Object.keys(evidence).length > 0
         ? { orchestrationCompatibilityEvidence: evidence }
         : {}
+    }
+    // For whose name it uses: its chat, or its worker's terminal on this computer.
+    if (method.startsWith('linear.') && !request.remote && this.linearCaller) {
+      return { orchestrationCompatibilityEvidence: this.linearCaller }
     }
     // Closing a bot's chats is the owner's; a terminal names itself so the host can tell whose it is.
     if (method === 'bots.chats.close' && !request.remote) {
