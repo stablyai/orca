@@ -20,7 +20,7 @@ export function workerApprovalCard(approval: WorkerApprovalPayload, t: Translate
   const { title, tool, detail, reason } = approval.summary
   return {
     title,
-    ...(isCommandApproval({ title, toolName: tool }) ? { isCommand: true as const } : {}),
+    isCommand: isCommandApproval({ title, toolName: tool, isCommand: approval.summary.isCommand }),
     ...(reason ? { decisionReason: reason } : {}),
     ...(detail ? { detail } : {}),
     options: workerApprovalOfferedDecisions(approval).map((decision) => ({

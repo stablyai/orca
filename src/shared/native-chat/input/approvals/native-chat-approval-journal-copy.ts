@@ -102,12 +102,15 @@ export function approvalJournalDescription(
 }
 
 export function isCommandApproval(
-  body: Pick<AgentJournalApprovalItem, 'title' | 'toolName' | 'subject'>
+  body: Pick<AgentJournalApprovalItem, 'title' | 'toolName' | 'subject' | 'isCommand'>
 ): boolean {
   if (isPlanApprovalSubject(body.subject)) {
     return false
   }
-  return body.toolName === undefined
-    ? TITLE_COPY.get(body.title) === 'runCommandTitle'
-    : isCommandApprovalTool(body.toolName)
+  return (
+    body.isCommand ??
+    (body.toolName === undefined
+      ? TITLE_COPY.get(body.title) === 'runCommandTitle'
+      : isCommandApprovalTool(body.toolName))
+  )
 }

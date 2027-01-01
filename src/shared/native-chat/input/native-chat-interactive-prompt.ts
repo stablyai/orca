@@ -29,7 +29,7 @@ export type ChatApproval = {
   /** The tool the agent asks to run, when its provider names it. */
   toolName?: string
   /** True when the approval asks to run a command, preserved across title translation. */
-  isCommand?: true
+  isCommand?: boolean
   description?: string
   decisionReason?: string
   blockedPath?: string
@@ -53,7 +53,7 @@ export function chatApprovalFromJournal(
     title: approvalJournalTitle(body, say),
     ...(body.displayName ? { displayName: body.displayName } : {}),
     ...(body.toolName ? { toolName: body.toolName } : {}),
-    ...(isCommandApproval(body) ? { isCommand: true as const } : {}),
+    isCommand: isCommandApproval(body),
     ...(description ? { description } : {}),
     ...(body.decisionReason ? { decisionReason: body.decisionReason } : {}),
     ...(body.blockedPath ? { blockedPath: body.blockedPath } : {}),

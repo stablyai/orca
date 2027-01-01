@@ -53,7 +53,6 @@ export function acpPermissionPresentation(
     ? (dialect?.toolName?.(toolCall) ?? toolCall.name ?? announced?.name)
     : undefined
   const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
-  const approvalTool = toolName ?? (toolCall.kind === 'edit' && !plan ? 'edit' : undefined)
   const input = untitled ? (toolCall.rawInput ?? announced?.input) : plan?.text
   const about =
     description ?? (dialect?.permissionContentIsReason ? permissionReason(toolCall) : '')
@@ -61,7 +60,10 @@ export function acpPermissionPresentation(
     body: {
       kind: 'approval',
       title: title || 'Permission requested',
-      ...(approvalTool ? { toolName: approvalTool } : {}),
+      ...(toolName ? { toolName } : {}),
+      ...(!plan && (toolCall.kind === 'edit' || toolCall.kind === 'execute')
+        ? { isCommand: toolCall.kind === 'execute' }
+        : {}),
       ...(about ? { description: about } : {}),
       ...(plan ? { subject: plan } : {}),
       detail: toolInputDetail(input) ?? proposedEdits(toolCall),

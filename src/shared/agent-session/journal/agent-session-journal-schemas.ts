@@ -205,6 +205,7 @@ const KnownItemBody = lazyZodSchema(() => {
       title: z.string(),
       displayName: z.string().optional(),
       toolName: z.string().optional(),
+      isCommand: z.boolean().optional(),
       description: z.string().optional(),
       decisionReason: z.string().optional(),
       blockedPath: z.string().optional(),

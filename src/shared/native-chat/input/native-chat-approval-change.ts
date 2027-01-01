@@ -47,7 +47,7 @@ export function readNativeChatApprovalChange(
   approval?: { toolName?: string; isCommand?: boolean }
 ): NativeChatApprovalChange | null {
   if (
-    approval?.isCommand ||
+    approval?.isCommand ??
     (approval?.toolName !== undefined && isCommandApprovalTool(approval.toolName))
   ) {
     return null
