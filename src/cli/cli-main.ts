@@ -44,6 +44,7 @@ import { refuseConflictingSessionCallerFlags } from './orchestration/identity/se
 import { dropBorrowedPaneIdentity } from './runtime/claude-background-caller'
 import {
   adoptSessionToolCaller,
+  hasOnlyInheritedToolToken,
   isInertAntigravityMcpConnect,
   tradeSessionToolToken
 } from './runtime/session-tool-caller'
@@ -69,6 +70,12 @@ async function loadRuntimeClientClass(): Promise<typeof RuntimeClient> {
 /** This host's own Orca, whichever server the command names. */
 async function loadLocalRuntimeClient(): Promise<RuntimeClient> {
   return new (await loadRuntimeClientClass())(undefined, undefined, null, null)
+}
+
+async function isLocalRuntimeStopped(): Promise<boolean> {
+  const client = await loadLocalRuntimeClient()
+  const { result } = await client.getCliStatus()
+  return !result.app.running && !result.app.restarting && !result.runtime.reachable
 }
 
 export async function runCliMain(
@@ -152,10 +159,17 @@ export async function runCliMain(
     }
     configureExecutable?.(parsed.commandPath)
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
-    // A local client only: the token names a session on this host.
-    await adoptSessionToolCaller(process.env, async (token) =>
-      tradeSessionToolToken(await loadLocalRuntimeClient(), token)
-    )
+    const command = parsed.commandPath.join(' ')
+    const offlineRecovery =
+      (command === 'profile state exports' || command === 'profile state rollback') &&
+      hasOnlyInheritedToolToken(process.env) &&
+      (await isLocalRuntimeStopped())
+    if (!offlineRecovery) {
+      // A local client only: the token names a session on this host.
+      await adoptSessionToolCaller(process.env, async (token) =>
+        tradeSessionToolToken(await loadLocalRuntimeClient(), token)
+      )
+    }
     // Every client below uses the default profile; a foreign pane handle must not reach it.
     if (process.env.ORCA_TERMINAL_HANDLE) {
       const fence = await import('./runtime/connection/runtime-source-fence.js')

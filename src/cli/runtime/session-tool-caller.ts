@@ -202,6 +202,19 @@ export function isInertAntigravityMcpConnect(
   )
 }
 
+// A standalone terminal can outlive the chat that supplied its token. Shared tools always need the host.
+export function hasOnlyInheritedToolToken(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(
+    env[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]?.trim() &&
+    !env[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV] &&
+    !hasStructuredSessionMarker(env) &&
+    !CALLER_IDENTITY_ENV.some((key) => env[key]) &&
+    !SHARED_TOOL_PROCESS_SESSION_FILES.some(({ sessionIdEnvs }) =>
+      sessionIdEnvs.some((key) => env[key])
+    )
+  )
+}
+
 /** A chat whose tools run in a process other chats share carries a token in place of its identity:
  *  trade it with this host once, before anything reads the identity. Without an answer the command
  *  runs nothing: as no one it would pass as the owner, past a bot's own limits. */
