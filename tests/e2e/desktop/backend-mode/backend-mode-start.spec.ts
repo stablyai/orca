@@ -9,7 +9,7 @@ import { cleanupTestRepository } from '../../global-teardown'
 import {
   demuxBackendPort,
   isDirectMethod
-} from '../../../../src/shared/backend/backend-terminal-port-contract'
+} from '#shared/backend/backend-terminal-port-contract'
 
 const UNANSWERED_BACKEND_HANDLER_RE =
   /Backend core IPC handler is not registered: |No lazy IPC handler registered for |Lazy group loaded without handlers for: /
