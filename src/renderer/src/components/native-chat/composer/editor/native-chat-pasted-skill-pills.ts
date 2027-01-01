@@ -12,14 +12,12 @@ import {
 } from '#shared/native-chat/input/composer/native-chat-pasted-skill-tokens'
 import type { NativeChatPickerSkill } from '#shared/native-chat/input/composer/native-chat-picker-items'
 import { MAX_SKILL_REFS } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import {
-  promptTextContent,
-  SKILL_NODE
-} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import { SKILL_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import type { NativeChatPastedSkills } from '../pickers/use-native-chat-pasted-skills'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import {
   pastePromptContent,
+  promptMentionContent,
   promptLeafText,
   promptTextOffset,
   promptTextPositions
@@ -76,12 +74,13 @@ function replaceWithPill(
 export function pastePromptText(
   editor: Editor,
   text: string,
+  mentionHost: string | null | undefined,
   skills?: NativeChatPastedSkills,
   onSettled?: () => void
 ): (() => void) | undefined {
   const { doc, selection } = editor.state
   // Mentions and chips first, so a skill is only ever read from the text left between them.
-  const pasted = editor.schema.nodeFromJSON(promptTextContent(text))
+  const pasted = editor.schema.nodeFromJSON(promptMentionContent(text, mentionHost))
   const words = promptWords(pasted)
   const draft = promptWords(doc)
   const start = promptTextOffset(doc, selection.from)

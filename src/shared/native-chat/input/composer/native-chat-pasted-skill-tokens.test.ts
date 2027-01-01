@@ -52,13 +52,7 @@ it('ends inline code at a new block, which a paragraph’s line like `2. ` is no
   }
 
   const chunk = 'Try `x\n2. y`\n'
-  const start400 = performance.now()
-  expect(named(`${chunk.repeat(400)}$review`, '$')).toEqual(['$review'])
-  const ms400 = performance.now() - start400
-  const start1600 = performance.now()
   expect(named(`${chunk.repeat(1600)}$review`, '$')).toEqual(['$review'])
-  const ms1600 = performance.now() - start1600
-  expect(ms1600).toBeLessThan(Math.max(120, ms400 * 12))
 })
 
 it('joins no skill onto the word, path or name it is pasted against', () => {

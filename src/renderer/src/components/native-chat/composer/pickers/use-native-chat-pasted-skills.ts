@@ -1,21 +1,21 @@
 import { useMemo, type RefObject } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { isNativeChatCommandPosition } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { nativeChatPickerCommands } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
-import type { NativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
+import { isNativeChatCommandPosition } from '#shared/native-chat/input/commands/native-chat-side-chat-command'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { nativeChatPickerCommands } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
+import type { NativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 import type {
   NativeChatSessionSkill,
   SlashCommandSuggestion
-} from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
-import { nativeChatPickerItemsByToken } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
+} from '#shared/native-chat/input/commands/native-chat-slash-commands'
+import { nativeChatPickerItemsByToken } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type {
   NativeChatPickerItem,
   NativeChatPickerSkill
-} from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import { isWrittenSkillFile } from '../../../../../../shared/native-chat/input/composer/native-chat-pasted-skill-tokens'
-import { skillDirectoryName } from '../../../../../../shared/native-chat/input/composer/native-chat-reported-skill'
-import type { DiscoveredSkill } from '../../../../../../shared/skills/discovery/skills'
+} from '#shared/native-chat/input/composer/native-chat-picker-items'
+import { isWrittenSkillFile } from '#shared/native-chat/input/composer/native-chat-pasted-skill-tokens'
+import { skillDirectoryName } from '#shared/native-chat/input/composer/native-chat-reported-skill'
+import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
 import type { NativeChatSkillDiscovery, NativeChatSkillsRead } from './use-native-chat-skills'
 import { SKILL_LIST_WAIT_MS, type NativeChatSkillListWait } from './use-native-chat-skill-insertion'
@@ -48,7 +48,7 @@ export function useNativeChatPastedSkills(args: {
   profile: NativeChatAgentProfile | null
   agentCommands: readonly SlashCommandSuggestion[]
   sessionSkills: readonly NativeChatSessionSkill[] | undefined
-  commandAvailable?: (name: string) => boolean
+  acceptsCommandText?: (text: string) => boolean
   discovery: NativeChatSkillDiscovery
   skillsChecking: boolean
   isComposing: () => boolean
@@ -56,7 +56,7 @@ export function useNativeChatPastedSkills(args: {
   setSkillOrigin: (origin: string) => void
   waitForList: NativeChatSkillListWait
 }): NativeChatPastedSkills {
-  const { agent, profile, agentCommands, sessionSkills, commandAvailable, discovery } = args
+  const { agent, profile, agentCommands, sessionSkills, acceptsCommandText, discovery } = args
   const prefix = useLatestHandler(() => profile?.skillPrefix ?? '/')
   const reading = useLatestHandler(
     () =>
@@ -76,7 +76,7 @@ export function useNativeChatPastedSkills(args: {
         profile,
         skills,
         sessionSkills,
-        commandAvailable
+        acceptsCommandText
       })
     let atStart: ReturnType<typeof list> | undefined
     let inside: ReturnType<typeof list> | undefined

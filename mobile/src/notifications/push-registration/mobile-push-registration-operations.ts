@@ -1,7 +1,7 @@
 import type {
   MobilePushFilter,
   MobilePushRegisterInput
-} from '../../../../src/shared/notifications/mobile-push-contract'
+} from '#shared/notifications/mobile-push-contract'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { MobilePushToken } from './push-token'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
@@ -13,7 +13,7 @@ import {
 
 // Skip reconciliation refusals under catch(() => null): preserve stored route state until retry, with no screen requiring a host error.
 
-export const pushRouteRegister = bindDeferredRpcOperation(
+const pushRouteRegister = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'notifications.register-push-or-skip',
     method: 'notifications.registerPush',
@@ -23,7 +23,7 @@ export const pushRouteRegister = bindDeferredRpcOperation(
   })
 )
 
-export const pushRouteUnregister = bindDeferredRpcOperation(
+const pushRouteUnregister = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'notifications.unregister-push-or-skip',
     method: 'notifications.unregisterPush',
@@ -39,7 +39,7 @@ export async function sendRegister(
   client: UnvalidatedRpcRequestPort,
   token: MobilePushToken,
   filter: MobilePushFilter
-): Promise<boolean> {
+): Promise<'registered' | 'gateway_unreachable' | null> {
   const params: Omit<MobilePushRegisterInput, 'deviceId'> = {
     platform: token.platform,
     token: token.token,
@@ -50,10 +50,16 @@ export async function sendRegister(
     .request(client, params, { timeoutMs: REQUEST_TIMEOUT_MS, failWhenDisconnected: true })
     .catch(() => null)
   const registration = reply && pushRouteRegister.interpret(reply)
-  if (!registration?.accepted) {
-    return false
+  const result = registration?.accepted ? registration.value : null
+  if (result?.registered === true) {
+    return 'registered'
   }
-  return registration.value?.registered === true
+  // Older desktops cannot rule out a route retained after a lost registration reply.
+  return result?.registered === false &&
+    result.reason === 'gateway_unreachable' &&
+    result.hasActivePushRoute === false
+    ? result.reason
+    : null
 }
 
 export async function sendUnregister(

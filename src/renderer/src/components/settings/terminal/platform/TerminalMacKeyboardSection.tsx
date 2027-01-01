@@ -1,5 +1,5 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { joinSentences } from '../../../../../../shared/text/sentence-joining'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { useDetectedOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'

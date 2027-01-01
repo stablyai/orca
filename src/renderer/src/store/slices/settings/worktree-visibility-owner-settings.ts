@@ -6,12 +6,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
-import { normalizeWorktreeVisibilityDefaults } from '../../../../../shared/worktree/visibility/external-worktree-visibility'
-import { WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/execution-host/execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
+import { normalizeWorktreeVisibilityDefaults } from '#shared/worktree/visibility/external-worktree-visibility'
+import { WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AppState, AppStoreSet } from '../../types'
 
 export type WorktreeVisibilityDefaultsByHost = Partial<
@@ -89,6 +89,7 @@ export async function hydrateOwnerWorktreeVisibilityDefaults(
   settings: GlobalSettings,
   defaultsByHost: WorktreeVisibilityDefaultsByHost
 ): Promise<{
+  ownerHostId: ExecutionHostId
   settings: GlobalSettings
   defaultsByHost: WorktreeVisibilityDefaultsByHost
   supportedRuntimeEnvironmentId: string | null
@@ -98,6 +99,7 @@ export async function hydrateOwnerWorktreeVisibilityDefaults(
   const target = defaultScopeHost(settings)
   if (target.kind !== 'environment') {
     return {
+      ownerHostId: LOCAL_EXECUTION_HOST_ID,
       settings,
       supportedRuntimeEnvironmentId: null,
       sourceDefaultsSupportedRuntimeEnvironmentId: null,
@@ -118,6 +120,7 @@ export async function hydrateOwnerWorktreeVisibilityDefaults(
   )
   if (defaults) {
     return {
+      ownerHostId: hostId,
       settings: { ...settings, worktreeVisibilityDefaults: defaults },
       defaultsByHost: { ...ownerDefaultsByHost, [hostId]: defaults },
       supportedRuntimeEnvironmentId: target.environmentId,
@@ -130,6 +133,7 @@ export async function hydrateOwnerWorktreeVisibilityDefaults(
     const cached = ownerDefaultsByHost[hostId]
     if (cached) {
       return {
+        ownerHostId: hostId,
         settings: { ...settings, worktreeVisibilityDefaults: cached },
         defaultsByHost: ownerDefaultsByHost,
         supportedRuntimeEnvironmentId: target.environmentId,
@@ -140,6 +144,7 @@ export async function hydrateOwnerWorktreeVisibilityDefaults(
     }
     const { worktreeVisibilityDefaults: _unavailable, ...settingsWithoutDefaults } = settings
     return {
+      ownerHostId: hostId,
       settings: settingsWithoutDefaults as GlobalSettings,
       defaultsByHost: ownerDefaultsByHost,
       supportedRuntimeEnvironmentId: null,
@@ -148,6 +153,7 @@ export async function hydrateOwnerWorktreeVisibilityDefaults(
   }
   const { worktreeVisibilityDefaults: _unsupported, ...settingsWithoutDefaults } = settings
   return {
+    ownerHostId: hostId,
     settings: settingsWithoutDefaults as GlobalSettings,
     defaultsByHost: { ...ownerDefaultsByHost, [hostId]: null },
     supportedRuntimeEnvironmentId: null,

@@ -1,5 +1,5 @@
-import { agentSessionLeaseMayBeHeld } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionLeaseMayBeHeld } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { isDeepStrictEqual } from 'node:util'
 import type { StructuredAgentSessionHost } from './structured-agent-session-host'
 import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useManagedRuntimeInstall } from '@/runtime/hosts/installation/use-managed-runtime-install'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { useAntigravityChatSignIn } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   nativeChatInstallSlotState,
   type NativeChatInstallSlotInstall

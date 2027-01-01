@@ -1,17 +1,17 @@
-import type { ExpectedRuntimeSource } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { ExpectedRuntimeSource } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import * as z from 'zod'
-import { isRecord } from '../../../../src/shared/validation/record'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import type { ConnectorCloudStatus } from '../../../../src/shared/bots/connectors/connector-cloud-status'
+import { isRecord } from '#shared/validation/record'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { ConnectorCloudStatus } from '#shared/bots/connectors/connector-cloud-status'
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,
   BOTS_SESSION_LINKS_RUNTIME_CAPABILITY,
   BOTS_TEMPLATES_RUNTIME_CAPABILITY
-} from '../../../../src/shared/bot-runtime-capabilities'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+} from '#shared/bot-runtime-capabilities'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RelayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { readViewBase } from '../../query/host-read-client'
 import {
@@ -33,10 +33,10 @@ import {
 } from './host-bot-store'
 import { botsListRead, type PhoneBot } from './host-bots-operations'
 import { mobileAgentSessionRefusalText } from '../../session/native-chat/agent-session/mobile-agent-session-refusal-text'
-import { readAgentSessionErrorRefusal } from '../../../../src/shared/agent-session/failures/agent-session-write-failure'
-import type { BotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
-import type { BotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
-import type { BotListWaits } from '../../../../src/shared/bots/automations/bot-list-waits'
+import { readAgentSessionErrorRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
+import type { BotFolderMirror } from '#shared/bots/folders/bot-folder-mirror'
+import type { BotSidebarView } from '#shared/bots/sidebar/bot-sidebar-view'
+import type { BotListWaits } from '#shared/bots/automations/bot-list-waits'
 import { translate } from '../../i18n/mobile-i18n'
 
 /** What a link or count needs of a bot; every reader gets the full `PhoneBot`. */
@@ -74,6 +74,8 @@ export type HostBotsRead =
       connectorStatus?: ConnectorCloudStatus
       /** Its Orca Cloud answers an event in that event's thread, for an automation's results. */
       threadReplies?: boolean
+      /** Whether its Orca account has Microsoft Teams, where the host knows. */
+      teams?: boolean
     }
   | { kind: 'no-capability' }
   | { kind: 'unreadable' }

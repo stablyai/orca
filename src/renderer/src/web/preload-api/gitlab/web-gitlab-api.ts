@@ -1,8 +1,8 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import type { WebGitLabRuntimeMethod } from './web-gitlab-routes'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   createRuntimeGitLabApi,
   RuntimeCapabilityMissingError
@@ -11,12 +11,11 @@ import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   assertEnvironmentPairing,
   callEnvironmentEnvelope,
-  callRuntimeResult,
-  getRemoteRuntimeStatus
+  callRuntimeResult
 } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
 
-export type WebGitLabApi = NonNullable<PreloadApi['gl']>
+type WebGitLabApi = NonNullable<PreloadApi['gl']>
 
 export function createGitLabApi(): WebGitLabApi {
   // Tasks checks each project's MR list; overlapping checks for one pairing share a status, and nothing outlives it.
@@ -66,10 +65,6 @@ export function createGitLabApi(): WebGitLabApi {
           status.runtimeId
         )
       )
-    },
-    supportsCapability: async (capability) => {
-      const status = await getRemoteRuntimeStatus()
-      return status.capabilities?.includes(capability) === true
     }
   })
 }

@@ -1,4 +1,5 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type {
   ActiveRateLimitProvider,
@@ -136,7 +137,12 @@ export class ProviderUsageGate {
   }
 
   suspendReading(provider: GatedUsageProvider, reading: ProviderRateLimits | null): void {
-    if (reading && reading.updatedAt > 0 && reading.status !== 'fetching') {
+    if (
+      reading &&
+      reading.updatedAt > 0 &&
+      reading.status !== 'fetching' &&
+      !isUnattributedAntigravityReading(reading)
+    ) {
       this.suspendedReadings.set(provider, reading)
     }
   }

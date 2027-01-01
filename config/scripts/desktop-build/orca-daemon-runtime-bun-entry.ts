@@ -4,19 +4,17 @@ import {
   PROVIDER_SUPERVISOR_ENTRY,
   resolveOrcaInternalChildName
 } from '../../../src/shared/runtime/orcad-internal-child'
-import { enableZodJitlessForBunAot } from '../../../src/shared/schema/lazy-zod-schema'
 import { excludeReservedMemoryFromCoreDumps } from './orca-runtime-core-dump'
 
 declare const __ORCA_DAEMON_VERSION__: string
 
 excludeReservedMemoryFromCoreDumps()
-enableZodJitlessForBunAot()
 
 async function bootDaemon(): Promise<void> {
   if (process.argv[2] === PROVIDER_SUPERVISOR_ENTRY) {
     const { superviseProvider } =
       await import('../../../src/main/provider-process/provider-supervisor-entry')
-    superviseProvider()
+    await superviseProvider()
     return
   }
   if (process.argv[2] === '--identity') {

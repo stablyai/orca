@@ -10,7 +10,7 @@ export type AgentPromptLifecycle = {
   updatedAt: number
 }
 
-export type AgentPromptLifecyclesHost = {
+type AgentPromptLifecyclesHost = {
   /** The stale-working timer's display-only clear, while it stands. */
   getTitleDisplayClear(ptyId: string): TitleDisplayClear | null
   classifyTitle(ptyId: string, rawTitle: string): AgentStatus | null

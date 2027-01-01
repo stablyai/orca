@@ -1,9 +1,10 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { PLUGIN_ENUM_SINCE_KEY } from '../manifest/plugin-engine-floor-keys'
 import { PLUGIN_APPEARANCE_SINCE } from '../workers/plugin-host-api-appearance'
-import { PLUGIN_CHAT_INPUT_SINCE } from '../workers/plugin-host-api-chat-input'
 import { PLUGIN_HOST_API_1_8_SINCE } from '../workers/plugin-host-api-1-8'
 import { PLUGIN_HOST_API_1_9_SINCE } from '../workers/plugin-host-api-1-9'
+import { PLUGIN_HOST_API_1_12_SINCE } from '../workers/plugin-host-api-1-12'
 import {
   pluginFieldDoc,
   PLUGIN_HOST_ACTIONS_SINCE,
@@ -52,7 +53,7 @@ export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'automation:read': PLUGIN_HOST_API_1_8_SINCE,
   'automation:write': PLUGIN_HOST_API_1_8_SINCE,
   'history:read': PLUGIN_HOST_API_1_9_SINCE,
-  'chat:input': PLUGIN_CHAT_INPUT_SINCE
+  'chat:input': PLUGIN_HOST_API_1_12_SINCE
 }
 
 /** Format 1 capability names and what each now grants. `events:subscribe` split by event domain. */
@@ -65,15 +66,20 @@ export const PLUGIN_V1_CAPABILITY_ALIASES: ReadonlyMap<string, readonly PluginCa
 
 // Strict object (not a bare enum) so scoped fields can be added per-kind later
 // without changing the manifest shape.
-export const pluginCapabilitySchema = z
-  .object({
-    kind: z.enum(PLUGIN_CAPABILITY_KINDS).meta({
-      ...pluginFieldDoc('Capability granted on user consent.', PLUGIN_SCHEMA_SINCE_V1),
-      [PLUGIN_ENUM_SINCE_KEY]: PLUGIN_CAPABILITY_SINCE
+export const pluginCapabilitySchema = lazyZodSchema(() =>
+  z
+    .object({
+      kind: z.enum(PLUGIN_CAPABILITY_KINDS).meta({
+        ...pluginFieldDoc('Capability granted on user consent.', PLUGIN_SCHEMA_SINCE_V1),
+        [PLUGIN_ENUM_SINCE_KEY]: PLUGIN_CAPABILITY_SINCE
+      })
     })
-  })
-  .strict()
-  .meta({ id: 'Capability', description: 'A host API the plugin may call once the user consents.' })
+    .strict()
+    .meta({
+      id: 'Capability',
+      description: 'A host API the plugin may call once the user consents.'
+    })
+)
 
 export type PluginCapability = z.infer<typeof pluginCapabilitySchema>
 

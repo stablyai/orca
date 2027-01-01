@@ -1,5 +1,5 @@
-import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   adoptFileObservation,
   captureFileObservation

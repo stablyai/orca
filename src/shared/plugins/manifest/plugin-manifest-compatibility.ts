@@ -2,7 +2,7 @@ import type { PluginCatalogRelease } from '../catalog/plugin-catalog-release'
 import { satisfiesOrcaEngineRange } from './plugin-manifest'
 
 /** Newest manifest format this build reads. */
-export const PLUGIN_MANIFEST_VERSION_CURRENT = 2
+const PLUGIN_MANIFEST_VERSION_CURRENT = 2
 
 /** Lenient pre-read of a manifest the strict schema rejected. A plugin built for a newer Orca
  *  fails on fields this build has never heard of; naming the version gap is the useful fix. */

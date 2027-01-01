@@ -13,6 +13,7 @@ import {
 } from './agent-input-overlay-dismissal'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
+import { ignoreHeldKey } from './held-key-guard'
 import { keepItemFromStealingFocus } from './menu-item-focus-guard'
 import { useMenuPointerHighlight } from './menu-pointer-highlight'
 import {
@@ -151,6 +152,7 @@ function DropdownMenuItem({
   inset,
   variant = 'default',
   density,
+  onKeyDown,
   onPointerMove,
   onPointerLeave,
   ...props
@@ -186,6 +188,7 @@ function DropdownMenuItem({
         'data-[variant=account-row-action]:gap-1 data-[variant=account-row-action]:px-2.5 data-[variant=account-row-action]:text-xs data-[variant=account-row-action]:font-medium data-[variant=account-row-action]:focus:bg-transparent dark:data-[variant=account-row-action]:focus:bg-transparent',
         className
       )}
+      onKeyDown={variant === 'destructive' ? ignoreHeldKey(onKeyDown) : onKeyDown}
       onPointerMove={keepItemFromStealingFocus(onPointerMove)}
       onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}

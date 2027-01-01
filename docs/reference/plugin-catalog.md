@@ -166,5 +166,5 @@ For a README:
 Orca reads `orca-catalog.json` first and falls back to `orca-marketplace.json`. That older file is frozen: shipped clients reject any key they do not know, so it carries only `name`, `owner` and each plugin's `id`, `source`, `description` and `categories`, and leaves out plugins with a `source.path`, which those clients would install from the repository root. Generate it from `orca-catalog.json` rather than editing two files:
 
 ```sh
-node config/scripts/export-legacy-plugin-catalog.mjs orca-catalog.json orca-marketplace.json
+node config/scripts/plugin-authoring/content-validation/export-legacy-plugin-catalog.mjs orca-catalog.json orca-marketplace.json
 ```

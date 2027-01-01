@@ -8,7 +8,8 @@ import { pastePromptText } from './native-chat-pasted-skill-pills'
 export function useNativeChatPasteText(
   editor: Editor,
   scopeKey: string | undefined,
-  skills: NativeChatPastedSkills | undefined
+  skills: NativeChatPastedSkills | undefined,
+  readMentionHost: () => string | null | undefined
 ): (text: string) => void {
   const waits = useRef(new Set<() => void>())
   useLayoutEffect(() => {
@@ -21,15 +22,21 @@ export function useNativeChatPasteText(
   }, [editor, scopeKey, skills])
   return useCallback(
     (text) => {
-      const stop: (() => void) | undefined = pastePromptText(editor, text, skills, () => {
-        if (stop) {
-          waits.current.delete(stop)
+      const stop: (() => void) | undefined = pastePromptText(
+        editor,
+        text,
+        readMentionHost(),
+        skills,
+        () => {
+          if (stop) {
+            waits.current.delete(stop)
+          }
         }
-      })
+      )
       if (stop) {
         waits.current.add(stop)
       }
     },
-    [editor, skills]
+    [editor, skills, readMentionHost]
   )
 }

@@ -78,7 +78,7 @@ export class JournalSqlReaderLine {
 
   pinSlot(exclude?: ReaderSlot): ReaderSlot {
     const slot = this.slots
-      .filter((s) => this.canServe(s) && s !== exclude)
+      .filter((s) => this.canServe(s) && s !== exclude && !s.exportingTranscript)
       .toSorted(
         (a, b) => Number(a.opening) - Number(b.opening) || a.pendingCount - b.pendingCount
       )[0]

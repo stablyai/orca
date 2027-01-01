@@ -1,16 +1,16 @@
 import { useMemo } from 'react'
 import type { WorktreeMenuData } from './use-worktree-menu-data'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getCyclicProjectedWorktreeLineageIds,
   getLineageRenderInfo
-} from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+} from '#shared/sidebar-list/lineage/worktree-lineage-projection'
 import { readInlineFolderLineage } from '#shared/worktree/lineage/folder-lineage-parents'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { getEligibleWorktreeParents } from '../parenting/worktree-parent-candidates'
 import { useEligibleFolderParents } from '../parenting/use-eligible-folder-parents'
 import { useBotOwnerMatcher } from '@/components/bots/workspaces/use-worktree-bot'
-import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
+import { isTopLevelBotWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { EMPTY_CYCLIC_LINEAGE_IDS, hasWorktreeParentLink } from './worktree-context-menu-policy'
 
 /** The menu's parent facts: its links (a parent on another machine included), the parent to open,

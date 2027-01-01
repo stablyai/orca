@@ -6,8 +6,8 @@ import {
   stripMobileMarkdownMarkupTags
 } from './mobile-markdown-preview-tag-stripper'
 import { headingLine, withHeadingBreaks } from './mobile-markdown-image-token'
-import { decodeMarkdownEntity } from '../../../../../src/shared/text/html-entities'
-import { escapeRegex } from '../../../../../src/shared/text/regex-escaping'
+import { decodeMarkdownEntity } from '#shared/text/html-entities'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 export const RAW_LT = '\uE000ORCA_MD_ENTITY_RAW_LT\uE000'
 
@@ -136,7 +136,7 @@ export function attrValue(tag: string, name: string): string {
 const tagAttributesSource = `(?:[^<>"']|"[^"]*"|'[^']*')*`
 const imageTagPattern = new RegExp(`<img\\b${tagAttributesSource}>`, 'gi')
 
-export type HtmlImage = {
+type HtmlImage = {
   start: number
   end: number
   src: string

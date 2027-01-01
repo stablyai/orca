@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/execution-host/execution-host'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { useAppStore } from '@/store'
 import { createNativeChatSurfaceEntriesSelector } from './NativeChatSurfaceHost'
 

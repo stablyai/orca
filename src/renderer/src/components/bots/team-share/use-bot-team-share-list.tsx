@@ -9,6 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { botErrorMessage } from '../core/bot-presentation'
 import {
   teamSharePeople,
@@ -22,11 +23,15 @@ import {
 import { addBotTeamShare, resendBotTeamShare } from './bot-team-share-rpc'
 import { stagedName } from './BotTeamShareStagedChip'
 import { GiveAccessFacts, GiveAccessTile, giveAccessWords } from './give-access-confirm'
+import { useBotTeamEveryone, type BotTeamEveryoneRow } from './use-bot-team-everyone'
 import { useRemoveTeammateAccess, type TeammateAccessRemoval } from './use-remove-teammate-access'
 
 export type BotTeamShareList = {
-  /** The account the agent's host is signed in as; null while it isn't. */
+  /** The account the agent's host is signed in as; null while it isn't, and with `beyondTeam`. */
   owner: TeamShareOwner | null
+  /** "Everyone on the team"; none without a team, or while the host hasn't answered. */
+  everyone: BotTeamEveryoneRow | null
+  /** Added by hand; who has the agent from the team alone is behind `everyone`. */
   people: readonly TeamSharePerson[]
   query: string
   onQueryChange: (query: string) => void
@@ -50,17 +55,20 @@ export type BotTeamShareList = {
   onResend: (person: TeamSharePerson) => void
   /** A declined person, asked again under a new share id. */
   onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => Promise<boolean>
-  /** Someone besides the owner has access or an invite. */
-  othersListed: boolean
+  /** The team gives the agent now, so `people` are only those added by hand, without the owner. */
+  beyondTeam: boolean
 }
 
 export function useBotTeamShareList(
   bot: Bot,
   {
-    asksInPlace = false
+    asksInPlace = false,
+    readsTeam = true
   }: {
     /** The caller draws Give access itself from `giveAsk`; else it opens in the app's confirm. */
     asksInPlace?: boolean
+    /** Off for a list without the team's switch. */
+    readsTeam?: boolean
   } = {}
 ): BotTeamShareList {
   const t = useTranslate()
@@ -71,7 +79,8 @@ export function useBotTeamShareList(
   const [staged, setStaged] = useState<TeamShareSuggestion[]>([])
   const [sharing, setSharing] = useState(false)
   const account = useBotHostOrcaAccount(bot.hostId)
-  const removal = useRemoveTeammateAccess(bot)
+  const everyone = useBotTeamEveryone(bot, readsTeam)
+  const removal = useRemoveTeammateAccess(bot, everyone?.roles)
   const owner =
     account?.state === 'signed-in' && account.email
       ? { name: botAccountDisplayName(account) ?? account.email, email: account.email }
@@ -135,11 +144,26 @@ export function useBotTeamShareList(
     }
     return saved
   }
-  const people = teamSharePeople(bot.shares)
+  // Paused or not readable, the team gives nobody the agent: everybody who has it is listed then.
+  const beyondTeam =
+    readsTeam && everyone !== null && everyone.on && everyone.readable && !everyone.paused
+  const people = teamSharePeople(bot.shares).filter((person) => {
+    if (person.kind !== 'account' || !isTeamShareId(person.key)) {
+      return true
+    }
+    // Who declined is listed only to be asked again, once the host says they can be; who was asked
+    // again and has not answered, only in People.
+    return person.answer === 'declined'
+      ? !beyondTeam && everyone?.askAgain.includes(person.key)
+      : person.answer === 'pending'
+        ? !readsTeam
+        : !everyone
+  })
   return {
-    owner,
+    owner: beyondTeam ? null : owner,
+    everyone,
     people,
-    othersListed: people.length > 0,
+    beyondTeam,
     query,
     onQueryChange: setQuery,
     suggestions,

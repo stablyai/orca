@@ -69,6 +69,7 @@ export type ComposerCardActionProps = {
   onSmartJiraIssueSelect: ComposerGroups['issueSourceActions']['handleSmartJiraIssueSelect']
   onOpenJiraSettings: ComposerGroups['composerNavigationActions']['handleOpenJiraSettings']
   smartNameGitHubSourceContext?: ComposerGroups['sourceContextState']['selectedRepoGitHubSourceContext']
+  githubNumberChoice?: ComposerGroups['githubSubmitResolution']['numberChoice']
   smartNameJiraSourceContext?: ComposerGroups['sourceContextState']['smartNameJiraSourceContext']
   onClearSmartNameSelection: ComposerGroups['issueSourceActions']['handleClearSmartNameSelection']
   reuseEligibleBranch?: ComposerGroups['workspaceIdentityState']['reuseEligibleBranch']
@@ -92,6 +93,7 @@ export type ComposerCardActionProps = {
   canUseSparseCheckout: boolean
   sparsePresets: ComposerGroups['sparseCheckout']['presets']
   sparseSelectedPresetId: ComposerGroups['sparseCheckout']['selectedPresetId']
+  sparseSelectedPresetName: ComposerGroups['sparseCheckout']['selectedPresetName']
   onSparseSelectPreset: ComposerGroups['sparseCheckout']['select']
   sparseControlsEnabled?: boolean
 }

@@ -21,8 +21,11 @@ import {
   openAgentMcpRemoteLoopback
 } from '@/runtime/mcp-servers/remote-oauth-loopback'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
-import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
-import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
+import { openConnectorPageIn } from '@/lib/bots/connectors/connector-page-browser-open'
+import {
+  connectorBrowserChoices,
+  type ConnectorBrowser
+} from '@/lib/bots/connectors/connector-page-browser-policy'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { isMcpServerTypedFailureCode } from '../../../../../shared/mcp-servers/mcp-servers'
 import {

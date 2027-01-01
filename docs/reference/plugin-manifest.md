@@ -251,7 +251,7 @@ A host API the plugin may call once the user consents.
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
-| `kind` | `"workspace:read"` \| `"workspace:write"` \| `"agent:read"` \| `"agent:launch"` \| `"terminal:send"` \| `"terminal:read"` \| `"notifications:show"` \| `"storage:own"` \| `"secrets:own"` \| `"settings:own"` \| `"appearance:write"` \| `"workspace:create"` \| `"automation:read"` \| `"automation:write"` \| `"history:read"` \| `"chat:input"` | yes | 1.4.160 | Capability granted on user consent. Since 1.4.245: `"agent:read"`, `"storage:own"`, `"secrets:own"`. Since 1.4.248: `"workspace:write"`, `"agent:launch"`, `"terminal:read"`. Since 1.4.251: `"appearance:write"`. Since 1.4.259: `"workspace:create"`, `"automation:read"`, `"automation:write"`, `"history:read"`. Since 1.4.328: `"chat:input"`. |
+| `kind` | `"workspace:read"` \| `"workspace:write"` \| `"agent:read"` \| `"agent:launch"` \| `"terminal:send"` \| `"terminal:read"` \| `"notifications:show"` \| `"storage:own"` \| `"secrets:own"` \| `"settings:own"` \| `"appearance:write"` \| `"workspace:create"` \| `"automation:read"` \| `"automation:write"` \| `"history:read"` \| `"chat:input"` | yes | 1.4.160 | Capability granted on user consent. Since 1.4.245: `"agent:read"`, `"storage:own"`, `"secrets:own"`. Since 1.4.248: `"workspace:write"`, `"agent:launch"`, `"terminal:read"`. Since 1.4.251: `"appearance:write"`. Since 1.4.259: `"workspace:create"`, `"automation:read"`, `"automation:write"`, `"history:read"`. Since 1.4.330: `"chat:input"`. |
 
 ## Screenshot
 

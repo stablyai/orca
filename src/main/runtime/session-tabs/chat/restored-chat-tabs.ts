@@ -3,21 +3,29 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { SessionTabsPublication } from '../publication/session-tabs-publication'
 import type { ChatTabChange } from './agent-session-tab-layout'
+import { finishInterruptedChatMoves } from './interrupted-chat-moves'
 import type { LocalChatTabs } from './local-chat-tabs'
 import { restoredChatTabChanges } from './restored-chat-tab-changes'
 import { filterRestorableStartupChatTabChanges } from './startup-chat-tab-batch'
+import type { StructuredSessionLocations } from './structured-session-locations'
 import type { StructuredSessionStartup } from './structured-session-startup'
 import type { VisibleChatTabs } from './visible-chat-tabs'
 import type { WorkspaceChatRecords } from './workspace-chat-records'
+import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
 
-export type RestoredChatTabsHost = {
+type RestoredChatTabsHost = {
   readonly startup: StructuredSessionStartup
   readonly workspaceChatRecords: WorkspaceChatRecords
   readonly visibleTabs: VisibleChatTabs
   readonly localChatTabs: LocalChatTabs
+  readonly locations: StructuredSessionLocations
   getPublication(): SessionTabsPublication
   getStore(): RuntimeStore | null
+  /** The chats whose tabs were saved when this run started. */
+  readonly savedAtStart: ReadonlySet<string>
   hydrateSavedTabs(): void
+  takesTabs(workspaceId: string): boolean
+  applyLayoutCommand: WorkspaceLayouts['applyLayoutCommand']
   changeSavedTabs(
     batch: ReturnType<typeof filterRestorableStartupChatTabChanges>,
     eligible: (change: ChatTabChange) => boolean
@@ -42,9 +50,23 @@ export class RestoredChatTabs {
       )
     }
     await host?.tabs.seedSessionTabs()
+    const savedTabs = () =>
+      this.host.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs ?? {}
+    await finishInterruptedChatMoves(
+      {
+        locations: this.host.locations,
+        records: this.host.workspaceChatRecords,
+        takesTabs: (workspaceId) => this.host.takesTabs(workspaceId),
+        savedTabs,
+        applyLayoutCommand: (command) => this.host.applyLayoutCommand(command)
+      },
+      host?.tabs.listSessionTabs() ?? []
+    )
+    // Read after the wait: a repair or a person may have moved a chat.
+    const sessions = host?.tabs.listSessionTabs() ?? []
     this.host.hydrateSavedTabs()
     // Every session here is of an agent this host registered: its store holds no other agent's records.
-    const restored = (host?.tabs.listSessionTabs() ?? []).flatMap((session) => {
+    const restored = sessions.flatMap((session) => {
       let sessionId = session.sessionId
       while (sessionId.startsWith('agent-session:')) {
         sessionId = sessionId.slice('agent-session:'.length)
@@ -52,9 +74,10 @@ export class RestoredChatTabs {
       return [{ ...session, agent: session.agent, sessionId }]
     })
     const changes = restoredChatTabChanges(
-      this.host.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs ?? {},
+      savedTabs(),
       host,
       restored,
+      this.host.savedAtStart,
       (id) => this.host.localChatTabs.isPresented(id)
     )
     await this.host.changeSavedTabs(

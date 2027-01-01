@@ -1,5 +1,13 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { McpServerAdd } from '#shared/rpc-contract/mcp-servers-params'
+import { installFakeAppEnvironment } from '../../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { readMcpHostList } from '../../../../mcp-servers/mcp-host-list'
+import { initOrcaProfilePaths } from '../../../../orca-profiles/profile-storage-paths'
 import type { RpcContext } from '../../core'
+import { readClientWriteAnswer } from '../client-writes/client-write-answers'
 import { MCP_SERVER_METHODS } from './mcp-servers'
 
 const connect = MCP_SERVER_METHODS.find((method) => method.name === 'mcpServers.connect')
@@ -33,6 +41,32 @@ describe('mcpServers.connect', () => {
       await expect(connect!.handler(params, context)).rejects.toMatchObject({
         code: 'mcp_server_not_for_caller'
       })
+    }
+  })
+})
+
+describe('mcpServers.add', () => {
+  it('finishes for a phone whose line dropped and tells it the one server it added', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'mcp-add-lost-reply-'))
+    try {
+      installFakeAppEnvironment({ getPath: () => userData })
+      initOrcaProfilePaths()
+      const add = MCP_SERVER_METHODS.find((method) => method.name === 'mcpServers.add')
+      const line = new AbortController()
+      const phone = pairedContext({ pairedDeviceId: 'phone', signal: line.signal })
+      Object.assign(phone, {
+        runtime: { parts: { events: { notifyMcpServersChanged: () => {} } } }
+      })
+      const params = McpServerAdd.parse({ source: 'npx my-server', clientWriteId: 'write-1' })
+      const adding = add!.handler(params, phone)
+      line.abort()
+      await expect(adding).resolves.toMatchObject({ server: { name: 'my' } })
+      await expect(
+        readClientWriteAnswer('mcpServers.add', 'write-1', phone)
+      ).resolves.toMatchObject({ server: { name: 'my' } })
+      expect((await readMcpHostList()).servers.map((server) => server.name)).toEqual(['my'])
+    } finally {
+      await rm(userData, { recursive: true, force: true })
     }
   })
 })

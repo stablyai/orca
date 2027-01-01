@@ -1,7 +1,7 @@
 // The mark on a host-list entry that a plugin added; the plugin's sync owns every marked entry.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { McpServer } from '../../shared/mcp-servers/mcp-servers'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { McpServer } from '#shared/mcp-servers/mcp-servers'
 import { McpServersError } from './mcp-servers-error'
 
 /** Which plugin added an entry, under which of its server names; `unsorted` asks the next sync to

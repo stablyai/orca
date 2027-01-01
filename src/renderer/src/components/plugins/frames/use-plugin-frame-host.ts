@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { FRAME_EVENTS } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
+import { FRAME_EVENTS } from '#shared/plugins/frames/plugin-frame-bridge'
 import {
   PLUGIN_FRAME_IPC_CHANNEL,
   PLUGIN_FRAME_KEY_CHANNEL
-} from '../../../../../shared/plugins/frames/plugin-frame-guest'
-import { pluginEvent } from '../../../../../shared/plugins/frames/plugin-protocol'
-import { pluginPanelPushSchema } from '../../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+} from '#shared/plugins/frames/plugin-frame-guest'
+import { pluginEvent } from '#shared/plugins/frames/plugin-protocol'
+import { pluginPanelPushSchema } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
   createPluginFrameEnvelopeHandler,
   createPluginFrameMessageHandler,
@@ -23,8 +23,6 @@ import { usePluginFrameThemeSync } from './use-plugin-panel-theme-revision'
 /** Wires one plugin frame (panel or editor, iframe or guest): message host, watchdog and live theme. */
 export function usePluginFrameHost(options: {
   surface: 'panel' | 'editor'
-  /** The guest is a development folder's: it may call proposed methods. */
-  dev?: boolean
   frameRef: RefObject<PluginFrameElement | null>
   /** Changes whenever a new document mounts; null while none is ready. */
   frameKey: string | null
@@ -43,7 +41,6 @@ export function usePluginFrameHost(options: {
 }): { onFrameLoad: () => void } {
   const {
     surface,
-    dev,
     frameRef,
     frameKey,
     sessionToken,
@@ -87,7 +84,6 @@ export function usePluginFrameHost(options: {
     let active = true
     const hostOptions = {
       surface,
-      allowProposed: dev,
       getFrameWindow,
       getSessionToken: () => sessionTokenRef.current,
       isActive: () => active,
@@ -142,7 +138,6 @@ export function usePluginFrameHost(options: {
   }, [
     consumeHostActivation,
     declarative,
-    dev,
     editor,
     frameKey,
     frameRef,

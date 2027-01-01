@@ -13,3 +13,8 @@ useDefaultAndroidSdkVersions()
 android {
   namespace 'expo.modules.orcacrashcapture'
 }
+
+dependencies {
+  implementation 'com.google.protobuf:protobuf-javalite:4.37.1'
+  testImplementation 'junit:junit:4.13.2'
+}

@@ -1,9 +1,11 @@
+import { pluginHomes } from './plugin-agent-home-install'
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -127,6 +129,10 @@ describe('managed hook selection', () => {
     hashes._internals.resetForTesting()
     testHome = mkdtempSync(join(tmpdir(), 'orca-hook-controls-v3-'))
     mockedHome.current = testHome
+    vi.stubEnv('PI_CODING_AGENT_DIR', undefined)
+    vi.stubEnv('PI_CONFIG_DIR', undefined)
+    vi.stubEnv('PRIME_AGENT_CODING_AGENT_DIR', undefined)
+    vi.stubEnv('OPENCODE_CONFIG_DIR', undefined)
     vi.stubEnv('CLAUDE_CONFIG_DIR', join(testHome, '.claude'))
     vi.stubEnv('KIMI_CODE_HOME', '')
     vi.stubEnv('CODEX_HOME', join(testHome, '.codex'))
@@ -158,6 +164,118 @@ describe('managed hook selection', () => {
     }
     testHome = ''
     mockedHome.current = ''
+  })
+  it('reports a failed removal even when the agent had no install result', async () => {
+    const file = join(testHome, '.pi', 'agent', 'extensions', 'orca-agent-status.ts')
+    mkdirSync(file, { recursive: true })
+    const result = await applyAgentStatusHooksEnabled(
+      true,
+      { ...allSelected, disabledTuiAgents: ['pi'] },
+      { agents: ['pi'] }
+    )
+    expect(result).toMatchObject([{ agent: 'pi', state: 'error' }])
+  })
+  it('keeps Claude hooks when only Claude Agent Teams is hidden', async () => {
+    const statuses = await applyAgentStatusHooksEnabled(
+      true,
+      { ...allSelected, agentCmdOverrides: overrides, disabledTuiAgents: ['claude-agent-teams'] },
+      { agents: ['claude'] }
+    )
+    expect(statuses).toMatchObject([{ agent: 'claude', managedHooksPresent: true }])
+  })
+  function usePluginBins(agents: readonly string[]) {
+    const bin = join(testHome, 'bin')
+    vi.stubEnv('PATH', bin)
+    vi.stubEnv('HOME', testHome)
+    vi.stubEnv('USERPROFILE', testHome)
+    vi.stubEnv('XDG_CONFIG_HOME', undefined)
+    vi.stubEnv('SHELL', '/bin/bash')
+    for (const agent of agents) {
+      createFakeBin(bin, agent)
+    }
+  }
+
+  it('restores only standard homes and defers custom commands and folder variables', async () => {
+    usePluginBins(['pi'])
+    const dir = join(testHome, '.pi', 'agent')
+    const custom = join(testHome, 'custom')
+    mkdirSync(dir, { recursive: true })
+    mkdirSync(custom)
+    const enable = async (settings = {}) => {
+      await installManagedAgentHooks({ ...allSelected, ...settings }, { agents: ['pi'] })
+      return [dir, custom].filter((path) => existsSync(join(path, 'extensions')))
+    }
+    expect(await enable({ agentCmdOverrides: { pi: '"pi"' } })).toEqual([])
+    expect(await enable({ agentDefaultEnv: { pi: { PI_CODING_AGENT_DIR: custom } } })).toEqual([])
+    expect(
+      await enable({ agentDefaultEnv: { pi: { HOME: custom, USERPROFILE: custom } } })
+    ).toEqual([])
+    vi.stubEnv('PI_CODING_AGENT_DIR', '')
+    expect(await enable()).toEqual([])
+    vi.stubEnv('PI_CODING_AGENT_DIR', undefined)
+    if (process.platform !== 'win32') {
+      const profile = join(testHome, '.bash_profile')
+      writeFileSync(profile, 'export PI_CODING_AGENT_DIR="$(pick_dir)"')
+      expect(await enable()).toEqual([])
+      writeFileSync(
+        profile,
+        'PATH="$HOME/.local/bin:$PATH"\nalias ll="ls -l"\nexport PI_CODING_AGENT_DIR_BACKUP=old\n'
+      )
+    }
+    expect(await enable()).toEqual([dir])
+  })
+
+  it('does not recreate an OpenCode home moved between discovery and writing', async () => {
+    usePluginBins(['opencode'])
+    const config = join(testHome, '.config', 'opencode')
+    mkdirSync(config, { recursive: true })
+    const files = await pluginHomes(['opencode'], allSelected)
+    renameSync(config, join(testHome, 'moved'))
+    expect(
+      files.opencode?.write((error) => {
+        throw error
+      })
+    ).toBe('missing')
+    expect(existsSync(config)).toBe(false)
+  })
+
+  it('removes only marked plugin files and restores them without opening a terminal', async () => {
+    const agents = ['pi', 'omp', 'prime-agent', 'opencode', 'opencode2'] as const
+    usePluginBins(agents)
+    const paths = ['.pi', '.omp', '.prime'].map((name) => {
+      const dir = join(testHome, name, 'agent')
+      mkdirSync(dir, { recursive: true })
+      return join(dir, 'extensions', 'orca-agent-status.ts')
+    })
+    const config = join(testHome, '.config', 'opencode')
+    mkdirSync(config, { recursive: true })
+    const tui = join(config, 'tui.json')
+    writeFileSync(tui, '{"plugin":["mine"]}')
+    for (const name of ['opencode', 'opencode2']) {
+      paths.push(join(config, 'plugins', `orca-${name}-status.js`))
+    }
+    await applyAgentStatusHooksEnabled(true, allSelected, { agents })
+    expect(paths.filter(existsSync)).toEqual(paths)
+    const mine = join(testHome, '.pi', 'agent', 'extensions', 'orca-titlebar-spinner.ts')
+    writeFileSync(mine, 'my own extension')
+    await applyAgentStatusHooksEnabled(false, allSelected, { agents })
+    expect(paths.filter(existsSync)).toEqual([])
+    expect(JSON.parse(readFileSync(tui, 'utf8')).plugin).toEqual(['mine'])
+    await applyAgentStatusHooksEnabled(true, allSelected, { agents })
+    expect(paths.filter(existsSync)).toEqual(paths)
+    expect(readFileSync(mine, 'utf8')).toBe('my own extension')
+  })
+
+  it('keeps OpenCode 2 when removing only OpenCode', async () => {
+    const plugins = join(testHome, '.config', 'opencode', 'plugins')
+    mkdirSync(plugins, { recursive: true })
+    const first = join(plugins, 'orca-opencode-status.js')
+    const second = join(plugins, 'orca-opencode2-status.js')
+    for (const file of [first, second]) {
+      writeFileSync(file, '// ORCA_AGENT_HOOK_PORT')
+    }
+    await applyAgentStatusHooksEnabled(false, allSelected, { agents: ['opencode'] })
+    expect([first, second].filter(existsSync)).toEqual([second])
   })
   const admitted: AgentHookConsentGlobalSettings = {
     agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['kimi', 'openclaude'] }

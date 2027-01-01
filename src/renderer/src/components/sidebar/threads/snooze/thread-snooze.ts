@@ -63,7 +63,7 @@ export function forgetAnsweredRequests(record: SavedThread, thread: SidebarThrea
   return ids === record.snoozedPromptIds ? record : { ...record, snoozedPromptIds: ids }
 }
 
-export function pendingThreadRequests(thread: SidebarThread): string[] {
+function pendingThreadRequests(thread: SidebarThread): string[] {
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
   return pendingRequestIds(entry, thread.latestTimestamp)
 }
@@ -122,6 +122,16 @@ function hasNewWorkerRequest(old: WorkerRequests, item: WorkerRequests): boolean
     (item.input !== undefined && item.input > (old.input ?? -1)) ||
     !!(known && item.prompts?.some((id) => !known.includes(id)))
   )
+}
+
+export function hasNewWorkerRequests(
+  prior: readonly WorkerRequests[] = [],
+  pending: readonly WorkerRequests[] = []
+): boolean {
+  return pending.some((item) => {
+    const old = prior.find((known) => known.pane === item.pane)
+    return !old || hasNewWorkerRequest(old, item)
+  })
 }
 
 /** An approval can precede its worker pane. Learn that first prompt, then wake on a change. */

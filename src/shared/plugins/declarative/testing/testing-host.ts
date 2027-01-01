@@ -124,7 +124,7 @@ export function createMockHost(
   const data = createMockPluginData(options)
   const surfaceMethods: Record<Surface, readonly PluginHostMethodName[]> = {
     // The plugin under test is a development plugin, which may call proposed methods.
-    panel: pluginFrameMethodsFor('panel', true, true),
+    panel: pluginFrameMethodsFor('panel', true),
     worker: pluginHostMethodsFor('worker', true)
   }
   const calls: MockHostCall[] = []

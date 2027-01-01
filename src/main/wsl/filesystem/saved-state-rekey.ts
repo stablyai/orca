@@ -33,7 +33,7 @@ export type SavedStateRekey = {
   worktreeIds: Map<string, string>
 }
 
-export type RekeyScope = { repoIds: readonly string[]; folderWorkspaceIds: readonly string[] }
+type RekeyScope = { repoIds: readonly string[]; folderWorkspaceIds: readonly string[] }
 
 export function rekeySavedState(
   saved: PersistedState,

@@ -9,15 +9,12 @@ import {
 } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../../store/index'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  DiscoveredSkill,
-  SkillDiscoveryResult
-} from '../../../../../../shared/skills/discovery/skills'
-import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
-import { nativeChatSkillsForAgent } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { DiscoveredSkill, SkillDiscoveryResult } from '#shared/skills/discovery/skills'
+import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
+import { nativeChatSkillsForAgent } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
+import { readSkillDiscovery } from '@/runtime/skills/configuration/runtime-skills-client'
 import { createPaneDiscoveryCache } from './native-chat-skill-discovery-cache'
 import {
   isNativeChatSkillDiscoveryAwaitingDirectory,
@@ -87,12 +84,17 @@ export function useNativeChatSkills(
   terminalTabId: string,
   enabled = false,
   launchWorktreeId?: string,
-  /** The machine of a launch in no workspace yet, whose own skills it lists. */
-  launchHost?: RuntimeClientTarget
+  launchHostId?: ExecutionHostId,
+  launchRepoId?: string
 ): NativeChatSkillDiscovery {
   // Closed is the common state, so the tab-map subscription only runs while the picker is open.
   const inputs = useAppStore(
     useShallow(enabled ? selectNativeChatSkillStateInputs : selectNoSkillStateInputs)
+  )
+  const launchContext = useMemo(
+    () =>
+      launchHostId || launchRepoId ? { hostId: launchHostId, repoId: launchRepoId } : undefined,
+    [launchHostId, launchRepoId]
   )
   const resolvedContext = useMemo(
     () =>
@@ -101,10 +103,10 @@ export function useNativeChatSkills(
             inputs,
             terminalTabId,
             launchWorktreeId,
-            launchHost
+            launchContext
           )
         : null,
-    [inputs, terminalTabId, launchWorktreeId, launchHost]
+    [inputs, terminalTabId, launchWorktreeId, launchContext]
   )
   const contextKey = resolvedContext?.key ?? null
   const executionHostKind = resolvedContext?.executionHostKind ?? null
@@ -259,14 +261,14 @@ export function useNativeChatSkills(
       selectNativeChatSkillStateInputs(useAppStore.getState()),
       terminalTabId,
       launchWorktreeId,
-      launchHost
+      launchContext
     )
     // None while the chat's folder is still awaited, which is no read.
     const result = context ? paneDiscoveryCache.get(context.key) : undefined
     return result
       ? { skills: nativeChatSkillsForAgent(agent, result), home: scannedHome(result) }
       : undefined
-  }, [agent, launchHost, launchWorktreeId, paneDiscoveryCache, terminalTabId])
+  }, [agent, launchContext, launchWorktreeId, paneDiscoveryCache, terminalTabId])
   return useMemo(
     () => ({
       status: effectiveState.status,
@@ -309,13 +311,10 @@ function getOrStartDiscovery(
   }
   // Local runtime.call ignores timeoutMs; enforce a renderer deadline so stalled scans cannot load forever.
   const request = withDiscoveryTimeout(
-    callRuntimeRpc<SkillDiscoveryResult>(
+    readSkillDiscovery(
       context.runtimeTarget,
-      'skills.discover',
       refresh ? { ...context.discoveryTarget, refresh: true } : context.discoveryTarget,
-      {
-        timeoutMs: DISCOVERY_TIMEOUT_MS
-      }
+      DISCOVERY_TIMEOUT_MS
     ),
     DISCOVERY_BACKSTOP_TIMEOUT_MS
   ).finally(() => {

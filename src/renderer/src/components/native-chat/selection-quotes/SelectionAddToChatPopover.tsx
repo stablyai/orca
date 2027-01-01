@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
 import { useTranslate } from '@/i18n/use-translate'
-import { isSelectionChangeFromCopyClamp } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { isSelectionChangeFromCopyClamp } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 import { isSameSelection, readSelectionEnds } from './selection-ends'
 import {
   SELECTION_POPOVER_PADDING,

@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { Editor } from '@tiptap/core'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { useAppStore } from '@/store'
 import {
   readNativeChatComposerDraft,
@@ -15,10 +15,10 @@ import {
   getAgentSlashCommands,
   type NativeChatSessionSkill,
   type SlashCommandSuggestion
-} from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
-import type { SkillDiscoveryTarget } from '../../../../../../shared/skills/discovery/skills'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/native-chat/input/commands/native-chat-slash-commands'
+import type { SkillDiscoveryTarget } from '#shared/skills/discovery/skills'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useNativeChatPickerState } from '../pickers/use-native-chat-picker-state'
 import { useNativeChatSkills } from '../pickers/use-native-chat-skills'
 import {
@@ -35,7 +35,7 @@ const discover = vi.hoisted(() => vi.fn())
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: discover }))
 
 const SCOPE = 'pasted-skills'
-const LOCAL = { kind: 'local' } as const
+const readMentionHost = () => undefined
 const HOME = '/home/me/.agents/skills'
 let editor: Editor
 
@@ -63,7 +63,7 @@ type PromptOptions = {
   initial?: string
   agentCommands?: readonly SlashCommandSuggestion[]
   sessionSkills?: readonly NativeChatSessionSkill[]
-  launchHost?: RuntimeClientTarget
+  launchHostId?: ExecutionHostId
   /** The chat of this tab, in place of a launch panel. */
   tabId?: string
 }
@@ -76,7 +76,7 @@ function mountPrompt(
     agentCommands = getAgentSlashCommands(agent),
     sessionSkills,
     tabId = '',
-    launchHost = tabId ? undefined : LOCAL
+    launchHostId = tabId ? undefined : 'local'
   }: PromptOptions = {}
 ) {
   editor = new Editor({
@@ -90,6 +90,7 @@ function mountPrompt(
     adopted: { current: undefined },
     applyPosition: () => {},
     textPositions: {} as Parameters<typeof createNativeChatPromptInput>[0]['textPositions'],
+    readMentionHost,
     pasteText: (text) => hook.result.current.paste(text)
   })
   const textareaRef = { current: input as NativeChatComposerInput }
@@ -101,7 +102,7 @@ function mountPrompt(
       const picker = useNativeChatPickerState({
         agent,
         terminalTabId: tabId,
-        launchHost,
+        launchHostId,
         draftScopeKey: scope,
         draft,
         caret,
@@ -115,7 +116,7 @@ function mountPrompt(
         setCaret,
         setActiveSuggestion: () => {}
       })
-      const paste = useNativeChatPasteText(editor, scope, picker.pastedSkills)
+      const paste = useNativeChatPasteText(editor, scope, picker.pastedSkills, readMentionHost)
       return { picker, paste, setDraft, setCaret }
     },
     { initialProps: { scope: SCOPE } }
@@ -294,9 +295,9 @@ it('knows a skill by every folder that links to it, and by no other', async () =
   expect(shown()).toBe('[/s1] /s1 (~/old/s1/SKILL.md) ')
 })
 
-it.each([LOCAL, { kind: 'environment', environmentId: 'remote' } as const])(
-  'lists no project’s skills before a workspace is chosen, on $kind',
-  async (launchHost) => {
+it.each(['local', 'runtime:remote'] as const)(
+  'lists no project’s skills before a workspace is chosen, on %s',
+  async (launchHostId) => {
     discover.mockImplementation(
       async (_target: unknown, _method: string, { sourceKinds }: SkillDiscoveryTarget) => {
         const result = scan('s1', 'only-in-other-repo')
@@ -309,7 +310,7 @@ it.each([LOCAL, { kind: 'environment', environmentId: 'remote' } as const])(
         }
       }
     )
-    const prompt = mountPrompt('openclaude', { launchHost })
+    const prompt = mountPrompt('openclaude', { launchHostId })
     await prompt.paste('/only-in-other-repo /s1 ')
     expect(shown()).toBe('/only-in-other-repo [/s1] ')
   }

@@ -1,4 +1,4 @@
-import { HTML_BLOCK_TAG } from '../../../../../src/shared/markdown/markdown-code-span-scanner'
+import { HTML_BLOCK_TAG } from '#shared/markdown/markdown-code-span-scanner'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { isTableSeparator } from './markdown-table-rows'
 
@@ -28,7 +28,7 @@ export type ParsedListItem = {
 }
 
 /** An item's blocks after one of its nested lists, kept in order among its children. */
-export type BlocksAfterList = { blocksAfterList: ListBlockLine[] }
+type BlocksAfterList = { blocksAfterList: ListBlockLine[] }
 
 export type ListChild = ParsedListItem | BlocksAfterList
 
@@ -37,7 +37,7 @@ export function isBlocksAfterList(child: ListChild): child is BlocksAfterList {
 }
 
 /** A tab indents as far as four spaces, so mixed indentation still nests the way it looks. */
-export function indentationWidth(value: string): number {
+function indentationWidth(value: string): number {
   return value.replace(/\t/g, '    ').length
 }
 

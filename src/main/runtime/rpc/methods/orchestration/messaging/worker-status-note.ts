@@ -3,9 +3,9 @@
 import {
   isOrcaSessionId,
   parseOrcaSessionAddress
-} from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '#shared/rpc-contract/orchestration/orchestration-params'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
@@ -15,7 +15,7 @@ import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
 import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import type { SendRecipientWarning } from './recipient-routing'
 
-export type WorkerStatusNoteReceipt = {
+type WorkerStatusNoteReceipt = {
   recorded: {
     taskId: string
     dispatchId: string
@@ -63,7 +63,7 @@ function sameOrcaSession(a: string | null | undefined, b: string | null | undefi
 }
 
 /** Whether `to` addresses the worker's own coordinator (its Run, creator Dispatch, or creator chat/terminal). */
-export function isWorkerOwnCoordinatorTarget(
+function isWorkerOwnCoordinatorTarget(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   to: string

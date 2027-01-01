@@ -9,6 +9,7 @@ import { commandTurnsByBody } from '../../../../shared/agent-session/requests/st
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   hostContinueRejectionCause,
+  unsentContinueTag,
   usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut,
@@ -41,17 +42,37 @@ const isFailedTurn = (
   agentTurnVerdict({ state: turn!.state, outcome: readAgentJournalTurnOutcome(turn!) }) ===
     'failure'
 
-type Failure = { cause: HostUsageLimitOnwardCause; resetsAt?: number }
+type Failure = { cause: HostUsageLimitOnwardCause; resetsAt?: number; noSubscription?: boolean }
 
-function turnSignedOut(state: JournalSqlStatusContext, turnItemId: string, floor: number): boolean {
+function turnSignedOut(
+  state: JournalSqlStatusContext,
+  turnItemId: string,
+  floor: number
+): Failure | undefined {
   const row = state.scope.db
     .prepare(
-      `SELECT 1 AS hit FROM journal_items INDEXED BY journal_items_signed_out
+      `SELECT json_extract(payload_json,'$.body.failure.noSubscription') AS no_subscription
+      FROM journal_items INDEXED BY journal_items_signed_out
       WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
         AND signed_out=1 ${floor ? 'AND sequence>?' : ''} LIMIT 1`
     )
     .get(...state.scope.prefix, turnItemId, ...(floor ? [floor] : []))
-  return row ? (state.scope.examined(row), true) : false
+  if (!row) {
+    return undefined
+  }
+  state.scope.examined(row)
+  return { cause: 'signed-out', noSubscription: Boolean(row.no_subscription) }
+}
+
+function noSubscriptionStop(
+  state: JournalSqlStatusContext,
+  head: Failure,
+  limitedTurnItemId: string
+): Pick<NonNullable<HostUsageLimitCut['signedOut']>, 'noSubscription'> {
+  const accountId = head.noSubscription && state.itemLaunchAccount(limitedTurnItemId)?.accountId
+  return head.noSubscription
+    ? { noSubscription: accountId ? { limitedAccountId: accountId } : {} }
+    : {}
 }
 
 function failedContinueOpener(
@@ -77,11 +98,11 @@ function failedContinueOpener(
     fence = input.fence
   } else {
     const turn = readAgentJournalTurn(item.body)
-    if (
-      !turn?.userItemId ||
-      !isFailedTurn(turn) ||
-      (!classified && !turnSignedOut(state, item.itemId, floor))
-    ) {
+    if (!turn?.userItemId || !isFailedTurn(turn)) {
+      return null
+    }
+    classified ??= turnSignedOut(state, item.itemId, floor)
+    if (!classified) {
       return null
     }
     const alias = state.scope.db
@@ -99,7 +120,6 @@ function failedContinueOpener(
     at = item.recoveredAt ?? turn.completedAt ?? input.submittedAt
     fence = state.itemFence(item.itemId) ?? input.fence
   }
-  classified ??= { cause: 'signed-out' }
   const tag =
     input.origin === 'host'
       ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
@@ -158,9 +178,10 @@ function resolveSwitchedContinueRoot(
       ...(head.fence !== undefined && { fence: head.fence }),
       ...(head.cause !== 'signed-out' && {
         cause: head.cause,
-        ...(head.cause === 'model-unavailable' && { model: head.input.options?.model }),
-        ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId })
+        ...(head.cause === 'model-unavailable' && { model: head.input.options?.model })
       }),
+      ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId }),
+      ...noSubscriptionStop(state, head, ptr.turnItemId),
       ...(head.resetsAt !== undefined && { resetsAt: head.resetsAt })
     }
   }
@@ -204,11 +225,10 @@ export function readJournalSqlSignedOutContinue(
       ? undefined
       : quota
         ? { cause: 'quota', resetsAt: quota.resetsAt }
-        : turnSignedOut(state, id, floor)
-          ? { cause: 'signed-out' }
-          : isAgyTurn(id) && readJournalSqlTurnPredictionDenied(state, id, floor)
+        : (turnSignedOut(state, id, floor) ??
+          (isAgyTurn(id) && readJournalSqlTurnPredictionDenied(state, id, floor)
             ? { cause: 'prediction-denied' }
-            : undefined
+            : undefined))
   if (boundary.kind === 'turn' && !failure) {
     return null
   }
@@ -244,7 +264,13 @@ export function readJournalSqlSignedOutContinue(
       state.select({ kind: 'users', floor, before: beforePosition })[Symbol.iterator](),
       undefined,
       ({ item }) =>
-        openerKeys.has(item.itemId) || isJournalSqlSkippedRequestRow(state, item, commands)
+        openerKeys.has(item.itemId) ||
+        isJournalSqlSkippedRequestRow(
+          state,
+          item,
+          commands,
+          (send) => unsentContinueTag(send) === head.tag
+        )
     )
     if (scan.kind !== 'found') {
       return null
@@ -269,7 +295,12 @@ export function readJournalSqlSignedOutContinue(
         ...(fence === undefined ? {} : { fence }),
         resetsAt: limit.resetsAt,
         turnEndedAt: prevTurn.completedAt ?? prev.item.recoveredAt,
-        signedOut: { at: head.at, ...(head.fence !== undefined ? { fence: head.fence } : {}) }
+        signedOut: {
+          at: head.at,
+          ...(head.fence !== undefined ? { fence: head.fence } : {}),
+          ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId }),
+          ...noSubscriptionStop(state, head, prev.item.itemId)
+        }
       }
     }
     const prior = failedContinueOpener(state, prev, floor)

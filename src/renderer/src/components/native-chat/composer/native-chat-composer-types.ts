@@ -1,6 +1,5 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { NativeChatAfterStopSend } from './submit/native-chat-composer-target'
 import type { NativeChatOptimisticSendOutcome } from '../session/terminal/delivery/native-chat-optimistic-send-outcome'
 import type { NativeChatLocalCommandAnswer } from '../session/options/terminal/use-native-chat-local-command-answer'
@@ -103,6 +102,8 @@ export type NativeChatComposerProps = {
   onStop?: () => void
   /** False while Escape must not stop the turn, e.g. a new bot's first turn: only the Stop button does. */
   escapeStops?: boolean
+  /** The running turn, where the host names it: Escape's first press only counts for this one. */
+  turnId?: string | null
   /** Render an optimistic echo until the real transcript turn lands. */
   onOptimisticSend?: (text: string, imagePaths?: string[]) => string | undefined
   /** Settle an optimistic echo whose write was refused or never acknowledged. */
@@ -131,8 +132,6 @@ export type NativeChatComposerProps = {
     placeholder: string
     onEmptySubmit: () => void
     toolbar?: NativeChatLaunchToolbar
-    /** Where the agent will start when no workspace says yet: `/` lists that machine's own skills. */
-    skillHost?: RuntimeClientTarget
   }
   /** Cmd/Ctrl+Shift+Enter steers the head queued card; false when it can't. */
   steerHead?: () => boolean

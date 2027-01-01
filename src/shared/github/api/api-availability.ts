@@ -1,7 +1,7 @@
 // Share gh/Octokit reachability classification between main PR refresh and renderer task fan-out.
 // Auth/permission/404 are user-actionable, not outages; return null for those.
 
-export type GitHubUnavailableKind = 'server_error' | 'network' | 'rate_limited'
+type GitHubUnavailableKind = 'server_error' | 'network' | 'rate_limited'
 
 // Rate-limit 403 must outrank ordinary permission interpretation.
 const RATE_LIMITED_PATTERN =

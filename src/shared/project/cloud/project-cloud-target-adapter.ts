@@ -1,7 +1,7 @@
 import type { Project, ProjectMember, ProjectSecretDeclaration } from '../project-types'
 import type { ProjectCloudMachineSize, ProjectCloudTarget } from './project-cloud-target-types'
 
-export type LegacyCloudEnvironmentInput = {
+type LegacyCloudEnvironmentInput = {
   id: string
   name: string
   repos: readonly {
@@ -16,7 +16,7 @@ export type LegacyCloudEnvironmentInput = {
   githubInstallationId?: string
 }
 
-export type LegacyCloudApiProjectInput = {
+type LegacyCloudApiProjectInput = {
   id: string
   name: string
   repoUrl: string
@@ -32,7 +32,7 @@ function repoNameFromUrl(url: string): string {
   return last || 'repo'
 }
 
-/** Losslessly collapse a legacy Cloud environment and/or CloudApiProject into one unified Project. */
+/** Losslessly collapse a legacy Cloud environment and/or API project into one unified Project. */
 export function unifyLegacyCloudProject(args: {
   environment?: LegacyCloudEnvironmentInput
   apiProject?: LegacyCloudApiProjectInput

@@ -133,7 +133,6 @@ export function PluginDeclarativePanel({
   })
   usePluginFrameHost({
     surface: 'panel',
-    dev: guest.dev,
     frameRef,
     frameKey,
     sessionToken,

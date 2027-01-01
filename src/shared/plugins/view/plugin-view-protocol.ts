@@ -111,7 +111,7 @@ export type PluginViewRequestBody =
 /** What `chat.insertInput` puts in the chat in front. */
 export type PluginChatInput = { text: string } | { skill: string }
 
-export type PluginViewReplay = {
+type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
   /** CSS pixels; absent takes the right sidebar's current width. */
   width?: number

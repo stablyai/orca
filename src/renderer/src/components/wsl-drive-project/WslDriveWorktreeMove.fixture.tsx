@@ -1,6 +1,7 @@
 import type { DistroWorktreeMoveCheck } from '#shared/wsl-move/distro-worktree-move-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { useWslBridgeDistroRegistry } from '../wsl-move/wsl-bridge-distro-registry'
 import { WslDriveWorktreeMoveCard } from './WslDriveWorktreeMoveCard'
 import { WslDriveWorktreeMoveDialog } from './WslDriveWorktreeMoveDialog'
 import { WslDriveWorktreeMoveNoticeView } from './WslDriveWorktreeMoveNotice'
@@ -71,6 +72,49 @@ export const blocked = defineFixture({
       chats: [{ path: worktrees[0].path, name: 'Fix CSV escaping', isOpen: true }]
     })
 })
+
+const gitBlocked = {
+  ...plan,
+  worktrees: [
+    { path: worktrees[0].path, canMove: false, blocker: { kind: 'uncommitted-changes' } },
+    {
+      path: "/home/alex/Kim's work/ledger fixes",
+      canMove: false,
+      blocker: { kind: 'operation-in-progress', operation: 'merge' }
+    },
+    { path: '/home/alex/detached', canMove: false, blocker: { kind: 'unsaved-commits' } },
+    { path: '/home/alex/locked', canMove: false, blocker: { kind: 'locked' } },
+    {
+      path: '/home/alex/outer',
+      canMove: false,
+      blocker: { kind: 'worktree-inside', path: '/home/alex/outer/tmp/inner' }
+    },
+    { path: worktrees[1].path, canMove: false, blocker: { kind: 'lfs' } },
+    { path: '/home/alex/with-modules', canMove: false, blocker: { kind: 'submodules' } },
+    { path: '/home/alex/gone', canMove: false, blocker: { kind: 'folder-missing' } }
+  ],
+  chats: [{ path: worktrees[0].path, name: 'Fix CSV escaping', isOpen: true }]
+} satisfies React.ComponentProps<typeof WslDriveWorktreeMoveCard>['plan']
+
+const needsGit = (wslBridgeOffline: boolean) =>
+  defineFixture({
+    width: 640,
+    store: {
+      settings: { ...settings.settings, experimentalWslHosts: true },
+      wslBridgeOffline,
+      wslHostsAcceptNewWork: true
+    },
+    setup: () => {
+      Object.assign(window.api.runtimeEnvironments, { wslHosts: {} })
+      useWslBridgeDistroRegistry.setState({
+        checked: true,
+        registry: { registered: new Set(['ubuntu']), wsl1: new Set() }
+      })
+    },
+    render: () => card(gitBlocked)
+  })
+export const needsGitOffline = needsGit(true)
+export const needsGitOnline = needsGit(false)
 
 export const distroStopped = defineFixture({
   width: 640,

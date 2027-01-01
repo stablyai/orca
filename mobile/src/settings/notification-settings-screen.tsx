@@ -6,14 +6,9 @@ import { ListRow } from '../components/list/ListGroup'
 import type { NotificationPermissionState } from '../notifications/delivery-policy/notification-permissions'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { Presence } from '../components/motion/AutoHeight'
+import { triggerError } from '../platform/haptics/haptics'
 import { SettingsNote, SettingsScreen, SettingsSection } from './settings-screen-frame'
-
-const DEFAULT_PERMISSION_STATE: NotificationPermissionState = {
-  granted: false,
-  status: 'undetermined',
-  canAskAgain: true,
-  authorizationReflectsUserChoice: false
-}
 
 export default function NotificationsScreen({
   operations,
@@ -27,12 +22,17 @@ export default function NotificationsScreen({
   children?: (enabled: boolean) => ReactNode
 }) {
   const t = useMobileTranslation()
-  const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const requestRevision = useRef(0)
   const [error, setError] = useState<string | null>(null)
-  const [pushEnabled, setPushEnabled] = useState(false)
-  const [permissionState, setPermissionState] = useState(DEFAULT_PERMISSION_STATE)
+  // Null until read: a switch drawn off that then turns itself on says alerts were off.
+  const [stored, setStored] = useState<{
+    enabled: boolean
+    permission: NotificationPermissionState
+  } | null>(null)
+  // The answer being asked for; the switch shows it before the permission prompt and the save.
+  const [asked, setAsked] = useState<boolean | null>(null)
+  const wanted = useRef(false)
 
   const refreshSettings = useCallback(async () => {
     if (savingRef.current) {
@@ -45,8 +45,7 @@ export default function NotificationsScreen({
         operations.permission()
       ])
       if (revision === requestRevision.current) {
-        setPushEnabled(enabled.enabled)
-        setPermissionState(permission)
+        setStored({ enabled: enabled.enabled, permission })
         setError(null)
       }
     } catch {
@@ -73,19 +72,25 @@ export default function NotificationsScreen({
   useAppReturn(refreshSettings)
 
   const togglePush = async (value: boolean) => {
+    wanted.current = value
+    setAsked(value)
+    setError(null)
     if (savingRef.current) {
       return
     }
     savingRef.current = true
     requestRevision.current += 1
-    setError(null)
-    setSaving(true)
     try {
-      const permission = await operations.permission(value)
-      setPermissionState(permission)
-      const saved = await operations.preference(value && permission.granted)
-      setPushEnabled(saved.enabled)
+      let next: boolean
+      do {
+        next = wanted.current
+        const permission = await operations.permission(next)
+        setStored((held) => held && { ...held, permission })
+        const saved = await operations.preference(next && permission.granted)
+        setStored({ enabled: saved.enabled, permission })
+      } while (wanted.current !== next)
     } catch {
+      triggerError()
       setError(
         t(
           'settings.notificationSettingsScreen.saveFailed',
@@ -94,12 +99,13 @@ export default function NotificationsScreen({
       )
     } finally {
       savingRef.current = false
-      setSaving(false)
+      setAsked(null)
     }
   }
 
-  const switchEnabled = pushEnabled && permissionState.granted
-  const notificationsBlocked = permissionState.status === 'denied'
+  const switchEnabled = asked ?? (stored !== null && stored.enabled && stored.permission.granted)
+  const readFailed = stored === null && error !== null
+  const notificationsBlocked = stored?.permission.status === 'denied'
   const hint = notificationsBlocked
     ? t(
         'settings.notificationSettingsScreen.notificationsBlocked',
@@ -128,8 +134,15 @@ export default function NotificationsScreen({
       title={t('settings.notificationSettingsScreen.title', 'Notifications')}
       onBack={onBack}
     >
-      {error ? <SettingsNote error>{error}</SettingsNote> : null}
-      <SettingsSection first footer={hint}>
+      <SettingsSection
+        first
+        footer={
+          <>
+            <SettingsNote>{hint}</SettingsNote>
+            <Presence>{error ? <SettingsNote error>{error}</SettingsNote> : null}</Presence>
+          </>
+        }
+      >
         <ListRow
           key="enabled"
           title={t(
@@ -137,17 +150,21 @@ export default function NotificationsScreen({
             'Enable notifications'
           )}
           accessory={
-            <MobileSwitch
-              value={switchEnabled}
-              testID="notification-enabled"
-              accessibilityLabel={t(
-                'settings.notificationSettingsScreen.enableNotifications',
-                'Enable notifications'
-              )}
-              disabled={notificationsBlocked || saving}
-              onValueChange={(v) => void togglePush(v)}
-            />
+            stored ? (
+              <MobileSwitch
+                value={switchEnabled}
+                testID="notification-enabled"
+                accessibilityLabel={t(
+                  'settings.notificationSettingsScreen.enableNotifications',
+                  'Enable notifications'
+                )}
+                disabled={notificationsBlocked}
+                onValueChange={(v) => void togglePush(v)}
+              />
+            ) : undefined
           }
+          value={readFailed ? t('common.retry', 'Retry') : undefined}
+          onPress={readFailed ? () => void refreshSettings() : undefined}
         />
         {notificationsBlocked ? (
           <ListRow
@@ -158,7 +175,7 @@ export default function NotificationsScreen({
           />
         ) : null}
       </SettingsSection>
-      {children?.(switchEnabled && !saving)}
+      {stored || error ? children?.(switchEnabled) : null}
     </SettingsScreen>
   )
 }

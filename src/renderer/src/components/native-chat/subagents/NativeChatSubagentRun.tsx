@@ -2,20 +2,20 @@ import { useContext } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNow } from '@/lib/window-activity/use-now'
-import { nativeChatSubagentGroupHeader } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
-import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
-import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { nativeChatSubagentGroupHeader } from '#shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
+import { normalizeSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   subagentEntryDetail,
   subagentEntryRunsOn,
   subagentGivenName,
   subagentRoleLabel
-} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
 import type {
   NativeChatSubagentEntry,
   NativeChatSubagentGroupBlock
-} from '../../../../../shared/native-chat/native-chat-types'
-import { formatNativeChatDuration } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+} from '#shared/native-chat/native-chat-types'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'

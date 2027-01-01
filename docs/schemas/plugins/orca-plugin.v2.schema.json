@@ -1733,7 +1733,7 @@
             "automation:read": "1.4.259",
             "automation:write": "1.4.259",
             "history:read": "1.4.259",
-            "chat:input": "1.4.328"
+            "chat:input": "1.4.330"
           }
         }
       },

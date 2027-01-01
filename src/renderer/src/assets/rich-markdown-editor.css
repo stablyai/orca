@@ -62,7 +62,7 @@
 }
 
 /* Why: most split views are too narrow for the full row, so it gets tighter before it wraps. */
-@container (max-width: 576px) {
+@container (max-width: 640px) {
   .rich-markdown-editor-toolbar {
     column-gap: 2px;
   }
@@ -72,11 +72,27 @@
   }
 }
 
-.rich-markdown-toolbar-button:hover,
+@container (max-width: 510px) {
+  .rich-markdown-editor-toolbar {
+    column-gap: 1px;
+    padding-inline: 6px;
+  }
+}
+
+.rich-markdown-toolbar-button:hover:not(:disabled),
 .rich-markdown-toolbar-button.is-active {
   border-color: color-mix(in srgb, var(--border) 82%, transparent);
   background: var(--accent);
   color: var(--foreground);
+}
+
+.rich-markdown-toolbar-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.github-markdown-composer {
+  container-type: inline-size;
 }
 
 .github-markdown-composer .rich-markdown-editor-toolbar {
@@ -160,6 +176,7 @@
   align-items: center;
   justify-content: flex-end;
   overflow-x: auto;
+  container-type: inline-size;
 }
 
 .github-markdown-composer-tabbar-toolbar .rich-markdown-editor-toolbar {
@@ -282,7 +299,8 @@
 }
 
 /* Why: centre with the editor's own padding so clicks in the side margin still land in ProseMirror. */
-.rich-markdown-editor-shell .rich-markdown-editor {
+.rich-markdown-editor-shell .rich-markdown-editor,
+.rich-markdown-editor-shell .rich-markdown-page-starters {
   padding-left: var(--rich-md-pad-start);
   padding-right: max(
     var(--rich-md-pad-end),
@@ -557,12 +575,54 @@
   outline: none;
 }
 
-.rich-markdown-editor p.is-editor-empty:first-child::before {
+.rich-markdown-editor p.is-editor-empty:first-child::before,
+.rich-markdown-editor .is-page-title.is-empty::before,
+.rich-markdown-editor p.is-body-empty.is-caret::before {
   content: attr(data-placeholder);
   float: left;
   height: 0;
   pointer-events: none;
   color: var(--muted-foreground);
+}
+
+.rich-markdown-editor p.is-body-empty:not(.is-caret) {
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+.rich-markdown-editor-shell.has-rich-markdown-page-starters
+  :is(.rich-markdown-editor-content, .rich-markdown-editor) {
+  height: auto;
+  min-height: auto;
+  padding-bottom: 0;
+}
+.rich-markdown-page-starters [data-preview='fill']::before {
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  content: '';
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
+  clip-path: inset(0 round 999px);
+  animation: rich-markdown-page-starter-fill 500ms linear;
+}
+@keyframes rich-markdown-page-starter-fill {
+  from {
+    clip-path: inset(0 100% 0 0 round 999px);
+  }
+}
+.rich-markdown-page-starter-word {
+  --word-ink: color-mix(in srgb, var(--callout-note) 55%, var(--muted-foreground));
+  animation: rich-markdown-page-starter-word 400ms ease-out both;
+}
+@keyframes rich-markdown-page-starter-word {
+  0% {
+    opacity: 0;
+    color: var(--word-ink);
+  }
+  15% {
+    opacity: 0.55;
+    color: var(--word-ink);
+  }
 }
 
 .rich-markdown-editor summary.is-empty::before {
@@ -573,6 +633,7 @@
   color: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
 }
 
+.rich-markdown-editor .is-page-title,
 .rich-markdown-editor h1,
 .rich-markdown-editor h2,
 .rich-markdown-editor h3,
@@ -590,6 +651,7 @@
   margin-top: 0;
 }
 
+.rich-markdown-editor .is-page-title,
 .rich-markdown-editor h1 {
   font-size: 1.85em;
   font-weight: 700;
@@ -697,7 +759,18 @@
   user-select: none;
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox'] {
+.rich-markdown-editor .rich-markdown-cell-checkbox {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -0.2em;
+  margin-right: 0.15em;
+  cursor: pointer;
+  user-select: none;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox'],
+.rich-markdown-editor ol[data-type='taskList'] > li > label input[type='checkbox'],
+.rich-markdown-editor .rich-markdown-cell-checkbox input[type='checkbox'] {
   appearance: none;
   width: 16px;
   height: 16px;
@@ -710,12 +783,21 @@
   flex-shrink: 0;
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked {
+.rich-markdown-editor .rich-markdown-cell-checkbox input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked,
+.rich-markdown-editor ol[data-type='taskList'] > li > label input[type='checkbox']:checked,
+.rich-markdown-editor .rich-markdown-cell-checkbox input[type='checkbox']:checked {
   background: var(--primary);
   border-color: var(--primary);
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked::after {
+.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked::after,
+.rich-markdown-editor ol[data-type='taskList'] > li > label input[type='checkbox']:checked::after,
+.rich-markdown-editor .rich-markdown-cell-checkbox input[type='checkbox']:checked::after {
   content: '';
   position: absolute;
   left: 4px;
@@ -733,13 +815,36 @@
   min-width: 0;
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li > div > p {
+.rich-markdown-editor ul[data-type='taskList'] > li > div > p,
+.rich-markdown-editor ol[data-type='taskList'] > li > div > p {
   margin: 0;
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li[data-checked='true'] > div {
+.rich-markdown-editor ul[data-type='taskList'] > li[data-checked='true'] > div,
+.rich-markdown-editor ol[data-type='taskList'] > li[data-checked='true'] > div,
+.rich-markdown-editor :is(td, th) > p:has(.rich-markdown-cell-checkbox[data-checked='true']) {
   text-decoration: line-through;
   color: var(--muted-foreground);
+}
+
+/* Why: a numbered checklist (`1. [ ] text`) is an <ol>, so its items stay list items to keep the
+   native number, and the checkbox floats beside the text instead of using the flex row. */
+.rich-markdown-editor ol[data-type='taskList'] > li > label {
+  float: left;
+  display: flex;
+  align-items: center;
+  height: 1.55em;
+  margin-right: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.rich-markdown-editor ol[data-type='taskList'] > li > div {
+  display: flow-root;
+}
+
+.rich-markdown-editor ol[data-type='taskList'][data-delimiter=')'] > li::marker {
+  content: counter(list-item) ') ';
 }
 
 .rich-markdown-editor .orca-details {
@@ -869,7 +974,8 @@
 }
 
 .rich-markdown-editor table {
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   margin: 1em 0;
   border-collapse: collapse;
   font-size: 0.95em;
@@ -878,7 +984,7 @@
 
 .rich-markdown-editor th,
 .rich-markdown-editor td {
-  padding: 8px 14px;
+  padding: 6px 12px;
   border: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
@@ -897,9 +1003,19 @@
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
 }
 
-/* Tiptap emits tbody with a th-only first row; stripe odd rows to start after the header. */
-.rich-markdown-editor tr:nth-child(odd) td {
-  background: color-mix(in srgb, var(--foreground) 1.5%, transparent);
+/* Asks for an even column width that narrow panes can still shrink; ::after is the cell selection overlay. */
+.rich-markdown-editor th::before {
+  display: grid;
+  grid-template-columns: minmax(0, 156px);
+  content: '';
+}
+
+.rich-markdown-editor :is(th, td) > :first-child {
+  margin-top: 0;
+}
+
+.rich-markdown-editor :is(th, td) > :last-child {
+  margin-bottom: 0;
 }
 
 .rich-markdown-editor .selectedCell {
@@ -1072,7 +1188,8 @@
   align-items: center;
   justify-content: center;
 }
-.rich-markdown-code-block-wrapper:hover .code-block-copy-btn {
+.rich-markdown-code-block-wrapper:hover .code-block-copy-btn,
+.rich-markdown-code-block-wrapper .code-block-copy-btn:focus-visible {
   opacity: 1;
 }
 .rich-markdown-code-block-wrapper .code-block-copy-btn:hover {
@@ -1381,9 +1498,14 @@
   text-align: left;
 }
 
-.rich-markdown-slash-item:hover,
-.rich-markdown-slash-item.is-active {
+.rich-markdown-slash-item:hover:not(:disabled),
+.rich-markdown-slash-item.is-active:not(:disabled) {
   background: var(--accent);
+}
+
+.rich-markdown-slash-item:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
 .rich-markdown-slash-empty {

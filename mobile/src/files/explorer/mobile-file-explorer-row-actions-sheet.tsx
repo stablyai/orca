@@ -15,6 +15,7 @@ import {
   type ActionSheetAction
 } from '../../components/sheets/ActionSheetModal'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
+import { loadErrorLine } from '../../components/feedback/load-error-description'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
@@ -38,7 +39,7 @@ type CreateKind = 'file' | 'folder'
 export const preloadNameSheet = () => import('./mobile-file-explorer-name-sheet')
 const NameSheet = lazy(() => preloadNameSheet().then(({ NameSheet }) => ({ default: NameSheet })))
 
-export type SheetView =
+type SheetView =
   | { kind: 'menu'; node: TreeNode }
   | { kind: 'new' }
   | { kind: 'create'; parent: string; type: CreateKind }
@@ -77,6 +78,7 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
   const scope = JSON.stringify([hostId, target])
   const [opened, setOpened] = useState<{ scope: string; view: SheetView } | null>(null)
   const view = opened?.scope === scope ? opened.view : null
+  const [nameUnsaved, setNameUnsaved] = useState(false)
   const sharing = useMobileFileExplorerShare(scope, target.worktree, showToast)
   const shownScope = useRef(scope)
   useLayoutEffect(() => {
@@ -123,9 +125,9 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
           "Couldn't duplicate {{name}}. {{reason}}",
           {
             name: node.name,
-            reason: error instanceof Error ? error.message : ''
+            reason: loadErrorLine(error, t)
           }
-        ).trim()
+        )
       )
     })
   }
@@ -151,8 +153,8 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
           showToast(
             t('files.fileExplorerRowActions.deleteFailed', "Couldn't delete {{name}}. {{reason}}", {
               name: node.name,
-              reason: error instanceof Error ? error.message : ''
-            }).trim()
+              reason: loadErrorLine(error, t)
+            })
           )
         }
       )
@@ -198,6 +200,7 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
           rename={rename}
           pin={pin}
           onClose={close}
+          onUnsavedChange={setNameUnsaved}
         />
       </Suspense>
     )
@@ -272,7 +275,7 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
           }
         : null,
     rowActionsSheet: (
-      <BottomDrawer visible={view != null} onClose={close}>
+      <BottomDrawer visible={view != null} dismissible={!nameUnsaved} onClose={close}>
         {content}
       </BottomDrawer>
     )

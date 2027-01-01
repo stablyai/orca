@@ -1,13 +1,13 @@
-import { measureUtf8ByteLength } from '../../../../../shared/text/utf8-byte-limits'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 
-export const JIRA_BOARD_DRAG_ISSUE_MIME = 'application/x-orca-jira-issue-ref'
-export const JIRA_BOARD_DRAG_COLUMN_MIME = 'application/x-orca-jira-board-column'
-export const JIRA_BOARD_DRAG_ISSUE_REF_MAX_BYTES = 1024
+const JIRA_BOARD_DRAG_ISSUE_MIME = 'application/x-orca-jira-issue-ref'
+const JIRA_BOARD_DRAG_COLUMN_MIME = 'application/x-orca-jira-board-column'
+const JIRA_BOARD_DRAG_ISSUE_REF_MAX_BYTES = 1024
 
 // Why: Jira issue keys are only unique per site, so the payload carries both.
 export type JiraBoardIssueDragRef = { key: string; siteId?: string }
 
-export type JiraBoardIssueDragReadResult =
+type JiraBoardIssueDragReadResult =
   | { status: 'issue'; ref: JiraBoardIssueDragRef }
   | { status: 'hidden' }
   | { status: 'missing' }
@@ -66,7 +66,7 @@ export function readJiraBoardIssueDragData(
   }
 }
 
-export type JiraBoardColumnDragReadResult =
+type JiraBoardColumnDragReadResult =
   | { status: 'column'; key: string }
   | { status: 'hidden' }
   | { status: 'missing' }

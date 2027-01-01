@@ -8,7 +8,7 @@ import {
   isDollarAmount,
   rejectsSingleDollarClose,
   rejectsSingleDollarOpen
-} from '../../../../../src/shared/markdown/markdown-math-rules'
+} from '#shared/markdown/markdown-math-rules'
 import { UNCLOSED_MATH } from './mobile-markdown-math-nodes'
 
 // Desktop chat's math grammar (src/shared/markdown/chat-markdown-math.ts) for markdown-it.
@@ -185,7 +185,7 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
   const body = src.slice(bodyStart, close)
   if (
     (opener === '$' &&
-      (rejectsSingleDollarClose(src[close - 1], src[close + 1]) || isDollarAmount(body))) ||
+      (rejectsSingleDollarClose(body, src, close, src[pos - 1]) || isDollarAmount(body))) ||
     isCitationBracketMath(opener, body)
   ) {
     return false

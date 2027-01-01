@@ -1,12 +1,9 @@
-import { resolveRepoBadgeColor } from '../../../../src/shared/repository/appearance/repo-badge-color'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+import { resolveRepoBadgeColor } from '#shared/repository/appearance/repo-badge-color'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getHostContextLabel,
   type HostContextLabelSources
-} from '../../../../src/shared/worktree/row-display/host-context-labels'
+} from '#shared/worktree/row-display/host-context-labels'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'

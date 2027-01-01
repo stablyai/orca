@@ -2,11 +2,11 @@ import { translate } from '../../../i18n/mobile-i18n'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { RpcIncompatibleReplyError } from '../../../transport/rpc/rpc-incompatible-reply-error'
-import { PROJECT_RUNTIME_REPAIR_REQUIRED_CODE } from '../../../../../src/shared/execution-host/project-runtime-repair-message'
+import { PROJECT_RUNTIME_REPAIR_REQUIRED_CODE } from '#shared/execution-host/project-runtime-repair-message'
 import {
   SESSION_TABS_CHAT_FORK_CLI_MUSE_RUNTIME_CAPABILITY,
   SESSION_TABS_CHAT_FORK_CLI_RUNTIME_CAPABILITY
-} from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { createdTerminalDesktopWarning } from '../mobile-session-terminal-reply-schema'
 

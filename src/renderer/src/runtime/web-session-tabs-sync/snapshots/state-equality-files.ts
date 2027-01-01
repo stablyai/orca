@@ -2,13 +2,13 @@ import {
   toVisibleTabType as toContentVisibleTabType,
   type Tab,
   type TabGroup
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
 import { sameStringArray } from './state-equality-core'
-import { sameAiVaultSessionTitle } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import { sameAiVaultSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
 
-export function openFileEqual(a: OpenFile, b: OpenFile): boolean {
+function openFileEqual(a: OpenFile, b: OpenFile): boolean {
   return (
     a.id === b.id &&
     a.filePath === b.filePath &&
@@ -81,7 +81,7 @@ export function advanceWebSessionOpenFilesIndex(
   index.source = nextOpenFiles
 }
 
-export function tabEqual(a: Tab, b: Tab): boolean {
+function tabEqual(a: Tab, b: Tab): boolean {
   return (
     a.id === b.id &&
     a.entityId === b.entityId &&
@@ -112,7 +112,7 @@ export function sameUnifiedTabs(a: readonly Tab[] | undefined, b: readonly Tab[]
   return left.every((tab, index) => tabEqual(tab, right[index]!))
 }
 
-export function groupEqual(a: TabGroup, b: TabGroup): boolean {
+function groupEqual(a: TabGroup, b: TabGroup): boolean {
   return (
     a.id === b.id &&
     a.worktreeId === b.worktreeId &&

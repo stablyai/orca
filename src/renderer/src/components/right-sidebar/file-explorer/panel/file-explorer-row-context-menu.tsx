@@ -1,7 +1,7 @@
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { canWriteFileExplorerNode } from '@/lib/files/explorer/file-explorer-types'
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
-import React, { useCallback } from 'react'
+import React, { useCallback, useRef } from 'react'
 import {
   Copy,
   Download,
@@ -25,8 +25,9 @@ import {
   ContextMenuSeparator,
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
+import { useAppStore } from '@/store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { useShallow } from '@/store/shallow'
 import {
@@ -45,6 +46,7 @@ import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { OpenInContextSubmenu } from '../../../file-actions/OpenInContextSubmenu'
 import type { FileExplorerRowProps } from './FileExplorerRow'
+import { focusAfterMenuClose } from './focus-after-menu-close'
 import {
   shouldShowCollapseFolderAction,
   shouldShowCopyFileAction,
@@ -81,18 +83,32 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'onRequestDelete'
   | 'onCollapseFolderSubtree'
   | 'onFindInFolder'
->
+> & {
+  /** The row that opened the menu; without one the caller moves the keyboard itself. */
+  getRow?: () => HTMLElement | null
+}
 
-export function FileExplorerRowContextMenu(
-  props: FileExplorerRowContextMenuProps
-): React.JSX.Element {
+export function FileExplorerRowContextMenu({
+  getRow,
+  ...props
+}: FileExplorerRowContextMenuProps): React.JSX.Element {
+  const opensPaneRef = useRef(false)
   return (
     <ContextMenuContent
       className="min-w-64"
       onPointerUpCapture={preventSecondaryMenuSelection}
-      onCloseAutoFocus={(e) => e.preventDefault()}
+      onCloseAutoFocus={(e) => {
+        // A pane that is still starting gives up the keyboard once anything else takes it.
+        focusAfterMenuClose(e, opensPaneRef.current ? undefined : getRow)
+        opensPaneRef.current = false
+      }}
     >
-      <FileExplorerRowActions {...props} />
+      <FileExplorerRowActions
+        {...props}
+        onPaneOpening={() => {
+          opensPaneRef.current = true
+        }}
+      />
     </ContextMenuContent>
   )
 }
@@ -118,13 +134,16 @@ function FileExplorerRowActions({
   onOpenInTerminal,
   onRequestDelete,
   onCollapseFolderSubtree,
-  onFindInFolder
-}: FileExplorerRowContextMenuProps): React.JSX.Element {
+  onFindInFolder,
+  onPaneOpening
+}: Omit<FileExplorerRowContextMenuProps, 'getRow'> & {
+  onPaneOpening: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
-  const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
-  const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
-  const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
+  const copyPathShortcutLabel = useOptionalShortcutLabel('fileExplorer.copyPath')
+  const copyRelativePathShortcutLabel = useOptionalShortcutLabel('fileExplorer.copyRelativePath')
+  const findInFolderShortcutLabel = useOptionalShortcutLabel('sidebar.search.toggle')
   const showRemoteDownloadAction = shouldShowRemoteDownloadAction(
     node,
     connectionId,
@@ -159,8 +178,10 @@ function FileExplorerRowActions({
     const result = openFileInBrowserTab({ filePath: node.path, worktreeId: activeWorktreeId })
     if (result.status === 'unsupported') {
       toast.error(result.message)
+      return
     }
-  }, [activeWorktreeId, node.path])
+    onPaneOpening()
+  }, [activeWorktreeId, node.path, onPaneOpening])
   const handleDownload = useCallback(() => {
     // The runtime serves the bytes; a bare SSH connection id no longer has a route.
     const downloadTarget = runtimeDownloadContext ?? connectionId
@@ -195,7 +216,7 @@ function FileExplorerRowActions({
         {selectionSize > 1
           ? t('auto.components.right.sidebar.FileExplorerRow.f9d7ca753d', 'Copy Paths')
           : t('auto.components.right.sidebar.FileExplorerRow.b5d436aa30', 'Copy Path')}
-        {copyPathShortcutLabel !== 'Unassigned' ? (
+        {copyPathShortcutLabel ? (
           <ContextMenuShortcut>{copyPathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
@@ -204,7 +225,7 @@ function FileExplorerRowActions({
         {selectionSize > 1
           ? t('auto.components.right.sidebar.FileExplorerRow.42e10cbf57', 'Copy Relative Paths')
           : t('auto.components.right.sidebar.FileExplorerRow.66a29dde82', 'Copy Relative Path')}
-        {copyRelativePathShortcutLabel !== 'Unassigned' ? (
+        {copyRelativePathShortcutLabel ? (
           <ContextMenuShortcut>{copyRelativePathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
@@ -221,7 +242,12 @@ function FileExplorerRowActions({
         </ContextMenuItem>
       )}
       {shouldShowOpenInTerminalAction(node) && !memberReason && (
-        <ContextMenuItem onSelect={onOpenInTerminal}>
+        <ContextMenuItem
+          onSelect={() => {
+            onPaneOpening()
+            onOpenInTerminal()
+          }}
+        >
           <SquareTerminal />
           {t('auto.components.right.sidebar.FileExplorerRow.e887fa4b2e', 'Open in Terminal')}
         </ContextMenuItem>
@@ -245,6 +271,11 @@ function FileExplorerRowActions({
               filePath: node.path,
               relativePath: fileExplorerNodeTabRelativePath(node),
               worktreeId: activeWorktreeId,
+              // Why never undefined: that would read the file from the default host.
+              runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(
+                useAppStore.getState(),
+                activeWorktreeId
+              ),
               language: 'markdown'
             })
           }
@@ -271,7 +302,7 @@ function FileExplorerRowActions({
         <ContextMenuItem onSelect={onFindInFolder}>
           <Search />
           {t('auto.components.right.sidebar.FileExplorerRow.0df0e5abac', 'Find in Folder')}
-          {findInFolderShortcutLabel !== 'Unassigned' ? (
+          {findInFolderShortcutLabel ? (
             <ContextMenuShortcut>{findInFolderShortcutLabel}</ContextMenuShortcut>
           ) : null}
         </ContextMenuItem>

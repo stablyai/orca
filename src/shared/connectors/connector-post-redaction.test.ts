@@ -38,6 +38,7 @@ describe('redactPostText', () => {
     [['xoxe.xoxp', '1', '123456789012', 'aBcDeFgHiJkLmNoP'].join('-'), '[Slack token removed]'],
     [['sk', 'proj', 'AbCdEfGhIjKlMnOpQrSt0123456789'].join('-'), '[API key removed]'],
     [['AIza', 'SyAbCdEfGhIjKlMnOpQrStUvWxYz0123456'].join(''), '[API key removed]'],
+    [['xai', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('-'), '[API key removed]'],
     [['AKIA', '0123456789ABCDEF'].join(''), '[AWS key removed]'],
     [`orcawh_${'k'.repeat(43)}`, '[orca webhook key]'],
     [
@@ -47,6 +48,14 @@ describe('redactPostText', () => {
   ])('takes out the keys the cloud takes out: %#', (key, marker) => {
     expect(redactPostText(`a ${key} b`)).toBe(`a ${marker} b`)
     expect(redactPostText(marker)).toBe(marker)
+  })
+
+  it('takes out a webhook key whose underscores are escaped or encoded', () => {
+    const key = `orcawh_${'made_up-'.repeat(6).slice(0, 43)}`
+    for (const underscore of ['\\_', '%5F', '\\u005f']) {
+      const written = key.replaceAll('_', underscore)
+      expect(redactPostText(`key ${written} ok`)).toBe('key [orca webhook key] ok')
+    }
   })
 
   it('counts "-", "_" and "~" as part of a Bearer token, also as its last character', () => {
@@ -81,6 +90,23 @@ describe('redactPostText', () => {
     expect(redactPostText('src/hooks/wh_handler/index.ts')).toBe('src/hooks/wh_handler/index.ts')
   })
 
+  it('keeps Chinese, Japanese or Korean text right after a webhook address, but no part of its key', () => {
+    const key = `orcawh_${'madeup'.repeat(8).slice(0, 43)}`
+    const url = `https://hooks.example.com/hooks/wh_a1B2c3D4e5F6g7H8/${key}`
+    for (const after of ['，填进GitHub仓库设置。', 'です。古い方は削除。', '을 지우세요']) {
+      expect(redactPostText(`${url}${after}`)).toBe(`[orca webhook URL]${after}`)
+    }
+    expect(redactPostText(`${url}和${url}。`)).toBe('[orca webhook URL]和[orca webhook URL]。')
+
+    const broken = [url.replace(/.{9}$/, '…$&'), url.replace(/.{9}$/, '，$&')]
+    const queries = ['？key=madeup', '?名字=madeup', '？名字=madeup'].map(
+      (query) => `${url}${query}`
+    )
+    for (const written of [...broken, ...queries]) {
+      expect(redactPostText(`${written}。`)).toBe('[orca webhook URL]。')
+    }
+  })
+
   it('takes out a private key that was cut off before its end', () => {
     const begin = ['-----BEGIN', 'PRIVATE KEY-----'].join(' ')
     const cut = `Key:\n${begin}\n${'MIIEfake'.repeat(8)}\n${'FAKEbody'.repeat(5)}\n\nInternationalization is next.`
@@ -107,6 +133,23 @@ describe('redactPostText', () => {
       redactPostText(`https://generativelanguage.googleapis.com/v1/models?key=${key}&alt=json`)
     ).toBe('https://generativelanguage.googleapis.com/v1/models?key=[API key removed]&alt=json')
     expect(redactPostText(`_${key}_`)).toBe('_[API key removed]_')
+  })
+
+  it('takes out xAI (Grok) API keys in URLs and emphasis without touching lookalikes', () => {
+    const key80 = ['xai', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'.repeat(2)].join('-')
+    expect(redactPostText(`https://api.x.ai/v1/chat?key=${key80}&model=grok-4`)).toBe(
+      'https://api.x.ai/v1/chat?key=[API key removed]&model=grok-4'
+    )
+    expect(redactPostText(`_${key80}_`)).toBe('_[API key removed]_')
+    expect(redactPostText(`${key80}-suffix`)).toBe('[API key removed]-suffix')
+    const prose = [
+      '@xai-official/grok',
+      'xai-grok-cli',
+      'xai-short123',
+      `my${key80}`,
+      ['xai', 'x'.repeat(40)].join('-')
+    ].join(' ')
+    expect(redactPostText(prose)).toBe(prose)
   })
 
   it('never shows enough of a token to sign in with while a post is still being written', () => {

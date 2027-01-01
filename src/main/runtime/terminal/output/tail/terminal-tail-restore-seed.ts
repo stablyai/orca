@@ -1,3 +1,4 @@
+import { MAX_RESTORE_TAIL_SEED_CHARS } from '#shared/terminal/replay/terminal-scrollback-limits'
 import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { normalizeTerminalChunk } from '../terminal-ansi-normalization'
 import {
@@ -6,11 +7,9 @@ import {
   type TerminalLineRing
 } from './terminal-line-ring'
 import { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
+import { MAX_TAIL_LINES } from './terminal-tail-limits'
 import { appendCompletedTerminalTranscript } from './terminal-tail-state'
 import type { RetainedTailRedrawCursor } from './terminal-tail-redraw-buffer'
-
-// Multi-MB restore payloads retain only a tail; cap spawn-path parsing to the relevant suffix.
-export const MAX_RESTORE_TAIL_SEED_CHARS = 256 * 1024
 
 export type RestoredTerminalTailSeed = {
   lines: TerminalLineRing
@@ -24,7 +23,7 @@ export type RestoredTerminalTailSeed = {
   preview: string | null
 }
 
-export type RestorableTerminalTailRecord = {
+type RestorableTerminalTailRecord = {
   lastOutputAt: number | null
   tailBuffer: TerminalLineRing
   tailTranscriptBuffer: TerminalLineRing
@@ -47,7 +46,7 @@ export function restoredTerminalTailSeedAllowed(record: RestorableTerminalTailRe
 }
 
 // Deliberately untouched: historical bytes must not read as fresh activity or a live wait signal.
-export function applyRestoredTerminalTailSeed(
+function applyRestoredTerminalTailSeed(
   record: RestorableTerminalTailRecord,
   seed: RestoredTerminalTailSeed,
   options: { cloneRings?: boolean; claimOwner?: boolean } = {}
@@ -92,6 +91,28 @@ export function applyRestoredTerminalTailSeedToTargets(
     }
   }
   return seedAttachedToPty
+}
+
+/** Empties a record for a new copy, whose lines are then numbered past every position given out. */
+export function restartTerminalTail(record: RestorableTerminalTailRecord): void {
+  record.lastOutputAt = null
+  record.tailBuffer = EMPTY_TAIL_LINE_RING
+  record.tailTranscriptBuffer = EMPTY_TRANSCRIPT_LINE_RING
+  record.tailTranscriptChars = 0
+  record.tailPartialLine = ''
+  record.tailPendingAnsi = ''
+  record.tailRedrawCursor = null
+  record.tailPreview = null
+  record.tailLinesTotal += MAX_TAIL_LINES
+}
+
+/** Without what a saved screen adds to restore its cursor and stored lines cannot follow: a repaint
+ *  of a full row, to keep its wrap pending, and a move down past blank rows. */
+export function savedScreenText(ansi: string): string {
+  // oxlint-disable-next-line no-control-regex -- written by buildPendingWrapRestore
+  const text = ansi.replace(/\x1b\]8;;\x1b\\\x1b\[\d+;\d+H\x1b\[0[^]*$/, '')
+  // oxlint-disable-next-line no-control-regex -- written by SerializeAddon
+  return text.replace(/\x1b\[(\d+)B/g, (_, rows) => '\n'.repeat(Number(rows)))
 }
 
 export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTailSeed | null {

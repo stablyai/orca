@@ -11,7 +11,7 @@ export type RuntimeHostConnectionState =
   | 'reconnecting'
   | 'disconnected'
 
-export type RuntimeHostTransportState = 'connected' | 'checking' | 'disconnected'
+type RuntimeHostTransportState = 'connected' | 'checking' | 'disconnected'
 
 export function runtimeHostConnectionState({
   hasStatusEntry,

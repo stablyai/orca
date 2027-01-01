@@ -10,7 +10,7 @@ import {
 import {
   applyAccountUsageUpdates,
   readAccountsRosterRevision
-} from '../../../src/shared/agent-usage/rate-limits/rate-limit-usage-updates'
+} from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { hostQueryKey, type HostQueryKey } from '../query/host-query-key'
 import type { PersistedHostFamily } from '../query/host-query-persistence'

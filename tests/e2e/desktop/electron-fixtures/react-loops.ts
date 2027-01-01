@@ -1,5 +1,5 @@
 import type { BrowserContext } from '@stablyai/playwright-test'
-import { reactLoopCode } from '../../../../src/shared/crash-reporting/react-update-depth-attribution'
+import { reactLoopCode } from '#shared/crash-reporting/react-update-depth-attribution'
 
 export function watchReactLoops(context: BrowserContext): Set<string> {
   const loops = new Set<string>()

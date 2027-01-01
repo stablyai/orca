@@ -1,10 +1,10 @@
-import type { Automation } from '../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   getAutomationRunOccurrenceAt,
   isFinalAutomationRunStatus,
   type AutomationRun,
   type AutomationRunStarter
-} from '../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type { Store } from '../persistence/loading-store/store'
 import { isSlashCommandPrompt } from './automation-event-prompt'
 import { latestAutomationEvent } from './automation-trigger-runs'
@@ -41,6 +41,11 @@ function automationRerunSource(
   }
   if (!isFinalAutomationRunStatus(source.status)) {
     throw new Error('That run has not finished yet.')
+  }
+  if (source.errorCode === 'mailSenderNotConfirmed') {
+    throw new Error(
+      'That run was skipped because its sender was not confirmed. Read the mail instead.'
+    )
   }
   return source
 }

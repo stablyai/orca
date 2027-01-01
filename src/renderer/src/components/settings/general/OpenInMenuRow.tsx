@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useState } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
-import type { OpenInApplication } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { OpenInApplication } from '#shared/ui-chrome/ui-chrome-types'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
 import { getOpenInAppPreset, OpenInApplicationIcon } from '@/lib/files/os-open/open-in-app-catalog'

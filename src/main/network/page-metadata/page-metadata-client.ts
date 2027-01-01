@@ -1,4 +1,4 @@
-import type { LinkPreviewPageMetadata } from '../../link-preview/link-preview-page-metadata'
+import type { LinkPreviewPageMetadata } from './link-preview-page-metadata'
 import * as paths from '../../worker-threads/worker-thread-entry-path'
 import { WorkerThreadRequestQueue } from '../../worker-threads/worker-thread-request-queue'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'

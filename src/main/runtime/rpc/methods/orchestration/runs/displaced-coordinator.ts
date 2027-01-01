@@ -1,4 +1,4 @@
-import type { DisplacedCoordinator } from '../../../../../../shared/orchestration/displaced-coordinator'
+import type { DisplacedCoordinator } from '#shared/orchestration/displaced-coordinator'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import type { TerminalRecordsPart } from '../../../../terminal/records/terminal-records-part'

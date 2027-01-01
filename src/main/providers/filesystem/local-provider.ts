@@ -4,11 +4,11 @@ import { dirname } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   readAuthorizedDocPreviewFile,
   readAuthorizedDocPreviewFileChunk
-} from '../../../shared/document-preview/doc-preview-file-access'
+} from '#shared/document-preview/doc-preview-file-access'
 import { renameLocalPathSerializedByDestination } from '../../filesystem/destination-serialized-local-rename'
 import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
@@ -23,7 +23,7 @@ import type { IFilesystemProvider } from './provider-contract'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
-} from '../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import { writeLocalTextFileWithDiskPrecondition } from '../../filesystem/local-file-io/local-disk-write-precondition'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 
@@ -203,7 +203,7 @@ export function createLocalFilesystemProvider(
       return runBundledRipgrepTextSearch({
         options: searchOptions,
         rootPath,
-        resultRootPath: rootPath,
+        resultRootPath: searchOptions.rootPath,
         wslDistro,
         wslDistroForOutput,
         signal,

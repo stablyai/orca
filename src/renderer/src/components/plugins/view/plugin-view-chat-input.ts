@@ -9,6 +9,12 @@ import {
   nativeChatComposerInFront
 } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 
+// A slow skill lookup must not let the next click overtake it in the same draft.
+const pending = new WeakMap<
+  HTMLElement,
+  { scopeKey: string | undefined; done: Promise<PluginViewReply> }
+>()
+
 /** A frame's `chat.insertInput`: adds to the draft of the chat in front, and never sends it. */
 export async function insertPluginChatInput(
   request: Extract<PluginViewRequest, { kind: 'insert-chat-input' }>
@@ -37,25 +43,49 @@ export async function insertPluginChatInput(
       ? fail('action_failed', 'The chat in front cannot take input right now.')
       : noChat()
   }
-  const { handle, element, scopeKey } = front
-  if ('text' in request) {
-    if (!handle.insertAddedText?.(request.text)) {
-      return fail('action_failed', 'The chat in front did not take the text.')
+  const { element, scopeKey } = front
+  const current = (): typeof front | null => {
+    if (!inTime()) {
+      return null
     }
-    handle.focus()
-    return { requestId, ok: true, inserted: 'text' }
-  }
-  const stillInFront = (): boolean => {
     const now = nativeChatComposerInFront()
     // A new chat's draft can be renamed meanwhile; it is still the same chat.
     return now?.element === element && now.scopeKey === (scopeKey && currentDraftScope(scopeKey))
+      ? now
+      : null
   }
-  const inserted = await handle.insertSkill?.(request.skill, () => inTime() && stillInFront())
-  if (!inserted) {
-    return stillInFront()
-      ? fail('action_failed', `The chat in front lists no skill named ${request.skill}.`)
-      : noChat()
+  const previous = pending.get(element)
+  const queued =
+    previous && (previous.scopeKey && currentDraftScope(previous.scopeKey)) === scopeKey
+  const write = async (): Promise<PluginViewReply> => {
+    const target = queued ? current() : front
+    if (!target) {
+      return noChat()
+    }
+    const { handle } = target
+    if ('text' in request) {
+      if (!handle.insertAddedText?.(request.text)) {
+        return fail('action_failed', 'The chat in front did not take the text.')
+      }
+      handle.focus()
+      return { requestId, ok: true, inserted: 'text' }
+    }
+    const inserted = await handle.insertSkill?.(request.skill, () => current() !== null)
+    if (!inserted) {
+      return current()
+        ? fail('action_failed', `The chat in front lists no skill named ${request.skill}.`)
+        : noChat()
+    }
+    current()?.handle.focus()
+    return { requestId, ok: true, inserted }
   }
-  handle.focus()
-  return { requestId, ok: true, inserted }
+  const done = queued ? previous.done.then(write, write) : write()
+  pending.set(element, { scopeKey, done })
+  try {
+    return await done
+  } finally {
+    if (pending.get(element)?.done === done) {
+      pending.delete(element)
+    }
+  }
 }

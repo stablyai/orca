@@ -49,7 +49,7 @@ export function detectOptionAsAltFromLayoutMap(
 }
 
 /** Unknown defaults to composition to protect non-US layouts (#903). */
-export function detectedCategoryToDefault(category: DetectedLayoutCategory): 'true' | 'false' {
+function detectedCategoryToDefault(category: DetectedLayoutCategory): 'true' | 'false' {
   return category === 'us' ? 'true' : 'false'
 }
 

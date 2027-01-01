@@ -28,7 +28,7 @@ import {
 import Placeholder from '@tiptap/extension-placeholder'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { NativeChatRoomContext } from '../../native-chat-room-context'
+import { NativeChatLaunchHostContext, NativeChatRoomContext } from '../../native-chat-room-context'
 import { groupMentionSeparators } from '#shared/native-chat/input/composer/dom/group-mention-separators'
 import {
   promptLeafText,
@@ -130,6 +130,8 @@ function NativePromptEditor({
     }
   }
   const addedSlice = useMemo(() => nativeChatAddedSliceProps(scopeKey), [scopeKey])
+  const launchHost = use(NativeChatLaunchHostContext)
+  const readMentionHost = useLatestHandler(() => launchHost)
   const group = scopeKey?.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
   const room = group ? use(NativeChatRoomContext) : null
   const members = useLatestHandler(() => room?.mentions)
@@ -248,7 +250,7 @@ function NativePromptEditor({
     }
   })
 
-  const pasteText = useNativeChatPasteText(editor, scopeKey, pastedSkills)
+  const pasteText = useNativeChatPasteText(editor, scopeKey, pastedSkills, readMentionHost)
 
   const applyPosition = useCallback(
     (previousRange?: { from: number; to: number }) => {
@@ -332,10 +334,11 @@ function NativePromptEditor({
             adopted,
             applyPosition,
             textPositions,
+            readMentionHost,
             pasteText
           })
         : null,
-    [editor, scopeKey, applyPosition, textPositions, pasteText]
+    [editor, scopeKey, applyPosition, textPositions, readMentionHost, pasteText]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
   const languagePicker = useNativeChatComposerMarkdown(editor)

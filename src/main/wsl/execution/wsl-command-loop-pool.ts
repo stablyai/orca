@@ -11,6 +11,8 @@ import {
 export type WslCommandLoopPool = {
   /** A channel on an idle loop, or null when the caller should start its own wsl.exe. */
   run(command: string, signal?: AbortSignal): Promise<RemoteCommandChannel | null>
+  /** A command hung in a loop: every later one runs on its own wsl.exe. */
+  giveUp(): void
   /** Whether a loop witnesses the distro runs (see wsl-running-witness). */
   hasWitnessLoop(): boolean
   /**
@@ -57,7 +59,7 @@ export type WslCommandLoopPoolOptions = {
 }
 
 /** A cold first boot can outlast the self-test; later uses retry it at most twice, spaced out. */
-export const WSL_COMMAND_LOOP_RETRY_BACKOFF_MS: readonly number[] = [30_000, 120_000]
+const WSL_COMMAND_LOOP_RETRY_BACKOFF_MS: readonly number[] = [30_000, 120_000]
 
 /** Whether a failed self-test could pass later: a timeout or an ended wsl.exe, not a guest without the tools. */
 function selfTestFailureIsTransient(error: unknown): boolean {
@@ -250,6 +252,9 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
         return null
       }
       return loop.run(command)
+    },
+    giveUp() {
+      unavailable = true
     },
     hasWitnessLoop: () => [...loops].some((loop) => loop.witnessesRunning),
     dispose() {

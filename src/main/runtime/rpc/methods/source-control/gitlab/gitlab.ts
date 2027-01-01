@@ -1,11 +1,9 @@
 import { defineMethod } from '../../../core'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { normalizeGitLabIssueListArgs } from '../../../../../gitlab/requests/gitlab-preload-args'
-import { toGitLabJobLogExcerptResult } from '../../../../../../shared/source-control/checks/gitlab/gitlab-job-log-excerpt'
+import { limitJobLogToContentBudget } from '../../../../../gitlab/pipelines/job-log-omitted-head'
+import { toGitLabJobLogExcerptResult } from '#shared/source-control/checks/gitlab/gitlab-job-log-excerpt'
 import {
-  AddIssueComment,
-  AddMRComment,
-  AddMRInlineComment,
   CreateIssue,
   EmptyParams,
   GitLabRateLimit,
@@ -23,8 +21,10 @@ import {
   WorkItemByPath,
   WorkItemDetails,
   WorkItemsList
-} from '../../../../../../shared/rpc-contract/source-control/gitlab-params'
+} from '#shared/rpc-contract/source-control/gitlab-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { remoteFileContentBudget } from '../../files/files-remote-content-budget'
+import { GITLAB_COMMENT_METHODS } from './gitlab-comment-methods'
 
 export const GITLAB_METHODS = [
   defineMethod({
@@ -148,33 +148,7 @@ export const GITLAB_METHODS = [
     handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.updateIssue']> =>
       runtime.updateGitLabRepoIssue(params.repo, params.number, params.updates, params.projectRef)
   }),
-  defineMethod({
-    name: 'gitlab.addIssueComment',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: AddIssueComment,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.addIssueComment']> =>
-      runtime.addGitLabRepoIssueComment(params.repo, params.number, params.body, params.projectRef)
-  }),
-  defineMethod({
-    name: 'gitlab.addMRComment',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: AddMRComment,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.addMRComment']> =>
-      runtime.addGitLabRepoMRComment(params.repo, params.iid, params.body, params.projectRef)
-  }),
-  defineMethod({
-    name: 'gitlab.addMRInlineComment',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: AddMRInlineComment,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.addMRInlineComment']> =>
-      runtime.addGitLabRepoMRInlineComment(params.repo, params.iid, params.input, params.projectRef)
-  }),
+  ...GITLAB_COMMENT_METHODS,
   defineMethod({
     name: 'gitlab.resolveMRDiscussion',
     permission: 'workspace',
@@ -199,13 +173,18 @@ export const GITLAB_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: JobTrace,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.jobTrace']> => {
+    handler: async (
+      params,
+      { runtime, clientKind, requestId }
+    ): Promise<RpcResultByMethod['gitlab.jobTrace']> => {
       const result = await runtime.getGitLabRepoJobTrace(
         params.repo,
         params.jobId,
         params.projectRef
       )
-      return params.logExcerpt ? toGitLabJobLogExcerptResult(result) : result
+      return params.logExcerpt
+        ? toGitLabJobLogExcerptResult(result)
+        : limitJobLogToContentBudget(result, remoteFileContentBudget(clientKind, requestId))
     }
   }),
   defineMethod({
@@ -223,11 +202,17 @@ export const GITLAB_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: MergeMr,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.mergeMR']> =>
+    handler: async (
+      params,
+      { runtime, clientKind }
+    ): Promise<RpcResultByMethod['gitlab.mergeMR']> =>
       runtime.mergeGitLabRepoMR(
         params.repo,
         params.iid,
-        params.method,
+        // Phones preselect 'merge'; unpicked, it must not turn off the merge request's squash option.
+        clientKind === 'mobile' && params.method === 'merge' && !params.methodChosen
+          ? undefined
+          : params.method,
         params.projectRef,
         params.expectedHeadSha
       )

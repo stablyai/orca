@@ -23,7 +23,7 @@ export function useCombinedDiffSectionRetry({
   setSectionHeights,
   setSections
 }: {
-  invalidateViewStateCache: () => void
+  invalidateViewStateCache: (index: number) => void
   registry: CombinedDiffSectionLoadRegistry
   setSectionHeights: React.Dispatch<React.SetStateAction<Record<number, number>>>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
@@ -47,7 +47,7 @@ export function useCombinedDiffSectionRetry({
       loadedIndicesRef.current.delete(index)
       loadingIndicesRef.current.delete(index)
       pendingIndexOidReloadsRef.current.delete(index)
-      invalidateViewStateCache()
+      invalidateViewStateCache(index)
       // Use per-section tokens: global generation is in virtualizer keys and would remount every visible Monaco editor.
       sectionLoadTokensRef.current.set(index, (sectionLoadTokensRef.current.get(index) ?? 0) + 1)
       const coalesced = reloadTimersRef.current.get(index)
@@ -66,6 +66,7 @@ export function useCombinedDiffSectionRetry({
                 // Retry explicitly refetches disk and discards edits retained after a refused save.
                 dirty: false,
                 saveConflict: undefined,
+                unreadSinceReopen: undefined,
                 diffResult: null,
                 originalContent: '',
                 modifiedContent: '',
@@ -117,7 +118,7 @@ export function useCombinedDiffSectionRetry({
         pendingIndexOidReloadsRef.current.set(index, pinnedIndexOid)
       }
       loadedIndicesRef.current.delete(index)
-      invalidateViewStateCache()
+      invalidateViewStateCache(index)
       sectionLoadTokensRef.current.set(index, (sectionLoadTokensRef.current.get(index) ?? 0) + 1)
       if (loadingIndicesRef.current.has(index)) {
         // The stale in-flight token schedules its reload on settlement; another schedule here would duplicate the fetch.

@@ -204,7 +204,7 @@ function summarizeParams(method: string, params: unknown): string {
     case 'chat.insertInput':
       return record.skill === undefined
         ? `textChars=${textLength(record.text)}`
-        : `skill=${String(record.skill)}`
+        : `skillChars=${textLength(record.skill)}`
     case 'storage.set':
     case 'storage.delete':
     case 'secrets.set':

@@ -76,7 +76,6 @@ function PluginPanel({
   const onGuestGone = visible ? remountGone : onEvict
   const { onFrameLoad } = usePluginFrameHost({
     surface: 'panel',
-    dev: guest?.dev,
     frameRef,
     // Why null: a declarative panel's own host wires its hidden guest instead, and a stale
     // hidden panel is about to be closed.

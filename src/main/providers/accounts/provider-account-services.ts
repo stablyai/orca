@@ -1,10 +1,8 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/accounts/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-import {
-  ensureAgentHookBirthProof,
-  pendingAgentHookBirthProof
-} from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -46,6 +44,7 @@ type ProviderAccountServices = {
 export function createProviderAccountServices(
   store: Store,
   options: {
+    resolveBaseEnvironment: () => Promise<Record<string, string>>
     codexAccountLifecycle?: ConstructorParameters<typeof CodexAccountService>[3]
     setClaudeStatusLineListener: (listener: (event: ClaudeStatusLineRateLimits) => void) => void
     statusBarVisibility?: ProviderAccountStatusBarVisibilitySource
@@ -54,7 +53,7 @@ export function createProviderAccountServices(
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
   const reconcileAgentView = createAgentViewReconciler(store, agentView)
-  reconcileAgentView(ensureAgentHookBirthProof(store))
+  reconcileAgentView(pendingAgentHookBirthProof())
   const rateLimits = new RateLimitService()
   if (options.readingsFilePath) {
     rateLimits.setReadingsStore(new UsageReadingsStore(options.readingsFilePath))
@@ -71,7 +70,7 @@ export function createProviderAccountServices(
   }, onAntigravityChatAuthChanged)
   setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
-  const codexAccounts = new CodexAccountService(store, rateLimits, codexRuntimeHome, {
+  const lifecycle: ConstructorParameters<typeof CodexAccountService>[3] = {
     ...options.codexAccountLifecycle,
     // Reauthenticating a managed Codex account rewrites auth.json in place; recycle stale app-servers.
     onAccountReauthenticated: async (account) => {
@@ -102,9 +101,22 @@ export function createProviderAccountServices(
         console.warn('[accounts] Failed to recycle Codex chats after reauthentication:', error)
       }
     }
-  })
+  }
+  const codexAccounts = new CodexAccountService(
+    store,
+    rateLimits,
+    codexRuntimeHome,
+    lifecycle,
+    options.resolveBaseEnvironment
+  )
   const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
-  const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
+  const claudeAccounts = new ClaudeAccountService(
+    store,
+    rateLimits,
+    claudeRuntimeAuth,
+    undefined,
+    options.resolveBaseEnvironment
+  )
   // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.
   claudeAccounts.onSelectionApplied((committed) => {
     void import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch')
@@ -249,6 +261,7 @@ export function createProviderAccountServices(
     () => {
       const settings = store.getSettings()
       return {
+        isAgentEnabled: (agent) => isTuiAgentEnabled(agent, store.getSettings().disabledTuiAgents),
         sessionCookie: settings.opencodeSessionCookie,
         workspaceIdOverride: settings.opencodeWorkspaceId
       }
