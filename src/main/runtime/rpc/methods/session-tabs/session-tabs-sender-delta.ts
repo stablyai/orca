@@ -1,7 +1,7 @@
 import type {
   AgentSenderPublication,
   AgentSenderRevision
-} from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
+} from '#shared/orchestration/mailbox/agent-sender-associations'
 import {
   budgetSenderSnapshots,
   measureJsonWithinByteLimit,
@@ -22,7 +22,7 @@ type WorktreeSenderState =
   | { key: string; status: 'oversized'; omissionSent: boolean }
   | { key: string; status: 'deferred'; senderBytes: number; omissionSent: boolean }
 
-export type SessionTabsSenderDelta = {
+type SessionTabsSenderDelta = {
   applyFrame: <TFrame extends SenderCarrier>(frame: TFrame) => TFrame
   applyCensus: <TSnapshot extends SenderCarrier, TCensus extends { snapshots: TSnapshot[] }>(
     census: TCensus

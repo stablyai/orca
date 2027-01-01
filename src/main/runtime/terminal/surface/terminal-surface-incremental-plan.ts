@@ -1,9 +1,9 @@
 // Helper passes for incremental TerminalSurfaceIndex updates: route-change merging and share diff planning.
 
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import type { ProjectedWorkspaceEntry } from './projected-workspaces-by-worktree'
 import type { WorkspaceSurfaceCache, WorkspaceSurfaces } from './terminal-surface-workspaces'
 import {
@@ -32,14 +32,14 @@ export type PendingAdditionItem = {
   workspace: WorkspaceLayout
 }
 
-export type PlannedReplacedShare = {
+type PlannedReplacedShare = {
   key: string
   slot: number
   oldShare: WorkspaceSurfaces
   newShare: WorkspaceSurfaces
 }
 
-export type PlannedOwnedAddition = {
+type PlannedOwnedAddition = {
   key: string
   partitionIndex: number
   workspace: WorkspaceLayout

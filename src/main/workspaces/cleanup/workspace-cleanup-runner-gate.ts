@@ -1,7 +1,7 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
-import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 import { getWorkspaceCleanupRunner } from './workspace-cleanup-runner-registry'
 import {
   hasWorkspaceCleanupWork,
@@ -34,7 +34,7 @@ export function createWorkspaceCleanupRunnerGate(deps: GateDeps): {
   )
 
   const watchForRules = (): void => {
-    const unsubscribe = runtime.onClientEvent(
+    const unsubscribe = runtime.parts.events.clientEvents.on(
       (event) => {
         if (!isWorkspaceCleanupRulesChangeEvent(event)) {
           return

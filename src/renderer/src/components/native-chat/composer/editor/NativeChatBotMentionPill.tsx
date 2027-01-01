@@ -1,8 +1,8 @@
 import { useContext, useState } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
-import { Bot, BotOff } from 'lucide-react'
+import { BotFaceIcon, BotFaceOffIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { botChatIdLabel, botMentionTokens } from '../../../../../../shared/bots/bot-mention-context'
+import { botChatIdLabel, botMentionTokens } from '#shared/bots/turns/bot-mention-context'
 import {
   NativeChatBotChatChooserContext,
   NativeChatBotChatPickerContext,
@@ -11,7 +11,7 @@ import {
 import type { NativeChatMentionChat } from '../../native-chat-mention-chats'
 import { NativeChatPromptPill } from './NativeChatPromptPill'
 import { NativeChatBotChatChooser } from './NativeChatBotChatChooser'
-import { BOT_MENTION_NODE } from './native-chat-prompt-document-text'
+import { BOT_MENTION_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 /** A bot picked under `@`, or one of its chats: its picture and current name, then `›` and the
  *  chat's current title. A bot since deleted or paused, or a chat that can't take the message, shows
@@ -35,6 +35,10 @@ export function NativeChatBotMentionPill({
   const [hovered, setHovered] = useState(false)
   // Bound by id, so a renamed bot shows its new name; the picked one stands in until it is read.
   const name = target?.name ?? String(node.attrs.name)
+  const host = target?.hostLabel
+  const displayName = host
+    ? t('bots.chat.mentionNameOnHost', '{{name}} on {{host}}', { name, host })
+    : name
   const state = target === null ? 'missing' : target?.paused ? 'paused' : undefined
   const pick = chatId && target ? (picker?.pick(id, chatId) ?? { state: 'checking' }) : null
   const chatGone = pick?.state === 'unavailable'
@@ -48,27 +52,33 @@ export function NativeChatBotMentionPill({
           ? pick.why
           : undefined
   // The name stays in both: a long one is truncated on the pill.
-  const title = why ? t('bots.chat.mentionStateTitle', '{{name}}: {{why}}', { name, why }) : name
+  const title = why
+    ? t('bots.chat.mentionStateTitle', '{{name}}: {{why}}', { name: displayName, why })
+    : displayName
   const spokenLabel =
     state === 'missing'
-      ? t('bots.chat.mentionLabelMissing', 'Mentioned bot: {{name}}, no longer exists', { name })
+      ? t('bots.chat.mentionLabelMissing', 'Mentioned bot: {{name}}, no longer exists', {
+          name: displayName
+        })
       : state === 'paused'
-        ? t('bots.chat.mentionLabelPaused', 'Mentioned bot: {{name}}, paused', { name })
+        ? t('bots.chat.mentionLabelPaused', 'Mentioned bot: {{name}}, paused', {
+            name: displayName
+          })
         : chatId && chatGone
           ? t(
               'bots.chat.mentionLabelChatUnavailable',
               'Mentioned bot: {{name}}, chat unavailable',
               {
-                name
+                name: displayName
               }
             )
-          : t('bots.chat.mentionLabel', 'Mentioned bot: {{name}}', { name })
+          : t('bots.chat.mentionLabel', 'Mentioned bot: {{name}}', { name: displayName })
   const detail = chatId ? (chatGone ? unavailable : picker?.title(id, chatId)) : undefined
   // A chat pill says which chat, as it shows it, so two of one bot's chats read apart.
   const spoken =
     chatId && !chatGone && state === undefined ? (
       <>
-        {t('bots.chat.mentionLabelChat', 'Mentioned bot: {{name}}, chat', { name })}{' '}
+        {t('bots.chat.mentionLabelChat', 'Mentioned bot: {{name}}, chat', { name: displayName })}{' '}
         {detail ?? botChatIdLabel(chatId)}
       </>
     ) : (
@@ -76,9 +86,10 @@ export function NativeChatBotMentionPill({
     )
   const pill = (trailing?: React.ReactNode) => (
     <NativeChatPromptPill
-      icon={state === 'missing' ? BotOff : Bot}
+      icon={state === 'missing' ? BotFaceOffIcon : BotFaceIcon}
       avatar={target?.avatar}
       label={name}
+      host={host}
       spokenLabel={spoken}
       muted={state !== undefined || chatGone}
       title={title}

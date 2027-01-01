@@ -1,4 +1,5 @@
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { openPosixLockDescriptor } from './posix-lock-descriptor'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 
 /** Inside the mkdir lock: shared-flocked by the owner's holder and every fenced command; its
@@ -32,14 +33,15 @@ function ownerPath(lockDir: string, ownerFileName: string): string {
 }
 
 function lockLoop(fd: number, mode: '-s' | '-x', giveUp: string): string {
+  // Retry "busy" (exit 1 without a flock: error); real flock errors stop at once.
   return (
-    `held_tries=0; until flock ${mode} -n ${fd} 2>/dev/null; do held_tries=$((held_tries + 1)); ` +
+    `held_tries=0; while :; do ` +
+    `held_err=$(LC_ALL=C flock ${mode} -n ${fd} 2>&1); held_rc=$?; ` +
+    `[ "$held_rc" -eq 0 ] && break; ` +
+    `case "$held_rc:$held_err" in 1:*flock:*) false;; 1:*) true;; *) false;; esac || ${giveUp}; ` +
+    `held_tries=$((held_tries + 1)); ` +
     `[ "$held_tries" -ge ${SHARED_LOCK_ATTEMPTS} ] && ${giveUp}; sleep 1; done;`
   )
-}
-
-function sharedLockLoop(fd: number): string {
-  return lockLoop(fd, '-s', `exit ${INSTALL_LOCK_FENCE_EXIT_CODE}`)
 }
 
 /** Long-lived POSIX holder of a shared kernel lock inside `lockDir`, kept until its stdin closes.
@@ -55,13 +57,13 @@ export function installLockHolderCommand(lockDir: string, owner: InstallLockOwne
     // cwd pins this lock's inode, so a takeover that renames it cannot redirect the marker.
     `cd ${quotePosixShell(lockDir)} 2>/dev/null && ${ownsLock} || exit 0;`,
     'command -v flock >/dev/null 2>&1 || exit 0;',
-    `{ command exec 9>>${holder}; } 2>/dev/null || exit 0;`,
-    sharedLockLoop(9).replace('exit 75', 'exit 0'),
+    `${openPosixLockDescriptor(9, '>>', holder)} || exit 0;`,
+    lockLoop(9, '-s', 'exit 0'),
     // A filesystem that grants a second description an exclusive lock cannot prove anything.
     `if ( exec 8<${holder} && flock -x -n 8 ) 2>/dev/null; then exit 0; fi;`,
     `${ownsLock} || exit 0;`,
     `printf '%s' "$$" > ${quotePosixShell(`./${HOLDER_PID_FILENAME}`)} 2>/dev/null || exit 0;`,
-    `echo ${INSTALL_LOCK_HOLDER_READY};`,
+    `echo; echo ${INSTALL_LOCK_HOLDER_READY};`,
     `IFS= read -r holder_go && [ "$holder_go" = ${INSTALL_LOCK_HOLDER_MARK} ] && ${ownsLock} || exit 0;`,
     `printf ${HOLDER_MARKER} >&9 || exit 0;`,
     `echo ${INSTALL_LOCK_HOLDER_HELD};`,
@@ -73,12 +75,15 @@ export function installLockHolderCommand(lockDir: string, owner: InstallLockOwne
 /** Prefix for every command an owner with a live holder runs: a shared lock on the holder file
  * that lasts the whole command (children included), then proof the lock still names `owner`.
  * A contender's exclusive lock therefore succeeds only once the holder and every command are gone. */
-export function installLockFenceStatement(lockDir: string, owner: InstallLockOwnerFile): string {
+export function installLockFenceStatement(
+  lockDir: string,
+  owner: InstallLockOwnerFile,
+  onDisplaced = `exit ${INSTALL_LOCK_FENCE_EXIT_CODE}`
+): string {
   return [
-    // Grouped so the redirect failure is quiet without silencing the command's own stderr.
-    `{ command exec 7<${quotePosixShell(holderPath(lockDir))}; } 2>/dev/null || exit ${INSTALL_LOCK_FENCE_EXIT_CODE};`,
-    sharedLockLoop(7),
-    `[ "$(cat ${quotePosixShell(ownerPath(lockDir, owner.fileName))} 2>/dev/null)" = ${quotePosixShell(owner.token)} ] || exit ${INSTALL_LOCK_FENCE_EXIT_CODE};`
+    `${openPosixLockDescriptor(7, '<', quotePosixShell(holderPath(lockDir)))} || ${onDisplaced};`,
+    lockLoop(7, '-s', onDisplaced),
+    `[ "$(cat ${quotePosixShell(ownerPath(lockDir, owner.fileName))} 2>/dev/null)" = ${quotePosixShell(owner.token)} ] || ${onDisplaced};`
   ].join(' ')
 }
 
@@ -132,7 +137,7 @@ export function installLockHolderUnmarkCommand(
   return [
     `cd ${quotePosixShell(lockDir)} 2>/dev/null && ${ownsLock} || exit 0;`,
     'command -v flock >/dev/null 2>&1 || exit 0;',
-    `{ command exec 9<${holder}; } 2>/dev/null || exit 0;`,
+    `${openPosixLockDescriptor(9, '<', holder)} || exit 0;`,
     'unmark_tries=0; until flock -x -n 9 2>/dev/null; do unmark_tries=$((unmark_tries + 1));',
     `if [ "$unmark_tries" -eq ${SHARED_LOCK_ATTEMPTS} ]; then holder_pid=$(head -c 16 ${quotePosixShell(`./${HOLDER_PID_FILENAME}`)} 2>/dev/null);`,
     `case "$holder_pid" in ''|*[!0-9]*) ;; *) if ${posixIsHolderProcess('holder_pid', owner.token)}; then kill -9 "$holder_pid" 2>/dev/null; fi;; esac; fi;`,
@@ -162,7 +167,7 @@ export function installLockReleaseGate(lockDir: string, owner: InstallLockOwnerF
   const ownerFile = quotePosixShell(ownerPath(lockDir, owner.fileName))
   return [
     `if gate_owner=$(cat ${ownerFile} 2>/dev/null) && [ "$gate_owner" != ${quotePosixShell(owner.token)} ]; then exit 0; fi;`,
-    `if { command exec 7<${quotePosixShell(holderPath(lockDir))}; } 2>/dev/null && command -v flock >/dev/null 2>&1; then`,
+    `if ${openPosixLockDescriptor(7, '<', quotePosixShell(holderPath(lockDir)))} && command -v flock >/dev/null 2>&1; then`,
     lockLoop(7, '-x', `{ echo ${INSTALL_LOCK_RELEASE_BUSY} >&2; exit 1; }`),
     'fi;'
   ].join(' ')
@@ -170,7 +175,7 @@ export function installLockReleaseGate(lockDir: string, owner: InstallLockOwnerF
 
 /** Pieces of the POSIX steal for a probed-gone holder; all empty without proof, so the steal
  * stays byte-identical to builds without flock-backed locks. */
-export type HolderStealParts = {
+type HolderStealParts = {
   check: string
   gate: string
   claimCheck: string
@@ -197,7 +202,7 @@ export function posixHolderStealParts(
     // command of the old owner can start while the lock is replaced.
     claimCheck: [
       'current_holder_exited=0;',
-      `if ${sameGeneration('current_key')} && { command exec 6<${holder}; } 2>/dev/null; then`,
+      `if ${sameGeneration('current_key')} && ${openPosixLockDescriptor(6, '<', holder)}; then`,
       `if flock -x -n 6 2>/dev/null && ${posixHolderMarkedTest(holder)} && ${ownedBy}; then current_holder_exited=1; fi;`,
       'fi;'
     ].join(' '),

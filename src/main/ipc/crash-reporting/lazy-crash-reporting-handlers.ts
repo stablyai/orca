@@ -1,11 +1,11 @@
 import { ipcMain } from 'electron'
 import type { CrashReportStore } from '../../crash-reporting/reports/crash-report-store'
-import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { rendererCrashBreadcrumbOrigin } from '#shared/crash-reporting/crash-breadcrumb-origin'
 import { windowOfSender } from '../../window/app-window-registry'
 import { recordRendererBreadcrumbFromRenderer } from './crash-reporting-renderer-breadcrumbs'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
-const CRASH_REPORTING_IPC_CHANNELS = [
+export const CRASH_REPORTING_IPC_CHANNELS = [
   'crashReports:getLatestPending',
   'crashReports:getLatestReport',
   'crashReports:dismiss',

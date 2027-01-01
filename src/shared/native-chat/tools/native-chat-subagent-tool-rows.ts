@@ -2,7 +2,8 @@
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
 import { extractString } from '../../text/trimmed-string'
 import type { NativeChatTaskRow, NativeChatToolRowVerb } from './native-chat-tool-line-label'
-import { summarizeToolInput } from './native-chat-tool-summary'
+import { normalizeToolInput, summarizeToolInput } from './native-chat-tool-summary'
+import { isPlainRecord } from '../../validation/plain-record'
 
 type Verbs = { running: NativeChatToolRowVerb; completed: NativeChatToolRowVerb }
 
@@ -43,11 +44,31 @@ export const ANTIGRAVITY_SUBAGENT_ROW_NAMES: ReadonlySet<string> = new Set(
   ANTIGRAVITY_SUBAGENT_ROWS.map(([name]) => name)
 )
 
+/** What a call says about itself, in its input or in the `Arguments` envelope around it. */
+function readableArgument(input: object): string | null {
+  const keys = Object.keys(input)
+  const inner =
+    keys.length === 1 && 'Arguments' in input ? normalizeToolInput(input.Arguments) : null
+  const envelope = isPlainRecord(inner) ? inner : input
+  if (!isPlainRecord(envelope)) {
+    return null
+  }
+  for (const key of ['toolSummary', 'thought', 'current_step']) {
+    const text = extractString(envelope[key])
+    const summary = text && summarizeToolInput(text)
+    if (summary) {
+      return summary
+    }
+  }
+  return null
+}
+
 /** Subagent and agent-management rows, and empty inputs, never show their input as JSON: with no
- *  readable field they name the tool alone. Other tools keep it, since their arguments say what ran. */
+ *  readable field they name the tool alone. Other tools say it in their own words, else keep it,
+ *  since their arguments say what ran. */
 export function withoutSerializedInput(label: string, input: unknown, quiet: boolean): string {
   if (input === null || typeof input !== 'object' || label !== summarizeToolInput(input)) {
     return label
   }
-  return quiet || Object.keys(input).length === 0 ? '' : label
+  return quiet || Object.keys(input).length === 0 ? '' : (readableArgument(input) ?? label)
 }

@@ -1,4 +1,4 @@
-import { tuiAgentToAgentKind } from '../../../../../shared/agent-status/identity/agent-kind'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
 import {
   withPendingChatInput,
   type PendingWorktreeCreation,
@@ -63,6 +63,7 @@ export function projectPendingStructuredWorktreeRequest(
   return withPendingChatInput(pending, {
     ...request,
     agent: pick.agent,
+    requestedSurface: undefined,
     launchInputs: { chatSessionOptions: targetOptions, ...targetLegacyInputs },
     legacyLaunchInputs: undefined,
     startupPlan: rebuilt?.startupPlan ?? null,

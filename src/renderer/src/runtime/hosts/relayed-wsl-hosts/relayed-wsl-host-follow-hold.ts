@@ -1,11 +1,11 @@
-// A relayed WSL host its machine stopped idle is followed only once listed awake again (E9): a
+// A relayed WSL host its machine stopped idle is followed only once listed awake again: a
 // stream reopened meanwhile is only refused, and its retries would reach the machine for hours.
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isFollowableRelayedWslHost,
   relayedWslHostOf,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 
 function mayFollow(environmentId: string): boolean {
   const view = relayedWslHostOf(toRuntimeExecutionHostId(environmentId))

@@ -1,5 +1,5 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   normalizeGitLabMRListState,
@@ -32,11 +32,12 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         page?: number
         perPage?: number
         query?: string
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
       const localGitArgs = localGitOptionArgs(store, repo)
-      // Listed as the new-workspace dialog opens or the user types: no user act, so a stopped distro refuses (E9).
+      // Only a user act (Cmd-J Retry) may start a stopped distro; listing as the dialog opens refuses.
       return guardWslUncPathAccess(
         repo.path,
         () =>
@@ -50,7 +51,7 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
             repoConnectionId(repo),
             ...localGitArgs
           ),
-        { wslDistro: localGitArgs[0]?.wslDistro }
+        { wslDistro: localGitArgs[0]?.wslDistro, wake: args.wakeWslDistro === true }
       )
     }
   )
@@ -63,9 +64,10 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         iid: number
         type: 'issue' | 'mr'
         includeReviewDetails?: boolean
-        /** A checks-panel poll: refused rather than booting a stopped WSL distro (E9). */
+        /** A checks-panel poll: refused rather than booting a stopped WSL distro. */
         background?: boolean
         projectRef?: ProjectRef | null
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
@@ -82,7 +84,7 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
           // Only the phone reads viewerDidAuthor, so desktop skips the `glab api user` lookup.
           { includeReviewDetails: args.includeReviewDetails, markViewerComments: false }
         )
-      return args.background
+      return args.background || args.wakeWslDistro === false
         ? guardWslUncPathAccess(repo.path, read, { wslDistro: localGitOptions.wslDistro })
         : read()
     }
@@ -102,17 +104,23 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
     ) => {
       const repo = assertRegisteredRepo(args, store)
       const projectRef: ProjectRef = { host: args.host, path: args.path }
+      const localGitOptions = localGitOptionArgs(store, repo)[0] ?? {}
       const result = await getWorkItemByProjectRef(
         repo.path,
         projectRef,
         args.iid,
         args.type,
         repoConnectionId(repo),
-        ...localGitOptionArgs(store, repo)
+        localGitOptions,
+        { stripSubfolder: true }
       )
       // Failed lookups must not add unreadable projects to recents.
       if (result) {
-        recordGitLabProjectRecent(store, args.host, args.path)
+        recordGitLabProjectRecent(
+          store,
+          result.projectRef?.host ?? args.host,
+          result.projectRef?.path ?? args.path
+        )
       }
       return result
     }

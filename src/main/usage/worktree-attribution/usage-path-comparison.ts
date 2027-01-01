@@ -8,7 +8,8 @@ export function looksLikeWindowsPath(pathValue: string): boolean {
 export function normalizeComparablePath(pathValue: string, platform = process.platform): string {
   // Backslash is a file-name character on POSIX, so only Windows paths fold separators.
   if (platform !== 'win32' && !looksLikeWindowsPath(pathValue)) {
-    return pathValue
+    // macOS treats composed and decomposed spellings as one folder; Linux keeps them distinct.
+    return platform === 'darwin' ? pathValue.normalize('NFC') : pathValue
   }
   return pathValue.replace(/\\/g, '/').toLowerCase()
 }

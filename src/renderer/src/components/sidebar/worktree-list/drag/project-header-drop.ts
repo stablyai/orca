@@ -77,19 +77,6 @@ export function getProjectGroupOrderForSidebarDrop(args: {
   return before + 1
 }
 
-export function mapSidebarProjectHeaderDropIndexToSiblingInsertIndex(args: {
-  sidebarDropIndex: number
-  sourceIndex: number
-  siblingCount: number
-}): number {
-  // Convert the row-model insertion slot to the sibling list with the dragged header removed.
-  const adjustedDropIndex =
-    args.sourceIndex >= 0 && args.sidebarDropIndex > args.sourceIndex
-      ? args.sidebarDropIndex - 1
-      : args.sidebarDropIndex
-  return Math.max(0, Math.min(args.siblingCount, adjustedDropIndex))
-}
-
 export function measureProjectHeaderDragRects(
   container: HTMLElement,
   bucketKey?: ProjectHeaderDragBucketKey

@@ -4,7 +4,7 @@ import {
   isRetainedOrcadMigrationSourceCutover,
   parseOrcadMigrationSourceCutover,
   type OrcadMigrationSourceCutover
-} from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
+} from '#shared/orcad-migration/orcad-migration-source-cutover'
 import {
   createMigrationJournalDirectory,
   orderMigrationJournalChain
@@ -60,10 +60,6 @@ const journals = createMigrationJournalDirectory({
     }
   }
 })
-
-export function orcadMigrationCutoverJournalDirectory(userDataPath: string): string {
-  return journals.directory(userDataPath)
-}
 
 /** Never skip an unreadable or untrusted journal. */
 export function listOrcadMigrationSourceCutovers(

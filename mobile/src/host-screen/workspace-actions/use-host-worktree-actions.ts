@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { useRouter } from 'expo-router'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { floatingWorkspaceSessionPath } from '../../session/floating-workspace'
@@ -24,12 +24,20 @@ import {
 import { noteLastVisitedWorktree } from '../../worktree/navigation/last-visited-worktree-by-host'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import { worktreeActivate, worktreePinWrite, worktreeSleep } from '../host-screen-operations'
+import { worktreeSleep } from '../host-screen-operations'
+import { activateTappedWorktree } from '../worktree-activation'
+import { useNativeLauncher } from '../../new-workspace/use-native-launcher'
 import type { HostScreenState } from '../use-host-screen-state'
 import { removeHostErrorMessage, useHostWorktreeDelete } from './use-host-worktree-delete'
-import { useHostWorktreeRowWrites } from './use-host-worktree-row-writes'
+import { useHostWorktreeRowWrites, type OnRowPatched } from './use-host-worktree-row-writes'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { workspaceRename } from './workspace-rename-mutation'
+
+type OpenTarget = Pick<Worktree, 'worktreeId' | 'hostId' | 'displayName' | 'repo'>
+
+// The host answers before the sleep runs and reports no failure here. Its terminals get 12 s; after
+// that the row shows what the host reports, even while a slow chat is still stopping.
+const SLEPT_ROW_MAX_MS = 15_000
 
 export function useHostWorktreeActions(args: {
   client: RpcClient | null
@@ -39,6 +47,9 @@ export function useHostWorktreeActions(args: {
   forgetHostClient: ReturnType<typeof useForgetHostClient>
   hostCapabilities: readonly string[]
   hostId: string | undefined
+  leaveHostList: () => void
+  listElsewhere: boolean
+  onRowPatched?: OnRowPatched
   pathname: string
   router: ReturnType<typeof useRouter>
   state: HostScreenState
@@ -51,6 +62,9 @@ export function useHostWorktreeActions(args: {
     forgetHostClient,
     hostCapabilities,
     hostId,
+    leaveHostList,
+    listElsewhere,
+    onRowPatched,
     pathname,
     router,
     state
@@ -60,15 +74,12 @@ export function useHostWorktreeActions(args: {
     pinnedIds,
     setActionError,
     setConfirmRemoveHost,
-    setLastKnownWorktrees,
     setOptimisticActiveWorktreeIdentity,
     setPinnedIds,
     serverWorkspaces,
     setNewWorktreeVisible,
     setServerNotice,
-    setServerWorkspaces,
     setSleptIds,
-    setWorktrees,
     worktrees
   } = state
 
@@ -82,14 +93,20 @@ export function useHostWorktreeActions(args: {
   // A removed host leaves unconditionally; this is the user's own leave, which a recording session holds first.
   const leaveHost = useCallback(() => {
     if (!holdSessionLeave()) {
-      leaveHostRoute(router)
+      leaveHostList()
     }
-  }, [router])
+  }, [leaveHostList])
 
-  const openNewWorktreeModal = useCallback(
-    () => setNewWorktreeVisible(true),
-    [setNewWorktreeVisible]
+  const openNativeLauncher = useNativeLauncher(router)
+  const openLauncherOn = useCallback(
+    (launcherHostId: string | undefined) => {
+      if (!launcherHostId || !openNativeLauncher(launcherHostId)) {
+        setNewWorktreeVisible(true)
+      }
+    },
+    [openNativeLauncher, setNewWorktreeVisible]
   )
+  const openNewWorktreeModal = useCallback(() => openLauncherOn(hostId), [hostId, openLauncherOn])
   const closeNewWorktreeModal = useCallback(
     () => setNewWorktreeVisible(false),
     [setNewWorktreeVisible]
@@ -114,55 +131,51 @@ export function useHostWorktreeActions(args: {
         return next
       })
     },
-    [hostId]
+    [hostId, setPinnedIds]
+  )
+
+  const { setWorktreePin, ...rowWrites } = useHostWorktreeRowWrites({
+    clientForRow,
+    hostId,
+    onRowPatched,
+    state,
+    updateLocalPins
+  })
+
+  // A list drawn elsewhere holds its own rows, so only the pressed one says what the desktop has.
+  const isRowPinned = useCallback(
+    (row: Worktree) => (listElsewhere ? row.isPinned : isWorktreePinned(row, pinnedIds)),
+    [listElsewhere, pinnedIds]
   )
 
   const togglePin = useCallback(
     (item: Worktree) => {
-      // Why: the desktop pins a server's workspace on that server (worktree.set at its owner).
-      if (item.hostId?.startsWith('runtime:')) {
-        const rowClient = clientForRow(item)
-        if (!rowClient) {
-          return
-        }
-        const isPinned = !item.isPinned
-        setServerWorkspaces((prev) => ({
-          ...prev,
-          worktrees: prev.worktrees.map((w) =>
-            isSameWorktreeRow(w, item) ? { ...w, isPinned } : w
-          )
-        }))
-        void worktreePinWrite
-          .request(rowClient, { worktree: `id:${item.worktreeId}`, isPinned })
-          .catch(() => {})
-        return
-      }
-      const { worktreeId } = item
-      const worktree = worktrees.find((w) => w.worktreeId === worktreeId)
-      const currentlyPinned = worktree
-        ? isWorktreePinned(worktree, pinnedIds)
-        : pinnedIds.has(worktreeId)
-      const newPinned = !currentlyPinned
-
-      setWorktrees((prev) =>
-        prev.map((w) => (w.worktreeId === worktreeId ? { ...w, isPinned: newPinned } : w))
-      )
-      setLastKnownWorktrees((prev) =>
-        prev.map((w) => (w.worktreeId === worktreeId ? { ...w, isPinned: newPinned } : w))
-      )
-
-      updateLocalPins(worktreeId, newPinned)
-
-      if (client) {
-        worktreePinWrite
-          .request(client, {
-            worktree: `id:${worktreeId}`,
-            isPinned: newPinned
-          })
-          .catch(() => {})
-      }
+      // A list drawn elsewhere leaves this one unread, so the pressed row decides.
+      const worktree =
+        listElsewhere || item.hostId?.startsWith('runtime:')
+          ? item
+          : worktrees.find((w) => isSameWorktreeRow(w, item))
+      const isPinned = worktree ? isRowPinned(worktree) : pinnedIds.has(item.worktreeId)
+      setWorktreePin(item, !isPinned, isPinned)
     },
-    [client, clientForRow, worktrees, pinnedIds, updateLocalPins]
+    [isRowPinned, listElsewhere, worktrees, pinnedIds, setWorktreePin]
+  )
+
+  const sleptRowExpiries = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const clearSleptRow = useCallback(
+    (identity: string) => {
+      clearTimeout(sleptRowExpiries.current.get(identity))
+      sleptRowExpiries.current.delete(identity)
+      setSleptIds((prev) => {
+        if (!prev.has(identity)) {
+          return prev
+        }
+        const next = new Set(prev)
+        next.delete(identity)
+        return next
+      })
+    },
+    [setSleptIds]
   )
 
   const putWorktreeToSleep = useCallback(
@@ -173,6 +186,11 @@ export function useHostWorktreeActions(args: {
         return
       }
       const identity = getWorktreeRowIdentity(item)
+      clearTimeout(sleptRowExpiries.current.get(identity))
+      sleptRowExpiries.current.set(
+        identity,
+        setTimeout(() => clearSleptRow(identity), SLEPT_ROW_MAX_MS)
+      )
       setSleptIds((prev) => new Set(prev).add(identity))
       void worktreeSleep
         .request(rowClient, { worktree: `id:${item.worktreeId}` })
@@ -181,15 +199,11 @@ export function useHostWorktreeActions(args: {
         .then((accepted) => {
           // A refused sleep must not leave the row drawn asleep.
           if (!accepted) {
-            setSleptIds((prev) => {
-              const next = new Set(prev)
-              next.delete(identity)
-              return next
-            })
+            clearSleptRow(identity)
           }
         })
     },
-    [clientForRow, setSleptIds]
+    [clearSleptRow, clientForRow, setSleptIds]
   )
 
   const workspaceRenameWrite = useHostMutation(workspaceRename, { hostId: hostId ?? '', client })
@@ -206,13 +220,23 @@ export function useHostWorktreeActions(args: {
           onPhase
         }
       )
+      // An empty name goes back to one only the computer knows.
+      if (displayName) {
+        onRowPatched?.(item, { displayName })({ displayName })
+      }
       void fetchWorktrees()
     },
-    [mutateWorkspaceName, hostCapabilities, fetchWorktrees]
+    [mutateWorkspaceName, hostCapabilities, fetchWorktrees, onRowPatched]
   )
 
-  const worktreeDelete = useHostWorktreeDelete({ client, clientForRow, fetchWorktrees, state })
-  const rowWrites = useHostWorktreeRowWrites({ clientForRow, state })
+  const worktreeDelete = useHostWorktreeDelete({
+    client,
+    clientForRow,
+    fetchWorktrees,
+    hostId,
+    listElsewhere,
+    state
+  })
 
   const handleRemoveHost = useCallback(async () => {
     if (!hostId) {
@@ -265,7 +289,8 @@ export function useHostWorktreeActions(args: {
 
   const openWorktreeSession = useCallback(
     // A row not listed yet (a bot's home just made) opens from these fields alone.
-    (item: Pick<Worktree, 'worktreeId' | 'hostId' | 'displayName' | 'repo'>, paneKey?: string) => {
+    // onArrive runs only once the open is accepted: a held leave keeps the target untouched.
+    (item: OpenTarget, paneKey?: string, onArrive?: () => void) => {
       const server = serverWorkspaces.hosts.find((host) => host.hostId === item.hostId)
       if (server?.relay === 'update-needed') {
         setServerNotice(serverUpdateNeededNotice(server.label))
@@ -277,9 +302,10 @@ export function useHostWorktreeActions(args: {
       }
       // Use an empty missing hostId: the shell refuses /h//session, whereas the string undefined would name an accepted host.
       const executionHost = routeHost ? `&executionHost=${encodeURIComponent(routeHost)}` : ''
-      const pane = paneKey ? `&paneKey=${encodeURIComponent(paneKey)}` : ''
-      const target = `/h/${encodeURIComponent(hostId ?? '')}/session/${encodeURIComponent(item.worktreeId)}?name=${encodeURIComponent(item.displayName || item.repo)}${executionHost}${pane}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
+      const target = `/h/${encodeURIComponent(hostId ?? '')}/session/${encodeURIComponent(item.worktreeId)}?name=${encodeURIComponent(item.displayName || item.repo)}${executionHost}${paneKey ? `&paneKey=${encodeURIComponent(paneKey)}` : ''}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
       navigateFromHostList(target, Boolean(paneKey), () => {
+        onArrive?.()
+        clearSleptRow(getWorktreeRowIdentity(item))
         // Record this phone’s visit before navigation; a session opened in another page cannot publish its stored write back here.
         if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {
           setOptimisticActiveWorktreeIdentity(getWorktreeRowIdentity(item))
@@ -288,17 +314,12 @@ export function useHostWorktreeActions(args: {
         }
         const rowClient = clientForRow(item)
         if (rowClient && connState === 'connected') {
-          void worktreeActivate
-            .request(rowClient, {
-              worktree: `id:${item.worktreeId}`,
-              notifyClients: false,
-              navigation: 'caller'
-            })
-            .catch(() => null)
+          activateTappedWorktree(rowClient, item.worktreeId)
         }
       })
     },
     [
+      clearSleptRow,
       client,
       clientForRow,
       connState,
@@ -322,14 +343,14 @@ export function useHostWorktreeActions(args: {
     navigateFromHostList,
     navigationSeqRef,
     openFloatingWorkspace,
+    openLauncherOn,
     openNewWorktreeModal,
     closeNewWorktreeModal,
     openWorktreeSession,
     putWorktreeToSleep,
     renameWorktree,
     workspaceRenameWrite,
+    isRowPinned,
     togglePin
   }
 }
-
-export type HostWorktreeActions = ReturnType<typeof useHostWorktreeActions>

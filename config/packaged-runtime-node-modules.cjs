@@ -97,6 +97,10 @@ const PACKAGED_MAIN_SOURCE_RE = /^out\/main\/.+\.js$/
 const TYPE_DECLARATION_ARTIFACT_RE = /\.d\.(?:c|m)?ts(?:\.map)?$/
 const JS_SOURCE_MAP_ARTIFACT_RE = /\.(?:c|m)?js\.map$/
 const NATIVE_DEBUG_AND_LINK_ARTIFACT_RE = /\.(?:pdb|lib|exp|iobj|ipdb|obj)$/i
+// Published addons ship these too; their deep paths pass Windows' 260 limit and block updates (#13924).
+const MSBUILD_STATE_ARTIFACT_RE =
+  /\.(?:tlog|lastbuildstate|lastcodeanalysissucceeded|recipe|sln|vcxproj(?:\.filters)?)$/i
+const MSBUILD_CONFIGURATION_DIRS = new Set(['Release', 'Debug'])
 const CLAUDE_AGENT_SDK_UNUSED_ENTRIES = [
   join('@anthropic-ai', 'claude-agent-sdk', 'browser-sdk.js'),
   join('@anthropic-ai', 'claude-agent-sdk', 'bridge.mjs'),
@@ -580,6 +584,10 @@ function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) 
   rmSync(join(nodePtyDir, 'third_party', 'conpty'), { recursive: true, force: true })
   rmSync(join(nodePtyDir, 'deps', 'winpty'), { recursive: true, force: true })
   rmSync(join(nodePtyDir, 'src'), { recursive: true, force: true })
+  const lib = join(nodePtyDir, 'lib')
+  if (existsSync(lib)) {
+    pruneMatchingFiles(lib, (filename) => filename.endsWith('.test.js'))
+  }
 }
 
 function prunePackagedParcelWatcher(resourcesDir, electronPlatformName, electronArch) {
@@ -612,12 +620,13 @@ function prunePackagedParcelWatcher(resourcesDir, electronPlatformName, electron
   }
 }
 
-// Declarations, maps, and Windows MSVC debug/link/object files (.pdb/.lib/.exp/.obj) are never loaded at runtime.
+// Declarations, maps, and Windows MSVC debug/link/object/build-state files are never loaded at runtime.
 function isPrunableTypeOrSourceMapArtifact(filename) {
   return (
     TYPE_DECLARATION_ARTIFACT_RE.test(filename) ||
     JS_SOURCE_MAP_ARTIFACT_RE.test(filename) ||
-    NATIVE_DEBUG_AND_LINK_ARTIFACT_RE.test(filename)
+    NATIVE_DEBUG_AND_LINK_ARTIFACT_RE.test(filename) ||
+    MSBUILD_STATE_ARTIFACT_RE.test(filename)
   )
 }
 
@@ -638,6 +647,7 @@ function prunePackagedZodSources(resourcesDir) {
 
 function prunePackagedBuildOnlyArtifacts(resourcesDir) {
   const nodeModulesDir = join(resourcesDir, 'node_modules')
+  rmSync(join(nodeModulesDir, 'undici', 'docs'), { recursive: true, force: true })
   // koffi loads @koromix/koffi-<platform>-<arch> at runtime; its C++ sources, vendor libs, docs, and build tool are compile-only.
   const koffiDir = join(nodeModulesDir, 'koffi')
   if (existsSync(koffiDir)) {
@@ -863,15 +873,27 @@ function prunePackagedRuntimeNodeModules(resourcesDir, electronPlatformName, ele
   }
 }
 
+/** Returns whether `directory` still has entries; folders left empty are removed. */
 function pruneMatchingFiles(directory, shouldPrune) {
+  let hasEntries = false
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const entryPath = join(directory, entry.name)
-    if (entry.isDirectory()) {
-      pruneMatchingFiles(entryPath, shouldPrune)
-    } else if (entry.isFile() && shouldPrune(entry.name)) {
-      rmSync(entryPath, { force: true })
+    const isPruned = entry.isDirectory()
+      ? isMsbuildIntermediateDir(directory, entry.name) ||
+        !pruneMatchingFiles(entryPath, shouldPrune)
+      : entry.isFile() && shouldPrune(entry.name)
+    if (isPruned) {
+      rmSync(entryPath, { recursive: true, force: true })
+    } else {
+      hasEntries = true
     }
   }
+  return hasEntries
+}
+
+// gyp's MSBuild IntDir is <configuration>/obj; linked binaries land in <configuration> itself.
+function isMsbuildIntermediateDir(parentDir, name) {
+  return name === 'obj' && MSBUILD_CONFIGURATION_DIRS.has(basename(parentDir))
 }
 
 module.exports = {

@@ -1,6 +1,6 @@
-import * as viewOptions from '../../../../src/shared/workspace-view/workspace-view-options'
-import type { WorkspaceViewChoice } from '../../../../src/shared/workspace-view/workspace-view-options'
-import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+import * as viewOptions from '#shared/workspace-view/workspace-view-options'
+import type { WorkspaceViewChoice } from '#shared/workspace-view/workspace-view-options'
+import type { WorktreeCardProperty } from '#shared/ui-chrome/ui-chrome-types'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { phoneCardPropertyChoices } from './phone-card-property-choices'
 import type { WorkspaceOptionsModel } from './workspace-options-model'
@@ -70,12 +70,6 @@ export const cardLayoutChoices = (t: Translate) =>
   workspaceOptionChoices(viewOptions.WORKSPACE_CARD_LAYOUT_CHOICES, {
     detailed: t('hostScreen.workspaceOptionControls.detailed', 'Detailed'),
     compact: t('hostScreen.workspaceOptionControls.compact', 'Compact')
-  })
-
-export const activityLayoutChoices = (t: Translate) =>
-  workspaceOptionChoices(viewOptions.WORKSPACE_AGENT_ACTIVITY_LAYOUT_CHOICES, {
-    compact: t('hostScreen.workspaceOptionControls.compact', 'Compact'),
-    full: t('hostScreen.workspaceOptionControls.fullList', 'Full list')
   })
 
 export const cardPropertyChoices = (t: Translate) =>

@@ -1,19 +1,22 @@
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
-import { isTabCreateMenuOpen } from '@/components/tab-bar/create-menu/use-tab-create-menu-body-flag'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { isTabCreateMenuOpen } from '@/lib/workspace/tabs/use-tab-create-menu-body-flag'
+import { isFocusInOverlayOwner } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { insertUnifiedTabAfterAnchor } from '../../../lib/workspace/tabs/unified-tab-anchor-insertion'
 import { useAppStore } from '../../../store/index'
+import { notePaneStartedOnServer } from '../creation/pane-started-on-server'
 import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   forgetWebSessionTerminalPlacement,
+  hasWebSessionTerminalUserMovedSince,
   webTerminalPlacementParentTabId
 } from './web-session-terminal-placement'
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId,
   toWebTerminalSurfaceTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import {
   captureTerminalCreateSelection,
   releaseTerminalCreateSelection,
@@ -24,16 +27,14 @@ import {
   type TerminalCreateSelection
 } from './web-runtime-terminal-create-selection'
 
-export {
-  captureTerminalCreateSelection,
-  releaseTerminalCreateSelection,
-  type TerminalCreateSelection
-}
+export { captureTerminalCreateSelection, releaseTerminalCreateSelection }
 
 export function publishCreatedTerminalSelectionTabId(
   selection: TerminalCreateSelection | undefined,
-  createdTabId: string | undefined
+  createdTabId: string | undefined,
+  createdLeafId: string | undefined
 ): void {
+  notePaneStartedOnServer(createdLeafId)
   if (!createdTabId) {
     return
   }
@@ -67,8 +68,9 @@ function focusCreatedTerminalIfActive(
           latest.activeWorktreeId === worktreeId &&
           activeGroup?.id === groupId &&
           activeGroup.activeTabId === tabId &&
-          // A remote terminal can finish opening after the user opens the new-tab menu.
-          !isTabCreateMenuOpen()
+          // A focused menu or dialog can open while the remote terminal is starting.
+          !isTabCreateMenuOpen() &&
+          !isFocusInOverlayOwner()
         )
       }
     })
@@ -186,13 +188,24 @@ export async function settleWebRuntimeTerminalPlacement(
     afterTabId?: string
     activate: boolean
     selection?: TerminalCreateSelection
+    createMoveSeq?: number
   }
 ): Promise<void> {
   const unifiedTabId = toWebTerminalSurfaceTabId(hostTabId)
   resolveTerminalCreateBatchToken(placement.selection, unifiedTabId)
+  const userMoved = (): boolean =>
+    placement.createMoveSeq !== undefined &&
+    hasWebSessionTerminalUserMovedSince({
+      worktreeId,
+      hostTabId,
+      sinceSeq: placement.createMoveSeq
+    })
   try {
+    if (userMoved()) {
+      return
+    }
     const tab = await waitForMirroredTerminalTab(worktreeId, unifiedTabId)
-    if (!tab) {
+    if (!tab || userMoved()) {
       return
     }
     const frameDrawn = isServerFrameDrawnWorkspace(environmentId, worktreeId)

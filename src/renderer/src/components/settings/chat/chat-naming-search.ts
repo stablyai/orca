@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
 
@@ -10,15 +10,12 @@ export const getChatNamingSearchEntry = createLocalizedCatalog((): SettingsSearc
     'settings.chat.names.description',
     'Titles default to the first message. Use Antigravity for its chats or set a custom naming recipe in Advanced.'
   ),
-  keywords: [
-    ...translateSearchKeyword('settings.chat.names.enable', 'Name chats automatically'),
-    ...translateSearchKeyword('settings.chat.names.searchAgent', 'agent'),
-    ...translateSearchKeyword(
-      'settings.chat.names.antigravity',
-      'Generate chat titles with Antigravity'
-    ),
-    ...translateSearchKeyword('settings.chat.names.searchTemplate', 'command template')
-  ]
+  keywords: searchKeywords([
+    ['settings.chat.names.enable', 'Name chats automatically'],
+    ['settings.chat.names.searchAgent', 'agent'],
+    ['settings.chat.names.antigravity', 'Generate chat titles with Antigravity'],
+    ['settings.chat.names.searchTemplate', 'command template']
+  ])
 }))
 
 /** The chat-name recipe row inside the Advanced disclosure, where the naming agent is chosen. */

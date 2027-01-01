@@ -12,6 +12,8 @@ import type { AgentJournalApprovalSubject } from '../../agent-session/journal/ag
 import { parseAskFromStatus, resolveNativeChatAsk } from './native-chat-ask'
 import type { AskPrompt } from './questions/native-chat-ask-types'
 import type { NativeChatMessage } from '../native-chat-types'
+import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
+import { isOpenCodeAgent } from '../../program-status/opencode-program-status'
 import { parseOmpPlanReviewPrompt } from './questions/omp-plan-review-prompt'
 import {
   approvalJournalDescription,
@@ -32,10 +34,7 @@ export type ChatApproval = {
   detail?: string
   /** `declines`: the choice refuses the request (a deny), drawn as such. */
   options: { label: string; send: string; declines?: true; intent?: AgentJournalPromptIntent }[]
-  /**
-   * The screen-read startup dialog envelope this card answers. It can't collapse (a freed composer's
-   * Return would answer the dialog), and the host writes a choice only while its screen still reads as it.
-   */
+  /** The screen-read startup dialog envelope this card answers; the host writes a choice only while its screen still reads as it. */
   startupDialog?: string
   /** No option is styled as the default: the agent's own consent choices are shown as equals. */
   neutralOptions?: true
@@ -187,11 +186,33 @@ export function interactivePromptLabel(
   return card?.prompt.questions[0]?.question || undefined
 }
 
+/** The program's own line for an approval it reports waiting on ('' without one); null when it reports none. */
+export function programReportedApproval(
+  status: Pick<AgentStatusEntry, 'state' | 'programStatus' | 'agentType'> | null | undefined
+): string | null {
+  const report = status?.programStatus
+  return status?.state === 'waiting' &&
+    !isOpenCodeAgent(status.agentType) &&
+    report?.state === 'blocked' &&
+    report.kind === 'permission'
+    ? (report.message ?? '')
+    : null
+}
+
+/** These can't collapse: a freed composer's Return would answer the prompt on the terminal screen. */
+export function approvalHoldsComposer(
+  approval: Pick<ChatApproval, 'startupDialog' | 'options'>
+): boolean {
+  return approval.startupDialog !== undefined || approval.options.length === 0
+}
+
 /** A live approval wins, then the live or unresolved transcript ask, so a parked selector cannot consume the next message as its answer. */
 export function resolveNativeChatInteractivePromptCard(args: {
   interactivePrompt: string | undefined | null
   toolName?: string
   agent?: string
+  /** From `programReportedApproval`; its choices are unknown, so the card only opens the terminal. */
+  reportedApproval?: string | null
   /** Pass the command-boundary-trimmed messages so an ask abandoned via `/clear` stays gone. */
   messages: readonly NativeChatMessage[]
   transcriptSettled: boolean
@@ -209,6 +230,17 @@ export function resolveNativeChatInteractivePromptCard(args: {
   }
   // Codex's async questions come from the transcript, which knows which ones were answered.
   const liveAsk = statusCard?.prompt.replyAsMessage ? null : (statusCard?.prompt ?? null)
+  if (!liveAsk && args.reportedApproval != null) {
+    const say = args.say ?? sayNativeChatApprovalEnglish
+    return {
+      kind: 'approval',
+      approval: {
+        title: say('startupMenuTitle', { value0: formatAgentTypeLabel(args.agent) }),
+        ...(args.reportedApproval ? { description: args.reportedApproval } : {}),
+        options: []
+      }
+    }
+  }
   const prompt = resolveNativeChatAsk({
     liveAsk,
     messages: args.messages,

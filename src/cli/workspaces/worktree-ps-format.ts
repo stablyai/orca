@@ -5,8 +5,9 @@ import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { BotRosterEntry } from '../../shared/bot-roster'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   formatListingHostScope,
   type WithAnnotatedHostScope
@@ -16,6 +17,7 @@ import { formatWorktreePsProgramStatus } from './worktree-ps-program-status'
 import { formatAddressLines, formatParentLine, type WorkspaceAnnotation } from './workspace-address'
 import { workspaceAnnotationOf } from './workspace-format'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { UNCACHED_LINKED_PR_STATE } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 
 type PsRow = RuntimeWorktreePsSummary & Partial<WorkspaceAnnotation>
 
@@ -37,7 +39,9 @@ export function oneLine(text: string | null | undefined): string | null {
   if (!flat) {
     return null
   }
-  return flat.length > EXCHANGE_CHARS ? `${sliceAtCodeUnitLimit(flat, EXCHANGE_CHARS - 1)}…` : flat
+  return flat.length > EXCHANGE_CHARS
+    ? `${sliceAtGraphemeCodeUnitLimit(flat, EXCHANGE_CHARS - 1)}…`
+    : flat
 }
 
 export function ago(at: number | undefined, now: number): string | null {
@@ -56,16 +60,54 @@ export function agentStateWords(state: string): string {
   return AGENT_STATE_WORDS[state] ?? state
 }
 
+/** The sidebar's freshness rule: an old report of a turn in progress doesn't say it still is. */
+export function reportedStateWords(agent: RuntimeWorktreeAgentRow, now: number): string {
+  const words = agentStateWords(agent.state)
+  const fresh = agent.subagentObservation
+    ? agent.subagentObservation === 'live'
+    : isAgentStatusFresh(agent, now)
+  return agent.state === 'done' || fresh
+    ? words
+    : `last reported ${words}, current state unverified`
+}
+
+/** Hosts up to v1.4.72 send rows without `agents`, which does not mean that none is open. */
+export function reportsAgents(row: RuntimeWorktreePsSummary): boolean {
+  return Array.isArray(row.agents)
+}
+
+export function isBusyStatus(status: RuntimeWorktreePsSummary['status']): boolean {
+  return status === 'working' || status === 'permission'
+}
+
+function worktreePsAgents(
+  row: RuntimeWorktreePsSummary | undefined
+): readonly RuntimeWorktreeAgentRow[] {
+  return row?.agents ?? []
+}
+
 /** The agent a hand-off or message goes to: the open one most recently active. */
 export function worktreePsOpenAgent(row: RuntimeWorktreePsSummary | undefined) {
-  return [...(row?.agents ?? [])]
+  return [...worktreePsAgents(row)]
     .filter((agent) => agent.address)
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
 }
 
-/** When anything last happened there: the workspace's own clock or an agent's latest update. */
+/** Hosts through v1.4.134 report only terminal output. Newer hosts track workspace activity separately. */
 export function worktreePsLastActive(row: RuntimeWorktreePsSummary): number {
-  return Math.max(row.lastActivityAt ?? 0, ...row.agents.map((agent) => agent.updatedAt ?? 0))
+  return Math.max(
+    row.lastActivityAt ?? 0,
+    row.lastOutputAt ?? 0,
+    ...worktreePsAgents(row).map((agent) => agent.updatedAt ?? 0)
+  )
+}
+
+function noAgentLine(row: RuntimeWorktreePsSummary): string {
+  if (!reportsAgents(row)) {
+    return `agents not reported by this host (status: ${row.status})`
+  }
+  // A terminal's title alone can say this: the agent runs, but its row is missing.
+  return isBusyStatus(row.status) ? `agent not listed (status: ${row.status})` : 'no agent open'
 }
 
 // The branch and PR name the work it was made for; a finished PR says so, as its agents may have moved on.
@@ -89,16 +131,16 @@ function linkLine(row: RuntimeWorktreePsSummary): string | null {
   if (parts.length === 0) {
     return null
   }
-  const finished = pr && !['open', 'draft'].includes(pr.state.toLowerCase())
+  // Why: `unknown` means the host has no cached PR state yet; it is in progress, not earlier work.
+  const finished =
+    pr && !['open', 'draft', UNCACHED_LINKED_PR_STATE].includes(pr.state.toLowerCase())
   return `${finished ? 'earlier work: ' : ''}${parts.join(' · ')}`
 }
 
 function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: number): string[] {
   // A live terminal Orca has no handle for (a row restored after a restart) can't be messaged yet.
   const state =
-    !agent.address && agent.hasLivePty
-      ? 'open, no handle yet'
-      : (AGENT_STATE_WORDS[agent.state] ?? agent.state)
+    !agent.address && agent.hasLivePty ? 'open, no handle yet' : reportedStateWords(agent, now)
   const when = ago(agent.updatedAt, now)
   const address = agent.address ? ` (--terminal ${agent.address})` : ''
   const asked = oneLine(agent.prompt)
@@ -142,16 +184,16 @@ function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>):
     ...(owner ? [owner] : [])
   ].join(' · ')
   const links = linkLine(row)
-  const agents: readonly RuntimeWorktreeAgentRow[] = row.agents
+  const agents = worktreePsAgents(row)
   const annotation = workspaceAnnotationOf(row)
   return [
     header,
     `--worktree ${quoteCliCommandArgument(`id:${row.worktreeId}`)}${row.workspaceKind === 'folder-workspace' ? `  ${row.path}` : ''}${annotation ? `${formatParentLine(annotation)}${formatAddressLines(annotation)}` : ''}`,
     ...lineageLines(row, names),
     // What its agents are doing now leads; a branch's PR can be long merged while they moved on.
-    ...(agents.length ? agents.flatMap((agent) => agentLines(agent, now)) : ['no agent open']),
+    ...(agents.length ? agents.flatMap((agent) => agentLines(agent, now)) : [noAgentLine(row)]),
     ...(links ? [links] : []),
-    `${formatWorktreePsTerminalFields(row)}  unread:${row.unread ? 'yes' : 'no'}${formatWorktreePsProgramStatus(row.agents)}`,
+    `${formatWorktreePsTerminalFields(row)}  unread:${row.unread ? 'yes' : 'no'}${formatWorktreePsProgramStatus(agents)}`,
     // An agent's own words say more than its terminal's last line (often a spinner or an error).
     ...(row.preview && !agents.some((agent) => agent.lastAssistantMessage)
       ? [`preview: ${row.preview}`]
@@ -175,7 +217,9 @@ export function formatWorktreePs(
 ): string {
   const scope = formatListingHostScope(result.hostScope)
   if (result.worktrees.length === 0) {
-    return `No worktrees found.\n${scope}`
+    return otherBots.length
+      ? `No worktrees found.\n\n${formatOtherBots(otherBots)}\n\n${scope}`
+      : `No worktrees found.\n${scope}`
   }
   const names = new Map(
     result.worktrees.map((row) => [row.worktreeId, row.displayName || row.branch])

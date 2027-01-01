@@ -1,4 +1,4 @@
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { track } from './client'
 
 export type RustNativeDaemonLaunchProps = EventProps<'rust_native_daemon_launch'>

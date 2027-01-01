@@ -13,12 +13,6 @@ export const AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS = API_VERSIONS.length + 1
 const previewApiVersionOrigins = new Set<string>()
 const apiVersionIndexByOrigin = new Map<string, number>()
 
-/** @internal - exposed for tests only */
-export function _resetAzureDevOpsApiVersionCache(): void {
-  previewApiVersionOrigins.clear()
-  apiVersionIndexByOrigin.clear()
-}
-
 export function azureDevOpsApiVersionForOrigin(origin: string): string {
   const version = API_VERSIONS[apiVersionIndexByOrigin.get(origin) ?? 0]
   return previewApiVersionOrigins.has(origin) ? `${version}-preview` : version
@@ -69,7 +63,7 @@ type AzureDevOpsAuthConfig = {
   username: string | null
 }
 
-export type AzureDevOpsRequestOptions = {
+type AzureDevOpsRequestOptions = {
   searchParams?: Record<string, string | number>
   timeoutMs?: number
   onResponse?: (response: Response) => void
@@ -102,7 +96,38 @@ export function azureDevOpsTokenConfigured(config: AzureDevOpsAuthConfig): boole
   return Boolean(config.pat || config.accessToken)
 }
 
-function authHeaders(config: AzureDevOpsAuthConfig): Record<string, string> {
+function isTrustedAzureDevOpsOrigin(
+  targetUrl: string | URL,
+  config: AzureDevOpsAuthConfig
+): boolean {
+  try {
+    const target = typeof targetUrl === 'string' ? new URL(targetUrl) : targetUrl
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+      return false
+    }
+    if (config.apiBaseUrl) {
+      const configured = new URL(normalizeAzureDevOpsApiBaseUrl(config.apiBaseUrl))
+      return target.origin === configured.origin
+    }
+    const host = target.hostname.toLowerCase()
+    return (
+      target.protocol === 'https:' &&
+      (host === 'dev.azure.com' ||
+        (host.endsWith('.visualstudio.com') && host.length > '.visualstudio.com'.length))
+    )
+  } catch {
+    return false
+  }
+}
+
+// Scope Azure DevOps tokens to dev.azure.com / *.visualstudio.com or the configured apiBaseUrl origin.
+export function azureDevOpsAuthHeadersForUrl(
+  targetUrl: string | URL,
+  config: AzureDevOpsAuthConfig = getAzureDevOpsAuthConfig()
+): Record<string, string> {
+  if (!isTrustedAzureDevOpsOrigin(targetUrl, config)) {
+    return {}
+  }
   if (config.accessToken) {
     return { Authorization: `Bearer ${config.accessToken}` }
   }
@@ -128,14 +153,33 @@ function isUrlPathAncestor(ancestor: string, descendant: string): boolean {
   }
 }
 
+function areSiblingProjectUrls(configured: string, remote: string): boolean {
+  const configuredUrl = URL.parse(configured)
+  const remoteUrl = URL.parse(remote)
+  if (!configuredUrl || !remoteUrl || configuredUrl.origin !== remoteUrl.origin) {
+    return false
+  }
+  const configuredPath = configuredUrl.pathname.replace(/\/+$/, '')
+  const remotePath = remoteUrl.pathname.replace(/\/+$/, '')
+  const collection = remotePath.slice(0, remotePath.lastIndexOf('/'))
+  return (
+    collection.length > 0 &&
+    configuredPath !== remotePath &&
+    configuredPath.slice(0, configuredPath.lastIndexOf('/')) === collection
+  )
+}
+
 export function resolveAzureDevOpsGitApiBaseUrl(repo: AzureDevOpsRepoRef): string {
   const configured = getAzureDevOpsAuthConfig().apiBaseUrl
   if (!configured) {
     return repo.apiBaseUrl
   }
   const normalized = normalizeAzureDevOpsApiBaseUrl(configured)
-  // Git endpoints need the remote's project path, even when auth probes use a collection URL.
-  return isUrlPathAncestor(normalized, repo.apiBaseUrl) ? repo.apiBaseUrl : normalized
+  // Auth probes may target the collection or another project within it.
+  return isUrlPathAncestor(normalized, repo.apiBaseUrl) ||
+    areSiblingProjectUrls(normalized, repo.apiBaseUrl)
+    ? repo.apiBaseUrl
+    : normalized
 }
 
 function apiUrl(
@@ -166,7 +210,7 @@ export async function requestAzureDevOpsJsonAtBase<T>(
     mainSessionFetch(url, {
       headers: {
         Accept: 'application/json',
-        ...authHeaders(config)
+        ...azureDevOpsAuthHeadersForUrl(url, config)
       },
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     })

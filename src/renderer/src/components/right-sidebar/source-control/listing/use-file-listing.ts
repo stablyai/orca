@@ -11,6 +11,7 @@ import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { useSourceControlFileProjection } from './use-file-projection'
 import { useSourceControlRowOpening } from './use-row-opening'
 import type { SourceControlWorktreeContext } from './use-worktree-context'
+import { groupSourceControlEntries } from '#shared/source-control/listing/source-control-section-order'
 import {
   changeScopeKey,
   type SourceControlChangeScope,
@@ -150,9 +151,10 @@ export function useSourceControlFileListing({
     return entries
   }, [visibleSelectionEntries])
 
+  const scopeCommitOid = changeScope.kind === 'commit' ? changeScope.commit.id : null
   const visibleBranchPaths = useMemo(() => {
     const paths = new Set<string>()
-    if (collapsedSections.has('branch') || changeScope.kind === 'commit') {
+    if (collapsedSections.has(scopeCommitOid ? 'commit' : 'branch')) {
       return paths
     }
     if (sourceControlViewMode === 'tree') {
@@ -168,7 +170,7 @@ export function useSourceControlFileListing({
     }
     return paths
   }, [
-    changeScope.kind,
+    scopeCommitOid,
     collapsedSections,
     sourceControlViewMode,
     visibleBranchTreeRows,
@@ -183,7 +185,8 @@ export function useSourceControlFileListing({
       worktreePath,
       flatEntriesByKey,
       visibleBranchPaths,
-      branchSummary
+      branchSummary,
+      scopeCommitOid
     })
 
   const shouldOpenAsSplit = useSplitModifier(isMac)
@@ -210,9 +213,18 @@ export function useSourceControlFileListing({
     clearSelection()
   }, [activeWorktreeId, rightSidebarTab, clearSelection])
 
+  // A filter hides rows too, so Stage All takes only the rows it leaves.
+  const listedGroups = useMemo(
+    () =>
+      normalizedFilter
+        ? groupSourceControlEntries(displaySections.flatMap((section) => section.items))
+        : grouped,
+    [displaySections, grouped, normalizedFilter]
+  )
   const {
     isExecutingBulk,
-    setIsExecutingBulk,
+    isStaging,
+    bulkOperation,
     bulkStagePaths,
     bulkUnstagePaths,
     selectedKeySet,
@@ -229,8 +241,8 @@ export function useSourceControlFileListing({
     activeRepoTarget,
     activeWorktreeId,
     worktreePath,
-    grouped,
-    isStatusTruncated: repositoryHuge !== undefined,
+    grouped: listedGroups,
+    isStatusTruncated: repositoryHuge !== undefined && !normalizedFilter,
     clearSelection,
     refreshActiveGitStatusAfterMutation
   })
@@ -280,6 +292,7 @@ export function useSourceControlFileListing({
     handleStageWorktreeChanges,
     handleUnstagePaths,
     isExecutingBulk,
+    isStaging,
     isGitHistoryVisible,
     normalizedFilter,
     openCommittedDiff,
@@ -289,7 +302,7 @@ export function useSourceControlFileListing({
     resolveSplitTargetGroupId,
     selectedKeySet,
     selectedKeys,
-    setIsExecutingBulk,
+    bulkOperation,
     submoduleStatusByKey,
     toggleSubmodule,
     unfilteredDisplaySectionsById,

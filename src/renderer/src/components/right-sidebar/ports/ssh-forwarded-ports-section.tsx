@@ -3,10 +3,9 @@ import { ChevronRight, Plus } from 'lucide-react'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
-import type {
-  PortForwardEntry,
-  UnrestoredPortForward
-} from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { Collapse } from '@/components/ui/collapse'
+import type { PortForwardEntry, UnrestoredPortForward } from '#shared/remote-runtime/ssh/ssh-types'
+import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
 import { useTranslate } from '@/i18n/use-translate'
 import { SshForwardedPortRow } from './ssh-forwarded-port-row'
 import { SshUnrestoredPortRow } from './ssh-unrestored-port-row'
@@ -20,10 +19,12 @@ const NO_UNRESTORED: readonly UnrestoredPortForward[] = []
 
 export function SshForwardedPortsSection({
   owner,
+  pairedPorts,
   canAdd,
   onOpenDialog
 }: {
   owner: PortForwardOwner
+  pairedPorts?: readonly WorkspacePort[]
   /** The owner's connection can start a forward now. */
   canAdd: boolean
   onOpenDialog: (state: PortForwardDialogState) => void
@@ -80,9 +81,9 @@ export function SshForwardedPortsSection({
           {t('auto.components.right.sidebar.PortsPanel.a103dae837', 'Add')}
         </Button>
       </div>
-      {!collapsed &&
-        (count > 0 ? (
-          <>
+      <Collapse open={!collapsed}>
+        {count > 0 ? (
+          <div>
             {forwards.map((entry) => (
               <SshForwardedPortRow
                 key={entry.id}
@@ -92,7 +93,7 @@ export function SshForwardedPortsSection({
                 // Use the system browser: this forward listens locally, while Orca’s browser may run on another host.
                 onOpenInBrowser={() =>
                   void openForwardedUrlInSystemBrowser(
-                    browserUrlForPortForwardEntry(entry),
+                    browserUrlForPortForwardEntry(entry, pairedPorts),
                     entry,
                     owner.kind === 'ssh' ? 'ssh' : 'paired'
                   )
@@ -106,7 +107,7 @@ export function SshForwardedPortsSection({
                 forward={forward}
               />
             ))}
-          </>
+          </div>
         ) : (
           <p className="py-1 text-xs text-muted-foreground">
             {t(
@@ -114,7 +115,8 @@ export function SshForwardedPortsSection({
               'Forward a port to access remote services on your local machine.'
             )}
           </p>
-        ))}
+        )}
+      </Collapse>
     </div>
   )
 }

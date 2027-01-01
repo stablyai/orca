@@ -1,8 +1,8 @@
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import {
   buildTaskPageGitHubWorkItemMutationPatch,
   type TaskPageGitHubMutationIntent
@@ -22,12 +22,12 @@ import {
   setConfirmedListSnapshot,
   setPendingTaskPageGitHubOp,
   setTaskPageGitHubMutationQueryKey
-} from './task-page-github-work-item-mutation-registry'
-import { taskPageGitHubItemKey } from './task-page-github-work-item-mutation-keys'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type {
   PendingOp,
   TaskPageGitHubMutationKey
-} from './task-page-github-work-item-registry-types'
+} from '@/store/github/task-records/task-page-github-work-item-registry-types'
 import type {
   BeginTaskPageGitHubWorkItemMutationArgs,
   BeginTaskPageGitHubWorkItemMutationResult
@@ -157,6 +157,6 @@ export function beginTaskPageGitHubWorkItemMutation(
   }
 }
 
-export function isTaskPageGitHubMutationPendingKey(key: TaskPageGitHubMutationKey): boolean {
+function isTaskPageGitHubMutationPendingKey(key: TaskPageGitHubMutationKey): boolean {
   return getPendingTaskPageGitHubOp(key) !== undefined
 }

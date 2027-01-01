@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/react'
-import { promptTextContent } from '../../composer/editor/native-chat-prompt-document-text'
+import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 /** `document` with the lines `quoted` puts before `text` (a reply's quote) added as paragraphs. */
 export function nativeChatQuotedPromptDocument(

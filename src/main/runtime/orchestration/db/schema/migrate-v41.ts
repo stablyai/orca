@@ -1,4 +1,4 @@
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
 
 // Drop uniqueness so read-but-unacked batches cannot block new mail; retain the index name/predicate for downgrade probes.
 export const OUTSTANDING_MAILBOX_INDEX_SQL = `
@@ -28,7 +28,7 @@ export const DERIVED_DELIVERY_SCHEMA_SQL = `
 `
 
 /** IF NOT EXISTS keeps an older trigger body forever, so rebuild it when the stored SQL differs. */
-export function refreshOutstandingDeliveryTrigger(db: OrchestrationDb['db']): void {
+export function refreshOutstandingDeliveryTrigger(db: Database.Database): void {
   const stored = db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?")
     .get('trg_deliveries_one_outstanding')?.sql
@@ -48,11 +48,9 @@ export function refreshOutstandingDeliveryTrigger(db: OrchestrationDb['db']): vo
   }
 }
 
-export function migrateV41(this: OrchestrationDb, current: number): void {
+export function migrateV41(db: Database.Database, current: number): void {
   if (current >= 41) {
     return
   }
-  this.db.exec(
-    `DROP INDEX IF EXISTS idx_deliveries_one_outstanding;\n${OUTSTANDING_MAILBOX_INDEX_SQL}`
-  )
+  db.exec(`DROP INDEX IF EXISTS idx_deliveries_one_outstanding;\n${OUTSTANDING_MAILBOX_INDEX_SQL}`)
 }

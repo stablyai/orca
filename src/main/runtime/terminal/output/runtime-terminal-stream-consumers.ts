@@ -5,7 +5,14 @@ export type RuntimeTerminalDataMeta = Readonly<{
   cwd?: string
 }>
 
-type TerminalDataListener = (data: string, meta?: RuntimeTerminalDataMeta) => void
+export type PublishedEscapeTail = Readonly<{ before: string; after: string; beforeEsc?: number }>
+
+// Keep this hint out of queued chunk metadata. Growing escape prefixes may be several KiB each.
+export type TerminalDataListener = (
+  data: string,
+  meta?: RuntimeTerminalDataMeta,
+  escapeTail?: PublishedEscapeTail
+) => void
 
 export class RuntimeTerminalStreamConsumers {
   private readonly dataListeners = new Map<string, Set<TerminalDataListener>>()
@@ -22,7 +29,12 @@ export class RuntimeTerminalStreamConsumers {
     }
   }
 
-  publish(ptyId: string, data: string, getMeta: () => RuntimeTerminalDataMeta): void {
+  publish(
+    ptyId: string,
+    data: string,
+    getMeta: () => RuntimeTerminalDataMeta,
+    escapeTail?: PublishedEscapeTail
+  ): void {
     const listeners = this.dataListeners.get(ptyId)
     if (!listeners) {
       return
@@ -30,7 +42,7 @@ export class RuntimeTerminalStreamConsumers {
     const meta = getMeta()
     for (const listener of listeners) {
       try {
-        listener(data, meta)
+        listener(data, meta, escapeTail)
       } catch (error) {
         // Why: this hot path avoids a per-chunk closure while preserving listener isolation.
         console.error('[runtime] pty-data listener threw', error)

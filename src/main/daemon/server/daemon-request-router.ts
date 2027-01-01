@@ -1,15 +1,22 @@
+import { isNumberedInput, type InputReply } from '#shared/terminal/input/numbered-input'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
 import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { performance } from 'node:perf_hooks'
-import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import {
+  applyPtyOwnerDeviceThemes,
+  setPtyOwnerHostColors
+} from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import type { ConnectedDaemonClient, DaemonClientConnections } from './daemon-client-connections'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
 import type { DaemonServerLifecycle } from './daemon-server-lifecycle'
-import type { DaemonSessionAttachments } from './daemon-session-attachments'
+import {
+  notifyOtherOwnerFocusInvalidated,
+  type DaemonSessionAttachments
+} from './daemon-session-attachments'
 import type { DaemonSessionBackgroundRouting } from './daemon-session-background-routing'
 import { recordDaemonStreamBacklogEvent } from '../transport/stream/daemon-stream-backlog-probe'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
@@ -20,7 +27,11 @@ import type { TerminalHost } from '../terminal-host/terminal-host'
 import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
 import { SessionNotFoundError } from '../protocol/daemon-errors'
 import { HOST_LOST_EXIT_CAUSE } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type { DaemonRequest, GetSnapshotRequest } from '../protocol/daemon-rpc-contract'
+import type {
+  DaemonRequest,
+  GetSnapshotRequest,
+  WriteRequest
+} from '../protocol/daemon-rpc-contract'
 import { DaemonProcessInspections } from './daemon-process-inspections'
 
 export type DaemonRequestRouterOptions = {
@@ -109,9 +120,10 @@ export class DaemonRequestRouter {
         }
       case 'setColorQueryReplyColors':
         setPtyOwnerHostColors(request.payload.colors)
+        applyPtyOwnerDeviceThemes(request.payload)
         return {}
       case 'write':
-        return this.write(client, request.payload.sessionId, request.payload.data)
+        return this.write(client, request.payload)
       case 'resize':
         return this.resize(
           client,
@@ -166,9 +178,8 @@ export class DaemonRequestRouter {
           )
         }
       case 'confirmShellForeground':
-        return {
-          confirmed: await this.options.host.confirmShellForeground(request.payload.sessionId)
-        }
+      case 'confirmMouseTrackingStale':
+        return { confirmed: await this.options.host[request.type](request.payload.sessionId) }
       case 'setLaunchNote': {
         const change = parseDaemonLaunchNoteChange(request.payload.change)
         if (change) {
@@ -185,6 +196,9 @@ export class DaemonRequestRouter {
       case 'reportFocusLost':
       case 'requestRepaint':
         this.options.host[request.type](request.payload.sessionId)
+        if (request.type === 'reportFocusLost') {
+          notifyOtherOwnerFocusInvalidated(this.options, clientId, request.payload.sessionId)
+        }
         return {}
       case 'listSessions': {
         const ids = request.payload?.sessionIds
@@ -206,7 +220,10 @@ export class DaemonRequestRouter {
         return this.options.host.takePendingOutput(
           request.payload.sessionId,
           request.payload.includeSnapshot === true,
-          { teardownSnapshot: request.payload.teardownSnapshot === true }
+          {
+            teardownSnapshot: request.payload.teardownSnapshot === true,
+            overflowTail: request.payload.overflowTail === true
+          }
         )
       case 'ping':
       case 'systemResolverHealth':
@@ -220,16 +237,57 @@ export class DaemonRequestRouter {
     throw new Error(`Unknown request type: ${(request as { type: string }).type}`)
   }
 
-  private write(
+  private inputReply(client: ConnectedDaemonClient, sessionId: string): InputReply {
+    return (payload) => {
+      if (this.options.connections.get(client.clientId) === client) {
+        this.options.streamDataBatcher.enqueueControlEvent(client.clientId, sessionId, {
+          type: 'event',
+          event: 'inputAck',
+          sessionId,
+          payload
+        })
+      }
+    }
+  }
+
+  private writeNumbered(
     client: ConnectedDaemonClient | undefined,
-    sessionId: string,
-    data: string
+    { sessionId, data, numbered }: WriteRequest['payload']
   ): Record<string, never> {
-    try {
+    if (!client || !numbered || !isNumberedInput(numbered) || typeof data !== 'string') {
+      return {}
+    }
+    const reply = this.inputReply(client, sessionId)
+    const written = this.options.host.writeNumbered(sessionId, data, numbered, reply)
+    if (written === undefined) {
+      this.sendSessionLostEvent(client, sessionId)
+      reply({ stream: numbered.stream, shell: numbered.shell, applied: 0, reason: 'closed' })
+    } else if (written && data) {
       this.options.attachments.recordInput(sessionId)
-      this.options.host.write(sessionId, data)
+    }
+    return {}
+  }
+
+  private async write(
+    client: ConnectedDaemonClient | undefined,
+    payload: WriteRequest['payload']
+  ): Promise<Record<string, never>> {
+    if (payload.numbered !== undefined) {
+      return this.writeNumbered(client, payload)
+    }
+    const { sessionId, data, claimFocus } = payload
+    try {
+      if (data) {
+        this.options.attachments.recordInput(sessionId)
+      }
+      await this.options.host.write(sessionId, data, claimFocus)
+      if (data.includes('\x1b[O')) {
+        notifyOtherOwnerFocusInvalidated(this.options, client?.clientId, sessionId)
+      }
     } catch (error) {
-      this.options.attachments.clearInput(sessionId)
+      if (data) {
+        this.options.attachments.clearInput(sessionId)
+      }
       if (error instanceof SessionNotFoundError) {
         this.sendSessionLostEvent(client, sessionId)
       }

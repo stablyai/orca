@@ -1,6 +1,6 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
-import { TERMINAL_FIT_RESTORE_DEADLINE_MS } from '../../../../../shared/terminal/viewport/terminal-fit-restore-deadline'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { TERMINAL_FIT_RESTORE_DEADLINE_MS } from '#shared/terminal/viewport/terminal-fit-restore-deadline'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   getRemoteRuntimePtyEnvironmentId,
@@ -47,7 +47,7 @@ async function restoreTerminalFitToDesktopWithinDeadline(
     getRemoteRuntimePtyEnvironmentId(ptyId) ?? settings?.activeRuntimeEnvironmentId ?? null
   const pending =
     remoteHandle && environmentId
-      ? callRuntimeRpc<{ restored: boolean }>(
+      ? callRuntimeRpc(
           { kind: 'environment', environmentId },
           'terminal.restoreFit',
           { terminal: remoteHandle },

@@ -4,24 +4,23 @@ import {
   appendToNativeChatComposerDraft,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   reconcileNativeChatStagedDraft,
   stageNativeChatDraftFile
-} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-import type { NativeChatComposerDraftOwner } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { capturePendingCreationQueuedChatMessages } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   OwnershipWorktreeCreationComposerDraft,
   OwnershipWorktreeCreationLaunchPayload,
   OwnershipWorktreeCreationQueuedChatMessage
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 
 export type WorktreeCreationCrossWindowHandoff = {
   readonly hasPendingChatInput?: boolean
@@ -64,7 +63,7 @@ export function snapshotCrossWindowComposerDraft(
 
 export function resolveStructuredSessionHandoffSource(
   creationId: string,
-  agent: TuiAgent,
+  agent: string,
   handoff: WorktreeCreationCrossWindowHandoff | undefined,
   pending: PendingWorktreeCreation | undefined
 ) {
@@ -94,7 +93,7 @@ export function resolveStructuredSessionHandoffSource(
 /** Apply the creator's single final draft and queued follow-ups directly to the opened owner chat tab. */
 export function applyCrossWindowWorktreeChatHandoffInput(
   tabId: string | null,
-  agent: TuiAgent,
+  agent: string,
   handoff: WorktreeCreationCrossWindowHandoff | undefined,
   firstMessage: Promise<{ delivered: boolean }> | undefined
 ): void {

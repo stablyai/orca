@@ -1,11 +1,14 @@
 import { useCallback } from 'react'
-import type { TerminalPaneStoreController } from '../controller/use-terminal-pane-store-bindings'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useQueuedTabStartupAcknowledgement({
-  consumeTabStartupCommand,
-  startup,
-  tabId
-}: Pick<TerminalPaneStoreController, 'consumeTabStartupCommand' | 'startup' | 'tabId'>) {
+  tabSurface,
+  storeActions,
+  launch
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'storeActions' | 'launch'>) {
+  const { tabId } = tabSurface
+  const { consumeTabStartupCommand } = storeActions
+  const { startup } = launch
   const settleTabStartupCommand = useCallback(() => {
     if (startup) {
       consumeTabStartupCommand(tabId, startup)

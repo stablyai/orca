@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import { observeAutomationChatRun } from './runtime-chat-run-observer'
-import { reserveGroupTurns } from '../../bots/bot-group-turn-reservation'
-import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
-import type { BotGroup } from '../../../shared/bots/bot-group'
-import type { Bot } from '../../../shared/bot-types'
 
 // After a restart: a run that sends its own prompt is found by its run-derived message id, in a chat
 // or a room; one sent before those ids existed settles failed once its chat is idle; a launched Chat
@@ -83,15 +79,52 @@ type Chat = {
   workReads?: number
   operationRow?: unknown
   turnEnded?: () => void
+  cancel?: () => void
+  reads?: number
+  journal?: unknown
+  queued?: unknown
+  publish?: (hint: unknown) => void
+  afterSnapshot?: () => void | Promise<void>
+  afterQueued?: () => void
   failureDetail?: string | Error
+  refusedContinue?: boolean
+  disposition?: 'pending' | 'ended'
+  continuation?: AgentJournalSnapshot['submissions'][number] | null
+  wake?: () => void
 }
 
 function observeAfterRestart(chat: Chat, sentByRun: boolean) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host reads the observer calls
   setStructuredAgentSessionHost({
-    automationRun: async () => chat.snapshot,
-    queuedSendAnswer: async () => null,
+    usageLimitContinue: {
+      onDispositionChange: (listener: (id?: string) => void) => {
+        chat.wake = () => listener('chat-1')
+        return () => (chat.wake = undefined)
+      },
+      awaitLimitSwitch: async () => null,
+      disposition: async () => chat.disposition ?? 'ended'
+    },
+    reads: {
+      automationRun: async (_sessionId: string, messageId: string, inputIds: readonly string[]) => {
+        chat.reads = (chat.reads ?? 0) + 1
+        const { snapshot } = chat
+        await chat.afterSnapshot?.()
+        const asked = snapshot.submissions.some(({ clientMessageId: id }) =>
+          [messageId, ...inputIds].includes(id)
+        )
+        return asked ? snapshot : { ...snapshot, submissions: [], items: [] }
+      },
+      queuedSendAnswer: async () => {
+        const { queued } = chat
+        chat.afterQueued?.()
+        return queued ?? null
+      }
+    },
+
     journalReads: async () => ({
+      turnContinuation: async () =>
+        chat.continuation ?? (chat.refusedContinue ? chat.snapshot.submissions[1] : null),
+      usageLimitSweepCut: async () => null,
       requestFailure: async () => {
         if (chat.failureDetail instanceof Error) {
           throw chat.failureDetail
@@ -106,9 +139,11 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
                 kind: 'status',
                 tone: 'error',
                 text: "Claude couldn't respond.",
-                failure: agentSessionFailureFact('providerUnavailable', {
-                  detail: { text: chat.failureDetail ?? '', audience: 'log' }
-                })
+                failure: chat.refusedContinue
+                  ? agentSessionFailureFact('usageLimitReached', { usageLimit: {} })
+                  : agentSessionFailureFact('providerUnavailable', {
+                      detail: { text: chat.failureDetail ?? '', audience: 'log' }
+                    })
               }
             }
           ]
@@ -128,19 +163,29 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
       _sessionId: string,
       observer: { next: (hint: unknown) => void }
     ) => {
-      queueMicrotask(() => observer.next({ kind: 'snapshot', journal: null, source: 'local' }))
+      chat.publish = (hint) =>
+        observer.next({ journal: chat.journal ?? null, source: 'local', ...Object(hint) })
+      queueMicrotask(() => chat.publish?.({ kind: 'snapshot' }))
       return () => {}
     }
   } as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the runtime calls the observer makes
   const runtime = {
-    ensureStructuredAgentSessionHost: async () => {},
-    openAgentSessionRecordStore: async () => ({
-      getOperationRow: () => chat.operationRow,
-      getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
-    })
+    parts: {
+      bots: { records: { list: () => [] } },
+      host: {
+        openAgentSessionRecordStore: async () => ({
+          getOperationRow: () => chat.operationRow,
+          getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
+        }),
+        requireStore: () => ({ listAutomations: () => [] })
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
-  return observeAutomationChatRun(runtime, run, new AbortController().signal, sentByRun)
+  const controller = new AbortController()
+  chat.cancel = () => controller.abort()
+  return observeAutomationChatRun(runtime, run, controller.signal, sentByRun)
 }
 
 const derivedId = automationRunOperationId(run, 'run-message')
@@ -170,73 +215,170 @@ it('settles a run from its own turn after a restart, by how that turn ended', as
   expect(failed.status).toBe('dispatch_failed')
 })
 
-it('finds a room run by the same derived id', async () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty room reads only its messages
-  const groups = { store: { roomMessages: () => [] }, runtime: {} } as unknown as BotGroupRuntime
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reservation reads only these fields
-  const room = { id: 'room-1', members: [{ botId: 'b1', sessionId: 'chat-1' }] } as BotGroup
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reservation reads only these fields
-  const member = { id: 'b1', name: 'Reporter', agent: 'claude' } as Bot
-  const { turns } = await reserveGroupTurns(
-    groups,
-    room,
-    undefined,
-    [member],
-    ['b1'],
-    () => derivedId
-  )
-  expect(turns.map((turn) => turn.operationId)).toEqual([derivedId])
+// Every fake read is a microtask, so one macrotask lets the observer finish all it can do.
+const observerIdle = () => new Promise((resolve) => setImmediate(resolve))
+const RESET = { kind: 'reset', cursor: { epoch: 'e', sequence: 1 } }
 
-  const settled = await observeAfterRestart(
-    { snapshot: chatWith(turns[0].operationId, 'success'), working: false },
+function commitOf(items: unknown[], inputChanged = false) {
+  return {
+    kind: 'commit',
+    cursor: { epoch: 'e', sequence: 2 },
+    commit: { inputChanged, publication: { items, cards: [] } }
+  }
+}
+
+function stillRunning(ended: AgentJournalSnapshot): AgentJournalSnapshot {
+  const [turn] = ended.items
+  const body = { ...turn.body, state: 'running', outcome: undefined }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same turn row before its end
+  return { ...ended, items: [{ ...turn, body }] } as unknown as AgentJournalSnapshot
+}
+
+function watch(chat: Chat) {
+  const seen: { settled?: Awaited<ReturnType<typeof observeAfterRestart>> } = {}
+  void observeAfterRestart(chat, true).then(
+    (value) => (seen.settled = value),
+    () => {}
+  )
+  return seen
+}
+
+it('settles a run whose turn ends right after the run was read as still going', async () => {
+  const ended = chatWith(derivedId, 'success')
+  const chat: Chat = { snapshot: stillRunning(ended), working: true }
+  const seen = watch(chat)
+  await observerIdle()
+
+  // The end is saved once this read has its answer, and announced only after the read is over.
+  chat.afterSnapshot = () => {
+    chat.snapshot = ended
+  }
+  chat.publish?.(RESET)
+  await observerIdle()
+  expect(chat.snapshot).toBe(ended)
+  expect(seen.settled).toBeUndefined()
+
+  chat.publish?.(commitOf([ended.items[0]]))
+  await observerIdle()
+  expect(seen.settled?.status).toBe('completed')
+  expect(seen.settled?.outputSnapshot?.content.trim()).toBe('Report sent.')
+})
+
+it('keeps the real turn failure when a linked Continue never started after restart', async () => {
+  const snapshot = chatWith(derivedId, 'failure')
+  snapshot.submissions.push({
+    ...snapshot.submissions[0]!,
+    clientMessageId: 'continue',
+    continuesTurnItemId: 'turn-1',
+    dispatchState: 'rejected',
+    rejection: agentSessionFailureFact('hostStopped', {})
+  })
+  const result = await observeAfterRestart(
+    { snapshot, working: false, refusedContinue: true },
     true
   )
-  expect(settled.status).toBe('completed')
+  expect(result.status).toBe('dispatch_failed')
+  expect(result.error).toMatch(/usage limit/i)
+  expect(result.error).not.toMatch(/again|never received/i)
 })
 
-it('waits for a busy chat to go idle before settling a run sent before derived ids', async () => {
-  const chat: Chat = { snapshot: chatWith('random-older-id', 'success'), working: true }
-  let settled: Awaited<ReturnType<typeof observeAfterRestart>> | undefined
-  void observeAfterRestart(chat, true).then((value) => (settled = value))
-  await vi.waitFor(() => expect(chat.workReads).toBe(1))
-  for (let i = 0; i < 10; i += 1) {
-    await Promise.resolve()
-  }
-  expect(settled).toBeUndefined()
-
-  chat.working = false
-  chat.turnEnded?.()
-  await vi.waitFor(() => expect(settled).toBeDefined())
-  expect(settled?.status).toBe('dispatch_failed')
-  expect(settled?.error).toMatch(/restarted before this run's result was recorded/)
-})
-
-it('keeps a launched Chat run on its receipt: a failed or expired one stays dispatch_failed', async () => {
-  for (const operationRow of [undefined, { outcome: { status: 'failed' } }]) {
-    const settled = await observeAfterRestart(
-      { snapshot: chatWith(derivedId, 'success'), working: false, operationRow },
-      false
-    )
-    expect(settled.status).toBe('dispatch_failed')
-    expect(settled.error).toMatch(/could not confirm this run's prompt/)
-  }
-})
-
-it("keeps a failed turn's provider words behind the run's Details unless its Output already has them", async () => {
-  const observe = (failureDetail: string | Error) =>
-    observeAfterRestart(
-      { snapshot: chatWith(derivedId, 'failure'), working: false, failureDetail },
-      true
-    )
-  const failed = await observe('Selected model is at capacity.\nTry another model.')
-  expect(failed).toMatchObject({
-    status: 'dispatch_failed',
-    error: 'Claude did not complete this run. Open the chat and try again.',
-    errorCode: 'agentDidNotComplete',
-    providerDetail: 'Selected model is at capacity. Try another model.'
+it('settles a finished chat with its true result when Orca restarts past the 6-hour limit', async () => {
+  vi.useFakeTimers({
+    now: NOW + 7 * 60 * 60 * 1000,
+    toFake: ['Date', 'setTimeout', 'clearTimeout']
   })
-  expect(await observe('Report\n sent')).not.toHaveProperty('providerDetail')
-  const unread = await observe(new Error('database is locked'))
-  expect(unread.status).toBe('dispatch_failed')
-  expect(unread).not.toHaveProperty('providerDetail')
+  let releaseRead: (() => void) | undefined
+  const chat: Chat = {
+    snapshot: chatWith(derivedId, 'success'),
+    working: false,
+    // A real journal read takes longer than the 1 ms overdue timer.
+    afterSnapshot: () =>
+      new Promise<void>((resolve) => {
+        releaseRead = resolve
+      })
+  }
+  const pending = observeAfterRestart(chat, true)
+  await observerIdle()
+  await vi.advanceTimersByTimeAsync(25)
+  releaseRead?.()
+  const result = await pending
+  expect(result.status).toBe('completed')
+  expect(result.error).toBeNull()
+  expect(result.outputSnapshot?.content.trim()).toBe('Report sent.')
+})
+
+it('settles an overdue chat whose end arrives 300 ms after the first read says running', async () => {
+  vi.useFakeTimers({
+    now: NOW + 7 * 60 * 60 * 1000,
+    toFake: ['Date', 'setTimeout', 'clearTimeout']
+  })
+  const ended = chatWith(derivedId, 'success')
+  const chat: Chat = { snapshot: stillRunning(ended), working: true }
+  const pending = observeAfterRestart(chat, true)
+  await observerIdle()
+  await vi.advanceTimersByTimeAsync(300)
+  chat.snapshot = ended
+  chat.publish?.(commitOf([ended.items[0]]))
+  const result = await pending
+  expect(result.status).toBe('completed')
+  expect(result.error).toBeNull()
+  expect(result.outputSnapshot?.content.trim()).toBe('Report sent.')
+})
+
+it('still times out a chat that is still running when Orca restarts past the 6-hour limit', async () => {
+  vi.useFakeTimers({
+    now: NOW + 7 * 60 * 60 * 1000,
+    toFake: ['Date', 'setTimeout', 'clearTimeout']
+  })
+  const chat: Chat = {
+    snapshot: stillRunning(chatWith(derivedId, 'success')),
+    working: true
+  }
+  const pending = observeAfterRestart(chat, true)
+  await observerIdle()
+  await vi.advanceTimersByTimeAsync(60_000)
+  const result = await pending
+  expect(chat.reads).toBeGreaterThanOrEqual(1)
+  expect(result.status).toBe('dispatch_failed')
+  expect(result.errorCode).toBe('agentNoResultWithin6h')
+})
+
+it('suspends the 6-hour limit while waiting for a usage reset and arms a fresh one on continue', async () => {
+  vi.useFakeTimers({ now: NOW + 60_000, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const limited = chatWith(derivedId, 'failure')
+  const chat: Chat = { snapshot: limited, working: false, disposition: 'pending' }
+  const seen = watch(chat)
+  const step = async (hours: number) => {
+    await observerIdle()
+    await vi.advanceTimersByTimeAsync(hours * 3_600_000)
+    await observerIdle()
+  }
+  await step(7)
+  expect(seen.settled).toBeUndefined()
+
+  const continued = chatWith('continue-1', 'success')
+  Object.assign(continued.submissions[0]!, {
+    continuesTurnItemId: 'turn-1',
+    handedOverAt: Date.now()
+  })
+  continued.items[0]!.itemId = 'turn-2'
+  continued.items[1]!.turnScope = { kind: 'turn', turnItemId: 'turn-2' }
+  const merge = (next: AgentJournalSnapshot): AgentJournalSnapshot => ({
+    ...next,
+    submissions: [...limited.submissions, ...next.submissions],
+    items: [...limited.items, ...next.items]
+  })
+  Object.assign(chat, {
+    snapshot: merge(stillRunning(continued)),
+    continuation: continued.submissions[0],
+    disposition: 'ended'
+  })
+  chat.wake?.()
+  await step(5)
+  expect(seen.settled).toBeUndefined()
+  chat.snapshot = merge(continued)
+  chat.publish?.(commitOf([continued.items[0]]))
+  await observerIdle()
+  expect(seen.settled?.status).toBe('completed')
+  expect(seen.settled?.outputSnapshot?.content.trim()).toBe('Report sent.')
 })

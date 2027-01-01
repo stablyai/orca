@@ -28,7 +28,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import type {
   ProjectWindowMarkerRow,
   ProjectWindowMarkerWorktreeRef
-} from '../../../../../../shared/sidebar-list/row-types'
+} from '#shared/sidebar-list/row-types'
 import { selectWorktreeActivityStatus } from '../../workspace-card/activity/use-worktree-activity-status'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import {
@@ -318,7 +318,7 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
         </ContextMenuItem>
         <ContextMenuItem onSelect={handleMoveBack}>
           <LogIn className="size-3.5 rotate-180" />
-          {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
+          {t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

@@ -11,7 +11,7 @@ export const ORCHESTRATION_PERSON_APPROVAL_CALLER_PREFIX = `${ORCHESTRATION_APPR
 
 /** A worker's permission prompt as its escalation and closing message carry it; the coordinator's
  *  card is drawn from this alone. Versioned: a reader skips a version it does not know. */
-export const WorkerApprovalDecisionSchema = lazyZodSchema(() => z.enum(['allow', 'deny']))
+const WorkerApprovalDecisionSchema = lazyZodSchema(() => z.enum(['allow', 'deny']))
 export type WorkerApprovalDecision = z.infer<typeof WorkerApprovalDecisionSchema>
 
 /** Decisions accepted by `orchestration.approvalAnswer`, including the prompt's session-scoped allow. */
@@ -24,7 +24,7 @@ export type WorkerApprovalAnswerDecision = z.infer<typeof WorkerApprovalAnswerDe
  *  terminal, the agent's own timeout, or no one Orca can name. `terminal-only`: closed for Orca while
  *  the prompt is still up; only a person at the worker's terminal can answer it. `worker-ended`: its
  *  Dispatch stopped running, so nothing is left to answer. */
-export const WorkerApprovalAnswererSchema = lazyZodSchema(() =>
+const WorkerApprovalAnswererSchema = lazyZodSchema(() =>
   z.enum([
     'person',
     'coordinator',
@@ -36,9 +36,7 @@ export const WorkerApprovalAnswererSchema = lazyZodSchema(() =>
     'unknown'
   ])
 )
-export type WorkerApprovalAnswerer = z.infer<typeof WorkerApprovalAnswererSchema>
-
-export const WorkerApprovalOutcomeSchema = lazyZodSchema(() =>
+const WorkerApprovalOutcomeSchema = lazyZodSchema(() =>
   z.object({
     by: WorkerApprovalAnswererSchema,
     decision: WorkerApprovalDecisionSchema.nullable(),
@@ -82,8 +80,6 @@ export const WorkerApprovalPayloadSchema = lazyZodSchema(() =>
   })
 )
 export type WorkerApprovalPayload = z.infer<typeof WorkerApprovalPayloadSchema>
-export type WorkerApprovalState = WorkerApprovalPayload['state']
-
 /** The same approval once closed: nothing left to answer, and how it closed. */
 export function closedApproval(
   open: WorkerApprovalPayload,

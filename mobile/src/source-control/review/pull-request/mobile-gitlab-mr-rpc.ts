@@ -3,9 +3,9 @@ import type {
   GitLabAssignableUser,
   GitLabProjectRef,
   GitLabWorkItemDetails
-} from '../../../../../src/shared/gitlab/gitlab-types'
-import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
-import { salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
+} from '#shared/gitlab/gitlab-types'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { salvagingArray } from '#shared/validation/zod-salvage'
 import { translate } from '../../../i18n/mobile-i18n'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
@@ -196,7 +196,7 @@ export function fetchGitLabMRDetails(
     iid: number
     projectRef?: GitLabProjectRef | null
     includeReviewDetails?: boolean
-    /** An action's read (Refresh, after a write): may start the host's stopped WSL distro (E9). */
+    /** An action's read (Refresh, after a write): may start the host's stopped WSL distro. */
     wakeWslDistro?: boolean
   }
 ): Promise<GitHubPrReadOutcome<GitLabWorkItemDetails | null>> {
@@ -242,14 +242,16 @@ export async function fetchGitLabJobTrace(
 
 export function fetchGitLabAssignableUsers(
   client: UnvalidatedRpcRequestPort,
-  worktreeId: string
+  worktreeId: string,
+  wakeWslDistro = false
 ): Promise<GitHubPrReadOutcome<GitLabAssignableUser[]>> {
   return settleRead(
     gitlabAssignableUsersRead.operation.method,
     gitlabAssignableUsersRead.interpret,
     () =>
       gitlabAssignableUsersRead.request(client, {
-        repo: mobileRepoSelectorFromWorktreeId(worktreeId)
+        repo: mobileRepoSelectorFromWorktreeId(worktreeId),
+        ...(wakeWslDistro ? { wakeWslDistro: true } : {})
       })
   )
 }

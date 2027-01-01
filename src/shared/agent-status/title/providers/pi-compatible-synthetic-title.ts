@@ -1,7 +1,8 @@
 import { getPiStateTitleStatus } from './pi-state-title-marker'
+import { containsBrailleSpinner } from '../agent-title-glyphs'
 
-export type PiCompatibleSyntheticAgentLabel = 'Pi' | 'OMP'
-export type PiCompatibleSyntheticAgentStatus = 'working' | 'permission' | 'idle'
+type PiCompatibleSyntheticAgentLabel = 'Pi' | 'OMP'
+type PiCompatibleSyntheticAgentStatus = 'working' | 'permission' | 'idle'
 
 const PI_COMPATIBLE_SYNTHETIC_TITLE_RE =
   /^\s*(?:[\u2800-\u28ff]\s+)?(pi|omp)(?:\s+-\s+action required|\s+(?:ready|idle|done))?\s*$/i
@@ -17,16 +18,6 @@ const PI_COMPATIBLE_SEPARATOR_RE =
 export const PI_IDLE_COMPACTION_TITLE_RE = /^\s*[\u2800-\u28ff] (\u03C0|Pi|OMP) ~ /u
 
 const PI_COMPATIBLE_LEADING_BRAND_RE = /^(\s*(?:[\u2800-\u28ff]\s+)?)(?:\u03C0|Pi|OMP)/u
-
-function containsBrailleSpinner(title: string): boolean {
-  for (const char of title) {
-    const codePoint = char.codePointAt(0)
-    if (codePoint !== undefined && codePoint >= 0x2800 && codePoint <= 0x28ff) {
-      return true
-    }
-  }
-  return false
-}
 
 export function getPiCompatibleSyntheticAgentLabel(
   title: string

@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
-import type { FloatingTerminalTriggerLocation } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { FloatingTerminalTriggerLocation } from '#shared/ui-chrome/ui-chrome-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { resetFloatingTerminalPanelLayout } from '../geometry/floating-terminal-panel-layout-reset'
@@ -35,11 +35,9 @@ export function FloatingTerminalIconContextMenu({
   const reopenFrameRef = useRef<number | null>(null)
 
   const setTriggerRef = useCallback((node: HTMLSpanElement | null): void => {
-    if (node === null) {
-      if (reopenFrameRef.current !== null) {
-        window.cancelAnimationFrame(reopenFrameRef.current)
-        reopenFrameRef.current = null
-      }
+    if (node === null && reopenFrameRef.current !== null) {
+      window.cancelAnimationFrame(reopenFrameRef.current)
+      reopenFrameRef.current = null
     }
   }, [])
 

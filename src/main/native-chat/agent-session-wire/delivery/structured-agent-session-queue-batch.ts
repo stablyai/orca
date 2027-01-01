@@ -1,3 +1,10 @@
+import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
+import {
+  QueuedMessageAdmissionUnavailableError,
+  QueuedMessageNotOwedError
+} from '../../agent-session-journal/queued-messages/queued-message-consume-error'
+import { isTeammatesMessage } from '#shared/agent-session/journal/agent-journal-typed-by'
+import { settleRefusedQueuedCard } from './structured-agent-session-queued-mail'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult
@@ -8,6 +15,7 @@ import {
   type AgentSessionQueuedMessagesSendAllResult
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { JournalBatchAuthority } from '../../agent-session-journal/journal-domain-queue-batch'
 import type { JournalAutomaticSelection } from '../../agent-session-journal/journal-automatic-submission'
 import type {
@@ -21,6 +29,7 @@ import {
   unbindLiveBatchTurn
 } from '../providers/structured-agent-session-dispatch-input'
 import { openForWrite } from '../operations/structured-agent-session-send-preparation'
+import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   mutateStructuredAgentSession,
@@ -30,7 +39,8 @@ import {
   journalRowReceiptResult,
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
-import { structuredQueueHold } from './structured-agent-session-queued-gate'
+import { captureCodexSteeringInputs } from '../options/structured-agent-session-message-options'
+import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
@@ -39,7 +49,7 @@ export function captureQueuedLiveSelection(
   sessionId: string,
   journal: StructuredAgentSessionHostSession['journal'],
   stopping: boolean,
-  provider: string | undefined
+  record: AgentSessionRecord | null | undefined
 ): Pick<JournalAutomaticSelection, 'authority' | 'child' | 'steering'> {
   const { sessions } = ctx
   const child = sessions.get(sessionId)?.child
@@ -59,14 +69,10 @@ export function captureQueuedLiveSelection(
         }
       : null,
     steering:
-      provider !== 'codex'
+      record?.provider !== 'codex'
         ? { kind: 'other' }
         : child
-          ? (ctx.deps.adapter.captureMessageSteeringInputs?.({
-              sessionId,
-              fence: child.fence,
-              acquisitionGeneration: child.generation
-            }) ?? { kind: 'codex-unavailable' })
+          ? captureCodexSteeringInputs(ctx.deps, record, child)
           : { kind: 'codex-unavailable' }
   }
 }
@@ -76,6 +82,29 @@ function invalid(message: string) {
     ok: false as const,
     refusal: refuseUnclassified('agent_session_operation_invalid', message)
   }
+}
+
+/** Why a batch can't go because of a teammate's message in it: its author lost the chat, and it is taken
+ *  back, or that can't be read now, and everything stays as it is. */
+async function refusedTeammateCard(
+  { deps }: StructuredAgentSessionMutationContext,
+  { journal, sessionId }: Pick<AgentSessionTurnContext, 'journal' | 'sessionId'>,
+  messageIds: readonly string[]
+): Promise<'changed' | 'unavailable' | null> {
+  for (const { messageId, body } of await journal.queuedMessages.list()) {
+    if (messageIds.includes(messageId) && isTeammatesMessage(body.typedBy)) {
+      try {
+        deps.assertQueuedMessageAllowed?.(sessionId, messageId, body.typedBy)
+      } catch (error) {
+        if (error instanceof QueuedMessageAdmissionUnavailableError) {
+          return 'unavailable'
+        }
+        await settleRefusedQueuedCard(journal.queuedMessages, messageId, error)
+        return 'changed'
+      }
+    }
+  }
+  return null
 }
 
 export function sendAllQueuedStructuredAgentMessages(
@@ -109,6 +138,7 @@ export function sendAllQueuedStructuredAgentMessages(
       }
       const picksApply =
         context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      let switchesAgent = false
       if (batch.liveTurnId === undefined && picksApply && batch.messageIds.length > 0) {
         const record = context.deps.store.getRecord(ctx.sessionId)
         const first = await Promise.resolve(ctx.journal.queuedMessages.get(batch.messageIds[0]!))
@@ -117,6 +147,7 @@ export function sendAllQueuedStructuredAgentMessages(
           (first.state === 'waiting' || first.state === 'returned') &&
           queuedPick.queuedCardPicksOtherAgent(record, first, picksApply)
         ) {
+          switchesAgent = true
           const work = await contextStructuredAgentSessionCurrentWork(ctx)
           if (structuredQueueHold({ record, work }) === null) {
             const refusal = await queuedPick.queuedSendAllPickRefusal(
@@ -131,32 +162,57 @@ export function sendAllQueuedStructuredAgentMessages(
           }
         }
       }
+      const limited = switchesAgent
+        ? null
+        : await usageLimitRefusal(context, ctx, context.deps.store.getRecord(ctx.sessionId))
+      if (limited) {
+        return limited
+      }
       bindLiveBatchTurn(ctx.journal, clientMessageId, batch.liveTurnId)
       try {
-        await ctx.journal.appendQueueBatch(
-          batch,
-          clientMessageId,
-          ctx.fence,
-          (): JournalBatchAuthority => {
-            if (batch.liveTurnId === undefined) {
-              return captureHostStructuredAgentSessionWork(
-                { store: context.deps.store, sessions: context.sessions },
+        const append = (teammatesMayRun: boolean) =>
+          ctx.journal.appendQueueBatch(
+            batch,
+            clientMessageId,
+            ctx.fence,
+            (): JournalBatchAuthority => {
+              assertChatTakesSend(context, ctx.sessionId, switchesAgent)
+              if (batch.liveTurnId === undefined) {
+                return captureHostStructuredAgentSessionWork(
+                  { store: context.deps.store, sessions: context.sessions },
+                  ctx.sessionId,
+                  ctx.journal
+                )
+              }
+              const { authority, ...live } = captureQueuedLiveSelection(
+                context,
                 ctx.sessionId,
-                ctx.journal
+                ctx.journal,
+                stopping,
+                context.deps.store.getRecord(ctx.sessionId)
               )
+              return { ...authority, live }
+            },
+            ctx.operationReceipt,
+            picksApply,
+            teammatesMayRun
+          )
+        try {
+          await append(false)
+        } catch (error) {
+          // Only a batch with a teammate's message stops here, and only theirs are asked about.
+          if (!(error instanceof QueuedMessageNotOwedError)) {
+            throw error
+          }
+          const refused = await refusedTeammateCard(context, ctx, batch.messageIds)
+          if (refused) {
+            if (batch.liveTurnId !== undefined) {
+              unbindLiveBatchTurn(ctx.journal, clientMessageId)
             }
-            const { authority, ...live } = captureQueuedLiveSelection(
-              context,
-              ctx.sessionId,
-              ctx.journal,
-              stopping,
-              context.deps.store.getRecord(ctx.sessionId)?.provider
-            )
-            return { ...authority, live }
-          },
-          ctx.operationReceipt,
-          picksApply
-        )
+            return invalid(QUEUE_BATCH_BLOCK_COPY[refused])
+          }
+          await append(true)
+        }
       } catch (error) {
         if (batch.liveTurnId !== undefined && !ctx.operationReceipt?.isCommitted()) {
           unbindLiveBatchTurn(ctx.journal, clientMessageId)

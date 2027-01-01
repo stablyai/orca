@@ -1,12 +1,13 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type {
   AgentDetectionHost,
   WorkspaceAgentDetectionStore
 } from '../../../preflight/workspace-agent-detection'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
+import { isWorkspaceSelectorNotFound } from './workspace-selector-candidates'
 
 type AgentDetectionContext = {
   store: WorkspaceAgentDetectionStore | null | undefined
@@ -61,7 +62,7 @@ export async function resolveRuntimeAgentDetectionHost(
     worktree = await context.resolveWorktree(`id:${worktreeId}`)
   } catch (error) {
     // Only unknown workspaces retain the legacy default; an ambiguous owner must refuse.
-    if (error instanceof Error && error.message === 'selector_not_found') {
+    if (isWorkspaceSelectorNotFound(error)) {
       return HOST_DEFAULT_AGENT_DETECTION
     }
     throw error

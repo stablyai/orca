@@ -10,6 +10,9 @@ type MoveSourceState = Pick<
   'crossStoreLineageByChildKey' | 'worktreeMeta' | 'folderWorkspaces'
 >
 
+/** Its message is user-facing: it names the workspace and what to do. */
+export class CrossStoreLinkedWorkspaceMoveError extends Error {}
+
 /** Moves don't carry links to a parent on another machine; refuse before anything changes. */
 export function assertNoCrossStoreLinkedWorkspaceInMove(
   state: MoveSourceState,
@@ -18,7 +21,7 @@ export function assertNoCrossStoreLinkedWorkspaceInMove(
   // Raw keys: an entry this build can't read still names a linked child.
   const linked = Object.keys(state.crossStoreLineageByChildKey ?? {}).find(inMove)
   if (linked !== undefined) {
-    throw new Error(
+    throw new CrossStoreLinkedWorkspaceMoveError(
       `"${workspaceName(state, linked)}" is nested under a workspace on another machine. Remove its parent, then move the project. Nothing was changed.`
     )
   }

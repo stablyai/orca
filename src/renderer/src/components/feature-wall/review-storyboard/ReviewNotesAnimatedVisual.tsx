@@ -340,14 +340,14 @@ export function ReviewNotesAnimatedVisual(props: { reducedMotion: boolean }): JS
           )}
         </span>
         <span className="ravs-ai-chip" data-ai-notes-chip>
-          <button type="button" className="ravs-count-btn">
+          <button type="button" className="ravs-count-btn" tabIndex={-1} aria-hidden>
             <MessageIcon />{' '}
             {t('auto.components.feature.wall.ReviewNotesAnimatedVisual.5cb213f967', 'AI notes')}{' '}
             <span className="ravs-count-num" data-ai-count>
               0
             </span>
           </button>
-          <button type="button" className="ravs-send-btn" data-send-btn>
+          <button type="button" className="ravs-send-btn" data-send-btn tabIndex={-1} aria-hidden>
             <SendIcon />
             <span className="ravs-send-glow" />
           </button>
@@ -366,7 +366,13 @@ export function ReviewNotesAnimatedVisual(props: { reducedMotion: boolean }): JS
             <div className="ravs-term-line" data-term-line-tail />
           </div>
         </div>
-        <button className="ravs-add-note-btn" data-add-note-btn aria-hidden type="button">
+        <button
+          className="ravs-add-note-btn"
+          data-add-note-btn
+          type="button"
+          tabIndex={-1}
+          aria-hidden
+        >
           <PlusIcon />
         </button>
         <div className="ravs-popover" data-note-popover>
@@ -376,10 +382,10 @@ export function ReviewNotesAnimatedVisual(props: { reducedMotion: boolean }): JS
           </div>
           <div className="ravs-pop-input" data-pop-input />
           <div className="ravs-pop-footer">
-            <button type="button" className="ravs-pop-btn is-cancel">
+            <button type="button" className="ravs-pop-btn is-cancel" tabIndex={-1} aria-hidden>
               {t('auto.components.feature.wall.ReviewNotesAnimatedVisual.271ea0cbf3', 'Cancel')}
             </button>
-            <button type="button" className="ravs-pop-btn is-add">
+            <button type="button" className="ravs-pop-btn is-add" tabIndex={-1} aria-hidden>
               {t('auto.components.feature.wall.ReviewNotesAnimatedVisual.ea4e45b71b', 'Add note')}
               <CornerEnterIcon />
             </button>

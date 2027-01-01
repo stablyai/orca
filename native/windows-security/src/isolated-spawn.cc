@@ -87,16 +87,14 @@ Napi::Value ThrowWin32(Napi::Env env, const char* syscall, DWORD code) {
   return env.Undefined();
 }
 
-}  // namespace
-
-// spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit(code)) -> { pid, exitWatchError }
+// (file, commandLine, cwd, environmentBlock, onExit(code)) -> { pid, exitWatchError }
 // The exit callback never keeps the event loop alive.
-Napi::Value SpawnDetachedIsolated(const Napi::CallbackInfo& info) {
+Napi::Value SpawnIsolated(const Napi::CallbackInfo& info, WORD showWindow) {
   auto env = info.Env();
   if (info.Length() < 5 || !info[0].IsString() || !info[1].IsString() || !info[2].IsString() ||
       !info[3].IsString() || !info[4].IsFunction()) {
     Napi::TypeError::New(
-        env, "spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit) expected")
+        env, "isolated spawn (file, commandLine, cwd, environmentBlock, onExit) expected")
         .ThrowAsJavaScriptException();
     return env.Undefined();
   }
@@ -130,7 +128,7 @@ Napi::Value SpawnDetachedIsolated(const Napi::CallbackInfo& info) {
   STARTUPINFOEXW startup{};
   startup.StartupInfo.cb = sizeof(startup);
   startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
-  startup.StartupInfo.wShowWindow = SW_HIDE;
+  startup.StartupInfo.wShowWindow = showWindow;
   startup.StartupInfo.hStdInput = nul;
   startup.StartupInfo.hStdOutput = nul;
   startup.StartupInfo.hStdError = nul;
@@ -187,6 +185,17 @@ Napi::Value SpawnDetachedIsolated(const Napi::CallbackInfo& info) {
   watch->cleanupHookRegistered = true;
   result.Set("exitWatchError", env.Null());
   return result;
+}
+
+}  // namespace
+
+Napi::Value SpawnDetachedIsolated(const Napi::CallbackInfo& info) {
+  return SpawnIsolated(info, SW_HIDE);
+}
+
+// SW_HIDE would replace a GUI app's first ShowWindow and keep its window hidden.
+Napi::Value SpawnDetachedAppIsolated(const Napi::CallbackInfo& info) {
+  return SpawnIsolated(info, SW_SHOWDEFAULT);
 }
 
 // The newest export: build probes read it to reject an addon built before breakaway.

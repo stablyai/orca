@@ -1,8 +1,8 @@
-// Per-window projection of workspaces the window draws only some groups of (stage 2 §2.3).
+// Per-window projection of workspaces the window draws only some groups of.
 
-import { projectLayoutGroups } from '../../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
-import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { projectLayoutGroups } from '#shared/workspace-layout/client-views/workspace-layout-group-projection'
+import type { EditorDraft } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   diffPublishedLayouts,
   indexPublishedLayout,
@@ -10,8 +10,8 @@ import {
   type LayoutRecordChanges,
   type WorkspaceLayoutRecordChange,
   type WorkspaceLayoutRecordChanges
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import type { WorkspaceBrowserHydration } from './workspace-layout-stream-hydration'
 
 function sameGroups(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
@@ -38,6 +38,20 @@ export type GroupShareChange = {
   readonly change: WorkspaceLayoutRecordChange | null
   /** The visible files may have changed, so the window's drafts need refiltering. */
   readonly structural: boolean
+}
+
+/** Names the other windows' files too: a tab that went there was not closed. */
+function windowPart(
+  full: PublishedWorkspaceLayout,
+  groups: ReadonlySet<string>
+): PublishedWorkspaceLayout {
+  const others = full.groups.flatMap(({ id }) => (groups.has(id) ? [] : [id]))
+  return {
+    ...projectLayoutGroups(full, groups),
+    filesInOtherWindows: projectLayoutGroups(full, new Set(others)).editorFiles.map(
+      (file) => file.filePath
+    )
+  }
 }
 
 function viewOf(
@@ -149,7 +163,7 @@ export class WindowGroupShareProjector {
     full: PublishedWorkspaceLayout,
     groups: ReadonlySet<string>
   ): PublishedWorkspaceLayout {
-    const projected = projectLayoutGroups(full, groups)
+    const projected = windowPart(full, groups)
     this.views.set(key, viewOf(full, groups, projected))
     return projected
   }
@@ -171,7 +185,7 @@ export class WindowGroupShareProjector {
     groups: ReadonlySet<string>
   ): GroupShareChange {
     const before = this.views.get(key)
-    const projected = projectLayoutGroups(full, groups)
+    const projected = windowPart(full, groups)
     const after = viewOf(full, groups, projected)
     this.views.set(key, after)
     // A tab that was another window's arrives whole, so its drafts and browser state come with it.
@@ -200,28 +214,30 @@ export class WindowGroupShareProjector {
       <K extends 'tabs' | 'paneTrees' | 'bindings' | 'editorDrafts'>(kind: K) =>
       (id: string) =>
         view.sent?.[kind].byKey.has(id) ?? true
-    for (const tree of change.paneTrees?.set ?? []) {
-      if (view.tabs.has(tree.tabId)) {
-        this.setLeaves(
-          view,
-          tree.tabId,
-          tree.panes.map((pane) => pane.leafId)
-        )
-      }
-    }
     const filtered: WorkspaceLayoutRecordChanges = {}
     const tabs = keep(change.tabs, (tab) => view.tabs.has(tab.id), held('tabs'))
     const paneTrees = keep(change.paneTrees, (tree) => view.tabs.has(tree.tabId), held('paneTrees'))
+    if (paneTrees) {
+      // A moved pane can reach its destination earlier in the frame than it leaves its source.
+      for (const id of paneTrees.removed ?? []) {
+        this.dropLeaves(view, id)
+      }
+      for (const tree of paneTrees.set ?? []) {
+        this.dropLeaves(view, tree.tabId)
+      }
+      for (const tree of paneTrees.set ?? []) {
+        const ids = tree.panes.map((pane) => pane.leafId)
+        view.leavesByTab.set(tree.tabId, ids)
+        for (const id of ids) {
+          view.leaves.add(id)
+        }
+      }
+      filtered.paneTrees = paneTrees
+    }
     const bindings = keep(change.bindings, (b) => view.leaves.has(b.leafId), held('bindings'))
     const drafts = keep(change.editorDrafts, (d) => view.files.has(d.key), held('editorDrafts'))
-    for (const id of paneTrees?.removed ?? []) {
-      this.setLeaves(view, id, [])
-    }
     if (tabs) {
       filtered.tabs = tabs
-    }
-    if (paneTrees) {
-      filtered.paneTrees = paneTrees
     }
     if (bindings) {
       filtered.bindings = bindings
@@ -251,7 +267,7 @@ export class WindowGroupShareProjector {
     if (view && sameGroups(view.groups, groups)) {
       return view
     }
-    return full ? viewOf(full, groups, projectLayoutGroups(full, groups)) : view
+    return full ? viewOf(full, groups, windowPart(full, groups)) : view
   }
 
   drafts(
@@ -286,13 +302,10 @@ export class WindowGroupShareProjector {
     }
   }
 
-  private setLeaves(view: GroupView, tabId: string, ids: readonly string[]): void {
+  private dropLeaves(view: GroupView, tabId: string): void {
     for (const id of view.leavesByTab.get(tabId) ?? []) {
       view.leaves.delete(id)
     }
-    for (const id of ids) {
-      view.leaves.add(id)
-    }
-    view.leavesByTab.set(tabId, ids)
+    view.leavesByTab.delete(tabId)
   }
 }

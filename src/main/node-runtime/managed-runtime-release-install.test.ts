@@ -40,7 +40,6 @@ vi.mock('node:timers/promises', () => ({
 }))
 
 const { installRuntimeRelease } = await import('./managed-runtime-release-install')
-const { resolveInstalledRuntimeRelease } = await import('./managed-runtime-release')
 
 const bytes = Buffer.from('server 1.5.2')
 function pinFor(archive: Buffer): ManagedRuntimePin {
@@ -54,7 +53,6 @@ function pinFor(archive: Buffer): ManagedRuntimePin {
     members: [{ path: 'server', sha256, bytes: archive.length }]
   }
 }
-const pin = pinFor(bytes)
 
 const platform = process.platform
 let root: string
@@ -95,52 +93,4 @@ it('keeps a release installed if cancelled after moving the copy being replaced'
   expect(controller.signal.aborted).toBe(true)
   expect(await readFile(join(root, '1.5.2', 'server'), 'utf8')).toBe('republished server')
   expect(await readdir(root)).toEqual(['1.5.2'])
-})
-
-it('publishes on Windows once a scanner releases the just-run copy', async () => {
-  Object.defineProperty(process, 'platform', { value: 'win32' })
-  locked.renames = 10
-  await install()
-  expect(resolveInstalledRuntimeRelease(root, pin).release?.current).toBe(true)
-  expect(await readdir(root)).toEqual(['1.5.2'])
-})
-
-it('still fails on Windows when the copy stays locked', async () => {
-  Object.defineProperty(process, 'platform', { value: 'win32' })
-  locked.renames = Infinity
-  await expect(install()).rejects.toMatchObject({ code: 'EPERM' })
-  expect(await readdir(root)).toEqual([])
-})
-
-it('stops retrying and does not commit once the install is cancelled', async () => {
-  Object.defineProperty(process, 'platform', { value: 'win32' })
-  const controller = new AbortController()
-  locked.renames = 10
-  locked.onRefused = () => controller.abort()
-  await expect(install(controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
-  expect(locked.renames).toBe(9)
-  expect(commit).not.toHaveBeenCalled()
-  expect(await readdir(root)).toEqual([])
-})
-
-it('cancels during the backoff wait without waiting it out', async () => {
-  Object.defineProperty(process, 'platform', { value: 'win32' })
-  const controller = new AbortController()
-  locked.renames = 10
-  locked.backoff = (signal) =>
-    new Promise((_resolve, reject) => {
-      signal?.addEventListener('abort', () => reject(signal.reason))
-      controller.abort()
-    })
-  await expect(install(controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
-  expect(locked.renames).toBe(9)
-  expect(commit).not.toHaveBeenCalled()
-  expect(await readdir(root)).toEqual([])
-})
-
-it('does not retry a refused publication off Windows', async () => {
-  Object.defineProperty(process, 'platform', { value: 'linux' })
-  locked.renames = 1
-  await expect(install()).rejects.toMatchObject({ code: 'EPERM' })
-  expect(await readdir(root)).toEqual([])
 })

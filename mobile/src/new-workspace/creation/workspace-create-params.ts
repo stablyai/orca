@@ -1,3 +1,12 @@
+import type { GitLabProjectRef } from '../../../../src/shared/gitlab/gitlab-types'
+import {
+  getTaskRepoProjectKey,
+  type TaskRepo
+} from '../../../../src/shared/work-items/task-repo-selection'
+import { buildTaskSourceContextFromRepo } from '../../../../src/shared/work-items/task-source-context'
+import { getGitHubIssueUrlRepository } from '../../../../src/shared/worktree/github-issue-repository'
+import type { TaskProviderIdentity } from '../../../../src/shared/work-items/task-provider-identity'
+import { mountedGitLabIssueIdentity } from '../../../../src/shared/work-items/task-repository-scope'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import type {
   CreateSparseCheckoutRequest as WorkspaceCreateSparseCheckout,
@@ -6,10 +15,16 @@ import type {
 import type { GitPushTarget as WorkspaceCreateGitPushTarget } from '../../../../src/shared/worktree/types'
 import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
 import {
+  buildGitLabWorkspaceSource,
   buildJiraWorkspaceSource,
   getWorkspaceSourceName
 } from '../../../../src/shared/new-workspace/workspace-source'
-import { resolveWorkspaceCreateName } from '../../../../src/shared/workspace/naming/workspace-name'
+import {
+  applyJiraIssueKeyCasing,
+  resolveWorkspaceCreateName
+} from '../../../../src/shared/workspace/naming/workspace-name'
+import type { JiraIssueKeyCasing } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+import { hostRepoId } from '../../tasks/repositories/twin-repo-ids'
 import type { WorkspaceAgentChoice } from './workspace-agent-selection'
 
 type WorkspaceCreateGitHubItem = {
@@ -27,6 +42,7 @@ type WorkspaceCreateGitLabItem = {
   provider: 'gitlab'
   source: {
     type: 'issue' | 'mr'
+    projectRef?: GitLabProjectRef
     repoId: string
     number: number
     title: string
@@ -74,9 +90,48 @@ export function startupAgentCreateFields(agentId: TuiAgent | undefined): {
   return { startupAgent: agentId, createdWithAgent: agentId }
 }
 
+function issueSourceContext(target: TaskRepo, providerIdentity: TaskProviderIdentity) {
+  const id = hostRepoId(target.id)
+  // The receiving server knows its own registration as local.
+  const repo = {
+    ...target,
+    id,
+    executionHostId: target.executionHostId?.startsWith('runtime:')
+      ? undefined
+      : target.executionHostId
+  }
+  return buildTaskSourceContextFromRepo({
+    provider: providerIdentity.provider,
+    repo,
+    projectId: getTaskRepoProjectKey(repo),
+    projectHostSetupId: id,
+    providerIdentity
+  })
+}
+
+function gitLabIssueSource(source: WorkspaceCreateGitLabItem['source'], target: TaskRepo) {
+  const identity = mountedGitLabIssueIdentity(target, source)
+  return identity ? { linkedTaskSourceContext: issueSourceContext(target, identity) } : {}
+}
+
+// Keep the issue source separate from the URL that overrides GitHub requests on the host.
+function gitHubIssueSource(
+  { number, url }: WorkspaceCreateGitHubItem['source'],
+  target: TaskRepo
+): Pick<WorkspaceCreateParams, 'linkedIssue' | 'linkedItems'> {
+  const slug = getGitHubIssueUrlRepository(url, number)
+  const taskSourceContext = slug && issueSourceContext(target, { provider: 'github', ...slug })
+  return taskSourceContext
+    ? {
+        linkedIssue: number,
+        linkedItems: [{ provider: 'github', type: 'issue', number, taskSourceContext }]
+      }
+    : { linkedIssue: number }
+}
+
 export function buildTaskWorkspaceCreateParams(args: {
   item: WorkspaceCreateTaskItem
-  targetRepoId: string
+  targetRepo: TaskRepo
   setupDecision: WorkspaceCreateSetupDecision
   agent?: WorkspaceAgentChoice
   workspaceName?: string
@@ -87,10 +142,11 @@ export function buildTaskWorkspaceCreateParams(args: {
   pushTarget?: WorkspaceCreateGitPushTarget
   sparseCheckout?: WorkspaceCreateSparseCheckout
   nameIsAutoManaged?: boolean
+  jiraIssueKeyCasing?: JiraIssueKeyCasing
 }): WorkspaceCreateParams {
   const {
     item,
-    targetRepoId,
+    targetRepo,
     setupDecision,
     agent,
     workspaceName,
@@ -145,30 +201,43 @@ export function buildTaskWorkspaceCreateParams(args: {
       ...displayName,
       ...common,
       ...(item.source.type === 'issue'
-        ? { linkedIssue: item.source.number }
+        ? gitHubIssueSource(item.source, targetRepo)
         : { linkedPR: item.source.number })
     }
   }
 
   if (item.provider === 'gitlab') {
-    const fallback = `${item.source.type}-${item.source.number}`
+    const { type, number, title, url, repoId } = item.source
+    const fallback = `${type}-${number}`
     return {
-      repo: `id:${item.source.repoId}`,
+      repo: `id:${repoId}`,
       name: resolveWorkspaceCreateName({ draft: workspaceName, fallback }),
       ...displayName,
       ...common,
-      ...(item.source.type === 'issue'
-        ? { linkedGitLabIssue: item.source.number }
-        : { linkedGitLabMR: item.source.number })
+      ...(type === 'issue' ? { linkedGitLabIssue: number } : { linkedGitLabMR: number }),
+      // The number alone names no project. Hosts reject an item with a blank title or URL.
+      ...(type === 'issue' && title.trim() && url?.trim()
+        ? {
+            ...gitLabIssueSource(item.source, targetRepo),
+            linkedWorkItem: buildGitLabWorkspaceSource({
+              type,
+              number,
+              title,
+              url,
+              repoId: hostRepoId(repoId)
+            })
+          }
+        : {})
     }
   }
 
   if (item.provider === 'jira') {
+    const { key } = item.source
     return {
-      repo: `id:${targetRepoId}`,
+      repo: `id:${targetRepo.id}`,
       name: resolveWorkspaceCreateName({
         draft: workspaceName,
-        fallback: item.source.key.toLowerCase()
+        fallback: applyJiraIssueKeyCasing(key.toLowerCase(), key, args.jiraIssueKeyCasing)
       }),
       ...displayName,
       linkedWorkItem: buildJiraWorkspaceSource(item.source),
@@ -177,7 +246,7 @@ export function buildTaskWorkspaceCreateParams(args: {
   }
 
   return {
-    repo: `id:${targetRepoId}`,
+    repo: `id:${targetRepo.id}`,
     name: resolveWorkspaceCreateName({
       draft: workspaceName,
       fallback: item.source.identifier.toLowerCase()

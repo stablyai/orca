@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { AgentJournalKnownSchemas } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AgentJournalKnownSchemas } from '#shared/agent-session/journal/agent-session-journal-schemas'
 
 // A saved refusal, as a failure fact or a bot run card keeps it: its code and the details readers word.
 
@@ -17,6 +17,7 @@ const refusalDetails = lazyZodSchema(() =>
     rewindReason: text,
     account: text,
     argumentProblem: argumentProblem.optional(),
+    wslOffline: z.object({ distro: z.string(), place: text }).optional(),
     agent: text,
     targetAgent: text,
     agentInstallation: z

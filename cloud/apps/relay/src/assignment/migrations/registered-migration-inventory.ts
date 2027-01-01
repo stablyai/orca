@@ -4,17 +4,17 @@ import {
   REGISTERED_MIGRATION_ABANDON_MS
 } from './registered-migration-abandonment.js'
 
-export type RegisteredMigrationInventory = {
+type RegisteredMigrationInventory = {
   open: number
   inactive: number
   abandoned: number
-  pairs: Array<{
+  pairs: {
     sourceCellId: string
     targetCellId: string
     open: number
     inactive: number
     abandoned: number
-  }>
+  }[]
 }
 
 export async function readRegisteredMigrationInventory(

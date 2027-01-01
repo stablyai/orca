@@ -8,34 +8,35 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useCardBot } from '@/lib/bot-catalog'
+import { useChatMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { cn } from '@/lib/class-names'
-import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
-import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
-import { botErrorMessage } from '../bots/bot-presentation'
-import { useBotOfferCard } from '../bots/use-bot-offer-card'
+import { BotAvatar, BotAvatarTile } from '../bots/avatars/BotAvatar'
+import { BOT_MASCOT_URLS } from '../bots/avatars/bot-mascots'
+import { botErrorMessage } from '../bots/core/bot-presentation'
+import { useBotOfferCard } from '../bots/requests/use-bot-offer-card'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { BotOfferWarning, NativeChatBotOfferHost } from './NativeChatBotOfferHost'
-import { isBotMascotId } from '../../../../shared/bot-avatar'
-import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
+import { isBotMascotId } from '#shared/bot-avatar'
+import { botInitial } from '#shared/bots/avatars/bot-avatar-fallback'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '../agent/icons/AgentIcon'
 import { StateIndicatorTooltip } from '../agent/status/StateIndicatorTooltip'
 import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
-import { useBotOfferAgentCheck } from '../bots/use-bot-offer-agent-check'
+import { useBotOfferAgentCheck } from '../bots/requests/use-bot-offer-agent-check'
 
 const LazyNewBotDialog = lazy(() =>
-  import('../bots/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
+  import('../bots/create/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
 )
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botCreateOfferState,
   type BotCreateOfferRecord,
   type BotProposal
-} from '../../../../shared/bots/bot-proposal'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { SharedBotHostView } from '../../../../shared/bots/shared-bot-hosts'
+} from '#shared/bots/create/bot-proposal'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -45,8 +46,8 @@ import {
   botCreateOfferView,
   botProposalDetails,
   type BotOfferAgentCheck
-} from '../../../../shared/bots/bot-create-offer-view'
-import { botTemplateText } from '../../../../shared/bots/bot-template-text'
+} from '#shared/bots/create/bot-create-offer-view'
+import { botTemplateText } from '#shared/bots/create/bot-template-text'
 import { botCreateOfferSay } from './bot-create-offer-copy'
 import { sayNativeChatSessionOptionTranslated } from './session/options/controls/native-chat-session-option-labels-text'
 import {
@@ -75,7 +76,7 @@ function useTakenOver(bot: Bot | undefined, worktrees: BotProposal['worktrees'])
 }
 
 /** A proposed bot's picture: its mascot, else its initial. Also drawn on Bot templates' suggestions. */
-export function ProposalAvatar({
+function ProposalAvatar({
   proposal,
   className = 'mt-0.5 size-8 rounded-lg'
 }: {
@@ -123,7 +124,7 @@ function OfferCard({
   const { state, created } = card
   const { open, setOpen } = useNativeChatDisclosure(
     messageId ? `${BOT_CREATE_CARD_DISCLOSURE}${messageId}` : undefined,
-    false,
+    useChatMemberReason() !== null,
     BOT_CREATE_CARD_DISCLOSURE
   )
   const toggle = useRef<HTMLButtonElement>(null)
@@ -139,12 +140,6 @@ function OfferCard({
               ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
               : chatUnavailableLabel(availability.reason, t)
         }
-  // An agent installed or a computer back since: looking at the card again asks again.
-  const recheckUnavailable = (): void => {
-    if (availability.kind === 'unavailable') {
-      recheck()
-    }
-  }
   const shown = { ...offer, proposal: { ...proposal, worktrees: card.worktrees } }
   const taken = useTakenOver(created, card.worktrees)
   const view = botCreateOfferView(shown, state, created, taken, say, (text) =>
@@ -176,8 +171,9 @@ function OfferCard({
   return (
     <div
       className="group/card [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring"
-      onPointerEnter={recheckUnavailable}
-      onFocus={recheckUnavailable}
+      // The agent may have been installed, removed or turned off since: looking at the card asks again.
+      onPointerEnter={recheck}
+      onFocus={recheck}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && hasDetails && open) {
           event.preventDefault()
@@ -370,9 +366,7 @@ function OfferCard({
             onOpenChange={setEditing}
             proposal={proposal}
             offerAcceptance={card.dialog}
-            initialSetup={
-              proposal.agent ? { agent: proposal.agent, launch: proposal.launch } : undefined
-            }
+            initialSetup={agent ? { agent: agent.agent, launch: proposal.launch } : undefined}
             agentAskedBy={proposal.agent ? proposer.name : undefined}
             origin={botCreateOfferOrigin(proposal, proposer.name, say, (text) =>
               botTemplateText(text, t)

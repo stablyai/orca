@@ -12,14 +12,15 @@ import {
   queueBrowserFocusRequest,
   ORCA_BROWSER_FOCUS_REQUEST_EVENT,
   type BrowserFocusRequestDetail
-} from '../../host-guest/input/browser-focus'
+} from '@/lib/browser/navigation/browser-focus'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
-import type { BrowserAddressBarSelection } from '../address-bar/browser-address-bar-edit-session'
+import type { BrowserAddressBarSelection } from '@/lib/browser/navigation/browser-address-bar-edit-session'
 import type { BrowserPageGuestFocus } from './browser-page-guest-focus'
 import { useBrowserHistoryShortcut } from '../../history/use-browser-history-shortcut'
 import { useBrowserAddressBarShortcut } from '../address-bar/use-browser-address-bar-shortcut'
 import { useWebviewDragPassthroughActive } from '../../host-guest/drag/use-webview-drag-passthrough-active'
 import { appStoreActions } from '@/store/actions'
+import { isBrowserPageAsking } from '../../page-prompts/browser-page-prompt-held-state'
 
 /** Frames an address-bar grab keeps retrying before it lets the guest have focus back. */
 const ADDRESS_BAR_FOCUS_FRAMES = 6
@@ -45,7 +46,8 @@ export function useBrowserPageChromeFocus({
   /** A phone is driving the page; the desktop keyboard must not reach it. */
   inputLocked?: boolean
 }): {
-  focusAddressBarNow: (selection?: BrowserAddressBarSelection) => boolean
+  /** For a loading page: takes the bar back, but leaves one that still has focus alone. */
+  focusAddressBarNow: () => boolean
   focusGuestNow: () => boolean
   /** Retry against delayed focus theft; a supplied selection resumes an edit instead of selecting all. */
   startAddressBarFocusGrab: (selection?: BrowserAddressBarSelection) => () => void
@@ -83,6 +85,12 @@ export function useBrowserPageChromeFocus({
       return document.activeElement === input
     },
     [addressBarInputRef, guestFocus]
+  )
+
+  const reclaimAddressBarFocus = useCallback(
+    // Why: selecting a bar that kept focus would let the next key replace what was typed.
+    () => document.activeElement === addressBarInputRef.current || focusAddressBarNow(),
+    [addressBarInputRef, focusAddressBarNow]
   )
 
   const focusGuestNow = useCallback(() => {
@@ -186,7 +194,8 @@ export function useBrowserPageChromeFocus({
         if (cancelled) {
           return
         }
-        if (!stillWanted()) {
+        // A prompt that waited for this tab opens with it, and the guest's focus would land after the prompt's.
+        if (!stillWanted() || isBrowserPageAsking(browserTabId)) {
           settled = true
           return
         }
@@ -252,6 +261,8 @@ export function useBrowserPageChromeFocus({
     startGuestFocusRetry
   ])
 
+  // Why an effect event: a phone taking over must not re-run the effect and cancel an address-bar grab.
+  const mayFocusGuest = useEffectEvent(() => !inputLocked)
   useEffect(() => {
     if (!isActive) {
       return
@@ -273,7 +284,10 @@ export function useBrowserPageChromeFocus({
       cancelAddressBarFocusGrab()
       cancelGuestFocus?.({ requeue: false })
       // Remote requests can arrive after mounting but before guest attachment; use the same wait path.
-      cancelGuestFocus = startGuestFocusRetry({ firstAttempt: 'now' })
+      cancelGuestFocus = startGuestFocusRetry({
+        firstAttempt: 'now',
+        stillWanted: () => mayFocusGuest()
+      })
     }
     let cancelGuestFocus: ReturnType<typeof startGuestFocusRetry> | null = null
     // Why: an already-active page never remounts, so listen for the event to consume the durable focus request immediately.
@@ -330,5 +344,10 @@ export function useBrowserPageChromeFocus({
     }
   }, [dragPassthroughActive, inputLocked, isActive, startGuestFocusRetry])
 
-  return { focusAddressBarNow, focusGuestNow, startAddressBarFocusGrab, keepAddressBarFocusRef }
+  return {
+    focusAddressBarNow: reclaimAddressBarFocus,
+    focusGuestNow,
+    startAddressBarFocusGrab,
+    keepAddressBarFocusRef
+  }
 }

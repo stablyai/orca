@@ -2,6 +2,8 @@
 
 import type { PublishedWorkspaceLayout } from './workspace-layout-published'
 import type { WorkspaceLayoutRecordChange } from './workspace-layout-records'
+import { isPlainRecord } from '../../validation/plain-record'
+import { isNonEmptyString } from '../../validation/non-empty-string'
 
 /** Stream position after this frame; rises once per change during the host’s lifetime. layout.apply replies identify their effect’s position. Absent on older hosts. */
 type Sequenced = {
@@ -9,7 +11,7 @@ type Sequenced = {
   /** Upstream paired-server seq when fanned out by desktop main. */ sourceSeq?: number
 }
 
-export type WorkspaceLayoutEvent = (
+type WorkspaceLayoutEvent = (
   | { type: 'workspace'; key: string; layout: PublishedWorkspaceLayout }
   | { type: 'removed'; key: string }
 ) &
@@ -38,24 +40,18 @@ export type WorkspaceLayoutStreamFrame =
       workspaces: WorkspaceLayoutSnapshotEntry[]
       /** A layout-owner host's stream epoch; its records frames carry the same one. */
       epoch?: string
+      /** Run of the paired server that sent it, as its layout.apply replies name it. */
+      sourceRuntimeId?: string
     } & Sequenced)
   | WorkspaceLayoutStreamEvent
   | { type: 'end' }
 
 export type WorkspaceLayoutChangeFrame = Exclude<WorkspaceLayoutStreamFrame, { type: 'end' }>
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function isKey(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0
-}
-
 // Checks the top-level shape only; the fields inside are the host's published contract.
 function isPublishedWorkspaceLayout(value: unknown): value is PublishedWorkspaceLayout {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.worktreeId === 'string' &&
     Array.isArray(value.groups) &&
     Array.isArray(value.tabs) &&
@@ -66,13 +62,13 @@ function isPublishedWorkspaceLayout(value: unknown): value is PublishedWorkspace
 
 /** A frame's stream position, read even from a frame this build cannot read otherwise. */
 export function readWorkspaceLayoutFramePosition(value: unknown): number | undefined {
-  const seq = isRecord(value) ? value.seq : undefined
+  const seq = isPlainRecord(value) ? value.seq : undefined
   return typeof seq === 'number' && Number.isSafeInteger(seq) && seq >= 0 ? seq : undefined
 }
 
 /** Upstream server position on desktop-main fanned-out frames; undefined for direct streams. */
 export function readWorkspaceLayoutFrameSourcePosition(value: unknown): number | undefined {
-  const seq = isRecord(value) ? value.sourceSeq : undefined
+  const seq = isPlainRecord(value) ? value.sourceSeq : undefined
   return typeof seq === 'number' && Number.isSafeInteger(seq) && seq >= 0 ? seq : undefined
 }
 
@@ -86,7 +82,9 @@ function sequenced(value: Record<string, unknown>): Sequenced {
 }
 
 function isSnapshotEntry(value: unknown): value is WorkspaceLayoutSnapshotEntry {
-  return isRecord(value) && isKey(value.key) && isPublishedWorkspaceLayout(value.layout)
+  return (
+    isPlainRecord(value) && isNonEmptyString(value.key) && isPublishedWorkspaceLayout(value.layout)
+  )
 }
 
 const RECORD_KINDS = [
@@ -100,13 +98,13 @@ const RECORD_KINDS = [
 ] as const
 
 const isKeyList = (value: unknown) =>
-  value === undefined || (Array.isArray(value) && value.every(isKey))
+  value === undefined || (Array.isArray(value) && value.every(isNonEmptyString))
 
 function isRecordChanges(value: unknown): boolean {
   return (
     value === undefined ||
-    (isRecord(value) &&
-      (value.set === undefined || (Array.isArray(value.set) && value.set.every(isRecord))) &&
+    (isPlainRecord(value) &&
+      (value.set === undefined || (Array.isArray(value.set) && value.set.every(isPlainRecord))) &&
       isKeyList(value.removed) &&
       isKeyList(value.order))
   )
@@ -114,7 +112,7 @@ function isRecordChanges(value: unknown): boolean {
 
 // Validate only top-level shape; nested fields follow the published host contract.
 function isRecordChange(value: unknown): value is WorkspaceLayoutRecordChange {
-  if (!isRecord(value) || !isKey(value.key)) {
+  if (!isPlainRecord(value) || !isNonEmptyString(value.key)) {
     return false
   }
   switch (value.change) {
@@ -125,7 +123,7 @@ function isRecordChange(value: unknown): value is WorkspaceLayoutRecordChange {
     case 'records':
       return (
         (value.workspace === undefined ||
-          (isRecord(value.workspace) &&
+          (isPlainRecord(value.workspace) &&
             typeof value.workspace.worktreeId === 'string' &&
             Array.isArray(value.workspace.groups))) &&
         RECORD_KINDS.every((kind) => isRecordChanges(value[kind]))
@@ -157,34 +155,39 @@ const FRAME_TYPES: readonly unknown[] = ['snapshot', 'workspace', 'removed', 're
 
 /** A type this build reads: a newer host's other types are skipped, never a reason to resync. */
 export function isKnownWorkspaceLayoutFrameType(value: unknown): boolean {
-  return isRecord(value) && FRAME_TYPES.includes(value.type)
+  return isPlainRecord(value) && FRAME_TYPES.includes(value.type)
 }
 
 /** Null for a malformed frame or a frame type this build does not know (a newer host's). */
 export function readWorkspaceLayoutStreamFrame(value: unknown): WorkspaceLayoutStreamFrame | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   switch (value.type) {
     case 'snapshot':
       return Array.isArray(value.workspaces) &&
         value.workspaces.every(isSnapshotEntry) &&
-        (value.epoch === undefined || isKey(value.epoch))
+        (value.epoch === undefined || isNonEmptyString(value.epoch))
         ? {
             type: 'snapshot',
             workspaces: value.workspaces,
             ...sequenced(value),
-            ...(isKey(value.epoch) ? { epoch: value.epoch } : {})
+            ...(isNonEmptyString(value.epoch) ? { epoch: value.epoch } : {}),
+            ...(isNonEmptyString(value.sourceRuntimeId)
+              ? { sourceRuntimeId: value.sourceRuntimeId }
+              : {})
           }
         : null
     case 'records':
       return readRecordsFrame(value)
     case 'workspace':
-      return isKey(value.key) && isPublishedWorkspaceLayout(value.layout)
+      return isNonEmptyString(value.key) && isPublishedWorkspaceLayout(value.layout)
         ? { type: 'workspace', key: value.key, layout: value.layout, ...sequenced(value) }
         : null
     case 'removed':
-      return isKey(value.key) ? { type: 'removed', key: value.key, ...sequenced(value) } : null
+      return isNonEmptyString(value.key)
+        ? { type: 'removed', key: value.key, ...sequenced(value) }
+        : null
     case 'end':
       return { type: 'end' }
     default:

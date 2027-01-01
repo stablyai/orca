@@ -1,16 +1,20 @@
 /**
- * The general migration's orchestrator (D3a): per distro, when to start the move the driver runs,
- * and what the user is told while it cannot finish. It never boots a distro (A1): only a user
+ * The general migration's orchestrator: per distro, when to start the move the driver runs,
+ * and what the user is told while it cannot finish. It never boots a distro: only a user
  * action that already woke it, or an explicit request, starts anything.
  */
 import type { WslMoveBlocker } from './wsl-move-driver-types'
 
 /** What woke the orchestrator for a distro. */
 export type WslMoveOrchestratorTrigger =
-  /** The distro's host connection reached ready (the user's Connect, or visible demand, C7). */
+  /** The distro's host connection reached ready (the user's Connect, or visible demand). */
   | 'connect'
   /** The user opened a project of a distro that is already running. */
   | 'project-opened'
+  /** The window showed such a project again without the user opening it (app start, a reload). */
+  | 'project-restored'
+  /** Orca's own check of every distro, at launch or when WSL hosts are turned on. */
+  | 'launch-check'
   /** App start, for a distro whose host is already ready. */
   | 'startup'
   /** Retry or Move from the distro's status line. */
@@ -34,7 +38,7 @@ export type WslMoveOrchestratorParkReason =
   | 'not-now'
   /** The user declined the move (an earlier release here, a Remove, Don't ask again); only Retry undoes it. */
   | 'declined'
-  /** The user's Remove of the host could not prove its server stopped (E11); nothing touches it. */
+  /** The user's Remove of the host could not prove its server stopped; nothing touches it. */
   | 'removal-pending'
   /** An earlier move never finished settling for a day; the waits stopped and need the user. */
   | 'stuck'
@@ -45,6 +49,15 @@ export type WslMoveOrchestratorParkReason =
    * retry or new build fixes that; only the user's Check again tries once they removed one.
    */
   | 'path-conflict'
+
+/**
+ * The tabs of the terminals that were open in the projects' folders at the last try, for the user
+ * only. Part of the state, so any later step drops them.
+ */
+export type WslMoveOpenTerminals = string[]
+
+export const WSL_MOVE_OPEN_TERMINALS_MAX = 20
+export const WSL_MOVE_OPEN_TERMINAL_NAME_MAX = 200
 
 export type WslMoveOrchestratorState =
   /** Nothing of the distro left to move. */
@@ -60,7 +73,19 @@ export type WslMoveOrchestratorState =
   | { kind: 'waiting-for-host'; migrationId: string }
   /** `waits`: uncounted checks so far (an earlier move still settling), for their cap. */
   /** `retries`: failures that paused nothing, which back off on their own and never park. */
-  | { kind: 'backoff'; nextAttemptAt: number; reason: string; waits?: number; retries?: number }
+  /** `error`: why the host would not connect. `detail`: the refusal's own, which says what the user can do. */
+  | {
+      kind: 'backoff'
+      nextAttemptAt: number
+      reason: string
+      waits?: number
+      retries?: number
+      error?: string
+      detail?: string
+      openTerminals?: WslMoveOpenTerminals
+      /** The host could not be set up; the wait ends once it is up. */
+      hostSetup?: true
+    }
   | {
       kind: 'parked'
       reason: WslMoveOrchestratorParkReason
@@ -71,16 +96,18 @@ export type WslMoveOrchestratorState =
       stateLost?: true
       /** For `path-conflict`: the path the host already lists under another project. */
       conflictPath?: string
+      /** For `attempts-exhausted`. */
+      openTerminals?: WslMoveOpenTerminals
     }
   /**
    * `nextCheckAt` / `waits` while a newer preview waits on this move to finish settling:
    * new projects may be queued behind it, so the wait is re-checked and capped like a backoff.
    */
   | { kind: 'done'; migrationId: string; nextCheckAt?: number; waits?: number }
-  /** R38: a finished move's distro is registered under neither its name nor its recorded GUID. */
+  /** A finished move's distro is registered under neither its name nor its recorded GUID. */
   | { kind: 'distro-gone' }
   /**
-   * R38: the distro's name is registered under a new GUID (replaced, or restored from a backup).
+   * The distro's name is registered under a new GUID (replaced, or restored from a backup).
    * Only the user's Move or Remove settles it; nothing is restored and nothing starts on its own.
    * Older builds' `restore-offered` is read as this. `unreachable`: the user's Move could not
    * reach the host (the distro is stopped); Orca never starts it, so the user does. `error`: the
@@ -94,7 +121,11 @@ export type WslMoveOrchestratorState =
       failed?: WslMoveNewHostFailure
     }
 
-export type WslMoveNewHostFailure = 'folders-unreadable' | 'registry-unreadable' | 'move-running'
+export type WslMoveNewHostFailure =
+  | 'folders-unreadable'
+  | 'registry-unreadable'
+  | 'move-running'
+  | 'window-not-saved'
 
 export type WslMoveOrchestratorStateKind = WslMoveOrchestratorState['kind']
 
@@ -104,14 +135,39 @@ export type WslMoveOrchestratorRecord = {
   state: WslMoveOrchestratorState
   /** Failed automatic attempts since the last success or user Retry. */
   attempts: number
+  /**
+   * The one more try of a distro given up (`attempts-exhausted`) is used, or never due: this build
+   * gave it up. Missing on such a park: an older build's. A finished move or Retry clears it.
+   * `cut-off`: Orca ended or the host was lost during it, so what it left is settled but no new
+   * move starts.
+   */
+  oneMoreTryUsed?: true | 'cut-off'
+  /**
+   * Orca's own move that lost its host after pausing terminals: a failed try once the host says it
+   * committed nothing, whatever states lay between.
+   */
+  lostMove?: string
+  /** Failures that paused nothing since the last finished move, whatever states lay between. */
+  /**
+   * `hostSetup`: every one of them was a host that could not be set up. `checks`: none was the start
+   * of a move. `passed`: what got through for everything left; a count is also zero for less.
+   */
+  failing?: {
+    tries: number
+    since: number
+    last: number
+    hostSetup?: true
+    checks?: true
+    passed?: 'check' | 'move'
+  }
   /** The build that counted `attempts`; a new build may try again. */
   appVersion: string
   updatedAt: number
   /**
    * The user's answer to the move prompt, kept through every later state (a host Remove, a
-   * release, R38) so an automatic move never runs for a distro that answered. Only Retry clears it.
-   * This build always writes the key (null: no answer); a missing key is a record from before it,
-   * whose answer is read from its parked state.
+   * release, a replaced distro) so an automatic move never runs for a distro that answered. Only
+   * Retry clears it. This build always writes the key (null: no answer); a missing key is a record
+   * from before it, whose answer is read from its parked state.
    */
   answer?: WslMoveOrchestratorAnswer | null
   /** The user's Retry asked for this move; a later wake that resumes it still starts it as theirs. */
@@ -119,17 +175,17 @@ export type WslMoveOrchestratorRecord = {
   /** When the user's Retry asked; the ask lapses a week later and Stage 2's gate applies again. */
   userAskedAt?: number
   /**
-   * R38: the user's Move found the replaced distro's host already holding the finished move's
+   * The user's Move found the replaced distro's host already holding the finished move's
    * projects, so its GUID counts as that move's distro from then on.
    */
   acceptedDistro?: { migrationId: string; distroGuid: string }
   /**
-   * R38: moved projects the user's Move to a replaced distro's host could not re-take. They stay
+   * Moved projects the user's Move to a replaced distro's host could not re-take. They stay
    * journaled until the user removes them (no folder) or adds their folder on the host.
    */
   newDistroProjects?: { projects: WslMoveNewDistroProject[] }
   /**
-   * R38: automations the user's Move to a replaced distro's host left off here when it dropped
+   * Automations the user's Move to a replaced distro's host left off here when it dropped
    * their moves. They turn back on when the re-take really starts, or whenever the record stops
    * waiting for it: they ran here before the move, so they are never left off unseen.
    */
@@ -139,6 +195,11 @@ export type WslMoveOrchestratorRecord = {
    * whatever state the distro reaches since.
    */
   notice?: WslMoveOrchestratorNotice
+  /**
+   * Moved workspaces the host doesn't show, as Git no longer lists them though their folders are
+   * there; shown until dismissed, after the user's own moves too. `more` counts past the names.
+   */
+  unlistedWorkspaces?: { names: string[]; more?: number }
   /**
    * The park the user was last told needs them, so one an older build stored is told of once on
    * load and not again after they dismiss it.
@@ -155,32 +216,46 @@ export type WslMoveOrchestratorRecord = {
 export type WslMoveOrchestratorNotice =
   /**
    * It moved the distro's projects. `pending`: it may have reached the host; shown once committed.
-   * `skipped`: repos it left on this computer because their folder is already a project on the
-   * host or another moved project's (ids and reasons only, at most WSL_MOVE_NOTICE_SKIPPED_MAX);
-   * `skippedMore` counts any past that.
+   * `skipped`: projects it left on this computer (ids and reasons only, at most
+   * WSL_MOVE_NOTICE_SKIPPED_MAX);
+   * `skippedMore` counts any past that. `later`: how many the next move takes.
+   * `byUser`: their Retry moved them; kept only while projects are left.
    */
   | {
       kind: 'moved'
       migrationId: string
       pending?: true
+      later?: number
+      byUser?: true
       skipped?: WslMoveNoticeSkipped[]
       skippedMore?: number
     }
   /** It stopped for good and needs the user. */
   | { kind: 'needs-attention'; reason: WslMoveOrchestratorParkReason }
   /**
-   * It found nothing it could move: every project left is a repo whose folder is already a project
-   * on the host, or another's of this distro. Same shape as a moved notice's `skipped`.
+   * It found nothing it could move: every project left has a reason to stay. Same shape as a
+   * moved notice's `skipped`.
    */
   | { kind: 'left-behind'; skipped: WslMoveNoticeSkipped[]; skippedMore?: number }
 
 /** The most skipped repos a moved notice keeps; the rest are only counted. */
 export const WSL_MOVE_NOTICE_SKIPPED_MAX = 20
 
-/** A repo an automatic move left on this computer, and why (see wsl-move-host-path-conflicts). */
+/** Why a project stays that the user hears of once: a path conflict, or saved state that can't move. */
+export const WSL_MOVE_NOTICE_SKIPPED_REASONS = [
+  'host-path-conflict',
+  'move-path-duplicate',
+  'saved-state-blocked',
+  'shared-automation-blocked',
+  'saved-state-clash'
+] as const
+
+/** A project an automatic move left on this computer, and why. */
 export type WslMoveNoticeSkipped = {
   id: string
-  reason: 'host-path-conflict' | 'move-path-duplicate'
+  /** Absent for a repo, as older builds wrote it. */
+  kind?: 'folder'
+  reason: (typeof WSL_MOVE_NOTICE_SKIPPED_REASONS)[number]
 }
 
 /** One moved project a replaced distro's host could not re-take. */
@@ -208,6 +283,8 @@ export type WslMoveOrchestratorAnswer =
 /** What the user asked of a distro's move from its status line or its move prompt. */
 export type WslMoveOrchestratorUserAction =
   | 'retry'
+  /** The user took the offer to move to a replaced distro's host; `retry` never does. */
+  | 'move-to-new-host'
   | 'not-now'
   | 'decline'
   /** Removes the projects a replaced distro lacked from Orca's lists. */

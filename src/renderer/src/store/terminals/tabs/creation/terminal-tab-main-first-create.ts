@@ -1,6 +1,6 @@
 // Main-first terminal tab creation: send to main without drawing ahead so main's frame is the one store write and commit.
 
-import { warnIfZCodeCannotOpenSession } from '@/components/terminal-pane/provider-notices/zcode-capability/zcode-missing-tui-notice'
+import { warnIfZCodeCannotOpenSession } from '@/store/terminals/tabs/creation/zcode-missing-tui-notice'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-frame-position'
@@ -38,15 +38,12 @@ import {
 } from './window-tab-start-in-main'
 
 /** True when local main's frame stream is open and already draws this workspace. */
-export function canCreateTerminalTabThroughLocalFrames(
-  state: AppState,
-  worktreeId: string
-): boolean {
+function canCreateTerminalTabThroughLocalFrames(state: AppState, worktreeId: string): boolean {
   return layoutFramesFlowing() && framesDrawWorkspace(state)(worktreeId)
 }
 
 /** Send a main-first terminal create without drawing ahead or holding tabs; main's frame is the one commit. */
-export function createTerminalTabInLayoutOwner(
+function createTerminalTabInLayoutOwner(
   state: AppState,
   command: CommandOf<'createTerminalTab'> & { tabId: string; leafId: string },
   options: {

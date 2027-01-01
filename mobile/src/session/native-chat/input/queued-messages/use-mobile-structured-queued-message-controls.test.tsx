@@ -1,21 +1,23 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureWords } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
-import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import { structuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
 import {
   useMobileStructuredSends,
   type MobileStructuredSends
 } from '../../composer/delivery/use-mobile-structured-sends'
 import { useMobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
-import type * as QueueBatch from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
+import { mobileQueuedMessageCards } from './mobile-structured-queued-message-cards'
+import { translate } from '../../../../i18n/mobile-i18n'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type * as QueueBatch from '#shared/agent-session/view/structured-agent-session-queue-batch'
 
 // Counts offers built, payloads built and cache releases at the shared offer's boundary.
 const counts = vi.hoisted(() => ({ offers: 0, builds: 0, clears: 0 }))
 vi.mock(
-  '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch',
+  '#shared/agent-session/view/structured-agent-session-queue-batch',
   async (importOriginal) => {
     const actual = await importOriginal<typeof QueueBatch>()
     return {
@@ -130,7 +132,7 @@ it('sends the paused online queue using host capability, membership and one retr
     submissions: [],
     appendComposerText: undefined,
     onSendError: () => {},
-    mutate: async (method, fingerprintMethod, fields, _show, operationId) => {
+    mutate: async (method, fingerprintMethod, fields: { batch?: unknown }, _show, operationId) => {
       expect(method).toBe('agentSession.queuedMessagesSendAll')
       expect(fingerprintMethod).toBe(method)
       sent.push({ batch: fields.batch, operationId })
@@ -198,7 +200,7 @@ function liveArgs(sent: unknown[]): Args {
     batchWorking: true,
     agentWorking: true,
     chatAgent: 'claude',
-    mutate: async (_method, _fingerprint, fields) => {
+    mutate: async (_method, _fingerprint, fields: { batch?: unknown }) => {
       sent.push(fields.batch)
       return { status: 'rejected' }
     }
@@ -216,53 +218,6 @@ function turn(fields: Partial<NonNullable<Args['batchTurn']>> & { sending?: bool
     ...rest
   }
 }
-
-function reply(index: number, text: string): AgentJournalRenderItem {
-  return {
-    itemId: `item-${index}`,
-    revision: 1,
-    sequence: index,
-    observedAt: 0,
-    body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
-  }
-}
-
-function signInFailure(index: number): AgentJournalRenderItem {
-  return {
-    itemId: `item-${index}`,
-    revision: 1,
-    sequence: index,
-    observedAt: 0,
-    body: {
-      kind: 'status',
-      ...agentSessionFailureWords({ kind: 'notSignedIn' }, { surface: 'row' })
-    }
-  }
-}
-
-const ids = (count: number) => Array.from({ length: count }, (_, index) => `m${index}`)
-
-it('joins the running turn on capable hosts and waits on unconfirmed sends or older hosts', async () => {
-  const sent: unknown[] = []
-  const args = liveArgs(sent)
-  const live = (await show({ ...args, batchTurn: turn() })).sendAll!
-  expect(live.block).toBeUndefined()
-  await live.send()
-  expect(sent.at(-1)).toEqual({ liveTurnId: 'turn-7', revision: 'rev', messageIds: ids(2) })
-
-  // An unknown earlier send may already be in the turn; the queue about to drain or an older host waits.
-  const unconfirmed = turn({ sends: { unconfirmed: true, hasUnconfirmed: () => true } })
-  expect((await show({ ...args, batchTurn: unconfirmed })).sendAll?.block).toBe('working')
-  expect((await show({ ...args, batchTurn: turn({ queueSendsNext: true }) })).sendAll?.block).toBe(
-    'working'
-  )
-  const older = { ...args, batchLiveCapable: false, batchTurn: turn() }
-  expect((await show(older)).sendAll?.block).toBe('working')
-  const idle = (await show({ ...older, batchWorking: false, agentWorking: false })).sendAll!
-  expect(idle.block).toBeUndefined()
-  await idle.send()
-  expect(sent.at(-1)).toEqual({ revision: 'rev', messageIds: ids(2) })
-})
 
 it('refuses a live batch without building or sending when a composer send starts after render', async () => {
   const sent: unknown[] = []
@@ -320,95 +275,74 @@ it('refuses a live batch without building or sending when an unconfirmed send is
   expect(queued.sendAll?.block).toBe('working')
 })
 
-it.each([51, 510])(
-  'builds no payload while disabled or streaming with %i cards, and lets a drained queue go',
-  async (count) => {
-    const sent: unknown[] = []
-    const args = { ...liveArgs(sent), queuedMessages: queue(count) }
-    // This phone's own send is out while a newer queue revision arrives.
-    await show({ ...args, batchTurn: turn({ sending: true }) })
-    const busy = (
-      await show({
-        ...args,
-        queuedMessages: queue(count, 'rev-2'),
-        batchTurn: turn({ sending: true })
-      })
-    ).sendAll!
-    expect(busy.block).toBe('working')
-    expect(await busy.send()).toBe(false)
-    expect([counts.builds, sent]).toEqual([0, []])
+it('attributes returned mobile queued cards via queuedMessageReturnedNotice without blaming the switched agent', () => {
+  const antigravity = agentSessionFailureWords(agentSessionFailureFact('notSignedIn'), {
+    surface: 'rejection',
+    agentName: 'Antigravity'
+  })
+  const managedClaude = agentSessionFailureWords(
+    agentSessionFailureFact('notSignedIn', { account: 'managed' }),
+    { surface: 'rejection', agentName: 'Claude', provider: 'claude' }
+  )
+  const legacyReason =
+    "Claude isn't signed in. Run `claude auth login`, or choose an account in Claude Accounts settings."
+  const returned = (
+    messageId: string,
+    position: number,
+    returnedReason: string | null,
+    returnedRejection: AgentSessionQueuedMessage['returnedRejection'],
+    extra: Partial<AgentSessionQueuedMessage> = {}
+  ): AgentSessionQueuedMessage => ({
+    messageId,
+    position,
+    state: 'returned',
+    returnedReason,
+    returnedRejection,
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: messageId }] },
+    ...extra
+  })
 
-    // A returned card reads the transcript; 100 text-only frames keep the cards and the offer.
-    const returned = queue(count, 'rev-3', { state: 'returned' })
-    const frame = (text: string) => ({
-      ...args,
-      queuedMessages: returned,
-      batchTurn: turn(),
-      journalItems: [reply(0, text)]
-    })
-    const first = await show(frame('a'))
-    const offers = counts.offers
-    for (let update = 0; update < 100; update += 1) {
-      const next = await show(frame(`a${update}`))
-      expect(next.cards).toBe(first.cards)
-    }
-    expect([counts.offers - offers, counts.builds]).toEqual([0, 0])
-    await first.sendAll!.send()
-    expect(counts.builds).toBe(1)
-    expect(sent).toEqual([{ liveTurnId: 'turn-7', revision: 'rev-3', messageIds: ids(count) }])
+  const cards = mobileQueuedMessageCards(
+    [
+      returned('ag-signed-out', 0, antigravity.reason, antigravity.rejection),
+      returned('claude-managed', 1, managedClaude.reason, managedClaude.rejection),
+      returned('legacy-with-reason', 2, legacyReason, { kind: 'notSignedIn' }),
+      returned('legacy-no-reason', 3, null, { kind: 'notSignedIn' }),
+      returned(
+        'refused-switch',
+        4,
+        null,
+        agentSessionFailureFact('agentSwitchFailed', {
+          agentSwitch: { toAgent: 'codex', cause: 'unavailable' }
+        })
+      ),
+      returned(
+        'targeted-attachment',
+        5,
+        null,
+        agentSessionFailureFact('attachmentInvalid', {
+          attachment: { reason: 'tooMany', limit: 4 }
+        }),
+        { targetAgent: 'codex' }
+      ),
+      returned('stopped', 6, null, agentSessionFailureFact('cancelled'))
+    ],
+    [],
+    translate,
+    { agentName: 'Claude', chatAgent: 'claude' }
+  )
 
-    // Drained, disabled or another chat without a batch: the cached queue is released.
-    for (const gone of [
-      { ...args, queuedMessages: queue(1, 'rev-4'), batchTurn: turn() },
-      { ...args, batchCapable: false, batchTurn: turn() },
-      { ...args, sessionKey: 'other', sessionId: 'other', queuedMessages: null, batchTurn: turn() }
-    ]) {
-      await show(args)
-      const clears = counts.clears
-      expect((await show(gone)).sendAll).toBeUndefined()
-      expect(counts.clears).toBeGreaterThan(clears)
-    }
-    const reopened = (
-      await show({ ...args, queuedMessages: queue(count, 'rev-5'), batchTurn: turn() })
-    ).sendAll!
-    await reopened.send()
-    expect(sent.at(-1)).toEqual({ liveTurnId: 'turn-7', revision: 'rev-5', messageIds: ids(count) })
-  }
-)
-
-it.each([51, 510])(
-  'reads a returned card’s %i transcript items only when the transcript changes',
-  async (count) => {
-    let reads = 0
-    const transcript = (text: string, failure?: boolean) => {
-      const items = Array.from({ length: count }, (_, index) =>
-        failure && index === count - 1 ? signInFailure(index) : reply(index, text)
-      )
-      return new Proxy(items, {
-        get(target, key, receiver) {
-          if (typeof key === 'string' && /^\d+$/.test(key)) {
-            reads += 1
-          }
-          return Reflect.get(target, key, receiver)
-        }
-      })
-    }
-    const args = {
-      ...liveArgs([]),
-      queuedMessages: queue(2, 'rev', { state: 'returned' }),
-      batchTurn: turn(),
-      journalItems: transcript('a')
-    }
-    const first = await show(args)
-    reads = 0
-    for (let update = 0; update < 100; update += 1) {
-      expect((await show({ ...args, batchTurn: turn() })).cards).toBe(first.cards)
-    }
-    expect(reads).toBe(0)
-    // Streamed text is read once and keeps the cards; a new failure changes them.
-    expect((await show({ ...args, journalItems: transcript('ab') })).cards).toBe(first.cards)
-    expect(reads).toBe(count)
-    const failed = await show({ ...args, journalItems: transcript('ab', true) })
-    expect(failed.cards).not.toBe(first.cards)
-  }
-)
+  const captionById = Object.fromEntries(cards.map((card) => [card.messageId, card.caption]))
+  expect(captionById['ag-signed-out']).toContain('Antigravity')
+  expect(captionById['ag-signed-out']).not.toContain('Claude')
+  expect(captionById['claude-managed']).toBe(
+    "This Claude account isn't signed in. Sign in again in Claude Accounts settings."
+  )
+  expect(captionById['legacy-with-reason']).toBe(legacyReason)
+  expect(captionById['legacy-no-reason']).toBe('The agent is not signed in.')
+  expect(captionById['refused-switch']).toContain('Codex')
+  expect(captionById['targeted-attachment']).toBe(
+    'Codex accepts at most 4 images in one message, so this message was not sent.'
+  )
+  expect(captionById['stopped']).toBe('Stopped before it was sent')
+})

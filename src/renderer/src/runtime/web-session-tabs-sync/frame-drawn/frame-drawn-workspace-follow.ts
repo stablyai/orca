@@ -1,7 +1,7 @@
 // Honor explicit server `navigationIntent: 'follow'` in the window that owns a frame-drawn workspace.
 
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   currentWindowKey,
   isCurrentTabWindowWorkspace,
@@ -78,7 +78,21 @@ export function buildFrameDrawnWorkspaceFollowPatch(
     )
   }
   // Why: session.tabs follow can arrive before the layout frame that draws a newly created tab.
-  if (isFollowTargetOwnedByThisWindow(environmentId, worktreeId, target)) {
+  followFrameDrawnTargetWhenDrawn(state, environmentId, worktreeId, target)
+  return {}
+}
+
+/** Selects the target with the frame that draws it, unless the user navigates in the workspace first. */
+export function followFrameDrawnTargetWhenDrawn(
+  state: Parameters<typeof workspaceFollowSelectionKey>[0],
+  environmentId: string,
+  worktreeId: string,
+  target: FrameDrawnFollowTarget
+): void {
+  if (
+    isOwnedFrameDrawnServerWorkspace(environmentId, worktreeId) &&
+    isFollowTargetOwnedByThisWindow(environmentId, worktreeId, target)
+  ) {
     recordPendingFrameDrawnFollow({
       environmentId,
       worktreeId,
@@ -87,5 +101,4 @@ export function buildFrameDrawnWorkspaceFollowPatch(
       recordedAt: Date.now()
     })
   }
-  return {}
 }

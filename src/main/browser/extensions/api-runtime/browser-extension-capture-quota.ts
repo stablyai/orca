@@ -5,7 +5,7 @@ import {
   type BrowserExtensionCaller
 } from './browser-extension-namespace-registry'
 
-export const MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND = 2
+const MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND = 2
 const QUOTA_INTERVAL_MS = 1_000
 
 type CaptureQuota = { expiresAt: number; remaining: number }

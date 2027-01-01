@@ -4,12 +4,12 @@ import { KeyRound, Laptop, MessageSquare, ShieldAlert } from 'lucide-react'
 import { DialogDescription } from '@/components/ui/dialog'
 import type { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { TONE } from '../bot-access-confirm'
+import { TONE } from '../access/bot-access-confirm'
 
 type Translate = ReturnType<typeof useTranslate>
 
 /** Names under a many-person title: two at most, then how many more. */
-export function teamShareNamesLine(t: Translate, names: readonly string[]): string {
+function teamShareNamesLine(t: Translate, names: readonly string[]): string {
   if (names.length <= 2) {
     return names.join(t('bots.teamShare.namesAnd', ' and '))
   }

@@ -8,6 +8,12 @@ export type BrowserClientPageRetainedLimits = {
   attachTimeoutMs: number
 }
 
+export type BrowserClientPageRetainedOptions = Partial<BrowserClientPageRetainedLimits> & {
+  document: Document
+  createWebview?: () => Electron.WebviewTag
+  onPageMounted?: (page: { browserPageId: string; pageHostGeneration: number }) => void
+}
+
 export function resolveBrowserClientPageRetainedLimits(
   options: Partial<BrowserClientPageRetainedLimits>
 ): BrowserClientPageRetainedLimits {

@@ -7,10 +7,10 @@ import {
   ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE,
   ORCAD_RUNTIMES_DIRNAME,
   orcadBunRuntimeFilename
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { assertPosixOrcadHost } from './orcad-remote-host-support'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 // Assign the long slot path once to reduce command size on the wire.
@@ -30,6 +30,9 @@ export function selectOrcadSlotEntryCommand(host: RemoteHostPlatform, directory:
     `elif [ -f ${server} ]; then orcad_entry=${server}; else orcad_entry=${launcher}; fi`
   )
 }
+
+/** What the commands below end with when the slot's runtime is gone or cannot be read. */
+export const ORCAD_RUNTIME_UNUSABLE_EXIT_CODE = 78
 
 /** Set $orcad_runtime or exit 78; callers decide what an absent marker means. */
 export function orcadNodeSlotRuntimeCommand(

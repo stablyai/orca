@@ -2,13 +2,14 @@ import { JiraIssueListFiltersParam } from './jira-quick-filter-params'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
+  ClientWriteId,
   OptionalFiniteNumber,
   OptionalPlainString,
   OptionalString,
   requiredString
 } from '../rpc-param-primitives'
 
-export const VALID_FILTERS = ['assigned', 'reported', 'all', 'done'] as const
+const VALID_FILTERS = ['assigned', 'reported', 'all', 'done'] as const
 
 export const SiteSelection = lazyZodSchema(() =>
   z
@@ -80,7 +81,8 @@ export const CreateIssue = lazyZodSchema(() =>
     title: requiredString('Title is required'),
     description: OptionalPlainString,
     customFields: z.record(z.string(), z.unknown()).optional(),
-    userFieldKeys: z.array(z.string()).optional()
+    userFieldKeys: z.array(z.string()).optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -115,7 +117,8 @@ export const IssueComment = lazyZodSchema(() =>
   z.object({
     key: requiredString('Issue key is required'),
     body: requiredString('Comment body is required'),
-    siteId: OptionalString
+    siteId: OptionalString,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

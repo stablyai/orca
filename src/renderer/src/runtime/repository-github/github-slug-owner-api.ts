@@ -1,5 +1,6 @@
 import type { PreloadApi } from '../../../../preload/api-types'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { GITHUB_WEB_RPC_METHODS } from '@/web/preload-api/github/web-github-routes'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import {
@@ -9,7 +10,7 @@ import {
 
 type GitHubApi = PreloadApi['gh']
 
-export type GitHubSlugApi = Pick<
+type GitHubSlugApi = Pick<
   GitHubApi,
   | 'projectWorkItemDetailsBySlug'
   | 'updateIssueBySlug'
@@ -25,7 +26,7 @@ export type GitHubSlugApi = Pick<
 
 type GitHubSlugMethod = keyof GitHubSlugApi
 type SlugArgs<K extends GitHubSlugMethod> = Parameters<GitHubSlugApi[K]>[0]
-type SlugResult<K extends GitHubSlugMethod> = Awaited<ReturnType<GitHubSlugApi[K]>>
+type SlugResult<K extends GitHubSlugMethod> = RpcResultByMethod[(typeof GITHUB_WEB_RPC_METHODS)[K]]
 
 const GITHUB_SLUG_RPC_TIMEOUT_MS = 30_000
 

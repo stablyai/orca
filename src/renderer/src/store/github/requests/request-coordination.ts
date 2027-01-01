@@ -1,6 +1,9 @@
 import type { PRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type {
+  GitHubReactionContent,
+  PRComment
+} from '../../../../../shared/github/comments/comment-types'
 import type {
   GitHubPRRefreshReason,
   PRSnapshotReply
@@ -39,11 +42,18 @@ export type InflightChecks = {
   /** A user act's request may start a stopped WSL distro; a poll's would be refused. */
   wakeWslDistro?: boolean
 }
+export type PRCommentReactionChange = {
+  reactionSubjectId: string
+  content: GitHubReactionContent
+  reacted: boolean
+}
 export type InflightComments = {
   promise: Promise<PRComment[] | null>
   reply?: Promise<PRComment[]>
   requestId: number
   postedComments: PRComment[]
+  savedReactions: PRCommentReactionChange[]
+  patches: ((entries: PRComment[]) => PRComment[])[]
 }
 export type InflightWorkItems = {
   promise: Promise<readonly GitHubWorkItem[] | undefined>
@@ -63,8 +73,11 @@ export type InflightProjectView = {
 
 export const inflightPRRequests = new Map<string, InflightPR>()
 export const inflightIssueRequests = new Map<string, Promise<IssueInfo | null>>()
+/** Cached issues written by a saved edit; a disk load or another read also replaces the object, but isn't newer. */
+export const confirmedIssueEdits = new WeakSet<IssueInfo>()
 export const inflightChecksRequests = new Map<string, InflightChecks>()
 export const inflightCommentsRequests = new Map<string, InflightComments>()
+export const pendingPRCommentReactions = new Set<PRCommentReactionChange & { cacheKey: string }>()
 export const inflightWorkItemsRequests = new Map<string, InflightWorkItems>()
 export const inflightProjectViewRequests = new Map<string, InflightProjectView>()
 export const prRequestGenerations = new Map<string, number>()

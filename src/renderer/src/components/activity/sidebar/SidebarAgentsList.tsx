@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SidebarActivityBadge, useSidebarActivitySummary } from './sidebar-activity-badge'
 import { activityThreadStatusId } from '@/components/activity/threads/activity-thread-presentation'
-import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import { agentListStatusNeedsYou } from '#shared/agent-status/presentation/agent-list-status'
+import { Collapse } from '@/components/ui/collapse'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -14,12 +15,11 @@ import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
 import { SidebarActivityList } from './sidebar-activity-list-preload'
 import { useAgentPaneThreads } from '@/components/activity/threads/use-agent-pane-threads'
 import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
-import '@/components/activity/thread-list/activity-thread-controls'
 import { ActivityThreadOptionsMenu } from '@/components/activity/thread-list/activity-thread-options-menu'
 import type {
   ActivityGroupBy,
   ThreadReadFilter
-} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+} from '#shared/agent-status/presentation/agents-view-thread-filters'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -80,7 +80,9 @@ export default function SidebarAgentsList({
   const summary = useSidebarActivitySummary(counts)
   const badge = (
     <>
-      {badgeTarget ? createPortal(<SidebarActivityBadge summary={summary} />, badgeTarget) : null}
+      {badgeTarget
+        ? createPortal(<SidebarActivityBadge summary={summary} counts={counts} />, badgeTarget)
+        : null}
       {badgeTooltipTarget && summary ? createPortal(summary, badgeTooltipTarget) : null}
     </>
   )
@@ -137,6 +139,7 @@ function SidebarAgentsListBody({
     storeData,
     effectiveSelectedPaneKey,
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     visibleThreadGroups
   } = threads
@@ -151,9 +154,12 @@ function SidebarAgentsListBody({
     markAllThreadsRead,
     hasUnreadThreads,
     hasCompletedThreads,
+    clearThread,
+    clearThreads,
     handleClearCompleted
   } = useActivityThreadActionBindings({
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     acknowledgeAgents: storeData.acknowledgeAgents,
     unacknowledgeAgents: storeData.unacknowledgeAgents
@@ -183,8 +189,8 @@ function SidebarAgentsListBody({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {showSearch ? (
-        <div className="shrink-0 border-b border-border px-2 py-1.5">
+      <Collapse open={showSearch} className="shrink-0">
+        <div className="border-b border-border px-2 py-1.5">
           <Input
             ref={activityFilterInputRef}
             value={query}
@@ -202,7 +208,7 @@ function SidebarAgentsListBody({
             aria-label={t('auto.components.activity.ActivityPrototypePage.search', 'Search')}
           />
         </div>
-      ) : null}
+      </Collapse>
       <SidebarActivityList.WithFallback
         recoveryEnabled={visible}
         fallback={visible ? <LoadingMarker /> : null}
@@ -230,6 +236,8 @@ function SidebarAgentsListBody({
         onMarkThreadUnread={markThreadUnread}
         onMarkThreadsRead={markThreadsRead}
         onMarkThreadsUnread={markThreadsUnread}
+        onClearThread={clearThread}
+        onClearThreads={clearThreads}
         canJumpToWorkspace={canJumpToWorkspace}
         allowMarkUnreadWhenSelected
         showJumpAction={false}

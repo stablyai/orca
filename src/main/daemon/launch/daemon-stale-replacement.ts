@@ -1,4 +1,4 @@
-import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
+import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'
 import {
   sameEndpointIdentity,
   type DaemonPidOwner
@@ -10,7 +10,6 @@ import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { isTargetDaemonProcessExited } from './daemon-endpoint-exit-wait'
-import type { LiveHandoverAttemptResult } from './daemon-live-handover'
 import {
   endpointIsProvenDead,
   probeSocketConnect
@@ -19,9 +18,20 @@ import { readPidRecord } from './daemon-cleanup-probes'
 import { daemonMayStillRunFromPidRecord } from './daemon-legacy-process-liveness'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import type { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
-import type { DaemonProcessHandle } from './daemon-spawner'
-import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
+import type {
+  DaemonProcessHandle,
+  OnIncumbentReplacedCallback,
+  SameProtocolHandoverAttemptFn
+} from './daemon-spawner-types'
 import type { StaleDaemonKillOutcome } from './daemon-stale-kill'
+
+const REPLACEMENT_LABELS = {
+  stale_bundle: 'launched before the current app bundle was installed',
+  different_app_path: 'launched from a different app path',
+  runtime_changed: 'running on a runtime this app no longer selects'
+} as const satisfies Partial<Record<DaemonReplaceReason, string>>
+
+type StaleReplaceReason = keyof typeof REPLACEMENT_LABELS
 
 export type StaleDaemonReplacementDeps = {
   cleanupIdleDaemon: typeof cleanupDaemonForProtocol
@@ -35,7 +45,7 @@ export type StaleDaemonReplacementDeps = {
 export async function replaceStaleOrMismatchedDaemon(
   params: {
     runtimeDir: string
-    stalePackagedBundle: boolean
+    reason: StaleReplaceReason
     pidRecordPid?: number
     expectedOwner?: DaemonEndpointIdentity
     isCanceled?: () => boolean
@@ -45,12 +55,7 @@ export async function replaceStaleOrMismatchedDaemon(
       mode?: 'degraded-new-pty-fallback',
       connectedClient?: DaemonClient
     ) => Promise<DaemonProcessHandle>
-    tryLiveHandover?: (options?: {
-      incumbentIdentity?: DaemonEndpointIdentity
-      incumbentPid?: number
-      incumbentClient?: DaemonClient
-      onIncumbentRetiring?: () => void
-    }) => Promise<LiveHandoverAttemptResult>
+    tryLiveHandover?: SameProtocolHandoverAttemptFn
     onIncumbentReplaced?: OnIncumbentReplacedCallback
   },
   deps: StaleDaemonReplacementDeps
@@ -61,9 +66,7 @@ export async function replaceStaleOrMismatchedDaemon(
     params.releaseAdoptionClient()
   }
   const incumbentPid = adoptedForCleanup?.getDaemonIdentity()?.pid ?? params.pidRecordPid
-  const replacementLabel = params.stalePackagedBundle
-    ? 'launched before the current app bundle was installed'
-    : 'launched from a different app path'
+  const replacementLabel = REPLACEMENT_LABELS[params.reason]
   let shutdownAccepted = false
   try {
     const { cleaned, idleOutcome } = await cleanupIdle(
@@ -78,7 +81,7 @@ export async function replaceStaleOrMismatchedDaemon(
         ...(incumbentPid !== undefined ? { observedPid: incumbentPid } : {}),
         onShutdownAccepted: () => {
           shutdownAccepted = true
-          trackDaemonReplaced(params.stalePackagedBundle ? 'stale_bundle' : 'different_app_path', 0)
+          trackDaemonReplaced(params.reason, 0)
           if (params.expectedOwner) {
             params.onIncumbentReplaced?.(params.expectedOwner, { provenStopped: false })
           }
@@ -118,7 +121,7 @@ export async function replaceStaleOrMismatchedDaemon(
         return handover.handle
       }
       // Incumbent crashed before handover connected: proceed to launch without a competing replaced event.
-      if (handover?.status === 'incumbent-exited') {
+      if (handover?.status === 'incumbent-exited' || handover?.status === 'moved-aside') {
         return null
       }
       console.warn(
@@ -137,11 +140,7 @@ export async function replaceStaleOrMismatchedDaemon(
   } finally {
     adoptedForCleanup?.disconnect()
   }
-  console.warn(
-    params.stalePackagedBundle
-      ? '[daemon] Replaced idle daemon launched before the current app bundle was installed'
-      : '[daemon] Replaced idle daemon launched from a different app path'
-  )
+  console.warn(`[daemon] Replaced idle daemon ${replacementLabel}`)
   return null
 }
 

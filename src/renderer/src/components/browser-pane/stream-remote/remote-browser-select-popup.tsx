@@ -5,8 +5,8 @@ import * as SelectPrimitive from 'radix-ui/select'
 import {
   isRemoteBrowserInputOpenedDialogError,
   isRemoteBrowserPageMissingError
-} from './remote-browser-stream-errors'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-errors'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import type { RemoteBrowserPageInputParams } from './remote-browser-page-input-params'
 import {
   mapRemoteBrowserPageRect,
@@ -171,9 +171,11 @@ export function useRemoteBrowserSelectPopup({
     // lane; the read then queues behind any input made meanwhile and finds the list still open.
     // It also learns where the click left focus, which a label moves only on release.
     const epoch = pageFocus.currentEpoch()
+    // Why: keyed before the read, or a navigation files this page's answer under the next URL.
+    const focusKey = pageFocusKey(press.pageId)
     void checkSelectListOpened(press).then((afterClick) => {
       if (afterClick) {
-        pageFocus.note(pageFocusKey(press.pageId), epoch, afterClick.selectFocused)
+        pageFocus.note(focusKey, epoch, afterClick.selectFocused)
       }
       if (afterClick?.open) {
         void enqueueRemoteInput(() => showOpenSelectPopup(press))
@@ -204,6 +206,7 @@ export function useRemoteBrowserSelectPopup({
       return
     }
     const epoch = pageFocus.currentEpoch()
+    const focusKey = pageFocusKey(press.pageId)
     let read: ReturnType<typeof readRemoteSelectPopupResult> = null
     try {
       read = readRemoteSelectPopupResult(
@@ -223,7 +226,7 @@ export function useRemoteBrowserSelectPopup({
       return
     }
     if (read) {
-      pageFocus.note(pageFocusKey(press.pageId), epoch, read.selectFocused)
+      pageFocus.note(focusKey, epoch, read.selectFocused)
     }
     const popup = read?.popup ?? null
     const image = imageRef.current
@@ -355,6 +358,7 @@ const RemoteBrowserSelectPopup = memo(function RemoteBrowserSelectPopup({
       />
       <SelectContent
         data-testid="remote-browser-select-popup"
+        aria-label={popup.label}
         position="popper"
         side="bottom"
         align="start"

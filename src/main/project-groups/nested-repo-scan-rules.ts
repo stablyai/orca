@@ -92,10 +92,34 @@ export function shouldSkipNestedRepoDirectory(name: string, depth: number): bool
   return depth > 0 && name.startsWith('.')
 }
 
+/** Mirror git's trim_trailing_spaces: only unescaped trailing spaces drop; leading spaces, tabs and `\ ` stay literal. */
+function trimGitignoreTrailingSpaces(line: string): string {
+  let trailingSpaceStart = -1
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]
+    if (char === ' ') {
+      if (trailingSpaceStart === -1) {
+        trailingSpaceStart = index
+      }
+      continue
+    }
+    if (char === '\\') {
+      index += 1
+      // A lone trailing backslash stops git from trimming; wildmatch then rejects the pattern.
+      if (index >= line.length) {
+        return line
+      }
+    }
+    trailingSpaceStart = -1
+  }
+  return trailingSpaceStart === -1 ? line : line.slice(0, trailingSpaceStart)
+}
+
 function parseGitignoreRules(content: string, baseSegments: string[]): IgnoreRule[] {
   return content
-    .split(/\r?\n/)
-    .map((rawLine) => rawLine.trim())
+    .replace(/^\uFEFF/, '')
+    .split(/\r?(?:\n|$)/)
+    .map(trimGitignoreTrailingSpaces)
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => {
       const negate = line.startsWith('!')

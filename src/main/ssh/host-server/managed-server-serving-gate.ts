@@ -29,13 +29,14 @@ export function unservedManagedResult(
 export function managedResultAfterUpdate(
   environmentId: string,
   serving: OrcadManagedServing,
-  { note, reason, fenceBusy }: HostServerUpdateOnConnect
+  { note, reason, fenceBusy, interrupted }: HostServerUpdateOnConnect
 ): ManagedRoute {
   return {
     route: 'managed',
     environmentId,
     ...(note ? { update: note } : {}),
     ...(serving.state === 'unverifiable' && reason !== 'updated' ? { serving } : {}),
-    ...(fenceBusy ? { fenceHeld: true as const } : {})
+    ...(fenceBusy ? { fenceHeld: true as const } : {}),
+    ...(interrupted ? { updateInterrupted: true as const } : {})
   }
 }

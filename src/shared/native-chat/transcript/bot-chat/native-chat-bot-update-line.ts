@@ -2,15 +2,20 @@
 // done"). Read from the row alone, so a fold row never mounts its members to word them.
 import type { CopyTranslate as Translate } from '../../../i18n/english-translate'
 import type { NativeChatMessage } from '../../native-chat-types'
+import { sentPostMark, type SentPostMark } from '../../../automations/automation-chat-row'
 import { agentMessagePrimarySender } from '../../../agent-session/view/messages/agent-message-presentation'
 import { agentMessageTranscriptText } from '../../../agent-session/view/messages/agent-message-display-text'
 import { agentMessagePreviewLine } from '../../../agent-session/view/messages/agent-message-preview-line'
-import { isBotItemMailSource } from '../../../bots/bot-item-owner'
-import { botItemQuestionLine } from '../../../bots/bot-item-ask'
-import { BOT_CONTEXT_NOTE_COPY, type BotContextChange } from '../../../bots/bot-context-note'
-import { botItemNoteStatusItems, isAgentOwnItemStatusNote } from '../../../bots/bot-item-note'
-import { botItemStatusName } from '../../../bots/bot-item-status-name'
-import { BOT_REQUEST_CARD_COPY, sentRequestHeading } from '../../../bots/bot-request-card-view'
+import { automationResultWords } from '../../../bots/automations/bot-automation-result-note'
+import { isBotItemMailSource } from '../../../bots/items/bot-item-owner'
+import { botItemQuestionLine } from '../../../bots/items/bot-item-ask'
+import { BOT_CONTEXT_NOTE_COPY, type BotContextChange } from '../../../bots/turns/bot-context-note'
+import { botItemNoteStatusItems, isAgentOwnItemStatusNote } from '../../../bots/items/bot-item-note'
+import { botItemStatusName } from '../../../bots/items/bot-item-status-name'
+import {
+  BOT_REQUEST_CARD_COPY,
+  sentRequestHeading
+} from '../../../bots/requests/bot-request-card-view'
 import {
   nativeChatBotCardOf,
   nativeChatBotMessageCardOf,
@@ -28,8 +33,9 @@ export type NativeChatBotUpdateMark =
   | 'memory'
   | 'context'
   | 'request'
+  | SentPostMark
 
-export type NativeChatBotUpdateLine = {
+type NativeChatBotUpdateLine = {
   /** Who it is from: an agent's name or an automation's; null when nothing names one. */
   sender: string | null
   line: string
@@ -70,6 +76,7 @@ function cardMark(kind: NativeChatBotCardKind): NativeChatBotUpdateMark {
     case 'googleSetup':
     case 'importDone':
     case 'importPlan':
+    case 'sentFiles':
     case 'webhook':
       return 'item'
   }
@@ -177,8 +184,8 @@ function deriveLine(message: NativeChatMessage, t: Translate): NativeChatBotUpda
   if (notice?.automationResult) {
     return {
       sender: notice.automationResult.automationName,
-      line: firstLine(notice.automationResult.result),
-      mark: 'automation'
+      line: firstLine(automationResultWords(notice.automationResult)),
+      mark: sentPostMark(notice.automationResult) ?? 'automation'
     }
   }
   const noticeCard = notice ? nativeChatBotCardOf(notice) : null

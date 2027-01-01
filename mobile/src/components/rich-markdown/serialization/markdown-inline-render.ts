@@ -1,7 +1,7 @@
 import {
   createRawMarkdownCodeSpanScanner,
   type MarkdownCodeSpanScanner
-} from '../../../../../src/shared/markdown/markdown-code-span-runs'
+} from '#shared/markdown/markdown-code-span-runs'
 import {
   decodeMarkdownEntities,
   entityStartBefore,
@@ -20,10 +20,16 @@ import {
   type SearchCursor
 } from './markdown-inline-scanners'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-emphasis-emit'
+import { spelledAngleHtml } from './markdown-spelled-angles'
 import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'
+import { rawHtmlEnd, type RawHtmlCursor } from './markdown-raw-html'
 
 /** Holds a workspace image's markdown path; the page resolves it, so the host loads `src` instead. */
 export const WORKSPACE_IMAGE_PATH_ATTRIBUTE = 'data-workspace-path'
+
+// The reader gives &copy; and &amp;copy; the same attribute value. Keep their spellings distinct on save.
+export const RAW_LINK_TARGET_ATTRIBUTE = 'data-raw-link-target'
+export const RAW_LINK_TITLE_ATTRIBUTE = 'data-raw-link-title'
 
 /** Holds the URL a bare-URL link was rendered from. */
 export const BARE_URL_LINK_ATTRIBUTE = 'data-bare-url'
@@ -40,20 +46,32 @@ export const SOURCE_BREAK_ATTRIBUTE = 'data-source-break'
 /** Marks a list item whose source held a fence or a block after a blank line, so it saves block by block rather than as one line. */
 export const ITEM_BLOCKS_ATTRIBUTE = 'data-item-blocks'
 
-/** Marks a nested list item with a blank line above it in the source, so its list stays loose when saved. */
+/** Marks a nested item, or an item's code block or the paragraph after one, below a blank line. */
 export const BLANK_BEFORE_ATTRIBUTE = 'data-blank-before'
+export const BARE_MARKER_ATTRIBUTE = 'data-bare-marker'
 
 /** Ties the lists the reader split from one source list by item kind, so they save as that one list. */
 export const LIST_RUN_ATTRIBUTE = 'data-list-run'
 
 export { UNDERSCORE_DELIMITER_ATTRIBUTE }
 
+function rawLinkAttribute(
+  value: string,
+  escaped: string,
+  attribute = RAW_LINK_TARGET_ATTRIBUTE
+): string {
+  return /&amp;[a-z][a-z0-9]*;/i.test(escaped) && !/[\r\n]/.test(value)
+    ? ` ${attribute}="${escapeLiteralHtml(value)}"`
+    : ''
+}
+
 function imageSourceAttribute(href: string): string {
   const name =
     routeMarkdownHref(decodeMarkdownEntities(href)).kind === 'file'
       ? WORKSPACE_IMAGE_PATH_ATTRIBUTE
       : 'src'
-  return `${name}="${escapeAttr(href)}"`
+  const address = escapeAttr(href)
+  return `${name}="${address}"${rawLinkAttribute(href, address)}`
 }
 
 function opensAngleBefore(text: string, index: number): boolean {
@@ -65,17 +83,29 @@ function opensAngleBefore(text: string, index: number): boolean {
 }
 
 /** A bare URL's link and the punctuation left after it, as the page holds them. */
-export function bareUrlHtml(url: string, tail: string): string {
+export function bareUrlHtml(url: string, tail: string, source?: string): string {
   const link = escapeLiteralHtml(url)
   const href = link.replace(/\r\n?|\n/g, ' ')
   const text = escapeLiteralHtml(tail)
   const tailAttribute = text ? ` ${BARE_URL_TAIL_ATTRIBUTE}="${text}"` : ''
-  return `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}"${tailAttribute}>${link}</a>${text}`
+  const raw = source ? rawLinkAttribute(source, link + text) : ''
+  return `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}"${tailAttribute}${raw}>${link}</a>${text}`
 }
+
+// Preserve an existing path's spelling unless the reader would take adjacent text into it.
+export const OPEN_PATH_ATTRIBUTE = 'data-open-path'
 
 function linkTarget(target: string): [string, string] {
   const titled = target.match(/^(\S+)\s+"([^"]*)"$/)
-  return titled ? [titled[1]!, ` title="${escapeAttr(titled[2]!)}"`] : [target, '']
+  if (!titled) {
+    return [target, '']
+  }
+  const title = titled[2]!
+  const escaped = escapeAttr(title)
+  return [
+    titled[1]!,
+    ` title="${escaped}"${rawLinkAttribute(title, escaped, RAW_LINK_TITLE_ATTRIBUTE)}`
+  ]
 }
 
 function formatCodeSpan(rawCode: string): string {
@@ -91,24 +121,27 @@ const LARGE_INPUT_THRESHOLD = 4096
 
 // Single-pass O(n) inline tokenizer with online CommonMark emphasis resolution and linear-bounded image/link/URL scans.
 export function renderInline(text: string, allowLineBreaks = false, insideLink = false): string {
-  const pattern = /\\[\\*_[](?:\\[\\*_[])*|`+|https?:\/\/|<[bB][rR][ \t]*\/?>|\*+|_+|~~+|!\[|\[/g
+  const pattern =
+    /\\[\\*_[](?:\\[\\*_[])*|`+|https?:\/\/|<[bB][rR][ \t]*\/?>|<(?:[A-Za-z]|!--)|\*+|_+|~~+|!\[|\[/g
   const firstMatch = pattern.exec(text)
   if (firstMatch === null) {
     if (text.length > LARGE_INPUT_THRESHOLD) {
       CLEAR_REGEXP_INPUT.test('')
     }
-    return escapeHtml(text)
+    return spelledAngleHtml(text)
   }
 
   let codeSpans: MarkdownCodeSpanScanner | undefined
   let failedCodeSpans: Set<number> | null = null
   let stream: InlineDelimiterStream | null = null
   const bracketCursor: SearchCursor = [-2, text.length]
+  const rawHtmlCursor: RawHtmlCursor = [-1, -1]
   const closeParenFor = createParenCloseLookup(text)
   let output = ''
   let underscoreId = 0
   let lastWasBreak = false
   let lastIndex = 0
+  let rawHtmlUntil = 0
 
   const getCodeSpans = () => (codeSpans ??= createRawMarkdownCodeSpanScanner(text))
   const appendChunk = (chunk: string) => {
@@ -121,14 +154,14 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     if (index <= lastIndex) {
       return
     }
-    appendChunk(escapeHtml(text.slice(lastIndex, index)))
+    appendChunk(spelledAngleHtml(text.slice(lastIndex, index)))
     lastWasBreak = false
   }
 
   const emitBracket = (start: number, res: [number, number, boolean], build: () => string) => {
     flushPlainUpTo(start)
     const nextPos = res[1] + 1
-    appendChunk(res[2] ? build() : escapeHtml(text.slice(start, nextPos)))
+    appendChunk(res[2] ? build() : spelledAngleHtml(text.slice(start, nextPos)))
     lastWasBreak = false
     pattern.lastIndex = lastIndex = nextPos
   }
@@ -138,12 +171,16 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     const end = pattern.lastIndex
     const code0 = token.charCodeAt(0)
 
+    // Inside raw HTML only a `<br>` (the writer spells a literal one `&lt;br>`) and a bare URL (stays tappable) still read.
+    if (start < rawHtmlUntil && code0 !== 104 /* h: https?:// */ && !token.endsWith('>')) {
+      continue
+    }
     if (code0 === 92 /* \ */) {
       flushPlainUpTo(start)
       appendChunk(token)
       lastWasBreak = false
       lastIndex = end
-    } else if (code0 === 60 /* < */) {
+    } else if (token.endsWith('>') /* <br> */) {
       if (!allowLineBreaks) {
         continue
       }
@@ -151,6 +188,15 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       appendChunk('<br />')
       lastWasBreak = true
       lastIndex = end
+    } else if (code0 === 60 /* < */) {
+      // A raw HTML tag or comment is text as written: no `_` or link inside it is markup.
+      const htmlEnd = rawHtmlEnd(text, start, rawHtmlCursor)
+      if (htmlEnd === -1) {
+        // Rescan from the letter: `<https://...>` still opens a URL.
+        pattern.lastIndex = start + 1
+        continue
+      }
+      rawHtmlUntil = htmlEnd
     } else if (code0 === 96 /* ` */) {
       const spanEnd = getCodeSpans().findSpanEnd(start)
       if (spanEnd === null) {
@@ -185,7 +231,11 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       }
       emitBracket(start, link, () => {
         const [href, title] = linkTarget(text.slice(link[0] + 2, link[1]))
-        return `<a href="${escapeAttr(href)}"${title}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
+        const address = escapeAttr(href)
+        const original =
+          href.includes('(') && !href.includes(')') ? ` ${OPEN_PATH_ATTRIBUTE}="${address}"` : ''
+        const raw = rawLinkAttribute(href, address)
+        return `<a href="${address}"${title}${original}${raw}>${renderInline(text.slice(start + 1, link[0]), allowLineBreaks, true)}</a>`
       })
     } else if (code0 === 104 /* h: https?:// */) {
       flushPlainUpTo(start)
@@ -202,7 +252,8 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
         const exact = text.charCodeAt(urlEnd) === 62 && opensAngleBefore(text, start)
         const linkEnd = exact ? url.length : bareUrlLinkEnd(url)
         // The tail stays literal text, never delimiters: the rest of the line reads as it did with the tail in the link.
-        appendChunk(bareUrlHtml(url.slice(0, linkEnd), url.slice(linkEnd)))
+        const source = rawUrl === url ? undefined : rawUrl
+        appendChunk(bareUrlHtml(url.slice(0, linkEnd), url.slice(linkEnd), source))
       } else {
         appendChunk(escapeHtml(rawUrl))
       }
@@ -234,7 +285,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
               isSpaceAt(text, pattern.lastIndex, false, false)))
         ) {
           const tag = token.length === 2 ? 'strong' : 'em'
-          output += `<${tag}>${escapeHtml(inner)}</${tag}>`
+          output += `<${tag}>${spelledAngleHtml(inner)}</${tag}>`
           lastWasBreak = false
           lastIndex = pattern.lastIndex
           continue

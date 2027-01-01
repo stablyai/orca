@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Power } from 'lucide-react'
 import { toast } from 'sonner'
-import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { ActivityBarPosition } from '#shared/ui-chrome/ui-chrome-types'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -122,10 +122,8 @@ export function ActivityBarPositionMenu({
             <ContextMenuItem
               onSelect={() => {
                 const neighbour = shown[shownIndex + 1] ?? shown[shownIndex - 1]
-                if (activeTab === selected.id) {
-                  if (neighbour) {
-                    selectTab(neighbour.id)
-                  }
+                if (activeTab === selected.id && neighbour) {
+                  selectTab(neighbour.id)
                 }
                 setHidden([...hidden, selected.id])
                 scheduleActivityBarFocusHandoff(neighbour?.id)
