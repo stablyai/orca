@@ -21,6 +21,11 @@ export type MobileNativeChatCommandRefusalCauses = Readonly<
 const NATIVE_CHAT_SEND_ERROR_HOLD_MS = 4000
 const NATIVE_CHAT_SEND_ERROR_TOAST_MS = 1600
 
+export type MobileNativeChatFailedSend = {
+  /** Holds the error while another state has the card it shows in. */
+  cover: (covered: boolean) => void
+}
+
 // Show failures beside the composer because the keyboard covers toasts; scope banners per terminal so tab switches cannot misattribute them.
 export function useMobileNativeChatSendError(args: {
   scopeKey: string | null
@@ -31,7 +36,7 @@ export function useMobileNativeChatSendError(args: {
   clear: () => void
   keepWhile: (causes: MobileNativeChatCommandRefusalCauses | null) => void
   bannerMountedRef: MutableRefObject<boolean>
-} {
+} & MobileNativeChatFailedSend {
   const [error, setError] = useState<
     ({ scopeKey: string | null; message: string } & MobileNativeChatSendErrorDetails) | null
   >(null)
@@ -39,7 +44,7 @@ export function useMobileNativeChatSendError(args: {
     setError(null)
   }
   const visibleError = error?.scopeKey === args.scopeKey ? error : null
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [covered, cover] = useState(false)
   const bannerMountedRef = useRef(false)
   const showToastRef = useRef(args.showToast)
   showToastRef.current = args.showToast
@@ -47,19 +52,12 @@ export function useMobileNativeChatSendError(args: {
   const liveScopeRef = useRef(args.scopeKey)
   liveScopeRef.current = args.scopeKey
   const scopeKey = args.scopeKey
-  const clearTimer = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current)
-      timerRef.current = null
-    }
-  }, [])
   const clear = useCallback(() => {
     if (liveScopeRef.current !== scopeKey) {
       return
     }
-    clearTimer()
     setError(null)
-  }, [clearTimer, scopeKey])
+  }, [scopeKey])
   const show = useCallback(
     (next: string, details?: MobileNativeChatSendErrorDetails) => {
       // A refused or failed send buzzes (MobilePendingButton's rule), felt even when the banner is covered.
@@ -72,25 +70,23 @@ export function useMobileNativeChatSendError(args: {
       if (details?.shownInChat) {
         return
       }
-      clearTimer()
       setError({ scopeKey, message: next, ...details })
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null
-        setError(null)
-      }, NATIVE_CHAT_SEND_ERROR_HOLD_MS)
     },
-    [clearTimer, scopeKey]
+    [scopeKey]
   )
   useEffect(() => {
-    clearTimer()
-  }, [clearTimer, scopeKey])
+    if (!error || covered) {
+      return
+    }
+    const timer = setTimeout(() => setError(null), NATIVE_CHAT_SEND_ERROR_HOLD_MS)
+    return () => clearTimeout(timer)
+  }, [error, covered])
   useEffect(
     () => () => {
       // Clear the render-written mounted ref on unmount or deferred failures target a missing banner and disappear.
       bannerMountedRef.current = false
-      clearTimer()
     },
-    [clearTimer]
+    []
   )
   const keepWhile = (causes: MobileNativeChatCommandRefusalCauses | null) => {
     // Drop ended causes permanently; their later recurrence does not revive this refusal.
@@ -104,6 +100,7 @@ export function useMobileNativeChatSendError(args: {
     show,
     clear,
     keepWhile,
+    cover,
     bannerMountedRef
   }
 }

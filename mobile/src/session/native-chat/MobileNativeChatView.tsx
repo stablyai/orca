@@ -133,6 +133,7 @@ export function MobileNativeChatView({
   sendErrorMessage,
   onClearSendError,
   onDismissSendError,
+  failedSend,
   filePaths,
   onNeedFiles,
   fileReference,
@@ -370,6 +371,7 @@ export function MobileNativeChatView({
       {...{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder, hostOutage }}
       {...{ startFailure: agentInstall ? null : startFailure, error: banner }}
       onDismissError={onDismissSendError ?? onClearSendError}
+      onCoverError={failedSend?.cover}
     />
   )
 
