@@ -651,13 +651,14 @@ it('spaces refused menu reads by all refusals, while each Claude account gets a 
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
   vi.spyOn(Math, 'random').mockReturnValue(0)
   clearClaudeUsageAdmissionForTests()
-  const sent: [string, number][] = []
-  let refusing = true
+  const [sent, tried]: [[string, number][], [string, number][]] = [[], []]
+  let refusalStatus: 429 | 401 | null = 429
   try {
     rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
     rateLimits.setClaudeOAuthUsageEnabledResolver(() => true)
     rateLimits.setInactiveClaudeAccountsResolver(() => [{ id: 'b' }, { id: 'c' }, { id: 'd' }])
     vi.mocked(fetchInactiveClaudeAccountUsage).mockImplementation(async ({ id }, options) => {
+      tried.push([id, (Date.now() - NOW) / 60_000])
       const reading = makeReading('claude', id, { updatedAt: Date.now() })
       const result = await admitClaudeRead({
         k: id,
@@ -666,9 +667,9 @@ it('spaces refused menu reads by all refusals, while each Claude account gets a 
         onFreshDenial: options!.onFreshDenial,
         run: async (_signal, hooks) => {
           hooks.onBeforeDispatch()
-          if (refusing) {
+          if (refusalStatus) {
             sent.push([id, (Date.now() - NOW) / 60_000])
-            throw new OAuthUsageError('refused', 429, true, null)
+            throw new OAuthUsageError('refused', refusalStatus, true, null)
           }
           return { kind: 'ok', value: reading, cacheable: true }
         }
@@ -678,7 +679,8 @@ it('spaces refused menu reads by all refusals, while each Claude account gets a 
         return reading
       }
       options!.onAdmissionOutcome!(result.outcome, result.retryAtMs)
-      const usageMetadata = { failureKind: 'rate-limited' as const, retryAtMs: result.retryAtMs }
+      const failureKind = result.retryAtMs ? ('rate-limited' as const) : ('stale-token' as const)
+      const usageMetadata = { failureKind, retryAtMs: result.retryAtMs }
       return { ...reading, status: 'error', error: 'refused', usageMetadata }
     })
     const openMenuUntil = async (minute: number) => {
@@ -688,18 +690,23 @@ it('spaces refused menu reads by all refusals, while each Claude account gets a 
     }
     await openMenuUntil(110)
     // One clean pass takes one step off the wait, not all of them.
-    refusing = false
+    refusalStatus = null
     await openMenuUntil(111)
-    refusing = true
+    refusalStatus = 429
     await openMenuUntil(180)
+    refusalStatus = 401
+    await openMenuUntil(233)
     expect(sent).toEqual([
       ['b', 0],
       ['c', 5],
       ['d', 20],
       ['b', 50],
       ['c', 111],
-      ['d', 171]
+      ['d', 171],
+      ['b', 231],
+      ['c', 232]
     ])
+    expect(tried.find(([, minute]) => minute === 232)?.[0]).toBe('c')
   } finally {
     clearClaudeUsageAdmissionForTests()
     vi.useRealTimers()
