@@ -4459,8 +4459,7 @@
       "removeReviewer": "Eliminar a {{login}}",
       "requested": "Solicitado",
       "reviewed": "Revisado",
-      "title": "Revisores",
-      "loadFailed": "No se pudieron cargar los revisores. Toca Actualizar para reintentarlo."
+      "title": "Revisores"
     },
     "gitlabMergeState": {
       "mergedHint": "Este merge request ya está fusionado",
