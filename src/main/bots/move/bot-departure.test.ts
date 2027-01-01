@@ -99,9 +99,11 @@ function start(cloud: ReturnType<typeof fakeCloud>) {
     chats.meanwhile?.()
     ended.push(answer)
   }
+  /** How many bots were still being moved each time the rest of the app was told of a change. */
+  const told: number[] = []
   const deps = {
     getStore: () => store,
-    notifyBotsWritten: () => {},
+    notifyBotsWritten: () => void told.push(store.parts.bots.getLeavingBots().size),
     createFolderWorkspace: async (home: Parameters<Store['createFolderWorkspace']>[0]) =>
       store.createFolderWorkspace(home),
     deleteFolderWorkspace: async (id: string) => store.removeFolderWorkspace(id),
@@ -125,6 +127,7 @@ function start(cloud: ReturnType<typeof fakeCloud>) {
   )
   return {
     deps,
+    told,
     store,
     bots,
     departures,
@@ -558,6 +561,33 @@ describe('a bot that moves away', () => {
     expect(await departures.open(moveOf(id))).toBe('here')
     expect([held(), cloud.state]).toEqual([true, 'none'])
     expect(await departures.open(next)).toBe('open')
+  })
+
+  // On a computer without a connector, the connection to the cloud is there only for the move.
+  it('tells when a move is over, also when the bot stays or was deleted', async () => {
+    const { departures, id, told, bots, cloud } = await opened()
+    told.length = 0
+    expect(await departures.callOff(moveOf(id))).toBe('here')
+    expect(told).toEqual([0])
+    cloud.state = 'none'
+    const next = { ...moveOf(id), moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
+    await departures.lock(next)
+    await bots.delete({ botId: id, deleteFolder: true })
+    await expect(departures.open(next)).rejects.toThrow('bot_move_changed')
+    expect(told.at(-1)).toBe(0)
+  })
+
+  // Opened under the wrong account, nobody could call it off any more.
+  it('is not opened for an account that signed in while it waited for the connection', async () => {
+    const { departures, id, cloud, held } = await locked()
+    const { withConnection } = cloud.reached
+    vi.spyOn(cloud.reached, 'withConnection').mockImplementation(async (run) => {
+      cloud.account = 'grace'
+      return withConnection(run)
+    })
+    expect(await departures.open(moveOf(id))).toBeNull()
+    expect([cloud.state, held()]).toEqual(['none', true])
+    expect(await departures.callOff(moveOf(id))).toBe('here')
   })
 
   it('stays at rest until the cloud itself says that the move is off', async () => {
