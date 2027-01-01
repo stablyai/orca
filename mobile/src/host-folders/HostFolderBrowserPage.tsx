@@ -12,7 +12,6 @@ import { feedback, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { exactHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import { readHostDirectory, type HostDirectory } from './host-directory-read'
 import { useBackClaim } from '../navigation/use-back-claim'
 import {
@@ -145,7 +144,7 @@ export function HostFolderBrowserPage(props: {
     const at = ++navigation.current
     setOpening(rowKey)
     try {
-      const next = await readHostDirectory(client, exactHostBrowsePath(path), { markGitRepos })
+      const next = await readHostDirectory(client, path, { markGitRepos })
       if (at === navigation.current) {
         setStack(mode === 'push' ? [...stack, next] : [next])
       }

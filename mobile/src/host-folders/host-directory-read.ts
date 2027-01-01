@@ -1,5 +1,6 @@
 // A folder on a paired computer, as files.browseServerDir lists it there: `~` is that computer's home.
 import * as z from 'zod'
+import { exactHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
@@ -36,10 +37,11 @@ export async function readHostDirectory(
   path: string,
   options: { markGitRepos?: boolean } = {}
 ): Promise<HostDirectory> {
+  const exactPath = exactHostBrowsePath(path)
   return hostDirectoryRead.interpret(
     await hostDirectoryRead.request(
       client,
-      options.markGitRepos ? { path, markGitRepos: true } : { path }
+      options.markGitRepos ? { path: exactPath, markGitRepos: true } : { path: exactPath }
     )
   )
 }

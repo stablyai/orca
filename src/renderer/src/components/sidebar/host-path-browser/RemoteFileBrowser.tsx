@@ -1,8 +1,4 @@
-import {
-  exactHostBrowsePath,
-  joinHostBrowsePath,
-  parentHostBrowsePath
-} from '#shared/file-access/host-browse-paths'
+import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -161,7 +157,7 @@ export function RemoteFileBrowser({
       setFilter('')
       resetPreviewForNavigation()
       clearFileHint()
-      loadDir(exactHostBrowsePath(dirPath))
+      loadDir(dirPath)
     },
     [loadDir, clearFileHint, resetPreviewForNavigation]
   )
