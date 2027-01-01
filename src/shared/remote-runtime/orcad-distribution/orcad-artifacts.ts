@@ -137,6 +137,8 @@ export const ORCAD_SERVER_ENTRY_FILENAME = 'orcad-server.js'
 export const ORCAD_BOOT_FILENAME = 'orcad-boot.js'
 /** Set by the launcher on the server it starts and stays attached to. */
 export const ORCAD_BUNDLED_LAUNCHER_ENV = 'ORCA_BUNDLED_LAUNCHER_CHANNEL'
+/** Passed to the server's Node on its command line: V8 cannot shrink its young generation later. */
+export const ORCAD_RUNTIME_V8_FLAG = '--max-semi-space-size=8'
 
 // Equals FOREIGN_SQLITE_READER_ENTRY_FILENAME; that module is not loadable under type stripping.
 export const ORCAD_FOREIGN_SQLITE_READER_ENTRY = 'foreign-sqlite-reader-entry.js'

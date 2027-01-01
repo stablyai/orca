@@ -71,13 +71,17 @@ function dropInheritedNiceBoost(pid) {
 }
 
 function handOff(runtime, entry) {
-  const child = childProcess.spawn(runtime, [entry, ...process.argv.slice(2)], {
-    env: { ...process.env, [BUILD.channelEnv]: '1' },
-    // Detach so Windows child jobs cannot kill the runtime before launcher-disconnect cleanup.
-    detached: true,
-    stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
-    windowsHide: true
-  })
+  const child = childProcess.spawn(
+    runtime,
+    [BUILD.runtimeV8Flag, entry, ...process.argv.slice(2)],
+    {
+      env: { ...process.env, [BUILD.channelEnv]: '1' },
+      // Detach so Windows child jobs cannot kill the runtime before launcher-disconnect cleanup.
+      detached: true,
+      stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
+      windowsHide: true
+    }
+  )
   dropInheritedNiceBoost(child.pid)
   // Node resets nohup; stop through INT/TERM or owner loss instead.
   const ignoreHangup = () => {}

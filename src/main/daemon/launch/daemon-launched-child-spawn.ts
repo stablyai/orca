@@ -290,7 +290,9 @@ export function spawnDaemonChildProcess(
   const direct = extractedGeneration
     ? buildExtractedDaemonCommand(extractedGeneration, [...scriptArgs, ...scopeArgs], daemonEnv)
     : appImage
-      ? buildAppImageDaemonCommand(appImage, [...scriptArgs, ...scopeArgs], daemonEnv)
+      ? withDaemonV8Flags(
+          buildAppImageDaemonCommand(appImage, [...scriptArgs, ...scopeArgs], daemonEnv)
+        )
       : internalChild
         ? {
             command: desktopAotRuntime ?? relocatedExecPath ?? process.execPath,
@@ -321,7 +323,10 @@ export function spawnDaemonChildProcess(
   })
 }
 
-// The AppImage `-e` bootstrap path is left alone: AppRun owns that argv shape.
+function withDaemonV8Flags<T extends { args: string[] }>(command: T): T {
+  return { ...command, args: [...DAEMON_V8_FLAGS, ...command.args] }
+}
+
 function buildExtractedDaemonCommand(
   launch: AppImageGenerationDaemonLaunch,
   args: string[],
@@ -332,6 +337,5 @@ function buildExtractedDaemonCommand(
     deleteEnvKeys(bunEnv, ['BUN_BE_BUN'])
     return buildAppImageGenerationDaemonCommand(launch, args, bunEnv)
   }
-  const command = buildAppImageGenerationDaemonCommand(launch, args, env)
-  return { ...command, args: [...DAEMON_V8_FLAGS, ...command.args] }
+  return withDaemonV8Flags(buildAppImageGenerationDaemonCommand(launch, args, env))
 }

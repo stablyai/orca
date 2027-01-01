@@ -18,7 +18,10 @@ import {
   type WindowsBreakawayLaunchContract,
   type WindowsBreakawayLaunchReport
 } from '#shared/remote-runtime/orcad-lifecycle/windows-breakaway-launch'
-import { ORCAD_WINDOWS_PROCESS_TREE_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import {
+  ORCAD_RUNTIME_V8_FLAG,
+  ORCAD_WINDOWS_PROCESS_TREE_FILENAME
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 
 /** Both bundles stage the addon under this name beside their entry script. */
 const WINDOWS_PROCESS_TREE_ADDON = `./${ORCAD_WINDOWS_PROCESS_TREE_FILENAME}`
@@ -181,7 +184,7 @@ function writeProcessFile(path: string, contents: string): void {
 export function launchOutsideJob(
   request: WindowsBreakawayLaunchRequest,
   launcher: WindowsBreakawayLauncher | string,
-  runtime: { execPath: string; script: string; cwd: string },
+  runtime: { execPath: string; execArgs: string[]; script: string; cwd: string },
   writeFile: (path: string, contents: string) => void = writeProcessFile,
   terminate: (pid: number) => void = (pid) => process.kill(pid)
 ): { report: WindowsBreakawayLaunchReport; exitCode: number } {
@@ -193,6 +196,7 @@ export function launchOutsideJob(
   }
   const commandLine = [
     runtime.execPath,
+    ...runtime.execArgs,
     ...(runtime.script ? [runtime.script] : []),
     ...request.programArgs
   ]
@@ -266,6 +270,7 @@ export function runWindowsBreakawayLaunchIfRequested(
   }
   const { report, exitCode } = launchOutsideJob(request, loadWindowsBreakawayLauncher(), {
     execPath: process.execPath,
+    execArgs: 'bun' in process.versions ? [] : [ORCAD_RUNTIME_V8_FLAG],
     script: isBunCompiledExecutable() ? '' : (argv[1] ?? ''),
     cwd: dirname(process.execPath)
   })
