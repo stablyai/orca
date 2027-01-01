@@ -49,7 +49,7 @@ export type NativeChatApprovalCardProps = {
   /** Shown when the card has no options: only the terminal can answer it. */
   onOpenTerminal?: () => void
   /** A worker's prompt shown in its coordinator's chat: names the worker under the title. */
-  worker?: { name: string; onOpen: () => void }
+  worker?: { name: string; onOpen?: () => void }
   /** Live time left before the agent decides on its own, shown only when its screen shows it. */
   countdown?: string
   /** `stacked`: one of several cards above the composer, not the chat's own slot (no slot height, no focus).

@@ -10,7 +10,11 @@ import type {
   WorkerDockElsewhereEntry,
   WorkerDockSnapshot
 } from '../../../../../../shared/orchestration/dock/worker-dock'
-import { openWorkerDockElsewhere, useWorkerDockExpandedDetail } from './dock/worker-dock-open'
+import {
+  openWorkerDockElsewhere,
+  useWorkerDockExpandedDetail,
+  workerDockRowEnding
+} from './dock/worker-dock-open'
 import { useWorkerDockOwnerActions } from './dock/use-worker-dock-owner-actions'
 import { WorkerDockFeedLossesContext, workerDockStopBlock } from './dock/worker-dock-stop-check'
 import {
@@ -153,10 +157,14 @@ export function NativeChatStructuredSessionStatus(props: {
       new Map(
         [...workerRows].map(([id, row]) => [
           id,
-          { ...row, ownerActionsAvailable: ownerActionsAvailable && row.ownerActionsAvailable }
+          {
+            ...row,
+            ownerActionsAvailable: ownerActionsAvailable && row.ownerActionsAvailable,
+            opensNothing: memberReason !== null && !workerDockRowEnding(row)
+          }
         ])
       ),
-    [workerRows, ownerActionsAvailable]
+    [workerRows, ownerActionsAvailable, memberReason]
   )
   const controlledWorkerIdentities = useMemo(
     () =>
@@ -204,6 +212,7 @@ export function NativeChatStructuredSessionStatus(props: {
   const expandedDetail = useWorkerDockExpandedDetail({
     expanded: expandedHere,
     target,
+    opensChats: !memberReason,
     resolveRow: (id) => {
       const row = controlledWorkerRows.get(id)
       return row
