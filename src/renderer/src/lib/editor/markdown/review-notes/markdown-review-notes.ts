@@ -129,11 +129,16 @@ export function getMarkdownReviewCardText(
   note: Pick<DiffComment, 'lineNumber' | 'selectedText' | 'startLine'>
 ): string | undefined {
   const text = note.selectedText
-  // A selection may hold a typed `>`, such as from a code block: only a quote's own lines lose theirs.
-  return text?.startsWith('>') &&
-    !/\n(?![ \t]*>)/.test(text) &&
-    getReviewExcerptLines(content, note)[0]?.trimStart().startsWith('>')
-    ? text.replace(/^(?:[ \t]*>)+/gm, '')
+  if (!text?.startsWith('>') || /\n(?![ \t]*>)/.test(text)) {
+    return text
+  }
+  // A `>` is a quote marker only at the start of its source line; elsewhere someone typed it.
+  const [firstLine] = text.split(/\r?\n/, 1)
+  const [sourceLine = ''] = getReviewExcerptLines(content, note)
+  const markers = /^(?:[ \t]*>)+/.exec(sourceLine)?.[0] ?? ''
+  const selectionStart = sourceLine.indexOf(firstLine)
+  return selectionStart !== -1 && selectionStart < markers.length
+    ? text.replace(/^(?:[ \t]*>)+/gm, '') || text
     : text
 }
 
