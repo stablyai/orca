@@ -1,5 +1,4 @@
 import {
-  Suspense,
   useCallback,
   useLayoutEffect,
   useMemo,
@@ -199,19 +198,18 @@ export function BotFolderProvider({
       {children}
       {statusRegion}
       {folderAction && (
-        <Suspense fallback={null}>
-          <FolderDialog
-            action={folderAction}
-            entries={savedEntries}
-            layout={layout}
-            order={order}
-            onClose={() => setFolderAction(null)}
-            onSaved={(id) => {
-              setFolderAction(null)
-              finishFolderEdit(id)
-            }}
-          />
-        </Suspense>
+        <FolderDialog.WithFallback
+          fallback={null}
+          action={folderAction}
+          entries={savedEntries}
+          layout={layout}
+          order={order}
+          onClose={() => setFolderAction(null)}
+          onSaved={(id) => {
+            setFolderAction(null)
+            finishFolderEdit(id)
+          }}
+        />
       )}
     </FolderMenuContext.Provider>
   )

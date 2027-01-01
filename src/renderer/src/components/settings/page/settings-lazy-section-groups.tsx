@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { Translate } from '@/i18n/use-translate'
 import { getSettingsPageDefinition } from '../navigation/settings-pages'
@@ -246,6 +246,19 @@ export function preloadSettingsSectionGroup(sectionId: string): void {
   void GROUP_COMPONENTS[resolveSettingsSectionGroup(sectionId)].preload()
 }
 
+/** React.lazy keeps a failed load for ever, so each mount of the page (and so Retry) loads anew. */
+function createGroupLookup(): (
+  groupId: SettingsSectionGroupId
+) => React.ElementType<SectionGroupProps> {
+  const groups: Partial<Record<SettingsSectionGroupId, React.ElementType<SectionGroupProps>>> = {}
+  return (groupId) => {
+    const group = GROUP_COMPONENTS[groupId]
+    return (groups[groupId] ??= group.isLoaded()
+      ? group
+      : lazy(async () => ({ default: await group.load() })))
+  }
+}
+
 export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): React.JSX.Element {
   const { model } = context
   const { activeSectionId } = model
@@ -269,6 +282,7 @@ export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): R
   if (requiredGroups.some((groupId) => !mountedGroups.includes(groupId))) {
     setMountedGroups([...new Set([...mountedGroups, ...requiredGroups])])
   }
+  const [groupFor] = useState(createGroupLookup)
   const groupsToRender = [...new Set([...requiredGroups, ...mountedGroups])]
   return (
     <Suspense
@@ -279,7 +293,7 @@ export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): R
       }
     >
       {groupsToRender.map((groupId) => {
-        const GroupComponent = GROUP_COMPONENTS[groupId]
+        const GroupComponent = groupFor(groupId)
         return <GroupComponent key={groupId} context={context} t={t} />
       })}
     </Suspense>
