@@ -98,11 +98,12 @@ export class AgentSessionRecordForgets {
     return inJournalLanes(forget.sessionIds)
   }
 
-  /** Saves how far the deletion of these chats' copies got. */
-  noteCopies = async (chats: readonly DeletedChat[]): Promise<void> => {
-    await this.transactions.command({ kind: 'deleted-chats', chats })
-    chats.forEach(this.deletedChats.add)
-  }
+  /** Saves what these chats' copies still owe, nothing by default. */
+  noteCopies = (owing: readonly DeletedChat[], copiesOwed?: DeletedChat['copiesOwed']) =>
+    this.transactions.command({
+      kind: 'deleted-chats',
+      chats: owing.map((chat) => ({ ...chat, copiesOwed }))
+    })
 
   private async commitChatForget({
     conversations,

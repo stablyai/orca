@@ -17,9 +17,6 @@ export const BotDeletePlanSchema = lazyZodSchema(() =>
 )
 export type BotDeletePlan = z.infer<typeof BotDeletePlanSchema>
 
-/** Closing watchers and terminals on Windows can take longer than other calls may. */
-export const BOT_DELETE_REPLY_TIMEOUT_MS = 2 * 60_000
-
 /** `changed`: not what was confirmed any more, so nothing was deleted and the person is asked again. */
 export type BotDeleted = {
   deleted: boolean

@@ -28,7 +28,7 @@ import {
   installWindowOwnershipNotesSendListener
 } from '@/app-shell/window-ownership/window-ownership-routed-listeners'
 import { installEditorOpensFromOtherWindows } from '@/store/slices/editor/opening/open-in-window-showing-file'
-import { emitBotsChangedWindowEvent, onBotsChanged } from '@/lib/bots-changed-window-event'
+import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -127,14 +127,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   unsubs.push(
     window.api.botChanges.onChanged((scope) =>
       emitBotsChangedWindowEvent(LOCAL_EXECUTION_HOST_ID, scope)
-    ),
-    onBotsChanged((_hostId, scope) => {
-      for (const [bot, agents] of Object.entries(scope?.copiesLeft ?? {})) {
-        void import('@/components/bots/core/use-delete-bot').then(({ showCopiesLeft }) =>
-          showCopiesLeft(bot, agents)
-        )
-      }
-    })
+    )
   )
   if (!isPairedWebClientWindow()) {
     unsubs.push(

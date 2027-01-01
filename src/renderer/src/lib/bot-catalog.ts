@@ -11,11 +11,8 @@ import {
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
-import {
-  BOT_DELETE_REPLY_TIMEOUT_MS,
-  type BotDeleted,
-  type BotDeletePlan
-} from '#shared/bots/deletion/bot-delete-plan'
+import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import { BOT_DELETE_REPLY_TIMEOUT_MS } from '#shared/bots/deletion/bot-delete-reply-timeout'
 import {
   HOSTS_BEFORE,
   isMethodMissing,

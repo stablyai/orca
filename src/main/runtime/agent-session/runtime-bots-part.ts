@@ -172,8 +172,8 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   readonly notifySharedBotsChanged = (): void => this.announcements.emit({ kinds: ['bot'] })
 
-  /** A deleted bot's chats may still be in these agents' own history. */
-  readonly notifyCopiesLeft = (botId: string, copiesLeft: BotChangeScope['copiesLeft']): void =>
+  /** A deleted bot's copies were cleaned up; these agents may still have some. */
+  readonly notifyCopiesLeft = (botId: string, copiesLeft: readonly string[]): void =>
     this.announcements.emit({ botIds: [botId], kinds: ['chats'], copiesLeft })
 
   readonly notifyBotAccessRequestsChanged = (): void =>

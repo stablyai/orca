@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert } from 'react-native'
 import { botDeleteText, copiesLeftText } from '#shared/bots/deletion/bot-delete-copy'
-import {
-  BOT_DELETE_REPLY_TIMEOUT_MS,
-  type BotDeletePlan
-} from '#shared/bots/deletion/bot-delete-plan'
+import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import { BOT_DELETE_REPLY_TIMEOUT_MS } from '#shared/bots/deletion/bot-delete-reply-timeout'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
 import { failToast } from '../../components/feedback/fail-toast'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'

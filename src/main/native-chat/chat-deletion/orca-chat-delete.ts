@@ -4,7 +4,6 @@
 // and the agent's own transcript stay.
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
@@ -138,9 +137,7 @@ function commitChatDeletion(
         chatId,
         sessionIds,
         conversations: () => conversationsHeldOnlyBy(host.deps.store, sessionIds),
-        ...(deletedBot
-          ? { copiesOwed: { botId: deletedBot.id, bot: deletedBot.name, tries: 0 } }
-          : {})
+        copiesOwed: deletedBot && { botId: deletedBot.id, tries: 0 }
       })
       .catch((error: unknown) => {
         console.warn('[chat-delete] the chat store refused the delete', error)
@@ -390,37 +387,38 @@ export async function deleteBotChats(
   }
 }
 
-const COPY_TRIES = 3
-const copyRuns = new Map<'copies', Promise<void>>()
+/** A kept bot's chats that are gone leave their copies where they are. */
+export const keepOwedCopies = (store: ChatHost['deps']['store'], botId: string): Promise<void> =>
+  store.noteCopies(store.deletedChats.takeOwing((id) => id === botId))
 
-/** Deletes the copies deleted bots' chats left in Claude Code and Codex: after the delete, and again at
- *  the next starts for one in use or refused. The first full try says which agents may keep some. */
-export const deleteOwedCopies = (runtime: OrcaRuntimeService): Promise<void> =>
-  runKeyedSerializedOperation(copyRuns, 'copies', async () => {
-    const store = (await writableChatHost(runtime))?.deps.store
-    if (!store) {
-      return
-    }
-    const byBot = Map.groupBy(store.deletedChats.owingCopies(), (c) => c.copiesOwed.botId)
-    for (const [botId, chats] of byBot) {
-      const { bot, tries } = chats[0].copiesOwed
-      const copies = chats.flatMap(({ conversations }) =>
-        conversations.flatMap(({ provider, providerSessionId: id }) =>
-          isCopyAgent(provider) ? { agent: provider, id } : []
-        )
-      )
-      const leaving = new Set(chats.flatMap((chat) => chat.sessionIds))
-      const agents = await deleteAgentCopies(runtime, store, leaving, copies)
-      const next =
-        agents.length > 0 && tries + 1 < COPY_TRIES ? { botId, bot, tries: tries + 1 } : undefined
-      await store.noteCopies(chats.map((chat) => ({ ...chat, copiesOwed: next })))
-      if (agents.length > 0 && tries === 0) {
-        runtime.parts.bots.notifyCopiesLeft(botId, { [bot]: agents })
-      }
-    }
-  }).catch((error: unknown) =>
-    console.warn("[chat-delete] could not delete the agents' own copies", error)
+const COPY_TRIES = 3
+
+/** Deletes the copies a removed bot's chats left in Claude Code and Codex: once after its delete, and for
+ *  one in use or refused once at each of the next starts, for every bot no longer saved. */
+export async function deleteOwedCopies(runtime: OrcaRuntimeService, only?: string): Promise<void> {
+  const store = (await writableChatHost(runtime))?.deps.store
+  if (!store) {
+    return
+  }
+  const saved = runtime.parts.host.requireStore().getBotsIncludingPending()
+  // A delete that failed or was refused in the end keeps its bot, whose copies then stay.
+  const owing = store.deletedChats.takeOwing(
+    (id) => (!only || id === only) && !saved.some((bot) => bot.id === id)
   )
+  for (const [botId, chats] of Map.groupBy(owing, ({ copiesOwed }) => copiesOwed.botId)) {
+    const copies = chats.flatMap(({ conversations }) =>
+      conversations.flatMap(({ provider, providerSessionId: id }) =>
+        isCopyAgent(provider) ? { agent: provider, id } : []
+      )
+    )
+    const leaving = new Set(chats.flatMap((chat) => chat.sessionIds))
+    const agents = await deleteAgentCopies(runtime, store, leaving, copies)
+    const tries = chats[0].copiesOwed.tries + 1
+    const again = agents.length > 0 && tries < COPY_TRIES
+    await store.noteCopies(chats, again ? { botId, tries } : undefined)
+    runtime.parts.bots.notifyCopiesLeft(botId, agents)
+  }
+}
 
 /** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */
 export async function deleteOrcaChat(

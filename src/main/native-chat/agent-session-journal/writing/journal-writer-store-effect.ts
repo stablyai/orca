@@ -79,7 +79,7 @@ export function applyJournalWriterStoreEffect(
       chatId,
       sessionIds: [...sessionIds],
       conversations: [...conversations],
-      ...(copiesOwed ? { copiesOwed } : {})
+      copiesOwed
     })
   }
   if (input.kind === 'command' && input.command.kind === 'deleted-chats') {

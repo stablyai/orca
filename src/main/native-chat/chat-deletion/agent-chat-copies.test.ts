@@ -27,7 +27,7 @@ import {
 import { setStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { deleteAgentCopies } from './agent-chat-copies'
-import { deleteBotChats, deleteOwedCopies } from './orca-chat-delete'
+import { deleteBotChats, deleteOwedCopies, keepOwedCopies } from './orca-chat-delete'
 
 vi.mock('node:fs/promises', { spy: true })
 
@@ -153,19 +153,26 @@ it('never reads a Codex import folder inside WSL, and says that a chat may be le
   expect(read.filter((dir) => dir.includes('wsl.localhost'))).toEqual([])
 })
 
-/** A deleted bot's chat with its copy still there. `inUse`: another terminal runs it. */
-async function deletedBot() {
+/** A bot whose one chat is deleted, with its copy still there. `saved`: bots in the saved list; `inUse`:
+ *  another terminal runs the chat. */
+async function botWithDeletedChat() {
   const { first } = await setUp({ homes: [], protectedRoots: [] })
   const current = rig!
   await current.workingSend()
-  const use = { inUse: false }
+  const bot = makeTestBot({ id: 'old', name: 'Scout' })
+  const now = { inUse: false, saved: [bot] }
   const told = vi.fn()
+  const store = {
+    getSettings: () => ({}),
+    getWorkspaceSession: () => ({}),
+    getBotsIncludingPending: () => now.saved
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleting a chat and its copies reads only these parts.
   const runtime = {
     parts: {
-      host: { requireStore: () => ({ getSettings: () => ({}), getWorkspaceSession: () => ({}) }) },
+      host: { requireStore: () => store },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} },
-      chats: { mayRunInAnotherTerminal: async () => use.inUse, chatTabPeople: () => [] },
+      chats: { mayRunInAnotherTerminal: async () => now.inUse, chatTabPeople: () => [] },
       tabClose: { closeChatTabs: async () => ({ hostList: true }) },
       threads: { dropDeletedChats: () => {} },
       events: { mobileNotifications: { reconcileStructuredQuestionAttention: () => {} } },
@@ -174,7 +181,7 @@ async function deletedBot() {
     }
   } as unknown as OrcaRuntimeService
   setStructuredAgentSessionHost(current.host)
-  await deleteBotChats(runtime, makeTestBot({ id: 'old', name: 'Scout' }), {
+  await deleteBotChats(runtime, bot, {
     host: current.host,
     chats: [{ root: SESSION, records: [current.store.getRecord(SESSION)!] }]
   })
@@ -182,36 +189,52 @@ async function deletedBot() {
     await current.crashRestartHostFromDisk()
     setStructuredAgentSessionHost(current.host)
   }
-  return { first, runtime, use, told, restart }
+  const copyIsThere = () => existsSync(first)
+  return { first, copyIsThere, runtime, now, told, restart }
 }
 
 it("deletes a deleted bot's copies at the next start when Orca closed before it got to them", async () => {
-  const { first, runtime, told, restart } = await deletedBot()
-  expect(rig!.store.getRecord(SESSION)).toBeNull()
-  await restart()
-  expect(existsSync(first)).toBe(true)
+  const { first, copyIsThere, runtime, now, restart } = await botWithDeletedChat()
   // A new bot of the same name runs in the same folder, so Claude Code keeps its chats side by side.
   const sameName = join(dirname(first), 'the-new-bots-chat.jsonl')
   writeFileSync(sameName, '{}\n')
+  now.saved = [makeTestBot({ id: 'new', name: 'Scout' })]
+  await restart()
 
   await deleteOwedCopies(runtime)
-  expect([first, sameName].map(existsSync)).toEqual([false, true])
+  expect([copyIsThere(), existsSync(sameName)]).toEqual([false, true])
   await restart()
-  expect(rig!.store.deletedChats.owingCopies()).toEqual([])
-  expect(told).not.toHaveBeenCalled()
+  expect(rig!.store.deletedChats.takeOwing(() => true)).toEqual([])
 })
 
-it('says once that a copy in use stays, and deletes it at a later start', async () => {
-  const { first, runtime, use, told, restart } = await deletedBot()
-  use.inUse = true
+it('touches no copy of a bot that is still there, also not at a later start once it was kept', async () => {
+  const { copyIsThere, runtime, now, told, restart } = await botWithDeletedChat()
+  await deleteOwedCopies(runtime, 'another')
   await deleteOwedCopies(runtime)
   await restart()
   await deleteOwedCopies(runtime)
-  expect(existsSync(first)).toBe(true)
-  expect(told.mock.calls).toEqual([['old', { Scout: ['claude'] }]])
+  expect(told).not.toHaveBeenCalled()
+
+  await keepOwedCopies(rig!.store, 'old')
+  await restart()
+  now.saved = []
+  await deleteOwedCopies(runtime)
+  expect(copyIsThere()).toBe(true)
+})
+
+it('tries a copy in use once per start, whatever else is deleted meanwhile, and three times in all', async () => {
+  const { copyIsThere, runtime, now, told, restart } = await botWithDeletedChat()
+  Object.assign(now, { inUse: true, saved: [] })
+  for (const only of ['old', 'another', 'old', undefined]) {
+    await deleteOwedCopies(runtime, only)
+  }
+  expect(told.mock.calls).toEqual([['old', ['claude']]])
+  await restart()
+  await deleteOwedCopies(runtime)
+  expect(rig!.store.deletedChats.takeOwing(() => true)).toEqual([])
 
   await restart()
-  use.inUse = false
+  now.inUse = false
   await deleteOwedCopies(runtime)
-  expect(existsSync(first)).toBe(false)
+  expect(copyIsThere()).toBe(false)
 })

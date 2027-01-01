@@ -37,6 +37,7 @@ import {
   botChatStartsEnded,
   deleteBotChats,
   deleteOwedCopies,
+  keepOwedCopies,
   readBotChats
 } from '../../../../../native-chat/chat-deletion/orca-chat-delete'
 import { stopWorkerAndHelpers } from '../../orchestration/worker/worker-stop'
@@ -291,6 +292,12 @@ async function keepBot(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
   }
 }
 
+/** Nobody waits for it. */
+const cleanUpCopies = (runtime: OrcaRuntimeService, botId?: string): Promise<void> =>
+  deleteOwedCopies(runtime, botId).catch((error: unknown) =>
+    console.warn('[bots] could not delete the copies of chats', error)
+  )
+
 /** Every step does nothing when an earlier try already did it. Only the confirmed chats go; the bot's row
  *  goes after them, so a failure leaves a bot to delete again. */
 async function finishBotDeletion(
@@ -314,11 +321,12 @@ async function finishBotDeletion(
     chats: chats.filter(({ root }) => confirmedChats.includes(root))
   })
   if ((await readChats()).chats.length > 0) {
+    await keepOwedCopies(host.deps.store, bot.id)
     await keepBot(runtime, bot)
     return { deleted: false, changed: await readBotDeletePlan(runtime, bot.id) }
   }
   const deleted = await deleteBotRecord({ botId: bot.id }, runtime, { sessionIds, tools })
-  void deleteOwedCopies(runtime)
+  void cleanUpCopies(runtime, bot.id)
   return deleted
 }
 
@@ -347,5 +355,5 @@ export async function resumeBotDeletions(runtime: OrcaRuntimeService): Promise<v
       (error: unknown) => console.warn('[bots] could not finish a cut delete', error)
     )
   }
-  void deleteOwedCopies(runtime)
+  void cleanUpCopies(runtime)
 }
