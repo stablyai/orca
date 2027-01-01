@@ -35793,11 +35793,9 @@
         "copyAdminLink": "Yönetici onay bağlantısını kopyala",
         "checkAgain": "Yeniden kontrol et",
         "useQrInstead": "Bunun yerine QR kodu kullan",
-        "step1Title": "Feishu veya Lark seçin",
         "step2Title": "{{service}} içinde QR kodunu tarayın",
         "manualShort": "Elle kur",
         "openInBrowser": "Tarayıcıda aç",
-        "showQr": "QR kodunu göster",
         "tryIt": "{{service}} içinde deneyin",
         "tryItDm": "{{name}} adlı bota doğrudan mesaj gönderin",
         "tryItGroup": "veya {{name}} adlı botun bulunduğu herhangi bir grupta etiketleyin",
@@ -35835,7 +35833,6 @@
       },
       "manual": {
         "devConsole": "{{service}} Developer Console'u aç",
-        "back": "Geri",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "App Secret yapıştırın",
@@ -35860,10 +35857,6 @@
         "openConsole": "{{service}} Konsolunu aç",
         "newCodeSoon": "Yeni bir kod kısa süre içinde burada görünecektir.",
         "socketWaitingLine": "Anahtarlar kabul edildi · {{address}} ile canlı bağlantı bekleniyor"
-      },
-      "region": {
-        "feishu": "Feishu (中国大陆)",
-        "lark": "Lark"
       },
       "error": {
         "generic": "{{service}} ile bağlantı kurulamadı. Yeniden deneyin veya elle kurun.",
@@ -35953,7 +35946,6 @@
         "publish": "<strong>Version Management & Release</strong> bölümünde bir sürüm oluşturup yayınlayın.",
         "testTitle": "{{name}} için bir mesaj gönderin",
         "pairTitle": "{{service}} içinde {{name}} için bu mesajı gönderin",
-        "otherRegion": "{{other}} kullan",
         "copyMessage": "Mesajı kopyala"
       }
     },

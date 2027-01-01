@@ -35956,11 +35956,9 @@
         "copyAdminLink": "複製管理員核准連結",
         "checkAgain": "重新檢查",
         "useQrInstead": "改用 QR code",
-        "step1Title": "選擇 Feishu 或 Lark",
         "step2Title": "在 {{service}} 中掃描 QR code",
         "manualShort": "手動設定",
         "openInBrowser": "在瀏覽器中開啟",
-        "showQr": "顯示 QR code",
         "tryIt": "在 {{service}} 中試用",
         "tryItDm": "私訊 {{name}}",
         "tryItGroup": "或在 {{name}} 所在的任一群組中提及它",
@@ -35998,7 +35996,6 @@
       },
       "manual": {
         "devConsole": "開啟 {{service}} 開發者後台",
-        "back": "返回",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "貼上 App Secret",
@@ -36023,10 +36020,6 @@
         "openConsole": "開啟 {{service}} 後台",
         "newCodeSoon": "新的代碼很快就會顯示於此。",
         "socketWaitingLine": "金鑰已通過 · 正在等待與 {{address}} 的長連線"
-      },
-      "region": {
-        "feishu": "Feishu（中國大陸）",
-        "lark": "Lark"
       },
       "error": {
         "generic": "無法連線至 {{service}}。請再試一次或改為手動設定。",
@@ -36116,7 +36109,6 @@
         "publish": "在<strong>版本管理與發布</strong>中建立版本並發布。",
         "testTitle": "傳送訊息給 {{name}}",
         "pairTitle": "在 {{service}} 中將這則訊息傳給 {{name}}",
-        "otherRegion": "改用 {{other}}",
         "copyMessage": "複製訊息"
       }
     },

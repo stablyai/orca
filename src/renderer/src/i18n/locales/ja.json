@@ -36087,11 +36087,9 @@
         "copyAdminLink": "管理者承認リンクをコピー",
         "checkAgain": "再確認",
         "useQrInstead": "代わりに QR コードを使用",
-        "step1Title": "Feishu または Lark を選択",
         "step2Title": "{{service}} で QR コードをスキャン",
         "manualShort": "手動で設定",
         "openInBrowser": "ブラウザで開く",
-        "showQr": "QR コードを表示",
         "tryIt": "{{service}} で試す",
         "tryItDm": "{{name}} にダイレクトメッセージ",
         "tryItGroup": "または {{name}} が参加しているグループでメンション",
@@ -36129,7 +36127,6 @@
       },
       "manual": {
         "devConsole": "{{service}} Developer Console を開く",
-        "back": "戻る",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "App Secret を貼り付け",
@@ -36154,10 +36151,6 @@
         "openConsole": "{{service}} コンソールを開く",
         "newCodeSoon": "新しいコードがまもなくここに表示されます。",
         "socketWaitingLine": "キーを確認しました · {{address}} とのライブ接続を待機中"
-      },
-      "region": {
-        "feishu": "Feishu（中国本土）",
-        "lark": "Lark"
       },
       "error": {
         "generic": "{{service}} に接続できませんでした。もう一度お試しいただくか、手動で設定してください。",
@@ -36247,7 +36240,6 @@
         "publish": "<strong>Version Management & Release</strong> でバージョンを作成して公開します。",
         "testTitle": "{{name}} にメッセージを送信",
         "pairTitle": "{{service}} で {{name}} にこのメッセージを送信",
-        "otherRegion": "{{other}} を使う",
         "copyMessage": "メッセージをコピー"
       }
     },

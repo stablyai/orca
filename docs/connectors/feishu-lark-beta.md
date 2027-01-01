@@ -14,18 +14,18 @@
 
 ### Setup
 
-Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu sets up with a QR scan; Lark (International) sets up manually.
+Open **Connectors → Add → Feishu / Lark** and pick the one your account is on: **Feishu** (`feishu.cn`) or **Lark** (`larksuite.com`). A QR code opens; **Set up manually** is under it. **Back** returns to the choice and keeps the keys you typed. On a paired computer with an older Orca, Lark opens the manual setup right away.
 
 #### Feishu (中国大陆): QR scan
 
-1. Choose **Feishu (中国大陆)** and click **Show QR code**.
+1. Choose **Feishu**.
 2. Scan the QR code with the Feishu mobile app, or click **Open in browser**, and confirm app creation.
    - Orca requests group-message access (`im:message.group_msg`) at setup so quotes of an answer and thread replies are heard without repeating `@mention`, and so a new question comes with the last group messages. If your org requires admin approval, click **Copy admin approval link**, send it to an admin, and click **Check again** once approved.
 3. To use an app you create yourself instead, click **Set up manually** and follow the Lark steps below in the Feishu Developer Console.
 
 #### Lark (International): manual setup
 
-1. Choose **Lark** and click **Set up manually**.
+1. Choose **Lark**, then **Set up manually**.
 2. Click **Open console** and choose **Create Custom App**, named after your Orca agent.
 3. In **Add Features**, enable **Bot**. In **Permissions & Scopes**, batch-import the permissions JSON (**Copy permissions** in the dialog).
 4. In **Credentials & Basic Info**, copy the **App ID** (for example `cli_a1b2c3d4e5f60001`) and **App Secret** into Orca and click **Connect**. Orca connects first, then shows the remaining console steps under **Finish in Lark**:
@@ -80,7 +80,7 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 ### 扫码连接步骤
 
 1. 在 Orca 中打开 **Connectors → Add → Feishu / Lark**。
-2. 选择 **Feishu (中国大陆)**，点击 **Show QR code**。
+2. 选择 **Feishu**（`feishu.cn`），随即显示二维码。选错时点击 **Back** 返回重新选择，已填写的密钥会保留。
 3. 使用飞书手机端「扫一扫」扫描二维码（或点击 **Open in browser**）并确认创建专属应用。
    - 若企业开启了应用审核，可点击 **Copy admin approval link** 将审批链接发给管理员，审批完成后点击 **Check again**。
 4. 如需手动配置，可点击 **Set up manually**：在开发者后台创建自建应用、导入权限 JSON，将 `App ID` 与 `App Secret` 粘贴到 Orca 并点击 **Connect**；随后按弹窗中的 **Finish in Feishu** 步骤，以「长连接」方式订阅 `im.message.receive_v1` 与 `card.action.trigger`，发布版本，并在私聊中发送弹窗显示的 `pair <code>` 消息完成绑定。
@@ -93,7 +93,7 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 - 如果公司使用自签证书，请先在运行 Orca 的电脑上安装该证书。
 - 旧版 Orca 无法使用此类应用；已配对的电脑也需要更新 Orca。
 
-> Lark（国际版）目前仅支持上述手动配置，不提供扫码创建。
+> 使用 Lark（国际版）时请选择 **Lark**（`larksuite.com`），步骤相同。
 
 ### 反馈问题与导出脱敏诊断信息
 

@@ -35952,11 +35952,9 @@
         "copyAdminLink": "复制管理员审批链接",
         "checkAgain": "重新检查",
         "useQrInstead": "改用二维码",
-        "step1Title": "选择飞书或 Lark",
         "step2Title": "在 {{service}} 中扫描二维码",
         "manualShort": "手动设置",
         "openInBrowser": "在浏览器中打开",
-        "showQr": "显示二维码",
         "tryIt": "在 {{service}} 中试用",
         "tryItDm": "私信 {{name}}",
         "tryItGroup": "或在 {{name}} 所在的任意群组中 @ 提及",
@@ -35992,7 +35990,6 @@
       },
       "manual": {
         "devConsole": "打开 {{service}} 开发者后台",
-        "back": "返回",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "粘贴 App Secret",
@@ -36017,10 +36014,6 @@
         "openConsole": "打开 {{service}} 控制台",
         "newCodeSoon": "新的验证码很快会显示在这里。",
         "socketWaitingLine": "密钥已通过 · 正在等待与 {{address}} 的长连接"
-      },
-      "region": {
-        "feishu": "飞书（中国大陆）",
-        "lark": "Lark"
       },
       "error": {
         "generic": "无法连接到 {{service}}。请重试或手动设置。",
@@ -36110,7 +36103,6 @@
         "publish": "在<strong>版本管理与发布</strong>中创建版本并发布。",
         "testTitle": "给 {{name}} 发一条消息",
         "pairTitle": "在{{service}}中把这条消息发给 {{name}}",
-        "otherRegion": "改用 {{other}}",
         "copyMessage": "复制消息"
       }
     },

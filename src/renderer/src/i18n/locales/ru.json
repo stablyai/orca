@@ -37235,11 +37235,9 @@
         "copyAdminLink": "Скопировать ссылку для администратора",
         "checkAgain": "Проверить снова",
         "useQrInstead": "Использовать QR-код",
-        "step1Title": "Выберите Feishu или Lark",
         "step2Title": "Отсканируйте QR-код в {{service}}",
         "manualShort": "Настроить вручную",
         "openInBrowser": "Открыть в браузере",
-        "showQr": "Показать QR-код",
         "tryIt": "Попробуйте в {{service}}",
         "tryItDm": "Напишите в личные сообщения {{name}}",
         "tryItGroup": "или упомяните в любой группе, где есть {{name}}",
@@ -37277,7 +37275,6 @@
       },
       "manual": {
         "devConsole": "Открыть консоль разработчика {{service}}",
-        "back": "Назад",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "Вставьте App Secret",
@@ -37302,10 +37299,6 @@
         "openConsole": "Открыть консоль {{service}}",
         "newCodeSoon": "Новый код скоро появится здесь.",
         "socketWaitingLine": "Ключи приняты · ожидание постоянного соединения с {{address}}"
-      },
-      "region": {
-        "feishu": "Feishu (中国大陆)",
-        "lark": "Lark"
       },
       "error": {
         "generic": "Не удалось подключиться к {{service}}. Повторите попытку или настройте вручную.",
@@ -37395,7 +37388,6 @@
         "publish": "В разделе <strong>Version Management & Release</strong> создайте версию и опубликуйте её.",
         "testTitle": "Отправьте сообщение {{name}}",
         "pairTitle": "Отправьте это сообщение {{name}} в {{service}}",
-        "otherRegion": "Использовать {{other}}",
         "copyMessage": "Копировать сообщение"
       }
     },

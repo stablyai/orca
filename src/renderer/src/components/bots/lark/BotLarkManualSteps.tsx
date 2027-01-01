@@ -210,18 +210,18 @@ export function LarkManualSteps(p: ManualProps): React.JSX.Element {
         </LarkStepRow>
       </LarkSteps>
       <DialogFooter className="items-center">
-        <Button
-          type="button"
-          variant="link-muted"
-          size="inlineText"
-          className="mr-auto"
-          disabled={p.busy}
-          onClick={p.onUseQr}
-        >
-          {p.canScan
-            ? t('bots.lark.setup.useQrInstead', 'Use QR code instead')
-            : t('bots.lark.manual.back', 'Back')}
-        </Button>
+        {p.canScan ? (
+          <Button
+            type="button"
+            variant="link-muted"
+            size="inlineText"
+            className="mr-auto"
+            disabled={p.busy}
+            onClick={p.onUseQr}
+          >
+            {t('bots.lark.setup.useQrInstead', 'Use QR code instead')}
+          </Button>
+        ) : null}
         <Button type="button" variant="ghost" onClick={p.onClose}>
           {t('bots.discord.setup.close', 'Close')}
         </Button>

@@ -36046,11 +36046,9 @@
         "copyAdminLink": "관리자 승인 링크 복사",
         "checkAgain": "다시 확인",
         "useQrInstead": "대신 QR 코드 사용",
-        "step1Title": "Feishu 또는 Lark 선택",
         "step2Title": "{{service}}에서 QR 코드 스캔",
         "manualShort": "수동 설정",
         "openInBrowser": "브라우저에서 열기",
-        "showQr": "QR 코드 표시",
         "tryIt": "{{service}}에서 사용해 보기",
         "tryItDm": "{{name}}에 다이렉트 메시지 보내기",
         "tryItGroup": "또는 {{name}}이(가) 있는 그룹에서 멘션하기",
@@ -36088,7 +36086,6 @@
       },
       "manual": {
         "devConsole": "{{service}} 개발자 콘솔 열기",
-        "back": "뒤로",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "App Secret 붙여넣기",
@@ -36113,10 +36110,6 @@
         "openConsole": "{{service}} 콘솔 열기",
         "newCodeSoon": "잠시 후 새 코드가 여기에 표시됩니다.",
         "socketWaitingLine": "키 확인됨 · {{address}} 실시간 연결 대기 중"
-      },
-      "region": {
-        "feishu": "Feishu (中国大陆)",
-        "lark": "Lark"
       },
       "error": {
         "generic": "{{service}}에 연결하지 못했습니다. 다시 시도하거나 수동으로 설정하세요.",
@@ -36206,7 +36199,6 @@
         "publish": "<strong>Version Management & Release</strong>에서 버전을 만들어 게시하세요.",
         "testTitle": "{{name}}에게 메시지 보내기",
         "pairTitle": "{{service}}에서 {{name}}에게 이 메시지 보내기",
-        "otherRegion": "{{other}} 사용",
         "copyMessage": "메시지 복사"
       }
     },

@@ -4,15 +4,14 @@ import { Loader2 } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
-import { RadioGroup, RadioGroupItemSlot } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { cn } from '@/lib/class-names'
 import type { ConnectorLarkAppStatus, LarkRegion } from '#shared/connector-bot-lark-contract'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { formatQrCountdown } from '../connectors/connector-qr-countdown'
 import { ConnectorQrStep } from '../connectors/ConnectorQrStep'
+import { SettingsInsetRow } from '../settings-view/BotSettingsRows'
 import {
   LARK_SETUP_ERR,
   larkAdminApprovalUrl,
@@ -153,52 +152,6 @@ export function LarkAdminLinkRow(p: { app: ConnectorLarkAppStatus }): React.JSX.
   ) : null
 }
 
-function RegionPicker(p: {
-  region: LarkRegion
-  onPick: (r: LarkRegion) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <RadioGroup
-      value={p.region}
-      onValueChange={(value) => {
-        if (value === 'feishu' || value === 'lark') {
-          p.onPick(value)
-        }
-      }}
-      aria-label={t('bots.lark.setup.step1Title', 'Choose Feishu or Lark')}
-    >
-      {(['feishu', 'lark'] as const).map((id) => {
-        const on = p.region === id
-        return (
-          <RadioGroupItemSlot key={id} value={id}>
-            <button
-              type="button"
-              className={cn(
-                'flex min-h-10 w-full items-center gap-2.5 rounded-lg border px-3 py-[9px] text-left text-[13px] transition-colors',
-                on ? 'border-primary bg-accent/40' : 'border-border bg-background hover:bg-muted/40'
-              )}
-            >
-              <span
-                aria-hidden
-                className={cn(
-                  'size-3.5 shrink-0 rounded-full border',
-                  on ? 'border-[4px] border-primary' : 'border-muted-foreground/60'
-                )}
-              />
-              <span className="min-w-0 truncate font-medium leading-tight">
-                {id === 'feishu'
-                  ? t('bots.lark.region.feishu', 'Feishu (中国大陆)')
-                  : t('bots.lark.region.lark', 'Lark')}
-              </span>
-            </button>
-          </RadioGroupItemSlot>
-        )
-      })}
-    </RadioGroup>
-  )
-}
-
 export function LarkRegionAndQrSteps(
   p: LarkStepCommon & {
     step: Extract<LarkSetupStep, { kind: 'region' | 'qr' }>
@@ -212,7 +165,6 @@ export function LarkRegionAndQrSteps(
   const t = useTranslate()
   const canQr = p.canScan
   const manualLabel = t('bots.lark.setup.manualShort', 'Set up manually')
-  const showQrLabel = t('bots.lark.setup.showQr', 'Show QR code')
   if (p.step.kind === 'qr') {
     const qrUrl = p.step.session?.verificationUriComplete ?? null
     // "Expired" only once it is: a link with time left still works.
@@ -269,44 +221,23 @@ export function LarkRegionAndQrSteps(
     )
   }
   return (
-    <div className="space-y-[18px]">
-      <div>
-        <p className="mb-2 text-xs font-medium text-muted-foreground">
-          {t('bots.lark.setup.step1Title', 'Choose Feishu or Lark')}
-        </p>
-        <RegionPicker region={p.step.region} onPick={p.onPickRegion} />
+    <div className="space-y-3">
+      {/* The rows' own padding hangs out, so the names start under the logo. */}
+      <div className="-mr-2.5 -ml-3">
+        <SettingsInsetRow
+          className="rounded-lg"
+          title={t('bots.lark.service.feishu', 'Feishu')}
+          detail="feishu.cn"
+          onOpen={() => p.onPickRegion('feishu')}
+        />
+        <SettingsInsetRow
+          className="rounded-lg"
+          title={t('bots.lark.service.lark', 'Lark')}
+          detail="larksuite.com"
+          onOpen={() => p.onPickRegion('lark')}
+        />
       </div>
       <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} />
-      <DialogFooter className="items-center">
-        {canQr && (
-          <Button variant="link-muted" size="inlineText" className="mr-auto" onClick={p.onManual}>
-            {manualLabel}
-          </Button>
-        )}
-        <Button variant="ghost" onClick={p.onClose}>
-          {t('bots.discord.setup.close', 'Close')}
-        </Button>
-        <Button disabled={canQr && p.busy} onClick={canQr ? p.onShowQr : p.onManual}>
-          <span className="inline-grid items-center justify-items-center">
-            <span
-              className={cn(
-                'col-start-1 row-start-1 inline-flex items-center gap-2',
-                !canQr && 'invisible'
-              )}
-              aria-hidden={!canQr || undefined}
-            >
-              {canQr && p.busy && <Loader2 className="size-3.5 animate-spin" />}
-              {showQrLabel}
-            </span>
-            <span
-              className={cn('col-start-1 row-start-1', canQr && 'invisible')}
-              aria-hidden={canQr || undefined}
-            >
-              {manualLabel}
-            </span>
-          </span>
-        </Button>
-      </DialogFooter>
     </div>
   )
 }

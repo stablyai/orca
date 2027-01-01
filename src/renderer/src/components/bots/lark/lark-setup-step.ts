@@ -61,7 +61,6 @@ export type LarkSetupStep =
     }
 
 export type LarkSetupEvent =
-  | { type: 'pick_region'; region: LarkRegion }
   | { type: 'qr_starting'; region: LarkRegion }
   | { type: 'qr_started'; session: ConnectorLarkQrStartResult }
   | { type: 'qr_domain_switched'; region: LarkRegion }
@@ -78,7 +77,7 @@ export type LarkSetupEvent =
     }
   | { type: 'manual_pairing_code_updated'; pairingCode?: string }
   | { type: 'manual_socket_changed'; wsState: ConnectorLarkAppStatus['wsState'] }
-  | { type: 'open_manual' }
+  | { type: 'open_manual'; region: LarkRegion }
   | { type: 'open_region' }
   | { type: 'not_you' }
   | { type: 'reset' }
@@ -125,10 +124,6 @@ export const INITIAL_LARK_SETUP_STEP: LarkSetupStep = {
 
 export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent): LarkSetupStep {
   switch (event.type) {
-    case 'pick_region':
-      return state.kind === 'region' || state.kind === 'manual'
-        ? { ...state, region: event.region, error: null }
-        : state
     case 'qr_starting':
       return { kind: 'qr', region: event.region, session: null, expired: false, error: null }
     case 'qr_started':
@@ -175,7 +170,7 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
         ? { ...state, app: { ...state.app, wsState: event.wsState } }
         : state
     case 'open_manual':
-      return { kind: 'manual', region: state.region, error: null }
+      return { kind: 'manual', region: event.region, error: null }
     case 'open_region':
     case 'not_you':
       return { kind: 'region', region: state.region, error: null }

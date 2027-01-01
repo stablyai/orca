@@ -35902,11 +35902,9 @@
         "copyAdminLink": "Link für Admin-Genehmigung kopieren",
         "checkAgain": "Erneut prüfen",
         "useQrInstead": "Stattdessen QR-Code verwenden",
-        "step1Title": "Feishu oder Lark auswählen",
         "step2Title": "QR-Code in {{service}} scannen",
         "manualShort": "Manuell einrichten",
         "openInBrowser": "Im Browser öffnen",
-        "showQr": "QR-Code anzeigen",
         "tryIt": "In {{service}} ausprobieren",
         "tryItDm": "Direktnachricht an {{name}}",
         "tryItGroup": "oder in einer Gruppe erwähnen, in der {{name}} Mitglied ist",
@@ -35944,7 +35942,6 @@
       },
       "manual": {
         "devConsole": "{{service}} Developer Console öffnen",
-        "back": "Zurück",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "App Secret einfügen",
@@ -35969,10 +35966,6 @@
         "openConsole": "{{service}} Console öffnen",
         "newCodeSoon": "Ein neuer Code erscheint hier in Kürze.",
         "socketWaitingLine": "Schlüssel akzeptiert · warten auf die Live-Verbindung zu {{address}}"
-      },
-      "region": {
-        "feishu": "Feishu (中国大陆)",
-        "lark": "Lark"
       },
       "error": {
         "generic": "Verbindung zu {{service}} fehlgeschlagen. Versuche es erneut oder richte es manuell ein.",
@@ -36062,7 +36055,6 @@
         "publish": "Erstelle unter <strong>Version Management & Release</strong> eine Version und veröffentliche sie.",
         "testTitle": "Schreib {{name}} eine Nachricht",
         "pairTitle": "Sende {{name}} diese Nachricht in {{service}}",
-        "otherRegion": "Stattdessen {{other}} verwenden",
         "copyMessage": "Nachricht kopieren"
       }
     },
