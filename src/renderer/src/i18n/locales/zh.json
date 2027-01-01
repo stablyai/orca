@@ -1609,6 +1609,9 @@
         "undoAction": "撤销",
         "nothingToUndo": "没有可撤销的内容：这些行之后已被更改",
         "empty": "还没有更改",
+        "approved": "批准者：{{name}}，请求者：{{asker}}",
+        "theOwner": "所有者",
+        "somebody": "某人",
         "tidied_one": "整理了 {{count}} 行"
       },
       "notifyNeedsPermission": "需要权限",

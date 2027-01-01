@@ -5600,6 +5600,9 @@
         "tidied_one": "{{count}} satır düzenlendi",
         "tidied_other": "{{count}} satır düzenlendi",
         "tidyUp": "Temizlik · Geri al işlemi, MEMORY.md dosyasında bu temizlikle yapılan tüm değişiklikleri geri alır",
+        "approved": "Onaylayan: {{name}}, isteyen: {{asker}}",
+        "theOwner": "sahibi",
+        "somebody": "birisi",
         "undo": "Geri al"
       },
       "githubStatus": {

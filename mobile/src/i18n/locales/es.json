@@ -5809,6 +5809,9 @@
         "tidied_other": "Ordenó {{count}} líneas",
         "tidied_many": "Ordenó {{count}} líneas",
         "tidyUp": "Limpieza · Deshacer restaura todos sus cambios en MEMORY.md",
+        "approved": "Aprobado por {{name}}, solicitado por {{asker}}",
+        "theOwner": "el propietario",
+        "somebody": "alguien",
         "undo": "Deshacer"
       },
       "githubStatus": {

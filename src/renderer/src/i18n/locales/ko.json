@@ -1299,6 +1299,9 @@
         "undoAction": "실행 취소",
         "nothingToUndo": "실행 취소할 내용이 없습니다. 그 뒤로 해당 줄이 변경되었습니다.",
         "empty": "아직 변경 사항이 없습니다.",
+        "approved": "{{asker}}이(가) 요청하고 {{name}}이(가) 승인함",
+        "theOwner": "소유자",
+        "somebody": "누군가",
         "tidied_one": "{{count}}줄 정리됨"
       },
       "muteNotifications": "알림 음소거",

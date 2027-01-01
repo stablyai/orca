@@ -5809,6 +5809,9 @@
         "tidied_other": "Arrumou {{count}} linhas",
         "tidied_many": "Arrumou {{count}} linhas",
         "tidyUp": "Arrumação · Desfazer restaura todas as alterações dela no MEMORY.md",
+        "approved": "Quem aprovou: {{name}}; quem pediu: {{asker}}",
+        "theOwner": "o proprietário",
+        "somebody": "alguém",
         "undo": "Desfazer"
       },
       "githubStatus": {

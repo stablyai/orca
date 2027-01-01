@@ -5809,6 +5809,9 @@
         "tidied_other": "{{count}} lignes rangées",
         "tidied_many": "{{count}} lignes rangées",
         "tidyUp": "Rangement · Annuler remet MEMORY.md dans son état d’avant le rangement",
+        "approved": "Approuvé par {{name}}, demandé par {{asker}}",
+        "theOwner": "le propriétaire",
+        "somebody": "quelqu’un",
         "undo": "Annulation"
       },
       "githubStatus": {

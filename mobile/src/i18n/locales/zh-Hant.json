@@ -5598,6 +5598,9 @@
         "tidied_other": "已整理 {{count}} 行",
         "tidied_one": "已整理 {{count}} 行",
         "tidyUp": "整理 · 復原會還原它對 MEMORY.md 的所有變更",
+        "approved": "核准者：{{name}}，請求者：{{asker}}",
+        "theOwner": "擁有者",
+        "somebody": "某人",
         "undo": "復原"
       },
       "githubStatus": {
