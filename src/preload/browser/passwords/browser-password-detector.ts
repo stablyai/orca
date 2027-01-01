@@ -102,11 +102,18 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     typedTimer = setTimeout(flushTyped, TYPED_DEBOUNCE_MS)
   }
 
+  let awaitingInitialForms = reportsPageForms
   const submits = createBrowserPasswordSubmitTracker({
     port,
     scanner,
     captureOf,
     flushTyped,
+    onNavigate: () => {
+      // The rejected login form can leave again before the first debounced scan.
+      if (awaitingInitialForms) {
+        snapshotPageForms()
+      }
+    },
     prepareScan: () => discoverAddedShadowRoots()
   })
   const focus = createBrowserPasswordFocusTracker({
@@ -122,6 +129,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     if (!reportsPageForms) {
       return
     }
+    awaitingInitialForms = false
     const payload: BrowserPasswordGuestPageForms = {
       forms: scanner.hasAnyInput() ? scanner.scan().map(scanner.summaryOf) : []
     }
