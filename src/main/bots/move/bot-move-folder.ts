@@ -32,8 +32,8 @@ const Index = lazyZodSchema(() => {
         mode,
         size,
         mtime: size,
-        /** As in the copy `base`, so its bytes are not here. */
-        same: z.literal(true).optional()
+        /** As in the copy `base`, so its bytes are not here, only their sum. */
+        same: z.string().optional()
       })
     ),
     links: z.array(z.strictObject({ path: z.string(), to: z.string() })),
@@ -105,7 +105,11 @@ const isSameFile = (a: Stats, b: Stats): boolean =>
   a.ino === b.ino && a.size === b.size && a.ctimeMs === b.ctimeMs
 
 /** What a copy of the home held, for the next one. */
-export type PackedHome = { copy: number; listed: ReadonlyMap<string, Stats>; at: number }
+export type PackedHome = {
+  copy: number
+  files: ReadonlyMap<string, { stat: Stats; sha256: string }>
+  at: number
+}
 /** An earlier copy, unpacked at `home`. */
 export type UnpackedHome = { copy: number; home: string }
 
@@ -183,6 +187,7 @@ export async function packBotFolder(
   const { index, listed } = await listHome(home, leave)
   refuseTooLarge(index)
   const files: Index['files'] = []
+  const packed = new Map<string, { stat: Stats; sha256: string }>()
   const hash = createHash('sha256')
   let byteLength = 0
   const output = await open(to, 'wx', 0o600)
@@ -196,13 +201,15 @@ export async function packBotFolder(
   }
   try {
     for (const file of index.files) {
-      const earlier = base?.listed.get(file.path)
+      const before = listed.get(file.path)!
+      const earlier = base?.files.get(file.path)
       if (
         earlier &&
-        isSameFile(earlier, listed.get(file.path)!) &&
-        earlier.ctimeMs < base!.at - UNSURE_MS
+        isSameFile(earlier.stat, before) &&
+        earlier.stat.ctimeMs < base!.at - UNSURE_MS
       ) {
-        files.push({ ...file, same: true })
+        files.push({ ...file, same: earlier.sha256 })
+        packed.set(file.path, earlier)
         continue
       }
       const input = await open(join(home, file.path), NATIVE_CHAT_VISUAL_OPEN_FLAGS).catch(
@@ -210,14 +217,14 @@ export async function packBotFolder(
       )
       if (!input) {
         leave(file.path)
-        listed.delete(file.path)
         continue
       }
+      const sum = createHash('sha256')
       try {
-        const before = listed.get(file.path)!
         const isAsListed = async () => isSameFile(before, await input.stat())
         let isSame = await isAsListed()
         for await (const bytes of isSame ? input.createReadStream({ autoClose: false }) : []) {
+          sum.update(bytes)
           await append(bytes)
         }
         isSame &&= await isAsListed()
@@ -228,6 +235,7 @@ export async function packBotFolder(
         await input.close()
       }
       files.push(file)
+      packed.set(file.path, { stat: before, sha256: sum.digest('hex') })
     }
     const text = Buffer.from(JSON.stringify({ ...index, files, records, base: base?.copy }))
     const length = Buffer.alloc(4)
@@ -238,7 +246,7 @@ export async function packBotFolder(
   } finally {
     await output.close()
   }
-  return { byteLength, sha256: hash.digest('hex'), leftOut, packed: { listed, at } }
+  return { byteLength, sha256: hash.digest('hex'), leftOut, packed: { files: packed, at } }
 }
 
 function check(value: unknown): asserts value {
@@ -247,17 +255,16 @@ function check(value: unknown): asserts value {
   }
 }
 
-/** A file of the earlier copy. One that isn't as it was sent asks for a whole copy. */
+/** A file of the earlier copy. */
 async function keptFile(
   earlier: UnpackedHome | undefined,
   path: string,
-  { size, mtime }: Pick<Index['files'][number], 'size' | 'mtime'>
+  size: number
 ): Promise<FileHandle> {
   const file =
     earlier &&
     (await open(join(earlier.home, path), NATIVE_CHAT_VISUAL_OPEN_FLAGS).catch(unreadable))
-  const stat = await file?.stat()
-  if (!file || stat?.size !== size || Math.trunc(stat.mtimeMs) !== mtime) {
+  if (!file || (await file.stat()).size !== size) {
     await file?.close()
     throw new BotFolderRefused('changed', path)
   }
@@ -319,16 +326,23 @@ export async function unpackBotFolder(
     }
     let offset = 0
     for (const { path, mode, size, mtime, same } of index.files) {
-      const start = same ? 0 : offset
-      offset += same ? 0 : size
+      const start = same === undefined ? offset : 0
+      offset += same === undefined ? size : 0
       const at = placeOf(path)
       const output = at && (await open(at, 'wx', mode | 0o600).catch(unless(['EEXIST'])))
       if (output) {
         let kept: FileHandle | undefined
         try {
-          kept = same && (await keptFile(earlier, path, { size, mtime }))
+          kept = same === undefined ? same : await keptFile(earlier, path, size)
+          const sum = createHash('sha256')
           for (let done = 0; done < size; done += PIECE) {
-            await output.writeFile(await read(start + done, Math.min(PIECE, size - done), kept))
+            const bytes = await read(start + done, Math.min(PIECE, size - done), kept)
+            sum.update(bytes)
+            await output.writeFile(bytes)
+          }
+          // Another file may have taken its name there, or it was changed: a whole copy is needed.
+          if (same !== undefined && sum.digest('hex') !== same) {
+            throw new BotFolderRefused('changed', path)
           }
           await output.utimes(new Date(mtime), new Date(mtime))
           await output.sync()

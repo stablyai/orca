@@ -197,9 +197,12 @@ describe('files of a move on this computer', () => {
       chatRootOf: (id: string) => `root of ${id}`
     }
     const changes = { history: async () => [] }
-    const shareRoles = { teamOf: () => undefined }
+    const shareRoles = { teamOf: () => undefined, readable: () => true }
     const records = { list, arrivals: { keepHome }, memory: changes, shareRoles }
-    const lookAround = { get: () => ({ runs: [], suggestions: [], dismissals: [] }) }
+    const lookAround = {
+      get: () => ({ runs: [], suggestions: [], dismissals: [] }),
+      assertRead: () => {}
+    }
     const commands = { automations: { getWebhooks: () => null } }
     const both = { host, orchestration, commands, bots: { records, botItems, lookAround } }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these steps only read the bots, the store and the runtime id

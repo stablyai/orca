@@ -12,7 +12,10 @@ import { Store } from '../../persistence/loading-store/store'
 import { reseedOffZoneNextRuns } from '../../persistence/scheduling-automations/automation-zone-reseed'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { WebhookHostLedger } from '../../webhooks/webhook-host-ledger'
-import { WebhookHostService } from '../../webhooks/webhook-host-service'
+import {
+  WebhookHostService,
+  type WebhookHostServiceDeps
+} from '../../webhooks/webhook-host-service'
 import type { WebhookCloudCalls } from '../../webhooks/webhook-cloud-routes'
 import { BotItemsStore } from '../items/bot-items-store'
 import { BotLookAroundStore, lookAroundFileIo } from '../look-around/bot-look-around-store'
@@ -20,6 +23,8 @@ import { botMemoryHistoryFiles, createBotMemoryHistory } from '../soul-memory/bo
 import { BotSalvageStore, salvageFileIo } from '../soul-memory/bot-memory-salvage-store'
 import { BotShareRoles } from '../team-share/bot-share-roles'
 import type { Bot } from '#shared/bot-types'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import { webhookRuleId } from '#shared/connector-webhook-contract'
 import {
   checkMovedRecords,
   openMovedCards,
@@ -100,7 +105,7 @@ function twoComputers() {
     const removed: string[] = []
     const coming = new Set<string>()
     const signedIn: { as: string | null } = { as: 'ada' }
-    const webhooks = new WebhookHostService({
+    const webhookDeps: WebhookHostServiceDeps = {
       userDataPath: files,
       account: () => signedIn.as,
       cloud: () => null,
@@ -127,27 +132,32 @@ function twoComputers() {
           return { ok: true, value: null }
         }
       } as unknown as WebhookCloudCalls
-    })
-    const stores = {
-      botItems,
-      store: profile,
-      actsFor: db.botConversationActsFor,
+    }
+    /** What has a file of its own, as the next start reads it. */
+    const filed = () => ({
       lookAround: new BotLookAroundStore(
         lookAroundFileIo(() => join(files, 'look.json')),
         () => {}
       ),
-      memory: { history: history.list, historyMoved: history.moved, append: history.append },
       salvage: new BotSalvageStore(salvageFileIo(() => join(files, 'salvage.json'))),
       shareRoles: new BotShareRoles({
         file: () => join(files, 'roles.json'),
         bots: () => (name === 'old' ? [scout] : []),
         changed: () => {}
       }),
-      webhooks
+      webhooks: new WebhookHostService(webhookDeps)
+    })
+    const stores = {
+      botItems,
+      store: profile,
+      actsFor: db.botConversationActsFor,
+      memory: { history: history.list, historyMoved: history.moved, append: history.append },
+      ...filed()
     }
     return {
       store,
       stores,
+      restarted: () => ({ ...stores, ...filed() }),
       ran,
       removed,
       coming,
@@ -329,6 +339,7 @@ it('brings its automations with their history, its threads, and whom its chats a
       // Its bot could not be saved.
       undo()
       expect(here.stores.store.getAutomationRunsSnapshot()).toEqual([])
+      expect(here.stores.store.getFolderWorkspaces()[0]!.externalConversations).toEqual([])
     }
   }
   await here.stores.store.flushPendingOrThrowAsync()
@@ -379,29 +390,44 @@ it('brings its automations with their history, its threads, and whom its chats a
   await expect(checkMovedRecords(here.stores, 'scout', file)).rejects.toThrow('invalid')
 })
 
-it('runs a daily automation today where the old computer was eleven hours behind', () => {
-  vi.stubEnv('TZ', 'UTC')
-  onTestFinished(() => void vi.unstubAllEnvs())
-  const { stores } = twoComputers().old
-  const daily = stores.store.createAutomation({
-    name: 'Each morning',
-    prompt: 'Look',
-    agentId: 'claude',
-    bot: { botId: 'scout', runsIn: 'new', resultsTo: 'none' },
-    projectId: '',
-    workspaceMode: 'existing',
-    timezone: 'Pacific/Pago_Pago',
-    rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-    dtstart: Date.UTC(2026, 0, 1)
-  })
-  // 9:00 there.
-  const nextRunAt = Date.UTC(2027, 0, 5, 20)
-  const now = Date.UTC(2027, 0, 5, 8)
-  const { automations } = reseedOffZoneNextRuns([{ ...daily, nextRunAt }], 'desktop', now, {
-    [daily.id]: 11 * 60
-  })
-  expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, 0, 5, 9))
-})
+// The saved run is the hour on the old computer's clock; `minutes`: how far that is from UTC.
+it.each([
+  ['eleven hours behind', 'UTC', 9, 11 * 60, [0, 5, 20], [0, 5, 8], [0, 5, 9]],
+  // That night the clock here is put forward, at 7:00 UTC.
+  ['at UTC', 'America/New_York', 6, 0, [2, 14, 6], [2, 14, 5], [2, 14, 10]],
+  ['nine hours ahead', 'America/New_York', 9, -9 * 60, [2, 14, 0], [2, 13, 23], [2, 14, 13]],
+  // An hour that this night leaves out.
+  ['at UTC', 'America/New_York', 2, 0, [2, 14, 2], [2, 14, 1], [2, 14, 7]],
+  // And one that is there twice.
+  ['at UTC', 'America/New_York', 6, 0, [10, 7, 6], [10, 7, 5], [10, 7, 11]]
+] as const)(
+  'runs a daily automation that day where the old computer was %s and this one is in %s, at %i:00',
+  (_where, zone, hour, minutes, saved, at, due) => {
+    vi.stubEnv('TZ', zone)
+    onTestFinished(() => void vi.unstubAllEnvs())
+    const { stores } = twoComputers().old
+    const daily = stores.store.createAutomation({
+      name: 'Each morning',
+      prompt: 'Look',
+      agentId: 'claude',
+      bot: { botId: 'scout', runsIn: 'new', resultsTo: 'none' },
+      projectId: '',
+      workspaceMode: 'existing',
+      timezone: 'UTC',
+      rrule: `FREQ=DAILY;BYHOUR=${hour};BYMINUTE=0`,
+      dtstart: Date.UTC(2026, 0, 1)
+    })
+    const nextRunAt = Date.UTC(2027, ...saved)
+    const clocks = { [daily.id]: minutes }
+    const { automations } = reseedOffZoneNextRuns(
+      [{ ...daily, nextRunAt }],
+      'desktop',
+      Date.UTC(2027, ...at),
+      clocks
+    )
+    expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, ...due))
+  }
+)
 
 // Else what it found comes again, an Undo is gone, its team loses it, or an accepted call never runs.
 it('brings what lies in files of its own, and runs the calls its webhooks took', async () => {
@@ -523,9 +549,33 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   await refused({ hooks: [{ ...robins, botId: 'scout' }], calls: [] })
   here.signedIn.as = null
   await refused(its)
+  here.coming.add('scout')
+  await here.stores.webhooks.start()
+  here.coming.clear()
   expect(() => here.stores.webhooks.putMoved(its, root)).toThrow('signed_out')
+  // A call for its automation that came by another bot's hook, and hasn't run.
+  const shared = { ...call('shared'), hookId: 'wh_bbbbbbbbbbbbbbbb', automationId: 'routed' }
+  old.stores.webhooks.putMoved(
+    {
+      hooks: [{ ...hook, hookId: shared.hookId, botId: 'robin' }],
+      calls: [
+        { ...shared, state: 'waiting_capacity', updatedAt: 1 },
+        // One that is over holds nothing up.
+        {
+          ...shared,
+          callId: call('over').callId,
+          automationId: 'auto',
+          state: 'refused',
+          updatedAt: 1
+        }
+      ]
+    },
+    root
+  )
+  expect(old.stores.webhooks.moving('scout', new Set(['routed']))).toBe('waits')
+  expect(old.stores.webhooks.moving('scout', new Set(['auto']))).toMatchObject({ calls: [{}, {}] })
   old.signedIn.as = null
-  expect(old.stores.webhooks.moving('scout')).toBeNull()
+  expect(old.stores.webhooks.moving('scout', new Set())).toBeNull()
   // A write that failed keeps the move open instead of ending it without what it brought.
   const full = new BotLookAroundStore(
     { read: () => null, write: () => Promise.reject(new Error('disk full')) },
@@ -533,4 +583,45 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   )
   full.update('scout', () => ({ state: look, result: undefined }))
   await expect(full.flushed()).rejects.toThrow('disk full')
+})
+
+// Each would go along as if the bot had nothing of it, or stop Orca's start.
+it.each([
+  'look.json',
+  'roles.json',
+  'webhook-host.json',
+  'webhook-host-newer-agents.json',
+  'salvage.json'
+])('does not move from or to a computer whose %s can not be read', async (name) => {
+  const { root, old, here } = twoComputers()
+  const { id: folderWorkspaceId } = old.home
+  const bot = { ...scout, folderWorkspaceId }
+  const hookId = 'wh_aaaaaaaaaaaaaaaa'
+  old.stores.store.createAutomation({
+    name: 'On a call',
+    prompt: 'Look',
+    agentId: 'claude',
+    bot: { botId: 'scout', runsIn: 'new', resultsTo: 'none' },
+    projectId: '',
+    workspaceMode: 'existing',
+    timezone: 'UTC',
+    ...EVENT_ONLY_SCHEDULE,
+    on: [{ id: webhookRuleId(hookId), source: 'webhook', event: 'call', rev: 1 }]
+  })
+  old.stores.webhooks.putMoved(
+    {
+      hooks: [{ hookId, automationId: 'auto', botId: 'scout', epoch: 1, state: 'live' }],
+      calls: []
+    },
+    root
+  )
+  const read = (stores: typeof old.stores) => readMovingRecords(stores, bot, root, [], old.uploads)
+  const file = join(root, 'records.json')
+  writeFileSync(file, JSON.stringify(await read(old.stores)))
+  await checkMovedRecords(here.stores, 'scout', file)
+  for (const { files } of [old, here]) {
+    writeFileSync(join(files, name), '{')
+  }
+  await expect(read(old.restarted())).rejects.toThrow()
+  await expect(checkMovedRecords(here.restarted(), 'scout', file)).rejects.toThrow()
 })
