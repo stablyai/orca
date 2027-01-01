@@ -231,3 +231,47 @@ test.each([
     expect(printed).toEqual([])
   }
 )
+
+test('worker-start refuses a whitespace-only --spec without sending and keeps surrounding spaces on real text', async () => {
+  const client = new RuntimeClient(tmpdir(), 1_000, null, null)
+  const call = vi.spyOn(client, 'call').mockResolvedValue({
+    id: 'start',
+    ok: true,
+    result: RECEIPT,
+    _meta: { runtimeId: 'r' }
+  })
+  const output = vi.spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    await expect(
+      ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+        flags: new Map<string, string | boolean>([
+          ['from', 'term_fixture'],
+          ['spec', '   ']
+        ]),
+        client,
+        cwd: tmpdir(),
+        json: true
+      })
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: 'Missing --spec or --spec-file'
+    })
+    expect(call).not.toHaveBeenCalled()
+
+    await ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+      flags: new Map<string, string | boolean>([
+        ['from', 'term_fixture'],
+        ['spec', '  build it  ']
+      ]),
+      client,
+      cwd: tmpdir(),
+      json: true
+    })
+    expect(call).toHaveBeenCalledWith(
+      'orchestration.workerStart',
+      expect.objectContaining({ spec: '  build it  ' })
+    )
+  } finally {
+    output.mockRestore()
+  }
+})
