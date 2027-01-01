@@ -27,6 +27,7 @@ import { chatPaneKey, type ConversationChat } from './external-conversation-chat
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ConversationEvent, ConversationSnapshot } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
+import { cardShown, expectCard, withoutShownCard } from './external-conversation-late-cards'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
 import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
@@ -573,6 +574,34 @@ describe('non-blocking async question state rule', () => {
       queue.clear()
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  // The cloud refuses a reply for good when it is quiet and still has words, even empty ones.
+  it('sends an answer that was only its question as quiet, without words', async () => {
+    const readTurn = async () => ({
+      stamps: [{ account: 'ada', deliveryId: 'd1', conversation: THREAD }],
+      withoutAsyncQuestions: () => ({ turnProse: '', turnBotProse: '' })
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: expectCard reads only readTurn and turnId.
+    const end = { news: { readTurn }, ended: { turnId: 1 } } as unknown as Parameters<
+      typeof expectCard
+    >[0]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: expectCard reads only the conversation and bot.
+    const link = { ...THREAD, bot: {} } as ExternalConversationLink
+    await expectCard(end, link, 'ask-1').readTurn()
+    cardShown('ask-1')
+    const reply = { kind: 'reply' as const, conversation: THREAD, deliveryIds: ['d1'] }
+    const sent = withoutShownCard({
+      ...reply,
+      answerDeliveryId: 'd1',
+      outcome: 'answered',
+      prose: QUESTION
+    })
+    expect(JSON.parse(JSON.stringify(sent))).toEqual({
+      ...reply,
+      answerDeliveryId: 'd1',
+      outcome: 'quiet'
+    })
   })
 
   it('says a question was answered only when somebody wrote words of their own', async () => {
