@@ -1,4 +1,4 @@
-import type { BigIntStats } from 'node:fs'
+import type { BigIntStats, Stats } from 'node:fs'
 import { chmod, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
@@ -68,11 +68,6 @@ async function cleanupTransientStageEntries(
   }
 }
 
-type StageRecoveryResult = {
-  recovered: boolean
-  liveCredential: AntigravityNativeCredential | null
-}
-
 type StaleStage = {
   path: string
   paths: CredentialStagePaths
@@ -114,7 +109,9 @@ async function clearStageBesideLiveFile(
     await (heldMeta?.isDirectory()
       ? archiveWithoutOverwrite(heldPath, paths, 'unconfirmed')
       : rm(heldPath, { force: true }))
-    await removePairedTemp(stage, tempEntry)
+    if (tempEntry) {
+      await removePairedTemp(stage, tempEntry)
+    }
   }
   for (const entry of [...classified.postPublishHolds, ...classified.rollbackEntries]) {
     const stagePath = join(paths.stageDir, entry)
@@ -130,19 +127,19 @@ async function clearStageBesideLiveFile(
   return liveCredential
 }
 
-async function removePairedTemp(stage: StaleStage, tempEntry: string | null): Promise<void> {
-  if (tempEntry) {
-    assertLockHeld(stage.isCompromised)
-    await rm(join(stage.paths.stageDir, tempEntry), { force: true })
-  }
+async function removePairedTemp(stage: StaleStage, tempEntry: string): Promise<void> {
+  assertLockHeld(stage.isCompromised)
+  await rm(join(stage.paths.stageDir, tempEntry), { force: true })
 }
 
-/** Throws unless the held file may become the live file again; false when it is gone. */
-async function verifyRestorableHold(stage: StaleStage, heldPath: string): Promise<boolean> {
-  const heldMeta = await lstatOrNull(heldPath)
-  if (!heldMeta) {
-    return false
-  }
+/** A switch stopped between moving the live file away and publishing: put the first held file back. */
+async function restoreInterruptedSwitch(
+  stage: StaleStage,
+  heldPath: string,
+  heldMeta: Stats
+): Promise<{ restored: boolean; competing: AntigravityNativeCredential | null }> {
+  const { path, paths, classified, readRaw, parseCredential, isCompromised } = stage
+  const [primary, ...extraHolds] = classified.prePublishHolds
   if (heldMeta.isDirectory()) {
     throw new Error(RECOVERY_CONFLICT)
   }
@@ -153,41 +150,34 @@ async function verifyRestorableHold(stage: StaleStage, heldPath: string): Promis
     throw new Error(PRIVATE_STAGE_ERROR)
   }
   if (heldMeta.isFile() && heldMeta.nlink === 1 && (heldMeta.mode & 0o777) === 0o400) {
-    assertLockHeld(stage.isCompromised)
+    assertLockHeld(isCompromised)
     await chmod(heldPath, 0o600)
   }
   // An empty hold is a displaced no-login placeholder; restore it as it was.
   if (
     heldMeta.isFile() &&
     heldMeta.size > 0 &&
-    !(await readValidLiveCredential(heldPath, stage.readRaw, stage.parseCredential))
+    !(await readValidLiveCredential(heldPath, readRaw, parseCredential))
   ) {
     throw new Error(RECOVERY_CONFLICT)
   }
-  return true
-}
-
-/** A switch stopped between moving the live file away and publishing: put the first held file back. */
-async function restoreInterruptedSwitch(stage: StaleStage): Promise<StageRecoveryResult> {
-  const { path, paths, classified, readRaw, parseCredential, isCompromised } = stage
-  const [primary, ...extraHolds] = classified.prePublishHolds
-  const primaryHeld = join(paths.stageDir, primary!.entry)
-  if (!(await verifyRestorableHold(stage, primaryHeld))) {
-    return { recovered: false, liveCredential: null }
-  }
-  const { restored, competing } = await restoreHeldAtomic(
-    primaryHeld,
+  const restoration = await restoreHeldAtomic(
+    heldPath,
     paths,
     path,
     readRaw,
     parseCredential,
     isCompromised
   )
-  await removePairedTemp(stage, primary!.tempEntry)
+  if (primary!.tempEntry) {
+    await removePairedTemp(stage, primary!.tempEntry)
+  }
   for (const extra of extraHolds) {
     assertLockHeld(isCompromised)
     await preserveStageEntryOffPath(join(paths.stageDir, extra.entry), paths)
-    await removePairedTemp(stage, extra.tempEntry)
+    if (extra.tempEntry) {
+      await removePairedTemp(stage, extra.tempEntry)
+    }
   }
   await archiveStageEntries(
     paths,
@@ -195,9 +185,7 @@ async function restoreInterruptedSwitch(stage: StaleStage): Promise<StageRecover
     isCompromised
   )
   await cleanupTransientStageEntries(paths, classified, isCompromised)
-  const liveCredential =
-    competing ?? (await readLiveCredentialStrict(path, readRaw, parseCredential))
-  return { recovered: restored, liveCredential }
+  return restoration
 }
 
 /** Nothing live and nothing to restore: a logout, unless an old rollback file has to be solved by hand. */
@@ -225,7 +213,7 @@ export async function reconcileStaleStageUnlocked(
   parseCredential: (raw: string) => AntigravityNativeCredential,
   isCompromised: () => boolean,
   needLiveCredential = true
-): Promise<StageRecoveryResult> {
+): Promise<{ recovered: boolean; liveCredential: AntigravityNativeCredential | null }> {
   const entries = await readdir(paths.stageDir)
   // Classify all entries before deleting any `.tmp` so attempt-ID pairing with `.held` stays intact.
   const classified = classifyStageEntries(paths.base, entries)
@@ -247,8 +235,18 @@ export async function reconcileStaleStageUnlocked(
   if (targetMeta) {
     return { recovered: false, liveCredential: await clearStageBesideLiveFile(stage, targetMeta) }
   }
-  if (classified.prePublishHolds.length > 0) {
-    return await restoreInterruptedSwitch(stage)
+  const primaryHold = classified.prePublishHolds[0]
+  if (primaryHold) {
+    const heldPath = join(paths.stageDir, primaryHold.entry)
+    const heldMeta = await lstatOrNull(heldPath)
+    if (!heldMeta) {
+      return { recovered: false, liveCredential: null }
+    }
+    const { restored, competing } = await restoreInterruptedSwitch(stage, heldPath, heldMeta)
+    // Read last, and not in the helper: the caller compares it before it writes.
+    const liveCredential =
+      competing ?? (await readLiveCredentialStrict(path, readRaw, parseCredential))
+    return { recovered: restored, liveCredential }
   }
   await acceptMissingLiveFile(stage)
   return { recovered: false, liveCredential: null }

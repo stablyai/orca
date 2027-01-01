@@ -62,7 +62,6 @@ async function releaseHeldHandle(attempt: CredentialSwitchAttempt): Promise<void
 }
 
 async function linkTempToLivePath(attempt: CredentialSwitchAttempt): Promise<void> {
-  await attempt.beforeWrite?.()
   if (
     attempt.isCompromised() ||
     !(await linkFileWithoutOverwrite(attempt.files.temp, attempt.path))
@@ -74,6 +73,7 @@ async function linkTempToLivePath(attempt: CredentialSwitchAttempt): Promise<voi
 
 /** Publishes where no credential file exists, so nothing has to be held. */
 export async function publishFirstCredential(attempt: CredentialSwitchAttempt): Promise<void> {
+  await attempt.beforeWrite?.()
   await linkTempToLivePath(attempt)
   try {
     await bestEffortFsyncDirectory(attempt.paths.dir)
@@ -201,6 +201,7 @@ export async function publishOverHeldFile(attempt: CredentialSwitchAttempt): Pro
   try {
     assertSwitchLockHeld(attempt)
     if (attempt.beforeWrite || attempt.expected === null) {
+      await attempt.beforeWrite?.()
       await linkTempToLivePath(attempt)
     } else {
       // Single atomic rename publishes B and deletes `<id>.tmp` together (Node lacks RENAME_NOREPLACE; lstat above guards the normal race).
