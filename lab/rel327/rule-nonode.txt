@@ -1,0 +1,5 @@
+THE SERVER'S NODE PROGRAM CAN'T BE USED (a reviewer's find in #93699, same on main). Written before the run.
+WHY: with .runtime-node unreadable, or the shared Node program under runtimes/ gone, the start command ends with exit 78 before anything is started, so the repair is not reached. Read from the code; this run is to show it in the packaged app.
+CASES on #93883 with the lock fix (4d07298b4bf0) and on main (a0b43e21a99f), x64, own host each: 13. .runtime-node belongs to root, mode 600. 14. The shared Node program is moved away. The server is killed; 3 minutes; Disconnect and Connect; the file is put back.
+REPRODUCED if no server runs during the 3 minutes and after Connect, with 0 reinstalls.
+THE CARD of #93883 is WRONG if during that time it says "Connected", or names a reason or an advice that does not fit (no write access, full disk, "Connect to install them again" while Connect does not do that).

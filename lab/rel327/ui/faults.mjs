@@ -747,6 +747,39 @@ async function nodeCases() {
   await blocked('one file gone, no write permission', ...NOWRITE, 'orcad-server.js')
   await blocked('one file gone, full disk', ...FULL, 'orcad-server.js')
   await blocked('nothing gone, full disk', ...FULL, 'NOTHING')
+  // Nothing is judged here but that the fault was really made: the records say what main and the PR do.
+  const noNode = (name, away, back, proof) =>
+    one(name, async (n) => {
+      const { daemonPid } = r.facts()
+      await fresh(n)
+      const s = `${HOSTS}/orcad-${r.active()}`, was = installs(), tried = starts(), sub = (x) => x.replaceAll('SLOT', s)
+      const pid = r.facts().serverPid
+      await watchCard()
+      r.root(`${sub(away)}; kill -9 ${pid}`)
+      n.proof = hx('h1', sub(proof), { ok: false })
+      must(n.proof === 'broken', `VOID: still usable: ${n.proof}`)
+      await sleep(180000)
+      n.server = r.facts().server
+      n.card = (await cardSeen()).seen.map(([ms, t]) => [ms, t])
+      n.reinstalls = installs() - was
+      n.starts = starts() - tried
+      n.log = appLog().split('\n').filter((l) => /\[orcad\]|\[ssh\]/.test(l)).slice(-12).map((l) => `${l.slice(0, 160)} ... ${l.slice(-400)}`)
+      await ui.disconnect('h1')
+      n.connect = await ui.connect('h1', 60000).catch((e) => `failed: ${e.message.slice(0, 200)}`)
+      await sleep(40000)
+      n.serverAfterConnect = r.facts().server
+      n.reinstallsAfterConnect = installs() - was
+      await watchCard()
+      await sleep(10000)
+      n.cardAfterConnect = (await cardSeen()).seen.at(-1)[1]
+      r.root(sub(back))
+      for (const t = Date.now(); Date.now() - t < 120000 && r.facts().server === 'none'; await sleep(2000)) n.backMs = Date.now() - t
+      n.serverAfterRepair = r.facts().server
+      n.sameDaemon = r.facts().daemonPid === daemonPid
+    })
+  await noNode('marker of the Node program unreadable', "chown root:root 'SLOT/.runtime-node'; chmod 600 'SLOT/.runtime-node'", "chown tester:tester 'SLOT/.runtime-node'; chmod 644 'SLOT/.runtime-node'", "test -e 'SLOT/.runtime-node' && ! test -r 'SLOT/.runtime-node' && echo broken")
+  const NODE = `'${HOSTS}/runtimes/'node-$(cat 'SLOT/.runtime-node')/bin/node`
+  await noNode('shared Node program gone', `mv ${NODE} ${NODE}.away`, `mv ${NODE}.away ${NODE}`, `test -r 'SLOT/.runtime-node' && ! test -e ${NODE} && echo broken`)
 }
 async function startTimes(times = +(process.env.TIMES ?? 20)) {
   await step('start times', async (n) => {
@@ -850,7 +883,7 @@ const unreadable = () =>
   if (!bunMode && (part === '6' || part === '7')) await lineRounds(part === '6')
   if (!bunMode && (part === '8' || part === '9')) await lineRounds(part === '8', 0)
   if (!bunMode && /^N\d$/.test(part)) await lineRounds(true, part === 'N0' ? 1 : 11, false)
-  if (!bunMode && /^[FGHKLM]$/.test(part)) await nodeCases()
+  if (!bunMode && /^[FGHKLMQ]$/.test(part)) await nodeCases()
   if (!bunMode && part === 'T') await startTimes()
   if (!bunMode) return
   if (/^B\d$/.test(part)) return void (await bunLineRounds(part === 'B0' ? 1 : 9, reset))
