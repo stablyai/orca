@@ -4078,7 +4078,7 @@
           "addHeader": "+ Adicionar cabeçalho",
           "addVariable": "+ Adicionar variável",
           "pasteJoined": "As quebras de linha foram substituídas por espaços.",
-          "pasteJoinedUseConfig": "As quebras de linha foram substituídas por espaços. Um servidor adicionado nas Configurações a partir de uma configuração JSON as mantém.",
+          "pasteJoinedUseConfig": "As quebras de linha foram substituídas por espaços. Para mantê-las, cole acima o servidor como configuração JSON.",
           "secretsHint": "Valores salvos ficam privados. Deixe um valor salvo em branco para mantê-lo, digite um valor para substituí-lo, ou remova a linha para excluí-lo.",
           "unconfirmed": "Não confirmado",
           "checkAgain": "Verificar novamente",

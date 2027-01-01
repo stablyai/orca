@@ -3078,7 +3078,7 @@
           "addHeader": "+ Header hinzufügen",
           "addVariable": "+ Variable hinzufügen",
           "pasteJoined": "Zeilenumbrüche wurden durch Leerzeichen ersetzt.",
-          "pasteJoinedUseConfig": "Zeilenumbrüche wurden durch Leerzeichen ersetzt. Ein in den Einstellungen per JSON-Konfiguration hinzugefügter Server behält sie.",
+          "pasteJoinedUseConfig": "Zeilenumbrüche wurden durch Leerzeichen ersetzt. Um sie zu behalten, füge den Server oben als JSON-Konfiguration ein.",
           "secretsHint": "Gespeicherte Werte bleiben privat. Lass einen gespeicherten Wert leer, um ihn zu behalten, gib einen Wert ein, um ihn zu ersetzen, oder entferne seine Zeile, um ihn zu löschen.",
           "unconfirmed": "Nicht bestätigt",
           "checkAgain": "Erneut prüfen",

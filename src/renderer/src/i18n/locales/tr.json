@@ -3070,7 +3070,7 @@
           "addHeader": "+ Üstbilgi ekle",
           "addVariable": "+ Değişken ekle",
           "pasteJoined": "Satır sonları boşluklarla değiştirildi.",
-          "pasteJoinedUseConfig": "Satır sonları boşluklarla değiştirildi. Ayarlar'da JSON yapılandırmasından eklenen bir sunucu bunları korur.",
+          "pasteJoinedUseConfig": "Satır sonları boşluklarla değiştirildi. Korumak için sunucuyu yukarıya JSON yapılandırması olarak yapıştırın.",
           "secretsHint": "Kaydedilen değerler gizli kalır. Kayıtlı değeri korumak için alanını boş bırakın, değiştirmek için yeni değer girin, silmek için satırını kaldırın.",
           "unconfirmed": "Doğrulanmadı",
           "checkAgain": "Yeniden kontrol et",

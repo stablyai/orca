@@ -26,7 +26,7 @@ export function BotToolSecretRows({
   locked?: boolean
   /** 28 px fields, as a settings card's launch fields. */
   dense?: boolean
-  /** The form also takes a JSON config; naming one elsewhere would change who can use the key. */
+  /** The form above also takes a JSON config; another form would change who can use the key. */
   configKeepsLines?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -175,7 +175,7 @@ export function BotToolSecretRows({
                 {configKeepsLines
                   ? t(
                       'settings.bots.tools.details.pasteJoinedUseConfig',
-                      'Line breaks were replaced with spaces. A server added from a JSON config in Settings keeps them.'
+                      'Line breaks were replaced with spaces. To keep them, paste the server as a JSON config above.'
                     )
                   : t(
                       'settings.bots.tools.details.pasteJoined',

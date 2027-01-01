@@ -2415,7 +2415,7 @@
           "addHeader": "+ Ajouter un en-tête",
           "addVariable": "+ Ajouter une variable",
           "pasteJoined": "Les sauts de ligne ont été remplacés par des espaces.",
-          "pasteJoinedUseConfig": "Les sauts de ligne ont été remplacés par des espaces. Un serveur ajouté dans les paramètres à partir d'une configuration JSON les conserve.",
+          "pasteJoinedUseConfig": "Les sauts de ligne ont été remplacés par des espaces. Pour les conserver, collez ci-dessus le serveur sous forme de configuration JSON.",
           "secretsHint": "Les valeurs enregistrées restent privées. Laissez une valeur enregistrée vide pour la conserver, saisissez une valeur pour la remplacer, ou supprimez sa ligne pour l'effacer.",
           "unconfirmed": "Non confirmé",
           "checkAgain": "Revérifier",

@@ -1595,7 +1595,7 @@
           "addHeader": "+ Agregar encabezado",
           "addVariable": "+ Agregar variable",
           "pasteJoined": "Los saltos de línea se reemplazaron por espacios.",
-          "pasteJoinedUseConfig": "Los saltos de línea se reemplazaron por espacios. Un servidor agregado en Ajustes desde una configuración JSON los conserva.",
+          "pasteJoinedUseConfig": "Los saltos de línea se reemplazaron por espacios. Para conservarlos, pega arriba el servidor como configuración JSON.",
           "secretsHint": "Los valores guardados siguen siendo privados. Deja un valor guardado en blanco para conservarlo, introduce un valor para reemplazarlo o quita su fila para eliminarlo.",
           "unconfirmed": "Sin confirmar",
           "checkAgain": "Verificar de nuevo",
