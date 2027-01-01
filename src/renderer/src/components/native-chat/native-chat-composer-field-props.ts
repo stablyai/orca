@@ -1,3 +1,4 @@
+import type { AgentSessionPromptSuggestion } from '#shared/agent-session/agent-session-wire'
 import type { NativeChatLaunchToolbar } from './composer/native-chat-composer-types'
 import type { ImeDeferredSubmission } from './composer/editor/use-deferred-ime-clear'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
@@ -34,8 +35,7 @@ export type NativeChatComposerFieldProps = {
   placeholderHint?: string | undefined
   /** A room's hint, shown only while there is no prompt suggestion to show (and take with Tab). */
   idleHint?: string | undefined
-  /** The agent's suggested next prompt, shown in the placeholder's place; Tab takes it. */
-  promptSuggestion?: string | undefined
+  promptSuggestion?: AgentSessionPromptSuggestion | null | undefined
   autocomplete: ComposerAutocomplete
   mentionFiles: NativeChatMentionFiles
   activeSuggestion: number

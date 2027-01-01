@@ -33,3 +33,19 @@ export function NativeChatPromptSuggestionBadge({
     </div>
   )
 }
+
+export function PromptSuggestionPreview({
+  text
+}: {
+  text: string | undefined
+}): React.JSX.Element | null {
+  return text ? (
+    <p
+      role="status"
+      dir="auto"
+      className="max-h-[4lh] overflow-y-auto scrollbar-sleek break-words px-2 py-1 text-sm text-chat-foreground-faint"
+    >
+      {text}
+    </p>
+  ) : null
+}
