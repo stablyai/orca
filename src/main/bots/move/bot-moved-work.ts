@@ -126,7 +126,7 @@ function renamed<T>(value: T, ids: ReadonlyMap<string, string>): T {
 
 /** Notes whom the chats act for. What it returns writes the rest, which must not be here without the bot:
  *  a due automation would be skipped, a message of a conversation refused. Both are safe to repeat. That
- *  returns how to take the automations out again when the bot could not be saved. */
+ *  returns how to take them out again when the bot could not be saved. */
 export function workHere(
   { store, actsFor }: WorkStores,
   sent: MovedWork,
@@ -146,6 +146,9 @@ export function workHere(
   return () => {
     store.updateFolderWorkspace(workspace, { externalConversations: work.links })
     store.parts.automations.putMovedAutomations(work.automations, work.runs, sent.clocks)
-    return () => work.automations.forEach(({ id }) => store.deleteAutomation(id))
+    return () => {
+      store.updateFolderWorkspace(workspace, { externalConversations: [] })
+      work.automations.forEach(({ id }) => store.deleteAutomation(id))
+    }
   }
 }

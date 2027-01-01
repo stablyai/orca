@@ -266,6 +266,7 @@ it('brings its automations with their history, its threads, and whom its chats a
       // Its bot could not be saved.
       undo()
       expect(here.stores.store.getAutomationRunsSnapshot()).toEqual([])
+      expect(here.stores.store.getFolderWorkspaces()[0]!.externalConversations).toEqual([])
     }
   }
   await here.stores.store.flushPendingOrThrowAsync()
@@ -316,26 +317,41 @@ it('brings its automations with their history, its threads, and whom its chats a
   await expect(checkMovedRecords(here.stores, 'scout', file)).rejects.toThrow('invalid')
 })
 
-it('runs a daily automation today where the old computer was eleven hours behind', () => {
-  vi.stubEnv('TZ', 'UTC')
-  onTestFinished(() => void vi.unstubAllEnvs())
-  const { stores } = twoComputers().old
-  const daily = stores.store.createAutomation({
-    name: 'Each morning',
-    prompt: 'Look',
-    agentId: 'claude',
-    bot: { botId: 'scout', runsIn: 'new', resultsTo: 'none' },
-    projectId: '',
-    workspaceMode: 'existing',
-    timezone: 'Pacific/Pago_Pago',
-    rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-    dtstart: Date.UTC(2026, 0, 1)
-  })
-  // 9:00 there.
-  const nextRunAt = Date.UTC(2027, 0, 5, 20)
-  const now = Date.UTC(2027, 0, 5, 8)
-  const { automations } = reseedOffZoneNextRuns([{ ...daily, nextRunAt }], 'desktop', now, {
-    [daily.id]: 11 * 60
-  })
-  expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, 0, 5, 9))
-})
+// The saved run is the hour on the old computer's clock; `minutes`: how far that is from UTC.
+it.each([
+  ['eleven hours behind', 'UTC', 9, 11 * 60, [0, 5, 20], [0, 5, 8], [0, 5, 9]],
+  // That night the clock here is put forward, at 7:00 UTC.
+  ['at UTC', 'America/New_York', 6, 0, [2, 14, 6], [2, 14, 5], [2, 14, 10]],
+  ['nine hours ahead', 'America/New_York', 9, -9 * 60, [2, 14, 0], [2, 13, 23], [2, 14, 13]],
+  // An hour that this night leaves out.
+  ['at UTC', 'America/New_York', 2, 0, [2, 14, 2], [2, 14, 1], [2, 14, 7]],
+  // And one that is there twice.
+  ['at UTC', 'America/New_York', 6, 0, [10, 7, 6], [10, 7, 5], [10, 7, 11]]
+] as const)(
+  'runs a daily automation that day where the old computer was %s and this one is in %s, at %i:00',
+  (_where, zone, hour, minutes, saved, at, due) => {
+    vi.stubEnv('TZ', zone)
+    onTestFinished(() => void vi.unstubAllEnvs())
+    const { stores } = twoComputers().old
+    const daily = stores.store.createAutomation({
+      name: 'Each morning',
+      prompt: 'Look',
+      agentId: 'claude',
+      bot: { botId: 'scout', runsIn: 'new', resultsTo: 'none' },
+      projectId: '',
+      workspaceMode: 'existing',
+      timezone: 'UTC',
+      rrule: `FREQ=DAILY;BYHOUR=${hour};BYMINUTE=0`,
+      dtstart: Date.UTC(2026, 0, 1)
+    })
+    const nextRunAt = Date.UTC(2027, ...saved)
+    const clocks = { [daily.id]: minutes }
+    const { automations } = reseedOffZoneNextRuns(
+      [{ ...daily, nextRunAt }],
+      'desktop',
+      Date.UTC(2027, ...at),
+      clocks
+    )
+    expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, ...due))
+  }
+)
