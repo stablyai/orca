@@ -47,10 +47,10 @@ export function NativeChatQuestionOption({
     <div
       className={cn(
         'rounded-md transition-colors has-[>button:focus-visible]:ring-2 has-[>button:focus-visible]:ring-ring has-[>button:focus-visible]:ring-inset',
-        // Quieter than the question until picked, hovered or focused.
+        // Descriptions stay quiet; labels remain readable on plugin card surfaces.
         selected
           ? 'bg-foreground/8 text-foreground'
-          : 'text-muted-foreground has-[>button:focus-visible]:text-foreground has-[>button:hover:not(:disabled)]:bg-foreground/5 has-[>button:hover:not(:disabled)]:text-foreground'
+          : 'text-foreground has-[>button:focus-visible]:text-foreground has-[>button:hover:not(:disabled)]:bg-foreground/5 has-[>button:hover:not(:disabled)]:text-foreground'
       )}
     >
       <button
