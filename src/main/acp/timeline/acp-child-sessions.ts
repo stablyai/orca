@@ -51,7 +51,7 @@ function scopeAnnouncedChildUpdate(
 export class AcpChildSessions {
   /** ACP has no message end; a child's text closes at the next message on its channel, or when it ends. */
   private readonly openText = new Map<string, ProviderTimelineTextItem>()
-  /** Each child's latest text item on either channel, so a switch starts a new anonymous message. */
+  /** Each child's latest text item, until a user message or image; a change starts a new anonymous message. */
   private readonly latestText = new Map<string, string>()
   /** The current run's latest message: its reply if the run completes before more tool work. */
   private readonly replies = new Map<string, { item: string; text: string; final: boolean }>()
@@ -411,6 +411,7 @@ export class AcpChildSessions {
       update.sessionUpdate === 'agent_thought_chunk'
     ) {
       if (update.content.type !== 'text') {
+        this.latestText.delete(producer.agentId)
         return []
       }
       const channel = update.sessionUpdate === 'agent_thought_chunk' ? 'reasoning' : 'assistant'
@@ -469,6 +470,9 @@ export class AcpChildSessions {
         this.subagents.toolCalled(producer.agentId, update.toolCallId, toolBody, at)
       }
     } else {
+      if (update.sessionUpdate === 'user_message_chunk') {
+        this.latestText.delete(producer.agentId)
+      }
       return []
     }
     return events.map((event) =>

@@ -133,7 +133,7 @@ describe('ACP anonymous text channel transitions', () => {
     ])
   })
 
-  it("keeps a child's channel switches in order when only tool progress separates them", () => {
+  it("keeps a child's messages separate when only tool progress runs between them", () => {
     const progress = { sessionUpdate: 'tool_call_update', toolCallId: 't', status: 'in_progress' }
     expect(
       runUpdates(
@@ -149,7 +149,10 @@ describe('ACP anonymous text channel transitions', () => {
           progress,
           thought('T2'),
           progress,
-          message('A3')
+          message('A3'),
+          { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Go on' } },
+          progress,
+          message('A4')
         ],
         { child: 'child-1' }
       ).messages
@@ -158,7 +161,8 @@ describe('ACP anonymous text channel transitions', () => {
       { role: 'reasoning', text: 'T1' },
       { role: 'assistant', text: 'A2' },
       { role: 'reasoning', text: 'T2' },
-      { role: 'assistant', text: 'A3' }
+      { role: 'assistant', text: 'A3' },
+      { role: 'assistant', text: 'A4' }
     ])
   })
 
