@@ -33120,6 +33120,14 @@
         "title": "¿Cerrar sesión en {{workspace}}?",
         "one": "{{bots}} responde allí ahora. Se detiene hasta que vuelvas a iniciar sesión en este espacio de trabajo.",
         "many": "{{bots}} responden allí ahora. Se detienen hasta que vuelvas a iniciar sesión en este espacio de trabajo."
+      },
+      "worksAs": {
+        "account": "Trabaja como {{name}}, tu sesión de Linear en este ordenador.",
+        "accountOnHost": "Trabaja como {{name}}, tu sesión de Linear en {{host}}.",
+        "stopped": "La sesión de {{name}} dejó de funcionar. {{bot}} no trabaja en Linear hasta que se vuelva a conectar.",
+        "bot": "Trabaja como {{bot}} (via Orca).",
+        "stoppedConnect": "La sesión de {{name}} dejó de funcionar. {{bot}} no trabaja en Linear hasta que se vuelva a conectar. <action>Conectar de nuevo</action>",
+        "botSignIn": "Trabaja como {{bot}} (via Orca). <action>Inicia sesión en Linear</action> para que trabaje como tú."
       }
     },
     "github": {
@@ -35179,7 +35187,10 @@
       "reachTelegram": "Publicar en Telegram como {{name}}",
       "reachLark": "Publicar en Feishu / Lark como {{name}}",
       "reachChatApp": "Publicar en esta app de chat como {{name}}",
-      "reachTeams": "Publicar en Microsoft Teams como {{name}}"
+      "reachTeams": "Publicar en Microsoft Teams como {{name}}",
+      "controlBriefOwnName": "Pueden hacer que {{name}} trabaje en {{service}}, con su propio nombre.",
+      "controlBriefIfAddedOwnName": "Cualquier persona que añadas puede hacer que {{name}} trabaje en {{service}}, con su propio nombre.",
+      "reachOwnName": "Trabajar en {{service}} como {{name}}"
     },
     "accessRequest": {
       "toast": "{{person}} ha pedido acceso a {{name}}",
@@ -35214,6 +35225,7 @@
       "reconnecting": "Reconectando…",
       "credentialsUnreadable": "No se pudieron leer las credenciales",
       "credentialsUnreadableOwner": "No se pudieron leer las credenciales guardadas en {{host}}. El propietario tiene que configurarlo de nuevo en ese equipo.",
+      "ownerConnects": "Solo el propietario de este bot puede conectar esta aplicación.",
       "failedToStart": "Error al iniciar"
     },
     "webhooks": {
@@ -36653,7 +36665,11 @@
       "viewing": "Viendo el espacio de trabajo de {{name}}",
       "back": "Atrás",
       "backTip": "Atrás (Esc)",
-      "title": "Personas"
+      "title": "Personas",
+      "workspaceFailed": "No se pudo cargar el espacio de trabajo de {{name}}. Vuelve atrás y ábrelo de nuevo.",
+      "workspaceLoading": "Cargando el espacio de trabajo de {{name}}…",
+      "workspaceNoHome": "{{name}} aún no tiene Home Chat. Se iniciará cuando esa persona abra {{bot}}.",
+      "workspaceNoTabs": "{{name}} no tiene pestañas abiertas."
     },
     "offline": "Sin conexión",
     "telegram": {
