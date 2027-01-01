@@ -1,3 +1,4 @@
+import { needsResumeCommand } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { forgetHostSleptTerminal, isHostSleptTerminal } from './attachment/host-slept-terminals'
 import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import { createAgentSessionTrustWorktreeOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-create-request'
@@ -1969,12 +1970,16 @@ export function createRemoteRuntimePtyTransport(
             savedOriginOptions = undefined
           }
           stopConnectUntilUserReconnects(error)
-        } else if (deferral) {
+        } else if (deferral || needsResumeCommand(message)) {
           // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
           creation.forgetReplay()
           recovery.cancel()
           recoveryReport.announce()
-          openings.callbacks.onSpawnDeferred?.(deferral)
+          if (deferral) {
+            openings.callbacks.onSpawnDeferred?.(deferral)
+          } else {
+            openings.callbacks.onError?.(message)
+          }
         } else if (isRemoteTerminalGoneMessage(message)) {
           recovery.cancel()
           handleRemoteTerminalError(error)

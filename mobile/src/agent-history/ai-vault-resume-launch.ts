@@ -1,3 +1,4 @@
+import { KEPT_CLAUDE_CREATE } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -39,6 +40,7 @@ export function readMobileAiVaultResumeHost(statusResult: unknown) {
 
 type MobileAiVaultResumeLaunch = {
   command: string
+  cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
   launchConfig?: SleepingAgentLaunchConfig
@@ -49,6 +51,7 @@ type MobileAiVaultResumeLaunch = {
 export function buildMobileAiVaultResumeLaunch(args: {
   session: AiVaultResumeCommandSession
   workspacePlatform: NodeJS.Platform
+  hostCapabilities?: readonly string[]
   hostTerminalWindowsShell?: string | null
   settings?: AiVaultResumeLaunchSettings | null
 }): MobileAiVaultResumeLaunch {
@@ -67,7 +70,9 @@ export function buildMobileAiVaultResumeLaunch(args: {
       }),
       settings: args.settings,
       commandOverride,
-      embedCwd: true
+      embedCwd: !(
+        args.session.agent === 'claude' && args.hostCapabilities?.includes(KEPT_CLAUDE_CREATE)
+      )
     })
   const { providerSession, ...launch } = startup
   return {
@@ -92,15 +97,20 @@ export async function resumeAiVaultSessionInTerminal(
   assertCurrentOwner?.()
   // Qoder's execution host must select its installed executable before the resume starts.
   const launchAtCreate =
-    launch.launchAgent === 'qoder' &&
-    Boolean(launch.clientMutationId) &&
-    launch.hostCapabilities?.includes(QODER_OWNED_TERMINAL_CREATE_CAPABILITY) === true
+    (launch.launchAgent === 'claude' &&
+      launch.hostCapabilities?.includes(KEPT_CLAUDE_CREATE) === true) ||
+    (launch.launchAgent === 'qoder' &&
+      Boolean(launch.clientMutationId) &&
+      launch.hostCapabilities?.includes(QODER_OWNED_TERMINAL_CREATE_CAPABILITY) === true)
   // Await requests outside refusal handling so transport errors keep their original delivery-unknown identity.
   const created = await reviewTerminalCreateRun.request(
     client,
     {
       worktree: `id:${worktreeId}`,
       ...(launchAtCreate ? { command: launch.command } : {}),
+      ...(launchAtCreate && launch.launchAgent === 'claude' && launch.cwd
+        ? { cwd: launch.cwd }
+        : {}),
       ...(launch.env ? { env: launch.env } : {}),
       ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {}),
       ...(launch.launchConfig ? { launchConfig: launch.launchConfig } : {}),

@@ -1,3 +1,5 @@
+import * as routes from '../../runtime/agent-session/launch/structured-agent-account-route'
+import { createClaudeAccountRouting } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-claude-account-routing.test-fixture'
 // A teammate's tab writes in a shared agent's Home land in their own workspace on the host, through the
 // headless session-tab appliers a paired server runs; their devices keep addressing the Home. Through
 
@@ -159,5 +161,42 @@ it("keeps a teammate's own workspace whole when the owner's window syncs the Hom
     expect(ownerHears.filter((worktree) => worktree.startsWith('person:'))).toEqual([])
   } finally {
     stop()
+  }
+})
+
+it('refuses a phone history paste before a kept conversation can start on the selection', async () => {
+  const r = await rig()
+  startTerminalsOnTheHost(r)
+  const enabled = vi
+    .spyOn(routes, 'manualAccountMovesEnabled')
+    .mockImplementation((agent) => agent === 'claude')
+  const accounts = createClaudeAccountRouting().install(root, () => {
+    throw new Error('no launch')
+  })
+  try {
+    accounts.settings.activeClaudeManagedAccountIdsByRuntime = {
+      host: 'b',
+      wsl: {},
+      hostPick: { id: 'b', by: 'person', keep: true }
+    }
+    for (const resume of [
+      { clientMutationId: 'ai-vault-resume:old' },
+      { launchAgent: 'claude' },
+      { launchAgent: 'claude', resumeProviderSession: { key: 'session_id', id: 'saved' } }
+    ]) {
+      const reply = await r.send(
+        'owner-phone',
+        'session.tabs.createTerminal',
+        { worktree: `id:${r.home}`, ...resume },
+        'mobile'
+      )
+      expect(reply).toMatchObject({
+        ok: false,
+        error: { message: expect.stringContaining('Update Orca') }
+      })
+    }
+  } finally {
+    accounts.uninstall()
+    enabled.mockRestore()
   }
 })
