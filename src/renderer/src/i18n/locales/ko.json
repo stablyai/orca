@@ -32623,7 +32623,14 @@
         "line": "{{host}}에서 gh에 로그인되어 있지 않습니다. 해당 컴퓨터에서 <code>gh auth login</code>을 실행하세요.",
         "copy": "{{text}} 복사"
       },
-      "repositoryCount_one": "{{accounts}}의 저장소 {{count}}개"
+      "repositoryCount_one": "{{accounts}}의 저장소 {{count}}개",
+      "worksAs": {
+        "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
+        "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 <code>gh auth login</code>을 실행하세요.",
+        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다.",
+        "copy": "{{text}} 복사",
+        "thisComputer": "이 컴퓨터"
+      }
     },
     "upcoming": {
       "empty": "채팅에서 {{name}}에게 정해진 일정에 따라 또는 어떤 일이 생길 때 실행할 작업을 요청하세요.",
@@ -34535,7 +34542,10 @@
       "reachTeams": "{{name}}(으)로 Microsoft Teams에 게시",
       "controlBriefOwnName": "이들은 {{service}}에서 {{name}}에게 봇 자신의 이름으로 작업을 맡길 수 있습니다.",
       "controlBriefIfAddedOwnName": "추가하는 사람은 누구나 {{service}}에서 {{name}}에게 봇 자신의 이름으로 작업을 맡길 수 있습니다.",
-      "reachOwnName": "{{service}}에서 {{name}}(으)로 작업"
+      "reachOwnName": "{{service}}에서 {{name}}(으)로 작업",
+      "controlBriefAsApp": "이들은 GitHub에서 {{name}}에게 orca-bots 계정으로 작업을 맡길 수 있습니다.",
+      "controlBriefIfAddedAsApp": "추가하는 사람은 누구나 GitHub에서 {{name}}에게 orca-bots 계정으로 작업을 맡길 수 있습니다.",
+      "reachGitHubAs": "GitHub에서 {{account}} 계정으로 댓글 작성, 리뷰 및 푸시"
     },
     "accessRequest": {
       "toast": "{{person}}님이 {{name}}에 대한 접근 권한을 요청했습니다",
@@ -35255,6 +35265,7 @@
         "ownChats": "{{owner}}님의 컴퓨터에서 내 채팅을 따로 갖고 {{owner}}님의 계정을 사용합니다.",
         "ownWorkspace": "{{owner}}님의 컴퓨터에서 내 채팅, 터미널, 브라우저 탭을 따로 갖고 {{owner}}님의 계정을 사용합니다.",
         "everyoneSeesChats": "접근 권한이 있는 모든 사람이 {{name}}의 모든 채팅을 볼 수 있습니다.",
+        "membersSeeOwnChats": "{{name}}을(를) 변경할 수 있는 사람은 모든 채팅을 볼 수 있습니다. 다른 사람은 자신의 채팅만 볼 수 있습니다.",
         "pausesThere": "그 컴퓨터가 꺼져 있는 동안에는 일시 중지됩니다."
       },
       "shareBot": "봇 공유…",
@@ -36000,7 +36011,8 @@
       "tab": "사람",
       "search": "사람 검색",
       "youOwner": "나 · 소유자",
-      "viewTabs": "탭 보기",
+      "lastChat": "마지막 채팅: {{when}}",
+      "notOpened": "{{name}}: 아직 열지 않음",
       "removeAccess": "액세스 제거…",
       "noMatch": "일치하는 사람이 없습니다.",
       "newSinceLooked": "마지막 확인 이후 새 항목",

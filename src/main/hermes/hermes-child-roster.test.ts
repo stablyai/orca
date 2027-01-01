@@ -27,7 +27,7 @@ it('keeps a reused child tool ID after compaction without duplicating the copied
   })
   try {
     const translator = new AcpTimelineTranslator({ sessionId: 'root', dialect: HERMES_ACP_DIALECT })
-    const roster = new HermesChildRoster('root', (payload) => {
+    const roster = new HermesChildRoster({ providerSessionId: 'root' }, (payload) => {
       for (const event of translator.notification(HERMES_CHILD_UPDATE_METHOD, payload, 1001)) {
         timeline.apply(event)
       }
@@ -94,7 +94,7 @@ it('keeps one id per child when Hermes stores its _subagent_id after the first r
   const dbPath = join(dir, 'state.db')
   const db = new SyncDatabase(dbPath)
   const observers: ReturnType<typeof createHermesChildSessionObserver>[] = []
-  const attach = (reopening: boolean) => {
+  const attach = (reopening: boolean, carriedChildIds?: string[]) => {
     const translator = new AcpTimelineTranslator({ sessionId: 'root', dialect: HERMES_ACP_DIALECT })
     translator.openPrompt('msg-1', 1000)
     const observer = createHermesChildSessionObserver(
@@ -102,6 +102,7 @@ it('keeps one id per child when Hermes stores its _subagent_id after the first r
         launch: { args: ['acp'], env: {} },
         providerSessionId: 'root',
         reopening,
+        carriedChildIds,
         isParentTurnOpen: () => true,
         emit: (method, params) => {
           translator.notification(method, params, 1001)
@@ -184,6 +185,21 @@ it('keeps one id per child when Hermes stores its _subagent_id after the first r
     expect((await second.poll()).ended).toMatchObject([
       { handle: { id: 'child' }, outcome: 'succeeded', lastMessage: 'All migrations are safe.' }
     ])
+    second.observer.dispose()
+
+    // A child that ended before the attach settles its rows whether they are carried before or after the read.
+    const third = attach(true, ['sa-child', 'child'])
+    const carry = (id: string) =>
+      third.translator.subagents.translate([{ id, state: 'working' }], { thread: 'root' }, 1001)
+    carry('sa-child')
+    const { ended } = await third.poll()
+    expect(ended).toMatchObject([
+      { handle: { id: 'sa-child' }, outcome: 'succeeded' },
+      { handle: { id: 'child' }, outcome: 'succeeded' },
+      { handle: { id: 'sa-nested' }, outcome: 'unknown' }
+    ])
+    carry('child')
+    expect(third.translator.subagents.openIds).toEqual(['nested'])
   } finally {
     for (const observer of observers) {
       observer.dispose()

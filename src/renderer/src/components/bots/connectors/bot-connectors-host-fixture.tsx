@@ -108,6 +108,8 @@ export type StubOptions = {
   googleSetupRunning?: boolean
   /** Whose name the first bot works under in Linear. */
   linearWorksAs?: ConnectorWorksAs
+  /** Whose name the first bot works under on GitHub. */
+  gitHubWorksAs?: ConnectorWorksAs
   /** gh is signed out on the host the bot runs on. */
   ghSignedOut?: boolean
   /** The bot's hooks and the calls each one lists; none by default. */
@@ -210,7 +212,10 @@ export function stub(options: StubOptions): void {
             linkedAccounts: []
           }
         ],
-        ...(options.ghSignedOut ? { gh: 'signed-out' } : {})
+        ...(options.ghSignedOut ? { gh: 'signed-out' } : {}),
+        ...(options.gitHubWorksAs
+          ? { worksAs: [{ botId: base.id, as: options.gitHubWorksAs }] }
+          : {})
       }
     }),
     users: notAnswered,
