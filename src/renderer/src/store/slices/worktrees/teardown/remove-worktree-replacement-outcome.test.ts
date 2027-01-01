@@ -100,7 +100,7 @@ describe('removeWorktree replacement checkout outcome', () => {
 
     const replacementResult = await replacement.store
       .getState()
-      .removeWorktree({ id: WORKTREE_ID, executionHostId: 'local' }, true)
+      .removeWorktree({ id: WORKTREE_ID, executionHostId: 'local', checkoutId: null }, true)
 
     expect(replacementResult).toEqual({ ok: true, replacementCheckoutAtPath: true })
     expect(replacement.store.getState().worktreesByRepo[REPO_ID]).toHaveLength(1)
@@ -116,7 +116,7 @@ describe('removeWorktree replacement checkout outcome', () => {
 
     const normalResult = await normal.store
       .getState()
-      .removeWorktree({ id: WORKTREE_ID, executionHostId: 'local' }, true)
+      .removeWorktree({ id: WORKTREE_ID, executionHostId: 'local', checkoutId: null }, true)
 
     expect(normalResult).toEqual({ ok: true })
     expect(normal.store.getState().worktreesByRepo[REPO_ID]).toHaveLength(0)
@@ -160,7 +160,7 @@ it('never force-deletes a checkout that replaced the confirmed one while the arc
 
   const result = await store
     .getState()
-    .removeWorktree({ id: WORKTREE_ID, executionHostId: 'local' }, true)
+    .removeWorktree({ id: WORKTREE_ID, executionHostId: 'local', checkoutId: null }, true)
 
   expect(result.ok).toBe(false)
   expect(window.api.worktrees.remove).not.toHaveBeenCalled()
