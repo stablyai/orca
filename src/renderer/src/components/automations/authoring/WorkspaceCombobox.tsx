@@ -1,6 +1,6 @@
 import React from 'react'
 import { useFieldError } from '@/components/ui/field-error'
-import { Check, ChevronsUpDown } from 'lucide-react'
+import { Check, ChevronsUpDown, Folder } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList, CommandOption } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -48,6 +48,8 @@ function WorkspaceName({
 export function WorkspaceComboboxList({
   worktrees,
   sharedNames,
+  preserveOrder = false,
+  showProjects = true,
   value,
   setInputNode,
   onSelect
@@ -55,6 +57,9 @@ export function WorkspaceComboboxList({
   /** `project` shows at the end of its row. */
   worktrees: (Worktree & { project?: string })[]
   sharedNames: ReadonlySet<string>
+  /** Keep the caller’s order when filtering instead of ranking by match score. */
+  preserveOrder?: boolean
+  showProjects?: boolean
   /** Absent when picking runs an action rather than setting a field. */
   value?: string
   setInputNode?: (node: HTMLInputElement | null) => void
@@ -67,10 +72,14 @@ export function WorkspaceComboboxList({
   const [query, setQuery] = React.useState('')
   const [highlightedId, setHighlightedId] = React.useState<string | null>(null)
 
-  const filtered = React.useMemo(
-    () => filterWorkspaceComboboxOptions(worktrees, query, sharedNames),
-    [worktrees, query, sharedNames]
-  )
+  const filtered = React.useMemo(() => {
+    const matches = filterWorkspaceComboboxOptions(worktrees, query, sharedNames)
+    if (!preserveOrder || matches === worktrees) {
+      return matches
+    }
+    const matching = new Set(matches.map(({ id }) => id))
+    return worktrees.filter(({ id }) => matching.has(id))
+  }, [worktrees, query, sharedNames, preserveOrder])
   const itemIds = React.useMemo(() => filtered.map((worktree) => worktree.id), [filtered])
   const indexById = React.useMemo(() => new Map(itemIds.map((id, index) => [id, index])), [itemIds])
   // A highlight that left the results falls back to the first match, as cmdk does.
@@ -149,6 +158,9 @@ export function WorkspaceComboboxList({
                 <CommandOption
                   key={worktree.id}
                   value={worktree.id}
+                  title={
+                    value === undefined ? `${worktree.displayName} · ${worktree.path}` : undefined
+                  }
                   id={`${optionIdPrefix}-${virtualRow.index}`}
                   aria-posinset={virtualRow.index + 1}
                   aria-setsize={filtered.length}
@@ -165,11 +177,13 @@ export function WorkspaceComboboxList({
                     <Check
                       className={cn('size-4', value === worktree.id ? 'opacity-100' : 'opacity-0')}
                     />
-                  ) : null}
+                  ) : (
+                    <Folder className="size-3.5 shrink-0 text-muted-foreground" />
+                  )}
                   <span className="truncate">
                     <WorkspaceName worktree={worktree} sharedNames={sharedNames} />
                   </span>
-                  {worktree.project ? (
+                  {showProjects && worktree.project ? (
                     <span className="ml-auto max-w-[45%] shrink-0 truncate pl-3 text-xs text-muted-foreground">
                       {worktree.project}
                     </span>
