@@ -6,6 +6,7 @@ import {
   hostWithInstallation,
   outboundServersOfHost,
   pairedServerKeyOf,
+  unresolvedOutboundProbeHosts,
   verifiedOneWayOutboundServers,
   type PairedServerHostRead
 } from './paired-server-host-match'
@@ -333,5 +334,59 @@ describe('verifiedOneWayOutboundServers', () => {
         serverHostId: HOST_A
       })
     ).toEqual(new Map())
+  })
+
+  it('withholds outbound target and schedules probe refresh when a peer has an unreadable null serverKey', () => {
+    const unreadableReads = new Map<ExecutionHostId, PairedServerHostRead>([
+      ['local', localRead],
+      [HOST_A, serverARead],
+      [HOST_B, { installationId: 'inst-b', servers: [server('b-unreadable', null, null)] }]
+    ])
+
+    // Existing mention-pill mapping stays intact while peer B has an unreadable key.
+    expect([
+      ...outboundServersOfHost(unreadableReads.get('local'), unreadableReads.get(HOST_A), HOST_A)
+    ]).toEqual([[HOST_B, 'a-to-b']])
+
+    // Picker verification withholds HOST_B and marks HOST_B as needing refresh.
+    expect(
+      verifiedOneWayOutboundServers({
+        outboundServers: outbound,
+        reads: unreadableReads,
+        localHostId: 'local',
+        serverHostId: HOST_A
+      })
+    ).toEqual(new Map())
+    expect(
+      unresolvedOutboundProbeHosts({
+        outboundServers: outbound,
+        reads: unreadableReads,
+        localHostId: 'local',
+        serverHostId: HOST_A
+      })
+    ).toEqual([HOST_B])
+
+    // Once B's pairing keys resolve to a readable key other than key-a, B is admitted with no refresh left.
+    const resolvedReads = new Map<ExecutionHostId, PairedServerHostRead>([
+      ['local', localRead],
+      [HOST_A, serverARead],
+      [HOST_B, { installationId: 'inst-b', servers: [server('b-to-c', 'key-c', true)] }]
+    ])
+    expect([
+      ...verifiedOneWayOutboundServers({
+        outboundServers: outbound,
+        reads: resolvedReads,
+        localHostId: 'local',
+        serverHostId: HOST_A
+      })
+    ]).toEqual([[HOST_B, 'a-to-b']])
+    expect(
+      unresolvedOutboundProbeHosts({
+        outboundServers: outbound,
+        reads: resolvedReads,
+        localHostId: 'local',
+        serverHostId: HOST_A
+      })
+    ).toEqual([])
   })
 })

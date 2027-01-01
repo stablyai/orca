@@ -251,4 +251,67 @@ describe('unresolvedOutboundProbeHosts and createUnresolvedProbeRefresher', () =
     await flushMicrotasks()
     expect(clock.pending.size).toBe(0)
   })
+
+  it('schedules the updated host set after an in-flight refresh finishes without stalling or duplicating timers', async () => {
+    const HOST_C: ExecutionHostId = 'runtime:mac-c'
+    const clock = createManualClock()
+    const calls: (readonly ExecutionHostId[])[] = []
+    const firstBatch = Promise.withResolvers<void>()
+    let firstCall = true
+
+    const refresher = createUnresolvedProbeRefresher({
+      delaysMs: [100, 200],
+      schedule: clock.schedule,
+      onRefresh: (hosts) => {
+        calls.push(hosts)
+        if (firstCall) {
+          firstCall = false
+          return firstBatch.promise
+        }
+        return Promise.resolve()
+      }
+    })
+
+    // Start refresh for [HOST_B, HOST_C].
+    refresher.sync([HOST_B, HOST_C])
+    expect(clock.fireNext()).toBe(100)
+    expect(calls).toEqual([[HOST_B, HOST_C]])
+
+    // While [HOST_B, HOST_C] is still in flight, HOST_B settles leaving [HOST_C]; repeated sync([HOST_C]) must not duplicate.
+    refresher.sync([HOST_C])
+    refresher.sync([HOST_C])
+    expect(clock.pending.size).toBe(0)
+
+    // Once the old in-flight refresh completes, [HOST_C] must be scheduled for its bounded retries.
+    firstBatch.resolve()
+    await flushMicrotasks()
+    expect(clock.pending.size).toBe(1)
+
+    const delaysForC: number[] = []
+    while (clock.pending.size > 0) {
+      const delay = clock.fireNext()
+      if (delay !== null) {
+        delaysForC.push(delay)
+      }
+      await flushMicrotasks()
+    }
+    expect(delaysForC).toEqual([100, 200])
+    expect(calls).toEqual([[HOST_B, HOST_C], [HOST_C], [HOST_C]])
+    refresher.dispose()
+
+    // Clearing unresolved hosts to [] while a refresh is in flight schedules nothing on completion.
+    const clearingBatch = Promise.withResolvers<void>()
+    const clearingRefresher = createUnresolvedProbeRefresher({
+      delaysMs: [100, 200],
+      schedule: clock.schedule,
+      onRefresh: () => clearingBatch.promise
+    })
+    clearingRefresher.sync([HOST_B, HOST_C])
+    expect(clock.fireNext()).toBe(100)
+    clearingRefresher.sync([])
+    clearingBatch.resolve()
+    await flushMicrotasks()
+    expect(clock.pending.size).toBe(0)
+    clearingRefresher.dispose()
+  })
 })

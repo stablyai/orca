@@ -185,10 +185,14 @@ export function verifiedOneWayOutboundServers(p: {
     if (!peerRead || p.incompleteHosts?.has(desktopHostId)) {
       continue
     }
-    const pairedInbound = peerRead.servers.some(
-      (entry) => entry.serverKey?.trim() === selfKey && entry.supported !== false
-    )
-    if (!pairedInbound) {
+    const unverifiedOrInbound = peerRead.servers.some((entry) => {
+      if (entry.sharedAgentName || entry.supported === false) {
+        return false
+      }
+      const key = entry.serverKey?.trim() ?? ''
+      return key === '' || key === selfKey
+    })
+    if (!unverifiedOrInbound) {
       verified.set(desktopHostId, remoteEnvironmentId)
     }
   }
@@ -197,8 +201,8 @@ export function verifiedOneWayOutboundServers(p: {
 
 const NO_UNRESOLVED_PROBE_HOSTS: readonly ExecutionHostId[] = []
 
-/** Hosts whose pairing snapshots still have an unsettled `supported: null` probe (or failed
- *  `servers` read) blocking outbound verification for `serverHostId`. */
+/** Hosts whose pairing snapshots still have an unsettled `supported: null` probe, unreadable
+ *  pairing key (`serverKey: null`), or failed `servers` read blocking outbound verification. */
 export function unresolvedOutboundProbeHosts(p: {
   outboundServers: ReadonlyMap<ExecutionHostId, string>
   reads: ReadonlyMap<ExecutionHostId, PairedServerHostRead>
@@ -218,12 +222,9 @@ export function unresolvedOutboundProbeHosts(p: {
   if (!selfEntry || selfEntry.supported === false) {
     return NO_UNRESOLVED_PROBE_HOSTS
   }
-  if (selfEntry.supported === null) {
-    return [p.localHostId]
-  }
   const selfKey = selfEntry.serverKey?.trim() ?? ''
-  if (!selfKey) {
-    return NO_UNRESOLVED_PROBE_HOSTS
+  if (selfEntry.supported === null || selfKey === '') {
+    return [p.localHostId]
   }
   const unresolved: ExecutionHostId[] = []
   for (const desktopHostId of p.outboundServers.keys()) {
@@ -232,11 +233,14 @@ export function unresolvedOutboundProbeHosts(p: {
       continue
     }
     const peerRead = p.reads.get(desktopHostId)
-    if (
-      peerRead?.servers.some(
-        (entry) => entry.serverKey?.trim() === selfKey && entry.supported === null
-      )
-    ) {
+    const hasUnresolvedRow = peerRead?.servers.some((entry) => {
+      if (entry.sharedAgentName || entry.supported === false) {
+        return false
+      }
+      const key = entry.serverKey?.trim() ?? ''
+      return key === '' || (key === selfKey && entry.supported === null)
+    })
+    if (hasUnresolvedRow) {
       unresolved.push(desktopHostId)
     }
   }

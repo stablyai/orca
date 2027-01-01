@@ -52,12 +52,14 @@ export function createUnresolvedProbeRefresher(options: {
       const hosts = activeHosts
       attempts += 1
       inFlight = true
-      Promise.resolve(options.onRefresh(hosts))
+      new Promise<void>((resolve) => {
+        resolve(options.onRefresh(hosts))
+      })
         .catch(() => undefined)
         .finally(() => {
           inFlight = false
-          if (!disposed && activeKey === key) {
-            scheduleNext(key)
+          if (!disposed && activeKey !== '') {
+            scheduleNext(activeKey)
           }
         })
     }, delayMs)

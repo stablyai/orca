@@ -74,12 +74,18 @@ async function readHost(
   }
   const serversList = servers.status === 'fulfilled' ? servers.value : (kept?.servers ?? [])
   const serversRead = servers.status === 'fulfilled'
+  const hasUnresolvedEntry = serversList.some(
+    (entry) =>
+      !entry.sharedAgentName &&
+      (entry.supported === null ||
+        (entry.supported !== false && (entry.serverKey?.trim() ?? '') === ''))
+  )
   return {
     read: {
       installationId: status.status === 'fulfilled' ? status.value : (kept?.installationId ?? null),
       servers: serversList
     },
-    complete: serversRead && !serversList.some((entry) => entry.supported === null),
+    complete: serversRead && !hasUnresolvedEntry,
     meta: { serversRead }
   }
 }
