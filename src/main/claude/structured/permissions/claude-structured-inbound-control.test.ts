@@ -10,6 +10,10 @@ import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-sessi
 import { writeAgentSessionContextSnapshot } from '../../../native-chat/conversation-context/agent-session-context-snapshots'
 import { readJournalSqlAttachmentClaims } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-attachment-claim-reads'
 import Database from '../../../sqlite/sync-database'
+import {
+  ClaudeControlRequestError,
+  ClaudeControlRequestTimeoutError
+} from '../../sdk-transport/claude-agent-sdk-control-requests'
 import { grantClaudeAttachmentFolders } from './claude-attachment-folder-grant'
 import { ClaudePromptRegistry } from './claude-prompt-registry'
 import { claudeLaunchPermissions } from './claude-structured-inbound-control'
@@ -142,6 +146,78 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
       expect(given.at(-1)?.readable).toHaveLength(42)
       expect(given.at(-1)?.readable?.at(-1)).toContain(own)
       expect(given.at(-1)?.readable?.join()).not.toContain(other)
+    } finally {
+      setAgentSessionAttachmentStore(null)
+      db.close()
+    }
+  })
+
+  it('retries attachment folder grants after timeouts or closed connections, not explicit refusals', async () => {
+    const db = new Database(':memory:')
+    ensureAgentSessionAttachmentClaimTables(db)
+    const root = '/tmp/claude-attachment-retry'
+    const own = '11111111-1111-4111-8111-111111111111'
+    const later = '22222222-2222-4222-8222-222222222222'
+    db.prepare(
+      'INSERT INTO agent_session_attachment_claims (upload_id, session_id, claimed_at) VALUES (?, ?, ?)'
+    ).run(own, 's1', 1)
+    setAgentSessionAttachmentStore(
+      new AgentSessionAttachmentStore(root, {
+        hasSession: () => true,
+        claimedUploads: async (sessionId) => {
+          const read = readJournalSqlAttachmentClaims(db, {
+            kind: 'session-attachments',
+            sessionId
+          })
+          return read.kind === 'session-attachments' ? read.uploadIds : []
+        }
+      })
+    )
+    try {
+      const applyFlagSettings = vi
+        .fn<Parameters<typeof grantClaudeAttachmentFolders>[0]['connection']['applyFlagSettings']>()
+        .mockRejectedValueOnce(new ClaudeControlRequestTimeoutError('apply_flag_settings'))
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(
+          new ClaudeControlRequestError('apply_flag_settings', 'unsupported setting')
+        )
+      let closed = true
+      const session: Parameters<typeof grantClaudeAttachmentFolders>[0] = {
+        flagSettingsControl: 'supported',
+        connection: {
+          get closed() {
+            return closed
+          },
+          applyFlagSettings
+        }
+      }
+      const send = () => grantClaudeAttachmentFolders(session, { sessionId: 's1' })
+
+      // Closed connection never sent the write, so reopening must still grant.
+      await send()
+      expect(applyFlagSettings).not.toHaveBeenCalled()
+
+      closed = false
+      await send()
+      expect(applyFlagSettings).toHaveBeenCalledTimes(1)
+
+      // Timeout left the write unanswered, so the next turn retries the same upload.
+      await send()
+      expect(applyFlagSettings).toHaveBeenCalledTimes(2)
+
+      // Already granted; no duplicate write.
+      await send()
+      expect(applyFlagSettings).toHaveBeenCalledTimes(2)
+
+      // An explicit CLI refusal counts as sent until a new upload appears.
+      db.prepare(
+        'INSERT INTO agent_session_attachment_claims (upload_id, session_id, claimed_at) VALUES (?, ?, ?)'
+      ).run(later, 's1', 2)
+      await send()
+      expect(applyFlagSettings).toHaveBeenCalledTimes(3)
+
+      await send()
+      expect(applyFlagSettings).toHaveBeenCalledTimes(3)
     } finally {
       setAgentSessionAttachmentStore(null)
       db.close()

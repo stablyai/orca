@@ -5,6 +5,7 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { claudeLeftUnanswered } from '../../sdk-transport/claude-agent-sdk-control-requests'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { claudeTakesFlagSettings } from '../launch/claude-structured-options'
 
@@ -39,23 +40,29 @@ export function grantClaudeAttachmentFolders(
     return Promise.resolve()
   }
   const next = (session.attachmentGrant ?? Promise.resolve(null)).then(async (granted) => {
-    let claimed = granted
+    let nextGranted = granted
     try {
-      claimed = new Set(await store.claimedUploads(input.sessionId))
+      const claimed = new Set(await store.claimedUploads(input.sessionId))
       const added = [...claimed].some((uploadId) => !granted?.has(uploadId))
-      if (added && (await claudeTakesFlagSettings(session)) && !session.connection.closed) {
-        const folders = [...claimed].map((uploadId) => join(store.rootDir, uploadId))
-        await session.connection.applyFlagSettings(
-          {
-            // Each write replaces the one before, so it carries every folder.
-            permissions: {
-              additionalDirectories: folders.slice(0, MAX_WORKING_FOLDERS),
-              allow: folders.map(readRule)
-            }
-          },
-          { timeoutMs: input.timeoutMs }
-        )
+      if (!added || !(await claudeTakesFlagSettings(session))) {
+        return claimed
       }
+      if (session.connection.closed) {
+        return granted
+      }
+      nextGranted = claimed
+      const folders = [...claimed].map((uploadId) => join(store.rootDir, uploadId))
+      await session.connection.applyFlagSettings(
+        {
+          // Each write replaces the one before, so it carries every folder.
+          permissions: {
+            additionalDirectories: folders.slice(0, MAX_WORKING_FOLDERS),
+            allow: folders.map(readRule)
+          }
+        },
+        { timeoutMs: input.timeoutMs }
+      )
+      return claimed
     } catch (error) {
       neverThrowingStructuredAgentSessionLogger(
         input.logger ?? createStructuredAgentSessionLogger()
@@ -64,9 +71,9 @@ export function grantClaudeAttachmentFolders(
         sessionId: input.sessionId,
         error
       })
+      // Unanswered timeouts/transport failures carry no CLI answer, so the next input must retry.
+      return claudeLeftUnanswered(error) ? granted : nextGranted
     }
-    // A refused write counts as sent, so only a new upload tries again.
-    return claimed
   })
   session.attachmentGrant = next
   return next
