@@ -5,6 +5,7 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { botPluginCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotPlugins, useBotPlugins } from '@/lib/bot-plugin-state'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import type { Bot } from '#shared/bot-types'
 import type {
   ConnectorPluginApp,
@@ -90,6 +91,7 @@ export function BotPluginSetupDialog(p: {
   const [claim, setClaim] = useState(p.claim ?? null)
   const [refusal, setRefusal] = useState<ConnectorPluginRefusal | null>(null)
   const [busy, setBusy] = useState(false)
+  const [unsaved, setUnsaved] = useState(false)
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [signIn, setSignIn] = useState<ConnectorPluginSignIn | null>(null)
   const unreadable =
@@ -189,6 +191,7 @@ export function BotPluginSetupDialog(p: {
       botName={bot.name}
       waiting={signIn !== null}
       contentClassName="sm:max-w-[456px]"
+      onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved)}
     >
       {!claim && unreadable && !replacing ? (
         <>
@@ -210,6 +213,7 @@ export function BotPluginSetupDialog(p: {
           service={app.name}
           title={p.title}
           signIn={signIn}
+          onUnsavedChange={setUnsaved}
           onAnswer={answer}
           onClose={p.onClose}
         />
@@ -221,6 +225,7 @@ export function BotPluginSetupDialog(p: {
           busy={busy}
           initial={{ ...saved?.typed, ...typed }}
           saved={saved?.typed}
+          onUnsavedChange={setUnsaved}
           onEdit={() => setRefusal(null)}
           onSubmit={(login) => void connect(login)}
           onClose={p.onClose}

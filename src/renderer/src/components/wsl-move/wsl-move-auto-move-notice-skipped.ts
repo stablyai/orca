@@ -1,5 +1,6 @@
 /** What an automatic move's notice says of the projects that stayed on this computer. */
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import type {
   WslMoveNoticeSkipped,
   WslMoveOrchestratorNotice,
@@ -12,7 +13,7 @@ export type WslAutoMoveNoticeProjectName = (
   kind?: WslMoveNoticeSkipped['kind']
 ) => string | undefined
 
-const NAMES_SHOWN = 3
+export const NAMES_SHOWN = 3
 
 function isPathConflict({ reason }: WslMoveNoticeSkipped): boolean {
   return reason === 'host-path-conflict' || reason === 'move-path-duplicate'
@@ -45,17 +46,20 @@ function namesText(
   return withMore(skipped.flatMap(({ id, kind }) => nameOf(id, kind) ?? []).slice(0, limit), count)
 }
 
-function withMore(shown: readonly string[], count: number): string | null {
+export function withMore(
+  shown: readonly string[],
+  count: number,
+  t: Translate = translate
+): string | null {
   const others = count - shown.length
   if (shown.length === 0) {
     return null
   }
   return others > 0
-    ? translate(
-        'wslMove.orchestrator.autoMovedNoticeSkippedNamesMore',
-        '{{names}} and {{others}} more',
-        { names: shown.join(', '), others }
-      )
+    ? t('wslMove.orchestrator.autoMovedNoticeSkippedNamesMore', '{{names}} and {{others}} more', {
+        names: shown.join(', '),
+        others
+      })
     : shown.join(', ')
 }
 
