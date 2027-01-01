@@ -102,9 +102,6 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   // Retire the desktop profile before a stalled PTY can hand its owner ID to a new checkout.
   void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: worktreeId })
   await get().shutdownWorktreeTerminals(worktreeId, {
-    shutdownReason: 'remove-worktree',
-    // The backend removal above already killed the workspace's PTYs.
-    backendOwnsPtyTeardown: true,
     preserveWorkspace: () => {
       if (args.paired?.pairingRevision() === null || args.checkoutReplaced()) {
         return 'replaced'

@@ -23,6 +23,7 @@ import type { CompactionPrompt } from '../../native-chat/agent-session-wire/stru
 import type { Held } from './bot-turn-context-types'
 import {
   botLaunchedTurnRules,
+  botRulesKey,
   type BotLaunchedRules,
   type BotTurnRules
 } from './bot-turn-rules-update'
@@ -31,6 +32,8 @@ type PromptFiles = {
   memory: string
   soul: string
   memoryText: string
+  /** `botRulesKey` of the rules beside the files. */
+  rules: string
   memoryUpdated?: true
   soulUpdated?: true
 }
@@ -74,7 +77,7 @@ export type BotTurnGiven = BotTurnSkills & {
   lists: BotListReceipt
   /** What recent sends gave, until one is known to have never run. */
   carried: readonly BotTurnCarried[]
-  /** Persisted idle-item memo (`JSON.stringify([[number, lastEventId], ...])`); null: none yet. */
+  /** Persisted memo of the stops said (`botIdleItemsNote`); null: none yet. */
   idleItems: string | null
   /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
   personTurns: string | null
@@ -115,9 +118,10 @@ function parsedReadThrough(key: string | undefined): AgentJournalCursor | null {
   return epoch && Number.isSafeInteger(sequence) ? { epoch, sequence } : null
 }
 
-// Resumed prompts normally stay with the agent, except for a new agy session or a Claude compaction.
+// Resumed prompts normally stay with the agent, except for a new agy session, or once Claude or Codex
+// compacts.
 function launchMemory(memory: string | null, agent: BotLaunchedRules['agent'], delivered: boolean) {
-  return delivered || agent === 'antigravity' || agent === 'claude'
+  return delivered || agent === 'antigravity' || agent === 'claude' || agent === 'codex'
     ? botMemoryKnown(null, memory)
     : null
 }
@@ -159,7 +163,10 @@ export function launchedBotTurnGiven(launch: {
     folder: launch.folder,
     soul,
     memory,
-    pendingPrompt: rendered === null ? null : { ...launchedHomeKeys, memoryText: rendered },
+    pendingPrompt:
+      rendered === null
+        ? null
+        : { ...launchedHomeKeys, memoryText: rendered, rules: botRulesKey(launch.orcaRules) },
     prompt: kept?.prompt ?? null,
     recovery: kept?.recovery ?? null,
     memoryText: delivered
@@ -221,10 +228,17 @@ export function openedBotPrompt(
   const matches =
     prior?.context === context &&
     (opened.source === 'opening' ||
-      (prior.files.soul === files.soul && prior.files.memory === files.memory))
+      (prior.files.soul === files.soul &&
+        prior.files.memory === files.memory &&
+        (entry.orcaRules.agent !== 'codex' || prior.files.rules === files.rules)))
+  // Claude and Codex bring back this launch's files; what turns told the chat before them is unknown.
+  const returned =
+    opened.source === 'opening-or-launch'
+      ? { context, files: { ...files, memoryUpdated: true as const, soulUpdated: true as const } }
+      : null
   return {
     pendingPrompt: null,
-    prompt: matches ? prior : null,
+    prompt: matches ? prior : returned,
     recovery: matches ? entry.recovery : null
   }
 }
@@ -260,9 +274,17 @@ export function clearedBotTurnFiles(
   }
 }
 
-/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. */
-export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
-  return held === null && entry.orcaRules.recorded !== null
+/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. So can
+ *  a compaction, which leaves the chat in the `context` its prompt was confirmed for. */
+export function rewoundBotTurnFiles(
+  entry: BotTurnGiven,
+  held: Held,
+  context?: string
+): Partial<BotTurnGiven> {
+  const sameContext = context !== undefined && entry.prompt?.context === context
+  // `recorded` alone misses a rewind after a turn that broke off: planning that turn already nulled it.
+  const relied = entry.orcaRules.recorded !== null || entry.prompt !== null
+  return held === null && relied && !sameContext
     ? { ...clearedBotTurnFiles(entry), prompt: null, pendingPrompt: null }
     : {}
 }

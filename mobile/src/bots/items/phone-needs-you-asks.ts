@@ -32,11 +32,14 @@ import {
   botOthersWorkScope,
   type BotOthersWork
 } from '../../../../src/shared/bots/sharing/bot-others-work'
+import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
+import { botWishKey, botWishRests } from '#shared/bots/wishes/bot-wish-card'
+import { useBotWishes, type BotWishes } from '../wishes/use-bot-wishes'
 import { isOthersAsk } from './phone-ask-owner'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone-chat-prompts'
 import {
-  afterNeedsYouAnswers,
+  flushNeedsYouAnswers,
   isNeedsYouAskHidden,
   useNeedsYouUnanswered,
   type NeedsYouWorkerTarget
@@ -62,6 +65,8 @@ export type PhoneAsk = {
     /** `coordinator`: the session of the chat it works for, whose approvals stream lists its prompts. */
     | { worker: BotChatTreeWorker; coordinator: string }
     | { access: ConnectorAccessRequest }
+    /** A request for the bot's soul or memory: its card has everything to answer it. */
+    | { wish: BotWishPage; reread: () => void }
     /** Every connector that needs a sign-in or fix, one row for them all. */
     | { connectors: readonly PhoneConnectorNeed[] }
     /** A paired server's agent waiting to message the bot: its card waits in the Home chat, null
@@ -80,14 +85,14 @@ type PhoneWorkerAsk = {
 }
 
 /** Approvals first, then the rest: chats and their workers in the tree's order (needs-you first, then
- *  newest), then access requests, then the connectors' one ask. */
+ *  newest), then access requests, then those for its soul or memory, then the connectors' one ask. */
 function phoneNeedsYouAsks(
   chats: readonly BotChatTreeChat[],
   workerAsk: (dispatchId: string) => PhoneWorkerAsk | null,
   itemOf: (dispatchId: string) => Pick<BotItem, 'title' | 'number'> | null,
   chatPrompt: (chat: BotChatTreeChat) => PhoneChatPrompt | undefined,
   connectors: readonly PhoneConnectorNeed[],
-  accessRequests: readonly ConnectorAccessRequest[],
+  requests: { access: readonly ConnectorAccessRequest[]; wishes: BotWishes },
   pairedAsks: readonly PairedServerAskCard[] = []
 ): PhoneAsk[] {
   const asks: PhoneAsk[] = []
@@ -137,7 +142,7 @@ function phoneNeedsYouAsks(
       })
     }
   }
-  for (const request of accessRequests) {
+  for (const request of requests.access) {
     asks.push({
       key: `access:${request.requestId}`,
       approval: false,
@@ -148,6 +153,21 @@ function phoneNeedsYouAsks(
       question: null,
       at: request.createdAt,
       open: { access: request }
+    })
+  }
+  const { wishes, reread } = requests.wishes
+  for (const wish of wishes) {
+    asks.push({
+      // Answered here, the version seen is what goes; a newer one shows.
+      key: `${botWishKey(wish.id)}:${wish.mark ?? ''}`,
+      approval: false,
+      title: wish.title,
+      worker: null,
+      number: null,
+      tool: null,
+      question: null,
+      at: wish.createdAt,
+      open: { wish, reread }
     })
   }
   const home = chats.find((chat) => chat.origin === 'home' && !chat.closed) ?? null
@@ -192,12 +212,9 @@ export type PhoneAskOpeners = {
   connector?: (page: ConnectorPage) => void
 }
 
-/** Opens what the ask asked once the answers held here have gone, so it never asks one again. */
+/** Opens what the ask asked; the answers held here go now, as their Undo is out of sight. */
 export function openPhoneAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
-  afterNeedsYouAnswers(() => openAsk(ask, openers))
-}
-
-function openAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
+  void flushNeedsYouAnswers()
   if (!ask.open) {
     return
   }
@@ -207,6 +224,8 @@ function openAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
     openers.worker(ask.open.worker)
   } else if ('access' in ask.open) {
     openers.access(ask.open.access)
+  } else if ('wish' in ask.open) {
+    // Its card is all there is to it.
   } else if ('connectors' in ask.open) {
     // One opens its own page; several, the Connectors list that shows them all.
     const [only, ...rest] = ask.open.connectors
@@ -237,7 +256,12 @@ export function unansweredNow(groups: BotItemGroups): BotItemGroups {
   }
 }
 
+/** A request that waits for the bot or for Orca, not for its reader: listed, never counted. */
+export const phoneAskRests = ({ open }: PhoneAsk): boolean =>
+  open !== null && 'wish' in open && botWishRests(open.wish)
+
 const NO_CONNECTORS: readonly PhoneConnectorNeed[] = []
+const NO_WISHES: BotWishes = { wishes: [], reread: () => {} }
 const NO_ITEMS: readonly BotItem[] = []
 const NO_PAIRED_ASKS: readonly PairedServerAskCard[] = []
 // The panel lists the cards; they are answered in the Home chat.
@@ -253,6 +277,7 @@ export function usePhoneNeedsYouAsks({
   access,
   connectors = NO_CONNECTORS,
   pairedAsks = NO_PAIRED_ASKS,
+  wishes = NO_WISHES,
   itemCount,
   others
 }: {
@@ -270,6 +295,8 @@ export function usePhoneNeedsYouAsks({
   connectors?: readonly PhoneConnectorNeed[]
   /** Paired servers' agents waiting to message the bot; a group lists none. */
   pairedAsks?: readonly PairedServerAskCard[]
+  /** Requests for its soul or memory; a group lists none. */
+  wishes?: BotWishes
   /** Needs you items that aren't stale, unfiltered. */
   itemCount: number
   /** Other people's work, which the count leaves out; the list keeps every ask. */
@@ -286,15 +313,15 @@ export function usePhoneNeedsYouAsks({
       (dispatchId) => byDispatch.get(dispatchId) ?? null,
       chatPrompt,
       connectors,
-      accessRequests ?? [],
+      { access: accessRequests ?? [], wishes },
       pairedAsks
     )
-  }, [chats, workers, items, chatPrompt, connectors, accessRequests, pairedAsks])
+  }, [chats, workers, items, chatPrompt, connectors, accessRequests, pairedAsks, wishes])
   // Answered here: off the count at once, and off the list until the reads move on or a newer approval opens.
   const asks = useNeedsYouUnanswered(all, needsYouAskKey, needsYouAskWorker, true)
   const waiting = useNeedsYouUnanswered(all, needsYouAskKey, needsYouAskWorker)
   const scope = useMemo(() => botOthersWorkScope(others), [others])
-  const own = waiting.filter((ask) => !isOthersAsk(ask, scope)).length
+  const own = waiting.filter((ask) => !isOthersAsk(ask, scope) && !phoneAskRests(ask)).length
   return { asks, count: botNeedsYouCount(own, itemCount) }
 }
 
@@ -334,6 +361,7 @@ export function usePhonePanelNeedsYouAsks({
     items: read,
     access: panel.accessRequests,
     connectors: usePhoneConnectorNeeds({ client, hostName, ...routeBot }),
+    wishes: useBotWishes(client, routeBot.bot.id, routeBot.reads),
     ...(others ? { others } : {}),
     pairedAsks: useMobilePairedServerAsks({
       client,

@@ -19,8 +19,8 @@ export type WorkspaceSessionWrite = {
   fields: readonly SessionRelevantField[]
 }
 
-type PersistOutcome = Promise<void | SessionWriteOutcome>
-type PersistResult = void | PersistOutcome
+export type PersistOutcome = Promise<void | SessionWriteOutcome>
+export type PersistResult = void | PersistOutcome
 
 export type SessionWriteFlushRunnerDeps = {
   readonly store: { getState: () => AppState }

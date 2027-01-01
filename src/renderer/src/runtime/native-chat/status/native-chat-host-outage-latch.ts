@@ -59,21 +59,33 @@ function createNativeChatHostOutageLatch() {
       }
     },
     track: (environmentId: string) => {
-      let inOutage = false
+      let awaitingAnswer = false
+      let awaitingConnection = false
       let timer: ReturnType<typeof setTimeout> | undefined
       const unsubscribe = subscribeRuntimeHostConnectionState(environmentId, (state) => {
         const kind = nativeChatHostOutageKind(state)
         if (kind === null) {
-          inOutage = false
+          const recovered = awaitingAnswer || (awaitingConnection && state === 'connected')
+          awaitingAnswer = false
+          if (state === 'connected') {
+            awaitingConnection = false
+          }
           clearTimeout(timer)
+          timer = undefined
           publish(null)
+          if (recovered && typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('orca:chat-host-recovered', { detail: environmentId })
+            )
+          }
           return
         }
         if (kind === 'offline') {
           publish({ environmentId, kind: 'offline' })
         }
-        if (!inOutage) {
-          inOutage = true
+        awaitingAnswer = true
+        awaitingConnection = true
+        if (timer === undefined) {
           timer = setTimeout(() => {
             if (!earned) {
               publish({ environmentId, kind: 'reconnecting' })

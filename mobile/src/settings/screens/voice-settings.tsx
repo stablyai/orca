@@ -13,16 +13,21 @@ export default function VoiceSettingsPage() {
   const hosts = useShownHosts()
   const hostIds = useMemo(() => (hosts ?? []).map((host) => host.id), [hosts])
   const { clients, offline, focused } = useFocusedSettingsHostClients(hostIds)
-  const connected = clients.find((entry) => entry.state === 'connected')
-  const client = connected?.client ?? null
-  const connecting = !connected && (hosts === null || hosts.some((host) => !offline.has(host.id)))
-  // Keep the last computer through reconnects; a different computer remounts the screen.
-  const [screenHostId, setScreenHostId] = useState(connected?.hostId)
+  const connected = clients.filter((entry) => entry.state === 'connected')
+  const [screenHostId, setScreenHostId] = useState(connected[0]?.hostId)
+  // Another computer takes over only once this one is gone: a change must not land on the wrong one.
+  const kept =
+    hosts?.some((host) => host.id === screenHostId && !offline.has(host.id)) ||
+    connected.length === 0
   const nextHostId =
-    connected?.hostId ?? screenHostId ?? (hosts?.length === 1 ? hosts[0]?.id : undefined)
+    (kept ? screenHostId : undefined) ??
+    connected[0]?.hostId ??
+    (hosts?.length === 1 ? hosts[0]?.id : undefined)
   if (nextHostId !== screenHostId) {
     setScreenHostId(nextHostId)
   }
+  const client = connected.find((entry) => entry.hostId === nextHostId)?.client ?? null
+  const connecting = !client && (hosts === null || hosts.some((host) => !offline.has(host.id)))
   const operations = useMemo(
     () => (client ? nativeVoiceSettingsOperations(client) : null),
     [client]

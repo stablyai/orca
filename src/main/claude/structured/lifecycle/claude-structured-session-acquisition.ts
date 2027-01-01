@@ -9,6 +9,7 @@ import {
   claudeChatConnectionOpener,
   keptClaudeAgentRelay
 } from '../../relay/claude-kept-agent-connection'
+import { noteClaudeFolderUntrusted } from '../launch/claude-structured-workspace-trust'
 import { allowedClaudeLaunchOptions } from '../launch/claude-structured-permission-options'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
 import * as replay from '../turns/claude-replay-turn-resolution'
@@ -26,6 +27,7 @@ import { reportClaudeOptions } from '../startup/claude-structured-session-public
 import * as publication from '../startup/claude-structured-session-publication'
 import type * as sessionState from '../claude-structured-session-state'
 import { resolveClaudeAcquisitionError } from './claude-structured-session-close'
+import { providerExitObserved } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import * as startupExit from '../startup/claude-structured-session-startup-exit'
 import { readClaudeTranscriptEntryUuid } from '../../transcripts/claude-transcript-entry-uuid'
 import { claudeTurnResumePointWriter } from '../turns/claude-structured-resume-point'
@@ -58,6 +60,7 @@ export async function acquireClaudeSession(
   let unbindReadingControl: (() => void) | undefined
   let liveSession: sessionState.ClaudeSession | null = null
   let firstRootInit: sessionState.ClaudeSession['firstRootInit']
+  let rootPlugins: readonly unknown[] | undefined
   let observedLeafUuid: string | null = null,
     launched: ReturnType<typeof withClaudeAcquisitionUsage> | null = null
   // Preserve the CLI diagnostic when SDK cleanup reports a generic error.
@@ -102,6 +105,13 @@ export async function acquireClaudeSession(
     }
     launched?.reportUsage?.(message)
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
+      // Not from the startup proof: a SessionStart hook can settle it first, and a reload changes the list.
+      if (Array.isArray(message.plugins)) {
+        rootPlugins = message.plugins
+        if (liveSession) {
+          liveSession.initialization.plugins = rootPlugins
+        }
+      }
       firstRootInit ??= {
         permissionMode: proof.readClaudeFrameString(message, 'permissionMode')
       }
@@ -124,9 +134,6 @@ export async function acquireClaudeSession(
     if (liveSession) {
       liveSession.leafUuid = observedLeafUuid
       observations.observeClaudeSessionFrameFacts(liveSession, message)
-      if (message.type === 'result' && sessions.get(sessionId) === liveSession) {
-        reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
-      }
       if (idle && sessions.get(sessionId) === liveSession) {
         settleClaudeTurnEndWaiters(liveSession)
       }
@@ -142,6 +149,10 @@ export async function acquireClaudeSession(
           settlements.push(settlement)
         )
       : null
+    // After the replay above, so a command this result settles counts as ended.
+    if (liveSession && message.type === 'result' && sessions.get(sessionId) === liveSession) {
+      reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
+    }
     const startsTurn = turnOrigin !== null
     // Use host time for turn endpoints; provider timestamps may use a different clock.
     const observedAt =
@@ -216,7 +227,15 @@ export async function acquireClaudeSession(
         {
           onMessage,
           ...withoutKeptClaudeUsage(permissions.handlers, launched),
-          onFault: childFailed,
+          onFault: (error) => {
+            // Its last output still drains; a send must already wait for the next agent.
+            if (providerExitObserved(error)) {
+              // The receipt's reader takes the ending at once.
+              callbacks.recordExitEnding(sessionId, attempt, error)
+              input.events?.observeRootExit?.()
+            }
+            childFailed(error)
+          },
           onExit: permissions.closeThen((error, exit) => {
             if (exit?.expected) {
               naming?.failed()
@@ -296,6 +315,7 @@ export async function acquireClaudeSession(
     reportClaudeSystemDefaultSignIn(input, session)
     reportClaudeHeldSends(session, () => deps.onHeldSendsChanged?.({ sessionId }))
     session.firstRootInit = firstRootInit
+    session.initialization.plugins = rootPlugins
     session.orderedPermissionMode = permissions.orderedMode
     session.liveFullAccess = permissions.liveFullAccess
     adoptClaudeStructuredSpawnOptions(session, {
@@ -313,6 +333,7 @@ export async function acquireClaudeSession(
       recordPhase: input.recordPhase,
       ...(input.events?.snapshotCurrent ? { snapshotCurrent: input.events.snapshotCurrent } : {})
     })
+    noteClaudeFolderUntrusted(session)
     return acquisition
   } catch (error) {
     attempt.delivery.dispose()

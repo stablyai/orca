@@ -38,7 +38,7 @@ export function MobileConnectorTryIt(props: {
       <SheetHeader
         title={BOT_CONNECTOR_NAMES[props.connector]}
         subtitle={props.subtitle}
-        trailing={{ label: t('common.done', 'Done'), onPress: props.onDone }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: props.onDone }}
       />
       {props.banner}
       <SettingsSection first title={props.heading} footer={props.footer}>

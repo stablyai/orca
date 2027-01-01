@@ -75,9 +75,12 @@ export function MobileDiffReviewFileSummary({
       ) : null}
       {item.oldPath ? (
         <Text style={styles.meta} numberOfLines={1}>
-          {t('components.diffReviewFileSummary.renamedFrom', 'Renamed from {{oldPath}}', {
-            oldPath: item.oldPath
-          })}
+          {/* Why: a copy, or the unstaged edit of a staged rename, also carries oldPath but is not a rename. */}
+          {item.status === 'renamed'
+            ? t('components.diffReviewFileSummary.renamedFrom', 'Renamed from {{oldPath}}', {
+                oldPath: item.oldPath
+              })
+            : t('sourceControl.fileRows.renamedFrom', 'from {{path}}', { path: item.oldPath })}
         </Text>
       ) : null}
       {fileNotes.length > 0 ? (
@@ -139,6 +142,7 @@ export function ViewedCheckbox({
       hitSlop={spacing.md}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: viewed }}
+      aria-checked={viewed}
       accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => [styles.box, viewed && styles.boxChecked, pressed && pressedStyle]}
     >

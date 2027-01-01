@@ -4,7 +4,8 @@ import {
 } from '../mcp-apps/native-chat-mcp-app-chat'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatWaitingAgentMailRowsContext } from '../queue/NativeChatWaitingAgentMailActions'
-import { slackPeopleOf } from '#shared/connectors/slack-mention-tokens'
+import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
+import { chatPeopleSeed, slackPeopleOf } from '#shared/connectors/slack-mention-tokens'
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   projectionBesideStreamedText,
@@ -85,6 +86,7 @@ export function NativeChatSubagentTranscripts({
   transport,
   workflowAgents,
   hostClockOffsetMs = 0,
+  askers,
   ...props
 }: React.ComponentProps<typeof NativeChatMessageList> & {
   /** The chat's status pane key, which also names it to the sidebar's subagent rows. */
@@ -96,6 +98,7 @@ export function NativeChatSubagentTranscripts({
   workflowAgents?: NativeChatWorkflowAgentSource
   /** Client minus host clock, for the rows' running times; a workflow agent's bring their own. */
   hostClockOffsetMs?: number
+  askers?: AgentSessionHistoryPage['askers']
 }): React.JSX.Element {
   const mcpAppChat = useNativeChatMcpAppChat(
     transport,
@@ -158,7 +161,8 @@ export function NativeChatSubagentTranscripts({
         : { ...props.session, messages: mainMessages },
     [mainMessages, props.session]
   )
-  const slackPeople = useMemo(() => slackPeopleOf(mainMessages), [mainMessages])
+  const seed = useMemo(() => chatPeopleSeed(askers), [askers])
+  const slackPeople = useMemo(() => slackPeopleOf(mainMessages, seed), [mainMessages, seed])
   const mainRef = useRef<HTMLDivElement>(null)
   const sheetView = useCallback(
     () =>

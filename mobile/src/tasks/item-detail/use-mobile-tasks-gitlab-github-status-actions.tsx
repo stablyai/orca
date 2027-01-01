@@ -151,7 +151,9 @@ export function useMobileTasksGitlabGithubStatusActions<Model extends StatusActi
           err instanceof Error
             ? err.message
             : translate('tasks.projectBoard.updateStatusFailed', 'Failed to update status'),
-          item
+          item,
+          undefined,
+          changed.status
         )
       } finally {
         finish()

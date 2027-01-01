@@ -10,7 +10,7 @@ import {
   type BotItemWalk
 } from '../../../../src/shared/bots/items/bot-item-walk'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { afterNeedsYouAnswers } from './needs-you-held-answers'
+import { flushNeedsYouAnswers } from './needs-you-held-answers'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import { failToast } from '../../components/feedback/fail-toast'
 
@@ -101,13 +101,13 @@ export function usePhoneBotItemWalk({
   }
 
   return {
-    /** Opens `item` from the list, with `walk` its section as it shows now; null: no walk. Its held
-     *  Needs you answer goes first, so its page never asks it again. */
-    open: ({ uid }: BotItem, walk: BotItemWalk | null) =>
-      afterNeedsYouAnswers(() => {
-        setOpen(walk ? { from: uid, uid, walk } : null)
-        pager.open(`item:${uid}`)
-      }),
+    /** Opens `item` from the list, with `walk` its section as it shows now; null: no walk. The
+     *  answers held on the list go now, as their Undo is out of sight. */
+    open: ({ uid }: BotItem, walk: BotItemWalk | null) => {
+      void flushNeedsYouAnswers()
+      setOpen(walk ? { from: uid, uid, walk } : null)
+      pager.open(`item:${uid}`)
+    },
     /** The item shown on the page opened on `from`, and its stepper; none without a walk. */
     shown: (from: string): { uid: string; stepper: PhoneBotItemStepper | null } => {
       if (open?.from !== from) {

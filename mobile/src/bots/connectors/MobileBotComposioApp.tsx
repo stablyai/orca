@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react-native'
 import { errorMessage } from '#shared/errors/error-message'
+import { AppLogo } from '../../components/icons/AppLogo'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
@@ -14,7 +15,7 @@ import {
 } from '../../session/native-chat/transcript/bot-cards/mobile-composio-operations'
 import { rereadMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { AppLogo, type ComposioScope } from './MobileBotComposio'
+import type { ComposioScope } from './MobileBotComposio'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { failToast } from '../../components/feedback/fail-toast'
 
@@ -81,7 +82,7 @@ export function MobileBotComposioApp(
       {props.banner}
       <SettingsSection first>
         <ListRow
-          leading={<AppLogo slug={connection.app} size={20} />}
+          leading={<AppLogo slug={connection.app} />}
           title={
             connection.status !== 'active'
               ? connection.label

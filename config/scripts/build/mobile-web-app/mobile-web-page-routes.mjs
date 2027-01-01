@@ -16,6 +16,8 @@ const DIRECT_PAIRINGS_GRANT = 'native.pairings.installations'
 const ANNOUNCE_GRANT = 'native.a11y.announce'
 // Every route follows the iOS edge swipe and goes Back itself; an older or Android shell sends `back`.
 const BACK_SWIPE_PROGRESS_GRANT = 'backSwipeProgress'
+// The screen's buttons stand in the iPhone Duo's side strip; without it (an older app) they stay in its bar.
+const SIDE_STRIP_GRANT = 'sideStrip'
 
 // What an app page asks the app itself to do.
 const APP_GRANTS = ['navigate', 'storage', 'externalLink', 'haptics', 'native.app.act']
@@ -25,17 +27,19 @@ export const MOBILE_WEB_APP_PAGE_ROUTES = [
   // New bot takes photos and copies as a computer's list does.
   {
     pathname: '/',
-    grants: APP_GRANTS,
+    grants: [...APP_GRANTS, 'native.clipboard.write', 'native.clipboard.read'],
     optionalGrants: [
-      'native.clipboard.write',
-      'native.clipboard.read',
+      // On an opened iPhone Duo a computer's chats stand beside Home, and dictate and attach there.
+      ...LAUNCHER_DICTATION_GRANTS,
+      'native.media.name',
+      'native.media.skipped',
+      'native.image.act',
       'native.media.pick',
       'native.media.read',
       'native.media.release',
       'native.link.open',
       ANNOUNCE_GRANT,
-      // The tab bar stands in the iPhone Duo's side strip.
-      'sideStrip',
+      SIDE_STRIP_GRANT,
       DIRECT_PAIRINGS_GRANT
     ]
   },
@@ -52,7 +56,11 @@ export const MOBILE_WEB_APP_PAGE_ROUTES = [
     '/notifications',
     '/voice-settings',
     '/about'
-  ].map((pathname) => ({ pathname, grants: APP_GRANTS, optionalGrants: ['native.link.open'] }))
+  ].map((pathname) => ({
+    pathname,
+    grants: APP_GRANTS,
+    optionalGrants: ['native.link.open', SIDE_STRIP_GRANT]
+  }))
 ]
 
 const DECLARED_PAGE_ROUTES = [
@@ -271,6 +279,8 @@ export const MOBILE_WEB_PAGE_ROUTES = DECLARED_PAGE_ROUTES.map((route) => ({
     ...(route.optionalGrants ?? []),
     DIRECT_PAIRINGS_GRANT,
     ANNOUNCE_GRANT,
-    BACK_SWIPE_PROGRESS_GRANT
+    BACK_SWIPE_PROGRESS_GRANT,
+    // The launcher is a see-through sheet over another screen, whose rail stays in view beside it.
+    ...(route.pathname === '/h/[hostId]/new-workspace' ? [] : [SIDE_STRIP_GRANT])
   ]
 }))

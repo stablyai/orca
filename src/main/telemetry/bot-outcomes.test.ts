@@ -477,26 +477,29 @@ describe('bot outcome telemetry invariants', () => {
       transcriptsOn: true,
       elapsedMs: 50
     }
-    // Pure keep-only and zero-work completed runs are omitted.
+    // Routine clean completed runs (with or without deletions) and skipped_no_nested_parents are omitted.
     reportChatHistoryCleanupRun({
       ...base,
       outcome: 'completed',
       telemetry: mkTel({ claude: { deleted: 0, bytes: 0, kept: 12, failed: 0 } })
     })
-    reportChatHistoryCleanupRun({ ...base, outcome: 'completed', telemetry: mkTel() })
-    reportChatHistoryCleanupRun({ ...base, outcome: 'completed' })
-    reportChatHistoryCleanupRun({ ...base, outcome: 'skipped_no_nested_parents' })
-    expect(evs('chat_history_cleanup_run')).toHaveLength(0)
-    // Deletions, per-agent failures, and non-completed outcomes are all preserved at 100%.
     reportChatHistoryCleanupRun({
       ...base,
       outcome: 'completed',
       telemetry: mkTel({ codex: { deleted: 1, bytes: 1024, kept: 3, failed: 0 } })
     })
+    reportChatHistoryCleanupRun({ ...base, outcome: 'completed', telemetry: mkTel() })
+    reportChatHistoryCleanupRun({ ...base, outcome: 'completed' })
+    reportChatHistoryCleanupRun({ ...base, outcome: 'skipped_no_nested_parents' })
+    expect(evs('chat_history_cleanup_run')).toHaveLength(0)
+    // Partial failures, per-agent failures, and non-completed outcomes are all preserved at 100%.
     reportChatHistoryCleanupRun({
       ...base,
       outcome: 'completed',
-      telemetry: mkTel({ orcaChats: { deleted: 0, bytes: 0, kept: 1, failed: 1 } })
+      telemetry: mkTel({
+        codex: { deleted: 1, bytes: 1024, kept: 3, failed: 0 },
+        orcaChats: { deleted: 0, bytes: 0, kept: 1, failed: 1 }
+      })
     })
     reportChatHistoryCleanupRun({ ...base, outcome: 'failed' })
     reportChatHistoryCleanupRun({ ...base, outcome: 'timed_out' })
@@ -517,8 +520,7 @@ describe('bot outcome telemetry invariants', () => {
         e.orca_chats_failed_bucket
       ]),
       [
-        ['completed', '1_10', '0'],
-        ['completed', '0', '1_10'],
+        ['completed', '1_10', '1_10'],
         ['failed', '0', '0'],
         ['timed_out', '0', '0'],
         ['skipped_catalog_incomplete', '0', '0'],

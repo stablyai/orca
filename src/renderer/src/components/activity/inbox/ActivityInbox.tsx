@@ -126,7 +126,7 @@ export default function ActivityInbox({
     () => recomputeOn([bots, lineage, folders, worktreeRows, detectedRows], () => new WeakMap()),
     [bots, lineage, folders, worktreeRows, detectedRows]
   )
-  const { entries: agentEntries, hiddenUnread } = useMemo(
+  const agentEntries = useMemo(
     () => agentEntriesOf(allThreads, bots, agentEntryCache),
     [allThreads, bots, agentEntryCache]
   )
@@ -232,11 +232,11 @@ export default function ActivityInbox({
   const agentThreads = useMemo(() => agentEntries.map((entry) => entry.thread), [agentEntries])
   // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it.
   const markAllReadThreads = useMemo(
-    () => [
-      ...agentEntries.filter((entry) => !entry.todo).map((entry) => entry.thread),
-      ...hiddenUnread
-    ],
-    [agentEntries, hiddenUnread]
+    () =>
+      entries.flatMap((entry) =>
+        entry.kind === 'agent' && isActivityInboxEntryNews(entry) ? [entry.thread] : []
+      ),
+    [entries]
   )
   const threadActions = useActivityThreadActionBindings({
     visibleThreads: agentThreads,

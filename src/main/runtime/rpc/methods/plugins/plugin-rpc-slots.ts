@@ -10,6 +10,7 @@ export type PluginRuntimeLoaderOptions = {
 }
 
 export type PluginSystemToggleForRpc = {
+  flushPluginSettings?: () => Promise<void>
   getEnabled: () => boolean
   /** Prior enabled state captured before any in-flight cold enable flipped the setting. */
   getColdEnablePriorEnabled?: () => boolean

@@ -83,14 +83,16 @@ export async function connectCandidateRustPtyHost(params: {
     return client
   }
   const endpoint = resolveDetachedRustPtyHostEndpoint(params.detachedRuntimeDir)
+  let launchedHostPid: number | null = null
   const connectDetached = async (): Promise<RustPtyHostClient> => {
-    await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
+    launchedHostPid = await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
       wrapLaunch: params.wrapLaunch
     })
     return RustPtyHostClient.connectDetached({
       endpoint,
       binaryPath: params.binaryPath,
       claimController: false,
+      retainReplayBuffers: false,
       // Match HOST_READY_TIMEOUT_MS on cold start so Gatekeeper/Defender scans don't downgrade to a private host.
       timeoutMs: 8_000,
       onClosed: handleClosed
@@ -101,6 +103,7 @@ export async function connectCandidateRustPtyHost(params: {
     client = connected
     if (
       connected.hostPid !== null &&
+      connected.hostPid !== launchedHostPid &&
       (await params.retireOrphanedHost?.(connected.hostPid, () => connected.shutdown()))
     ) {
       client = await connectDetached()
@@ -154,6 +157,7 @@ export async function adoptDetachedRustPtyHost(params: {
       claimController: params.claimController,
       handoverId: params.handoverId,
       startBuffered: params.startBuffered,
+      retainReplayBuffers: false,
       onClosed: () => {
         if (client) {
           params.onClosed(client)
