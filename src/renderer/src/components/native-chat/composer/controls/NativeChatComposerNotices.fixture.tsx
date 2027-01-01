@@ -6,7 +6,10 @@ import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-se
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { structuredAgentSessionStartFailureRowIdentity } from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { useNativeChatStartFailureNotice } from '../../messages/notices/use-native-chat-start-failure-notice'
 import { structuredSessionNotices } from '../../messages/notices/native-chat-structured-session-notices'
 import { structuredAgentSessionReadFailureNotice } from '../../messages/notices/structured-agent-session-read-failure-notice'
@@ -314,13 +317,19 @@ const nextMessage: AgentJournalRenderItem = {
   observedAt: 2,
   body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Try again' }] }
 }
+const NO_SUBMISSIONS: readonly AgentJournalSubmission[] = []
 const fixtureHost = { hostLabel: null, remoteHost: false }
 
-function StartFailure({ items }: { items: readonly AgentJournalRenderItem[] }) {
+function StartFailure({
+  items,
+  phase = null
+}: {
+  items: readonly AgentJournalRenderItem[]
+  phase?: 'starting' | 'ready' | null
+}) {
   const notice = useNativeChatStartFailureNotice({
-    journalItems: items,
-    submissions: [],
-    agentUp: false,
+    live: { items, submissions: NO_SUBMISSIONS },
+    phase,
     agentName: 'Antigravity',
     host: fixtureHost
   })

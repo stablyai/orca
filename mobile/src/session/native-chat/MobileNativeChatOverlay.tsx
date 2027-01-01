@@ -145,7 +145,10 @@ export function MobileNativeChatOverlayContent({
   const { rows: folded, startFailure } = useMobileNativeChatStartFailure(
     projected,
     session.messages,
-    controller.nativeChatTurnJournal
+    {
+      structured: controller.nativeChatTurnJournal !== null,
+      failedId: controller.nativeChatStartFailureId
+    }
   )
   const taskList = useMobileNativeChatDockedTaskList(folded, controller.nativeChatTurnJournal)
   const streaming = controller.nativeChatStreamingText ?? null

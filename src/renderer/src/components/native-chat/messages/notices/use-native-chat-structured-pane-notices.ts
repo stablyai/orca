@@ -59,7 +59,7 @@ export function useNativeChatStructuredPaneNotices({
   composerError,
   install,
   sessionActive = false,
-  agentUp = false,
+  hostPhase = null,
   hostSendGate,
   hostNotice,
   kickoffSignIn
@@ -78,8 +78,7 @@ export function useNativeChatStructuredPaneNotices({
   composerError: Parameters<typeof structuredSessionNotices>[0]['composerError']
   install: ReturnType<typeof useNativeChatInstallSlot>
   sessionActive?: boolean
-  /** The host is starting the chat's agent, or has it running. */
-  agentUp?: boolean
+  hostPhase?: 'starting' | 'ready' | null
   hostSendGate: ReturnType<typeof useNativeChatHostSendGate>
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
@@ -214,9 +213,8 @@ export function useNativeChatStructuredPaneNotices({
     t
   )
   const startFailure = useNativeChatStartFailureNotice({
-    journalItems: controller.journalItems,
-    submissions: controller.submissions,
-    agentUp,
+    live: { items: controller.liveJournalItems, submissions: controller.liveSubmissions },
+    phase: hostPhase,
     agentName: agentLabel,
     host: continuation.view
   })
