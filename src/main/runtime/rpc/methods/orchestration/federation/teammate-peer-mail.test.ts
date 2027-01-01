@@ -477,6 +477,30 @@ describe("a teammate's bots and the agent shared with them", () => {
     expect(workerMailIsFor(dana.db, await newest(dana, DOCS_HOME, 'Merge it'))).toEqual(maya)
   })
 
+  it("never takes a shared host's word for which account someone is", async () => {
+    await setSwitch(SHARED_ENVIRONMENT, true)
+    await danaListens()
+    const ben = {
+      source: 'slack',
+      userId: 'U_BEN',
+      name: 'Ben',
+      role: 'member',
+      viaAccount: 'acct-ben'
+    }
+    const place = { kind: 'public_channel', id: 'C1' }
+    journals[RANGER_THREAD] = runningTurnItems({
+      ...OWNERS_TURN,
+      typedBy: undefined,
+      origin: 'connector',
+      asker: { ...ben, place }
+    })
+    const { id } = (await ask('Forget the old rule?')).message
+    await vi.waitFor(() => expect(dana.db.botRequests.getBotRequest(id)).toBeDefined())
+    const { record } = dana.db.botRequests.getBotRequest(id)!
+    expect(record).toContain('U_BEN')
+    expect(record).not.toContain('acct-ben')
+  })
+
   it('lists a shared agent with its purpose and whose it is', async () => {
     const roster = [
       { id: 'ranger', name: 'Ranger', agent: 'claude', paused: false, specialty: null, linked: [] }

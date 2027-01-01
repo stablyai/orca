@@ -123,8 +123,8 @@ export async function deliverPeerMailToBot(
         routing: { run: undefined },
         messageId: params.messageId,
         senderSnapshot,
-        carriedAskers: readPeerMailAskers(params.askers ?? [], !teammate),
-        carriedIsFor: readPeerMailAskers(params.isFor ?? [], !teammate),
+        carriedAskers: readPeerMailAskers(params.askers ?? [], !teammateAsker),
+        carriedIsFor: readPeerMailAskers(params.isFor ?? [], !teammateAsker),
         ...(teammate ? { teammate: { accountId: teammate.accountId } } : {}),
         ...(pulled?.sharedBy ? { sharedBy: pulled.sharedBy } : {}),
         // Who it is from, either side of the pairing: a server this computer pulls from by this
