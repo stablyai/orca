@@ -19,6 +19,8 @@ export type BotSidebarSortBy = (typeof BOT_SIDEBAR_SORT_CHOICES)[number]['id']
 /** The Bots section's "Bot options": how this computer's bots list, on desktop and on a paired phone. */
 export type BotSidebarView = {
   sortBy: BotSidebarSortBy
+  /** In Recent order, show the least recently active rows first. */
+  oldestFirst?: boolean
   hidePausedBots: boolean
   /** Bots with nothing running, waiting on the owner, or unread drop off; groups stay. */
   hideSleepingBots: boolean
@@ -67,6 +69,7 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   const sortBy = BOT_SIDEBAR_SORT_CHOICES.find((choice) => choice.id === saved.sortBy)?.id
   return {
     sortBy: sortBy ?? DEFAULT_BOT_SIDEBAR_VIEW.sortBy,
+    ...(saved.oldestFirst === true ? { oldestFirst: true } : {}),
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
     hideSharedBots: saved.hideSharedBots === true,
@@ -74,6 +77,13 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     hideSleepingWorkers: saved.hideSleepingWorkers === true,
     workerDisplay: normalizeWorkerDisplay(saved.workerDisplay)
   }
+}
+
+/** The effective sort choice; a remembered direction matters only in Recent. */
+export function botSidebarSortKey(
+  view: Pick<BotSidebarView, 'sortBy' | 'oldestFirst'>
+): BotSidebarSortBy | 'recent-oldest-first' {
+  return view.sortBy === 'recent' && view.oldestFirst === true ? 'recent-oldest-first' : view.sortBy
 }
 
 /** How many filters are on, for the button's badge. */
@@ -172,11 +182,12 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
       activityAt: botSidebarEntryRecency(entry, activityAt)
     }
   })
+  const direction = view.sortBy === 'recent' && view.oldestFirst ? -1 : 1
   return ranked
     .sort(
       (left, right) =>
         left.priority - right.priority ||
-        right.activityAt - left.activityAt ||
+        direction * (right.activityAt - left.activityAt) ||
         left.index - right.index
     )
     .map(({ entry }) => entry)
