@@ -38214,6 +38214,13 @@
     "queued": "Kuyrukta",
     "readyForReview": "İncelemeye hazır olarak işaretle",
     "resolveComments": "Yorumları çöz",
-    "resolveConflicts": "Çakışmaları çöz"
+    "resolveConflicts": "Çakışmaları çöz",
+    "copyLink": "Bağlantıyı kopyala",
+    "copyLinkFailed": "Bağlantı kopyalanamadı",
+    "editTitle": "Başlığı düzenle",
+    "linkCopied": "Bağlantı kopyalandı",
+    "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
+    "openedAt": "Açıldı: {{date}}",
+    "refreshing": "Yenileniyor…"
   }
 }
