@@ -287,6 +287,8 @@ describe('redactLocalPaths before Chinese and Japanese text', () => {
     [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada Lovelace/x.md`, 'x.md'],
     [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada (Lovelace)/x.md`, 'x.md'],
     ['/Users/ada/报告（终稿）/x.md', 'x.md'],
+    ['见 /Users/ada/客户，机密/计划。旧/x.md，登录/注册没过', '见 x.md，登录/注册没过'],
+    [String.raw`D:\客户、机密\x.md、/tmp/报告：终稿/y.md`, 'x.md、y.md'],
     ['`/Users/ada/v1.0，终稿/x.md`', '`x.md`'],
     ['`cat /Users/ada/客户，机密/计划/x.md`', '`cat x.md`'],
     ['"/Users/ada/a.md、/Users/ada/客户，机密/x.md"', '"a.md、x.md"'],
