@@ -34,6 +34,9 @@ const sending = new Set<string>()
 /** By group: a post whose words wait for the chat host to start is not overtaken by a later one. */
 const preparingWords = new Map<string, Promise<void>>()
 
+/** By group and computer: a post whose files are still being copied is not overtaken by a later one. */
+const handingOver = new Map<string, Promise<void>>()
+
 /** Whether this ask's mail is being handed over now; one stored as sending that is not may or may
  *  not have reached its computer. */
 export function isRemoteAskInFlight(requestId: string): boolean {
@@ -217,7 +220,7 @@ export async function deliverRemoteAsks(
     const machine = groups.runtime.parts.host.readMachineName()
     const ensureHost = () =>
       groups.runtime.parts.chatHost.ensureStructuredAgentSessionHost({ refuseDuringShutdown: true })
-    const words = await runKeyedSerializedOperation(preparingWords, message.groupId, async () => ({
+    const preparing = runKeyedSerializedOperation(preparingWords, message.groupId, async () => ({
       summary: await remoteQuestionSummary(message, ensureHost),
       questions: new Map(
         await Promise.all(
@@ -228,19 +231,28 @@ export async function deliverRemoteAsks(
         )
       )
     }))
-    await Promise.all(
-      [...Map.groupBy(asks, (ask) => ask.environmentId)].map(
-        async ([environmentId, computerAsks]) => {
-          let server: Awaited<ReturnType<typeof requireRemoteComputer>>
-          try {
-            server = await requireRemoteComputer(groups, environmentId)
-          } catch (error) {
-            const refused = refusedAsk(error)
+    // Each computer's place in line is taken now, before anything is waited for.
+    const handOvers = [...Map.groupBy(asks, (ask) => ask.environmentId)].map(
+      ([environmentId, computerAsks]) => {
+        // Reached outside the line, so posts to a computer that is off fail together.
+        const reaching = requireRemoteComputer(groups, environmentId).then(
+          (server) => ({ server }),
+          (error: unknown) => ({ refused: refusedAsk(error) })
+        )
+        const line = `${message.groupId}:${environmentId}`
+        return runKeyedSerializedOperation(handingOver, line, async () => {
+          const words = await preparing
+          const reached = await reaching
+          if ('refused' in reached) {
             for (const ask of computerAsks) {
-              await settleAsk(groups, message, ask.requestId, { state: 'failed', ...refused })
+              await settleAsk(groups, message, ask.requestId, {
+                state: 'failed',
+                ...reached.refused
+              })
             }
             return
           }
+          const { server } = reached
           const conversation = groups.runtime.parts.orchestration
             .getOrchestrationDb()
             .peerMail.openHomePeerMailConversation({
@@ -286,9 +298,10 @@ export async function deliverRemoteAsks(
             // Its answers come back on this conversation, even when only the acknowledgement was lost.
             groups.runtime.parts.mail.ensureOrchestrationPeerMailRelay(server.environmentId)
           }
-        }
-      )
+        })
+      }
     )
+    await Promise.all([preparing, ...handOvers])
   } finally {
     for (const ask of asks) {
       sending.delete(ask.requestId)

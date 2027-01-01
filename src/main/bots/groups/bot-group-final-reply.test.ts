@@ -236,6 +236,7 @@ function pairedRoom() {
   const delivered: PeerCall[] = []
   const uploaded: string[] = []
   const reached = vi.fn()
+  const uploading = vi.fn()
   Object.assign(groups.runtime.parts, {
     host: {
       readMachineName: () => 'Studio',
@@ -260,6 +261,7 @@ function pairedRoom() {
     ) => {
       if (method.endsWith('uploadStart')) {
         uploaded.push(params.name)
+        await uploading()
       }
       if (method === 'status.get') {
         await reached()
@@ -309,7 +311,18 @@ function pairedRoom() {
     store.messages(groupId).flatMap((line) => (line.mentioned ? [line.text] : []))
   const settled = () =>
     vi.waitFor(() => expect([groups.queues.size, groups.deliveries.size]).toEqual([0, 0]))
-  return { groups, store, groupId, delivered, uploaded, reached, answer, handOffs, settled }
+  return {
+    groups,
+    store,
+    groupId,
+    delivered,
+    uploaded,
+    reached,
+    uploading,
+    answer,
+    handOffs,
+    settled
+  }
 }
 
 it('hands a turn to and from a member on another computer once, until the room is stopped', async () => {
@@ -415,4 +428,24 @@ it('sends the file a post names, not one whose name lacks its last mark', async 
   await vi.waitFor(() => expect(delivered).toHaveLength(2))
   expect(delivered[1].body).toContain(`@Atlas read plan.pdf! then @${STORED}`)
   expect(delivered[1].body).toContain("weren't sent to you: plan.pdf")
+})
+
+it('keeps posts to a member on another computer in order while a file is copied', async () => {
+  const { groups, store, groupId, delivered, reached, uploading } = pairedRoom()
+  const directory = mkdtempSync(join(tmpdir(), 'orca-room-file-'))
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
+  const plan = join(directory, 'plan.pdf')
+  writeFileSync(plan, 'plan')
+  const copied = Promise.withResolvers<void>()
+  uploading.mockReturnValue(copied.promise)
+  const { revision } = store.get(groupId)
+  const first = `@Atlas sum up ${formatNativeChatFileReference(plan)}`
+  await groups.send({ groupId, messageId: 'first', revision, text: first }, { local: true })
+  await vi.waitFor(() => expect(uploading).toHaveBeenCalled())
+  await groups.send({ groupId, messageId: 'second', revision, text: '@Atlas only the end' })
+  await vi.waitFor(() => expect(reached).toHaveBeenCalledTimes(2))
+  setImmediate(copied.resolve)
+  await vi.waitFor(() => expect(delivered).toHaveLength(2))
+  const asked = (id: string) => store.message(id)?.remoteAsks?.[0].requestId
+  expect(delivered.map(({ messageId }) => messageId)).toEqual([asked('first'), asked('second')])
 })
