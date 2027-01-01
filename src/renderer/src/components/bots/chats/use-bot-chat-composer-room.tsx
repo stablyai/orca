@@ -16,6 +16,7 @@ import {
   selectRemoteMentionBots
 } from '#shared/bots/chats/bot-mention-targets'
 import {
+  refreshUnresolvedPairedServerHosts,
   usePairedServerClientHosts,
   usePairedServerOutboundHosts
 } from '../hosts/use-paired-server-client-mentions'
@@ -98,7 +99,12 @@ function useBotChatComposerRoomState(
     }
     return {
       withFiles: true,
-      opened: refreshBotPurposes,
+      opened: () => {
+        void refreshBotPurposes()
+        if (hostId && hostId !== LOCAL_EXECUTION_HOST_ID) {
+          refreshUnresolvedPairedServerHosts()
+        }
+      },
       mentions: listed.map((bot) => {
         const own = self !== null && isSameBot(bot, self)
         const detail = own ? undefined : purposes.get(botRefKey(bot))

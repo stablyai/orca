@@ -2,7 +2,7 @@
 // server's chat lists the agents of every host paired to that server, an ask card finds the host
 // it waits on, and Settings shows each host's switches.
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { z } from 'zod'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -12,14 +12,20 @@ import {
   PairedServerServersResult,
   type PairedServerListItem
 } from '#shared/rpc-contract/paired-server-asks-params'
+import { readLiveBotHostIds } from '@/lib/bot-catalog-snapshot'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { createPairedServerHostStore } from '#shared/bots/hosts/paired-server-host-store'
+import {
+  createUnresolvedProbeRefresher,
+  type UnresolvedProbeRefresher
+} from '#shared/bots/hosts/paired-server-probe-refresh'
 import { botMentionServer } from './bot-mention-server'
 import {
   outboundServersOfHost,
   resolvePairedServerClients,
+  unresolvedOutboundProbeHosts,
   verifiedOneWayOutboundServers,
   type PairedServerHostRead
 } from './paired-server-host-match'
@@ -30,7 +36,9 @@ const HostStatus = z.object({
   hostDescriptor: z.looseObject({ installationId: z.string() }).nullish()
 })
 
-const store = createPairedServerHostStore<ExecutionHostId>({
+type DesktopHostReadMeta = { serversRead: boolean }
+
+const store = createPairedServerHostStore<ExecutionHostId, DesktopHostReadMeta>({
   canRead: readsPairedServerAsks,
   onError: (_hostId, error) => console.error('Failed to read an agent host’s pairings:', error)
 })
@@ -39,7 +47,7 @@ const store = createPairedServerHostStore<ExecutionHostId>({
 async function readHost(
   hostId: ExecutionHostId,
   kept: PairedServerHostRead | undefined
-): Promise<{ read: PairedServerHostRead; complete: boolean }> {
+): Promise<{ read: PairedServerHostRead; complete: boolean; meta: DesktopHostReadMeta }> {
   const target = botHostTarget(hostId)
   const [status, servers] = await Promise.allSettled([
     callRuntimeRpc(target, 'status.get', {}).then(
@@ -64,12 +72,15 @@ async function readHost(
       console.error('Failed to read an agent host’s pairings:', half.reason)
     }
   }
+  const serversList = servers.status === 'fulfilled' ? servers.value : (kept?.servers ?? [])
+  const serversRead = servers.status === 'fulfilled'
   return {
     read: {
       installationId: status.status === 'fulfilled' ? status.value : (kept?.installationId ?? null),
-      servers: servers.status === 'fulfilled' ? servers.value : (kept?.servers ?? [])
+      servers: serversList
     },
-    complete: servers.status === 'fulfilled'
+    complete: serversRead && !serversList.some((entry) => entry.supported === null),
+    meta: { serversRead }
   }
 }
 
@@ -83,9 +94,23 @@ export function showPairedServerAccess(
   store.updateServerAccess(hostId, environmentId, access)
 }
 
+function requestPairedServerHostAsync(hostId: ExecutionHostId, fresh = false): Promise<void> {
+  return store.request(hostId, (kept) => readHost(hostId, kept?.read), { fresh })
+}
+
 /** Reads `hostId`'s pairings unless a recent read stands; `fresh` re-reads after a change made here. */
 export function requestPairedServerHost(hostId: ExecutionHostId, fresh = false): void {
-  void store.request(hostId, (kept) => readHost(hostId, kept?.read), { fresh })
+  void requestPairedServerHostAsync(hostId, fresh)
+}
+
+/** Re-reads live hosts whose pairing snapshot still has an unsettled probe or failed `servers` read;
+ *  settled snapshots within the cache TTL are skipped with zero RPCs. */
+export function refreshUnresolvedPairedServerHosts(): void {
+  for (const hostId of readLiveBotHostIds()) {
+    if (store.getEntry(hostId)?.complete === false) {
+      requestPairedServerHost(hostId)
+    }
+  }
 }
 
 const NO_READS: ReadonlyMap<ExecutionHostId, PairedServerHostRead> = new Map()
@@ -144,11 +169,32 @@ export function usePairedServerClientHosts(
 }
 
 const NO_OUTBOUND: ReadonlyMap<ExecutionHostId, string> = new Map()
+const NO_UNRESOLVED_HOSTS: readonly ExecutionHostId[] = []
+
+function collectIncompleteHosts(
+  localHostId: ExecutionHostId,
+  outbound: ReadonlyMap<ExecutionHostId, string>
+): ReadonlySet<ExecutionHostId> | undefined {
+  let incomplete: Set<ExecutionHostId> | undefined
+  if (store.getEntry(localHostId)?.meta?.serversRead === false) {
+    incomplete = new Set([localHostId])
+  }
+  for (const desktopHostId of outbound.keys()) {
+    if (store.getEntry(desktopHostId)?.meta?.serversRead === false) {
+      if (!incomplete) {
+        incomplete = new Set()
+      }
+      incomplete.add(desktopHostId)
+    }
+  }
+  return incomplete
+}
 
 /** For a chat on a paired server: the other servers that server is paired to outbound, mapped from
  *  this app's host id to that server's own environment id. With `requireVerifiedInbound: true`
  *  (for picker listing and new tokens), omits peers whose inbound pairing read has not settled
- *  as one-way so bidirectional peers keep `@client:` approval holds. */
+ *  as one-way so bidirectional peers keep `@client:` approval holds, and schedules bounded
+ *  backing-off refreshes while a capability probe (`supported: null`) is still settling. */
 export function usePairedServerOutboundHosts(
   hostId: ExecutionHostId | null,
   options?: { requireVerifiedInbound?: boolean }
@@ -158,39 +204,69 @@ export function usePairedServerOutboundHosts(
   const live = useLiveBotHostIds(wanted)
   const reads = usePairedServerHosts(wanted)
   const requireVerified = options?.requireVerifiedInbound === true
-  return useMemo(() => {
+  const { outbound, unresolvedHosts } = useMemo(() => {
     if (!hostId || !environmentId) {
-      return NO_OUTBOUND
+      return { outbound: NO_OUTBOUND, unresolvedHosts: NO_UNRESOLVED_HOSTS }
     }
     const preferred = live.length > 0 ? new Set(live) : undefined
-    const outbound = outboundServersOfHost(
+    const full = outboundServersOfHost(
       reads.get(LOCAL_EXECUTION_HOST_ID),
       reads.get(hostId),
       hostId,
       preferred
     )
-    if (outbound.size === 0) {
-      return NO_OUTBOUND
+    if (full.size === 0) {
+      return { outbound: NO_OUTBOUND, unresolvedHosts: NO_UNRESOLVED_HOSTS }
     }
     if (!requireVerified) {
-      return outbound
+      return { outbound: full, unresolvedHosts: NO_UNRESOLVED_HOSTS }
     }
-    let incompleteHosts: Set<ExecutionHostId> | undefined
-    for (const desktopHostId of outbound.keys()) {
-      if (store.getEntry(desktopHostId)?.complete === false) {
-        if (!incompleteHosts) {
-          incompleteHosts = new Set()
-        }
-        incompleteHosts.add(desktopHostId)
-      }
-    }
+    const incompleteHosts = collectIncompleteHosts(LOCAL_EXECUTION_HOST_ID, full)
     const verified = verifiedOneWayOutboundServers({
-      outboundServers: outbound,
+      outboundServers: full,
       reads,
       localHostId: LOCAL_EXECUTION_HOST_ID,
       serverHostId: hostId,
       incompleteHosts
     })
-    return verified.size > 0 ? verified : NO_OUTBOUND
+    const unresolved = unresolvedOutboundProbeHosts({
+      outboundServers: full,
+      reads,
+      localHostId: LOCAL_EXECUTION_HOST_ID,
+      serverHostId: hostId,
+      incompleteHosts
+    })
+    return {
+      outbound: verified.size > 0 ? verified : NO_OUTBOUND,
+      unresolvedHosts: unresolved.length > 0 ? unresolved : NO_UNRESOLVED_HOSTS
+    }
   }, [reads, live, hostId, environmentId, requireVerified])
+
+  const refresherRef = useRef<UnresolvedProbeRefresher | null>(null)
+  useEffect(() => {
+    if (!requireVerified || !wanted) {
+      return
+    }
+    const refresher = createUnresolvedProbeRefresher({
+      onRefresh: (hosts) =>
+        Promise.all(hosts.map((targetHostId) => requestPairedServerHostAsync(targetHostId))).then(
+          () => undefined
+        )
+    })
+    refresherRef.current = refresher
+    return () => {
+      refresher.dispose()
+      if (refresherRef.current === refresher) {
+        refresherRef.current = null
+      }
+    }
+  }, [requireVerified, wanted])
+
+  useEffect(() => {
+    if (requireVerified && wanted) {
+      refresherRef.current?.sync(unresolvedHosts)
+    }
+  }, [requireVerified, wanted, unresolvedHosts])
+
+  return outbound
 }

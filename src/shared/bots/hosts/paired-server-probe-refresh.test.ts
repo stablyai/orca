@@ -1,0 +1,254 @@
+import { describe, expect, it } from 'vitest'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
+import type { PairedServerListItem } from '../../rpc-contract/paired-server-asks-params'
+import {
+  outboundServersOfHost,
+  resolvePairedServerClients,
+  unresolvedOutboundProbeHosts,
+  verifiedOneWayOutboundServers,
+  type PairedServerHostRead
+} from './paired-server-host-match'
+import {
+  createUnresolvedProbeRefresher,
+  UNRESOLVED_PROBE_RETRY_DELAYS_MS
+} from './paired-server-probe-refresh'
+
+const server = (
+  environmentId: string,
+  serverKey: string | null,
+  supported: boolean | null
+): PairedServerListItem => ({
+  environmentId,
+  serverName: environmentId,
+  serverKey,
+  access: null,
+  supported
+})
+
+const flushMicrotasks = async (): Promise<void> => {
+  for (let i = 0; i < 6; i += 1) {
+    await Promise.resolve()
+  }
+}
+
+function createManualClock() {
+  let nextId = 1
+  const pending = new Map<number, { delayMs: number; run: () => void }>()
+  return {
+    pending,
+    schedule: (run: () => void, delayMs: number): (() => void) => {
+      const id = nextId++
+      pending.set(id, { delayMs, run })
+      return () => {
+        pending.delete(id)
+      }
+    },
+    fireNext: (): number | null => {
+      const first = pending.entries().next()
+      if (first.done) {
+        return null
+      }
+      const [id, task] = first.value
+      pending.delete(id)
+      task.run()
+      return task.delayMs
+    }
+  }
+}
+
+describe('unresolvedOutboundProbeHosts and createUnresolvedProbeRefresher', () => {
+  const HOST_A: ExecutionHostId = 'runtime:mac-a'
+  const HOST_B: ExecutionHostId = 'runtime:mac-b'
+  const serverARead: PairedServerHostRead = {
+    installationId: 'inst-a',
+    servers: [server('a-to-b', 'key-b', null)]
+  }
+
+  it('withholds outbound targets while Server A supported is null, refreshes without live changes, and exposes one-way target once settled', async () => {
+    const clock = createManualClock()
+    const refreshed: (readonly ExecutionHostId[])[] = []
+    let reads = new Map<ExecutionHostId, PairedServerHostRead>([
+      [
+        'local',
+        {
+          installationId: 'inst-mac',
+          servers: [server('mac-a', 'key-a', null), server('mac-b', 'key-b', null)]
+        }
+      ],
+      [HOST_A, serverARead],
+      [HOST_B, { installationId: 'inst-b', servers: [] }]
+    ])
+
+    const compute = () => {
+      const fullOutbound = outboundServersOfHost(reads.get('local'), reads.get(HOST_A), HOST_A)
+      return {
+        verified: verifiedOneWayOutboundServers({
+          outboundServers: fullOutbound,
+          reads,
+          localHostId: 'local',
+          serverHostId: HOST_A
+        }),
+        unresolved: unresolvedOutboundProbeHosts({
+          outboundServers: fullOutbound,
+          reads,
+          localHostId: 'local',
+          serverHostId: HOST_A
+        })
+      }
+    }
+
+    const refresher = createUnresolvedProbeRefresher({
+      schedule: clock.schedule,
+      onRefresh: async (hosts) => {
+        refreshed.push(hosts)
+        // Simulate main-process probe settling on local for mac-a without any live host change.
+        reads = new Map(reads)
+        reads.set('local', {
+          installationId: 'inst-mac',
+          servers: [server('mac-a', 'key-a', true), server('mac-b', 'key-b', null)]
+        })
+      }
+    })
+
+    // Step 1: initial read has supported: null -> fail-closed gate withholds HOST_B, schedules retry for local.
+    const initial = compute()
+    expect(initial.verified).toEqual(new Map())
+    expect(initial.unresolved).toEqual(['local'])
+
+    refresher.sync(initial.unresolved)
+    expect(clock.pending.size).toBe(1)
+
+    // Step 2: first backoff timer fires -> probe settled -> outbound target now exposed and no further timer remains.
+    expect(clock.fireNext()).toBe(UNRESOLVED_PROBE_RETRY_DELAYS_MS[0])
+    await flushMicrotasks()
+
+    const settled = compute()
+    expect([...settled.verified]).toEqual([[HOST_B, 'a-to-b']])
+    expect(settled.unresolved).toEqual([])
+    expect(refreshed).toEqual([['local']])
+
+    refresher.sync(settled.unresolved)
+    expect(clock.pending.size).toBe(0)
+    refresher.dispose()
+  })
+
+  it('keeps bidirectional peer withheld from outbound --on and routes via @client once peer probe settles', async () => {
+    const clock = createManualClock()
+    const refreshed: (readonly ExecutionHostId[])[] = []
+    let reads = new Map<ExecutionHostId, PairedServerHostRead>([
+      [
+        'local',
+        {
+          installationId: 'inst-mac',
+          servers: [server('mac-a', 'key-a', true), server('mac-b', 'key-b', true)]
+        }
+      ],
+      [HOST_A, serverARead],
+      [HOST_B, { installationId: 'inst-b', servers: [server('b-to-a', 'key-a', null)] }]
+    ])
+
+    const fullOutbound = outboundServersOfHost(reads.get('local'), reads.get(HOST_A), HOST_A)
+    const initialUnresolved = unresolvedOutboundProbeHosts({
+      outboundServers: fullOutbound,
+      reads,
+      localHostId: 'local',
+      serverHostId: HOST_A
+    })
+    expect(initialUnresolved).toEqual([HOST_B])
+
+    const refresher = createUnresolvedProbeRefresher({
+      schedule: clock.schedule,
+      onRefresh: async (hosts) => {
+        refreshed.push(hosts)
+        reads = new Map(reads)
+        reads.set(HOST_B, {
+          installationId: 'inst-b',
+          servers: [server('b-to-a', 'key-a', true)]
+        })
+      }
+    })
+
+    refresher.sync(initialUnresolved)
+    expect(clock.fireNext()).toBe(UNRESOLVED_PROBE_RETRY_DELAYS_MS[0])
+    await flushMicrotasks()
+
+    expect(refreshed).toEqual([[HOST_B]])
+    expect(
+      verifiedOneWayOutboundServers({
+        outboundServers: fullOutbound,
+        reads,
+        localHostId: 'local',
+        serverHostId: HOST_A
+      })
+    ).toEqual(new Map())
+    expect([
+      ...resolvePairedServerClients({
+        reads,
+        serverHostId: HOST_A,
+        localHostId: 'local',
+        environmentId: 'mac-a'
+      })
+    ]).toEqual([
+      ['local', 'inst-mac'],
+      [HOST_B, 'inst-b']
+    ])
+
+    const settledUnresolved = unresolvedOutboundProbeHosts({
+      outboundServers: fullOutbound,
+      reads,
+      localHostId: 'local',
+      serverHostId: HOST_A
+    })
+    expect(settledUnresolved).toEqual([])
+    refresher.sync(settledUnresolved)
+    expect(clock.pending.size).toBe(0)
+    refresher.dispose()
+  })
+
+  it('caps retries with exponential backoff, skips resolved reads, and cancels cleanly on dispose', async () => {
+    const clock = createManualClock()
+    const firedDelays: number[] = []
+    let calls = 0
+    const refresher = createUnresolvedProbeRefresher({
+      delaysMs: [100, 200, 400],
+      schedule: clock.schedule,
+      onRefresh: async () => {
+        calls += 1
+      }
+    })
+
+    // Empty unresolved list schedules nothing.
+    refresher.sync([])
+    expect(clock.pending.size).toBe(0)
+
+    // Unresolved list retries at most delaysMs.length times, then stops.
+    refresher.sync(['local'])
+    refresher.sync(['local'])
+    expect(clock.pending.size).toBe(1)
+
+    while (clock.pending.size > 0) {
+      const delay = clock.fireNext()
+      if (delay !== null) {
+        firedDelays.push(delay)
+      }
+      await flushMicrotasks()
+    }
+    expect(firedDelays).toEqual([100, 200, 400])
+    expect(calls).toBe(3)
+    expect(clock.pending.size).toBe(0)
+
+    // Dispose during an in-flight refresh prevents any further scheduling.
+    const inFlight = Promise.withResolvers<void>()
+    const disposingRefresher = createUnresolvedProbeRefresher({
+      delaysMs: [100, 200],
+      schedule: clock.schedule,
+      onRefresh: () => inFlight.promise
+    })
+    disposingRefresher.sync(['local'])
+    expect(clock.fireNext()).toBe(100)
+    disposingRefresher.dispose()
+    inFlight.resolve()
+    await flushMicrotasks()
+    expect(clock.pending.size).toBe(0)
+  })
+})

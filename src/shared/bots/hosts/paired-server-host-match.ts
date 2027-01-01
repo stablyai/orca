@@ -194,3 +194,51 @@ export function verifiedOneWayOutboundServers(p: {
   }
   return verified.size > 0 ? verified : emptyClients<ExecutionHostId>()
 }
+
+const NO_UNRESOLVED_PROBE_HOSTS: readonly ExecutionHostId[] = []
+
+/** Hosts whose pairing snapshots still have an unsettled `supported: null` probe (or failed
+ *  `servers` read) blocking outbound verification for `serverHostId`. */
+export function unresolvedOutboundProbeHosts(p: {
+  outboundServers: ReadonlyMap<ExecutionHostId, string>
+  reads: ReadonlyMap<ExecutionHostId, PairedServerHostRead>
+  localHostId: ExecutionHostId
+  serverHostId: ExecutionHostId
+  incompleteHosts?: ReadonlySet<ExecutionHostId>
+}): readonly ExecutionHostId[] {
+  if (p.outboundServers.size === 0) {
+    return NO_UNRESOLVED_PROBE_HOSTS
+  }
+  if (p.incompleteHosts?.has(p.localHostId)) {
+    return [p.localHostId]
+  }
+  const selfEntry = p.reads
+    .get(p.localHostId)
+    ?.servers.find((entry) => toRuntimeExecutionHostId(entry.environmentId) === p.serverHostId)
+  if (!selfEntry || selfEntry.supported === false) {
+    return NO_UNRESOLVED_PROBE_HOSTS
+  }
+  if (selfEntry.supported === null) {
+    return [p.localHostId]
+  }
+  const selfKey = selfEntry.serverKey?.trim() ?? ''
+  if (!selfKey) {
+    return NO_UNRESOLVED_PROBE_HOSTS
+  }
+  const unresolved: ExecutionHostId[] = []
+  for (const desktopHostId of p.outboundServers.keys()) {
+    if (p.incompleteHosts?.has(desktopHostId)) {
+      unresolved.push(desktopHostId)
+      continue
+    }
+    const peerRead = p.reads.get(desktopHostId)
+    if (
+      peerRead?.servers.some(
+        (entry) => entry.serverKey?.trim() === selfKey && entry.supported === null
+      )
+    ) {
+      unresolved.push(desktopHostId)
+    }
+  }
+  return unresolved.length > 0 ? unresolved : NO_UNRESOLVED_PROBE_HOSTS
+}
