@@ -231,6 +231,18 @@ function expectSettledFailed(
   })
 }
 
+it('refuses a copy before creating a task on a worker server without copy support', async () => {
+  await withPairedServer(async ({ home, server, startOnServer }) => {
+    await expect(
+      startOnServer({ spec: 'Do work', agent: 'claude.work' }, 'rq-copy')
+    ).rejects.toMatchObject({
+      code: 'capability_unsupported'
+    })
+    expect(home.db.tasks.listTasks({})).toEqual([])
+    expect(server.db.tasks.listTasks({})).toEqual([])
+  })
+})
+
 it("keeps a failed-start answer's settlement when the server's earlier queue items come home after it", async () => {
   await withPairedServer(async (paired) => {
     const { home } = paired
