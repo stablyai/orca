@@ -20,18 +20,22 @@ import {
   desktopBrowserBridgeRequesterPeerKey,
   noteDesktopBrowserBridgeInputRequester
 } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
+import { requirePersonInteractionCaller } from '../../../callers/require-person-caller'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
 export async function sendStructuredAgentSessionForClient(
   params: Parameters<StructuredAgentSessionHost['send']>[1] & {
-    targetSelection?: { agent: string }
+    targetSelection?: { agent: string; permissionMode?: string }
   },
   context: RpcContext
 ): Promise<RpcResultByMethod['agentSession.send']> {
   if (params.envelope.sessionId.startsWith('bot-group-')) {
     throw new Error('Send through the group conversation to preserve its audience and provenance.')
+  }
+  if (params.targetSelection?.permissionMode !== undefined) {
+    requirePersonInteractionCaller(context, 'change agent session permission mode')
   }
   const host = requireStructuredSessionHost(context, params.envelope.sessionId)
   // A pick names the agent the chat will run next, so this client must be able to use it.
