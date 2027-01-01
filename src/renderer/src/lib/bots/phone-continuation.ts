@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { Bot } from '#shared/bot-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
@@ -64,12 +65,17 @@ export function dismissPhoneContinuation(bot: BotRef): void {
   emit()
 }
 
+/** Marks an actually rendered offer as seen so ignoring and reopening will not repeat it. */
+export function markPhoneContinuationShown(offer: PhoneContinuationOffer): void {
+  dismissedKeys.add(dismissKey(offer.workspaceId, offer.sessionId, offer.selectedAt))
+}
+
 function hasValidOfferContext(bot: BotRef, offer: PhoneContinuationOffer): boolean {
   if (sharedBotHostOf(bot.hostId) !== null) {
     return false
   }
   const state = useAppStore.getState()
-  if (state.activeWorktreeId !== offer.workspaceId) {
+  if (state.activeView !== 'terminal' || state.activeWorktreeId !== offer.workspaceId) {
     return false
   }
   const currentActiveTab = selectActiveTabForWorktree(state, offer.workspaceId)
@@ -98,6 +104,7 @@ export async function acceptPhoneContinuation(
   if (!hasValidOfferContext(bot, offer)) {
     return false
   }
+  const intent = watchChatOpenIntent()
   try {
     const activeTabId = offer.fromActiveTabId
     const latest = await callRuntimeRpc(botHostTarget(bot.hostId), 'session.tabs.phonePick', {
@@ -105,14 +112,21 @@ export async function acceptPhoneContinuation(
       activeTabId,
       ...(offer.fromActiveSessionId ? { activeSessionId: offer.fromActiveSessionId } : {})
     })
-    if (!latest || latest.sessionId !== offer.sessionId || latest.selectedAt !== offer.selectedAt) {
+    if (
+      intent.moved() ||
+      !latest ||
+      latest.sessionId !== offer.sessionId ||
+      latest.selectedAt !== offer.selectedAt
+    ) {
+      return false
+    }
+    if (seq !== requestSeq || !hasValidOfferContext(bot, offer)) {
       return false
     }
   } catch {
     return false
-  }
-  if (seq !== requestSeq || !hasValidOfferContext(bot, offer)) {
-    return false
+  } finally {
+    intent.stop()
   }
   // callerOnly sends both navigation:'caller' and notifyClients:false so remote hosts never move the phone.
   return activateStructuredAgentSessionTab({
@@ -175,8 +189,6 @@ export async function checkPhoneContinuation(
     if (!targetTab) {
       return
     }
-    const key = dismissKey(workspaceId, pick.sessionId, pick.selectedAt)
-    dismissedKeys.add(key)
     const fromActiveSessionId =
       activeSessionId ??
       (currentActiveTab.contentType === 'agent-session' ? currentActiveTab.entityId : undefined)

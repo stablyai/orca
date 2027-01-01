@@ -8,7 +8,12 @@ const sharedBotHostOf = vi.fn<() => { environmentId: string } | null>(() => null
 const activateStructuredAgentSessionTab = vi.fn(() => true)
 
 const storeState: {
+  activeView: string
   activeWorktreeId: string
+  activeWorkspaceKey: string | null
+  activeWorkspaceExecutionHostId: string | null
+  activePendingCreationId: string | null
+  activeOrcaProfileId: string | null
   activeGroupIdByWorktree: Record<string, string>
   groupsByWorktree: Record<string, { id: string; activeTabId: string; tabOrder: string[] }[]>
   unifiedTabsByWorktree: Record<
@@ -16,7 +21,12 @@ const storeState: {
     { id: string; groupId: string; contentType: string; entityId: string }[]
   >
 } = {
+  activeView: 'terminal',
   activeWorktreeId: 'folder:bot-1',
+  activeWorkspaceKey: 'folder:bot-1',
+  activeWorkspaceExecutionHostId: null,
+  activePendingCreationId: null,
+  activeOrcaProfileId: null,
   activeGroupIdByWorktree: { 'folder:bot-1': 'g1' },
   groupsByWorktree: {
     'folder:bot-1': [
@@ -50,8 +60,16 @@ vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', () => ({ sha
 vi.mock('@/lib/agent-session/structured-agent-session-tab-activation', () => ({
   activateStructuredAgentSessionTab
 }))
+const storeListeners = new Set<(state: typeof storeState, prev: typeof storeState) => void>()
+
 vi.mock('@/store', () => ({
-  useAppStore: { getState: () => storeState }
+  useAppStore: {
+    getState: () => storeState,
+    subscribe: (listener: (state: typeof storeState, prev: typeof storeState) => void) => {
+      storeListeners.add(listener)
+      return () => storeListeners.delete(listener)
+    }
+  }
 }))
 vi.mock('@/store/use-app-store-keys', () => ({
   useAppStoreFieldsWhen: () => false
@@ -62,6 +80,7 @@ const {
   checkPhoneContinuation,
   clearPhoneContinuationForWorktree,
   getPhoneContinuationOffer,
+  markPhoneContinuationShown,
   resetPhoneContinuationStateForTests
 } = await import('./phone-continuation')
 
@@ -77,8 +96,15 @@ describe('phone continuation renderer controller', () => {
   beforeEach(() => {
     resetPhoneContinuationStateForTests()
     vi.clearAllMocks()
+    callRuntimeRpc.mockReset()
     sharedBotHostOf.mockReturnValue(null)
+    storeListeners.clear()
+    storeState.activeView = 'terminal'
     storeState.activeWorktreeId = workspaceId
+    storeState.activeWorkspaceKey = workspaceId
+    storeState.activeWorkspaceExecutionHostId = null
+    storeState.activePendingCreationId = null
+    storeState.activeOrcaProfileId = null
     storeState.activeGroupIdByWorktree = { [workspaceId]: 'g1' }
     storeState.groupsByWorktree = {
       [workspaceId]: [
@@ -204,6 +230,7 @@ describe('phone continuation renderer controller', () => {
     })
     await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
     expect(getPhoneContinuationOffer()).not.toBeNull()
+    markPhoneContinuationShown(getPhoneContinuationOffer()!)
 
     // Ignore without clicking dismiss, then reopen the bot: B@5000 must not re-prompt.
     await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
@@ -272,5 +299,97 @@ describe('phone continuation renderer controller', () => {
     })
     expect(await acceptPhoneContinuation(bot, offer3)).toBe(false)
     expect(activateStructuredAgentSessionTab).not.toHaveBeenCalled()
+  })
+
+  it('aborts in-flight acceptance when leaving the bot view for Tasks (5115245366)', async () => {
+    callRuntimeRpc.mockResolvedValueOnce({
+      tabId: 'agent-session:chat-b',
+      sessionId: 'chat-b',
+      title: 'Chat B',
+      selectedAt: 5000
+    })
+    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
+    const offer = getPhoneContinuationOffer()!
+    expect(offer).not.toBeNull()
+
+    let resolveVerify!: (value: unknown) => void
+    callRuntimeRpc.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveVerify = resolve
+      })
+    )
+    const pendingAccept = acceptPhoneContinuation(bot, offer)
+    const prev = { ...storeState }
+    storeState.activeView = 'tasks'
+    for (const listener of storeListeners) {
+      listener(storeState, prev)
+    }
+    // Even returning to terminal before RPC resolves must not revive the cancelled accept.
+    const prevTasks = { ...storeState }
+    storeState.activeView = 'terminal'
+    for (const listener of storeListeners) {
+      listener(storeState, prevTasks)
+    }
+    resolveVerify({
+      tabId: 'agent-session:chat-b',
+      sessionId: 'chat-b',
+      title: 'Chat B',
+      selectedAt: 5000
+    })
+    expect(await pendingAccept).toBe(false)
+    expect(activateStructuredAgentSessionTab).not.toHaveBeenCalled()
+  })
+
+  it('aborts in-flight acceptance when an explicit shown-chat clear runs (5115245362)', async () => {
+    callRuntimeRpc.mockResolvedValueOnce({
+      tabId: 'agent-session:chat-b',
+      sessionId: 'chat-b',
+      title: 'Chat B',
+      selectedAt: 5000
+    })
+    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
+    const offer = getPhoneContinuationOffer()!
+
+    let resolveVerify!: (value: unknown) => void
+    callRuntimeRpc.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveVerify = resolve
+      })
+    )
+    const pendingAccept = acceptPhoneContinuation(bot, offer)
+    clearPhoneContinuationForWorktree(workspaceId)
+    resolveVerify({
+      tabId: 'agent-session:chat-b',
+      sessionId: 'chat-b',
+      title: 'Chat B',
+      selectedAt: 5000
+    })
+    expect(await pendingAccept).toBe(false)
+    expect(activateStructuredAgentSessionTab).not.toHaveBeenCalled()
+  })
+
+  it('does not deduplicate an offer until it is actually shown (5115245370)', async () => {
+    callRuntimeRpc.mockResolvedValue({
+      tabId: 'agent-session:chat-b',
+      sessionId: 'chat-b',
+      title: 'Chat B',
+      selectedAt: 5000
+    })
+    // First check while Chats panel is hidden or searching (not yet marked shown).
+    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
+    expect(getPhoneContinuationOffer()).not.toBeNull()
+
+    // Reopening before the banner ever mounted must still offer B@5000.
+    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
+    const shownOffer = getPhoneContinuationOffer()
+    expect(shownOffer).toMatchObject({
+      sessionId: 'chat-b',
+      selectedAt: 5000
+    })
+
+    // Once the banner actually mounts and marks it shown, reopening suppresses B@5000.
+    markPhoneContinuationShown(shownOffer!)
+    await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
+    expect(getPhoneContinuationOffer()).toBeNull()
   })
 })

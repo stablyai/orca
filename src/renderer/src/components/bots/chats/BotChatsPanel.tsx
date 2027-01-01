@@ -27,6 +27,7 @@ import { openBotSession } from './bot-session-open'
 import {
   acceptPhoneContinuation,
   dismissPhoneContinuation,
+  markPhoneContinuationShown,
   usePhoneContinuation
 } from '@/lib/bots/phone-continuation'
 import { BotChatRows } from '../chat-tree/BotChatRows'
@@ -90,7 +91,14 @@ function PhoneContinuationBanner({
   workspaceId?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const activeView = useAppStoreKey('activeView')
   const phoneOffer = usePhoneContinuation(bot, workspaceId)
+  useEffect(() => {
+    if (phoneOffer && rightSidebarOpen && activeView === 'terminal') {
+      markPhoneContinuationShown(phoneOffer)
+    }
+  }, [phoneOffer, rightSidebarOpen, activeView])
   if (!phoneOffer) {
     return null
   }

@@ -10,7 +10,10 @@ import type { BotActivity } from '#shared/bots/work/bot-activity-model'
 import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { stubUsageLimitFeed } from '../../../component-fixtures/fixture-usage-limit-feed'
-import { checkPhoneContinuation } from '@/lib/bots/phone-continuation'
+import {
+  checkPhoneContinuation,
+  resetPhoneContinuationStateForTests
+} from '@/lib/bots/phone-continuation'
 
 const now = Date.now()
 const min = 60_000
@@ -465,6 +468,7 @@ export const continueFromPhone = defineFixture({
     }
   } as unknown as ReturnType<typeof chatsTab>,
   setup: () => {
+    resetPhoneContinuationStateForTests()
     stubBotPanel(ACTIVITY, bot, CHATS)()
     const runtime = window.api.runtime
     const prev = runtime.call

@@ -257,11 +257,10 @@ export function openBotSession(
   // Only a viewed teammate's workspace resolves elsewhere; any other open is the agent's own Home.
   const resolved = workspaceId && 'name' in bot ? resolveWorkspaceAction(bot, workspaceId) : null
   const teammate = resolved?.isOwnWorkspace === false ? resolved : null
-  const shown = shownChatTab(
-    resolved?.workspaceId ?? folderWorkspaceKey(bot.folderWorkspaceId),
-    sessionId
-  )
+  const targetWorkspaceId = resolved?.workspaceId ?? folderWorkspaceKey(bot.folderWorkspaceId)
+  const shown = shownChatTab(targetWorkspaceId, sessionId)
   if (shown) {
+    clearPhoneContinuationForWorktree(targetWorkspaceId)
     cancelPendingBotThreadOpen()
     cancelPendingChatOpen()
     targetBotChatLatest(sessionId)

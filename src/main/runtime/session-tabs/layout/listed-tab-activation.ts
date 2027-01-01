@@ -82,6 +82,8 @@ export class ListedTabActivation {
     opts: MobileSessionTabActivationOptions
   ): Promise<RuntimeMobileSessionTabActivationResult> {
     const { catalog, tabs, ptyHost, restoredPanes, browser } = this.deps
+    // Capture before awaits so a delayed request never outranks a later explicit pick.
+    const requestedAt = Date.now()
     const askedWorktreeId =
       catalog.getExplicitSessionWorktreeIdSelector(worktreeSelector) ??
       (await catalog.resolveWorkspaceSelector(worktreeSelector)).id
@@ -125,7 +127,7 @@ export class ListedTabActivation {
         current.tabs.find((candidate) => candidate.id === tab.id),
         current.worktree
       )
-      return this.show(activation, current, tab.id)
+      return this.show(activation, current, tab.id, requestedAt)
     }
 
     if (!activation.automatic) {
@@ -153,7 +155,7 @@ export class ListedTabActivation {
         }
       }
       this.recordUserOpen(activation, tab.id)
-      const shown = this.show(activation, await this.readList(activation), tab.id)
+      const shown = this.show(activation, await this.readList(activation), tab.id, requestedAt)
       return startupCwdFallback ? { ...shown, startupCwdFallback } : shown
     }
 
@@ -167,7 +169,7 @@ export class ListedTabActivation {
     if (activation.targetsHost && !heldByRemoval) {
       this.focusTerminal(activation, pane)
     }
-    return this.show(activation, await this.readList(activation), pane.id)
+    return this.show(activation, await this.readList(activation), pane.id, requestedAt)
   }
 
   private find(
@@ -301,9 +303,10 @@ export class ListedTabActivation {
   private show(
     { navigation, opts, automatic }: Activation,
     list: RuntimeMobileSessionTabsResult,
-    tabId: string
+    tabId: string,
+    requestedAt: number
   ): RuntimeMobileSessionTabActivationResult {
-    const selectedAt = !automatic && opts.person === 'owner' ? Date.now() : undefined
+    const selectedAt = !automatic && opts.person === 'owner' ? requestedAt : undefined
     return this.clientNavigation.apply(
       list,
       tabId,
