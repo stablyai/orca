@@ -47,7 +47,7 @@ export function classifyParentPrChecksRowStatus({
   return hasCacheEntry ? 'notFetched' : 'notFetched'
 }
 
-export function classifyKnownReviewStatus(review: HostedReviewInfo): ParentPrChecksRowStatus {
+function classifyKnownReviewStatus(review: HostedReviewInfo): ParentPrChecksRowStatus {
   if (review.provider === 'unsupported') {
     return 'unsupported'
   }

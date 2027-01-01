@@ -25,7 +25,7 @@ export function markupPointFromEvent(
   }
 }
 
-export type MarkupPointerParams = {
+type MarkupPointerParams = {
   capture: MarkupDrawingSize
   scaleX: number
   scaleY: number

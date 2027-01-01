@@ -1,6 +1,6 @@
 // Reconcile absolute deadlines instead of rearming: title writes must still recheck watcher coverage, but unchanged deadlines need no timer syscalls.
 
-export type TerminalTabColdParkRecheckTimer = { timerId: number; deadlineMs: number }
+type TerminalTabColdParkRecheckTimer = { timerId: number; deadlineMs: number }
 export type TerminalTabColdParkRecheckTimers = Map<string, TerminalTabColdParkRecheckTimer>
 
 export function clearTerminalTabColdParkRecheckTimers(

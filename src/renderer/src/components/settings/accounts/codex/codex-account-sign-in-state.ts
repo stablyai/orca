@@ -1,5 +1,5 @@
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isCodexUsageSignInRequired } from '../../../../../../shared/agent-accounts/codex/codex-auth-errors'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isCodexUsageSignInRequired } from '#shared/agent-accounts/codex/codex-auth-errors'
 import { isConfirmedSignedOut } from '../../../status-bar/usage/usage-roster-row-state'
 
 export function codexAccountSignInState({

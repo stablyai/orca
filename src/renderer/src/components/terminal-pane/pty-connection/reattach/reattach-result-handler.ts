@@ -4,7 +4,7 @@ import {
   captureTerminalLaunchContext,
   type TerminalLaunchContext
 } from '../startup/terminal-launch-result-policy'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import type { PtyBufferSnapshot, PtyConnectResult } from '../../pty-transport/pty-transport-types'
 import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
@@ -100,6 +100,7 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
     }
     if (connectResult?.exitedBeforeAttach) {
       // Why: the transport already delivered the dead session's final frame + exit; treat as terminal state, not a failed reattach.
+      session.deps.onPaneStartedRef?.current?.(session.pane.id)
       return true
     }
 

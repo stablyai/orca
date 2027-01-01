@@ -9,7 +9,7 @@ import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-co
 import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { displayNameOf, getRealReply, type TelegramBotRef } from './telegram-addressing'
 import type { TelegramMessage } from './telegram-api-types'
-import { telegramTextWithLinks } from './telegram-linked-text'
+import { telegramQuoteWithLinks, telegramTextWithLinks } from './telegram-linked-text'
 import { hasTelegramAttachments, listTelegramAttachments } from './telegram-media'
 import type { TelegramTrackedThread } from './telegram-state-codec'
 
@@ -18,7 +18,7 @@ const VISIBLE = /(?!\p{Default_Ignorable_Code_Point})[^\p{M}\s]/u
 const visibleName = (name: string | undefined) => shownConnectorName(name)?.match(VISIBLE)?.input
 
 /** The name Telegram gives a forward's first writer or channel: a label only, never a sender. */
-export function forwardedFromName(msg: TelegramMessage): string | undefined {
+function forwardedFromName(msg: TelegramMessage): string | undefined {
   const from = msg.forward_origin
   const user = from?.sender_user
   const chat = from?.sender_chat ?? from?.chat
@@ -69,8 +69,20 @@ export function quotedTelegramContext(
   const files = (parent ? listTelegramAttachments(parent) : []).map(
     ({ kind, name, mimeType: type }) => ({ kind, name, type })
   )
+  const quote = msg.quote
+  let excerpt = quote?.text
+  if (quote?.text) {
+    // A folded album keeps the first item's quote but can borrow a later item's parent.
+    const firstItem = msg.album?.[0]
+    const quoteParent = firstItem ? getRealReply(firstItem) : parent
+    const editDate = quoteParent?.edit_date
+    // Telegram's timestamps cannot order an edit and a reply sent in the same second.
+    if (editDate === undefined || editDate < msg.date) {
+      excerpt = telegramQuoteWithLinks(quote, quoteParent)
+    }
+  }
   const text = [
-    msg.quote?.text || (parent && telegramTextWithLinks(parent)),
+    excerpt || (parent && telegramTextWithLinks(parent)),
     formatConnectorFileLines(files, null, 'telegram')
   ]
     .filter(Boolean)

@@ -1,6 +1,6 @@
 export type CliInstallState = 'installed' | 'not_installed' | 'stale' | 'conflict' | 'unsupported'
 
-export type CliInstallUnsupportedReason =
+type CliInstallUnsupportedReason =
   | 'platform_not_supported'
   | 'launcher_missing'
   | 'launch_mode_unavailable'
@@ -16,6 +16,8 @@ export type CliInstallStatus = {
   pathDirectory: string | null
   /** Null means the persisted PATH could not be read, so callers must not offer a mutation. */
   pathConfigured: boolean | null
+  /** Linux: a command on PATH that already runs this app, such as the deb/rpm's own link. */
+  packagedCommandPath?: string
   launcherPath: string | null
   installMethod: CliInstallMethod | null
   supported: boolean

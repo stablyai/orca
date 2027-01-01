@@ -25,6 +25,7 @@ import {
   type AgentSessionRefusalHolder
 } from './agent-session-refusal-reason-words'
 import { expiredAttachmentsSentence } from './agent-session-attachment-failure-words'
+import type { AgentSessionFailureSay } from './agent-session-failure-copy'
 import { agentSessionExpiredAttachmentNames } from './agent-session-expired-attachments'
 
 const NOT_DONE: Record<AgentSessionWriteKind, AgentSessionWriteNoticeSentence> = {
@@ -286,21 +287,26 @@ export const AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS = [
   'shortenMessage'
 ] as const satisfies readonly AgentSessionWriteNoticePart[]
 
-export function agentSessionWriteNoticeEnglish(
+export const agentSessionWriteNoticeEnglish = (
   parts: readonly AgentSessionWriteNoticePart[]
-): string {
-  return parts
-    .map((part) =>
-      typeof part === 'string'
-        ? AGENT_SESSION_WRITE_NOTICE_COPY[part]
-        : 'text' in part
-          ? part.text
-          : 'expiredAttachmentNames' in part
-            ? expiredAttachmentsSentence(part.expiredAttachmentNames)
-            : agentSessionFailureSentence(part.failure, part.surface, part.context)
-    )
-    .join(' ')
-}
+): string => agentSessionWriteNoticeSentences(parts).join(' ')
+
+/** Each part's words, in the caller's language where it passes its own. */
+export const agentSessionWriteNoticeSentences = (
+  parts: readonly AgentSessionWriteNoticePart[],
+  sayPart: (part: AgentSessionWriteNoticeSentence) => string = (part) =>
+    AGENT_SESSION_WRITE_NOTICE_COPY[part],
+  sayFailure?: AgentSessionFailureSay
+): string[] =>
+  parts.map((part) =>
+    typeof part === 'string'
+      ? sayPart(part)
+      : 'text' in part
+        ? part.text
+        : 'expiredAttachmentNames' in part
+          ? expiredAttachmentsSentence(part.expiredAttachmentNames, sayFailure)
+          : agentSessionFailureSentence(part.failure, part.surface, part.context, sayFailure)
+  )
 
 /** Word history-read refusals by code/details; unknown codes say only that history did not load. */
 export function agentSessionReadHistoryRefusalParts(

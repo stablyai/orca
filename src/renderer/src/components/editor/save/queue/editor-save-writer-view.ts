@@ -54,7 +54,7 @@ export function isEditorWritableView(view: OpenFile): boolean {
   return view.readOnly !== true && view.csvPreviewOnly !== true
 }
 
-export function firstEditorSaveWriter(
+function firstEditorSaveWriter(
   state: AppState,
   viewIds: readonly string[],
   trigger: EditorSaveTrigger,
@@ -73,7 +73,7 @@ export function firstEditorSaveWriter(
 }
 
 /** Explicit saves retain the asking view; autosave/restart choose a writable view with current ownership. */
-export function editorSaveWriterView(
+function editorSaveWriterView(
   state: AppState,
   fileId: string,
   trigger: EditorSaveTrigger
@@ -119,7 +119,7 @@ export function liveEditorSaveWriter(
   )
 }
 
-export function captureEditorSave(
+function captureEditorSave(
   store: AppStoreApi,
   file: OpenFile,
   trigger: EditorSaveTrigger

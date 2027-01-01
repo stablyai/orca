@@ -1,9 +1,9 @@
 import { sanitizeBracketedPasteText } from '#shared/terminal/input/terminal-bracketed-paste-text'
 
 /** How often Enter re-reads the input line while the paste is still arriving. */
-export const NATIVE_CHAT_PASTE_LANDED_POLL_MS = 100
+const NATIVE_CHAT_PASTE_LANDED_POLL_MS = 100
 /** After this, Enter goes anyway, as it did before the check existed. */
-export const NATIVE_CHAT_PASTE_LANDED_MAX_WAIT_MS = 5000
+const NATIVE_CHAT_PASTE_LANDED_MAX_WAIT_MS = 5000
 
 /** Read the agent's input line; '' when empty, null when unreadable or the reader throws. */
 export function readNativeChatInputLine(
@@ -26,7 +26,7 @@ const squash = (text: string): string => text.replace(/\s+/g, '')
 
 /** Whether the line shows the whole message, given `expected` from nativeChatExpectedLine: its
  *  text, or a text-paste chip; image chips alone prove only an image-only send. */
-export function nativeChatLineShowsMessage(line: string, expected: string): boolean {
+function nativeChatLineShowsMessage(line: string, expected: string): boolean {
   // An empty line counts only for an image-only send, at the old timing, for agents that draw no chip.
   if (!squash(line)) {
     return expected === ''
@@ -41,7 +41,7 @@ export function nativeChatLineShowsMessage(line: string, expected: string): bool
 }
 
 /** The message as the line can show it, computed once per send. */
-export function nativeChatExpectedLine(text: string): string {
+function nativeChatExpectedLine(text: string): string {
   return squash(sanitizeBracketedPasteText(text))
 }
 

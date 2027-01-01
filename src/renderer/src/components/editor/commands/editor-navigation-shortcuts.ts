@@ -38,7 +38,7 @@ function isIgnoredMouseHistoryTarget(target: EventTarget | null): boolean {
   return Boolean(element.closest(IGNORED_MOUSE_HISTORY_SELECTOR))
 }
 
-export function installEditorHistoryNavigationShortcut(
+function installEditorHistoryNavigationShortcut(
   target: HTMLElement,
   onNavigate: (direction: 'back' | 'forward') => boolean,
   canHandle?: () => boolean

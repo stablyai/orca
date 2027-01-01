@@ -18,7 +18,7 @@ import {
   type RenderedWorkspaceRow
 } from './worktree-sidebar-row-preference'
 
-export type CycledSidebarTarget =
+type CycledSidebarTarget =
   | { readonly kind: 'workspace'; readonly row: RenderedWorkspaceRow }
   | { readonly kind: 'project-window'; readonly windowKey: string; readonly key: string }
 
@@ -30,7 +30,7 @@ export function getCyclableRowIdentity(row: RenderedWorkspaceRow): string {
   )
 }
 
-export function resolveActiveCycleIdentity(args: {
+function resolveActiveCycleIdentity(args: {
   rows: readonly RenderedWorkspaceRow[]
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null

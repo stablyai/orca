@@ -5,7 +5,8 @@ import { ListRow } from '../../../components/list/ListGroup'
 import { SwipeRowActions } from '../../../components/list/SwipeRowActions'
 import { DragReorderList } from '../../../components/reorder/DragReorderList'
 import { PickerModal, type PickerOption } from '../../../components/sheets/PickerModal'
-import { SettingsSection } from '../../../settings/settings-screen-frame'
+import { AutoHeight } from '../../../components/motion/AutoHeight'
+import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -28,6 +29,7 @@ import { withVisibleOrder } from './terminal-key-row-entries'
 import { stylesSheet } from './terminal-shortcut-settings-styles'
 import { CustomKeyModal } from './CustomKeyModal'
 import { getResponsiveLayoutMetrics } from '../../../layout/responsive-layout-metrics'
+import { useNavRail } from '../../../layout/nav-rail'
 import type { TerminalKeySettingsProps } from './terminal-key-settings-props'
 
 const TOOLBAR_ROW_HEIGHT = 48
@@ -42,10 +44,11 @@ type Props = TerminalKeySettingsProps & {
   adoptStoredCustomKeys: (keys: CustomKey[]) => void
 }
 
-/** Only phones have the toolbar; tablets keep the scrolling key row. */
+/** Phones have the toolbar, as does an iPhone Duo's side strip; tablets keep the scrolling key row. */
 export function useTerminalToolbarShown(): boolean {
   const { width, height } = useWindowDimensions()
-  return !getResponsiveLayoutMetrics(width, height).isTabletLayout
+  const inRail = useNavRail()
+  return inRail || !getResponsiveLayoutMetrics(width, height).isTabletLayout
 }
 
 /** The phone toolbar's items in order, on phones only. */
@@ -97,15 +100,19 @@ function ToolbarSection({
       first
       title={t('components.terminalToolbarSettings.toolbar', 'Toolbar')}
       footer={
-        editing
-          ? t(
-              'components.terminalToolbarSettings.footerEditing',
-              'Mic and keyboard stay at the end.'
-            )
-          : t(
-              'components.terminalToolbarSettings.footer',
-              'Swipe an item left to remove it. Mic and keyboard stay at the end.'
-            )
+        <AutoHeight>
+          <SettingsNote>
+            {editing
+              ? t(
+                  'components.terminalToolbarSettings.footerEditing',
+                  'Mic and keyboard stay at the end.'
+                )
+              : t(
+                  'components.terminalToolbarSettings.footer',
+                  'Swipe an item left to remove it. Mic and keyboard stay at the end.'
+                )}
+          </SettingsNote>
+        </AutoHeight>
       }
     >
       {editing ? (
@@ -140,6 +147,7 @@ function ToolbarSection({
           return (
             <SwipeRowActions
               key={item.id}
+              trailingRemoves
               trailing={{
                 label: t('components.terminalShortcutSettings.remove', 'Remove'),
                 accessibilityLabel: t(
@@ -158,14 +166,12 @@ function ToolbarSection({
           )
         })
       )}
-      {editing ? null : (
-        <ListRow
-          key="addToToolbar"
-          title={t('components.terminalToolbarSettings.addToToolbar', 'Add to toolbar')}
-          accent
-          onPress={() => setPickerOpen(true)}
-        />
-      )}
+      <ListRow
+        key="addToToolbar"
+        title={t('components.terminalToolbarSettings.addToToolbar', 'Add to toolbar')}
+        accent
+        onPress={() => setPickerOpen(true)}
+      />
       <PickerModal
         visible={pickerOpen}
         title={t('components.terminalToolbarSettings.addToToolbar', 'Add to toolbar')}

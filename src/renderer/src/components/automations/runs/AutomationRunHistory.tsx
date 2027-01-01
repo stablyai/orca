@@ -37,7 +37,7 @@ const RUN_ROW_HEADER_SURFACE_CLASS =
 type AutomationRunHistoryProps = {
   runs: AutomationRun[]
   automationId: string
-  worktreeMap: ReadonlyMap<string, Worktree>
+  worktreeMap: ReadonlyMap<string, Pick<Worktree, 'displayName'>>
   /** Set when the history read failed; the runs below are unknown, not zero. */
   notice?: AutomationActionNotice | null
   onRecoverHistory?: (action: AutomationHostRecoveryAction) => void

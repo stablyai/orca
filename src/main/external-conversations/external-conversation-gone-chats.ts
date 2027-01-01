@@ -1,7 +1,7 @@
 // A linked chat deleted in Orca: its conversation's link goes, and a cloud that frees threads
 // (threads.owner) is told, so the thread's next message starts a new chat.
 import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
-import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
+import { CHAT_GONE_REFUSAL } from '#shared/connectors/connector-cloud-contract'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
 import type { ExternalConversationHost, UnlinkedConversation } from './external-conversation-host'
 import {

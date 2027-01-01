@@ -2,7 +2,7 @@ import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
-} from '../../shared/ai-vault/search/ai-vault-search-types'
+} from '#shared/ai-vault/search/ai-vault-search-types'
 import type { SessionSearchEngine } from './query/session-search-engine'
 import type { SessionSearchIndexer } from './indexing/session-search-indexer'
 import { SessionSearchCursorError } from './query/session-search-page-cursor'

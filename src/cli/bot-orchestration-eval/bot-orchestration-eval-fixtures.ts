@@ -75,7 +75,7 @@ export function workspace(input: {
   }
 }
 
-const FLAKY_WORKSPACE = workspace({
+export const FLAKY_WORKSPACE = workspace({
   repoId: ORCA_REPO,
   repo: 'orca',
   name: 'fix-flaky-scrollback-test',

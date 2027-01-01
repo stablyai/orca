@@ -2,7 +2,7 @@ import {
   CURSOR_SHOW_SEQUENCE,
   CURSOR_HIDE_SEQUENCE,
   containsCursorRestore
-} from '../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
+} from '#shared/terminal/protocol/escape/terminal-cursor-restore'
 
 type CursorQueueEntry = {
   chunks: { data: string }[]
@@ -95,7 +95,7 @@ export function containsDrainableCursorRestore(data: string): boolean {
   )
 }
 
-export function containsFinalCursorPlacementBeforeSynchronizedEnd(data: string): boolean {
+function containsFinalCursorPlacementBeforeSynchronizedEnd(data: string): boolean {
   const synchronizedEndIndex = data.lastIndexOf(SYNCHRONIZED_OUTPUT_END_SEQUENCE)
   if (synchronizedEndIndex === -1) {
     return false

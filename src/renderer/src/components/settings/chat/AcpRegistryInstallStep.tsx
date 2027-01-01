@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import {
   formatAcpRegistryLaunchPreview,
@@ -49,7 +49,7 @@ function defaultEnvForDistribution(
   return formatCustomAcpEnvText(env)
 }
 
-export function distributionLabel(kind: AcpRegistryDistributionKind, t: Translate): string {
+function distributionLabel(kind: AcpRegistryDistributionKind, t: Translate): string {
   switch (kind) {
     case 'binary':
       return t('settings.chat.acpRegistry.distBinary', 'Managed binary')
@@ -98,6 +98,7 @@ export function AcpRegistryInstallStep({
   entry,
   target,
   hostLabel,
+  onDirtyChange,
   onBack,
   onClose,
   onInstalled
@@ -105,6 +106,7 @@ export function AcpRegistryInstallStep({
   entry: AcpRegistryCatalogEntry
   target: RuntimeClientTarget
   hostLabel: string
+  onDirtyChange: (dirty: boolean) => void
   onBack: () => void
   onClose: () => void
   onInstalled: (agent: CustomAcpAgentConfig) => Promise<void>
@@ -117,6 +119,12 @@ export function AcpRegistryInstallStep({
   const [envText, setEnvText] = useState(() => defaultEnvForDistribution(entry, initialDist))
   const [installing, setInstalling] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const dirty = envText !== defaultEnvForDistribution(entry, distribution)
+  useEffect(() => {
+    onDirtyChange(dirty)
+    return () => onDirtyChange(false)
+  }, [dirty, onDirtyChange])
 
   const launchPreview = formatAcpRegistryLaunchPreview(entry, distribution)
   const binary = distribution === 'binary' ? entry.binary : undefined

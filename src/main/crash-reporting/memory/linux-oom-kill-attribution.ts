@@ -5,7 +5,7 @@ import type { LinuxOomKillCounters } from './linux-oom-kill-reader'
 
 type CrashReportDetails = Record<string, CrashReportDetailValue>
 
-export type LinuxOomKillVerdict =
+type LinuxOomKillVerdict =
   | 'orca-cgroup-oom-kill'
   | 'shared-cgroup-oom-kill'
   | 'daemon-cgroup-oom-kill'
@@ -13,7 +13,7 @@ export type LinuxOomKillVerdict =
   | 'host-oom-kill-unattributed'
   | 'no-kernel-oom-kill'
 
-export type LinuxOomKillScope = 'memcg-limit' | 'global'
+type LinuxOomKillScope = 'memcg-limit' | 'global'
 
 function counterDelta(before: number | undefined, after: number | undefined): number | undefined {
   return before === undefined || after === undefined ? undefined : Math.max(0, after - before)

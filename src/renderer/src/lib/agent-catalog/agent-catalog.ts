@@ -1,5 +1,5 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { readRegisteredAgentDisplayName } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useAppStore } from '@/store/index'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'

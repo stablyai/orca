@@ -2,12 +2,13 @@
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useCallback, useMemo, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
-import { computeEditorFontSize } from '../../../../../../shared/editor/editor-font-zoom'
-import { NEW_IPYNB_CONTENT } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
+import { computeEditorFontSize } from '#shared/editor/editor-font-zoom'
+import { NEW_IPYNB_CONTENT } from '#shared/editor/notebooks/new-ipynb-content'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
+import { useViewerPendingFocus } from '../../commands/use-viewer-pending-focus'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { IpynbCellToolbar } from '../cells/IpynbCellToolbar'
@@ -114,12 +115,17 @@ export default function IpynbViewer({
     notebook: parsed.notebook,
     filePath,
     worktreeId,
+    executionHost,
     rootPath,
     flushSourceDrafts,
     applyContent
   })
   useIpynbScrollRestoration(rootRef, scrollCacheKey, parsed.notebook !== null)
   useIpynbLineReveal(rootRef, parsed.notebook, reveal, { fileId, worktreeId, viewStateId })
+  useViewerPendingFocus(
+    parsed.notebook ? { file: { id: fileId, worktreeId }, viewStateId } : null,
+    rootRef
+  )
   const fontSize = computeEditorFontSize(13, editorFontZoomLevel)
 
   const saveNotebook = useCallback(async (): Promise<void> => {
@@ -228,7 +234,7 @@ export default function IpynbViewer({
                   <div className="flex w-12 shrink-0 justify-center border-y border-transparent py-1">
                     {cell.kind === 'code' ? (
                       <IpynbCellRunPrompt
-                        filePath={filePath}
+                        filePath={execution.kernelPath}
                         cellKey={cellKey}
                         executionCount={cell.executionCount}
                         onRun={() => execution.runCell(index)}
@@ -251,7 +257,7 @@ export default function IpynbViewer({
                       onChange={(nextSource) => updateCellSource(index, nextSource)}
                     />
                     <IpynbCellRunOutputs
-                      filePath={filePath}
+                      filePath={execution.kernelPath}
                       cellKey={cellKey}
                       cell={cell}
                       outputsHidden={parsed.hiddenOutputs?.has(cell) === true}

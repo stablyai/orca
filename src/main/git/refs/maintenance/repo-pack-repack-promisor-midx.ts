@@ -55,7 +55,7 @@ export async function probeRepackConfigAndOrigins(args: {
   return { guards: parseRepackConfigGuards(configOutput), originConfigPaths }
 }
 
-export type AdmittedGeometricRepackArgs = {
+type AdmittedGeometricRepackArgs = {
   repoPath: string
   pinnedGitDir: string
   commonDir: string
@@ -68,7 +68,7 @@ export type AdmittedGeometricRepackArgs = {
   onActiveWriter?: (termination: Promise<void>) => void
 }
 
-export type AdmittedGeometricRepackResult =
+type AdmittedGeometricRepackResult =
   | { status: 'completed' }
   | { status: 'refused' }
   /** `finished` settles when Git exits, with its error if it failed. */
@@ -208,7 +208,7 @@ export async function runAdmittedGeometricRepack(
   return { status: 'completed' }
 }
 
-export type RefreshPromisorMidxArgs = {
+type RefreshPromisorMidxArgs = {
   repoPath: string
   pinnedGitDir: string
   store: RepackStoreSnapshot

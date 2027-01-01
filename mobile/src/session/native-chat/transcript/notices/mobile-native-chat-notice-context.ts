@@ -1,4 +1,4 @@
-import type { AgentCliUpdateAgent } from '../../../../../../src/shared/agent-launch/installation/agent-cli-update'
+import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
 import type { ChatAccountSignIn } from '../../../../accounts/sign-in/use-chat-account-sign-in'
 import { createContext } from 'react'
 import type { useOwnModelCli } from '../../input/session-options/use-mobile-model-cli-update'

@@ -1,4 +1,4 @@
-export type TabStripScrollInput = {
+type TabStripScrollInput = {
   tabX: number
   tabWidth: number
   viewportWidth: number

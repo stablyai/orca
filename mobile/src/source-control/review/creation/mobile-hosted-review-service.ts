@@ -1,4 +1,5 @@
 import { translate } from '../../../i18n/mobile-i18n'
+import { lostWriteText } from '../../../query/offline-refusal'
 import type { MobileHostedReviewEligibilityReply } from './hosted-review-reply-schema'
 import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
@@ -151,7 +152,7 @@ export function shouldPushBeforeMobileHostedReviewCreate(
   return prefill.blockedReason === 'needs_push'
 }
 
-export type MobileHostedReviewCreateInput = {
+type MobileHostedReviewCreateInput = {
   provider: string
   base: string
   head?: string
@@ -162,7 +163,7 @@ export type MobileHostedReviewCreateInput = {
   pushBeforeCreate?: boolean
 }
 
-export function buildMobileHostedReviewCreateParams(
+function buildMobileHostedReviewCreateParams(
   worktreeId: string,
   input: MobileHostedReviewCreateInput
 ): RpcSendParams<'hostedReview.create'> {
@@ -173,7 +174,8 @@ export function buildMobileHostedReviewCreateParams(
     base: input.base.trim(),
     ...(input.head && input.head.trim().length > 0 ? { head: input.head.trim() } : {}),
     title: input.title.trim(),
-    ...(input.body.trim().length > 0 ? { body: input.body.trim() } : {}),
+    // Why: leading indentation is Markdown (an indented code block), so only the emptiness check trims.
+    ...(input.body.trim().length > 0 ? { body: input.body } : {}),
     draft: input.draft && hostedReviewProviderSupportsDraft(input.provider),
     ...(input.useTemplate !== undefined ? { useTemplate: input.useTemplate } : {})
   }
@@ -303,12 +305,13 @@ export async function createMobileHostedReview(
     return {
       ok: false,
       error:
-        err instanceof Error
+        lostWriteText(err) ??
+        (err instanceof Error
           ? err.message
           : translate(
               'sourceControl.hostedReviewService.createFailed',
               'Failed to create pull request'
-            )
+            ))
     }
   }
 }

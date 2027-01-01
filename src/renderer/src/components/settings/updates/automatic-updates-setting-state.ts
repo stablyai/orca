@@ -5,7 +5,7 @@ import {
 } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { AutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
 
-export type AutomaticUpdatesSettingState = {
+type AutomaticUpdatesSettingState = {
   teamDisabled: boolean
   teamForced: boolean
   teamMinimumRequired: boolean

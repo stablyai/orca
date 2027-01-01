@@ -1,9 +1,9 @@
 import { useCallback, useEffect } from 'react'
 import type React from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
-import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+import { getLargeDiffRenderLimit } from '#shared/source-control/diff/large-diff-render-limit'
 import {
   getStoredTextDiffContent,
   getStoredTextDiffResult
@@ -23,7 +23,7 @@ import { acquireCombinedDiffSectionOperation } from './combined-diff-section-con
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { gitDiffEncodingKey } from '../../../../../../shared/git/diff/git-diff-encoding'
+import { gitDiffEncodingKey } from '#shared/git/diff/git-diff-encoding'
 import { gitDiffEncodingFromSettings as readEncoding } from '@/runtime/source-control/git/runtime-git-diff-client'
 
 export function useCombinedDiffSectionLoader({
@@ -154,6 +154,11 @@ export function useCombinedDiffSectionLoader({
       try {
         operation?.assertCurrent()
       } catch {
+        return
+      }
+      // Another file took this row; its own read has to fill it.
+      if (sectionsRef.current[index]?.key !== section?.key) {
+        reloadAgain()
         return
       }
       const invalidatedMidFlight = (sectionLoadTokensRef.current.get(index) ?? 0) !== loadToken

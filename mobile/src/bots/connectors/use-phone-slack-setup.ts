@@ -12,7 +12,7 @@ import {
   slackSetupTeamIds,
   type SlackAdminPress,
   type SlackOrcaStep
-} from '../../../../src/shared/bots/slack-orca-setup'
+} from '#shared/bots/slack-orca-setup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -22,7 +22,7 @@ import {
   slackTeamState,
   type ConnectorBotSlackState,
   type ConnectorBotSlackStateResponse
-} from '../../../../src/shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import {
   followInstall,
   installLink,

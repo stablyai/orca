@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import { access } from 'node:fs/promises'
-import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
 import type { HelperExit } from '../../bun-runtime/bun-aot-helper-session-health'
 import { RuntimeClientError } from '../runtime-client-error'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'

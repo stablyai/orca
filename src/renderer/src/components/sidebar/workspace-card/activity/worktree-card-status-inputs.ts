@@ -49,7 +49,7 @@ export const selectRuntimePaneTitlesForWorktree = createWorktreeRecordSelector<
 })
 
 export const selectLivePtyIdsForWorktree = createWorktreeRecordSelector<
-  WorktreeCardStatusInputState,
+  Omit<WorktreeCardStatusInputState, 'runtimePaneTitlesByTabId'>,
   Record<string, string[]>
 >({
   readTabs: (state) => state.tabsByWorktree,

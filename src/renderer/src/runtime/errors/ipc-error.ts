@@ -1,4 +1,5 @@
-import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { BACKEND_OUTCOME_UNKNOWN_MESSAGE } from '#shared/backend/backend-document-ipc'
 import { translate } from '../../i18n/i18n'
 import type { Translate } from '../../i18n/use-translate'
 import {
@@ -7,10 +8,14 @@ import {
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
-} from '../../../../shared/agent-launch/choices/opencode-model-refusals'
+} from '#shared/agent-launch/choices/opencode-model-refusals'
+import {
+  ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR,
+  ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR
+} from '#shared/worktree/removal/archive-hook-removal-gate'
 import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '#shared/worktree/removal/removal'
 import { wslBridgeOfflineRefusalText } from './wsl-bridge-offline-refusal-text'
-import { wslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 // Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
 const IPC_INVOKE_PREFIX =
@@ -41,6 +46,35 @@ export function localizeWorktreeRemovalWarning(error: string, t: Translate = tra
   return warning + error.slice(PARTIAL_WORKTREE_REMOVAL_WARNING.length)
 }
 
+export const outcomeUnknownText = (t: Translate = translate): string =>
+  t(
+    'components.toastFallbacks.orcaRestartedMayBeDone',
+    'Orca restarted before it could confirm this. It may have been done.'
+  )
+
+/** Toast words: a title saying it failed would contradict a lost answer, so that sentence is the title. */
+export function failureToastText(
+  mayBeDone: boolean,
+  title: string,
+  description: string | undefined,
+  subject?: string
+): [title: string, words: { description?: string }] {
+  return mayBeDone ? [outcomeUnknownText(), { description: subject }] : [title, { description }]
+}
+
+/** For calls that run no Git hook, where only Orca itself can have written the whole sentence. */
+export const uncodedFailureToastText = (
+  title: string,
+  description: string | undefined,
+  subject?: string
+): [title: string, words: { description?: string }] =>
+  failureToastText(
+    description !== undefined && unwrapIpcErrorMessage(description) === outcomeUnknownText(),
+    title,
+    description,
+    subject
+  )
+
 export function unwrapIpcErrorMessage(
   message: string,
   t: Translate = translate
@@ -49,6 +83,9 @@ export function unwrapIpcErrorMessage(
   const detail = message.replace(IPC_INVOKE_PREFIX, '').replace(IPC_HANDLER_PREFIX, '').trim()
   // Strip class names only from unwrapped main errors; preserve local TypeError identity.
   const unwrapped = wrapped ? detail.replace(ERROR_CLASS_PREFIX, '').trim() : detail
+  if (unwrapped === BACKEND_OUTCOME_UNKNOWN_MESSAGE) {
+    return outcomeUnknownText(t)
+  }
   switch (unwrapped) {
     case OPENCODE_MODEL_VERSION_REFUSAL:
       return t('agentLaunch.opencode.updateRequired', OPENCODE_MODEL_VERSION_REFUSAL)
@@ -122,6 +159,21 @@ export function unwrapIpcErrorMessage(
           'Cannot access folder: {{path}}. Check its permissions and try again.',
           { path: inaccessible[1] }
         )
+      }
+      if (unwrapped.startsWith(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR)) {
+        const changed = t(
+          'worktree.archiveTrust.changedKept',
+          "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
+        )
+        // The host can append branches that nested deletions kept.
+        return changed + unwrapped.slice(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR.length)
+      }
+      if (unwrapped.startsWith(ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR)) {
+        const unreadable = t(
+          'worktree.archiveTrust.unreadableKept',
+          "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script."
+        )
+        return unreadable + unwrapped.slice(ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR.length)
       }
       // Main's offline-bridge refusal is English text (the IPC contract); show the locale's copy.
       const offline = wslBridgeOfflineRefusal(unwrapped)

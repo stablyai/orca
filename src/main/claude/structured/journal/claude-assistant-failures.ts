@@ -1,17 +1,17 @@
 import {
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
   type AgentSessionFailureRowWords
-} from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionCliTooOld } from '#shared/agent-session/failures/agent-session-failure-details'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
-import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionAccountKind } from '#shared/agent-session/failures/agent-session-availability'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import {
   CLAUDE_NO_SUBSCRIPTION_ERROR,
@@ -24,8 +24,8 @@ import {
   isFirstPartySignInApiError
 } from './claude-auth-error-classification'
 import {
-  savedModelLabel,
-  withoutWindowSuffix
+  askedModelLabel,
+  savedModelLabel
 } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type { AgentCliOwner } from '../../../agent-cli-update/agent-cli-own-install'
@@ -267,7 +267,7 @@ export class ClaudeAssistantFailures {
           : undefined
       const tooOld = minVersion ? this.cliTooOld(minVersion) : null
       if (tooOld) {
-        return tooOld
+        return this.failureRow('modelUnavailable', undefined, { cliTooOld: tooOld })
       }
     }
     if (message.error === CLAUDE_NO_SUBSCRIPTION_ERROR && !this.isExternalAuth()) {
@@ -352,7 +352,16 @@ export class ClaudeAssistantFailures {
       : claudeAuthFailureKind(message, text, this.isExternalAuth())
   }
 
-  private cliTooOld(minVersion: string): ClaudeFailureRow | null {
+  refusedModel(text: string, model: string) {
+    const words = text.replace(/^API error: 400 (?:\{.*?"message":\s*")?/, '')
+    const minimum = CLI_TOO_OLD.exec(words)?.[1]
+    const cliTooOld = minimum && this.cliTooOld(minimum, model)
+    return cliTooOld
+      ? agentSessionFailureFact('modelUnavailable', { cliTooOld, account: this.account?.() })
+      : undefined
+  }
+
+  private cliTooOld(minVersion: string, picked?: string): AgentSessionCliTooOld | null {
     const cli = this.runningCli?.()
     const own = cli?.owner === 'own'
     // A gateway can hide the real version; an update would not help then.
@@ -360,13 +369,11 @@ export class ClaudeAssistantFailures {
       return null
     }
     // Claude's own name for the model it ran: a pick can be an alias such as `opus`.
-    const model = this.initModel ?? this.model?.()
-    return this.failureRow('modelUnavailable', undefined, {
-      cliTooOld: {
-        model: model ? savedModelLabel('claude', withoutWindowSuffix(model)) : 'this model',
-        ...(own ? { agent: 'claude' as const, minVersion } : {})
-      }
-    })
+    const model = picked ?? this.initModel ?? this.model?.()
+    return {
+      model: askedModelLabel('claude', model) || 'this model',
+      ...(own ? { agent: 'claude' as const, minVersion, cliVersion: cli.version ?? undefined } : {})
+    }
   }
 
   private failureRow(

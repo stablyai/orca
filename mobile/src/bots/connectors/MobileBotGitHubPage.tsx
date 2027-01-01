@@ -2,25 +2,21 @@
 // desktop's BotGitHubCard with GitHubAccountSettings' default bot. Adding repositories opens GitHub's
 // install page in the phone's browser, and the host notices the change itself.
 import { saveRemovingMembers } from '../core/bot-sheet-operations'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
 import { useRef, useState, type ReactNode } from 'react'
 import { Ellipsis, LogIn, Plus, RefreshCw, Unlink } from 'lucide-react-native'
-import {
-  botMemberSource,
-  botMembersFrom,
-  gitHubMembersOf,
-  type BotMember
-} from '../../../../src/shared/bot-types'
+import { botMemberSource, botMembersFrom, gitHubMembersOf, type BotMember } from '#shared/bot-types'
 import {
   GITHUB_BOT_MENTION,
   ghSignedOut,
   gitHubLinkedAccounts,
   gitHubUserFor,
+  gitHubWorksAsOf,
   type ConnectorGitHubInstallation,
   type ConnectorGitHubState
-} from '../../../../src/shared/connector-bot-github-contract'
-import { botMemberAvatarUrl } from '../../../../src/shared/bots/avatars/bot-member-avatar-url'
-import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
+} from '#shared/connector-bot-github-contract'
+import { botMemberAvatarUrl } from '#shared/bots/avatars/bot-member-avatar-url'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { ListRow } from '../../components/list/ListGroup'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -43,8 +39,9 @@ import {
 } from './MobileConnectorAccountParts'
 import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import type { PhoneGitHubView } from './use-phone-connector-account'
-import { MobileGhSignedOutLine } from './MobileGhSignedOutLine'
+import { MobileGitHubSignInLine } from './MobileGitHubSignInLine'
 import { GitHubAccountSection, GitHubRepositoriesSection } from './MobileBotGitHubSections'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** Off this org: the owner saves the bot, a teammate asks the host. */
 function RemoveGitHubConfirm(
@@ -162,6 +159,7 @@ export function MobileBotGitHubPage(props: {
   const followOn = following !== null && installs === following
   useFollowHost(followOn, github.refresh)
   const accounts = state ? gitHubLinkedAccounts(state) : []
+  const worksAs = gitHubWorksAsOf(state, bot.id)
   const account = state ? gitHubUserFor(state, installation?.installationId) : null
   // A teammate sees the one this org answers as; the rest are the owner's.
   const listed = teammate ? (account ? [account] : []) : accounts
@@ -192,7 +190,11 @@ export function MobileBotGitHubPage(props: {
   const place = installation?.accountLogin ?? BOT_CONNECTOR_NAMES.github
   const report = (result: { ok: true } | { ok: false; error: string }) => {
     if (!result.ok) {
-      props.showToast(connectorAccountErrorMessage('github', result.error, hostName, t), 2400)
+      failToast(
+        props.showToast,
+        connectorAccountErrorMessage('github', result.error, hostName, t),
+        2400
+      )
     }
     return github.refresh()
   }
@@ -334,7 +336,9 @@ export function MobileBotGitHubPage(props: {
           { mention: GITHUB_BOT_MENTION, handle: bot.folder }
         )}
       </SettingsNote>
-      {ghSignedOut(state) ? <MobileGhSignedOutLine host={hostName} /> : null}
+      {(worksAs ? ready : ghSignedOut(state)) ? (
+        <MobileGitHubSignInLine worksAs={worksAs} host={hostName} />
+      ) : null}
       {github.view.status === 'failed' ? (
         <SettingsNote error>
           {connectorAccountErrorMessage('github', github.view.error, hostName, t)}

@@ -2,7 +2,7 @@ import type { RemoteRuntimeSharedConnectionDiagnostics } from '#shared/remote-ru
 import { RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL } from '#shared/remote-runtime/host-catalog/runtime-environment-diagnostics'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 
-export type RuntimeEnvironmentDiagnosticsEvent = {
+type RuntimeEnvironmentDiagnosticsEvent = {
   environmentId: string
   transportGeneration: number
   diagnostics: RemoteRuntimeSharedConnectionDiagnostics

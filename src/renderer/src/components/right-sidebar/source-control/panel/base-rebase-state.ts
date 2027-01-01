@@ -27,7 +27,7 @@ export type BaseRebaseState =
 // An empty stop cannot be continued until its index changes.
 export type RebaseContinueState = 'ready' | 'empty' | 'blocked' | 'unknown' | 'unreadable'
 
-export type BaseRebaseInputs = {
+type BaseRebaseInputs = {
   summary: GitBranchCompareSummary | null
   compareBaseRef: string | null
   effectiveBaseRef: string | null
@@ -42,7 +42,7 @@ export type BaseRebaseInputs = {
 }
 
 /** Commits behind the rebase target, or null when the compare row measures another ref (e.g. upstream mode). */
-export function resolveRebaseBehindCount(
+function resolveRebaseBehindCount(
   summary: GitBranchCompareSummary | null,
   compareBaseRef: string | null,
   effectiveBaseRef: string | null
@@ -68,7 +68,7 @@ function resolveRebaseBaseRef(
 }
 
 // Git refuses to rebase over tracked edits; an unprobed config counts as off, which most users have.
-export function isRebaseBlockedByDirtyTree(
+function isRebaseBlockedByDirtyTree(
   hasTrackedChanges: boolean,
   rebaseAutoStash: RebaseAutoStashSetting
 ): boolean {
@@ -125,7 +125,7 @@ export function resolveRebaseContinueState(
   return rebaseStop.blocked === 'empty' ? 'empty' : rebaseStop.blocked ? 'blocked' : 'ready'
 }
 
-export function resolveBaseRebaseState(inputs: BaseRebaseInputs): BaseRebaseState {
+function resolveBaseRebaseState(inputs: BaseRebaseInputs): BaseRebaseState {
   if (inputs.conflictOperation === 'rebase') {
     const continueState = resolveRebaseContinueState(
       inputs.rebaseStop,

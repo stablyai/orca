@@ -134,7 +134,7 @@ export function reportAcpModelOptionSwitch(
 }
 
 /** Updates that change the session's options, each of which reports them to the chat. */
-export function reportsAcpOptions(update: SessionUpdate): boolean {
+function reportsAcpOptions(update: SessionUpdate): boolean {
   return (
     update.sessionUpdate === 'config_option_update' ||
     update.sessionUpdate === 'current_mode_update'
@@ -143,7 +143,7 @@ export function reportsAcpOptions(update: SessionUpdate): boolean {
 
 /** Update options before journaling so synchronous reads see the latest frame. Returns true when live steering changed. */
 export function routeAcpSessionEvent(
-  session: Pick<AcpStructuredSession, 'lane' | 'options'> & {
+  session: Pick<AcpStructuredSession, 'lane' | 'options' | 'permissionModes'> & {
     turns?: Pick<AcpStructuredSession['turns'], 'typed' | 'syncQueueBoundary'> | null
   },
   event: AcpSessionEvent,
@@ -172,7 +172,7 @@ export function routeAcpSessionEvent(
       session.options.adoptConfigOptions(update.configOptions)
     } else if (update.sessionUpdate === 'current_mode_update') {
       // A mode the agent switched to itself, e.g. after an approval that allows every edit.
-      session.options.adoptCurrentMode(update.currentModeId)
+      session.options.adoptCurrentMode(update.currentModeId, session.permissionModes)
     }
   }
   const deliver = (): void => deliverAcpSessionEvent(session, event, at, reattaching)

@@ -5,16 +5,16 @@ import {
   chatMoveNotice,
   type AgentSessionConversationView
 } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   parseOrcaSessionAddress,
   type OrcaSessionAddress,
   type OrcaSessionId
-} from '../../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 // The caller codes, reused: each names the same fact about a session, whichever side of the mail it is on.
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../../shared/orchestration/orchestration-session-caller-codes'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import {
   lookupOrcaAgentSession,
   structuredSessionMailReach,
@@ -32,10 +32,10 @@ import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-c
 import { agentHookServer } from '../../../../../agent-hooks/server/agent-hook-server'
 
 /** `address` is the named session's own spelling; the mailbox mail lands in is its identity address. */
-export type SessionRecipient = { sessionId: OrcaSessionId; address: OrcaSessionAddress }
+type SessionRecipient = { sessionId: OrcaSessionId; address: OrcaSessionAddress }
 
 /** Why a known chat takes no mail, as a picker words it: closed, run elsewhere, or not checkable. */
-export type SessionRecipientUnreachable = 'ended' | 'other-host' | 'unverifiable'
+type SessionRecipientUnreachable = 'ended' | 'other-host' | 'unverifiable'
 
 export type SessionRecipientRefusal = {
   code: (typeof CODES)[keyof typeof CODES]

@@ -3,8 +3,8 @@
 // `layout.intents.v1`, matched against `layout-compat-baselines.json`
 // (`new-desktop-on-old-server`) plus tab create, close pane, and sleep/wake.
 import type { Page } from '@stablyai/playwright-test'
-import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '../../src/shared/workspace-layout/published-layout/layout-intents-capability'
-import type { TerminalLayoutSnapshot } from '../../src/shared/workspace-layout/terminal-tab-types'
+import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 import { expect, test } from './electron-app/orca-app'
 import {
   expectLayoutCompatBaseline,

@@ -19,6 +19,7 @@ import {
   botPurposeSnippet,
   type BotSearchRange
 } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText
@@ -41,6 +42,8 @@ export type HostBotSectionInputs = {
   showPaused?: boolean
   /** The Paused section lists its bots; folded, it is its header alone. */
   pausedOpen?: boolean
+  /** The rows' places last time, and those a capped list drew, kept until the bots' state is live. */
+  heldRows?: { places: ReadonlyMap<string, number>; capped: ReadonlySet<string> }
   /** What this computer's bots are for, by id, read while searching; a bot also matches by it. */
   purposes?: ReadonlyMap<string, string>
   /** How the list draws a row, e.g. this phone's highlight. */
@@ -97,7 +100,7 @@ export function phonePurposeSnippet(
 }
 
 export const matches = (row: Worktree, query: ComposedSearchQuery): boolean =>
-  includesComposedSearchText(row.displayName.toLowerCase(), query)
+  includesComposedSearchText(foldSearchText(row.displayName.toLowerCase()), query)
 
 /** A worker line on a server other than its bot's names it; one on a down server dims. */
 export function placeWorkerLine(
