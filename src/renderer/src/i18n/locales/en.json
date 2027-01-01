@@ -166,6 +166,7 @@
     },
     "loadingActivity": "Loading activity…",
     "loadingBots": "Loading bots…",
+    "loadingThreads": "Loading threads…",
     "startupWorktreeRefresh": {
       "loading": "Loading workspaces…"
     },

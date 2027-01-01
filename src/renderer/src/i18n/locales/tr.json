@@ -148,6 +148,7 @@
     },
     "loadingActivity": "Etkinlik yükleniyor…",
     "loadingBots": "Bots yükleniyor…",
+    "loadingThreads": "İleti dizileri yükleniyor…",
     "createProject": {
       "errors": {
         "nameEmpty": "Ad boş olamaz",
