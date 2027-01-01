@@ -312,53 +312,44 @@ function hasLocalMarkerBoundary(line: string, lastNeedle: number, maxAfterNeedle
   return false
 }
 
-/** Where a trailing inline marker begins after sentence punctuation (spaced or punctuation-glued),
- *  returning the cut offset that preserves the punctuation, or -1 when none matches. */
-export function trailingInlineMarkerCut(
-  line: string,
-  options: {
-    message: string
-    marker: string
-    streamingLine: boolean
-    matchesMarker: (text: string, punctuation: string) => boolean
-    isCodeLine?: () => boolean
+type InlineMarkerOptions = {
+  message: string
+  marker: string
+  streamingLine: boolean
+  matchesMarker: (text: string, punctuation: string) => boolean
+  isCodeLine?: () => boolean
+}
+
+/** The cut for a last word like `Done. NO_REPLY`, or -1. */
+function spacedMarkerCut(line: string, tokenStart: number, options: InlineMarkerOptions): number {
+  const { marker, streamingLine, matchesMarker, isCodeLine } = options
+  let wsStart = tokenStart - 1
+  while (wsStart >= 0 && (line[wsStart] === ' ' || line[wsStart] === '\t')) {
+    wsStart -= 1
   }
+  if (wsStart < 0 || !BOT_SENTENCE_PUNCTUATION.test(line[wsStart]!)) {
+    return -1
+  }
+  const token = line.slice(tokenStart)
+  const lead = MARKER_DRESSING.exec(token)![0].length
+  return token[lead] === marker[0] &&
+    matchesMarker(token, line[wsStart]!) &&
+    !closesEarlierEmphasis(line, tokenStart, token.slice(lead + marker.length)) &&
+    !insideInlineCode(line, wsStart, streamingLine, options.message) &&
+    !isCodeLine?.()
+    ? wsStart + 1
+    : -1
+}
+
+/** The cut inside a last word like `Done.NO_REPLY`, or -1. */
+function gluedMarkerCut(
+  line: string,
+  tokenStart: number,
+  lastNeedle: number,
+  options: InlineMarkerOptions
 ): number {
   const { marker, streamingLine, matchesMarker, isCodeLine } = options
-  const lastNeedle = line.lastIndexOf(streamingLine ? marker[0]! : marker)
   const maxAfterNeedle = marker.length + MAX_GLUED_TAIL_UTF16
-  if (
-    lastNeedle === -1 ||
-    (!isTrailingMarkerCode(line.charCodeAt(line.length - 1)) &&
-      line.length - lastNeedle > maxAfterNeedle) ||
-    !hasLocalMarkerBoundary(line, lastNeedle, maxAfterNeedle)
-  ) {
-    return -1
-  }
-  const lastSpace = lastHorizontalSpace(line)
-  const tokenStart = lastSpace + 1
-  if (lastNeedle < tokenStart) {
-    return -1
-  }
-  if (lastSpace >= 0) {
-    let wsStart = lastSpace
-    while (wsStart >= 0 && (line[wsStart] === ' ' || line[wsStart] === '\t')) {
-      wsStart -= 1
-    }
-    if (wsStart >= 0 && BOT_SENTENCE_PUNCTUATION.test(line[wsStart]!)) {
-      const spacedToken = line.slice(tokenStart)
-      const lead = MARKER_DRESSING.exec(spacedToken)![0].length
-      if (
-        spacedToken[lead] === marker[0] &&
-        matchesMarker(spacedToken, line[wsStart]!) &&
-        !closesEarlierEmphasis(line, tokenStart, spacedToken.slice(lead + marker.length)) &&
-        !insideInlineCode(line, wsStart, streamingLine, options.message) &&
-        !isCodeLine?.()
-      ) {
-        return wsStart + 1
-      }
-    }
-  }
   if (line.length - lastNeedle > maxAfterNeedle + MAX_GLUED_OPEN + MAX_GLUED_TRAILING_PUNCT) {
     return -1
   }
@@ -384,4 +375,26 @@ export function trailingInlineMarkerCut(
       : -1
   }
   return -1
+}
+
+/** Where a trailing inline marker begins after sentence punctuation (spaced or punctuation-glued),
+ *  returning the cut offset that preserves the punctuation, or -1 when none matches. */
+export function trailingInlineMarkerCut(line: string, options: InlineMarkerOptions): number {
+  const { marker, streamingLine } = options
+  const lastNeedle = line.lastIndexOf(streamingLine ? marker[0]! : marker)
+  const maxAfterNeedle = marker.length + MAX_GLUED_TAIL_UTF16
+  if (
+    lastNeedle === -1 ||
+    (!isTrailingMarkerCode(line.charCodeAt(line.length - 1)) &&
+      line.length - lastNeedle > maxAfterNeedle) ||
+    !hasLocalMarkerBoundary(line, lastNeedle, maxAfterNeedle)
+  ) {
+    return -1
+  }
+  const tokenStart = lastHorizontalSpace(line) + 1
+  if (lastNeedle < tokenStart) {
+    return -1
+  }
+  const cut = spacedMarkerCut(line, tokenStart, options)
+  return cut === -1 ? gluedMarkerCut(line, tokenStart, lastNeedle, options) : cut
 }
