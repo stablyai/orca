@@ -94,19 +94,25 @@ function withPickedSkillRefresh(
       let refresh = false
       const write: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (mode, inherit, body) => {
         const picks = (body ?? input.body).skills
-        const generation = skillReport.pendingGeneration(picks)
-        if (
-          budget > 0 &&
-          generation !== undefined &&
-          generation > 0 &&
-          generation !== attempted &&
-          picks?.length
-        ) {
+        if (!picks?.length || budget <= 0) {
+          return enqueue(mode, inherit, body)
+        }
+        const skillsReady = () => {
+          const generation = skillReport.pendingGeneration(picks)
+          if (!generation || generation === attempted) {
+            return true
+          }
           refresh = true
           attempted = generation
+          return false
+        }
+        if (!skillsReady()) {
           return { kind: 'prepare' }
         }
-        return enqueue(mode, inherit, body)
+        const decision = enqueue(mode, inherit, body)
+        return decision.kind === 'write'
+          ? { ...decision, canWrite: () => skillsReady() && decision.canWrite?.() !== false }
+          : decision
       }
       const admission = input.admitFreshInput
         ? await input.admitFreshInput(write, signal, kind)

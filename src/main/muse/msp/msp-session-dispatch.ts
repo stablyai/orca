@@ -129,9 +129,11 @@ async function admitAndStartMuseTurn(ctx: {
       desiredMode: AgentChatPermissionChoice,
       preparedBody?: AgentJournalMessageItem
     ): InputDecision => {
-      if (connection.closed || (input.isCurrent && !input.isCurrent())) {
-        throw new StructuredAgentSessionInputNotAdmitted(liveInputNotDelivered())
-      }
+      const { readiness, canWrite } = approval.guardTurn(desiredMode, () => {
+        if (connection.closed || (input.isCurrent && !input.isCurrent())) {
+          throw new StructuredAgentSessionInputNotAdmitted(liveInputNotDelivered())
+        }
+      })
       if (
         preparedBody &&
         preparedBody !== currentBody &&
@@ -140,7 +142,6 @@ async function admitAndStartMuseTurn(ctx: {
         prepareBody = preparedBody
         return { kind: 'prepare' }
       }
-      const readiness = approval.checkReadyForTurn(desiredMode)
       if (readiness === 'acquire') {
         return { kind: 'acquire', reason: 'permission' }
       }
@@ -149,10 +150,9 @@ async function admitAndStartMuseTurn(ctx: {
         prepareSeq = approval.sequence
         return { kind: 'prepare' }
       }
-      const sequence = approval.sequence
       return {
         kind: 'write',
-        canWrite: () => !connection.closed && approval.sequence === sequence,
+        canWrite,
         send: () => {
           pendingCommand = connection.command(
             'turn/start',
@@ -249,17 +249,19 @@ async function trySteerMuseTurn(ctx: {
     let targetTurnIdentity: typeof lane.openTurnIdentity = null
 
     const trySend = (desiredMode: AgentChatPermissionChoice): InputDecision => {
-      if (connection.closed || (input.isCurrent && !input.isCurrent())) {
-        refuseLiveInput()
-      }
       const mspTurnId = timeline.activeTurnId
-      if (liveSteer) {
-        assertLiveInputTurn(input.liveTurnId, activeJournalTurnId())
-      } else if (!mspTurnId) {
+      const { readiness, canWrite } = approval.guardTurn(desiredMode, () => {
+        if (connection.closed || (input.isCurrent && !input.isCurrent())) {
+          refuseLiveInput()
+        }
+        if (liveSteer) {
+          assertLiveInputTurn(input.liveTurnId, activeJournalTurnId())
+        }
+      })
+      if (!liveSteer && !mspTurnId) {
         noActiveTurn = true
         return { kind: 'prepare' }
       }
-      const readiness = approval.checkReadyForTurn(desiredMode)
       if (readiness === 'acquire') {
         return { kind: 'acquire', reason: 'permission' }
       }
@@ -273,13 +275,9 @@ async function trySteerMuseTurn(ctx: {
         lane.openTurnId === journalTurnKey(mspSessionId, targetMspTurnId)
           ? lane.openTurnIdentity
           : null
-      const sequence = approval.sequence
       return {
         kind: 'write',
-        canWrite: () =>
-          !connection.closed &&
-          approval.sequence === sequence &&
-          timeline.activeTurnId === mspTurnId,
+        canWrite: () => canWrite() && timeline.activeTurnId === mspTurnId,
         send: () => {
           pendingCommand = connection.command(
             'turn/steer',

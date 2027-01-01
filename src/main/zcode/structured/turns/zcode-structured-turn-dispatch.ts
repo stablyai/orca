@@ -147,15 +147,17 @@ async function prepareZcodeTurn(
   return { body, context, providerSessionId, content, attachments, workspace, useV4, staged }
 }
 
-function sendZcodeTurn(
+function zcodeTurnWriter(
   input: ZcodeTurn,
   prepared: Awaited<ReturnType<typeof prepareZcodeTurn>>,
   identity: ZcodeInputIdentity,
-  context: AbortSignal | undefined
+  mode: string,
+  planEnabled: boolean,
+  prefix: string
 ) {
   const { connection, providerSessionId, dispatch, options, lane } = input
   const { attachments, workspace, useV4, staged } = prepared
-  const content = (input.instructions?.prefix ?? '') + prepared.content
+  const content = prefix + prepared.content
   const targetModel = dispatch.executionOptions?.model ?? options.activeModel
   const selection = targetModel
     ? options.buildModelSelection(targetModel, dispatch.executionOptions?.effort)
@@ -165,45 +167,48 @@ function sendZcodeTurn(
     timeoutMs: DISPATCH_TIMEOUT_MS,
     signal: dispatch.signal,
     abortBeforeWriteOnly: true as const,
-    invalidateBeforeWrite: context,
+    invalidateBeforeWrite: prepared.context,
     onWrite: () => {
       input.instructions?.markWritten(identity)
       lane.translator.beginSend(identity, content, dispatch.requestedAt ?? Date.now())
     }
   }
-  if (!useV4) {
+  return () => {
+    input.instructions?.beginDelivery(identity)
+    if (!useV4) {
+      return connection.request(
+        'session/send',
+        {
+          sessionId: providerSessionId,
+          content,
+          ...(attachments.length ? { attachments } : {}),
+          ...model
+        },
+        requestOptions
+      )
+    }
+
+    // Only sendText can apply 4.2's separate Plan flag and the message atomically.
     return connection.request(
-      'session/send',
+      'v4/command',
       {
+        workspace,
+        commandId: randomUUID(),
+        clientId: 'orca',
         sessionId: providerSessionId,
-        content,
-        ...(attachments.length ? { attachments } : {}),
-        ...model
+        type: 'sendText',
+        issuedAt: Date.now(),
+        payload: {
+          text: content,
+          ...(staged.length ? { attachments: staged } : {}),
+          mode,
+          planEnabled,
+          ...model
+        }
       },
       requestOptions
     )
   }
-
-  // Only sendText can apply 4.2's separate Plan flag and the message atomically.
-  return connection.request(
-    'v4/command',
-    {
-      workspace,
-      commandId: randomUUID(),
-      clientId: 'orca',
-      sessionId: providerSessionId,
-      type: 'sendText',
-      issuedAt: Date.now(),
-      payload: {
-        text: content,
-        ...(staged.length ? { attachments: staged } : {}),
-        mode: options.modes.baseMode,
-        planEnabled: options.modes.isPlan,
-        ...model
-      }
-    },
-    requestOptions
-  )
 }
 
 async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
@@ -253,48 +258,54 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
       _inheritRunning,
       updated
     ) => {
-      throwIfSignalAborted(dispatch.signal)
-      assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
-      if (connection.closed || (dispatch.isCurrent && !dispatch.isCurrent())) {
-        throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
-      }
-      if (updated && !isDeepStrictEqual(updated.blocks, body.blocks)) {
-        body = updated
-        return { kind: 'prepare' }
-      }
-      if (modeWrites?.pending) {
-        return { kind: 'prepare' }
-      }
       const requestedMode = dispatch.executionOptions?.interactionMode
-      if (requestedMode !== undefined && (requestedMode === 'plan') !== options.modes.isPlan) {
-        refuseLiveInput()
+      const { baseMode, isPlan } = options.modes
+      const prefix = input.instructions?.prefix ?? ''
+      const check = (updatedBody?: typeof body) => {
+        throwIfSignalAborted(dispatch.signal)
+        assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
+        if (connection.closed || (dispatch.isCurrent && !dispatch.isCurrent())) {
+          throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+        }
+        if (updatedBody && !isDeepStrictEqual(updatedBody.blocks, body.blocks)) {
+          body = updatedBody
+          return { kind: 'prepare' } as const
+        }
+        if (modeWrites?.pending) {
+          return { kind: 'prepare' } as const
+        }
+        if (
+          (requestedMode !== undefined && (requestedMode === 'plan') !== options.modes.isPlan) ||
+          isPlan !== options.modes.isPlan ||
+          baseMode !== options.modes.baseMode
+        ) {
+          refuseLiveInput()
+        }
+        if (prepared.useV4 !== options.modes.needsPlanSync) {
+          return { kind: 'prepare' } as const
+        }
+        if (modeWrites && !modeWrites.canSend(mode)) {
+          return { kind: 'acquire', reason: 'permission' } as const
+        }
+        if (
+          connection.pendingWrite ||
+          context?.aborted ||
+          input.instructions?.pendingBefore(identity) ||
+          prefix !== (input.instructions?.prefix ?? '')
+        ) {
+          return { kind: 'prepare' } as const
+        }
+        return undefined
       }
-      if (prepared.useV4 !== options.modes.needsPlanSync) {
-        return { kind: 'prepare' }
+      const deferred = check(updated)
+      if (deferred) {
+        return deferred
       }
-      if (modeWrites && !modeWrites.canSend(mode)) {
-        return { kind: 'acquire', reason: 'permission' }
-      }
-      const canWrite = () =>
-        !connection.closed &&
-        !connection.pendingWrite &&
-        !context?.aborted &&
-        !modeWrites?.pending &&
-        (!modeWrites || modeWrites.canSend(mode)) &&
-        prepared.useV4 === options.modes.needsPlanSync &&
-        !input.instructions?.pendingBefore(identity)
-      if (!canWrite()) {
-        return { kind: 'prepare' }
-      }
-      sentPlan = prepared.useV4 ? options.modes.isPlan : undefined
+      sentPlan = prepared.useV4 ? isPlan : undefined
       return {
         kind: 'write',
-        canWrite,
-        send: () => {
-          assertLiveInputTurn(dispatch.liveTurnId, lane.openTurnId)
-          input.instructions?.beginDelivery(identity)
-          return sendZcodeTurn(input, prepared, identity, context)
-        }
+        canWrite: () => !check(),
+        send: zcodeTurnWriter(input, prepared, identity, baseMode, isPlan, prefix)
       }
     }
     const admission = dispatch.admitFreshInput
