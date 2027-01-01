@@ -4,7 +4,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core'
 import {
   NOTIFICATION_REPLY_ACTION,
   NOTIFICATION_REPLY_CATEGORY
-} from '../../../../src/shared/notifications/notification-reply'
+} from '#shared/notifications/notification-reply'
 import { translate } from '../../i18n/mobile-i18n'
 
 export async function ensureAndroidReplyCategory(): Promise<void> {
