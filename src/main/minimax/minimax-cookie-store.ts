@@ -9,7 +9,11 @@ import {
   sealElectronSyncSecretOrPlaintext,
   unsealElectronSyncSecret
 } from '../credentials/electron-sync-secret-sealing'
-import { isSecretUnavailableError } from '../credentials/protected-secret-async-cache'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import {
+  isSecretUnavailableError,
+  secretUnavailableError
+} from '../credentials/protected-secret-async-cache'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
@@ -77,7 +81,9 @@ async function readEnvelope(envelope: MiniMaxCookieEnvelope): Promise<string> {
     return envelope.payload.toString('utf8')
   }
   if (!isElectronSyncEncryptionAvailable()) {
-    throw new Error('MiniMax session cookie could not be decrypted')
+    throw isDesktopCoreOwnerBackend()
+      ? secretUnavailableError('MiniMax session cookie could not be decrypted')
+      : new Error('MiniMax session cookie could not be decrypted')
   }
   return unsealElectronSyncSecret(envelope.payload)
 }
@@ -101,7 +107,9 @@ async function readLegacyCookie(raw: Buffer): Promise<string> {
   if (looksLikeCookieHeader(plaintext)) {
     return plaintext
   }
-  throw new Error('MiniMax session cookie could not be decrypted')
+  throw isDesktopCoreOwnerBackend()
+    ? secretUnavailableError('MiniMax session cookie could not be decrypted')
+    : new Error('MiniMax session cookie could not be decrypted')
 }
 
 /** Inspect protection without decryption/keychain prompts; legacy files use the reader's sniff. */
