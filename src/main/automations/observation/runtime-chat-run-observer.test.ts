@@ -264,13 +264,12 @@ it('settles a run whose turn ends right after the run was read as still going', 
 })
 
 const fact = agentSessionFailureFact
-const emptyChat = (): AgentJournalSnapshot =>
-  ({
-    sessionId: 'chat-1',
-    cursor: { epoch: 'e', sequence: 1 },
-    submissions: [],
-    items: []
-  }) as never
+const emptyChat = (): AgentJournalSnapshot => ({
+  sessionId: 'chat-1',
+  cursor: { epoch: 'e', sequence: 1 },
+  submissions: [],
+  items: []
+})
 const runWith = (patch: Partial<Chat>) =>
   observeAfterRestart({ snapshot: emptyChat(), working: false, ...patch }, true)
 const queued = (state: 'returned' | 'withdrawn') => ({
@@ -282,21 +281,25 @@ const card = (state: string, rejection: unknown) => ({
   state,
   returnedRejection: rejection
 })
-const rejected = (dispatchState: 'rejected' | 'unknown', rejection: unknown) =>
-  ({
-    ...emptyChat(),
-    submissions: [
-      {
-        clientMessageId: derivedId,
-        fence: 1,
-        payloadFingerprint: '',
-        dispatchState,
-        providerItemId: null,
-        reason: null,
-        rejection
-      }
-    ]
-  }) as never
+const rejected = (
+  dispatchState: 'rejected' | 'unknown',
+  rejection: ReturnType<typeof fact>
+): AgentJournalSnapshot => ({
+  ...emptyChat(),
+  submissions: [
+    {
+      clientMessageId: derivedId,
+      fence: 1,
+      payloadFingerprint: '',
+      dispatchState,
+      providerItemId: null,
+      reason: null,
+      rejection,
+      submittedAt: 1,
+      resolvedAt: 2
+    }
+  ]
+})
 const row = (body: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
   itemId: 'err-1',
   turnScope: { kind: 'turn', turnItemId: 'turn-1' },
@@ -443,19 +446,11 @@ it('never reports sign-in on non-auth failures, withdrawn or changed cards, stal
     { state: 'interrupted', outcome: 'failure' },
     { outcome: 'cancellation' }
   ] as const) {
-    const snap = chatWith(derivedId, 'failure')
-    const [turn, ...rest] = snap.items
-    expect(
-      (
-        await runWith({
-          snapshot: {
-            ...snap,
-            items: [{ ...turn, body: { ...turn.body, ...patch } }, ...rest]
-          } as never,
-          failureItems: [authRow]
-        })
-      ).errorCode
-    ).not.toBe('agentAuthFailed')
+    const snapshot = chatWith(derivedId, 'failure')
+    Object.assign(snapshot.items[0].body, patch)
+    expect((await runWith({ snapshot, failureItems: [authRow] })).errorCode).not.toBe(
+      'agentAuthFailed'
+    )
   }
 
   let releaseCard: (() => void) | undefined
