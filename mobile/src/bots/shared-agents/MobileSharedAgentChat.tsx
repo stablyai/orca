@@ -35,6 +35,7 @@ import { SHARED_AGENT_CHAT_CONNECTION, useSharedAgentChat } from './use-shared-a
 import { useSharedAgentDictation } from './use-shared-agent-dictation'
 import { MobileChatViewerAccountContext } from '../../session/native-chat/transcript/messages/MobileNativeChatUserMessageMarks'
 import { MobileDictationSetupSheet } from '../../dictation/setup/MobileDictationSetupSheet'
+import { sharedAgentOwnerLeavingText } from './phone-shared-agent-failures'
 import { useSharedAgentPage } from './use-shared-agent-page'
 import { useSharedAgentSendAgain } from './use-shared-agent-views'
 import { failToast } from '../../components/feedback/fail-toast'
@@ -166,7 +167,11 @@ export function MobileSharedAgentChat() {
                   images={chat.images}
                   structuredComposer={chat.structuredComposer}
                   {...dictation.mic}
-                  inputLockReason={sharedAgentChatInputLock(page.live, view.holds)}
+                  inputLockReason={
+                    page.live && view.ownerLeaving
+                      ? 'unreachable'
+                      : sharedAgentChatInputLock(page.live, view.holds)
+                  }
                   sendErrorMessage={chat.sendError.message}
                   onClearSendError={chat.sendError.clear}
                   sendSurfaceId={chat.scopeKey ?? ''}
@@ -178,7 +183,9 @@ export function MobileSharedAgentChat() {
                   onRunInTerminal={noop}
                   hostOutage={
                     page.live
-                      ? null
+                      ? view.ownerLeaving
+                        ? { text: sharedAgentOwnerLeavingText(view.ownerLeaving) }
+                        : null
                       : {
                           ...(view.holds ? { holdsSends: true as const } : {}),
                           text: sharedAgentOfflineText(t, view)

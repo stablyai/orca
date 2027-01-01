@@ -1,6 +1,19 @@
 // The words for what only a bot's Admins may do, on a greyed control and on a call its host refused.
 import { getIntlLocale, translate } from '@/i18n/i18n'
-import { readBotMemberRefusal, readBotTeamPausedRefusal } from '#shared/bots/sharing/bot-share-role'
+import {
+  readBotMemberRefusal,
+  readBotTeamPausedRefusal,
+  type BotOwnerLeft
+} from '#shared/bots/sharing/bot-share-role'
+import type { Translate } from '@/i18n/use-translate'
+
+export function sharedBotOwnerLeavingText(t: Translate, ownerLeft: BotOwnerLeft): string {
+  return t(
+    'bots.member.teamOwnerLeft',
+    "{{owner}} is no longer on {{team}}, so you can't use {{bot}} right now.",
+    ownerLeft
+  )
+}
 
 const sentences = new Set<string>()
 
@@ -13,11 +26,7 @@ export function memberRefusalMessage(data: unknown): string | null {
   const pause = readBotTeamPausedRefusal(data)
   if (pause) {
     const paused = pause.ownerLeft
-      ? translate(
-          'bots.member.teamOwnerLeft',
-          "{{owner}} is no longer on {{team}}, so you can't use {{bot}} right now.",
-          pause.ownerLeft
-        )
+      ? sharedBotOwnerLeavingText(translate, pause.ownerLeft)
       : translate(
           'bots.member.teamPaused',
           "This agent's computer can't check your team right now. You can use it again once it can."

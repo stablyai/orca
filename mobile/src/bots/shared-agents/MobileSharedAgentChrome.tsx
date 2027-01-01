@@ -6,6 +6,8 @@ import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { SharedAgentPage } from './use-shared-agent-page'
 import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
+import { sharedAgentOwnerLeavingText } from './phone-shared-agent-failures'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -98,6 +100,18 @@ export function MobileSharedAgentOfflineLine({
     <View style={styles.offline}>
       <CloudOff size={15} color={colors.textMuted} />
       <Text style={styles.offlineText}>{sharedAgentOfflineText(t, view)}</Text>
+    </View>
+  )
+}
+
+/** Said there while its host refuses calls because its owner left the team. */
+export function MobileSharedAgentOwnerLeavingLine({ ownerLeft }: { ownerLeft: BotOwnerLeft }) {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  return (
+    <View style={styles.offline}>
+      <Lock size={15} color={colors.textMuted} />
+      <Text style={styles.offlineText}>{sharedAgentOwnerLeavingText(ownerLeft)}</Text>
     </View>
   )
 }

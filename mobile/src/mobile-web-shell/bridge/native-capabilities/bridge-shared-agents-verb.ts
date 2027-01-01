@@ -40,7 +40,9 @@ const sharedAgentViewSchema = z.object({
   ownerName: z.string(),
   link: z.enum(['live', 'connecting', 'offline', 'unpaired']),
   holds: z.boolean(),
-  held: z.array(heldSchema)
+  held: z.array(heldSchema),
+  /** Absent from an older shell. */
+  ownerLeaving: BotOwnerLeft.optional().catch(undefined)
 })
 
 export const sharedAgentsResultSchema = z.strictObject({ sent: z.boolean() })

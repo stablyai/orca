@@ -20,12 +20,13 @@ export function botMemberRefusal(
 /** Why a paused share's call is refused. Only people who have the bot through its team are ever paused,
  *  so nobody else learns who is on it. */
 export function botTeamPausedRefusal(
-  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records' | 'getConnectorCloud'> } },
   botId: string
 ): BotTeamPausedRefusal {
   const { records } = runtime.parts.bots
   const left = records.shareRoles.ownerLeft(botId)
-  const owner = left && hostOwnerName()
+  // As the share itself names its owner.
+  const owner = left && runtime.parts.bots.getConnectorCloud()?.orcaAccountName()
   const bot = left && records.list().find(({ id }) => id === botId)?.name
   return {
     reason: BOT_TEAM_PAUSED,

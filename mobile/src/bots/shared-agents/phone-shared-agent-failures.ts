@@ -38,6 +38,14 @@ export function sharedAgentUnsharedText(ownerLeft?: BotOwnerLeft): string {
     : translate('bots.sharedAgents.unshared', 'This agent is no longer shared.')
 }
 
+export function sharedAgentOwnerLeavingText(ownerLeft: BotOwnerLeft): string {
+  return translate(
+    'bots.sharedAgents.ownerLeftPaused',
+    "{{owner}} is no longer on {{team}}, so you can't use {{bot}} right now.",
+    ownerLeft
+  )
+}
+
 /** The host's answer; one refused because the owner left the team says so in this phone's language. */
 export function sharedAgentAnswer(response: RpcResponse): RpcResponse {
   const ownerLeft = response.ok
@@ -48,11 +56,7 @@ export function sharedAgentAnswer(response: RpcResponse): RpcResponse {
         ...response,
         error: {
           ...response.error,
-          message: translate(
-            'bots.sharedAgents.ownerLeftPaused',
-            "{{owner}} is no longer on {{team}}, so you can't use {{bot}} right now.",
-            ownerLeft
-          )
+          message: sharedAgentOwnerLeavingText(ownerLeft)
         }
       }
     : response

@@ -2,6 +2,7 @@
 // had it. A host can't be asked once its share has ended, so what it last said is kept here, for this
 // run only. Anything less than certain reads as no longer shared, without a reason.
 import {
+  isAnsweredWhilePaused,
   isTeamShareId,
   readBotTeamPausedRefusal,
   type BotOwnerLeft
@@ -11,7 +12,6 @@ import {
   type SharedBotHostView
 } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { isAnsweredWhilePaused } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { SharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-store'
 import { sharedBotCard } from './shared-bot-mine-apply'
 import type { MineShare } from './shared-bot-pairing'
@@ -30,21 +30,26 @@ export class SharedBotOwnersLeft {
     private readonly store: Pick<SharedBotHostStore, 'list'>
   ) {}
 
-  /** What a host's answer says of its owner: gone from the team, or not (back on it, or unsure). */
-  hear(environmentId: string, method: string, response: RuntimeRpcResponse<unknown>): void {
+  /** What a host's answer says of its owner: gone from the team, or not (back on it, or
+   *  unsure). True when that is news. */
+  hear(environmentId: string, method: string, response: RuntimeRpcResponse<unknown>): boolean {
     if (response.ok) {
-      if (!isAnsweredWhilePaused(method)) {
-        this.heard.delete(environmentId)
-      }
-      return
+      return !isAnsweredWhilePaused(method) && this.heard.delete(environmentId)
     }
     const paused = readBotTeamPausedRefusal(response.error.data)
     if (paused?.ownerLeft && this.isOfTeam(environmentId)) {
       const { endsInMs, ...left } = paused.ownerLeft
+      const known = this.heard.has(environmentId)
       this.heard.set(environmentId, { left, endsAt: this.now() + endsInMs })
-    } else if (paused) {
-      this.heard.delete(environmentId)
+      return !known
     }
+    return paused !== null && this.heard.delete(environmentId)
+  }
+
+  /** What its host last said of a share that is still listed. */
+  leaving(environmentId: string): { ownerLeaving?: BotOwnerLeft } {
+    const heard = this.heard.get(environmentId)
+    return heard ? { ownerLeaving: heard.left } : {}
   }
 
   private isOfTeam(environmentId: string): boolean {

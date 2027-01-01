@@ -158,9 +158,10 @@ export class SharedBotHosts {
     const shares = this.currentShares()
     const listed = this.listed()
     return [
-      ...listed.map((entry) =>
-        sharedBotReachView(entry, shares?.get(entry.shareId), this.linkFor(entry), this)
-      ),
+      ...listed.map((entry) => ({
+        ...sharedBotReachView(entry, shares?.get(entry.shareId), this.linkFor(entry), this),
+        ...this.ownersLeft.leaving(entry.environmentId)
+      })),
       ...this.ownersLeft.views(listed)
     ]
   }
@@ -176,7 +177,9 @@ export class SharedBotHosts {
 
   /** A host's own answer to a call the paired path took to it. */
   noteAnswer(environmentId: string, method: string, response: RuntimeRpcResponse<unknown>): void {
-    this.ownersLeft.hear(environmentId, method, response)
+    if (this.ownersLeft.hear(environmentId, method, response)) {
+      this.publish()
+    }
   }
 
   /** The user opened the agent or is sending to it: a refused host is dialed now, not after its wait. */

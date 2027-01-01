@@ -182,6 +182,7 @@ describe('a call to a shared agent whose owner stopped sharing it', () => {
     const answered = { id: '2', ok: true as const, result: {}, _meta: { runtimeId: 'host' } }
     // Answered during the pause too: it proves nothing.
     service.noteAnswer(environmentId, 'status.get', answered)
+    expect(service.views()[0]!.ownerLeaving).toEqual(one.id === 'a' ? undefined : ownerLeft)
     if (one.back) {
       service.noteAnswer(environmentId, 'bots.list', answered)
     }

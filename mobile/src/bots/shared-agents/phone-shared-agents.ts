@@ -35,7 +35,12 @@ import {
   syncComputerShares
 } from './phone-shared-agent-provisioning'
 import { PhoneSharedAgentStore, type PhoneSharedAgent } from './phone-shared-agent-store'
-import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
+import {
+  isAnsweredWhilePaused,
+  isTeamShareId,
+  readBotTeamPausedRefusal,
+  type BotOwnerLeft
+} from '#shared/bots/sharing/bot-share-role'
 import type {
   SharedBotPhoneEnded,
   SharedBotPhoneRequest,
@@ -61,6 +66,8 @@ export class PhoneSharedAgents {
   private readonly requestsOf = new Map<string, readonly SharedBotPhoneRequest[]>()
   // Why the agents a computer named as ended are gone, for this run of the app.
   private readonly ended = new Map<string, BotOwnerLeft>()
+  // The agents whose host refuses calls for now because their owner left the team.
+  private readonly leaving = new Map<string, BotOwnerLeft>()
   private readonly sharingOfferedByHost = new Map<string, boolean>()
   private readonly follows = new PhoneSharedAgentFollows<UnvalidatedRpcRequestPort>(
     (pairedHostId, client, applied) => this.followComputer({ pairedHostId, client }, applied)
@@ -236,9 +243,28 @@ export class PhoneSharedAgents {
       const response = await this.linkFor(entry).request(method, params)
       this.held.noteAnswer(entry, method, params, response)
       this.kept.noteAnswer(entry.shareId, method, params, response)
+      this.noteOwnerLeaving(entry, method, response)
       return sharedAgentAnswer(response)
     } catch {
       return away()
+    }
+  }
+
+  private noteOwnerLeaving(entry: PhoneSharedAgent, method: string, response: RpcResponse): void {
+    const paused = response.ok ? null : readBotTeamPausedRefusal(response.error.data)
+    if (response.ok ? isAnsweredWhilePaused(method) : !paused) {
+      return
+    }
+    const { environmentId, shareId } = entry
+    const known = this.leaving.has(environmentId)
+    if (paused?.ownerLeft && isTeamShareId(shareId)) {
+      const { owner, team, bot } = paused.ownerLeft
+      this.leaving.set(environmentId, { owner, team, bot })
+    } else {
+      this.leaving.delete(environmentId)
+    }
+    if (known !== this.leaving.has(environmentId)) {
+      this.changed()
     }
   }
 
@@ -291,11 +317,15 @@ export class PhoneSharedAgents {
   /** A send that belongs on the held queue: held, or why not; null when it goes to the host live. */
   /** The agent as its pages show it: whether it holds (the off switch applied there) and what. */
   private view(entry: PhoneSharedAgent): SharedBotHostView {
-    return sharedBotHostView(entry, {
-      link: this.linkFor(entry).current(),
-      holds: sharedBotHoldsSends(entry.hostKey),
-      held: this.held.views(entry)
-    })
+    const ownerLeaving = this.leaving.get(entry.environmentId)
+    return {
+      ...sharedBotHostView(entry, {
+        link: this.linkFor(entry).current(),
+        holds: sharedBotHoldsSends(entry.hostKey),
+        held: this.held.views(entry)
+      }),
+      ...(ownerLeaving ? { ownerLeaving } : {})
+    }
   }
 
   /** The link once any dial the phone can make with what it keeps has settled. */
@@ -317,6 +347,9 @@ export class PhoneSharedAgents {
           const current = this.store.get(entry.shareId)
           const computer = this.computers.get(entry.pairedHostId)
           // The host dropped the live link (a revoke closes it): the computer's list says whether.
+          if (previous === 'live') {
+            this.leaving.delete(entry.environmentId)
+          }
           if (previous === 'live' && next === 'offline' && computer) {
             void this.syncComputer(entry.pairedHostId, computer)
           }

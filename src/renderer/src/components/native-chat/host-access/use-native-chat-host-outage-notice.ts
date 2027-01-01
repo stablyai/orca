@@ -15,7 +15,23 @@ import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user
 import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'
 import { nativeChatHostOfflineNoticeContent } from '../attachments/uploads/native-chat-upload-refusal-copy'
+import { useSharedBotOwnerLeaving } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { sharedBotOwnerLeavingText } from '@/runtime/rpc/calls/bot-member-refusal'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatHostOutage } from './use-native-chat-host-outage'
+
+/** A bot whose owner left its team, until it ends. Send stays open: its answer shows they are back. */
+export function useSharedBotOwnerLeavingNotice(
+  target: RuntimeClientTarget | null
+): NativeChatComposerNotice | null {
+  const t = useTranslate()
+  const left = useSharedBotOwnerLeaving(
+    target?.kind === 'environment' ? target.environmentId : null
+  )
+  return left
+    ? { key: 'host-outage', kind: 'host', tone: 'muted', text: sharedBotOwnerLeavingText(t, left) }
+    : null
+}
 
 export function sharedBotOwnerLeftText(t: Translate, ownerLeft: BotOwnerLeft): string {
   return t(

@@ -27,6 +27,7 @@ import { usePhoneBotChatTree } from '../chat-tree/use-phone-bot-chat-tree'
 import {
   MobileSharedAgentNavBar,
   MobileSharedAgentOfflineLine,
+  MobileSharedAgentOwnerLeavingLine,
   MobileSharedAgentUnavailable
 } from './MobileSharedAgentChrome'
 import { MobileNativeChatDeliveryNotice } from '../../session/native-chat/transcript/notices/MobileNativeChatDeliveryNotice'
@@ -166,7 +167,11 @@ export function MobileSharedAgentPage() {
         onBack={back}
       />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}>
-        {page.live ? null : <MobileSharedAgentOfflineLine view={view} />}
+        {!page.live ? (
+          <MobileSharedAgentOfflineLine view={view} />
+        ) : view.ownerLeaving ? (
+          <MobileSharedAgentOwnerLeavingLine ownerLeft={view.ownerLeaving} />
+        ) : null}
         <ListGroup style={styles.newChat}>
           <ListRow
             title={t('bots.shared.newChat', 'New chat')}

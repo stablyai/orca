@@ -56,6 +56,8 @@ export type SharedBotHostView = {
   held: SharedBotHeldView[]
   /** It is no longer shared, because its owner left the team that had it: shown until removed here. */
   ownerLeft?: BotOwnerLeft
+  /** Its owner left that team, and its host refuses everyone who has it through the team for now. */
+  ownerLeaving?: BotOwnerLeft
 }
 
 /** A share as a device lists it, with how that device reaches it; nothing holds while held sends

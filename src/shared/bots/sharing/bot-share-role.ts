@@ -81,6 +81,20 @@ export const BotOwnerLeft = lazyZodSchema(() =>
   z.object({ owner: z.string().min(1), team: z.string().min(1), bot: z.string().min(1) })
 )
 export type BotOwnerLeft = z.infer<typeof BotOwnerLeft>
+// A connection that could not even ask for these would read as an unpaired or too old host. An upload
+// the pause cut off is given up, so it holds no place until it runs out.
+const CONNECTION_METHODS: ReadonlySet<string> = new Set([
+  'status.get',
+  'runtime.clientCapabilities.update',
+  'pairing.getEndpoints',
+  'pairing.provisionRelay',
+  'pairing.renewPhonePass',
+  'agentSessionAttachment.uploadAbort'
+])
+
+/** Answered during a pause too, so an answer to it says nothing about one. */
+export const isAnsweredWhilePaused = (method: string): boolean => CONNECTION_METHODS.has(method)
+
 const BotTeamPausedSchema = lazyZodSchema(() =>
   z.object({
     reason: z.literal(BOT_TEAM_PAUSED),

@@ -336,6 +336,12 @@ export function useSharedBotOwnerLeft(environmentId: string | null): BotOwnerLef
   return useSharedHostValue(hostId, (host) => host?.ownerLeft ?? null)
 }
 
+/** Why an agent still shared with this account can't be used for now: its owner left the team. */
+export function useSharedBotOwnerLeaving(environmentId: string | null): BotOwnerLeft | null {
+  const hostId = environmentId === null ? undefined : toRuntimeExecutionHostId(environmentId)
+  return useSharedHostValue(hostId, (host) => host?.ownerLeaving ?? null)
+}
+
 /** `sharedBotHostOf`, followed for its changes. */
 export function useSharedBotHostOf(hostId: ExecutionHostId): SharedBotHostView | null {
   return useSharedHostValue(hostId, (host) => host)
