@@ -177,7 +177,7 @@ export function PrCheckFailureRow({
             <WaitSpinner style={styles.loading} />
           ) : entry.status === 'error' ? (
             <View style={styles.loadError}>
-              <Text style={styles.muted}>{entry.message}</Text>
+              <Text style={[styles.muted, styles.loadErrorText]}>{entry.message}</Text>
               <MobileStateButton inRow label={t('common.retry', 'Retry')} onPress={onOpen} />
             </View>
           ) : annotation ? (
@@ -291,7 +291,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   body: { marginLeft: INDENT, paddingTop: spacing.sm, gap: spacing.md },
   loading: { alignSelf: 'flex-start' },
-  loadError: { alignItems: 'flex-start', gap: spacing.sm },
+  loadError: { alignItems: 'flex-start', gap: spacing.sm }, // Or a long URL runs out of the row. loadErrorText: { alignSelf: 'stretch' },
   muted: { ...type.body, color: colors.textSecondary },
   // The failure's one fix, as tall as every tap target, sized to its words.
   fix: {
