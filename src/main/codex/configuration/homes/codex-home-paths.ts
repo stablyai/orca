@@ -187,24 +187,27 @@ function linkSystemCodexResource(
     console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
   }
 
-  const isOverride = entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY
-  if (isUsable && !preferCopy && targetPointsTo(targetPath, sourcePath)) {
+  const targetObservation = observe(() => lstatSync(targetPath))
+  // Read last: a second launch may have linked the entry since the lstat.
+  const targetLink = observe(() => readlinkSync(targetPath))
+  if (isUsable && !preferCopy && isLinkTo(targetLink, sourcePath)) {
     // A second launch may have just recorded this override link.
-    if (!isOverride && (!mirrored.isLink || !isSameSource)) {
+    if (
+      entryName !== CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY &&
+      (!mirrored.isLink || !isSameSource)
+    ) {
       clearCopiedResourceMarker(managedHomePath, entryName)
     }
     return false
   }
   // Unreadable targets must not enter the copier's removal path.
-  const targetObservation = observe(() => lstatSync(targetPath))
   if (
     targetObservation.kind === 'indeterminate' ||
     (targetObservation.kind === 'absent' && !isUsable)
   ) {
     return false
   }
-  // Orca records every override link it makes, so an unrecorded one is the user's.
-  if ((!isOverride || mirrored.isLink) && targetPointsTo(targetPath, mirrored.sourcePath)) {
+  if (isOrcaLink(targetLink, entryName, mirrored)) {
     if (!removeSymlinkEntry(targetPath)) {
       return false
     }
@@ -258,8 +261,7 @@ function linkSystemCodexResource(
       )
       return false
     } catch (error) {
-      const exists = error instanceof Error && 'code' in error && error.code === 'EEXIST'
-      if (exists && entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
+      if (isAlreadyPresentError(error) && entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
         // Another launch is setting this folder up, or an account AGENTS.override.md appeared concurrently.
         return false
       }
@@ -451,9 +453,21 @@ function discardResourceCopy(
   return removeUnderOwnName(targetPath, verifyMovedOverride)
 }
 
-function targetPointsTo(targetPath: string, sourcePath: string): boolean {
-  const link = observe(() => readlinkSync(targetPath))
+type LinkObservation = ReturnType<typeof observe<string>>
+
+function isLinkTo(link: LinkObservation, sourcePath: string): boolean {
   return link.kind === 'present' && linkTargetsMatch(link.value, sourcePath)
+}
+
+function isOrcaLink(
+  link: LinkObservation,
+  entryName: string,
+  mirrored: CopiedResourceMarker
+): boolean {
+  // Orca records every override link it makes, so an unrecorded one is the user's.
+  const isRecorded =
+    entryName !== CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY || mirrored.isLink === true
+  return isRecorded && isLinkTo(link, mirrored.sourcePath)
 }
 
 function removeSymlinkEntry(targetPath: string): boolean {
