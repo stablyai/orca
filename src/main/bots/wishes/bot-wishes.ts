@@ -3,8 +3,10 @@
 // whether it was saved; Orca never writes it a second time.
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { diffArrays } from 'diff'
 import { applyBotMemoryChange, botMemoryChange } from '#shared/bot-memory-lines'
 import type { Bot } from '#shared/bot-types'
+import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-history'
 import type { BotWish, BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { BotItemError } from '../items/bot-item-error'
 import type { BotMemoryRecord } from '../soul-memory/bot-memory-record'
@@ -34,6 +36,8 @@ export class BotWishes {
       fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'fileMissing'>
       memory: Pick<BotMemoryRecord, 'change'>
       changed: (botId: string) => void
+      /** Null while this computer is signed out of Orca. */
+      ownerName: () => string | null
       /** Tells the asking chat; false to try again later. */
       tell: (wish: StoredWish, bot: Bot) => Promise<boolean>
     }
@@ -63,6 +67,24 @@ export class BotWishes {
     })
   }
 
+  /** The approved changes to the soul, newest first, as the memory's history lists its own. */
+  soulHistory(botId: string): Promise<BotMemoryHistoryView[]> {
+    return this.asked(async () =>
+      this.ofBot(botId)
+        .filter(({ file, decided }) => file === 'soul' && decided?.how === 'yes')
+        .map(({ id, edits, title, askedBy, decided }) => ({
+          id,
+          at: decided!.at,
+          by: { kind: 'owner' as const, approved: { by: decided!.name ?? decided!.by, askedBy } },
+          change: changedLines(edits, decided!.text),
+          undoable: false,
+          chat: null,
+          title
+        }))
+        .toSorted((a, b) => b.at - a.at)
+    )
+  }
+
   decide({ botId, id, mark, yes, by, mayDecide }: BotWishAnswer): Promise<void> {
     return this.asked(async () => {
       if (!mayDecide()) {
@@ -89,7 +111,7 @@ export class BotWishes {
         await this.put({ ...wish, decided: { how: yes ? 'there' : 'no', by, at }, owed: true })
         return
       }
-      const saving = { by, at, text }
+      const saving = { by, name: by ?? this.deps.ownerName(), at, text }
       await this.put({ ...wish, saving })
       if (await this.saveText(wish, saving)) {
         await this.put({ ...wish, decided: { how: 'yes', ...saving }, owed: true })
@@ -170,14 +192,17 @@ export class BotWishes {
 
   private async saveText(
     wish: StoredWish,
-    { text, by }: NonNullable<StoredWish['saving']>
+    { text, by, name }: NonNullable<StoredWish['saving']>
   ): Promise<boolean> {
     const bot = this.botOf(wish.botId)
     try {
       if (!bot || wish.file === 'soul') {
         return !!bot && (await this.deps.fs.replaceText(fileOf(bot, wish), text.before, text.after))
       }
-      const author = { kind: 'owner', approved: { by, askedBy: wish.askedBy } } as const
+      const author = {
+        kind: 'owner',
+        approved: { by: name ?? by, askedBy: wish.askedBy }
+      } as const
       await this.deps.memory.change(bot.id, botHomeFolder(bot), author, (today) => {
         const change = botMemoryChange(text.before, text.after)
         if (today !== text.before || applyBotMemoryChange(today, change) !== text.after) {
@@ -224,6 +249,26 @@ export class BotWishes {
     await this.deps.store.put(wish)
     this.deps.changed(wish.botId)
   }
+}
+
+const MAX_CHANGED_LINES = 256
+const linesOf = (text = ''): string[] => text.split(/\r?\n/)
+
+/** What a yes really changed: some of what a request names may have been there already. Past the bound,
+ *  all that it names. */
+function changedLines(edits: StoredWish['edits'], text?: { before: string; after: string }) {
+  const hunks = diffArrays(linesOf(text?.before), linesOf(text?.after), {
+    maxEditLength: MAX_CHANGED_LINES
+  })
+  const named = { added: edits.map(({ next }) => next), removed: edits.map(({ old }) => old) }
+  const of = (kind: 'added' | 'removed') =>
+    (
+      hunks?.flatMap((hunk) => (hunk[kind] ? hunk.value : [])) ??
+      named[kind].flatMap((lines) => linesOf(lines))
+    )
+      .filter((line) => line.trim())
+      .map((line) => ({ line, after: null }))
+  return { added: of('added'), removed: of('removed') }
 }
 
 const fileOf = (bot: Bot, { file }: Pick<StoredWish, 'file'>): string =>
