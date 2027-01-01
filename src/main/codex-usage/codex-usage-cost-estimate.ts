@@ -1,5 +1,7 @@
 import {
   CODEX_FAST_LABEL,
+  labelCodexModelForTier,
+  LONG_CONTEXT_THRESHOLD_TOKENS,
   MODEL_PRICING,
   getCodexPriceFactors,
   normalizeModelForPricing,
@@ -95,4 +97,25 @@ export function estimateCostUsd(model: string | null, tokens: CodexBillableToken
       )) /
     1_000_000
   )
+}
+
+export function estimateCodexRequestCostUsd(request: {
+  model: string
+  serviceTier: string | null | undefined
+  inputTokens: number
+  cachedInputTokens: number
+  outputTokens: number
+}): number | null {
+  const { model, serviceTier, inputTokens, cachedInputTokens, outputTokens } = request
+  const long = inputTokens > LONG_CONTEXT_THRESHOLD_TOKENS
+  return estimateCostUsd(labelCodexModelForTier(model, serviceTier), {
+    inputTokens,
+    cachedInputTokens,
+    cacheWriteTokens: 0,
+    outputTokens,
+    longContextInputTokens: long ? inputTokens : 0,
+    longContextCachedInputTokens: long ? cachedInputTokens : 0,
+    longContextCacheWriteTokens: 0,
+    longContextOutputTokens: long ? outputTokens : 0
+  })
 }

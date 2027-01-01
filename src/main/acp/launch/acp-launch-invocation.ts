@@ -106,8 +106,11 @@ export type AcpStructuredLaunchPartDeps = {
   inheritedEnv?: NodeJS.ProcessEnv
   probeVersion?: AgentCliVersionReader
   dataDirectory: string
-  /** This host's opt-in to background compaction; when provided and false, disables OpenCode 2.x's default. */
   sessionPredictions?: () => boolean
+  prepareOmpPrediction?: (
+    dataDirectory: string
+  ) => Promise<{ extension: string; directory: string }>
+  /** This host's opt-in to background compaction; when provided and false, disables OpenCode 2.x's default. */
   backgroundCompaction?: () => boolean
 } & Pick<AcpLaunchVisualsDeps, 'logger'>
 

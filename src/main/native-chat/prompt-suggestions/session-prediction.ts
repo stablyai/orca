@@ -4,19 +4,22 @@ import { open, writeFile, rm, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import * as z from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
-const tokens = z.number().int().nonnegative()
-const name = z.string().min(1).max(256)
-export const predictionUsageSchema = z.object({
-  input: tokens.optional(),
-  cacheRead: tokens.optional(),
-  cacheWrite: tokens.optional(),
-  output: tokens.optional(),
-  reasoningTokens: tokens.optional(),
-  cost: z
-    .object({ total: z.number().nonnegative(), estimated: z.literal(true).optional() })
-    .optional()
-})
+const tokens = lazyZodSchema(() => z.number().int().nonnegative())
+const name = lazyZodSchema(() => z.string().min(1).max(256))
+export const predictionUsageSchema = lazyZodSchema(() =>
+  z.object({
+    input: tokens.optional(),
+    cacheRead: tokens.optional(),
+    cacheWrite: tokens.optional(),
+    output: tokens.optional(),
+    reasoningTokens: tokens.optional(),
+    cost: z
+      .object({ total: z.number().nonnegative(), estimated: z.literal(true).optional() })
+      .optional()
+  })
+)
 export type PredictionUsage = z.infer<typeof predictionUsageSchema>
 export function predictionMetrics(usage?: PredictionUsage) {
   const { input, cacheRead, cacheWrite } = usage ?? {}
@@ -30,28 +33,34 @@ export function predictionMetrics(usage?: PredictionUsage) {
   }
 }
 
-const anchor = z.object({
-  version: z.literal(1),
-  nonce: z.uuid(),
-  session: name,
-  provider: name,
-  model: name,
-  completedAt: tokens,
-  usage: predictionUsageSchema.optional(),
-  effort: z.string().max(32).optional()
-})
-export const predictionResult = z.object({
-  provider: name.optional(),
-  model: name.optional(),
-  text: z.string().max(500).optional(),
-  usage: predictionUsageSchema.optional()
-})
-const predictionReply = predictionResult.extend({
-  id: z.uuid(),
-  nonce: z.uuid(),
-  version: z.literal(1)
-})
-export type PredictionResult = z.infer<typeof predictionResult>
+const anchor = lazyZodSchema(() =>
+  z.object({
+    version: z.literal(1),
+    nonce: z.uuid(),
+    session: name,
+    provider: name,
+    model: name,
+    completedAt: tokens,
+    usage: predictionUsageSchema.optional(),
+    effort: z.string().max(32).optional()
+  })
+)
+export const predictionResult = lazyZodSchema(() =>
+  z.object({
+    provider: name.optional(),
+    model: name.optional(),
+    text: z.string().max(500).optional(),
+    usage: predictionUsageSchema.optional()
+  })
+)
+const predictionReply = lazyZodSchema(() =>
+  predictionResult.extend({
+    id: z.uuid(),
+    nonce: z.uuid(),
+    version: z.literal(1)
+  })
+)
+type PredictionResult = z.infer<typeof predictionResult>
 
 export type PredictionSource = {
   sessionId: string

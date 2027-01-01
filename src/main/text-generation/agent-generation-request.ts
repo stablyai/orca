@@ -51,6 +51,10 @@ export function commandBackslashMode(
   return platform === 'win32' && target.kind === 'local' && !target.wslDistro ? 'literal' : 'escape'
 }
 
+function hasExplicitPredictionModel(params: GenerateParams): boolean {
+  return !params.usesOrcaDefaultModel && !!params.model && isPredictionModelId(params.model)
+}
+
 export async function runGenerationRequest(input: {
   params: GenerateParams
   prompt: string
@@ -60,12 +64,7 @@ export async function runGenerationRequest(input: {
   spawnAgent: SpawnSourceControlAgent
   shouldExecute?: () => boolean
 }): Promise<InternalTextGenerationResult> {
-  if (
-    input.operation === 'prompt-suggestion' &&
-    (input.params.usesOrcaDefaultModel ||
-      !input.params.model ||
-      !isPredictionModelId(input.params.model))
-  ) {
+  if (input.operation === 'prompt-suggestion' && !hasExplicitPredictionModel(input.params)) {
     return {
       success: false,
       ...textGenerationFailure('noModelForAgent', { label: input.params.agentId })

@@ -154,6 +154,13 @@ export type CodexStructuredSessionAdapterDeps = {
   demandModelCatalog?: (sessionId: string, legacy?: boolean) => Promise<unknown>
   /** The host's Suggested prompts setting; off means no `thread/sample` requests. */
   promptSuggestions?: () => boolean
+  estimateSampleCostUsd?: (usage: {
+    model: string
+    serviceTier: string | null | undefined
+    inputTokens: number
+    cachedInputTokens: number
+    outputTokens: number
+  }) => number | null
   /** The host's Background compaction setting; changes retire an idle thread before the next turn. */
   backgroundCompaction?: () => boolean
 }

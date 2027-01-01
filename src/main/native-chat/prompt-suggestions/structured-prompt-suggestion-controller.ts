@@ -13,10 +13,13 @@ import { sanitizeSidecarPromptSuggestion } from '#shared/native-chat/prompt-sugg
 import type { JournalWriterCommit } from '../agent-session-journal/writing/journal-writer-changes'
 import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 import { reportPrediction } from './prediction-report'
-import { predictionRoute, resolveSidecarCandidate } from './prediction-route'
-import { readAndCompilePromptSuggestionContext } from './prompt-suggestion-context-compiler'
-import { runSidecarPromptSuggestion } from './prompt-suggestion-sidecar-runner'
-import { consumePrediction, warmPredictionPrefix, type PredictionUsage } from './session-prediction'
+import { predictionRoute } from './prediction-route'
+import {
+  preparePrediction,
+  dispatchPrediction,
+  WARM_PREFIX_LIFETIME_MS
+} from './prompt-suggestion-dispatch'
+import type { PredictionUsage } from './session-prediction'
 import {
   readCommittedRootTurnEdge,
   SidecarConcurrencyLimiter,
@@ -26,7 +29,6 @@ import {
 } from './structured-prompt-suggestion-wiring'
 
 const MAX_CONCURRENT_PREDICTIONS = 2
-const WARM_PREFIX_LIFETIME_MS = 60_000
 
 function routeIdentity(record: AgentSessionRecord): string {
   return createHash('sha256')
@@ -57,6 +59,16 @@ type SessionPredictionState = {
   active?: AbortController
   published?: boolean
   coldRoute?: string
+}
+
+async function lastUserPrompt({ journal, turn }: PendingTurn, signal: AbortSignal) {
+  if (!turn.userItemId) {
+    return null
+  }
+  const message = await waitForPromiseWithSignal(journal.reads.itemBody(turn.userItemId), signal)
+  return message?.kind === 'message' && isHumanPromptMessage(message)
+    ? extractUserMessagePlainText(message)
+    : null
 }
 
 async function idleAtTurn({ journal, turn }: PendingTurn, fence: number, signal: AbortSignal) {
@@ -256,6 +268,26 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
     void this.runSample(sessionId, state, state.pending, abort)
   }
 
+  private isCurrent(
+    sessionId: string,
+    state: SessionPredictionState,
+    pending: PendingTurn,
+    abort: AbortController
+  ) {
+    const { signal } = abort
+    const { journal, identity } = pending
+    const r = this.deps.getRecord(sessionId)
+    return (
+      !signal.aborted &&
+      state.active === abort &&
+      this.nativeEnabled() &&
+      r?.lease.runtimeFence === state.fence &&
+      routeIdentity(r) === identity &&
+      !journal.queuedMessages.waitingCount() &&
+      !this.deps.hasChildWorkOpen(sessionId)
+    )
+  }
+
   private async runSample(
     sessionId: string,
     state: SessionPredictionState,
@@ -265,18 +297,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
     const { journal, turn, identity } = pending
     const { turnId } = turn
     const { signal } = abort
-    const current = (): boolean => {
-      const r = this.deps.getRecord(sessionId)
-      return (
-        !signal.aborted &&
-        state.active === abort &&
-        this.nativeEnabled() &&
-        r?.lease.runtimeFence === state.fence &&
-        routeIdentity(r) === identity &&
-        !journal.queuedMessages.waitingCount() &&
-        !this.deps.hasChildWorkOpen(sessionId)
-      )
-    }
+    const current = () => this.isCurrent(sessionId, state, pending, abort)
     const idle = async () =>
       current() && (await idleAtTurn(pending, state.fence, signal)) && current()
     let slotHeld = false
@@ -321,141 +342,55 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
         reportPrediction({ agent: record.provider, source: 'session', status: 'unsupported' })
         return
       }
-      const user = turn.userItemId
-        ? await waitForPromiseWithSignal(journal.reads.itemBody(turn.userItemId), signal)
-        : null
-      if (user?.kind !== 'message' || !isHumanPromptMessage(user) || !current()) {
+      const prompt = await lastUserPrompt(pending, signal)
+      if (!prompt || !current()) {
         return
       }
-
-      const candidate = resolveSidecarCandidate(
-        settings.nativeChatPromptSuggestionPredictor,
-        settings.disabledTuiAgents
+      const plan = await preparePrediction(
+        {
+          deps: this.deps,
+          record,
+          settings,
+          allowSession,
+          turnId,
+          journal,
+          signal,
+          current
+        },
+        capability
       )
-      report = {
-        agent: record.provider,
-        source: capability?.kind ?? 'fallback',
-        status: 'unsupported'
+      if (!plan || !current()) {
+        return
       }
-      if (!capability) {
-        if (!candidate) {
-          finish(
-            settings.nativeChatPromptSuggestionPredictor?.mode === 'agent' &&
-              !settings.nativeChatPromptSuggestionPredictor.model
-              ? 'model-required'
-              : 'unsupported'
-          )
-          return
-        }
-        report.agent = candidate.agentId
-        report.requested = candidate.model
-        if (!policy?.authorizedRoute || policy.authorizedRoute !== predictionRoute(settings)) {
-          finish('authorization-required')
-          return
-        }
-      } else {
-        report.requested = capability.model
-          ? `${capability.provider}/${capability.model}`
-          : undefined
-        report.effort = capability.effort
-        if (capability.kind !== 'native' && (!allowSession || !capability.current())) {
-          return
-        }
+      report = plan.report
+      if (plan.kind === 'skip') {
+        finish(report.status)
+        return
       }
-
-      let summary: string | undefined
-      let cwd: string | undefined
-      if (!capability || capability.kind === 'isolated') {
-        const compiled = await readAndCompilePromptSuggestionContext(journal.reads, { signal })
-        if (
-          !compiled ||
-          compiled.latestTurnId !== turnId ||
-          compiled.hasPendingInteraction ||
-          !current()
-        ) {
-          return
-        }
-        summary = compiled.conversationStateXml
-        if (!capability) {
-          cwd = await waitForPromiseWithSignal(
-            this.deps.resolveWorkspacePath(record.location.workspaceId),
-            signal
-          )
-        }
-      }
-      if (
-        !(await idle()) ||
-        !current() ||
-        pending.expires < Date.now() ||
-        (capability && !capability.current())
-      ) {
+      const available = () => current() && (!capability || capability.current())
+      if (!(await idle()) || !available() || pending.expires < Date.now()) {
         return
       }
       // Only a queued, unsubmitted turn may resume when a reader returns.
       state.pending = undefined
-      let text: string | undefined
-      if (capability) {
-        const route = JSON.stringify([identity, capability.provider, capability.model])
-        if (
-          capability.kind === 'session' &&
-          (Date.now() - capability.completedAt > WARM_PREFIX_LIFETIME_MS ||
-            state.coldRoute === route ||
-            !warmPredictionPrefix(record.provider, capability.previousUsage, capability.context))
-        ) {
-          finish('cold-cache')
-          return
-        }
-        const result = await consumePrediction(capability, signal, summary)
-        usage = result.usage
-        report.actual = result.actual
-        if (!current() || result.status !== 'ok') {
-          finish(result.status === 'ok' ? 'cancelled' : result.status)
-          return
-        }
-        if (
-          capability.kind === 'session' &&
-          usage?.input !== undefined &&
-          usage.cacheRead !== undefined &&
-          usage.cacheWrite !== undefined &&
-          usage.output !== undefined &&
-          !warmPredictionPrefix(record.provider, usage)
-        ) {
-          state.coldRoute = route
-        }
-        text = result.text
-      } else if (candidate && cwd && summary) {
-        if (candidate.agentId === 'claude' || candidate.agentId === 'codex') {
-          report.effort = 'low'
-        }
-        const outcome = await runSidecarPromptSuggestion({
-          record,
-          cwd,
-          candidate,
-          settings,
-          stateDirectory: this.deps.stateDirectory,
-          conversationStateXml: summary,
-          generateNativeText: this.deps.generateNativeText,
-          agentEnvResolvers: this.deps.getAgentEnvResolvers?.(),
-          signal,
-          shouldExecute: () =>
-            current() &&
-            this.deps.isEnabled() &&
-            policy?.authorizedRoute === predictionRoute(this.deps.getSettings())
-        })
-        if (outcome.kind !== 'ok') {
-          finish(outcome.kind === 'unavailable' ? 'unsupported' : outcome.kind)
-          return
-        }
-        text = outcome.output
+      const result = await dispatchPrediction(plan, signal, identity, state.coldRoute)
+      usage = result.usage
+      report.actual = result.actual
+      if (!current() || result.status !== 'ok') {
+        finish(result.status === 'ok' ? 'cancelled' : result.status)
+        return
       }
-      const suggestion = sanitizeSidecarPromptSuggestion(text, {
-        lastUserPrompt: extractUserMessagePlainText(user)
+      if (result.coldRoute) {
+        state.coldRoute = result.coldRoute
+      }
+      const suggestion = sanitizeSidecarPromptSuggestion(result.text, {
+        lastUserPrompt: prompt
       })
       if (!suggestion) {
         finish('empty')
         return
       }
-      if (!(await idle()) || !current() || (capability && !capability.current())) {
+      if (!(await idle()) || !available()) {
         finish('cancelled')
         return
       }

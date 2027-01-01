@@ -1,3 +1,5 @@
+import { estimateCodexRequestCostUsd } from '../../../codex-usage/codex-usage-cost-estimate'
+import { prepareOmpPrediction } from '../../../omp/omp-prediction-extension'
 import { registerAcpRelayAgent } from '../../../acp/process/acp-relay-work-markers'
 import { freshCatalogListsModel } from '../model-catalog/fresh-model-listing'
 import { withSupportedCodexCli } from '../../../codex/structured/launch/codex-cli-installation-error'
@@ -80,6 +82,7 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
   }
   return new CodexStructuredSessionAdapter({
     providerInvocation,
+    estimateSampleCostUsd: estimateCodexRequestCostUsd,
     resolveAccountKind: deps.resolveCodexAccountKind,
     atRestCommands: createCodexAtRestSkillCatalog({
       ...providerInvocation,
@@ -208,6 +211,7 @@ function createAcpAdapter(
     const definition = acpStructuredAgentDefinition(spec)
     const sources = structuredAgentLaunchSources(context)
     const rawPart = acpStructuredLaunchPart(spec, {
+      prepareOmpPrediction,
       sessionPredictions: () =>
         deps.sidecarPromptSuggestions?.isEnabled() === true &&
         deps.sidecarPromptSuggestions.getSettings().nativeChatPredictionPolicy?.currentAgent !==

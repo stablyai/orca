@@ -147,6 +147,10 @@ export function resolvePiRpcInvocation(deps: {
   )
 }
 
+function supportsSessionPredictions(version: AgentCliVersionCheck): boolean {
+  return version.status === 'ready' && version.version === '1.12.0'
+}
+
 export function piRpcLaunchPart(
   deps: PiRpcLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<PiRpcResolvedLaunch> {
@@ -262,8 +266,7 @@ export function piRpcLaunchPart(
               backgroundWork,
               prediction:
                 deps.sessionPredictions?.() === true &&
-                launchVersion.status === 'ready' &&
-                launchVersion.version === '1.12.0' &&
+                supportsSessionPredictions(launchVersion) &&
                 !botTools.botId &&
                 !basis.toolFree &&
                 !basis.readOnly

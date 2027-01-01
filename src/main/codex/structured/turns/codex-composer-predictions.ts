@@ -1,9 +1,4 @@
 import { isNoPredictionReply } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-prompt'
-import {
-  labelCodexModelForTier,
-  LONG_CONTEXT_THRESHOLD_TOKENS
-} from '../../../codex-usage/codex-model-pricing'
-import { estimateCostUsd } from '../../../codex-usage/codex-usage-cost-estimate'
 import { isCodexMethodRefusal } from '../../app-server/codex-app-server-request-error'
 import {
   readCodexTurnId,
@@ -53,7 +48,11 @@ function isIdle(session: CodexSession): boolean {
   return !session.ended && !session.dispatchPending && (session.activeTurnIds?.size ?? 0) === 0
 }
 
-function sampleUsage(session: CodexSession, result: Record<string, unknown>) {
+function sampleUsage(
+  session: CodexSession,
+  result: Record<string, unknown>,
+  estimate: CodexStructuredSessionAdapterDeps['estimateSampleCostUsd']
+) {
   const usage = readRecord(result.usage ?? result.tokenUsage ?? result)
   const count = (n: unknown) =>
     typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : undefined
@@ -61,8 +60,9 @@ function sampleUsage(session: CodexSession, result: Record<string, unknown>) {
   const cached = count(usage.cachedInputTokens)
   const output = count(usage.outputTokens)
   const { serviceTier, serviceTierKnown } = session.reportedOptions
-  let estimate: number | null = null
+  let cost: number | null = null
   if (
+    estimate &&
     session.modelProvider === 'openai' &&
     session.modelProviderDefaultEndpoint === true &&
     serviceTierKnown &&
@@ -73,16 +73,12 @@ function sampleUsage(session: CodexSession, result: Record<string, unknown>) {
     input >= cached &&
     output !== undefined
   ) {
-    const long = input > LONG_CONTEXT_THRESHOLD_TOKENS
-    estimate = estimateCostUsd(labelCodexModelForTier(result.model, serviceTier), {
+    cost = estimate({
+      model: result.model,
+      serviceTier,
       inputTokens: input,
       cachedInputTokens: cached,
-      cacheWriteTokens: 0,
-      outputTokens: output,
-      longContextInputTokens: long ? input : 0,
-      longContextCachedInputTokens: long ? cached : 0,
-      longContextCacheWriteTokens: 0,
-      longContextOutputTokens: long ? output : 0
+      outputTokens: output
     })
   }
   return {
@@ -92,7 +88,7 @@ function sampleUsage(session: CodexSession, result: Record<string, unknown>) {
     cacheRead: cached,
     cacheWrite: 0,
     output,
-    cost: estimate === null ? undefined : { total: estimate, estimated: true as const },
+    cost: cost === null ? undefined : { total: cost, estimated: true as const },
     reasoningTokens: count(usage.reasoningOutputTokens)
   }
 }
@@ -106,7 +102,10 @@ export class CodexComposerPredictions {
 
   constructor(
     private readonly sessions: ReadonlyMap<string, CodexSession>,
-    private readonly deps: () => Pick<CodexStructuredSessionAdapterDeps, 'promptSuggestions'>
+    private readonly deps: () => Pick<
+      CodexStructuredSessionAdapterDeps,
+      'promptSuggestions' | 'estimateSampleCostUsd'
+    >
   ) {}
 
   observe(session: CodexSession, event: NotificationEvent): void {
@@ -192,7 +191,7 @@ export class CodexComposerPredictions {
         provider: 'codex',
         model: typeof raw.model === 'string' ? raw.model : undefined,
         text: readSampleText(result)?.text,
-        usage: sampleUsage(session, raw)
+        usage: sampleUsage(session, raw, this.deps().estimateSampleCostUsd)
       }
     } catch (error) {
       if (isCodexMethodRefusal(error)) {

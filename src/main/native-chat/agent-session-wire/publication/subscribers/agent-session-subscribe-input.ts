@@ -1,4 +1,3 @@
-import type { AgentSessionSuggestionFeedback } from '#shared/agent-session/agent-session-wire'
 import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
@@ -13,7 +12,10 @@ import type { ForkMarker } from '../history/agent-session-fork-marker'
 import type { HistoryReader } from '../history/agent-session-history-page-bounds'
 import type { AgentSessionHistoryScope } from '../history/agent-session-history-page'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionSubscribeEvent,
+  AgentSessionSuggestionFeedback
+} from '#shared/agent-session/agent-session-wire'
 import type { SubscriberHostWork, SubscriberLiveRow } from './agent-session-subscriber-live-text'
 
 export type AgentSessionSubscribeInput = {

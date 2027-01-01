@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import * as z from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import {
@@ -13,29 +14,35 @@ import type { AcpStructuredLane } from '../journal/acp-structured-lane'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 
 // The optional extension is documented in docs/agents-md-refs/session-prompt-suggestions.md.
-const mode = z.enum(['native', 'session', 'isolated'])
-const hello = z.object({
-  version: z.literal(1),
-  mode,
-  toolFree: z.literal(true),
-  persistent: z.literal(false),
-  sameAccount: z.literal(true)
-})
-const offer = z.object({
-  token: z.string().min(1).max(256),
-  model: z.string().min(1).max(160),
-  provider: z.string().min(1).max(100),
-  context: z.number().int().positive().optional(),
-  previousUsage: predictionUsageSchema.optional(),
-  usage: predictionUsageSchema.optional(),
-  effort: z.string().max(32).optional(),
-  text: z.string().max(500).optional()
-})
-const acpReply = predictionResult.extend({
-  version: z.literal(1),
-  id: z.uuid(),
-  token: z.string().max(256)
-})
+const mode = lazyZodSchema(() => z.enum(['native', 'session', 'isolated']))
+const hello = lazyZodSchema(() =>
+  z.object({
+    version: z.literal(1),
+    mode,
+    toolFree: z.literal(true),
+    persistent: z.literal(false),
+    sameAccount: z.literal(true)
+  })
+)
+const offer = lazyZodSchema(() =>
+  z.object({
+    token: z.string().min(1).max(256),
+    model: z.string().min(1).max(160),
+    provider: z.string().min(1).max(100),
+    context: z.number().int().positive().optional(),
+    previousUsage: predictionUsageSchema.optional(),
+    usage: predictionUsageSchema.optional(),
+    effort: z.string().max(32).optional(),
+    text: z.string().max(500).optional()
+  })
+)
+const acpReply = lazyZodSchema(() =>
+  predictionResult.extend({
+    version: z.literal(1),
+    id: z.uuid(),
+    token: z.string().max(256)
+  })
+)
 type Negotiation = {
   mode: z.infer<typeof mode> | 'blocked'
   completedAt?: number
