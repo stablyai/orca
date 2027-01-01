@@ -8402,7 +8402,7 @@ M 2797 src/main/workspaces/cleanup/scan/workspace-cleanup-candidate.ts
 F 2797 0 b0 - 1:1
 M 2798 src/main/wsl/discovery/wsl-distro-holder-record.ts
 F 2798 0 b0 - 1:1
-M 2799 src/main/wsl/host-lifecycle/wsl-host-add-admission.ts
+M 2799 src/main/wsl/host-lifecycle/add-and-remove/wsl-host-add-admission.ts
 F 2799 0 b0 - 1:1
 M 2800 src/main/wsl/host-lifecycle/wsl-host-failure-note.ts
 F 2800 0 b0 - 1:1
@@ -16618,7 +16618,7 @@ M 6702 src/main/wsl/host-lifecycle/wsl-host-idle-stop.ts
 F 6702 0 b0 - 1:1
 M 6703 src/shared/remote-runtime/relay/relayed-client-audience.ts
 F 6703 0 b0 - 1:1
-M 6704 src/main/wsl/host-lifecycle/wsl-host-phone-reach.ts
+M 6704 src/main/wsl/host-lifecycle/connecting/wsl-host-phone-reach.ts
 F 6704 0 b0 - 1:1
 M 6705 src/shared/remote-runtime/relay/relayed-wsl-wake-budget.ts
 F 6705 0 b0 - 1:1
