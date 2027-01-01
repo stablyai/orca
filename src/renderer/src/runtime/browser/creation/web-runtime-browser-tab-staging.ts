@@ -97,17 +97,20 @@ export function stageWebRuntimeBrowserTab(args: {
 
 /** A tab left in the background is named by this address; one entered there meanwhile stays. */
 export function updateStagedWebRuntimeBrowserTabUrl(
-  staged: StagedWebRuntimeBrowserTab,
+  staged: StagedWebRuntimeBrowserTab | null,
   stagedUrl: string | undefined,
-  url: string
+  page: { url: string } | null | undefined
 ): void {
+  if (!staged || !page) {
+    return
+  }
   const state = useAppStore.getState()
   const shown = findPage(state.browserPagesByWorkspace, staged.pageId)
   if (shown?.url !== normalizeUrl(stagedUrl ?? '')) {
     return
   }
-  state.setBrowserPageUrl(staged.pageId, url)
-  state.updateBrowserPageState(staged.pageId, { title: url, loading: false })
+  state.setBrowserPageUrl(staged.pageId, page.url)
+  state.updateBrowserPageState(staged.pageId, { title: page.url, loading: false })
 }
 
 /** The create was abandoned because the user closed the staged tab while it was still in flight. */

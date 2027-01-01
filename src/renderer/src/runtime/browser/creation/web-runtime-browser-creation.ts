@@ -110,9 +110,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       throw new Error('browser_client_host_unavailable')
     }
     const page = await resolvingPage
-    if (page && context.staged) {
-      updateStagedWebRuntimeBrowserTabUrl(context.staged, args.url, page.url)
-    }
+    updateStagedWebRuntimeBrowserTabUrl(context.staged, args.url, page)
     await awaitFrameDrawnTargetGroup(context, targetGroup)
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true
