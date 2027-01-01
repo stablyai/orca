@@ -6,12 +6,13 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { refreshGitBashBeforeCreate } from '../creation/setup/refresh-git-bash-before-create'
-import { confirmWorkspaceSetupDecision } from '../creation/setup/workspace-setup-trust'
-import { getSuggestedCreatureName } from '../creation/worktree-name-suggestions'
-import { formatWorkspaceCreateError } from '../creation/workspace-create-error-format'
+import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
+import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
+import { getSuggestedCreatureName } from '@/lib/workspace/creation/worktree-name-suggestions'
+import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
-import { ensureWorktreeHasInitialTerminal } from '../activation/initial-surface/worktree-initial-terminal-seeding'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
 import {
   dispatchCreatedWorkspaceAgentLaunch,
   resolveCreatedWorkspaceOtherOwner
@@ -66,9 +67,10 @@ export async function moveTabToNewWorkspace(
       }
     })
     const owner = resolveCreatedWorkspaceOtherOwner(created, from.hostId, { repoId })
+    let inOtherWindow = owner !== null
     if (created.setup && owner) {
       const creationId = createNonSecureContextUuid()
-      await dispatchCreatedWorkspaceAgentLaunch({
+      const launch = await dispatchCreatedWorkspaceAgentLaunch({
         requestId: creationId,
         target: owner,
         payload: {
@@ -82,6 +84,9 @@ export async function moveTabToNewWorkspace(
           quickPrompt: ''
         }
       })
+      if (launch.ok) {
+        inOtherWindow = launch.windowKey !== currentWindowKey()
+      }
     } else if (created.setup) {
       ensureWorktreeHasInitialTerminal(
         useAppStore.getState(),
@@ -102,7 +107,7 @@ export async function moveTabToNewWorkspace(
         worktreeId,
         tabId,
         { hostId: from.hostId, workspaceKey: created.worktree.id },
-        owner !== null,
+        inOtherWindow,
         true
       )
     }
