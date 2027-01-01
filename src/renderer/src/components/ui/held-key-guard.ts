@@ -13,11 +13,12 @@ export function ignoreHeldKey<T>(
 }
 
 /** The same for the mouse: the second click of a double click must not press an answer in a dialog's footer. */
-export function ignoreRepeatedClick(event: MouseEvent): void {
+export function ignoreRepeatedClick(event: MouseEvent, destructiveOnly = false): void {
+  const answer = `button${destructiveOnly ? '[data-variant=destructive]' : ''}:not([role], [aria-haspopup])`
   if (
     event.detail > 1 &&
     event.target instanceof Element &&
-    event.target.closest('[data-slot=dialog-footer] button:not([role], [aria-haspopup])')
+    event.target.closest(`[data-slot=dialog-footer] ${answer}`)
   ) {
     event.preventDefault()
     event.stopPropagation()

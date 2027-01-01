@@ -23293,7 +23293,6 @@
       },
       "agentMessage": {
         "automationsSender": "自動化",
-        "itemsSender": "アイテム",
         "backgroundTasksSender": "バックグラウンドタスク",
         "sideChatSender": "サイドチャット",
         "unnamedSender": "Agent",
