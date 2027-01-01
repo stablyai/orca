@@ -31,15 +31,19 @@ function observeRectRestoringScroll(saved: {
   top: number
   left: number
 }): typeof observeElementRect {
-  let restored = false
-  return (instance, report) =>
-    observeElementRect(instance, (rect) => {
-      report(rect)
-      if (!restored && rect.height > 0) {
+  return (instance, report) => {
+    let restored = false
+    return observeElementRect(instance, (rect) => {
+      const element = instance.scrollElement
+      if (!restored && element && rect.height > 0) {
         restored = true
-        instance.scrollElement?.scrollTo({ top: saved.top, left: saved.left })
+        element.scrollTo({ top: saved.top, left: saved.left })
+        // A scroll clamped to where the element already is fires no event.
+        instance.scrollOffset = instance.options.horizontal ? element.scrollLeft : element.scrollTop
       }
+      report(rect)
     })
+  }
 }
 
 function isCsvCellInViewport(
@@ -143,6 +147,7 @@ export function CsvGrid({
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) => widthOverrides[index] ?? widths[index] ?? 80,
     initialOffset: savedScroll ? savedScroll.left : 0,
+    observeElementRect: observeRect,
     paddingStart: rowNumberWidth,
     scrollPaddingStart: rowNumberWidth,
     overscan: 2,
