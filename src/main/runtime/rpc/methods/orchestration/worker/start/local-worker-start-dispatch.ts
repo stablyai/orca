@@ -2,7 +2,11 @@ import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
-import { startingDispatchCreator } from '../../runs/dispatch-creator'
+import {
+  dispatchWithoutGitHub,
+  needsChat
+} from '../../../../../orchestration/workers/launch/worker-without-github-mark'
+import { resolveDispatchCreator, startingDispatchCreator } from '../../runs/dispatch-creator'
 import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
@@ -83,6 +87,19 @@ export function createLocalWorkerStartDispatch(
         { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
       ]
     : []
+  const sameTask = existingTask?.id ?? params.adoptTaskId
+  const lastRun = sameTask ? db.dispatches.getDispatchContext(sameTask) : undefined
+  const withoutGitHub =
+    // Only a paired Orca orders it; a retry or follow-up, and every worker under one, keeps it.
+    (params.withoutGitHub === true && callerSession?.kind === 'peer') ||
+    [params.retryOf, followUp?.of, lastRun?.id].some((id) => dispatchWithoutGitHub(db, id)) ||
+    db.dispatchDepth.creatorIsWithoutGitHub(
+      resolveDispatchCreator(runtime, params.from, callerSession)
+    )
+  // What a follow-up continues is a chat already.
+  if (withoutGitHub && !followUp && (params.terminal || mode.mode !== 'structured')) {
+    throw needsChat(agent)
+  }
   const startOptions = {
     itemWaitEvent,
     worktree: requestedWorktree,
@@ -100,7 +117,8 @@ export function createLocalWorkerStartDispatch(
       ? params.setup
         ? 'explicit_request'
         : 'orchestration_default'
-      : 'existing_worktree'
+      : 'existing_worktree',
+    ...(withoutGitHub ? { withoutGitHub } : {})
   }
   const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope, startedFor),

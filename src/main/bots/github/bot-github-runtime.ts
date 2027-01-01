@@ -218,14 +218,7 @@ class BotGitHub {
     }
     if (bot && this.hasNoGitHub(bot, onServer, env)) {
       this.standIns.set(sessionId, true)
-      return {
-        GH_TOKEN: NO_GITHUB_TOKEN,
-        GITHUB_TOKEN: NO_GITHUB_TOKEN,
-        ...commitsAs(this.bots.connectorGitHubInstallations?.appUser() ?? null),
-        ...neverPersonSshEnv(env),
-        GIT_CONFIG_PARAMETERS:
-          `${env.GIT_CONFIG_PARAMETERS ?? ''} ${NO_GITHUB_GIT_PARAMETERS}`.trim()
-      }
+      return noGitHubEnv(env, this.bots.connectorGitHubInstallations?.appUser() ?? null)
     }
     // A server's own gh stays what its other bots work with.
     if (onServer) {
@@ -238,17 +231,25 @@ class BotGitHub {
     return added
   }
 
+  /** A team's bot, and one with an account of its own: its person's gh, keys and name aren't for it. */
+  async isNeverItsPerson(bot: Pick<Bot, 'id'>): Promise<boolean> {
+    return (await this.connectedTo(bot)) !== undefined || (this.isOn() && this.deps.onTeam(bot.id))
+  }
+
+  /** Null for one that can't be read, which isn't none: each command then asks again, and says so. */
+  private connectedTo(bot: Pick<Bot, 'id'>): Promise<ConnectedGitHubAccount | null | undefined> {
+    return this.accounts.byBot().then(
+      (accounts) => accounts.get(bot.id),
+      () => null
+    )
+  }
+
   private async standInEnv(
     bot: Pick<Bot, 'id'>,
     env: Readonly<Record<string, string | undefined>>
   ): Promise<Record<string, string>> {
-    // One that can't be read isn't none: each command then asks again, and says so.
-    const connected = await this.accounts.byBot().then(
-      (accounts) => accounts.get(bot.id),
-      () => null
-    )
-    // Its person's own gh and name are nothing to a team's bot.
-    const neverPerson = connected !== undefined || (this.mayWorkAsApp() && this.deps.onTeam(bot.id))
+    const connected = await this.connectedTo(bot)
+    const neverPerson = await this.isNeverItsPerson(bot)
     if (!neverPerson) {
       const hasItsOwnGh = GH_SETTINGS.some((name) => env[name] && env[name] !== process.env[name])
       if (!env.ORCA_CLI_COMMAND || hasItsOwnGh || !(await botWorksAsApp(this.deps, bot.id))) {
@@ -277,6 +278,23 @@ class BotGitHub {
         : {}
     }
   }
+}
+
+/** Nothing where this computer's GitHub sign-in is handled outside of it. */
+export function noGitHubEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  appUser: GitHubAppUser | null = null
+): Record<string, string> {
+  return gitHubIsHandledOutside(env)
+    ? {}
+    : {
+        GH_TOKEN: NO_GITHUB_TOKEN,
+        GITHUB_TOKEN: NO_GITHUB_TOKEN,
+        ...commitsAs(appUser),
+        ...neverPersonSshEnv(env),
+        GIT_CONFIG_PARAMETERS:
+          `${env.GIT_CONFIG_PARAMETERS ?? ''} ${NO_GITHUB_GIT_PARAMETERS}`.trim()
+      }
 }
 
 /** Before any name git is set to: a connected account's commits are its own, a team's bot's the app's. */

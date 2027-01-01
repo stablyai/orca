@@ -222,6 +222,7 @@ export class StructuredAgentSessionHost {
     return !this.sessions.has(id) || this.lifetime.closeConversation(id)
   }
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
+  isAgentRunning = (sessionId: string): boolean => Boolean(this.sessions.get(sessionId)?.child)
   /** False only when in-memory host state shows no turn a post could join, as last read. */
   mayHaveRunningTurn = (sessionId: string): boolean => {
     const session = this.sessions.get(sessionId)

@@ -2,6 +2,7 @@
  *  conversation once closed, or a fresh agent of the same kind. Effect-free except closing a pane Orca owns
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
+import { isPersonsChat } from '../../../../../orchestration/workers/launch/worker-without-github-mark'
 import { customAcpLaunchSpecFor } from '../../../../../../acp/launch/custom-acp-launch-registry'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -105,6 +106,7 @@ export async function chooseWorkerFollowUpPlacement(
     refuseUnsettledWorkerTerminalRelease(resource)
     const handle = resource.terminal_handle
     const retainedChat = { resourceId: found.id, ownerDispatchId: found.owner_dispatch_id, handle }
+    refusePersonsRunningChat(db, handle, latest.id)
     if (!released(resource) && wasOpen && chatTabOpen(db, resource)) {
       return {
         delivery: 'follow_up',
@@ -260,6 +262,24 @@ function releaseInProgress(resource: WorkerTerminalResourceRow): boolean {
 
 function released(resource: WorkerTerminalResourceRow): boolean {
   return resource.ownership_state === 'released' || resource.release_state === 'released'
+}
+
+/** Whatever its tab says: the agent that runs there has the person's GitHub sign-in, which this work
+ *  must not use. */
+function refusePersonsRunningChat(db: OrchestrationDb, handle: string, dispatchId: string): void {
+  const identity = resolveStructuredWorkerIdentity(handle, db)
+  const running = identity && structuredWorkerSession(identity)
+  if (
+    running?.kind === 'here' &&
+    isPersonsChat(running.sessionId) &&
+    getStructuredAgentSessionHost()?.isAgentRunning(running.sessionId)
+  ) {
+    throw new OrchestrationError(
+      'worker_not_restartable',
+      `A person went on in the chat of Dispatch ${dispatchId}'s worker, with their own GitHub sign-in; start a new worker with worker-start, or send again once that chat is closed. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
 }
 
 function chatTabOpen(db: OrchestrationDb, resource: WorkerTerminalResourceRow): boolean {
