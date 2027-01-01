@@ -322,8 +322,9 @@ function memberTreeHost(
       }
     },
     homeOfChat: () => member,
-    // The owner's: handed-over workspaces, paired servers' cards; and a cache pruned to one reader's workers.
+    // The owner's: handed-over workspaces, here and on paired servers, and those servers' cards; and a cache pruned to one reader's workers.
     handedWorktreeIds: undefined,
+    pairedHandedAgents: undefined,
     workspaceOriginChats: undefined,
     pairedServerCards: undefined,
     workerCache: undefined

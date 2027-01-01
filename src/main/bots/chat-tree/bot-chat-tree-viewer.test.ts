@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotChatTreeRead } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   buildBotChatTree,
@@ -186,7 +186,27 @@ it('lists to a team’s Member, and finds, only their own workers, whoever’s c
   const worker = (chat: string, starter: string) =>
     stampedDispatch(r, { ...sessionCreator(chat), starter }).id
   const own = [worker(mates, `account:${accountId}`), worker(owners, `account:${accountId}`)]
-  const others = [worker(mates, 'owner'), worker(owners, 'owner')]
+  // The owner also handed the bot a workspace on a paired computer, where an agent works.
+  await r.runtime.parts.bots.records.update(botId, () => ({
+    handedPairedWorkspaces: [{ environmentId: 'env-1', worktreeId: 'wt-paired' }]
+  }))
+  const paired = {
+    worktreeId: 'wt-paired',
+    crossStoreParent: { parent: { workspaceKey: r.home } },
+    agents: [
+      {
+        paneKey: 'pane-paired',
+        state: 'working',
+        stateStartedAt: 1,
+        prompt: '',
+        taskTitle: 'work-paired'
+      }
+    ]
+  }
+  vi.spyOn(r.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockResolvedValue({
+    worktrees: [paired]
+  })
+  const others = [worker(mates, 'owner'), worker(owners, 'owner'), 'wt-paired']
   const seen = async (member?: { accountId: string }) => {
     const tree = await readSharedBotChatTreeParts(r.runtime, { botId }, member)
     const host = runtimeBotChatSearchHost(r.runtime, member)
@@ -199,6 +219,6 @@ it('lists to a team’s Member, and finds, only their own workers, whoever’s c
     [true, true],
     [false, false]
   ]
-  expect(await seen()).toEqual({ own: [yes, yes], others: [yes, yes, yes] })
-  expect(await seen({ accountId })).toEqual({ own: [yes, yes], others: [no, no, no] })
+  expect(await seen()).toEqual({ own: [yes, yes], others: [yes, yes, yes, yes] })
+  expect(await seen({ accountId })).toEqual({ own: [yes, yes], others: [no, no, no, no] })
 })
