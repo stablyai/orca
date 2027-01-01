@@ -122,6 +122,7 @@ export function runStructuredAgentSessionMutation<TValue>(
     prepareSession,
     publish: (journal) => context.publish(envelope.sessionId, journal),
     wakeDelivery: (sessionId) => context.wakeDelivery(sessionId),
+    ...(context.deps.turnContext ? { turnContext: context.deps.turnContext } : {}),
     now: () => context.now()
   })
 }
