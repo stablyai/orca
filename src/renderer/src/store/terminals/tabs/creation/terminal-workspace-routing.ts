@@ -3,6 +3,7 @@ import type { Repo } from '#shared/repository/repo-types'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import { resolveLocalWindowsTerminalShellOverrideForTab } from '#shared/shell/launch/local-windows-terminal-runtime'
 import {
@@ -13,7 +14,7 @@ import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local
 import { getFolderWorkspaceConnectionId } from '@/lib/workspace/ownership/folder-workspace-connection'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
+import { findRepoOfWorktree } from '@/store/repos/repo-host-identity'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import {
   getIndexedWorktreeMap,
@@ -97,22 +98,29 @@ export const WORKTREE_ROUTING_STATE_FIELDS = [
 
 type WorktreeRoutingState = Pick<AppState, (typeof WORKTREE_ROUTING_STATE_FIELDS)[number]>
 
-function resolveRepoForWorktree(state: WorktreeRoutingState, worktreeId: string): Repo | null {
+function resolveRepoForWorktree(state: WorktreeRoutingState, worktreeId: string): Repo | undefined {
   const worktreesByRepo = selectWorktreesByRepo(state)
   const rows = getIndexedWorktreesById(worktreesByRepo, worktreeId)
-  if (rows.length === 0) {
-    const repos = getIndexedReposById(state.repos, getRepoIdFromWorktreeId(worktreeId))
-    return repos.length === 1 ? repos[0] : null
+  const repos = getIndexedReposById(
+    state.repos,
+    rows[0]?.repoId ?? getRepoIdFromWorktreeId(worktreeId)
+  )
+  if (repos.length < 2) {
+    return repos[0]
   }
-  // A lone row may carry no host stamp; only same-id rows need the resolved host.
-  const hostId = rows.length > 1 ? getResolvedExecutionHostIdForWorktree(state, worktreeId) : null
-  const worktree =
-    rows.length === 1
-      ? rows[0]
-      : hostId
-        ? findIndexedWorktreeOwnerForHost(worktreesByRepo, worktreeId, hostId)
-        : null
-  return worktree ? (findRepoOfTwinSafeWorktree(state.repos, worktree) ?? null) : null
+  const activeHostId =
+    state.activeWorktreeId === worktreeId ? state.activeWorkspaceExecutionHostId : null
+  const hostId = activeHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId)
+  const loneRow = rows.length === 1 ? rows[0] : null
+  const worktree = hostId
+    ? findIndexedWorktreeOwnerForHost(worktreesByRepo, worktreeId, hostId)
+    : loneRow
+  return (
+    (worktree ? findRepoOfWorktree(repos, worktree) : undefined) ??
+    (hostId ? repos.findLast((repo) => getRepoExecutionHostId(repo) === hostId) : undefined) ??
+    // No host evidence: keep the catalog's last-row answer.
+    repos.at(-1)
+  )
 }
 
 export function worktreeUsesRemoteConnection(
