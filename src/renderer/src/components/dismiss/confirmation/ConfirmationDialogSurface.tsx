@@ -12,6 +12,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
+import { ignoreRepeatedClick } from '@/components/ui/held-key-guard'
 import type { ConfirmationDialogOptions } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -166,7 +167,7 @@ export function ConfirmationDialogSurface({
         className={options?.aboveMenus ? 'z-[80]' : undefined}
         overlayClassName={options?.aboveMenus ? 'z-[80]' : undefined}
         initialFocus={initialFocus === 'cancel' ? 'cancel' : undefined}
-        ignoreDoubleClicks
+        onClickCapture={ignoreRepeatedClick}
         onInteractOutside={(event) => {
           if (openingGesture === true) {
             event.preventDefault()
