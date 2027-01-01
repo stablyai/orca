@@ -26,6 +26,30 @@ it('waits for late suspend events before publishing a gap or attributing it to a
   expect(summary.overlap(0, 3_500)).toEqual({})
 })
 
+it('keeps overlap uncertain when two suspend notices arrive between ticks', () => {
+  let suspendCount = 0
+  let lastSuspendAtMs: number | null = null
+  const summary = createEventLoopStallSummary(
+    0,
+    {
+      ...options,
+      power: {
+        suspendCount: () => suspendCount,
+        timestamps: () => ({ lastSuspendAtMs, lastResumeAtMs: null })
+      }
+    },
+    () => {},
+    10_000
+  )
+  summary.tick(3_000, 0, 13_000)
+  lastSuspendAtMs = 3_010
+  suspendCount += 1
+  lastSuspendAtMs = 3_300
+  suspendCount += 1
+  summary.tick(3_500, 0, 13_500)
+  expect(summary.overlap(0, 3_000)).toEqual({ 'rpc.loop_gap_unknown_ms': 2_500 })
+})
+
 it('uses the same idle deadline and elapsed sleep cutoff after resume', () => {
   const summary = createEventLoopStallSummary(
     0,
