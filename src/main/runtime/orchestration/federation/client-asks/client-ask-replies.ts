@@ -130,7 +130,8 @@ export function clientAskReplies(
         // A question's card shows its answer; what was said after it keeps its own row in the chat.
         return named === messageId || !question
       }
-      return about === null && row.thread_id === messageId
+      // One that names mail of no known ask keeps its own row too: no card would show it.
+      return named === null && row.thread_id === messageId
     })
   return {
     question,

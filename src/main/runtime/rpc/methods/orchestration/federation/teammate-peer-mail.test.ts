@@ -521,6 +521,8 @@ describe("a teammate's bots and the agent shared with them", () => {
     await reply(dana, DOCS_HOME, answer, 'Thanks')
     await reply(owner, ranger, await newest(owner, ranger, 'Thanks'), 'Ship it too')
     expect(workerMailIsFor(dana.db, await newest(dana, DOCS_HOME, 'Ship it too'))).toEqual(maya)
+    // No card shows what was said after the answer, so none takes it out of the chat.
+    expect(readClientAskOutcome(dana.db, sent.id).mailIds).toEqual([answer])
 
     // A send that timed out though it arrived: its answer still goes on with the work that asked.
     lostWord = true
