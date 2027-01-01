@@ -35,15 +35,20 @@ export async function runWithSamplingRetry<
   let result = await runOnce(1)
   const attempts = exceeded(result) ? ((result = await runOnce(2)), 2) : 1
   const couldNotMeasure = exceeded(result)
-  const violations = [
-    ...(couldNotMeasure
-      ? [
-          `${label}could not measure: max sample gap ${String(result.maxSampleGapMs)}ms > ${maxSampleGapLimit}ms after ${attempts} attempts`
-        ]
-      : []),
-    ...result.productViolations
-  ]
-  return { result, attempts, retried: attempts > 1, couldNotMeasure, violations }
+  return {
+    result,
+    attempts,
+    retried: attempts > 1,
+    couldNotMeasure,
+    violations: [
+      ...(couldNotMeasure
+        ? [
+            `${label}could not measure: max sample gap ${String(result.maxSampleGapMs)}ms > ${maxSampleGapLimit}ms after ${attempts} attempts`
+          ]
+        : []),
+      ...result.productViolations
+    ]
+  }
 }
 
 export function mulberry32(seed: number): () => number {
@@ -59,7 +64,7 @@ export function mulberry32(seed: number): () => number {
 export const computeBlankOverLimitMs = (
   frames: readonly TranscriptFrame[],
   limit = MAX_BLANK_GAP_PX
-): number =>
+) =>
   frames.reduce(
     (ms, f, i) =>
       i > 0 && frames[i - 1]!.maxGapAnywhere > limit
@@ -72,9 +77,9 @@ export const computeMaxSampleGapMs = (frames: readonly TranscriptFrame[]): numbe
   frames.length === 0
     ? null
     : frames.reduce(
-        (maxGap, f, i) =>
+        (m, f, i) =>
           Math.max(
-            maxGap,
+            m,
             i === 0
               ? Math.max(0, f.ms)
               : Math.max(0, f.ms - frames[i - 1]!.ms - (f.longTaskMs ?? 0))
@@ -92,30 +97,23 @@ export function analyzeLoadingSign(frames: readonly TranscriptFrame[], endMs?: n
     labels: string[]
   }[] = []
   let active: (typeof episodes)[number] | null = null
-  for (const frame of frames) {
-    if (!frame.hasTranscript || (endMs !== undefined && frame.ms > endMs)) {
+  for (const f of frames) {
+    if (!f.hasTranscript || (endMs !== undefined && f.ms > endMs)) {
       continue
     }
-    maxSimultaneousLabels = Math.max(maxSimultaneousLabels, frame.loadingLabels.length)
-    if (frame.latestSpacingPx !== null) {
+    maxSimultaneousLabels = Math.max(maxSimultaneousLabels, f.loadingLabels.length)
+    if (f.latestSpacingPx !== null) {
       minSpacingPx =
-        minSpacingPx === null
-          ? frame.latestSpacingPx
-          : Math.min(minSpacingPx, frame.latestSpacingPx)
+        minSpacingPx === null ? f.latestSpacingPx : Math.min(minSpacingPx, f.latestSpacingPx)
     }
-    const visible = frame.loadingLabels.length > 0
+    const visible = f.loadingLabels.length > 0
     if (visible && !active) {
       episodes.push(
-        (active = {
-          startMs: frame.ms,
-          endMs: null,
-          dwellMs: null,
-          labels: [...frame.loadingLabels]
-        })
+        (active = { startMs: f.ms, endMs: null, dwellMs: null, labels: [...f.loadingLabels] })
       )
     } else if (!visible && active) {
-      active.endMs = frame.ms
-      active.dwellMs = frame.ms - active.startMs
+      active.endMs = f.ms
+      active.dwellMs = f.ms - active.startMs
       active = null
     }
   }
@@ -141,7 +139,7 @@ export function evaluateLoadingTrigger(
     s.maxSimultaneousLabels > 1 && `${s.maxSimultaneousLabels} simultaneous loading signs`,
     s.minSpacingPx !== null &&
       s.minSpacingPx < 0 &&
-      `negative latest-loading spacing ${String(s.minSpacingPx)}px`,
+      `negative latest-loading spacing ${s.minSpacingPx}px`,
     forbidDrop &&
       (s.flashCount > 0 || s.completedDwellMs.length > 0) &&
       `dropped while waiting (${JSON.stringify(s.episodes)})`,
@@ -149,18 +147,141 @@ export function evaluateLoadingTrigger(
     !forbidDrop &&
       s.minCompletedDwellMs !== null &&
       s.minCompletedDwellMs < minDwellMs &&
-      `dwell ${String(s.minCompletedDwellMs)}ms < ${minDwellMs}ms`
+      `dwell ${s.minCompletedDwellMs}ms < ${minDwellMs}ms`
   ]
     .filter((m): m is string => typeof m === 'string')
     .map((m) => `Check 2 (${label}): ${m}`)
   return { maxSampleGapMs: computeMaxSampleGapMs(frames), productViolations, ...s }
 }
 
+export type SlowChatOpenCheck = 'check1' | 'check2' | 'check3' | 'check4' | 'check6'
+export type FastBaselineRpcCounts = Record<
+  'botChatOpen' | 'subscribeOpen' | 'historyRequest' | 'workerDockSubscribe',
+  number
+>
+
+function collectFoldMutations(frames: readonly TranscriptFrame[], includeBottomSeries = false) {
+  const hist = new Map<string, number[]>()
+  const bottomSeries: number[] = []
+  for (const f of frames) {
+    for (const { key, count } of f.folds) {
+      const h = hist.get(key) ?? []
+      if (h.at(-1) !== count) {
+        hist.set(key, [...h, count])
+      }
+    }
+    const bottom = f.folds.at(-1)
+    if (includeBottomSeries && bottom !== undefined && bottomSeries.at(-1) !== bottom.count) {
+      bottomSeries.push(bottom.count)
+    }
+  }
+  const mutations = [...hist.entries()]
+    .filter(([, counts]) => counts.length >= 2)
+    .map(([key, counts]) => ({ key, counts }))
+  if (includeBottomSeries && mutations.length === 0 && bottomSeries.length >= 2) {
+    mutations.push({ key: 'visible-fold', counts: bottomSeries })
+  }
+  return mutations
+}
+
+export function evaluateFastBaselineOpen(
+  frames: readonly TranscriptFrame[],
+  { settleMs, rpcCounts }: { settleMs: number; rpcCounts: FastBaselineRpcCounts }
+) {
+  const tx = frames.filter((f) => f.hasTranscript && f.rowKeys.length > 0)
+  const tail = frames.filter((f) => f.hasTranscript && f.ms >= settleMs)
+  const reasons = new Set<string>()
+  const [gone, moved, badInsert] = [new Set<string>(), new Set<string>(), new Set<string>()]
+  const once = (s: Set<string>, k: string, tag: string) => !s.has(k) && (s.add(k), reasons.add(tag))
+
+  if (tx.length === 0 || tail.length === 0) {
+    reasons.add('0 post-settle frames sampled')
+  } else {
+    const [first, settled] = [tx[0]!, tail[0]!]
+    const checkMove = (k: string, a: number | undefined, b: number | undefined, ms: number) =>
+      a !== undefined &&
+      b !== undefined &&
+      Math.abs(b - a) > MAX_ROW_JUMP_PX &&
+      once(moved, k, `rowMove:${k}:${a}->${b}@${ms}ms`)
+    for (const f of tx) {
+      first.rowKeys.forEach(
+        (k) => !f.rowKeys.includes(k) && once(gone, k, `disappearedRow:${k}@${f.ms}ms`)
+      )
+    }
+    const baseKeys = new Set(settled.rowKeys)
+    const baseVals = settled.rowKeys
+      .map((k) => settled.rowTops[k])
+      .filter((v): v is number => v !== undefined)
+    const minTop = baseVals.length > 0 ? Math.min(...baseVals) : null
+    tail.forEach((f, i) => {
+      if (f.loadingLabels.length > 0) {
+        reasons.add(`loadingLabels:${f.loadingLabels.join('|')}`)
+      }
+      if (f.workerErrorVisible) {
+        reasons.add('workerErrorVisible')
+      }
+      if (Math.abs(f.scrollTop - settled.scrollTop) > MAX_ROW_JUMP_PX) {
+        reasons.add(`scrollTop:${settled.scrollTop}->${f.scrollTop}`)
+      }
+      settled.rowKeys.forEach((k) => {
+        if (!f.rowKeys.includes(k)) {
+          once(gone, k, `disappearedRow:${k}@${f.ms}ms`)
+        }
+        checkMove(k, settled.rowTops[k], f.rowTops[k], f.ms)
+      })
+      if (i > 0) {
+        Object.entries(f.rowTops).forEach(([k, top]) =>
+          checkMove(k, tail[i - 1]!.rowTops[k], top, f.ms)
+        )
+      }
+      if (minTop !== null) {
+        f.rowKeys.forEach(
+          (k) =>
+            !baseKeys.has(k) &&
+            f.rowTops[k] !== undefined &&
+            f.rowTops[k]! >= minTop &&
+            once(badInsert, k, `insertedBelowSuffix:${k}@${f.rowTops[k]}>=${minTop}`)
+        )
+      }
+    })
+  }
+  const foldMutations = collectFoldMutations(tx)
+  foldMutations.forEach((m) => reasons.add(`foldCount:${m.key}:${m.counts.join('->')}`))
+  const bounceReasons = [...reasons]
+  return {
+    settleMs,
+    frames: frames.length,
+    maxSampleGapMs: computeMaxSampleGapMs(frames),
+    rpcCounts,
+    foldMutations,
+    bounceReasons,
+    productViolations: [
+      rpcCounts.subscribeOpen > 1 && `Check 7b: subscribeOpen ${rpcCounts.subscribeOpen} > 1`,
+      rpcCounts.historyRequest > 2 && `Check 7b: historyRequest ${rpcCounts.historyRequest} > 2`,
+      rpcCounts.workerDockSubscribe > 1 &&
+        `Check 7b: workerDockSubscribe ${rpcCounts.workerDockSubscribe} > 1`,
+      bounceReasons.length > 0 && `Check 7b bounced (${bounceReasons.join('; ')})`
+    ].filter((v): v is string => typeof v === 'string')
+  }
+}
+
 export function evaluateSlowChatOpen(
   frames: readonly TranscriptFrame[],
-  options: { scenarioName?: string; preCurrentMs?: number; openSettledMs: number }
+  {
+    scenarioName,
+    preCurrentMs,
+    openSettledMs,
+    checks
+  }: {
+    scenarioName?: string
+    preCurrentMs?: number
+    openSettledMs: number
+    checks?: readonly SlowChatOpenCheck[]
+  }
 ) {
-  const { scenarioName, preCurrentMs, openSettledMs } = options
+  const activeChecks = new Set<SlowChatOpenCheck>(
+    checks ?? ['check1', 'check2', 'check3', 'check4', 'check6']
+  )
   const prefix = scenarioName ? `[${scenarioName}] ` : ''
   const productViolations: string[] = []
   const maxSampleGapMs = computeMaxSampleGapMs(frames)
@@ -172,45 +293,27 @@ export function evaluateSlowChatOpen(
   const peakGapAnywhere = empty ? null : peak((f) => f.maxGapAnywhere)
   const blankOverLimitMs = computeBlankOverLimitMs(frames)
   flag(
-    peakGapAnywhere !== null && peakGapAnywhere > MAX_BLANK_GAP_PX,
+    activeChecks.has('check1') && peakGapAnywhere !== null && peakGapAnywhere > MAX_BLANK_GAP_PX,
     `Check 1: blank gap ${peakGapAnywhere}px for ${blankOverLimitMs}ms (top=${peak((f) => f.topGap)}, mid=${peak((f) => f.middleGap)}, bot=${peak((f) => f.bottomGap)}, emptyFrames=${emptyPaneFrames}) > ${MAX_BLANK_GAP_PX}px`
   )
   const preFrames = preCurrentMs === undefined ? frames : frames.filter((f) => f.ms <= preCurrentMs)
   const loading = analyzeLoadingSign(frames, preCurrentMs)
-  if (!empty) {
+  if (!empty && activeChecks.has('check2')) {
     evaluateLoadingTrigger('open', preFrames, false).productViolations.forEach((v) =>
       flag(true, v.replace('Check 2 (open): ', 'Check 2: '))
     )
   }
 
   const openFrames = frames.filter((f) => f.hasTranscript && f.ms <= openSettledMs)
-  const foldHistory = new Map<string, number[]>()
-  const bottomFoldSeries: number[] = []
-  for (const frame of openFrames) {
-    for (const { key, count } of frame.folds) {
-      const hist = foldHistory.get(key) ?? []
-      if (hist.at(-1) !== count) {
-        hist.push(count)
-        foldHistory.set(key, hist)
-      }
-    }
-    const bottom = frame.folds.at(-1)
-    if (bottom !== undefined && bottomFoldSeries.at(-1) !== bottom.count) {
-      bottomFoldSeries.push(bottom.count)
-    }
-  }
-  const foldMutations = [...foldHistory.entries()]
-    .filter(([, counts]) => counts.length >= 2)
-    .map(([key, counts]) => ({ key, counts }))
-  if (foldMutations.length === 0 && bottomFoldSeries.length >= 2) {
-    foldMutations.push({ key: 'visible-fold', counts: bottomFoldSeries })
-  }
-  foldMutations.forEach((m) =>
-    flag(
-      true,
-      `Check 3: visible fold "${m.key}" count mutated during open (${m.counts.join(' -> ')})`
+  const foldMutations = collectFoldMutations(openFrames, true)
+  if (activeChecks.has('check3')) {
+    foldMutations.forEach((m) =>
+      flag(
+        true,
+        `Check 3: visible fold "${m.key}" count mutated during open (${m.counts.join(' -> ')})`
+      )
     )
-  )
+  }
 
   const transcriptFrames = frames.filter((f) => f.hasTranscript)
   const rowJumps: { key: string; fromTop: number; toTop: number; deltaPx: number; ms: number }[] =
@@ -239,7 +342,7 @@ export function evaluateSlowChatOpen(
     const fromTop = prev.rowTops[key]!
     rowJumps.push({ key, fromTop, toTop, deltaPx: toTop - fromTop, ms: curr.ms })
   }
-  if (rowJumps.length > 0) {
+  if (activeChecks.has('check3') && rowJumps.length > 0) {
     const j = rowJumps[0]!
     flag(
       true,
@@ -248,7 +351,10 @@ export function evaluateSlowChatOpen(
   }
 
   const sawEarlierLabel = openFrames.some((f) => f.loadingLabels.some((l) => /earlier/i.test(l)))
-  flag(sawEarlierLabel, 'Check 4: "Loading earlier messages" appeared during initial open')
+  flag(
+    activeChecks.has('check4') && sawEarlierLabel,
+    'Check 4: "Loading earlier messages" appeared during initial open'
+  )
 
   const sixFailureFrame = transcriptFrames.find((f) => new Set(f.scheduledFailureKeys).size >= 6)
   const sixFailuresDumpedMidOpen =
@@ -258,17 +364,11 @@ export function evaluateSlowChatOpen(
         f.ms < sixFailureFrame.ms && f.rowKeys.length > 0 && f.scheduledFailureKeys.length === 0
     )
   flag(
-    sixFailuresDumpedMidOpen,
+    activeChecks.has('check6') && sixFailuresDumpedMidOpen,
     `Check 6: sudden mid-open dump of 6 historical scheduled failures at ${sixFailureFrame?.ms ?? 0}ms after real rows were already shown`
   )
 
   const gapFailed = maxSampleGapMs !== null && maxSampleGapMs > MAX_SAMPLE_GAP_MS
-  const violations = [
-    ...(gapFailed
-      ? [`${prefix}could not measure: max sample gap ${maxSampleGapMs}ms > ${MAX_SAMPLE_GAP_MS}ms`]
-      : []),
-    ...productViolations
-  ]
   const first = frames.find((f) => f.hasTranscript && f.rowKeys.length > 0)
   const postFrames = first ? frames.slice(frames.indexOf(first)) : []
   return {
@@ -287,6 +387,13 @@ export function evaluateSlowChatOpen(
     sawEarlierLabel,
     sixFailuresDumpedMidOpen,
     productViolations,
-    violations
+    violations: [
+      ...(gapFailed
+        ? [
+            `${prefix}could not measure: max sample gap ${maxSampleGapMs}ms > ${MAX_SAMPLE_GAP_MS}ms`
+          ]
+        : []),
+      ...productViolations
+    ]
   }
 }
