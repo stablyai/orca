@@ -44,12 +44,14 @@ type RosterRuntime = { parts: { bots: Pick<OrcaRuntimeService['parts']['bots'], 
 export function whomByAccess(
   runtime: RosterRuntime,
   botId: string,
-  people: readonly BotRequestAsker[]
+  people: readonly BotRequestAsker[],
+  toChange = false
 ): BotRequestAsker {
   const { shareRoles } = runtime.parts.bots.records
   return whomPeopleAreFor(
     people,
-    (accountId) => shareRoles.accessOf({ botId, accountId }) === 'full'
+    (accountId) => shareRoles.accessOf({ botId, accountId }) === 'full',
+    toChange && shareRoles.teamOf(botId) !== undefined
   )
 }
 
@@ -64,19 +66,20 @@ export const whomBotTurnIsFor = (
 ): BotRequestAsker => whomByAccess(runtime, botId, peopleTurnIsFor(turn))
 
 /** Whose limits work for these people keeps to: the first who may only ask, with no permission of theirs
- *  once anybody else has a part in it. */
+ *  once anybody else has a part in it. `toChange`: for what they may change of the bot, by its team. */
 function limitedTo(
   runtime: RosterRuntime,
   botId: string,
-  asked: readonly BotRequestAsker[]
+  asked: readonly BotRequestAsker[],
+  toChange: boolean
 ): BotRequestAsker {
   const people = distinctAskers(asked)
   const limited = people
-    .map((asker) => whomByAccess(runtime, botId, [asker]))
+    .map((asker) => whomByAccess(runtime, botId, [asker], toChange))
     .find((whom) => whom.kind === 'person')
   return limited && people.length > 1
     ? { ...limited, relayed: true }
-    : (limited ?? whomByAccess(runtime, botId, people))
+    : (limited ?? whomByAccess(runtime, botId, people, toChange))
 }
 
 /** What a person is told where their own access couldn't be used; it says nothing about any place. */
@@ -166,7 +169,7 @@ export async function startedWorkIsFor(
     const people = peopleTurnIsFor(turn)
     const whom = whomByAccess(runtime, bot.id, people)
     if (isAnother(whom)) {
-      const asked = limitedTo(runtime, bot.id, openerOf(turn))
+      const asked = limitedTo(runtime, bot.id, openerOf(turn), false)
       return distinctAskers([...whoAsked([askedBy(asked)]).map(askedBy), whom]).map((one) => ({
         ...relayedUnlessAlone(turn, one),
         ...others
@@ -215,19 +218,19 @@ export async function whomCallerWorksFor(
   if (sessionId && bot) {
     const read = () => runningTurnOf(runtime, sessionId)
     const turn = await read().catch(read)
-    return relayedUnlessAlone(turn, limitedTo(runtime, botId ?? bot.id, openerOf(turn)))
+    return relayedUnlessAlone(turn, limitedTo(runtime, botId ?? bot.id, openerOf(turn), true))
   }
   const helper = await helperWorksFor(runtime, sessionId, terminal)
-  return helper && limitedTo(runtime, botId ?? helper.bot?.id ?? '', helper.asked)
+  return helper && limitedTo(runtime, botId ?? helper.bot?.id ?? '', helper.asked, true)
 }
 
 /** Who asked for the work of a caller outside any bot's home, as `whomCallerWorksFor` finds them, and the
- *  bot whose chat started it. */
+ *  bot whose chat started it. `notOwner`: somebody Orca can't name asked too. */
 export async function helperWorksFor(
   runtime: OrcaRuntimeService,
   sessionId: string | undefined,
   terminal: { terminalHandle?: string; paneKey?: string } | undefined
-): Promise<{ asked: readonly BotRequestAsker[]; bot: Bot | null } | undefined> {
+): Promise<{ asked: readonly BotRequestAsker[]; notOwner?: boolean; bot: Bot | null } | undefined> {
   const { bots, records, agents, orchestration } = runtime.parts
   if (sessionId && (await ownerOpened(runtime, sessionId).catch(() => false))) {
     return { asked: OWNER_ACTS_FOR, bot: null }
@@ -254,7 +257,12 @@ export async function helperWorksFor(
   const id = (stamp && root && db.dispatchBriefs.workerChatDispatch(root)) || task?.id
   const dispatch = id ? db.dispatches.getDispatchContextById(id) : undefined
   const starter = dispatch && dispatchCreator(db, dispatch).sessionId
-  return { asked: whoAsked(people), bot: starter ? botOfSession(bots.records, starter) : null }
+  const notOwner = people.some((one) => one.kind === 'unknown' && one.notOwner)
+  return {
+    asked: whoAsked(people),
+    notOwner,
+    bot: starter ? botOfSession(bots.records, starter) : null
+  }
 }
 
 /** `answers`: a question's answer, which a worker that finished still takes, at its newest Dispatch. */

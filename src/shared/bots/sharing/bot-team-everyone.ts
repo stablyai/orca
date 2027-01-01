@@ -1,4 +1,4 @@
-import type { TeamRole } from './bot-share-role'
+import { isTeamShareId, type TeamRole } from './bot-share-role'
 
 /** The Share window's row, as the bot's host answers it. */
 export type BotTeamEveryoneView = {
@@ -18,4 +18,16 @@ export type BotTeamEveryoneView = {
   roles: Record<string, TeamRole>
   /** The shares of the team that were declined and can be asked again now. */
   askAgain: string[]
+}
+
+/** What a share gives now, to name it: null while it gives nothing, or that isn't known. */
+export function teamAccessNow(
+  everyone: Pick<BotTeamEveryoneView, 'roles' | 'paused'>,
+  shareId: string
+): 'full' | 'member' | null {
+  if (!isTeamShareId(shareId)) {
+    return 'full'
+  }
+  const role = everyone.paused ? undefined : everyone.roles[shareId]
+  return role === 'member' ? 'member' : role ? 'full' : null
 }

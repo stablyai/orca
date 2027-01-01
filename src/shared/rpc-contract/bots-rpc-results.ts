@@ -1,3 +1,4 @@
+import type { BotWish, BotWishAsked, BotWishPage } from '../bots/wishes/bot-wish'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionCancelResult,
@@ -117,6 +118,8 @@ type BotItemWriteAnswer = {
   otherBotOwner?: BotItem['owner']
   advice?: { codes: string[]; tip: string }
   slackQuestion?: string
+  /** Absent from older hosts. */
+  waits?: string
   intro?: string
 }
 
@@ -137,6 +140,12 @@ export type BotRpcResults = {
   'bots.access.decide': BotSlackResult<undefined>
   'bots.access.list': BotSlackResult<ConnectorAccessRequest[]>
   'bots.access.redeem': BotAccessRedeemOutcome
+  'bots.wishes.list': BotWish[]
+  'bots.wishes.show': BotWishPage
+  'bots.wishes.soulHistory': { rows: BotMemoryHistoryView[] }
+  'bots.wishes.decide': Record<string, never>
+  'bots.wishes.say': Record<string, never>
+  'bots.wishes.ask': BotWishAsked
   'bots.activity': { activity: BotActivityRead }
   'bots.agentChoices': BotAgentChoicesAnswer
   'bots.asks': { bot: string; asks: BotAskRow[] }
@@ -157,6 +166,7 @@ export type BotRpcResults = {
     focused: boolean
     opensRoom?: boolean
   }
+  'bots.chats.share': { ok: true }
   'bots.chats.own': {
     /** An empty list, not a record, from v1.4.283 to v1.4.290 while bots are off. */
     chats: Record<string, BotRowLineChat[]>

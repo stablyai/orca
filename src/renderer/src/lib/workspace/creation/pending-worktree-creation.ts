@@ -226,6 +226,8 @@ export type PendingWorktreeCreation = {
   queuedChatMessages?: readonly PendingQueuedChatMessage[]
   /** In-memory harness override chosen while the worktree is being created. */
   chatLaunchPick?: PendingCreationChatLaunchPick
+  /** The workspace exists, so it owns its VM and can be opened once it has a tab. */
+  workspaceCreated?: boolean
   /** The launch owns the captured input until its replacement surface is published. */
   chatInputHandedOff?: boolean
   /** When the worktree was ready and the chat's agent began starting. */

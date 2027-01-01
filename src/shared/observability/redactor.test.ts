@@ -424,6 +424,25 @@ describe('redactor — server-mode path redaction', () => {
         'read [redacted:path] now, [redacted:path] now, [redacted:path] now, [redacted:path] now'
     },
     {
+      name: 'a lowercase word in a spaced profile name, but not lowercase prose after a bare profile folder',
+      input:
+        'read /Users/mary jane/app now, C:\\\\Users\\\\mary jane\\\\app now, /Users/John van Smith/My Docs/a now, /Users/mary and src/main.ts, C:\\Users\\bob and D:\\x now, /Users/bob is not a/b',
+      expected:
+        'read [redacted:path] now, [redacted:path] now, [redacted:path] now, [redacted:path] and src/main.ts, [redacted:path] and [redacted:path] now, [redacted:path] is not a/b'
+    },
+    {
+      name: 'error codes after a profile name, but not other words in capitals',
+      input:
+        'open /Users/bob gives EACCES/EPERM, /Users/mary jane ENOENT ERR_ACCESS_DENIED/EPERM: x, /Users/mary jane EMMA/EPERM x, /Users/mary jane EPERM/app x, /Users/anna de SMITH/ x',
+      expected:
+        'open [redacted:path] EACCES/EPERM, [redacted:path] ENOENT ERR_ACCESS_DENIED/EPERM: x, [redacted:path] x, [redacted:path] x, [redacted:path] x'
+    },
+    {
+      name: 'a flag at the end of such a path, whose value stays redacted',
+      input: 'run /Users/mary jane/--token abcdef1234567890ab x',
+      expected: 'run [redacted:path] jane/--token [redacted:labeled-kv] x'
+    },
+    {
       name: 'unquoted project folders with spaces',
       input:
         'Saved to C:\\Users\\John Smith\\My Docs\\secret.txt now, open /Users/John Smith/Client Secret/private-repo/file.js now, read /home/John Smith/My Projects/secret.txt and ~/My Notes/a.txt now, copy C:/work/My Project/a.txt and file:///Users/John Smith/My Docs/b.txt and //wsl.localhost/Ubuntu/My Docs/c.txt now',

@@ -7,17 +7,40 @@ import type {
 import { acquire, release } from '../../execution/github-operation-slots'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
-import { readGitHubGraphQLResponse } from '../check/pr-check-graphql-read'
+import { readGitHubGraphQLErrors, readGitHubGraphQLResponse } from '../check/pr-check-graphql-read'
+import {
+  GITHUB_REVIEWER_FIELDS,
+  githubReviewerFields,
+  mapGitHubReviewers
+} from './pr-review-reviewers'
 
-const reviewAccessQuery = `query($owner: String!, $repo: String!, $number: Int!) {
+const reviewAccessQuery = (
+  includeReviewers: boolean
+) => `query($owner: String!, $repo: String!, $number: Int!) {
   repository(owner: $owner, name: $repo) {
     viewerPermission
     pullRequest(number: $number) {
       number viewerCanClose viewerCanReopen viewerCanUpdate viewerCanLabel
+      author { login }
       labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
+      ${includeReviewers ? GITHUB_REVIEWER_FIELDS : ''}
     }
   }
 }`
+
+function isReviewerScopeError(payload: unknown): boolean {
+  const errors = readGitHubGraphQLErrors(payload)
+  return (
+    errors.length > 0 &&
+    errors.every(
+      ({ type, message, path }) =>
+        (type === 'FORBIDDEN' && path?.includes('reviewRequests')) ||
+        (type === 'INSUFFICIENT_SCOPES' &&
+          (/'(?:slug|combinedSlug)'/.test(message ?? '') ||
+            /\bread:(?:org|discussion)\b/.test(message ?? '')))
+    )
+  )
+}
 
 const REVIEW_REQUESTER_PERMISSIONS = new Set(['TRIAGE', 'MODERATE', 'WRITE', 'MAINTAIN', 'ADMIN'])
 
@@ -48,7 +71,8 @@ const reviewAccessResponse = lazyZodSchema(() =>
               nodes: z.array(z.object({ name: z.string(), color: z.string() })),
               pageInfo: z.object({ hasNextPage: z.boolean() })
             })
-            .nullish()
+            .nullish(),
+          ...githubReviewerFields()
         })
       })
     })
@@ -73,12 +97,20 @@ export async function readGitHubReviewAccess(
 
   await acquire()
   try {
-    const { payload, failure } = await readGitHubGraphQLResponse(
+    let { payload, failure } = await readGitHubGraphQLResponse(
       ownerRepo,
       ghOptions,
-      reviewAccessQuery,
+      reviewAccessQuery(true),
       ['-F', `number=${target.number}`]
     )
+    if (isReviewerScopeError(payload)) {
+      ;({ payload, failure } = await readGitHubGraphQLResponse(
+        ownerRepo,
+        ghOptions,
+        reviewAccessQuery(false),
+        ['-F', `number=${target.number}`]
+      ))
+    }
     if (failure) {
       throw failure.error
     }
@@ -88,7 +120,13 @@ export async function readGitHubReviewAccess(
     }
     const { pullRequest, viewerPermission } = result.data.data.repository
     const labels = pullRequest.labels
+    const reviewers = mapGitHubReviewers(pullRequest)
     return {
+      ...(reviewers ? { reviewers } : {}),
+      author: pullRequest.author?.login ?? null,
+      ...(pullRequest.reviewDecision !== undefined
+        ? { reviewDecision: pullRequest.reviewDecision }
+        : {}),
       // A list that doesn't fit one page is left out rather than shown incomplete.
       ...(labels && !labels.pageInfo.hasNextPage ? { labels: labels.nodes } : {}),
       canClose: pullRequest.viewerCanClose,
