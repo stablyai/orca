@@ -89,6 +89,7 @@ export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = 
     [
       'fetchBrowserSessionProfiles',
       'createBrowserSessionProfile',
+      'renameBrowserSessionProfile',
       'deleteBrowserSessionProfile',
       'importCookiesFromBrowser',
       'importCookiesToProfile',
@@ -98,6 +99,7 @@ export const createBrowserSlice: StateCreator<AppState, [], [], BrowserSlice> = 
     {
       fetchBrowserSessionProfiles: () => undefined,
       createBrowserSessionProfile: () => null,
+      renameBrowserSessionProfile: () => null,
       deleteBrowserSessionProfile: () => false,
       importCookiesFromBrowser: (error, _profileId, _family, _profile, pageRoute) =>
         cookieImportLoadFailure(get, error, pageRoute),

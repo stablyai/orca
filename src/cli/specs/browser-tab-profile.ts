@@ -18,6 +18,12 @@ export const BROWSER_TAB_PROFILE_COMMAND_SPECS: CommandSpec[] = withBrowserPageT
     allowedFlags: [...GLOBAL_FLAGS, 'label', 'scope']
   },
   {
+    path: ['browser', 'tab', 'profile', 'rename'],
+    summary: 'Rename a browser session profile without changing its cookies or ID',
+    usage: 'orca browser tab profile rename --profile <id> --label <name> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'profile', 'label']
+  },
+  {
     path: ['browser', 'tab', 'profile', 'delete'],
     retiredPaths: [['tab', 'profile', 'delete']],
     destructive: true,

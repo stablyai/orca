@@ -22,6 +22,13 @@ export const ProfileCreate = lazyZodSchema(() =>
     .transform(({ label, scope }) => ({ label, scope }))
 )
 
+export const ProfileRename = lazyZodSchema(() =>
+  z.object({
+    profileId: z.string('Missing required --profile').min(1, 'Missing required --profile'),
+    label: z.string('Missing required --label').trim().min(1, 'Missing required --label')
+  })
+)
+
 export const BrowserIdentitySet = lazyZodSchema(() =>
   z.object({
     mode: z.enum(['clean', 'native']),

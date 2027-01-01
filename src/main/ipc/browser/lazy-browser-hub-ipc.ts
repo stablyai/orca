@@ -68,6 +68,7 @@ export const BROWSER_HUB_IPC_CHANNELS = [
   'browser:identity:get',
   'browser:identity:set',
   'browser:session:deleteProfile',
+  'browser:session:renameProfile',
   'browser:session:setDefaultProfile',
   'browser:session:importCookies',
   'browser:session:resolvePartition',

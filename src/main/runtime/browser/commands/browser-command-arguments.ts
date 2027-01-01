@@ -117,6 +117,7 @@ export const browserCommandArguments = {
   browserProfileList: 'data',
   browserProfileCreate: 'data',
   browserProfileDelete: 'data',
+  browserProfileRename: 'data',
   browserProfileSetDefault: 'data',
   browserCloseServerPagesOfMissingProfiles: 'host',
   browserProfileDetectBrowsers: 'data',

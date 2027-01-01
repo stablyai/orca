@@ -28,6 +28,7 @@ import {
   updateDefaultBrowserProfileForHost
 } from '../hosts/browser-host-state'
 import { persistDefaultBrowserProfileOnHost } from '../hosts/browser-host-actions'
+import { createBrowserProfileRename } from './browser-profile-rename'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 function createProfileListUpdater(set: AppStoreSet, get: AppStoreGet) {
@@ -115,20 +116,25 @@ export function createBrowserProfileListActions(
   get: AppStoreGet
 ): Pick<
   BrowserSlice,
-  'fetchBrowserSessionProfiles' | 'createBrowserSessionProfile' | 'deleteBrowserSessionProfile'
+  | 'fetchBrowserSessionProfiles'
+  | 'createBrowserSessionProfile'
+  | 'renameBrowserSessionProfile'
+  | 'deleteBrowserSessionProfile'
 > {
-  // Only the latest listing may land, minus deletions acknowledged while it was in flight.
-  const latestListingByHost = new Map<ExecutionHostId, Set<string>>()
+  // Only the latest listing may land, with deletions and renames acknowledged while it was in flight.
+  const latestListingByHost = new Map<
+    ExecutionHostId,
+    { removed: Set<string>; renamed: Map<string, string> }
+  >()
   const landListing = createProfileListUpdater(set, get)
+  const updateListed = (
+    hostId: ExecutionHostId,
+    update: (profiles: BrowserSessionProfile[]) => BrowserSessionProfile[]
+  ): void =>
+    set((s) => profileListByHostUpdate(s, update(getBrowserProfilesForHost(s, hostId)), hostId))
   const dropDeletedProfile = async (hostId: ExecutionHostId, profileId: string): Promise<void> => {
-    latestListingByHost.get(hostId)?.add(profileId)
-    set((s) =>
-      profileListByHostUpdate(
-        s,
-        getBrowserProfilesForHost(s, hostId).filter((profile) => profile.id !== profileId),
-        hostId
-      )
-    )
+    latestListingByHost.get(hostId)?.removed.add(profileId)
+    updateListed(hostId, (profiles) => profiles.filter((profile) => profile.id !== profileId))
     // A pending settings write may still install this profile.
     await updateDefaultBrowserProfileForHost(get, getBrowserProfileHostId(hostId), (current) =>
       current === profileId ? null : current
@@ -141,11 +147,16 @@ export function createBrowserProfileListActions(
       if (isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
         return
       }
-      const removed = new Set<string>()
-      latestListingByHost.set(hostId, removed)
-      const isLatest = (): boolean => latestListingByHost.get(hostId) === removed
+      const listing = { removed: new Set<string>(), renamed: new Map<string, string>() }
+      latestListingByHost.set(hostId, listing)
+      const isLatest = (): boolean => latestListingByHost.get(hostId) === listing
       const keep = (profiles: BrowserSessionProfile[]) =>
-        removed.size ? profiles.filter((profile) => !removed.has(profile.id)) : profiles
+        profiles
+          .filter((profile) => !listing.removed.has(profile.id))
+          .map((profile) => {
+            const label = listing.renamed.get(profile.id)
+            return label === undefined ? profile : { ...profile, label }
+          })
       const parsedHostId = parseExecutionHostId(hostId)
       const runtimeEnvironmentId =
         parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
@@ -320,6 +331,15 @@ export function createBrowserProfileListActions(
         return null
       }
     },
+
+    renameBrowserSessionProfile: createBrowserProfileRename((hostId, renamed) => {
+      latestListingByHost.get(hostId)?.renamed.set(renamed.id, renamed.label)
+      updateListed(hostId, (profiles) =>
+        profiles.map((profile) =>
+          profile.id === renamed.id ? { ...profile, label: renamed.label } : profile
+        )
+      )
+    }),
 
     deleteBrowserSessionProfile: async (profileId) => {
       const hostId = getBrowserSettingsHostId(get())

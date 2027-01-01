@@ -180,6 +180,7 @@ export function BrowserSessionCookiesSection({
           }
           detectedBrowsers={detectedBrowsers}
           importState={importState}
+          hostId={selectedHostId}
           isActive={activeProfileId === 'default'}
           onSelect={onSelectDefaultProfile}
           sshRoute={sshRoute}
@@ -192,6 +193,7 @@ export function BrowserSessionCookiesSection({
             profile={profile}
             detectedBrowsers={detectedBrowsers}
             importState={importState}
+            hostId={selectedHostId}
             isActive={activeProfileId === profile.id}
             onSelect={() => onSelectProfile(profile.id)}
             sshRoute={sshRoute}

@@ -249,6 +249,8 @@ export const browserPageInteractionAndSessionsApi = {
   identitySet: (mode: BrowserUserAgentMode) => ipcRenderer.invoke('browser:identity:set', mode),
   sessionDeleteProfile: (args: { profileId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:session:deleteProfile', args),
+  sessionRenameProfile: (args: { profileId: string; label: string }) =>
+    ipcRenderer.invoke('browser:session:renameProfile', args),
   sessionSetDefaultProfile: (args: {
     profileId: string | null
   }): Promise<{ defaultProfileId: string | null } | null> =>
