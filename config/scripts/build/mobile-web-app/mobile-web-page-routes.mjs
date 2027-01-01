@@ -27,10 +27,13 @@ export const MOBILE_WEB_APP_PAGE_ROUTES = [
   // New bot takes photos and copies as a computer's list does.
   {
     pathname: '/',
-    grants: APP_GRANTS,
+    grants: [...APP_GRANTS, 'native.clipboard.write', 'native.clipboard.read'],
     optionalGrants: [
-      'native.clipboard.write',
-      'native.clipboard.read',
+      // On an opened iPhone Duo a computer's chats stand beside Home, and dictate and attach there.
+      ...LAUNCHER_DICTATION_GRANTS,
+      'native.media.name',
+      'native.media.skipped',
+      'native.image.act',
       'native.media.pick',
       'native.media.read',
       'native.media.release',

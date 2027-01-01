@@ -36,9 +36,15 @@ export function seedTerminalRestoreRecordsFromSpawnResult(
     typeof result.lastTitle === 'string' && result.lastTitle.length > 0
       ? result.lastTitle
       : undefined
-  if (text !== undefined || lastTitle !== undefined) {
+  // Only a screen brings one; it can be blank.
+  const cutEscape =
+    text === undefined || text === result.snapshot
+      ? (result.pendingEscapeTailAnsi ?? '')
+      : undefined
+  if (text !== undefined || cutEscape || lastTitle !== undefined) {
     runtime?.parts.screens.seedTerminalRestoreTail(result.id, {
       ...(text !== undefined ? { text } : {}),
+      ...(cutEscape !== undefined ? { cutEscape } : {}),
       ...(lastTitle !== undefined ? { lastTitle } : {})
     })
   }

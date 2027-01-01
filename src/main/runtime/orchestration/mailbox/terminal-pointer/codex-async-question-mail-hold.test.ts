@@ -206,6 +206,35 @@ it.each([
   }
 )
 
+it('holds mail in a wrapped Codex side chat until the main composer takes input again', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-wrapped-codex-mail-')
+  try {
+    const row = { ...codexRow(false, Date.now()), state: 'done' as const }
+    const { runtime, write } = await createRuntime(db, {
+      launchAgent: null,
+      foregroundProcess: 'python3',
+      size: { cols: 120, rows: 40 },
+      getAgentStatusSnapshotForPane: (key) => (key === PANE_KEY ? [row] : [])
+    })
+    await driveToLiveIdle(runtime)
+    runtime.parts.ingestion.onPtyData(PTY_ID, CODEX_SIDE_CHAT, 2)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
+    const message = insertDirectRunMessage(db, createBoundRun(db, 'Wrapped Codex').id, 'Ready')
+    runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(write).not.toHaveBeenCalled()
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
+
+    runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b[36;3H', 3)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+    expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+  } finally {
+    db.close()
+  }
+})
+
 it('never types mail into a draft left unsent beside the Command Center', async () => {
   const { db, runtime, write } = await codexRestoredAsDone(
     codexBesideCommandCenter('do not deploy unless ')

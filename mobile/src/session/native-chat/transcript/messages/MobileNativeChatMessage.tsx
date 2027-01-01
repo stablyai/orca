@@ -7,7 +7,10 @@ import { nativeChatToolRunViewedImages } from '#shared/native-chat/tools/native-
 import { selectActiveToolCall } from '#shared/native-chat/tools/native-chat-tool-activity'
 import * as Chat from '#shared/native-chat/native-chat-types'
 import { withoutSubagentGroupTwins } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import { isNativeChatThought } from '#shared/native-chat/transcript/row-content/native-chat-narration'
+import {
+  isNativeChatAgentProse,
+  isNativeChatThought
+} from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import { MobileNativeChatReasoningRow } from '../message-content/MobileNativeChatReasoningRow'
 import { useMobileNativeChatRunAsides } from '../use-mobile-native-chat-run-asides'
@@ -289,7 +292,7 @@ function MobileNativeChatMessageImpl({
           userMessage={isUser}
           fontScale={fontScale}
           onLongPress={onLongPress}
-          renderVisual={message.role === 'assistant' ? renderVisual : undefined}
+          renderVisual={isNativeChatAgentProse(message) ? renderVisual : undefined}
           text={groupPostText ?? text}
           growing={block === growingBlock}
           revealing={revealing}

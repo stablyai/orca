@@ -104,10 +104,14 @@ export function readBrowserPasswordSubmitted(value: unknown): BrowserPasswordGue
   if (!capture || !isPlainRecord(value)) {
     return null
   }
-  const { source } = value
-  return source === 'submit' || source === 'enter' || source === 'button'
-    ? { ...capture, source }
-    : null
+  const { source, submitterAction } = value
+  if (
+    (source !== 'submit' && source !== 'enter' && source !== 'button') ||
+    (submitterAction !== undefined && !isOptionalText(submitterAction, MAX_SHORT_TEXT))
+  ) {
+    return null
+  }
+  return { ...capture, source, submitterAction }
 }
 
 export function readBrowserPasswordFieldFocused(

@@ -2,7 +2,6 @@ import {
   createContext,
   useContext,
   useLayoutEffect,
-  useMemo,
   useState,
   useSyncExternalStore,
   type ReactNode
@@ -10,13 +9,13 @@ import {
 import { createPortal } from 'react-dom'
 import { RailTool } from '../components/nav-bar/NavBarButton'
 import { SideRailButtonContext } from './side-rail-button-size'
-import { sideRailLayout } from './side-rail-strip'
 import { usePageGeometry } from './reserved-regions.web'
 import { createSideRailStore, type SideRailSlot, type SideRailStore } from './side-rail-claims'
 import { SideRailOutlet } from './side-rail-outlet'
 import type { SideRailStrip } from './side-rail-strip'
 
 const NO_STORE = (): (() => void) => () => {}
+const NO_BUTTON = { size: 0, gap: 0 }
 const SideRailStoreContext = createContext<SideRailStore | null>(null)
 
 /** The strip under the iPhone Duo's status column, when the app lets this page draw there. */
@@ -42,20 +41,6 @@ export function useSideRailDirectionPadAvailable(): boolean {
 
 function useSideRailStore(): SideRailStore | null {
   return useContext(SideRailStoreContext)
-}
-
-/** Draws `node` in one slot of the side strip while this screen is mounted; null draws nothing. */
-export function useSideRailContent(node: ReactNode | null, slot: SideRailSlot = 'keys'): void {
-  const store = useSideRailStore()
-  const [owner] = useState(() => Symbol('side-rail-owner'))
-  useLayoutEffect(() => {
-    if (node === null) {
-      store?.hide(owner)
-    } else {
-      store?.show({ owner, slot, node })
-    }
-  }, [store, owner, slot, node])
-  useLayoutEffect(() => () => store?.hide(owner), [store, owner])
 }
 
 /** Paints the whole strip in the screen's own colour while it is in front. */
@@ -87,11 +72,10 @@ export function SideRail({ slot, children }: { slot: SideRailSlot; children: Rea
     store?.subscribe ?? NO_STORE,
     () => store?.hostOf(owner) ?? null
   )
-  const strip = useSideRailStrip()
-  const button = useMemo(() => {
-    const layout = strip && sideRailLayout(strip)
-    return { size: layout?.buttonSize ?? 0, gap: layout?.buttonGap ?? 0 }
-  }, [strip])
+  const button = useSyncExternalStore(
+    store?.subscribe ?? NO_STORE,
+    () => store?.readButton() ?? NO_BUTTON
+  )
   return host
     ? createPortal(
         <SideRailButtonContext value={button}>

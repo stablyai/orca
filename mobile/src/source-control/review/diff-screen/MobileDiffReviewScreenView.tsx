@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { View, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
-import { useNavRail } from '../../../layout/nav-rail'
+import { useNavRailHasRoom } from '../../../layout/nav-rail'
 import { useResponsiveLayout } from '../../../layout/responsive-layout'
 import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
 import { SourceControlErrorText } from '../../changes/SourceControlErrorText'
@@ -77,7 +77,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
   })
   const item = controller.currentItem
   const steps = useMobileDiffReviewSteps(controller)
-  const inRail = useNavRail()
+  const inRail = useNavRailHasRoom()
   const partialBranchError =
     controller.filter === 'all' && item && controller.screenState.kind === 'ready'
       ? controller.screenState.branchError

@@ -51,7 +51,8 @@ export function detectCsvDelimiter(
   if (tabs === commas) {
     existingDelimiter = pickCommaOrTab(text, firstRecord, commas, tabs, truncated).delimiter
   }
-  const existingSamples = [sampleCsvDelimiterCounts(text, existingDelimiter, truncated)]
+  const existingRows = sampleCsvDelimiterCounts(text, existingDelimiter, truncated)
+  const existingSamples = [existingRows]
   if (existingDelimiter === ',') {
     // Commas must also hold when `;` opens fields, else quoting `Tea;"1,50"` could not hide its comma.
     existingSamples.push(
@@ -61,9 +62,16 @@ export function detectCsvDelimiter(
   const existingConsistent = existingSamples.every(hasConsistentCsvColumns)
   if (semicolons > existingCount) {
     // Header punctuation should not replace an otherwise consistent comma/tab table.
-    return existingConsistent && existingSamples.every(hasVaryingSemicolons)
-      ? existingDelimiter
-      : ';'
+    if (!existingConsistent || !existingSamples.every(hasVaryingSemicolons)) {
+      return ';'
+    }
+    if (
+      existingDelimiter === '\t' &&
+      quotedSemicolonRowsAgree(text, truncated, existingRows.length)
+    ) {
+      return ';'
+    }
+    return existingDelimiter
   }
 
   // Break a header tie only when semicolon, not the existing delimiter, forms consistent columns.
@@ -74,6 +82,20 @@ export function detectCsvDelimiter(
     return existingDelimiter
   }
   return ';'
+}
+
+function quotedSemicolonRowsAgree(text: string, truncated: boolean, rowCount: number): boolean {
+  const quoted = sampleCsvDelimiterCounts(text, '\t', truncated, { semicolonOpensField: true })
+  if (
+    quoted.length !== rowCount ||
+    !hasConsistentCsvColumns(quoted) ||
+    hasVaryingSemicolons(quoted)
+  ) {
+    return false
+  }
+  // The semicolon reader won't open a quoted field after a tab.
+  const rows = sampleCsvDelimiterCounts(text, ';', truncated)
+  return rows.length === rowCount && hasConsistentCsvColumns(rows)
 }
 
 type CommaOrTabPick = { delimiter: string; records?: CsvSniffRecord[] }
