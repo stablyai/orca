@@ -248,6 +248,8 @@ function replaceWordRuns(
       nextResolved++
     }
     let key = ''
+    // The part of key before the current run of touching letters; particles are read from that run as a whole.
+    let prefix = ''
     let match: Match | null = null
     // Only a gap starts another word for the limit; a cut between scripts does not.
     for (
@@ -258,13 +260,15 @@ function replaceWordRuns(
       if (end > start && !joinsNext[end - 1]) {
         break
       }
-      const prefix = key
+      if (end > start && !touchesNext(end - 1)) {
+        prefix = key
+      }
       key += words[end].key
       const found = byKey.get(key)
       if (found) {
         match = keepResolved(start, { end, spelling: found, particles: '' }) ?? match
       } else {
-        const beforeParticles = termBeforeParticles(dictionary, prefix, words[end].key)
+        const beforeParticles = termBeforeParticles(dictionary, prefix, key.slice(prefix.length))
         if (beforeParticles) {
           match = keepResolved(start, { end, ...beforeParticles }) ?? match
         }
