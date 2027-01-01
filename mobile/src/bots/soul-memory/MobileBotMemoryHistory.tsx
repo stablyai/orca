@@ -42,8 +42,6 @@ import type { MemoryActions } from './MobileBotMemory'
 import { MobileBotChangedLines } from './MobileBotChangedLines'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 
-const DAY_MS = 24 * 60 * 60 * 1000
-
 const ICONS: Record<BotMemoryHistoryKind, LucideIcon> = {
   'tidy-up': Sparkles,
   undo: RotateCcw,
@@ -58,11 +56,14 @@ function dayLabel(
   at: number,
   now: Date
 ): string {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  if (at >= today) {
+  const year = now.getFullYear()
+  const month = now.getMonth()
+  const day = now.getDate()
+  if (at >= new Date(year, month, day).getTime()) {
     return t('settings.bots.memoryHistory.today', 'Today')
   }
-  if (at >= today - DAY_MS) {
+  // Yesterday can span 23 or 25 hours when the clocks change.
+  if (at >= new Date(year, month, day - 1).getTime()) {
     return t('settings.bots.memoryHistory.yesterday', 'Yesterday')
   }
   return new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' }).format(at)
