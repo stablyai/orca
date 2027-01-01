@@ -27,6 +27,7 @@ import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
 import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
 import { repoListNextStep } from '../projects/repo-list-next-step'
 import { formatOrchestrationErrorLine } from './orchestration-error-line'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 
 type ContextRecovery = { nextSteps: readonly string[] } & Record<string, unknown>
 
@@ -172,6 +173,10 @@ export function reportCliError(error: unknown, json: boolean, context: CliErrorC
     )
     if (concise) {
       console.error(formatOrchestrationErrorLine(response.error.code, response.error.message))
+    } else if (context.commandPath?.[0] === 'computer') {
+      console.error(
+        formatComputerErrorLine(context.commandPath, response.error.code, response.error.message)
+      )
     }
   } else if (concise) {
     // Recovery detail goes to stdout so stderr stays the one-line failure.
@@ -238,6 +243,21 @@ function withAutomationOwnerConflictRecovery(response: RuntimeRpcFailure): Runti
       data: response.error.data ?? conflict
     }
   }
+}
+
+// Agents redirect stdout on failure; keep one escaped summary line on stderr for --json computer runs.
+function formatComputerErrorLine(
+  commandPath: readonly string[],
+  code: string,
+  message: string
+): string {
+  const command = `${resolveInvokedCliCommand()} ${commandPath.join(' ')}`
+  const firstLine = message.split(/\r?\n/)[0] ?? ''
+  return [
+    escapeTerminalControlCharacters(command, true),
+    escapeTerminalControlCharacters(code, true),
+    escapeTerminalControlCharacters(firstLine, true)
+  ].join(': ')
 }
 
 function formatMessageWithNextSteps(message: string, nextSteps: readonly string[]): string {
