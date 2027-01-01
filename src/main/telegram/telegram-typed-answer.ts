@@ -22,10 +22,12 @@ export async function answerTelegramByTyping(input: {
     return false
   }
   const { bot, botRef, message, senderId } = routed
+  const hasText = message.text !== undefined
   // Naming the assistant alone says nothing.
-  const text = hasWordsOfItsOwn(message, botRef)
-    ? telegramTextWithLinks(message, botRef.botUsername)
-    : ''
+  const text =
+    hasText && hasWordsOfItsOwn(message, botRef)
+      ? telegramTextWithLinks(message, botRef.botUsername)
+      : ''
   const { asker, reply } = buildTelegramStartInput(routed, text, [])
   const replied = getRealReply(message)
   return answerByTyping({
@@ -37,7 +39,7 @@ export async function answerTelegramByTyping(input: {
     // A caption is no answer, as its file would be lost; nor are words no person typed.
     mayAnswer: (card) =>
       !message.from?.is_bot &&
-      message.text !== undefined &&
+      hasText &&
       !message.via_bot &&
       !message.forward_origin &&
       message.message_id > card.messageId &&
