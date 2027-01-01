@@ -122,24 +122,13 @@ async function moveUnlessStopped(
         ran: [...move.ran, agent]
       }
     }
+    let receipt: unknown
     try {
-      const receipt = await startWorker(params, {
+      receipt = await startWorker(params, {
         runtime,
         orchestrationMutation: undefined,
         orchestrationCaller
       })
-      if (cancelled()) {
-        return cancelReplacement(runtime, move, receipt)
-      }
-      const failure = failedStart(receipt)
-      if (failure === undefined) {
-        tellCreator(runtime, move, { agent, receipt, refusals })
-        return
-      }
-      // A start that went this far may hold the Task, so no other agent starts after it.
-      refusals.push(`${agent}: ${failure}`)
-      failedReceipt = receipt
-      break
     } catch (error) {
       if (cancelled()) {
         if (startChangedNothing(error)) {
@@ -153,7 +142,20 @@ async function moveUnlessStopped(
       if (!startChangedNothing(error)) {
         break
       }
+      continue
     }
+    if (cancelled()) {
+      return cancelReplacement(runtime, move, receipt)
+    }
+    const failure = failedStart(receipt)
+    if (failure === undefined) {
+      tellCreator(runtime, move, { agent, receipt, refusals })
+      return
+    }
+    // A start that went this far may hold the Task, so no other agent starts after it.
+    refusals.push(`${agent}: ${failure}`)
+    failedReceipt = receipt
+    break
   }
   const attempt = attemptedDispatch(db, dispatch, failedReceipt)
   const id = stopReportId(dispatch.id, 'agent-fallback-failed')
