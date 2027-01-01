@@ -314,9 +314,9 @@ export class ChatAppActions {
     const isWritten = namedAs(written, (name) => name.toLowerCase())
     // Lists show names without hidden characters, and a bot writes what it was shown. A name that is
     // never shown so, like "[Ops]", means no other place; only its spacing may differ.
-    const isOriginal = asShown(written) !== written.toLowerCase()
+    const isOriginal = asShown(written) !== asSpaced(written)
     const isNamed =
-      isOriginal && known.some(isWritten)
+      asShown(written) !== written.toLowerCase() && known.some(isWritten)
         ? isWritten
         : namedAs(written, isOriginal ? asSpaced : asShown)
     const isOnlyOne = known.filter(isNamed).length === 1
