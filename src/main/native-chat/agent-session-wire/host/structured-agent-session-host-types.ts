@@ -281,7 +281,7 @@ export type StructuredAgentSessionHostDeps = {
   /** The chat is a paused bot's own: it starts no turn, and its queue waits. `founding`: not saved yet. */
   chatPaused?: (sessionId: string, founding?: AgentSessionConversationView) => boolean
   /** Settles once this start has carried on what the last run cut; groups go on from there. */
-  restartContinued?: () => Promise<unknown>
+  restartContinued?: (sessionId?: string) => Promise<unknown>
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
   /** Absent means no dispatch ownership. */
   hasOpenDispatch?: IdleRefresh.DispatchWorkCheck

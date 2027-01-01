@@ -270,6 +270,13 @@ export class StructuredAgentSessionLaunchContinuationOnce {
     return this.settled.promise
   }
 
+  /** `done`, without waiting on other chats' agents when this start did not take the chat. */
+  async doneWith(sessionId: string): Promise<void> {
+    if ((await this.taken).some((row) => row.sessionId === sessionId)) {
+      await this.done
+    }
+  }
+
   /** Settles once a run with a host continued, a retried restoration's included, or with nothing
    *  when this start had no host and nothing retries; a failed restoration's nothing waits. */
   get continued(): Promise<StructuredAgentSessionLaunchContinuation> {

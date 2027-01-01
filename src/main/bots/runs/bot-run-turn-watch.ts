@@ -128,6 +128,16 @@ function isUnprovenPlacement(placed: ReturnType<typeof structuredAgentSessionSen
   return anchored?.turn.state === 'unverifiable'
 }
 
+function continuationDeadline(
+  kind: LimitFollowKind | undefined,
+  submission: AgentJournalSubmission,
+  previous: number | undefined
+): number | undefined {
+  return kind === 'restart'
+    ? (submission.handedOverAt ?? submission.submittedAt) + 6 * 60 * 60 * 1000
+    : previous
+}
+
 /** How the turn this send started ended. Null while it hasn't. */
 async function readRunTurn(
   host: BotTurnHost,
@@ -136,7 +146,7 @@ async function readRunTurn(
   waitForBackground: boolean,
   capExpired: boolean,
   undecidedIn: string | undefined,
-  throughAnchoredTurns = false
+  { throughAnchoredTurns, resumed }: { throughAnchoredTurns?: boolean; resumed?: boolean } = {}
 ): Promise<BotTurnEnd | (BackgroundWaitScope & { undecidedIn?: string }) | 'unverifiable' | null> {
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
@@ -155,7 +165,7 @@ async function readRunTurn(
   }
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
   if (throughAnchoredTurns && !isUnprovenPlacement(placed)) {
-    return readRunTurn(host, send, signal, waitForBackground, capExpired, undecidedIn)
+    return readRunTurn(host, send, signal, waitForBackground, capExpired, undecidedIn, { resumed })
   }
   const turn = 'turn' in placed && placed.turn
   if (!turn && (await sendTakenBack(host, observed.journal, send.clientMessageId))) {
@@ -175,7 +185,8 @@ async function readRunTurn(
       sent = placed.turn
       break
     case 'pending':
-      return null
+      // Orca sent this one itself, so nobody is there to notice that no turn ever came.
+      return resumed ? 'unverifiable' : null
     case 'refused':
       return {
         outcome: 'failure',
@@ -211,7 +222,7 @@ async function readRunTurn(
   }
   if (!outcome) {
     return sent.turn.state === 'interrupted'
-      ? { outcome: 'failure', message: '', interrupted: true }
+      ? { outcome: 'failure', message: '', interrupted: true, turnItemId: sent.itemId, shared }
       : unavailable('unread')
   }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
@@ -338,10 +349,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       watchChatClosingOnItsOwnTurn(send, abort.signal)
       let lastWorkSignature: string | undefined
       let undecidedIn: string | undefined
-      const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
-        changes += 1
-        wake()
-      }, JOURNAL_WAKE)
+      const journalChanged = createKeyedTrailingEdgeCoalescer(() => wake(), JOURNAL_WAKE)
       const bgWait = createBackgroundWait(host.reads?.subscribeBackgroundWork, send.sessionId, {
         enabled: waitForBackground,
         limitMs: bgLimitMs,
@@ -368,6 +376,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             }
             if (event.type === 'snapshot' || event.type === 'reset') {
               lastWorkSignature = event.page ? batchWorkSignature(event.page) : undefined
+              changes += 1
               journalChanged.schedule(send.sessionId)
               return
             }
@@ -378,6 +387,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                 lastWorkSignature = signature
               }
               if (batchChangesTurnEvidence(event, workChanged)) {
+                changes += 1
                 journalChanged.schedule(send.sessionId)
               }
             }
@@ -393,12 +403,15 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         unsubscribe()
       }
       const followed = options?.followsLimit
-      const limit = followed && createLimitFollower(followed, send.sessionId)
+      const recheck = () => {
+        changes += 1
+        wake()
+      }
+      const limit = followed && createLimitFollower(followed, send.sessionId, recheck)
       let shared = false
       const stopLimit = followed?.usageLimitContinue.onDispositionChange((id) => {
         if (!id || id === send.sessionId) {
-          changes += 1
-          wake()
+          recheck()
         }
       })
       try {
@@ -412,14 +425,22 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             waitForBackground,
             bgWait.expired(),
             undecidedIn,
-            unprovenWait !== undefined
+            {
+              throughAnchoredTurns: unprovenWait !== undefined,
+              resumed: limit?.followed === 'restart'
+            }
           ).catch(() => unavailable('unread'))
           if (end === 'unverifiable' && unprovenUntil === undefined) {
             end = unavailable('unread')
           }
           if (end === 'unverifiable') {
             if (unprovenExpired && before === changes) {
-              return { outcome: 'failure', message: '', interrupted: true }
+              return {
+                outcome: 'failure',
+                message: '',
+                interrupted: true,
+                ...(limit?.followed ? { followedLimit: limit.followed } : {})
+              }
             }
             end = null
             if (!ended && unprovenUntil !== undefined && !unprovenWait) {
@@ -444,7 +465,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             const next =
               limit && 'outcome' in end && end.outcome === 'failure'
                 ? await waitForPromiseWithSignal(
-                    limit.after(end.turnItemId, send.clientMessageId),
+                    limit.after(end.turnItemId, send.clientMessageId, end.interrupted),
                     abort.signal
                   )
                 : null
@@ -455,6 +476,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
               shared ||= 'shared' in end && end.shared === true
               const { clientMessageId, payloadFingerprint: fingerprint } = next
               send = { ...send, clientMessageId, fingerprint }
+              unprovenUntil = continuationDeadline(limit?.followed, next, unprovenUntil)
               bgWait.restart()
               continue
             }

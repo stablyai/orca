@@ -117,6 +117,7 @@ export function structuredAgentSessionHostRestartResumeSurfaces(
 }
 
 export type ContinuationOptions = {
+  restartTurnItemId?: string
   move?: HostAccountOptions
   deferRefusedNote?: () => boolean
   restartAccount?: RestartAccountCheck

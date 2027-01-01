@@ -1,3 +1,4 @@
+import { rebuildBotRunSend } from './observation/runtime-bot-run-observer'
 // A run's launch counts as taken the moment its agent has the prompt: the chat's journal admitted it,
 // or its terminal started. A send its limit outran is never admitted after the run already failed.
 import { closeTestStores, testState } from '../persistence/persistence-test-harness'
@@ -8,12 +9,19 @@ import { tmpdir } from 'node:os'
 import spanish from '../../../mobile/src/i18n/locales/es.json'
 import { createOrcaI18n, type OrcaI18n } from '#shared/i18n/orca-i18n-instance'
 import { AutomationService } from './automation-service'
-import { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { bot, failThenWake, hold, storeWith } from './automation-launch.test-fixture'
+import {
+  bot,
+  failThenWake,
+  hold,
+  holdBotRunRead,
+  restartBotRun,
+  reusedChatHost,
+  reusedChatService,
+  storeWith
+} from './automation-launch.test-fixture'
 
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
@@ -81,84 +89,18 @@ const { automationRunErrorText } = await vi.importActual<{
   automationRunErrorText: (run: AutomationRun, t: OrcaI18n['translate']) => string | null
 }>('../../../mobile/src/automations/automation-run-presentation')
 
-/** A reused chat whose host admits the prompt once `journal` frees, in the host's order: the queued
- *  mutation's check, the journal's own work, the check inside the admission write, its commit. */
-function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>) {
-  const committed: string[] = []
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse calls only send and revealSession on the host
-  const host = {
-    send: async (
-      _caller: unknown,
-      params: { beforeRun?: () => void; admitting?: () => void; admitted?: () => void }
-    ) => {
-      params.beforeRun?.()
-      await journal
-      params.admitting?.()
-      committed.push('prompt')
-      params.admitted?.()
-      await afterCommit
-      return { ok: true }
-    },
-    reads: { revealSession: () => new Promise(() => {}) }
-  } as unknown as Parameters<typeof setStructuredAgentSessionHost>[0]
-  setStructuredAgentSessionHost(host)
-  return committed
-}
-
-async function reusedChatService(locked = false) {
-  const { store, automation } = await storeWith({
-    launchSetupPatch: { surface: 'chat' },
-    reuseSession: true
-  })
-  const previous: AutomationRun = {
-    ...store.parts.automations.createAutomationRun(
-      automation,
-      Date.parse('2026-11-30T09:00:00Z'),
-      'scheduled'
-    ),
-    sessionKind: 'chat',
-    chatSessionId: 'chat-1'
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse reads only these before its send
-  const runtime = {
-    parts: {
-      catalog: {
-        resolveManagedTerminalWorkspaceTarget: async () => ({
-          scope: { type: 'worktree', id: 'r1::wt1' },
-          managedWorktree: { id: 'r1::wt1' }
-        })
-      },
-      host: {
-        openAgentSessionRecordStore: async () => ({
-          readOnly: false,
-          selectWritableRecord: () => ({ kind: locked ? 'unreadable' : 'writable' }),
-          chatMove: () => (locked ? { state: 'locked' } : undefined),
-          isSessionUnreadable: () => false,
-          getConversation: () => ({
-            provider: 'claude',
-            location: { workspaceId: 'r1::wt1' },
-            currentFence: 1
-          })
-        })
-      },
-      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
-    }
-  } as unknown as OrcaRuntimeService
-  const service = new AutomationService(store, {
-    terminalLauncher: {
-      launch: async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'unused' }),
-      available: () => true
-    },
-    chatDispatcher: (request) =>
-      launchAutomationChatAgent(runtime, { ...request, runs: [previous] })
-  })
-  return { store, automation, service }
-}
-
-async function quittingBotRuns(runsIn: 'chat' | 'new' = 'chat', waitForReset = false) {
+import type { QueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { hostTestSendParams } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+async function quittingBotRuns(
+  runsIn: 'chat' | 'new' = 'chat',
+  waitForReset = false,
+  rig?: QueuedMessageTestRig,
+  once = false
+) {
   const sessionId = 'home-chat'
   const { store, automation } = await storeWith({
     ...EVENT_ONLY_SCHEDULE,
+    ...(once ? { once: {} } : {}),
     on: [{ id: 'ci', source: 'github', event: 'ci_finished', subject: 'o/r#1' }],
     bot: { botId: bot.id, runsIn, resultsTo: { channel: 'C0EXAMPLE' } }
   })
@@ -189,6 +131,20 @@ async function quittingBotRuns(runsIn: 'chat' | 'new' = 'chat', waitForReset = f
   const sends: BotRunSend[] = []
   const enqueue: BotAutomationSessions['sendToChat'] = async (_bot, _home, text, fields) => {
     assert(fields?.messageId)
+    if (rig) {
+      const params = hostTestSendParams(text, fields.messageId)
+      const envelope = rig.envelope({ body: params.body }, 'agentSession.send', fields.messageId)
+      const result = await rig.host.send({ callerKey: 'client-1' }, { envelope, body: params.body })
+      assert(result.ok)
+      await vi.waitFor(() => expect(rig.dispatch.mock.calls.length).toBe(1))
+      const send = {
+        sessionId,
+        clientMessageId: fields.messageId,
+        fingerprint: (await rig.submission(fields.messageId))!.payloadFingerprint
+      }
+      sends.push(send)
+      return send
+    }
     const send = sends.length
       ? journal.queuePrompt(fields.messageId, text)
       : journal.admitPrompt(fields.messageId, text, 'user-1')
@@ -260,9 +216,9 @@ async function quittingBotRuns(runsIn: 'chat' | 'new' = 'chat', waitForReset = f
     release: async () => {}
   }
   const watch = () =>
-    watchBotTurnEnds(host, {
+    watchBotTurnEnds(rig?.host ?? host, {
       waitForBackgroundWork: true,
-      followsLimit: waitForReset ? host : undefined
+      followsLimit: rig?.host ?? (waitForReset ? host : undefined)
     })
   const results = {
     watch: async () => watch(),
@@ -279,7 +235,7 @@ async function quittingBotRuns(runsIn: 'chat' | 'new' = 'chat', waitForReset = f
     ),
     terminalObserver: {
       resolveRunTerminal: (run: AutomationRun) => run.chatSessionId,
-      observeCompletion: (
+      observeCompletion: async (
         _handle: string,
         { signal, run }: { signal: AbortSignal; run?: AutomationRun }
       ) => {
@@ -295,15 +251,25 @@ async function quittingBotRuns(runsIn: 'chat' | 'new' = 'chat', waitForReset = f
           resultsTo: { channel: 'C0EXAMPLE' },
           ownsConversation: false,
           turns: watch(),
-          send: sends.find(
-            (send) => send.clientMessageId === automationRunOperationId(run, 'run-message')
-          )!
+          send: rig
+            ? (await rebuildBotRunSend(
+                rig.host,
+                sessionId,
+                automationRunOperationId(run, 'run-message'),
+                signal
+              ))!
+            : sends.find(
+                (send) => send.clientMessageId === automationRunOperationId(run, 'run-message')
+              )!
         })
       }
     }
   }
   const first = new AutomationService(store, options)
   const second = new AutomationService(store, options)
+  if (once) {
+    second.once = { expire: async () => {}, remove: async (id) => store.deleteAutomation(id) }
+  }
   return {
     first,
     second,
@@ -313,16 +279,29 @@ async function quittingBotRuns(runsIn: 'chat' | 'new' = 'chat', waitForReset = f
     runNotes,
     delivery,
     firstPost,
-    holdNextRead: (release: Promise<void>) => {
-      const read = journal.reads.operationWindow
-      const captured = Promise.withResolvers<void>()
-      vi.spyOn(journal.reads, 'operationWindow').mockImplementationOnce(async (...args) => {
-        const result = await read(...args)
-        captured.resolve()
-        await release
-        return result
-      })
-      return captured.promise
+    holdNextRead: (release: Promise<void>) => holdBotRunRead(journal.reads, release),
+    watchRestart: async (running: boolean) => {
+      const hour = 60 * 60 * 1000
+      const send = journal.admitPrompt('cut', 'Original prompt', 'user-cut')
+      const firstDeadline = Date.now() + 6 * hour
+      turn('interrupted', 'failure', send)
+      await vi.advanceTimersByTimeAsync(hour)
+      const resumed = journal.queuePrompt('resume', 'Continue')
+      await vi.advanceTimersByTimeAsync(hour)
+      journal.handOverPrompt(resumed.clientMessageId)
+      journal.acceptPrompt(resumed.clientMessageId, 'user-resume')
+      continuation = (await journal.reads.submission(resumed.clientMessageId)) ?? null
+      assert(continuation)
+      expect(continuation.handedOverAt).toBe(Date.now())
+      if (running) {
+        turn('running', 'success', resumed, 'continued-turn')
+      }
+      const turns = watchBotTurnEnds(host, { followsLimit: host })
+      return {
+        done: turns.next(send, firstDeadline),
+        finish: () => turn('completed', 'success', resumed, 'continued-turn'),
+        dispose: turns.dispose
+      }
     },
     watchWithoutDeadline: async () => {
       const turns = watchBotTurnEnds(host)
@@ -374,6 +353,7 @@ async function quittingBotRuns(runsIn: 'chat' | 'new' = 'chat', waitForReset = f
         occurredAt: Date.now()
       }),
     runs: () => store.listAutomationRuns(automation.id),
+    hasWait: () => store.listAutomations().some(({ id }) => id === automation.id),
     closeChat: () => {
       for (const emit of completionListeners) {
         emit({ type: 'end' })
@@ -413,6 +393,40 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
+  it.each([
+    'accepted',
+    'twice',
+    'event',
+    'refused',
+    'off',
+    'clear',
+    'limit',
+    'stopped',
+    'slow-other'
+  ])('restart proof %s', async (mode) => {
+    const { f, saved, success, cleanup } = await restartBotRun(mode, (rig, once) =>
+      quittingBotRuns('chat', false, rig, once)
+    )
+    try {
+      await vi.waitFor(() => expect(saved().status).not.toBe('dispatched'))
+      if (success) {
+        expect(saved().status).toBe('completed')
+        expect(f.posted).toEqual(['All clear.'])
+        expect(f.alerts).toHaveLength(0)
+        if (mode === 'event') {
+          await vi.advanceTimersByTimeAsync(60_000)
+          expect(f.hasWait()).toBe(false)
+        }
+      } else {
+        expect(saved()).toMatchObject({ status: 'dispatch_failed' })
+        expect(saved().errorCode).toBe('agentInterruptedOpenChat')
+        expect(f.alerts).toHaveLength(1)
+        expect(f.posted).toEqual([])
+      }
+    } finally {
+      await cleanup()
+    }
+  })
   it('keeps a running bot turn and the event behind it open at quit, then records one interruption', async () => {
     const fixture = await quittingBotRuns()
     try {
@@ -562,14 +576,12 @@ describe('a launch counts as taken once its agent has the prompt', () => {
       fixture.firstPost.resolve(true)
       fixture.turn('unverifiable')
       const deadline = saved().dispatchedAt! + 6 * 60 * 60 * 1000
-      await vi.advanceTimersByTimeAsync(deadline - Date.now() - 310)
+      await vi.advanceTimersByTimeAsync(deadline - Date.now() - 1)
 
       const captured = fixture.holdNextRead(release.promise)
-      fixture.turn('unverifiable')
-      await vi.advanceTimersByTimeAsync(309)
+      await vi.advanceTimersByTimeAsync(1)
       await captured
       fixture.answer()
-      await vi.advanceTimersByTimeAsync(1)
       release.resolve()
       await vi.advanceTimersByTimeAsync(1_000)
 
@@ -635,6 +647,39 @@ describe('a launch counts as taken once its agent has the prompt', () => {
       fixture.cleanup()
     }
   })
+
+  it.each(['pending', 'running'] as const)(
+    'handles a %s restart continuation at six hours from handover',
+    async (state) => {
+      const fixture = await quittingBotRuns()
+      const watch = await fixture.watchRestart(state === 'running')
+      const results: unknown[] = []
+      const record = watch.done.then(
+        (result) => results.push(result),
+        (error: unknown) => results.push(error)
+      )
+      try {
+        await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000 - 60_000)
+        expect(results).toEqual([])
+        await vi.advanceTimersByTimeAsync(60_001)
+        if (state === 'running') {
+          await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+          expect(results).toEqual([])
+          watch.finish()
+          await vi.advanceTimersByTimeAsync(1_000)
+          expect(results).toEqual([expect.objectContaining({ outcome: 'success' })])
+        } else {
+          expect(results).toEqual([
+            { outcome: 'failure', message: '', interrupted: true, followedLimit: 'restart' }
+          ])
+        }
+      } finally {
+        watch.dispose()
+        await record
+        fixture.cleanup()
+      }
+    }
+  )
 
   it('gives an unproven bot continuation a minute after a usage reset past six hours', async () => {
     const fixture = await quittingBotRuns('chat', true)
