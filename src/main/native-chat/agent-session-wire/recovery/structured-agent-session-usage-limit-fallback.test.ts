@@ -576,7 +576,7 @@ describe('usage-limit provider fallback', () => {
 
   it.each([
     ['waits for a move whose send threw after it was made', true, 'due'],
-    ['ends on its limit when the send that threw was never made', false, 'none']
+    ['waits for the next try when the send that threw was never made', false, 'due']
   ] as const)('a run %s', async (_name, submitted, kind) => {
     const rig = harness(['codex'])
     Object.assign(rig.deps, {
@@ -593,6 +593,60 @@ describe('usage-limit provider fallback', () => {
     )
     await runner.remaining(['chat-1'])
     expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind })
+  })
+
+  it('tries a send that was never made again, and hands the chat back once its tries are spent', async () => {
+    const rig = harness(['codex'])
+    let sends = 0
+    Object.assign(rig.deps, {
+      send: async () => {
+        sends += 1
+        throw new Error('fault before commit')
+      },
+      moveSubmitted: async () => false
+    })
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    for (const tries of [1, 2, 3]) {
+      expect(await runner.remaining(['chat-1'])).toEqual([])
+      expect(sends).toBe(tries)
+      rig.advance(FALLBACK_RETRY_MS)
+    }
+    expect(await runner.remaining(['chat-1'])).toEqual(['chat-1'])
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'none' })
+    expect(sends).toBe(3)
+  })
+
+  it('follows a same-agent move only once its agent took the send', async () => {
+    const rig = harness([{ agent: 'claude', model: 'sonnet' }])
+    let taken = false
+    Object.assign(rig.deps, { moveTaken: async () => taken })
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    await runner.remaining(['chat-1'])
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'due' })
+    taken = true
+    expect(await runner.moveOf('chat-1', 'turn-1')).toMatchObject({ kind: 'moved' })
+  })
+
+  it('tells a run no move comes when the only entry is the model its limited turn ran', async () => {
+    const rig = harness([{ agent: 'claude', model: 'opus' }])
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    rig.setCut({ ...limited, model: 'opus' })
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind: 'none' })
   })
 
   it.each([

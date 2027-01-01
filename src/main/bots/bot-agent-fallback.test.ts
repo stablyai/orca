@@ -495,10 +495,30 @@ describe('bot agent fallback on a usage limit', () => {
     // A pin already in the bot's order moves on from there, never back to an earlier agent.
     target = { ...pinned, agentSetup: { agent: 'gemini' }, useBotFallback: true }
     expect(candidates(runOn('gemini'))).toEqual([])
+    // So does a pinned model that is also the host's default one.
+    const claudeBot = makeTestBot({
+      ...bot,
+      fallbackMode: 'own',
+      fallbackAgents: ['codex', 'claude', 'gemini'],
+      fallbackEntries: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }, { agent: 'gemini' }]
+    })
+    const onDefault = createBotAgentFallback({
+      botOfRecord: () => claudeBot,
+      bots: { update: async () => claudeBot, agentChanges: () => 0 },
+      getSettings: () => ({ agentLaunchChoices: { claude: { model: 'opus' } } }),
+      automationTargetOf: () => ({
+        ...pinned,
+        agentSetup: { agent: 'claude', launch: { model: 'opus' } },
+        useBotFallback: true
+      })
+    }).fallback
+    expect(onDefault.candidates({ ...homeRecord('claude'), options: { model: 'opus' } })).toEqual(
+      named('gemini')
+    )
     // Its automation deleted mid-run: only a run on the bot's own agent still moves.
     const deleted = createBotAgentFallback({
       botOfRecord: () => bot,
-      bots: { update: async () => bot },
+      bots: { update: async () => bot, agentChanges: () => 0 },
       automationTargetOf: () => 'deleted'
     }).fallback
     expect(deleted.candidates(runOn('grok'))).toEqual([])

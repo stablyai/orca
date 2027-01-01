@@ -23,7 +23,7 @@ import type {
 import type { BotController } from './core/bot-controller'
 import type { BotLookAroundStore } from './look-around/bot-look-around-store'
 import { botEffectiveLaunchOptions } from './chats/bot-start-options'
-import type { UsageLimitFallbackOutcome } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback'
+import type { UsageLimitFallbackOutcome } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback-move-of'
 import type { StructuredAgentSessionRequestFailure } from '../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
@@ -177,16 +177,20 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
     )
   }
   /** The bot a chat's fallback order starts from: a run on an agent its automation pins starts from
-   *  that agent, and moves only when the automation opts in, since a person picked that agent. */
-  const followed = (bot: Bot, session: AgentSessionRecord): Bot | null => {
+   *  that agent, and moves only when the automation opts in, since a person picked that agent.
+   *  `pinnedModel`: the automation names the model too, so the run is never on a default. */
+  const followed = (
+    bot: Bot,
+    session: AgentSessionRecord
+  ): { bot: Bot; pinnedModel?: true } | null => {
     const target = deps.automationTargetOf?.(session.sessionId)
     if (target === 'deleted') {
       // Only a run on the bot's own agent is surely unpinned; any other may lack the opt-in.
-      return session.provider === bot.agent ? bot : null
+      return session.provider === bot.agent ? { bot } : null
     }
     const setup = target?.botId === bot.id ? botAutomationSetup(target, bot) : null
     if (!setup?.own) {
-      return bot
+      return { bot }
     }
     if (target?.useBotFallback !== true) {
       return null
@@ -197,27 +201,30 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
       ...effectiveBotFallbackEntries(bot, deps.getSettings?.())
     ]
     const pinned = { agent: setup.agent, model: setup.launch?.model }
-    return fallbackOrderIndex(order, pinned) === -1 ? botOnSetup(bot, setup) : bot
+    return {
+      bot: fallbackOrderIndex(order, pinned) === -1 ? botOnSetup(bot, setup) : bot,
+      ...(pinned.model === undefined ? {} : { pinnedModel: true as const })
+    }
   }
   const fallback: UsageLimitProviderFallback = {
     candidates: (session) => {
       const owner = deps.botOfRecord(session)
-      const bot = owner && followed(owner, session)
-      return !bot ||
-        bot.paused ||
+      const from = owner && followed(owner, session)
+      return !from ||
+        from.bot.paused ||
         deps.isWorker?.(session.sessionId) ||
         deps.lookAround?.botOfLook(session.sessionId) ||
         deps.lookAround?.botOfTidyUp(session.sessionId)
         ? []
         : remainingBotFallbackEntries(
-            bot,
+            from.bot,
             {
               agent: session.provider,
               model: session.options?.model,
               effort: session.options?.effort
             },
             deps.getSettings?.(),
-            onPrimaryDefault(bot, session)
+            from.pinnedModel !== true && onPrimaryDefault(from.bot, session)
           )
     },
     begin: (sessionId, to, clientMessageId, from, turnItemId) => {

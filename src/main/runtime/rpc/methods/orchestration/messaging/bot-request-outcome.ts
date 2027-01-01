@@ -27,7 +27,7 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import type { TurnEndedVerdict } from '../../../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import type { JournalSqlReads } from '../../../../../native-chat/agent-session-journal/journal-sql-reads'
-import type { UsageLimitFallbackOutcome } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback'
+import type { UsageLimitFallbackOutcome } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback-move-of'
 import { requireStructuredHost } from '../../../../../bots/hosts/bot-structured-host'
 import { botRequestsTurnAnswered } from '../../../../../bots/requests/bot-turn-answered-requests'
 import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'

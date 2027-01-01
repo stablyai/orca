@@ -4,8 +4,8 @@ import { attemptIdentity } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import {
-  hasNextFallbackAgent,
-  isMovableCut
+  isMovableCut,
+  nextFallbackEntry
 } from './structured-agent-session-usage-limit-fallback-cut'
 
 export type UsageLimitFallbackAttempt = {
@@ -114,13 +114,13 @@ async function sentMoveState(
   ) {
     return 'unsent'
   }
-  // Its agent already runs the chat, so only its send can say it was refused.
+  // Its agent already runs the chat, so only its send can say it was refused or taken.
   if (move.sameAgent && (await deps.moveRefused?.(id, move.clientMessageId))) {
     return 'refused'
   }
   if (
     move.switched ||
-    deps.host.store.getRecord(id)?.provider === move.agent ||
+    (!move.sameAgent && deps.host.store.getRecord(id)?.provider === move.agent) ||
     (await deps.moveTaken?.(id, move.clientMessageId))
   ) {
     moves.switched(id, turnItemId, move.clientMessageId)
@@ -141,9 +141,6 @@ export async function usageLimitFallbackMoveOf(
   if (sentState === 'pending') {
     return { kind: 'due' }
   }
-  if (sentState === 'unsent') {
-    return { kind: 'none' }
-  }
   const fallback = deps.host.usageLimitProviderFallback
   if (!fallback) {
     return { kind: 'none' }
@@ -163,7 +160,7 @@ export async function usageLimitFallbackMoveOf(
     const state = await sentMoveState(args, sentSince)
     return state === 'switched'
       ? { kind: 'moved', clientMessageId: sentSince.clientMessageId }
-      : { kind: state === 'unsent' ? 'none' : 'due' }
+      : { kind: 'due' }
   }
   const cut = raw === 'unreadable' || raw?.signedOut ? null : args.activeCut(id, raw)
   const record = deps.host.store.getRecord(id)
@@ -172,14 +169,16 @@ export async function usageLimitFallbackMoveOf(
   }
   const prior = args.attempts.get(id)
   const same = prior?.identity === attemptIdentity(cut) ? prior : undefined
-  const refusedMove = sent && same?.sentMove?.clientMessageId === sent.clientMessageId
-  if (same?.sent && !refusedMove) {
+  const settled = sent && same?.sentMove?.clientMessageId === sent.clientMessageId
+  if (same?.sent && !settled) {
     // Sent, though its id was never confirmed: the run cannot follow a move it cannot name.
     return { kind: 'none' }
   }
-  // A refused switch counts as that entry refused, so the next attempt tries the one after it.
-  const refused = refusedMove ? [...(same.refused ?? []), sent.entry] : same?.refused
-  return (same?.count ?? 0) < FALLBACK_MAX_ATTEMPTS && hasNextFallbackAgent(deps, id, refused)
+  // A refused switch counts as that entry refused, so the next attempt tries the one after it;
+  // a send that was never made tries the same one again.
+  const refused =
+    settled && sentState === 'refused' ? [...(same.refused ?? []), sent.entry] : same?.refused
+  return (same?.count ?? 0) < FALLBACK_MAX_ATTEMPTS && nextFallbackEntry(deps, record, cut, refused)
     ? { kind: 'due' }
     : { kind: 'none' }
 }

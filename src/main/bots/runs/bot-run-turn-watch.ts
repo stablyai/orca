@@ -139,6 +139,14 @@ async function readRunTurn(
   | { fallback: NonNullable<Awaited<ReturnType<typeof runFallbackMove>>>; end: BotTurnEnd }
   | null
 > {
+  /** A usage limit that moves the chat to a fallback agent hands the run's work on with it. */
+  const withFallbackMove = async (end: BotTurnEnd | BackgroundWaitScope) => {
+    if (!('outcome' in end) || end.outcome !== 'failure' || end.turnItemId === undefined) {
+      return end
+    }
+    const fallback = await runFallbackMove(host, send.sessionId, end.turnItemId)
+    return fallback ? { fallback, end } : end
+  }
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
   const liveBefore = waitForBackground ? liveWork() : undefined
@@ -212,7 +220,9 @@ async function readRunTurn(
   if (waitForBackground && !shared && !cut && outcome === 'success') {
     const live = [liveBefore, liveWork()]
     const closedItsChat = chatClosedOnItsOwnTurn(send)
-    return resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
+    return withFallbackMove(
+      resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
+    )
   }
   const message = shared ? '' : runTurnMessage(items, sent.itemId, outcome)
   const end: BotTurnEnd = {
@@ -232,10 +242,7 @@ async function readRunTurn(
         }
       : {})
   }
-  // A usage limit that moves the chat to a fallback agent hands the run's work on with it.
-  const fallback =
-    outcome === 'failure' ? await runFallbackMove(host, send.sessionId, sent.itemId) : null
-  return fallback ? { fallback, end } : end
+  return withFallbackMove(end)
 }
 
 type RunTurnRead = Awaited<ReturnType<typeof readRunTurn>>
@@ -387,6 +394,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             // In place: a chat closing on its own turn is marked on this object.
             send.clientMessageId = move.clientMessageId
             undecidedIn = undefined
+            bgWait.restart()
             fallbackWait.restart()
             // It remembers turns before the move, whose continuation would take the run back.
             followedLimit = limit?.followed ?? followedLimit

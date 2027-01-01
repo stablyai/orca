@@ -1,10 +1,6 @@
 // A chat whose owner lists fallback agents moves to the next one when its agent hits a usage limit.
 import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
-import {
-  fallbackEntryKey,
-  fallbackEntryTarget,
-  isCurrentFallbackEntry
-} from '#shared/bots/fallback/fallback-agent-entries'
+import { fallbackEntryKey, fallbackEntryTarget } from '#shared/bots/fallback/fallback-agent-entries'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
 import {
@@ -22,8 +18,8 @@ import type { UsageLimitContinueDeps } from './structured-agent-session-usage-li
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import { scheduleUnresponsiveRetry } from './structured-agent-session-unresponsive-retry'
 import {
-  hasNextFallbackAgent,
-  isMovableCut
+  isMovableCut,
+  nextFallbackEntry
 } from './structured-agent-session-usage-limit-fallback-cut'
 import {
   failedAttempt,
@@ -77,19 +73,28 @@ export async function sendUsageLimitProviderFallback(args: {
   let prior = attempts.get(id)?.identity === identity ? attempts.get(id) : undefined
   if (prior?.sent) {
     const move = prior.sentMove
+    const unsent =
+      !!move &&
+      deps.now() >= prior.at + FALLBACK_RETRY_MS &&
+      (await deps.moveSubmitted?.(id, move.clientMessageId)) === false
     // A committed switch took the move; one that stayed on its agent has no switch to tell by.
     if (
       !move ||
-      (record.provider === move.agent && !move.sameAgent) ||
-      !(await deps.moveRefused?.(id, move.clientMessageId))
+      (!unsent &&
+        ((record.provider === move.agent && !move.sameAgent) ||
+          !(await deps.moveRefused?.(id, move.clientMessageId))))
     ) {
       return 'waiting'
+    }
+    if (unsent) {
+      fallback.abort(id, move.clientMessageId)
     }
     prior = {
       identity,
       count: prior.count,
       at: prior.at,
-      refused: [...(prior.refused ?? []), move.entry]
+      // Its send never reached the journal, so nobody refused that entry.
+      refused: unsent ? prior.refused : [...(prior.refused ?? []), move.entry]
     }
     attempts.set(id, prior)
   }
@@ -101,15 +106,7 @@ export async function sendUsageLimitProviderFallback(args: {
     return 'waiting'
   }
   const refused = prior?.refused ?? []
-  const runsOn = runsOnEntry(record)
-  const to = fallback.candidates(record).find(
-    (entry) =>
-      !isCurrentFallbackEntry(entry, runsOn) &&
-      // The limited turn can have run another model than the one the chat has saved.
-      !(cut.model && isCurrentFallbackEntry(entry, { agent: runsOn.agent, model: cut.model })) &&
-      !refused.includes(fallbackEntryKey(entry)) &&
-      deps.canSwitchTo?.(record, entry.agent) !== false
-  )
+  const to = nextFallbackEntry(deps, record, cut, refused)
   if (!to) {
     // Kept once anything was refused, so a later pass does not start the list over.
     if (!prior) {
@@ -403,7 +400,8 @@ export class UsageLimitProviderFallbackRunner {
 
   /** Whether the chat has an agent it could move to now: a hung turn is stopped only then. */
   hasNextAgent(id: string): boolean {
-    return hasNextFallbackAgent(this.deps, id)
+    const record = this.deps.host.store.getRecord(id)
+    return !!record && nextFallbackEntry(this.deps, record) !== undefined
   }
 
   /** Whether the usage limit that ended `turnItemId` moved the chat on, or still may. */

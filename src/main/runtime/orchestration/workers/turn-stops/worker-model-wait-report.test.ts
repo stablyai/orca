@@ -6,7 +6,7 @@ import { createAntigravityChildSessionObserver } from '../../../../antigravity/s
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
@@ -411,7 +411,10 @@ describe('the model-wait notice', () => {
     db.close()
   })
 
-  it('never moves a chat worker whose child agent’s tool was running when the journal reattached', async () => {
+  it.each([
+    ['when the journal reattached', false],
+    ['in a scan that failed before a new turn began', true]
+  ])('never moves a chat worker whose child agent’s tool was running %s', async (_name, fails) => {
     const db = new OrchestrationDb(':memory:')
     const run = db.runs.createRun({
       objective: 'ship',
@@ -437,13 +440,19 @@ describe('the model-wait notice', () => {
       body: { kind: 'tool-call', name: 'bash', state: 'running', input: {} },
       turnScope: { kind: 'turn', turnItemId: 'child-turn' }
     }
+    let failing = fails
     const journal = {
       reads: {
         runningTurn: async () => ({ item: turn }),
         visitItems: async (
           _options: unknown,
           visit: (id: string, sequence: number, body: unknown, at: unknown, item: unknown) => void
-        ) => visit(childTool.itemId, childTool.sequence, childTool.body, undefined, childTool),
+        ) => {
+          if (failing) {
+            throw new Error('database is locked')
+          }
+          visit(childTool.itemId, childTool.sequence, childTool.body, undefined, childTool)
+        },
         item: async () => undefined
       }
     }
@@ -471,6 +480,11 @@ describe('the model-wait notice', () => {
     })
     watch.observe(SESSION, 'working')
     publish({ kind: 'reset', journal })
+    await vi.advanceTimersByTimeAsync(MINUTE)
+    if (fails) {
+      failing = false
+      publish({ kind: 'commit', journal, commit: { publication: { items: [turn] } } })
+    }
     await vi.advanceTimersByTimeAsync(30 * MINUTE)
     expect(agentFallback).not.toHaveBeenCalled()
     const mail = db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])

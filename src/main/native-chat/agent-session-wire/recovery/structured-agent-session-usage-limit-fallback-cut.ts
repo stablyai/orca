@@ -41,21 +41,19 @@ export function isMovableCut(
   )
 }
 
-/** Whether the chat has an agent it could move to now. */
-export function hasNextFallbackAgent(
+/** The entry the chat moves to next, skipping those this cut's host already `refused`. */
+export function nextFallbackEntry(
   deps: Pick<UsageLimitContinueDeps, 'host' | 'canSwitchTo'>,
-  id: string,
-  /** Entries this cut's host already refused, which the sender skips too. */
+  record: AgentSessionRecord,
+  cut: Pick<HostUsageLimitCut, 'model'> = {},
   refused: readonly string[] = []
-): boolean {
-  const record = deps.host.store.getRecord(id)
-  if (!record) {
-    return false
-  }
+) {
   const runsOn = runsOnEntry(record)
-  return (deps.host.usageLimitProviderFallback?.candidates(record) ?? []).some(
+  return deps.host.usageLimitProviderFallback?.candidates(record).find(
     (entry) =>
       !isCurrentFallbackEntry(entry, runsOn) &&
+      // The limited turn can have run another model than the one the chat has saved.
+      !(cut.model && isCurrentFallbackEntry(entry, { agent: runsOn.agent, model: cut.model })) &&
       !refused.includes(fallbackEntryKey(entry)) &&
       deps.canSwitchTo?.(record, entry.agent) !== false
   )
