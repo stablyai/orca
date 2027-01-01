@@ -60,6 +60,7 @@ import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { installBackendPluginHost } from '../backend-desktop/backend-plugin-host'
 import { registerBackendNativeIpc } from './backend-native-ipc'
 import { startBackendBrowserStartup } from './backend-browser-startup'
+import { scheduleBackendUpdates } from './backend-updates'
 import { startBackendTeamCapabilities } from './backend-team-capabilities'
 import { installBackendTrayAndQuit } from './backend-tray-and-quit'
 import { clearDesktopCoreOwnerPendingBootOnCleanQuit } from './desktop-core-owner-store'
@@ -173,7 +174,7 @@ export async function initializeBackendOwnedMainProcessReady(
     nativeSettings,
     backend
   })
-  const browserRows = installBackendBrowserRows(backend)
+  const browserRows = installBackendBrowserRows(backend, () => state.agentBrowserBridge)
   void sweepOrphanedAgentBrowserSessionsIfPresent(app.getPath('userData'), async () =>
     (await import('../backend-desktop/backend-browser-command-host')).ensureDesktopBrowserBridge()
   )
@@ -212,12 +213,13 @@ export async function initializeBackendOwnedMainProcessReady(
     onWindowUnregistered: (windowKey) => backendCheckpoints.onWindowClosed(windowKey)
   })
   readWindowRestore = windowHostBridge.readWindowRestore
+  const snapshot = Promise.withResolvers<void>()
   const notifications = registerBackendNotifications(nativeSettings, backend)
   const backendTrayAndQuit = installBackendTrayAndQuit({ backend, nativeSettings, hangWatchdog })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(
     backendCheckpoints,
-    () => recovery.deferRestart() || backend.getConnectionState().phase === 'stopped'
+    () => recovery.deferRestart() || backend.hasGivenUp()
   )
   state.awaitPendingBackendShutdownCheckpoint = async () => {
     const [checkpoint] = await Promise.all([
@@ -247,8 +249,12 @@ export async function initializeBackendOwnedMainProcessReady(
       readPluginShortcuts = read
     },
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
-      setDesktopSettingsSnapshotHandler((next) => {
+      setDesktopSettingsSnapshotHandler((next, updateUi) => {
         nativeSettings.applySettings(next)
+        if (updateUi) {
+          nativeUiWrites.applyIncomingUi({ ...nativeSettings.getUI(), ...updateUi })
+          snapshot.resolve()
+        }
         stopHttp1Sync ??= followHttp1CompatibilityMode(
           nativeSettings,
           canonicalUserDataPath,
@@ -379,7 +385,20 @@ export async function initializeBackendOwnedMainProcessReady(
       backendBrowser.ensureLocalHubStartedBeforeWindow(),
       nativeUiWrites.seedMainWindowPlace(windowListReady)
     ])
-      .then(() => (quitTeardownStartGate.hasStarted() ? null : options.openMainWindow()))
+      .then(async () => {
+        if (quitTeardownStartGate.hasStarted()) {
+          return null
+        }
+        const window = await options.openMainWindow()
+        scheduleBackendUpdates(window, {
+          backend,
+          nativeSettings,
+          nativeUiWrites,
+          backendCheckpoints,
+          snapshotReady: snapshot.promise
+        })
+        return window
+      })
       .finally(firstWindowOpen.resolve)
   ])
   if (i18nResult.status === 'rejected') {

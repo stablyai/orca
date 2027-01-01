@@ -157,6 +157,12 @@ async function runWslHostChatOffer(
   }
 }
 
+function setUpFailedTitle(distro: string): string {
+  return translate('wslMove.bridgePrompt.moveFailed', "Couldn't set up the {{distro}} host.", {
+    distro
+  })
+}
+
 async function setUpWslHostForChat(distro: string): Promise<boolean> {
   const failedKey = `wsl-chat-host-setup-failed:${distro.toLowerCase()}`
   dismissWslHostSetupFailure(failedKey)
@@ -178,12 +184,17 @@ async function setUpWslHostForChat(distro: string): Promise<boolean> {
       addWslHost: addWslHostDistro
     })
     if (refusal) {
-      toastWslHostSetupFailure(failedKey, wslHostAddRefusalMessage(refusal), { failure: refusal })
+      toastWslHostSetupFailure(failedKey, setUpFailedTitle(distro), {
+        description: wslHostAddRefusalMessage(refusal),
+        failure: refusal
+      })
       return false
     }
     return true
   } catch (cause) {
-    toastWslHostSetupFailure(failedKey, readIpcErrorDetail(cause) ?? String(cause))
+    toastWslHostSetupFailure(failedKey, setUpFailedTitle(distro), {
+      description: readIpcErrorDetail(cause) ?? String(cause)
+    })
     return false
   } finally {
     stopProgress?.()

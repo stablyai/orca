@@ -9,6 +9,7 @@ import type { BotItemLinkRow } from '../../../../src/shared/bots/items/bot-item-
 import type { BotItemLinkView } from '../../../../src/shared/bots/items/bot-items'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
+import { failToast } from '../../components/feedback/fail-toast'
 import {
   ListGroup,
   ListRow,
@@ -33,8 +34,12 @@ type LinkTargets = {
 /** The item page's Links section, and `around` to wrap the page so "All N" can push the full list over it. */
 export function useMobileBotItemLinks({
   links,
+  showToast,
   ...targets
-}: LinkTargets & { links: readonly BotItemLinkView[] | undefined }): {
+}: LinkTargets & {
+  links: readonly BotItemLinkView[] | undefined
+  showToast: (message: string) => void
+}): {
   section: ReactNode
   around: (page: ReactNode) => ReactNode
 } {
@@ -82,7 +87,11 @@ export function useMobileBotItemLinks({
           label: pressed.url
             ? t('bots.items.link.copyLink', 'Copy link')
             : t('bots.items.link.copyPath', 'Copy path'),
-          onPress: () => void clipboard.writeText(pressed.copy)
+          onPress: () =>
+            void clipboard.writeText(pressed.copy).then(
+              () => showToast(t('common.copied', 'Copied')),
+              () => failToast(showToast, t('bots.settings.copyFailed', 'Couldn’t copy'))
+            )
         }
       ]
     : []

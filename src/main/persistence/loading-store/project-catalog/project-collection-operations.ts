@@ -245,10 +245,8 @@ export class ProjectCollectionOperations {
   private createProjectHostOperations(): ProjectHostPersistenceOperations {
     const { runtime, catalog, repos, scheduling } = this
     return new ProjectHostPersistenceOperations({
-      // Load repairs read repos and then replace the state, so a captured one goes stale.
-      get state() {
-        return runtime.state
-      },
+      // The holder, not its state: load repairs read repos and then replace the state.
+      runtime,
       gitUsernameCache: this.gitUsernameCache,
       bumpLocalWorktreeScanGeneration,
       hydrateRepo: (repo) => catalog.hydrateRepo(repo),
@@ -264,7 +262,7 @@ export class ProjectCollectionOperations {
 
   private groups(): ProjectGroupPersistenceOperations {
     this.projectGroups ??= new ProjectGroupPersistenceOperations({
-      state: this.runtime.state,
+      runtime: this.runtime,
       scheduleSave: (domains) => this.scheduling.scheduleSave(domains),
       removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId) =>
         this.metadata.removeWorkspaceLineageForRemovedFolder(folderWorkspaceId),
@@ -276,7 +274,7 @@ export class ProjectCollectionOperations {
 
   private folders(): FolderWorkspacePersistenceOperations {
     this.folderWorkspaces ??= new FolderWorkspacePersistenceOperations({
-      state: this.runtime.state,
+      runtime: this.runtime,
       scheduleSave: (domains, options) =>
         this.scheduling.scheduleSave(domains, undefined, undefined, options),
       removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId) =>

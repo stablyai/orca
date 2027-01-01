@@ -142,6 +142,8 @@ export function sendPreparation(
     clearInFlight?: boolean
     refusesInRun?: boolean
     asked?: (ledger: 'admit' | 'replay') => void
+    /** Runs on the held lane, before a first run is admitted. */
+    refreshHistory?: () => Promise<void>
   } = {},
   selection?: ReadyOperationSelection
 ): (ledger: 'admit' | 'replay') => Promise<AgentSessionMutationSessionPreparation> {
@@ -162,6 +164,9 @@ export function sendPreparation(
     }
     if (selection?.deadline !== undefined && Date.now() >= selection.deadline) {
       return operationDidNotRun(true)
+    }
+    if (opened.ok) {
+      await arrival.refreshHistory?.()
     }
     const { sessionId } = envelope
     if (!opened.ok || !rewindInDoubt(context.deps.store.getRecord(sessionId))) {

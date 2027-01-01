@@ -3,7 +3,7 @@ import { BOT_MAX_CONNECTOR_WORKSPACES, botSlackApps, type Bot } from '#shared/bo
 import { readHostBots } from '@/lib/bot-catalog'
 import { readBotSlack } from '@/lib/bot-slack-state'
 import {
-  slackOrcaLimit,
+  slackOffersOnly,
   slackOrcaStart,
   slackOrcaWorkspace,
   slackSetupTeamIds,
@@ -82,7 +82,7 @@ export type BotSlackSetupStep =
       teamId?: string
       handOff?: boolean
       detail?: string
-      /** Orca's own limit: connecting only this bot still works. */
+      /** Orca's own limit, or Slack's on apps: connecting only this bot is offered. */
       limit?: { teamId: string; sharedAccountId?: string }
     }
 
@@ -192,7 +192,7 @@ export function refusedSlackSetupStep(
       // Rediscover a desktop workspace after a failure so it cannot become an unguarded retry.
       teamId: sharedAccountId ? undefined : teamId,
       detail: result.detail,
-      ...(slackOrcaLimit(result.detail) ? { limit: { teamId, sharedAccountId } } : {})
+      ...(slackOffersOnly(result.detail) ? { limit: { teamId, sharedAccountId } } : {})
     }
   }
   // Other bots' workspaces may have no token saved under this account.

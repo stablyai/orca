@@ -1,10 +1,10 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
 import { stripScriptComments } from '#shared/text/script-comment-stripping'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
+import { isHoistedProgramVar } from './lexical-name-scope'
 import { NAMED_REEXPORT_PATTERN, parseNamedReexportItem } from './named-reexport-specifiers'
 import {
   collectSymbolCaptures,
-  isEcmascriptMember,
   isModuleLevelDefinition,
   isOversizedOrMinifiedSource,
   nodeToSite,
@@ -20,12 +20,12 @@ type BarrelReexportLink = {
 }
 
 const MAX_STAR_REEXPORTS_PER_FILE = 8
-const MAY_CONTAIN_STAR_REEXPORT = /\bexport\s+(?:type\s+)?\*/
+const MAY_CONTAIN_STAR_REEXPORT = /\bexport(?:\s+type)?\s*\*/
 const NAMESPACE_REEXPORT_PATTERN =
-  /^[^\S\r\n]*export\s+(?:type\s+)?\*\s+as\s+([$\w]+)\s+from\s*['"]([^'"\n]{1,512})['"]/gm
-const WILDCARD_REEXPORT_PATTERN = /^[^\S\r\n]*export\s+\*\s+from\s*['"]([^'"\n]{1,512})['"]/gm
+  /^[^\S\r\n]*export(?:\s+type)?\s*\*\s*as\s+([$\w]+)\s+from\s*['"]([^'"\n]{1,512})['"]/gm
+const WILDCARD_REEXPORT_PATTERN = /^[^\S\r\n]*export\s*\*\s*from\s*['"]([^'"\n]{1,512})['"]/gm
 const TYPE_WILDCARD_REEXPORT_PATTERN =
-  /^[^\S\r\n]*export\s+type\s+\*\s+from\s*['"]([^'"\n]{1,512})['"]/gm
+  /^[^\S\r\n]*export\s+type\s*\*\s*from\s*['"]([^'"\n]{1,512})['"]/gm
 const DEFAULT_EXPORT_LINE_PATTERN = /\bexport\s+default\b/
 const LOCAL_DEFAULT_ALIAS = /\bas\s+default\b/
 const LINE_EXPORT_PREFIX = /^[^\S\r\n]*export\s+(?!default\b)/
@@ -290,12 +290,12 @@ export function readModuleExports(
       }
       const { definitionNodes, exportedSites } =
         ownDefinitions && localName === symbolName ? ownDefinitions : readDefinitions(localName)
-      // `export { name }` names a binding, never a member; ambient methods also yield to `export *` and other definitions.
-      const bindings = definitionNodes.filter(
-        ({ parent }) =>
-          !parent ||
-          !(localExport ? isEcmascriptMember(parent) : parent.type === 'method_signature')
-      )
+      // `export { name }` can only refer to a module binding. A nested declaration must not hide an import.
+      const bindings = localExport
+        ? definitionNodes.filter(
+            (node) => isModuleLevelDefinition(node) || isHoistedProgramVar(node)
+          )
+        : definitionNodes.filter((node) => node.parent?.type !== 'method_signature')
       const localNodes =
         localExport || links.length > 0 || bindings.length > 0 ? bindings : definitionNodes
       return { links, localExport, sites: localNodes.map(nodeToSite), exportedSites }

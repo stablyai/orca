@@ -9,6 +9,7 @@ import {
   removeBunDaemonRun,
   type BunDaemonRun
 } from './bun-daemon-run-record'
+import { SilentDaemonAnsweredError } from './silent-daemon'
 import { waitForTargetProcessExit } from './daemon-process-exit-probe'
 import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
 import {
@@ -63,7 +64,8 @@ export async function findHungBunDaemon(
   runtimeDir: string,
   socketPath: string,
   tokenPath: string,
-  owner: DaemonPidOwner
+  owner: DaemonPidOwner,
+  onlyIfSilent = false
 ): Promise<(() => Promise<void>) | null> {
   const onFailure = process.platform === 'darwin' ? getBunDaemonFailureHandler() : null
   // Only Bun daemons keep a run file; the stop removes it.
@@ -92,6 +94,9 @@ export async function findHungBunDaemon(
       (error instanceof DaemonHelloTimeoutError || error instanceof DaemonConnectTimeoutError)
   } finally {
     client.disconnect()
+  }
+  if (answered && onlyIfSilent) {
+    throw new SilentDaemonAnsweredError('Daemon cleanup aborted: the silent daemon answered')
   }
   return isSilent ? async () => void (await onFailure('hung', run.appVersion, true)) : null
 }

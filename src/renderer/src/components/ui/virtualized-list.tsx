@@ -157,7 +157,8 @@ export function VirtualizedList<TRow>({
   stickyRowHeightPx = 0,
   scrollPaddingStart = 0,
   scrollPaddingEnd = 0,
-  fixedRowHeight = false
+  fixedRowHeight = false,
+  scrollResetKey
 }: {
   rows: readonly TRow[]
   getRowKey: (row: TRow) => string
@@ -187,6 +188,8 @@ export function VirtualizedList<TRow>({
   scrollPaddingEnd?: number
   // Skip ResizeObserver measurement when every row renders at estimateRowHeightPx.
   fixedRowHeight?: boolean
+  // A change scrolls to the top, e.g. when a filter replaces the rows in a reused scroller.
+  scrollResetKey?: string
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   // The row last revealed, and in which scroller, so a list that reattaches reveals again.
@@ -226,6 +229,22 @@ export function VirtualizedList<TRow>({
     scrollPaddingEnd,
     useFlushSync: false
   })
+
+  const scrollResetKeyRef = useRef(scrollResetKey)
+  useLayoutEffect(() => {
+    if (scrollResetKeyRef.current === scrollResetKey) {
+      return
+    }
+    scrollResetKeyRef.current = scrollResetKey
+    // A raw scrollTop write leaves the virtualizer's offset stale; its next row measurement scrolls back.
+    if (virtualize) {
+      virtualizer.scrollToOffset(0)
+      // The browser reports the scroll after painting; until then the rows of the old offset would leave the list blank.
+      scrollElement?.dispatchEvent(new Event('scroll'))
+    } else if (scrollElement) {
+      scrollElement.scrollTop = 0
+    }
+  }, [scrollElement, scrollResetKey, virtualize, virtualizer])
 
   useLayoutEffect(() => {
     if (!scrollElement || activeRowKey === undefined) {
