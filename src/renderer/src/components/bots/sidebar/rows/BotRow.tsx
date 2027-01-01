@@ -45,7 +45,6 @@ import {
   useSharedBotHostOf
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from '../../team-share/BotTeamShareDialogHost'
-import { BotRowChatInfoPopover } from './BotRowChatInfoPopover'
 import { useBotPanelSharing } from '../../team-share/use-bot-panel-sharing'
 
 type BotRowFold = {
@@ -79,6 +78,8 @@ type BotRowProps = {
   onReview?: (bot: Bot) => void
   /** Extra context-menu actions supplied by a host surface such as group management. */
   menuFooterExtra?: React.ReactNode
+  /** Optional trailing action supplied by a specialized row surface. */
+  chatInfo?: React.ReactNode
 }
 
 const NO_LIVE_WORKSPACES: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
@@ -98,7 +99,8 @@ export function BotRow({
   asks,
   elsewhere,
   onReview,
-  menuFooterExtra = null
+  menuFooterExtra = null,
+  chatInfo = null
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
@@ -221,10 +223,12 @@ export function BotRow({
           ) : null
         }
         lineEnd={
-          <span className="flex items-center gap-1">
-            {showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
-            <BotRowChatInfoPopover bot={bot} />
-          </span>
+          showsUpNext || chatInfo ? (
+            <span className="flex items-center gap-1">
+              {showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
+              {chatInfo}
+            </span>
+          ) : null
         }
         foldedStatus={
           offline

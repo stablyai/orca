@@ -5,6 +5,7 @@ import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-m
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { BotRow } from '../sidebar/rows/BotRow'
+import { BotRowChatInfoPopover } from '../sidebar/rows/BotRowChatInfoPopover'
 import { botRefKey } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
@@ -135,6 +136,7 @@ function BotGroupManagementRow({
       home={home}
       isActive={false}
       onOpen={() => undefined}
+      chatInfo={<BotRowChatInfoPopover bot={bot} />}
       menuFooterExtra={
         <>
           <ContextMenuSeparator />
