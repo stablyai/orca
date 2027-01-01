@@ -67,7 +67,7 @@ export class BotWorkStores {
 }
 
 /** What the work record reads: orchestration, worktrees and the conversation store. */
-function botWorkRuntime({ host, orchestration, catalog, agents, chatHost }: RuntimeBotsDeps) {
+function botWorkRuntime({ host, orchestration, catalog, agents, chatHost, mail }: RuntimeBotsDeps) {
   return {
     showManagedTerminalWorkspace: (...args) => catalog.showManagedTerminalWorkspace(...args),
     linkStore: () => host.store,
@@ -77,6 +77,10 @@ function botWorkRuntime({ host, orchestration, catalog, agents, chatHost }: Runt
       },
       agents,
       orchestration,
+      // Late: mail is built after the bots, so read it per call.
+      get mail() {
+        return { orchestrationSenderNames: mail().orchestrationSenderNames }
+      },
       // Late: the chat host is built after the bots.
       chatHost: {
         ensureStructuredAgentSessionHost: () => chatHost().ensureStructuredAgentSessionHost()

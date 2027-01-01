@@ -22,6 +22,30 @@ import type {
 } from '../../../../../orchestration/db/orchestration-records'
 import { exposeDispatchContext, readDispatchSuccessor } from './dispatch-context-exposure'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
+import type { WorkerGui } from '#shared/orchestration/workers/worker-gui'
+
+/** The live GUI label and navigation target of a worker's tab or chat; explicit null when unknown. */
+export function workerGuiFields(
+  runtime: {
+    parts: { mail: { orchestrationSenderNames: { workerGui(dispatchId: string): WorkerGui } } }
+  },
+  dispatchId: string
+): { guiLabel: string | null; guiTarget: WorkerGui['target'] } {
+  const gui = runtime.parts.mail.orchestrationSenderNames.workerGui(dispatchId)
+  return { guiLabel: gui.label, guiTarget: gui.target }
+}
+
+/** worker-show for a Dispatch that never got a worker row; its GUI label still comes from live tabs. */
+export async function showContextOnlyWorkerWithGui(
+  runtime: Parameters<typeof showContextOnlyWorker>[0] & {
+    parts: { mail: { orchestrationSenderNames: { workerGui(dispatchId: string): WorkerGui } } }
+  },
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow
+) {
+  const shown = await showContextOnlyWorker(runtime, db, dispatch)
+  return { ...shown, ...workerGuiFields(runtime, dispatch.id) }
+}
 
 /** Recover live handles by recorded process incarnation so stale durable handles cannot hide and leak running workers. */
 export async function inspectWorkerTerminal(

@@ -66,6 +66,8 @@ export type FederatedFleetObservation = {
   released?: boolean
   autoReleaseAt?: string
   modelWait?: FleetModelWait
+  /** The execution host's GUI label for the worker's tab; absent from hosts that predate it. */
+  guiLabel?: string | null
 }
 
 /** What the home server reads of a worker on this host. Older hosts omit the optional fields. */
@@ -84,6 +86,8 @@ type FederationWorkerShowResult = {
   }
   autoReleaseAt?: string | null
   keptOpen?: boolean
+  /** The execution host's GUI label for the worker's tab; absent from older hosts. */
+  guiLabel?: string | null
   terminal: unknown
   observation: {
     status: string

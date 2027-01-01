@@ -121,6 +121,7 @@ export type RuntimeBotsDeps = {
     | 'orchestrationStructuredMailboxPointerDelivery'
     | 'resolveStructuredMailboxTarget'
     | 'restoredMailRedrive'
+    | 'orchestrationSenderNames'
   >
   chatHost: Late<StructuredChatHost, 'ensureStructuredAgentSessionHost'>
   chats: Late<ChatTabs, 'structuredAgentSessionLaunchContinuation'>
