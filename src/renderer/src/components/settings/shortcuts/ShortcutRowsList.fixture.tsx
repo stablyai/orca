@@ -39,6 +39,7 @@ const MAX_COMMIT_POLL_FRAMES = 12
 const NOOP = (): void => {}
 const EMPTY_ERRORS: Partial<Record<KeybindingActionId, string>> = {}
 const EMPTY_DISABLE_MEMORY: Partial<Record<KeybindingActionId, string[]>> = {}
+const EMPTY_TERMINAL_FIRST_EXCEPTIONS: readonly KeybindingActionId[] = []
 
 let activeInteractController: AbortController | null = null
 
@@ -180,6 +181,9 @@ function ShortcutRowsFixtureView({
             className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek"
             groups={groups}
             platform={platform}
+            terminalShortcutPolicy="orca-first"
+            terminalFirstShortcutExceptions={EMPTY_TERMINAL_FIRST_EXCEPTIONS}
+            onToggleTerminalException={NOOP}
             errors={errors}
             disableMemory={EMPTY_DISABLE_MEMORY}
             recordingActionId={null}

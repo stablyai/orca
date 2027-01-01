@@ -134,10 +134,20 @@ export function resolveTerminalShortcutAction(
 function matchBoundAction(
   bindings: readonly ActionBinding[],
   event: TerminalShortcutEvent,
-  { isMac, isWindows, keybindings, terminalShortcutPolicy = 'orca-first' }: TerminalShortcutContext
+  {
+    isMac,
+    isWindows,
+    keybindings,
+    terminalShortcutPolicy = 'orca-first',
+    terminalFirstShortcutExceptions
+  }: TerminalShortcutContext
 ): TerminalShortcutAction | null {
   const platform: NodeJS.Platform = isMac ? 'darwin' : isWindows ? 'win32' : 'linux'
-  const options: KeybindingMatchOptions = { context: 'terminal', terminalShortcutPolicy }
+  const options: KeybindingMatchOptions = {
+    context: 'terminal',
+    terminalShortcutPolicy,
+    terminalFirstShortcutExceptions
+  }
   const bound = bindings.find(([actionId]) =>
     keybindingMatchesAction(actionId, event, platform, keybindings, options)
   )

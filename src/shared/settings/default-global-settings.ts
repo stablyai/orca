@@ -186,6 +186,8 @@ export function buildDefaultSettings(args: {
     ctrlTabOrderMode: 'mru',
     // Why: Orca-first keeps core shortcuts working from a focused terminal; TUI-ownership users opt in.
     terminalShortcutPolicy: 'orca-first',
+    // Why: terminal-first yields every shared chord until the user opts specific actions back in.
+    terminalFirstShortcutExceptions: [],
     floatingTerminalEnabled: false,
     browserClientHostedRemoteEnabled: true,
     antigravityServerAutoUpdateEnabled: true,

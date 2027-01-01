@@ -10,7 +10,8 @@ import {
   KEYBINDING_DEFINITIONS,
   getKeybindingPlatform,
   getLegacySearchBindings,
-  isDigitIndexActionId
+  isDigitIndexActionId,
+  isKeybindingActionId
 } from './definitions'
 import { keybindingConflictIdentities } from './matching-key'
 import {
@@ -222,6 +223,20 @@ export function normalizeTerminalShortcutPolicy(
   return policy === 'terminal-first' ? 'terminal-first' : 'orca-first'
 }
 
+/** Keeps only known action ids, preserving order and dropping duplicates. */
+export function normalizeTerminalFirstShortcutExceptions(value: unknown): KeybindingActionId[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  const normalized: KeybindingActionId[] = []
+  for (const entry of value) {
+    if (typeof entry === 'string' && isKeybindingActionId(entry) && !normalized.includes(entry)) {
+      normalized.push(entry)
+    }
+  }
+  return normalized
+}
+
 const TUI_CONFLICT_ACTIONS = new Set<KeybindingActionId>([
   'terminal.search',
   'terminal.clear',
@@ -292,7 +307,11 @@ export function keybindingIsActiveInContext(
   if (normalizeTerminalShortcutPolicy(options.terminalShortcutPolicy) === 'orca-first') {
     return true
   }
-  return isKeybindingAllowedInTerminal(definition)
+  // Why: per-shortcut exceptions let the user opt a specific action back into Orca while a terminal is focused.
+  return (
+    isKeybindingAllowedInTerminal(definition) ||
+    options.terminalFirstShortcutExceptions?.includes(definition.id) === true
+  )
 }
 
 export function getActiveKeybindingsInContext(

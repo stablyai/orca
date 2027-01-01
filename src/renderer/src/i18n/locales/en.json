@@ -2312,6 +2312,8 @@
         "readFailed": "Could not read keybindings file: {{reason}}"
       },
       "dashboardOff": "Dashboard is off",
+      "runInTerminal": "Run in terminal",
+      "runInTerminalFor": "Run {{value0}} in terminal",
       "groups": {
         "agents": "Agents",
         "browser": "Browser",

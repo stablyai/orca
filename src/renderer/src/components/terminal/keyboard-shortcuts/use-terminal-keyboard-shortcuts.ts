@@ -42,7 +42,8 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
     handleNewTab,
     keybindings,
     mobileEmulatorEnabled,
-    terminalShortcutPolicy
+    terminalShortcutPolicy,
+    terminalFirstShortcutExceptions
   } = controller
   // Outlives the keydown listener, whose refreshes must not drop a half-finished gesture.
   const [doubleTapReader] = useState(createKeyboardDoubleTapReader)
@@ -104,6 +105,7 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
     handleCloseAllFiles,
     keybindings,
     mobileEmulatorEnabled,
-    terminalShortcutPolicy
+    terminalShortcutPolicy,
+    terminalFirstShortcutExceptions
   ])
 }

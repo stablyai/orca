@@ -5,7 +5,10 @@ import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
 } from '../../../shared/keybindings/modifier-double-tap-detector'
-import { normalizeTerminalShortcutPolicy } from '../../../shared/keybindings/effective'
+import {
+  normalizeTerminalFirstShortcutExceptions,
+  normalizeTerminalShortcutPolicy
+} from '../../../shared/keybindings/effective'
 import { keybindingMatchesAction } from '../../../shared/keybindings/matching'
 import { keyTokenFromInput } from '../../../shared/keybindings/input-key-identities'
 import type { KeybindingMatchOptions, KeybindingOverrides } from '../../../shared/keybindings/types'
@@ -139,11 +142,15 @@ export function installMainWindowShortcutRouting(args: {
           : 'app',
       terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
         nativeSettings?.getSettings().terminalShortcutPolicy
+      ),
+      terminalFirstShortcutExceptions: normalizeTerminalFirstShortcutExceptions(
+        nativeSettings?.getSettings().terminalFirstShortcutExceptions
       )
     }
     const appShortcutContext: KeybindingMatchOptions = {
       context: 'app',
-      terminalShortcutPolicy: terminalShortcutContext.terminalShortcutPolicy
+      terminalShortcutPolicy: terminalShortcutContext.terminalShortcutPolicy,
+      terminalFirstShortcutExceptions: terminalShortcutContext.terminalFirstShortcutExceptions
     }
     // Read after getKeybindings so predicate and map come from the same committed snapshot.
     const floatingWorkspaceShortcutsActive = opts?.getFloatingWorkspaceShortcutsActive?.() === true
@@ -252,6 +259,9 @@ export function installMainWindowShortcutRouting(args: {
               : 'app',
           terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
             nativeSettings?.getSettings().terminalShortcutPolicy
+          ),
+          terminalFirstShortcutExceptions: normalizeTerminalFirstShortcutExceptions(
+            nativeSettings?.getSettings().terminalFirstShortcutExceptions
           )
         }
       )

@@ -5,6 +5,7 @@ import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import type { PaneCwdMap } from '../../layout/split/resolve-split-cwd'
 import type { MacOptionAsAlt } from './terminal-option-shortcut-policy'
 import type {
+  KeybindingActionId,
   KeybindingOverrides,
   KeybindingPlatform,
   TerminalShortcutPolicy
@@ -61,6 +62,7 @@ type RuntimeOptions = {
   paneKittyKeyboardModesRef?: React.RefObject<Map<number, TerminalKittyKeyboardModeTracker>>
   keybindings?: KeybindingOverrides
   terminalShortcutPolicy: TerminalShortcutPolicy
+  terminalFirstShortcutExceptions?: readonly KeybindingActionId[]
 }
 
 export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
@@ -79,7 +81,8 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
     macOptionAsAltRef,
     paneKittyKeyboardModesRef,
     keybindings,
-    terminalShortcutPolicy
+    terminalShortcutPolicy,
+    terminalFirstShortcutExceptions
   } = options
   const optionKeyLocations = createOptionKeyLocationTracker()
   const optionKittyReleases = createTerminalOptionKittyReleaseTracker()
@@ -239,6 +242,7 @@ export function createTerminalKeyboardRuntime(options: RuntimeOptions) {
       getWindowsShiftEnterEncoding: getActivePaneWindowsShiftEnterEncoding,
       isWindowsTerminalHost: isActivePaneWindowsTerminalHost,
       terminalShortcutPolicy,
+      terminalFirstShortcutExceptions,
       hasCtrlEnterCsiUAuthority: hasActivePaneCtrlEnterCsiUAuthority,
       getModifyOtherKeysActivePane,
       isActivePaneNonAgentFullScreen,

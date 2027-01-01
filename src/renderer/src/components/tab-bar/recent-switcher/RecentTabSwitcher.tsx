@@ -340,7 +340,8 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         event.code === 'Tab' &&
         matchesRecentTabSwitcherChord(event, getShortcutPlatform(), store.keybindings, {
           context: getKeybindingContext(event.target),
-          terminalShortcutPolicy: store.settings?.terminalShortcutPolicy
+          terminalShortcutPolicy: store.settings?.terminalShortcutPolicy,
+          terminalFirstShortcutExceptions: store.settings?.terminalFirstShortcutExceptions
         })
       ) {
         // Respect configured bindings for renderer-dispatched keys that bypass Electron’s native input path.

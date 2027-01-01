@@ -89,6 +89,10 @@ export function useGlobalKeybindings(args: {
     'settings',
     (settings) => settings?.terminalShortcutPolicy
   )
+  const terminalFirstShortcutExceptions = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalFirstShortcutExceptions
+  )
   const pluginCommands = useRunnablePluginCommands()
 
   const shortcutState = {
@@ -103,6 +107,7 @@ export function useGlobalKeybindings(args: {
     pluginCommands,
     setFloatingTerminalOpen: floatingWorkspace.setOpenWithFocus,
     terminalShortcutPolicy,
+    terminalFirstShortcutExceptions,
     workspaceChromeActive: layout.workspaceChromeActive
   }
   const shortcutStateRef = useRef(shortcutState)
@@ -170,7 +175,8 @@ export function useGlobalKeybindings(args: {
         openFloatingWorkspaceMaximized,
         pluginCommands,
         setFloatingTerminalOpen,
-        terminalShortcutPolicy
+        terminalShortcutPolicy,
+        terminalFirstShortcutExceptions
       } = state
 
       // Other routed owners may run first; never act twice on prevented input.
@@ -196,7 +202,8 @@ export function useGlobalKeybindings(args: {
       const matchShortcut = (actionId: KeybindingActionId): boolean =>
         keybindingMatchesAction(actionId, input, shortcutPlatform, keybindings, {
           context,
-          terminalShortcutPolicy
+          terminalShortcutPolicy,
+          terminalFirstShortcutExceptions
         })
       const notifyCapture = (actionId: KeybindingActionId): void =>
         notifyTerminalCapture(actionId, context, state)
@@ -262,7 +269,7 @@ export function useGlobalKeybindings(args: {
         return
       }
 
-      const matchOptions = { context, terminalShortcutPolicy }
+      const matchOptions = { context, terminalShortcutPolicy, terminalFirstShortcutExceptions }
       const targetYields = (actionId?: KeybindingActionId): boolean =>
         globalShortcutTargetYields(
           input,

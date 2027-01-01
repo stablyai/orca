@@ -14,7 +14,10 @@ import {
 } from '../../../../shared/terminal/predictive-echo/settings'
 import { normalizeOpenInApplications } from '../../../../shared/editor/launch/open-in-applications'
 
-import { normalizeTerminalShortcutPolicy } from '../../../../shared/keybindings/effective'
+import {
+  normalizeTerminalFirstShortcutExceptions,
+  normalizeTerminalShortcutPolicy
+} from '../../../../shared/keybindings/effective'
 import { normalizeAppIconId } from '../../../../shared/app-lifecycle/identity/app-icon'
 import { normalizeTerminalCustomThemes } from '../../../../shared/terminal-themes/terminal-custom-themes'
 import { normalizePluginOwnedSettings } from '../../../../shared/plugins/capabilities/plugin-owned-settings'
@@ -239,6 +242,9 @@ export function normalizeLoadedGlobalSettings(
     visibleTaskProvidersDefaultedForJira: true,
     terminalShortcutPolicy: normalizeTerminalShortcutPolicy(
       parsed.settings?.terminalShortcutPolicy
+    ),
+    terminalFirstShortcutExceptions: normalizeTerminalFirstShortcutExceptions(
+      parsed.settings?.terminalFirstShortcutExceptions
     ),
     disabledTuiAgents: migratedDisabledTuiAgents,
     customAcpAgents: normalizeCustomAcpAgents(parsed.settings?.customAcpAgents),

@@ -1,5 +1,9 @@
 import React from 'react'
-import type { KeybindingActionId, KeybindingInput } from '#shared/keybindings/types'
+import type {
+  KeybindingActionId,
+  KeybindingInput,
+  TerminalShortcutPolicy
+} from '#shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
 import { ShortcutCommandBlock } from './ShortcutCommandBlock'
 import type { ShortcutRowsByGroup } from './ShortcutFilterRail'
@@ -13,6 +17,9 @@ export function ShortcutRowsList({
   className,
   groups,
   platform,
+  terminalShortcutPolicy,
+  terminalFirstShortcutExceptions,
+  onToggleTerminalException,
   errors,
   disableMemory,
   recordingActionId,
@@ -30,6 +37,9 @@ export function ShortcutRowsList({
   className?: string
   groups: ShortcutRowsByGroup[]
   platform: NodeJS.Platform
+  terminalShortcutPolicy: TerminalShortcutPolicy
+  terminalFirstShortcutExceptions: readonly KeybindingActionId[]
+  onToggleTerminalException: (actionId: KeybindingActionId, enabled: boolean) => void
   errors: Partial<Record<KeybindingActionId, string>>
   disableMemory: Partial<Record<KeybindingActionId, string[]>>
   recordingActionId: KeybindingActionId | null
@@ -77,6 +87,9 @@ export function ShortcutRowsList({
               error={errors[row.item.id]}
               warnings={row.warnings}
               terminalStatus={row.terminalStatus}
+              showTerminalException={terminalShortcutPolicy === 'terminal-first'}
+              terminalExceptionEnabled={terminalFirstShortcutExceptions.includes(row.item.id)}
+              onToggleTerminalException={onToggleTerminalException}
               previousBindings={disableMemory[row.item.id] ?? EMPTY_BINDINGS}
               recordingBindingIndex={
                 recordingActionId === row.item.id ? recordingBindingIndex : null

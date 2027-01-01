@@ -3,7 +3,11 @@ import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import type { MacOptionAsAlt } from './terminal-option-shortcut-policy'
-import type { KeybindingOverrides, TerminalShortcutPolicy } from '#shared/keybindings/types'
+import type {
+  KeybindingActionId,
+  KeybindingOverrides,
+  TerminalShortcutPolicy
+} from '#shared/keybindings/types'
 import type { PaneCwdMap } from '../../layout/split/resolve-split-cwd'
 import type { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { SearchState } from './terminal-keyboard-shortcut-matching'
@@ -37,4 +41,5 @@ export type KeyboardHandlersDeps = {
   paneKittyKeyboardModesRef?: React.RefObject<Map<number, TerminalKittyKeyboardModeTracker>>
   keybindings?: KeybindingOverrides
   terminalShortcutPolicy?: TerminalShortcutPolicy
+  terminalFirstShortcutExceptions?: readonly KeybindingActionId[]
 }

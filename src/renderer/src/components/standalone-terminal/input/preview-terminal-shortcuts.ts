@@ -5,7 +5,11 @@ import { getLayoutCharacterForCode } from '@/lib/keyboard-layout/layout-base-cha
 import type { OptionKeyLocationState } from '@/lib/keyboard-layout/option-key-location-state'
 import type { DashboardCardTerminalInput } from '#shared/agent-status/presentation/dashboard-snapshot'
 import { normalizeTerminalShortcutPolicy } from '#shared/keybindings/effective'
-import type { KeybindingOverrides, TerminalShortcutPolicy } from '#shared/keybindings/types'
+import type {
+  KeybindingActionId,
+  KeybindingOverrides,
+  TerminalShortcutPolicy
+} from '#shared/keybindings/types'
 
 export type PreviewShortcutContext = {
   clientPlatform: NodeJS.Platform
@@ -19,6 +23,8 @@ export type PreviewShortcutContext = {
   getKittyKeyboardFlags: () => number
   /** The user's policy for chords shared with shells and TUIs. */
   terminalShortcutPolicy: TerminalShortcutPolicy | null | undefined
+  /** Actions Orca still handles while a terminal has focus under terminal-first. */
+  terminalFirstShortcutExceptions: readonly KeybindingActionId[] | null | undefined
 }
 
 /** Use pane input policy for preview bytes; return pane actions for caller handling and leave deferred TUI chords to xterm. */
@@ -44,6 +50,7 @@ export function resolvePreviewShortcutAction(
     isWindowsTerminalHost: () => hostPlatform === 'win32',
     // Preserve terminal-first tab.close aliases such as Ctrl+W word-kill, matching the pane.
     terminalShortcutPolicy: normalizeTerminalShortcutPolicy(context.terminalShortcutPolicy),
+    terminalFirstShortcutExceptions: context.terminalFirstShortcutExceptions ?? undefined,
     hasCtrlEnterCsiUAuthority: () => context.terminalInput?.ctrlEnterCsiU === true
   })
 }
