@@ -291,7 +291,7 @@
 6 src/main/runtime/orchestration/legacy-remote-home/federated-worker-release.ts
 2 src/main/runtime/orchestration/legacy-remote-home/federated-worker-start-reconcile.ts
 3 src/main/runtime/orchestration/legacy-remote-home/federation-relay-import.ts
-19 src/main/runtime/orchestration/legacy-remote/dead-remote-attachment-release.ts # moved from remote-dispatch-attachment-release.ts
+12 src/main/runtime/orchestration/legacy-remote/dead-remote-attachment-release.ts # moved from remote-dispatch-attachment-release.ts
 4 src/main/runtime/orchestration/legacy-remote/federated-dispatch-observation-fence.ts
 20 src/main/runtime/orchestration/legacy-remote/federation-relay-enqueue.ts
 4 src/main/runtime/orchestration/legacy-remote/federation-relay-item.ts

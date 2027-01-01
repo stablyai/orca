@@ -1,7 +1,9 @@
 import {
   decideWorkerTerminalRelease,
+  isWorkerTerminalAsSeen,
   WORKER_SETTLED_STATES,
   WORKER_TERMINAL_RELEASABLE_ROW_SQL,
+  type SeenWorkerTerminal,
   type WorkerTerminalArchiveKind,
   type WorkerTerminalArchiveStatus,
   type WorkerTerminalResourceRow
@@ -23,10 +25,7 @@ export type ProvenExitedRemoteAttachmentRelease = {
   processIncarnation: string | null
   /** Only set when Home already settled the Dispatch and this host proved the recorded process exited. */
   settleActiveAttachmentTo?: 'abandoned' | 'stopped'
-  expected?: Pick<
-    WorkerTerminalResourceRow,
-    'owner_dispatch_id' | 'host_scope' | 'release_state' | 'retained_reason'
-  > & { releaseAttempt?: number }
+  expected?: SeenWorkerTerminal & { releaseAttempt?: number }
   output?: (resource: WorkerTerminalResourceRow) => DeadRemoteAttachmentTerminalOutput
 }
 
@@ -40,6 +39,10 @@ export function settleDeadRemoteAttachment(
   orchestration: OrchestrationDb,
   params: ProvenExitedRemoteAttachmentRelease
 ): DeadRemoteAttachmentRelease {
+  const commit = (release: DeadRemoteAttachmentRelease): DeadRemoteAttachmentRelease => {
+    orchestration.db.exec('COMMIT')
+    return release
+  }
   orchestration.db.exec('BEGIN IMMEDIATE')
   try {
     const attachment = orchestration.remoteAttachments.getRemoteDispatchAttachment(
@@ -55,18 +58,13 @@ export function settleDeadRemoteAttachment(
       params.settleActiveAttachmentTo !== undefined &&
       (attachment.state === 'ready' || attachment.state === 'stop_unknown')
     if (!WORKER_SETTLED_STATES.includes(attachment.state) && !settlingActive) {
-      const resource = params.resourceId
-        ? (orchestration.workerTerminals.getWorkerTerminalResource(params.resourceId) ?? null)
-        : null
-      orchestration.db.exec('COMMIT')
-      return { disposition: 'retained', resource }
+      return commit({ disposition: 'retained', resource: readResource(orchestration, params) })
     }
     if (attachment.stage === 'released') {
-      const resource = params.resourceId
-        ? (orchestration.workerTerminals.getWorkerTerminalResource(params.resourceId) ?? null)
-        : null
-      orchestration.db.exec('COMMIT')
-      return { disposition: 'already_released', resource }
+      return commit({
+        disposition: 'already_released',
+        resource: readResource(orchestration, params)
+      })
     }
     // Keep terminal_handle when settling an owned resource so post-release archive reads keep working.
     const markAttachmentReleased = (clearHandle: boolean): void => {
@@ -94,55 +92,35 @@ export function settleDeadRemoteAttachment(
       }
     }
     if (params.resourceId === null) {
-      if (
-        orchestration.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatchId) ||
-        orchestration.workerTerminals.getWorkerTerminalResourceFormerlyOwnedBy(params.dispatchId) ||
-        !params.processIncarnation ||
-        attachment.process_incarnation !== params.processIncarnation
-      ) {
-        orchestration.db.exec('COMMIT')
-        return { disposition: 'retained', resource: null }
+      if (!isProvenWithoutResource(orchestration, params, attachment.process_incarnation)) {
+        return commit({ disposition: 'retained', resource: null })
       }
       markAttachmentReleased(true)
-      orchestration.db.exec('COMMIT')
-      return { disposition: 'released', resource: null }
+      return commit({ disposition: 'released', resource: null })
     }
     const resource = orchestration.workerTerminals.getWorkerTerminalResource(params.resourceId)
     if (!resource) {
-      orchestration.db.exec('COMMIT')
-      return { disposition: 'retained', resource: null }
+      return commit({ disposition: 'retained', resource: null })
     }
     if (resource.release_state === 'released') {
       markAttachmentReleased(false)
-      orchestration.db.exec('COMMIT')
-      return { disposition: 'already_released', resource }
+      return commit({ disposition: 'already_released', resource })
     }
-    const expected = params.expected ?? null
+    const { expected } = params
     const unchanged =
       !expected ||
-      (resource.owner_dispatch_id === expected.owner_dispatch_id &&
-        resource.host_scope === expected.host_scope &&
-        resource.release_state === expected.release_state &&
-        resource.retained_reason === expected.retained_reason &&
+      (isWorkerTerminalAsSeen(resource, expected) &&
         (expected.releaseAttempt === undefined ||
           readWorkerTerminalReleaseAttempt(orchestration, resource.id) === expected.releaseAttempt))
     const archive = orchestration.db
       .prepare('SELECT resource_id FROM worker_terminal_archives WHERE dispatch_id = ?')
       .get(resource.owner_dispatch_id)
-    const archiveResourceId =
-      archive && typeof archive === 'object' && 'resource_id' in archive
-        ? archive.resource_id
-        : undefined
     if (
       !unchanged ||
-      resource.owner_dispatch_id !== params.dispatchId ||
-      !params.processIncarnation ||
-      resource.process_incarnation !== params.processIncarnation ||
-      (archive && archiveResourceId !== resource.id) ||
+      !isProvenExitOf(resource, params, archive?.resource_id) ||
       decideWorkerTerminalRelease(resource).action !== 'proceed'
     ) {
-      orchestration.db.exec('COMMIT')
-      return { disposition: 'retained', resource }
+      return commit({ disposition: 'retained', resource })
     }
     const output = !archive && params.output ? params.output(resource) : null
     if (output) {
@@ -171,21 +149,54 @@ export function settleDeadRemoteAttachment(
         resource.id,
         params.processIncarnation
       )
-    if (updated.changes === 0) {
-      orchestration.db.exec('COMMIT')
-      return {
-        disposition: 'retained',
-        resource: orchestration.workerTerminals.getWorkerTerminalResource(resource.id) ?? resource
-      }
+    const isReleased = updated.changes !== 0
+    if (isReleased) {
+      markAttachmentReleased(false)
     }
-    markAttachmentReleased(false)
     orchestration.db.exec('COMMIT')
     return {
-      disposition: 'released',
+      disposition: isReleased ? 'released' : 'retained',
       resource: orchestration.workerTerminals.getWorkerTerminalResource(resource.id) ?? resource
     }
   } catch (error) {
     orchestration.db.exec('ROLLBACK')
     throw error
   }
+}
+
+function readResource(
+  orchestration: OrchestrationDb,
+  { resourceId }: ProvenExitedRemoteAttachmentRelease
+): WorkerTerminalResourceRow | null {
+  return resourceId
+    ? (orchestration.workerTerminals.getWorkerTerminalResource(resourceId) ?? null)
+    : null
+}
+
+/** An attachment that names no terminal: none was ever its own, and the process is the recorded one. */
+function isProvenWithoutResource(
+  orchestration: OrchestrationDb,
+  { dispatchId, processIncarnation }: ProvenExitedRemoteAttachmentRelease,
+  recordedIncarnation: string | null
+): boolean {
+  return (
+    !orchestration.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId) &&
+    !orchestration.workerTerminals.getWorkerTerminalResourceFormerlyOwnedBy(dispatchId) &&
+    Boolean(processIncarnation) &&
+    recordedIncarnation === processIncarnation
+  )
+}
+
+/** The proof names this Dispatch's own terminal, and any saved output is that terminal's. */
+function isProvenExitOf(
+  resource: WorkerTerminalResourceRow,
+  { dispatchId, processIncarnation }: ProvenExitedRemoteAttachmentRelease,
+  archivedResourceId: unknown
+): boolean {
+  return (
+    resource.owner_dispatch_id === dispatchId &&
+    Boolean(processIncarnation) &&
+    resource.process_incarnation === processIncarnation &&
+    (archivedResourceId === undefined || archivedResourceId === resource.id)
+  )
 }
