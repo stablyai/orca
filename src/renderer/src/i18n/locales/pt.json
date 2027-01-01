@@ -3305,7 +3305,7 @@
       "defaultSurfaceServerDescription": "Agentes iniciados por {{host}} usam este padrão, incluindo CLI e workers de orquestração. Agentes que você abre neste computador usam a configuração deste computador.",
       "cliUpdateCheck": {
         "title": "Atualizações das CLIs dos agentes",
-        "description": "Atualizar CLIs locais compatíveis entre sessões",
+        "description": "Mostrar lembretes de atualização ou atualizar automaticamente as CLIs compatíveis (macOS, Linux); atualizar as outras manualmente.",
         "keywordCli": "cli",
         "keywordUpdate": "atualizar",
         "keywordUpdates": "atualizações",
@@ -36872,7 +36872,6 @@
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
       "unshared": "Este agente não está mais compartilhado.",
-      "ownerLeft": "{{owner}} não está mais em {{team}}, por isso {{bot}} não está mais compartilhado.",
       "removeEnded": "Remover {{bot}}"
     },
     "windowMenu": {
@@ -37635,7 +37634,7 @@
     "unconfirmed": "Não confirmado",
     "loading": "Carregando…",
     "choose": "Escolher…",
-    "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
+    "automaticHelp": "Atualiza as CLIs compatíveis. Atualize as outras manualmente.",
     "automaticDefaultHelp": "Atualiza o Claude Code. Selecione novamente para adicionar mais.",
     "autoHelpLabel": "Sobre as atualizações automáticas das CLIs de agentes",
     "autoHelpTitle": "O que a “Atualização automática” abrange",

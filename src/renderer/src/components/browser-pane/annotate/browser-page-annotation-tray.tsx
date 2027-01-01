@@ -65,6 +65,7 @@ export function BrowserPageAnnotationTray({
     editIntent,
     setEditIntent,
     editImages,
+    canStartEdit,
     canSaveEdit,
     handleStartEdit,
     handleCancelEdit,
@@ -347,6 +348,7 @@ export function BrowserPageAnnotationTray({
                         size="icon-xs"
                         variant="ghost"
                         className="can-hover:opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100"
+                        disabled={!canStartEdit}
                         onClick={() => handleStartEdit(annotation)}
                         aria-label={t(
                           'auto.components.browser.pane.annotate.browser.page.annotation.tray.09a7c1df70',
