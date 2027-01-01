@@ -204,7 +204,7 @@ async function readActiveClaudeRateLimits(
     return usage
   }
   const loginKey = credentials.refreshTokenHash ?? dig
-  const planType = readClaudePlanAndRefresh(loginKey, credentials.planType, tok, proxy, sig)
+  const planType = await readClaudePlanAndRefresh(loginKey, credentials.planType, tok, proxy, sig)
   return {
     ...usage,
     ...(planType ? { planType } : {}),

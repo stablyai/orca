@@ -1,3 +1,4 @@
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { isRecord } from '#shared/validation/record'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { readClaudePlanType } from './claude-oauth-credentials'
@@ -5,10 +6,16 @@ import { requestClaudeOAuth, type ClaudeUsageAccount } from './claude-oauth-usag
 
 const OAUTH_PROFILE_URL = 'https://api.anthropic.com/api/oauth/profile'
 const PROFILE_INTERVAL_MS = 30 * 60 * 1000
+const FIRST_ANSWER_WAIT_MS = 2000
 const MAX_LOGINS = 64
 const KNOWN_PLAN = /^(pro|team|enterprise|max(_\d+x)?)$/i
 
-type LoginPlan = { credentialPlan?: string; profilePlan?: string; nextLookupAt: number }
+type LoginPlan = {
+  credentialPlan?: string
+  profilePlan?: string
+  nextLookupAt: number
+  lookup?: Promise<void>
+}
 const planByLogin = new Map<string, LoginPlan>()
 
 async function fetchProfilePlan(
@@ -28,14 +35,14 @@ async function fetchProfilePlan(
   return plan && KNOWN_PLAN.test(plan) ? plan : undefined
 }
 
-/** The credential's plan is only written at sign-in, so a background lookup every half hour corrects it for later reads. */
-export function readClaudePlanAndRefresh(
+/** The credential's plan is only written at sign-in, so a lookup every half hour corrects it. Only a login with no answer yet waits for one, and briefly. */
+export async function readClaudePlanAndRefresh(
   loginKey: string,
   credentialPlan: string | undefined,
   token: string,
   account: ClaudeUsageAccount | undefined,
   signal: AbortSignal | undefined
-): string | undefined {
+): Promise<string | undefined> {
   let login = planByLogin.get(loginKey)
   // A credential that names another plan is newer than the last lookup.
   if (!login || login.credentialPlan !== credentialPlan) {
@@ -48,12 +55,15 @@ export function readClaudePlanAndRefresh(
   if (login.nextLookupAt <= Date.now()) {
     const entry = login
     entry.nextLookupAt = Date.now() + PROFILE_INTERVAL_MS
-    void fetchProfilePlan(token, account, signal).then(
+    entry.lookup = fetchProfilePlan(token, account, signal).then(
       (plan) => {
         entry.profilePlan = plan
       },
       () => undefined
     )
+  }
+  if (!login.profilePlan && login.lookup) {
+    await withTimeout(login.lookup, FIRST_ANSWER_WAIT_MS, undefined)
   }
   return login.profilePlan ?? credentialPlan
 }
