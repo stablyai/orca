@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   waits: vi.fn(async () => {}),
   /** Whether the other computer can't be reached now. */
   lost: vi.fn((): boolean => false),
+  copied: vi.fn(async () => {}),
   /** The streams that were kept open and are not closed. */
   streams: new Set<object>()
 }))
@@ -61,6 +62,7 @@ vi.mock('./chat-move-remote', () => ({
 }))
 vi.mock('./chat-move-driver', () => ({
   moveBotChats: async (...args: unknown[]) => {
+    await mocks.copied()
     const quiet = args.at(-1)
     if (typeof quiet === 'function') {
       await quiet()
@@ -107,6 +109,7 @@ beforeEach(() => {
     return { answer: 'arrived' }
   }
   mocks.waits.mockReset()
+  mocks.copied.mockClear()
   mocks.send.mockImplementation(async ({ copy, since }: { copy: number; since?: number }) => {
     sent.push({ copy, since })
     return { leftOut: [] }
@@ -398,4 +401,19 @@ it('asks the old computer again when the connection was lost at the end', async 
   }
   const back = { ...params, from: 'macbook', to: null }
   expect(await startBotMove(ctx, back, () => {}, local)).toEqual({ result: 'moved', leftOut: [] })
+})
+
+// It would lock the bot for a move that is over.
+it('begins no step of a try that ended while its chats were being copied', async () => {
+  const hung = Promise.withResolvers<void>()
+  mocks.copied.mockImplementationOnce(() => hung.promise)
+  const moved = move()
+  await vi.waitFor(() => expect(mocks.copied).toHaveBeenCalled())
+  cancelBotMove(ctx, params.botId)
+  expect(await moved).toEqual({ result: 'stayed', reason: 'cancelled' })
+  const before = [...asked]
+  hung.resolve()
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(asked).toEqual(before)
+  expect(asked).not.toContain('lock')
 })

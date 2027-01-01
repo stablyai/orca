@@ -94,10 +94,15 @@ async function driveBotMove(
     step: BotMoveStep,
     active: AbortSignal,
     keepOpen?: (close: () => void) => void
-  ): Promise<BotMoveStepReply> =>
-    env
+  ): Promise<BotMoveStepReply> => {
+    if (active.aborted) {
+      // What a try left behind when it ended begins nothing more.
+      return { reason: 'offline' }
+    }
+    return env
       ? readMove(env, 'botMove.step', step, BotMoveStepReply, active, keepOpen)
       : inTime(local.step(ctx, step, active), active)
+  }
 
   /** What it waited for after the last try, and how many in a row never got to rest the bot. */
   let waits: Phase | null = null
@@ -294,7 +299,7 @@ async function driveBotMove(
         let ended = await call(from, { action: 'call-off', move }, ending)
         while (!('state' in ended) && !ending.aborted) {
           // The connection may come back.
-          await delay(ASK_AGAIN_MS)
+          await delay(ASK_AGAIN_MS, undefined, { signal: ending }).catch(() => {})
           ended = await call(from, { action: 'call-off', move }, ending)
         }
         if ('state' in ended && ended.state === 'gone') {
