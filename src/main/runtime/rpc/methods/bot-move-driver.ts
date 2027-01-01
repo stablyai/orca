@@ -86,10 +86,15 @@ async function driveBotMove(
     step: BotMoveStep,
     active: AbortSignal,
     keepOpen?: (close: () => void) => void
-  ): Promise<BotMoveStepReply> =>
-    env
+  ): Promise<BotMoveStepReply> => {
+    if (active.aborted) {
+      // What a try left behind when it ended begins nothing more.
+      return { reason: 'offline' }
+    }
+    return env
       ? readMove(env, 'botMove.step', step, BotMoveStepReply, active, keepOpen)
       : inTime(local.step(ctx, step, active), active)
+  }
 
   /** The one that both computers are signed in to, or why the bot stays. */
   const sharedAccount = async (remote: string, active: AbortSignal): Promise<string | Result> => {
