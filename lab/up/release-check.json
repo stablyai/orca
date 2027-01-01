@@ -1,39 +1,39 @@
 {
   "note": "release check, rule in RULE.md",
-  "version": "1.4.330-hourly.202701011601",
-  "commit": "612bafd56bb7b142ea2f842f3cd4c94e307884b9",
+  "version": "1.4.330-hourly.202701011801",
+  "commit": "299874a27f15cf3cf362913dc2b6e17ec5d6654d",
   "trial": [
     {
       "os": "windows-2025",
-      "sessions": "86001 v329+hourly:20:nolook:fit; 86002 v329+hourly:20:nolook:fit; 86003 v329+hourly:20:nolook:fit; 86101 hourly+v329:20:nolook:fit"
+      "sessions": "88001 v329+hourly:20:nolook:fit; 88002 v329+hourly:20:nolook:fit; 88003 v329+hourly:20:nolook:fit; 88101 hourly+v329:20:nolook:fit"
     },
     {
       "os": "windows-2025",
-      "sessions": "86004 v329+hourly:20:nolook:fit; 86005 v329+hourly:20:nolook:fit; 86006 v329+hourly:20:nolook:fit; 86102 hourly+v329:20:nolook:fit"
+      "sessions": "88004 v329+hourly:20:nolook:fit; 88005 v329+hourly:20:nolook:fit; 88006 v329+hourly:20:nolook:fit; 88102 hourly+v329:20:nolook:fit"
     },
     {
       "os": "windows-2025",
-      "sessions": "86007 v329+hourly:20:nolook:fit; 86008 v329+hourly:20:nolook:fit; 86009 v329+hourly:20:nolook:fit; 86103 hourly+v329:20:nolook:fit"
+      "sessions": "88007 v329+hourly:20:nolook:fit; 88008 v329+hourly:20:nolook:fit; 88009 v329+hourly:20:nolook:fit; 88103 hourly+v329:20:nolook:fit"
     },
     {
       "os": "windows-2025",
-      "sessions": "86010 v329+hourly:20:nolook:fit; 86011 v329+hourly:20:nolook:fit; 86012 v329+hourly:20:nolook:fit"
+      "sessions": "88010 v329+hourly:20:nolook:fit; 88011 v329+hourly:20:nolook:fit; 88012 v329+hourly:20:nolook:fit"
     },
     {
       "os": "ubuntu-24.04",
-      "sessions": "85001 v329+hourly:20:nolook:fit; 85002 v329+hourly:20:nolook:fit; 85003 v329+hourly:20:nolook:fit; 85101 hourly+v329:20:nolook:fit"
+      "sessions": "87001 v329+hourly:20:nolook:fit; 87002 v329+hourly:20:nolook:fit; 87003 v329+hourly:20:nolook:fit; 87101 hourly+v329:20:nolook:fit"
     },
     {
       "os": "ubuntu-24.04",
-      "sessions": "85004 v329+hourly:20:nolook:fit; 85005 v329+hourly:20:nolook:fit; 85006 v329+hourly:20:nolook:fit; 85102 hourly+v329:20:nolook:fit"
+      "sessions": "87004 v329+hourly:20:nolook:fit; 87005 v329+hourly:20:nolook:fit; 87006 v329+hourly:20:nolook:fit; 87102 hourly+v329:20:nolook:fit"
     },
     {
       "os": "ubuntu-24.04",
-      "sessions": "85007 v329+hourly:20:nolook:fit; 85008 v329+hourly:20:nolook:fit; 85009 v329+hourly:20:nolook:fit; 85103 hourly+v329:20:nolook:fit"
+      "sessions": "87007 v329+hourly:20:nolook:fit; 87008 v329+hourly:20:nolook:fit; 87009 v329+hourly:20:nolook:fit; 87103 hourly+v329:20:nolook:fit"
     },
     {
       "os": "ubuntu-24.04",
-      "sessions": "85010 v329+hourly:20:nolook:fit; 85011 v329+hourly:20:nolook:fit; 85012 v329+hourly:20:nolook:fit"
+      "sessions": "87010 v329+hourly:20:nolook:fit; 87011 v329+hourly:20:nolook:fit; 87012 v329+hourly:20:nolook:fit"
     }
   ]
 }

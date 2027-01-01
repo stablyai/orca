@@ -705,3 +705,8 @@ until the terminals are open, because the service starts later than it ended.
 
 Two differences from the earlier check: published packages instead of a lab build, and updates on the app's own setting "notify", so that the hourly doesn't download a newer one during a session.
 `node release-judge.mjs --hourly <dirs>`, `node release-judge.mjs --downgrade <dirs>`.
+
+## Release check once more: v1.4.329 to hourly 299874a27f15 (2027-01-01)
+
+Run 53166502312 passed on 612bafd56bb7. Two refactors in daemon and terminal code came after it (a90b842ac6c2, 416d2d8f2611), so the check is repeated on v1.4.330-hourly.202701011801, commit 299874a27f15, which contains both. Cells, counts, setup, rule and
+judge are exactly those of "Release check: v1.4.329 to the first hourly with #94242"; only the build differs. Only this run's sessions count (87xxx Linux, 88xxx Windows).
