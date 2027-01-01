@@ -1,6 +1,6 @@
 import React from 'react'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type {
   AutomationRunsDashboardEntry,
@@ -41,7 +41,7 @@ export function AutomationRunsDashboardSurface({
   hasMore: boolean
   onLoadMore: () => void
   now: number
-  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Worktree | null
+  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Pick<Worktree, 'displayName'> | null
   setPageView: (view: AutomationsPageView) => void
   selectAutomationRow: (rowKey: string | null) => void
   setPendingAutomationRunNavigation: (navigation: PendingAutomationRunNavigation) => void

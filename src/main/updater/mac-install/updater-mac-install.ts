@@ -1,8 +1,8 @@
 import { app, autoUpdater as nativeUpdater } from 'electron'
 import { access, constants } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
-import { macCoordinationRoot } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import { macCoordinationRoot } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { deferredMacQuitCancelled } from '../updater-service-slot'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { commitServeSupervisorParkOnQuit } from '../lifecycle/serve-supervisor-install-park'
@@ -185,6 +185,14 @@ export function abandonDeferredMacInstall(): void {
     if (!pendingQuitTimeout) {
       cancelDeferredMacQuit()
     }
+  }
+}
+
+/** Asking for the restart again replaces a quit that was still waiting for Squirrel. */
+export function dropWaitingMacQuit(): void {
+  if (pendingQuitTimeout && isMacInstallRequested()) {
+    clearPendingQuitTimeout()
+    cancelDeferredMacQuit()
   }
 }
 

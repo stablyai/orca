@@ -1,7 +1,7 @@
 import { CsvPreviewError } from './csv-preview-error'
 
-export type CsvParseResult = { rows: string[][]; maxColumns: number }
-export type CsvParseLimits = {
+type CsvParseResult = { rows: string[][]; maxColumns: number }
+type CsvParseLimits = {
   maxCells?: number
   maxColumns?: number
   maxRecordLength?: number

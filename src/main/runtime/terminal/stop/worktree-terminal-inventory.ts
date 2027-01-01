@@ -13,7 +13,7 @@ import {
 } from '../../workspaces/removal/worktree-pty-host-fence'
 import { worktreeIdsEqual } from '#shared/worktree/id'
 
-export type WorktreeTerminalInventoryHost = {
+type WorktreeTerminalInventoryHost = {
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getLeaves(): ReadonlyMap<string, RuntimeLeafRecord>
   /** Whether main still binds the terminal to a pane. */

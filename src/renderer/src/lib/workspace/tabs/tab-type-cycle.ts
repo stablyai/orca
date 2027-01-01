@@ -1,4 +1,4 @@
-import type { WorkspaceVisibleTabType as TabCycleType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceVisibleTabType as TabCycleType } from '#shared/workspace-layout/tab-groups/tab-types'
 import { sanitizeRecentTabIds } from '../../../store/slices/tabs/tab-selection-history'
 
 export type TypeCyclableTab = {

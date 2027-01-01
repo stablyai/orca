@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   logMiniMaxFetchFailure,
   redactMiniMaxSecret,
@@ -54,33 +54,33 @@ function handleMiniMaxHttpError(fetchResult: MiniMaxFetchResponse): ProviderRate
 
 function handleMiniMaxPayloadError(
   fetchResult: MiniMaxFetchResponse,
-  payload: MiniMaxUsageResponse
+  payload: MiniMaxUsageResponse,
+  cookie?: string
 ): ProviderRateLimits | null {
   const statusCode = payload.base_resp?.status_code
   if (statusCode === undefined || statusCode === 0) {
     return null
   }
+  const statusMsg = payload.base_resp?.status_msg
+  const message = typeof statusMsg === 'string' ? redactMiniMaxSecret(statusMsg, cookie) : undefined
   logMiniMaxFetchFailure({
     transport: fetchResult.transport,
     responseStatus: fetchResult.response.status,
-    statusCode,
-    statusMsg: payload.base_resp?.status_msg,
+    statusCode: !cookie || typeof statusCode === 'number' ? statusCode : undefined,
+    redactedStatusMsg: message ?? (cookie ? undefined : statusMsg),
     cookieNames: fetchResult.cookieNames,
     requestHeaderNames: fetchResult.requestHeaderNames
   })
   if (MINIMAX_UNAUTHENTICATED_STATUS_CODES.has(statusCode)) {
     return makeMiniMaxExpiredCredentialError(fetchResult)
   }
-  const message =
-    typeof payload.base_resp?.status_msg === 'string'
-      ? payload.base_resp.status_msg
-      : 'MiniMax returned an error'
-  return makeMiniMaxError(redactMiniMaxSecret(message), 'usage-unavailable')
+  return makeMiniMaxError(message ?? 'MiniMax returned an error', 'usage-unavailable')
 }
 
 export async function parseMiniMaxUsageResponse(
   fetchResult: MiniMaxFetchResponse,
-  models: MiniMaxModelList
+  models: MiniMaxModelList,
+  cookie?: string
 ): Promise<ProviderRateLimits> {
   const httpError = handleMiniMaxHttpError(fetchResult)
   if (httpError) {
@@ -95,9 +95,9 @@ export async function parseMiniMaxUsageResponse(
     payload = value
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Invalid MiniMax usage response'
-    return makeMiniMaxError(redactMiniMaxSecret(message), 'parse')
+    return makeMiniMaxError(redactMiniMaxSecret(message, cookie), 'parse')
   }
-  const payloadError = handleMiniMaxPayloadError(fetchResult, payload)
+  const payloadError = handleMiniMaxPayloadError(fetchResult, payload, cookie)
   if (payloadError) {
     return payloadError
   }

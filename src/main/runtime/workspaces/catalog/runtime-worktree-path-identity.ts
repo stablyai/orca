@@ -1,13 +1,13 @@
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
-import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { GitWorktreeInfo, Worktree } from '#shared/worktree/types'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
-import { splitWorktreeId, worktreeIdentityKey } from '../../../../shared/worktree/id'
+import { splitWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
 import { normalizeLocalBranchName } from './runtime-worktree-selection'
 
 export type ResolvedWorktree = Worktree & {

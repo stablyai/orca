@@ -4,7 +4,7 @@
 import type {
   ManagedRuntimeInstallState,
   ManagedRuntimeOperation
-} from '../../shared/agent-launch/installation/managed-runtime-install'
+} from '#shared/agent-launch/installation/managed-runtime-install'
 import {
   autoUpdateRecordFile,
   PinnedRuntimeAutoUpdate,
@@ -45,7 +45,7 @@ export type AutomaticInstall = {
 }
 
 /** What the updater reads from, and starts installs on, in its installation. */
-export type AutoUpdateHost = {
+type AutoUpdateHost = {
   enabled(): boolean
   busy(): boolean
   hostHasBuild?(): boolean

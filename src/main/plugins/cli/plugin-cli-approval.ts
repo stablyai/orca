@@ -6,8 +6,8 @@ import {
   pluginNeedsCliApproval,
   PluginNotFoundError,
   type PluginApprovalAction
-} from '../../../shared/plugins/approval/plugin-cli-approval'
-import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
+} from '#shared/plugins/approval/plugin-cli-approval'
+import type { PluginConsentRequest } from '#shared/plugins/approval/plugin-consent-request'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { PluginAuditEntry } from '../logging/plugin-audit-log'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'

@@ -11,7 +11,7 @@ import { readAgentPromptWaitText } from './agent-prompt-submission-verification'
 import type { AgentPromptLifecycles } from './agent-prompt-lifecycles'
 import type { TitleDisplayClear } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 
-export type AgentPromptActivitiesHost = {
+type AgentPromptActivitiesHost = {
   /** Throws once the handle names another terminal. */
   assertHandleTargetsPty(handle: string, ptyId: string): void
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined

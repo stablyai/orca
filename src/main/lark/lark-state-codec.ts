@@ -11,12 +11,12 @@ export type LarkThreadRecord = {
   createdAt: number
   updatedAt: number
   lastHandledCreateTime?: string
-  /** Lark named no topic when it began (over quota); `threadId` is then the message that asked. */
-  unopened?: boolean
   /** A topic in a direct message, not in a group. */
   direct?: boolean
   /** The newest message asked there, still answerable when the topic's first one was recalled. */
   latestMessageId?: string
+  /** Answers of a chain that Lark sent without their quote: a quote of one goes on in it. */
+  unquotedIds?: string[]
   /** An automation's run opened it: until a chat takes it, only a mention asks the bot there. */
   openedByRun?: true
 }
@@ -52,9 +52,9 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     updatedAt: z.number(),
     lastHandledCreateTime: z.string().optional(),
-    unopened: z.boolean().optional(),
     direct: z.boolean().optional(),
     latestMessageId: z.string().optional(),
+    unquotedIds: z.array(z.string()).optional(),
     openedByRun: z.literal(true).optional()
   })
 )

@@ -23,7 +23,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { UISliceCore } from './ui-slice-contract-core'
 import type { UISlicePreferences } from './ui-slice-contract-preferences'
 
-export type AppRailPreferences = Partial<
+type AppRailPreferences = Partial<
   Pick<
     GlobalSettings,
     | 'appRailAutoHide'
@@ -38,7 +38,7 @@ export type AppRailPreferences = Partial<
 
 export type AppRailPreview = Pick<UISliceCore, 'activeView' | 'sidebarOpen'> &
   Pick<UISlicePreferences, 'sidebarBody'> & {
-    workspaceIdAtCursor: string | null
+    workspaceEntryAtCursor: string | null
     workspaceHistory?: Pick<
       WorktreeNavHistorySlice,
       'worktreeNavHistory' | 'worktreeNavHistoryIndex'
@@ -117,9 +117,12 @@ export type UISliceContextual = {
     | 'agent-session-history'
     | 'chat-account-usage'
     | 'node-dist-mirror'
-    | 'move-tab-to-workspace'
     | 'agent-cli-update-failed'
   modalData: Record<string, unknown>
+  /** An orca.yaml question shown over the New workspace dialog, so what was typed there stays. Only opening another dialog declines it. */
+  hookQuestionOverComposer: Record<string, unknown> | null
+  askHookQuestion: (question: Record<string, unknown>) => void
+  closeHookQuestion: () => void
   openModal: (modal: UISliceContextual['activeModal'], data?: Record<string, unknown>) => void
   closeModal: () => void
   /** Unified sidebar only; always empty while it is off. */

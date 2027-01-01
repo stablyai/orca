@@ -5,7 +5,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { refreshBotHostOrcaAccount, useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { translate } from '@/i18n/i18n'
-import { encodePairingQrDataUrl } from '@/lib/remote-pairing/pairing-qr-data-url'
+import { encodeMobilePairingQr } from '#shared/remote-runtime/pairing/mobile-pairing-qr'
 import { useUsedPairingCodeReplacement } from '@/components/mobile/pairing/use-used-pairing-code-replacement'
 import type { PairedMobileDevice } from '@/components/mobile/paired-mobile-devices'
 import {
@@ -13,19 +13,19 @@ import {
   toastPhoneRemoved,
   useConfirmPhoneRemoval
 } from '../../../mobile/phone-removal'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { MobilePairingConnectionMode } from '../../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import {
   PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
   PAIRED_DESKTOP_LIST_MOBILE_METHOD,
   PAIRED_DESKTOP_REVOKE_MOBILE_METHOD
-} from '../../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
-import type { MobileRelayMintFailure } from '../../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+} from '#shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 
 const MAX_SAME_EXPIRY_RETRIES = 2
 const SAME_EXPIRY_RETRY_LEAD_MS = 95_000
 
-export type RemoteMobileOfferUnavailable = {
+type RemoteMobileOfferUnavailable = {
   reason: string
   guidance: string
   relayFailure?: MobileRelayMintFailure
@@ -145,7 +145,7 @@ export function useRemoteMobilePairing(args: {
           return
         }
         if (result.available) {
-          const encoded = await encodePairingQrDataUrl(result.pairingUrl)
+          const encoded = await encodeMobilePairingQr(result.pairingUrl)
           if (!isActive()) {
             return
           }

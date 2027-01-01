@@ -21,7 +21,7 @@ export type BotAccessGrant = {
 }
 
 /** What the access confirm states before a grant; each side words it. */
-export type BotAccessGrantFacts = {
+type BotAccessGrantFacts = {
   /** The one person being added; null when several are. */
   person: string | null
   /** What the title calls the one being added: a person's first name, else the whole name; null when several. */

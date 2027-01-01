@@ -1,8 +1,11 @@
-import { botItemUidOfPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
-import { isBotGroupMemberSession } from '../../../../src/shared/bots/groups/bot-group-member-session'
-import { parsePaneKey } from '../../../../src/shared/workspace-layout/stable-pane-id'
-import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/agent-session/view/structured-session-notification-pane'
-import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/items/bot-items-page-host'
+import { botItemUidOfPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { structuredSessionIdFromNotificationPane } from '#shared/agent-session/view/structured-session-notification-pane'
+import {
+  BOT_ITEMS_OPEN_PANE_KEY,
+  BOT_SETTINGS_OPEN_PANE_KEY
+} from '../../bots/items/bot-items-page-host'
 import { activeSessionTabOf } from './active-session-tab'
 import type { MobileSessionTab } from './mobile-session-tabs'
 
@@ -30,9 +33,13 @@ export function notificationPaneTab(tabs: readonly MobileSessionTab[], paneKey: 
   return moved.length === 1 ? moved[0] : undefined
 }
 
-/** Items open over the chat, so their pane keys name none. */
+/** Items and Settings open over the chat, so their pane keys name none. */
 export function opensBotItems(paneKey: string | null | undefined): boolean {
-  return paneKey === BOT_ITEMS_OPEN_PANE_KEY || botItemUidOfPaneKey(paneKey) !== null
+  return (
+    paneKey === BOT_ITEMS_OPEN_PANE_KEY ||
+    paneKey === BOT_SETTINGS_OPEN_PANE_KEY ||
+    botItemUidOfPaneKey(paneKey) !== null
+  )
 }
 
 /** The stored tab to paint before the host's snapshot: the named pane's, else the strip's active one.

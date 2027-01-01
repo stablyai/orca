@@ -20,7 +20,7 @@ import { isAsciiText, toLowerAscii } from '../matching/url-text'
 // IndexedRule::CreateIndexedRule (indexed_rule.cc). Checks run in Chromium's order so the
 // first problem reported is the one Chrome would report.
 
-export type DnrCompiledRegex = {
+type DnrCompiledRegex = {
   regex: RegExp
   substitution: string | null
   /** Lower-cased literal that every match contains; '' when there is none. */
@@ -46,7 +46,7 @@ export type DnrIndexedRule = DnrRuleConditionFields & {
   responseHeadersToModify: DnrHeaderModification[]
 }
 
-export type DnrRuleContext = { extensionId: string; isSessionRuleset: boolean }
+type DnrRuleContext = { extensionId: string; isSessionRuleset: boolean }
 
 type RegexStep = { compiled: DnrCompiledRegex | null } | DnrRuleProblem
 

@@ -27,10 +27,7 @@ import { closeWslMoveDialog, reloadAfterWslMove } from './wsl-move-dialog-close'
 import { WslMovePreviewBody, wslMoveNotMovingLines } from './WslMovePreviewBody'
 import { WslMoveProgressBody } from './WslMoveProgressBody'
 import { WslMoveResultBody, wslMoveResultTitle } from './WslMoveResultBody'
-import type {
-  WslMoveBlocker,
-  WslMoveRowRef
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveBlocker, WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveBlockerView } from './WslMoveBlockerList'
 import { repairWslMoveWorktrees } from './wsl-move-worktree-repair-action'
 
@@ -101,6 +98,9 @@ export function WslMoveDialogModal(): React.JSX.Element | null {
           distro={distro}
           rows={rows}
           selected={selected}
+          tooMuchForOneMove={
+            dialog.distroPreview.outcome === 'ready' && Boolean(dialog.distroPreview.later?.length)
+          }
           counts={
             // Main counts what the move itself would carry; nothing is shown until it answers.
             preview?.outcome === 'ready' && preview.counts

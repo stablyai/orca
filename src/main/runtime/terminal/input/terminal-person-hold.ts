@@ -62,7 +62,10 @@ export async function readTerminalPersonHold(
   { records, screens, agents }: Pick<TerminalInputDeps, 'records' | 'screens' | 'agents'>,
   lifecycles: AgentPromptLifecycles,
   guards: AgentPromptPermissionGuards,
-  inputHolds: Pick<TerminalInput['terminalInputHolds'], 'isAwaitingUserInput' | 'readMenuOpen'>,
+  inputHolds: Pick<
+    TerminalInput['terminalInputHolds'],
+    'isAwaitingUserInput' | 'readEditorOpen' | 'readMenuOpen'
+  >,
   handle: string
 ): Promise<TerminalPersonHold | null> {
   const ptyId = agents.getTerminalAgentStatusPtyId(handle)
@@ -81,40 +84,49 @@ export async function readTerminalPersonHold(
   }
   // Read before the checks below: a permission request can arrive while it fetches the screen.
   const menuOpen = await inputHolds.readMenuOpen(ptyId)
-  const hook = readHook()
-  const antigravityOscCleared =
-    agent === 'antigravity' &&
-    isAntigravityOscWaitClearedByScreen({
-      pty,
-      hookJoin: agents.ptyHookRows.read(ptyId, handle),
-      respawnedAt: lifecycles.explicitStatusFloor(ptyId),
-      screenLines: screens.trustedScreens.read(ptyId)?.lines,
-      ignoreStaleness: true
-    })
-  const unanswered =
-    agent === 'claude'
-      ? hook?.status === 'permission' && !isClaudeQuestionGone(screens, ptyId)
-      : antigravityOscCleared
-        ? false
-        : isAgentQuestionUnanswered({
-            agent,
-            hook,
-            pty,
-            title: getDisplayPromptLifecycle(
-              lifecycles.get(ptyId),
-              records.terminalTitles.displayClear(ptyId)
-            )
-          })
-  if (
-    unanswered ||
-    inputHolds.isAwaitingUserInput(ptyId) ||
-    guards.refusesOnPermission(handle, ptyId) ||
-    menuOpen
-  ) {
-    return 'agent-interactive-prompt'
+  const readNow = (): TerminalPersonHold | null => {
+    const hook = readHook()
+    const current = records.ptysById.get(ptyId)
+    const antigravityOscCleared =
+      agent === 'antigravity' &&
+      isAntigravityOscWaitClearedByScreen({
+        pty: current,
+        hookJoin: agents.ptyHookRows.read(ptyId, handle),
+        respawnedAt: lifecycles.explicitStatusFloor(ptyId),
+        screenLines: screens.trustedScreens.read(ptyId)?.lines,
+        ignoreStaleness: true
+      })
+    const unanswered =
+      agent === 'claude'
+        ? hook?.status === 'permission' && !isClaudeQuestionGone(screens, ptyId)
+        : antigravityOscCleared
+          ? false
+          : isAgentQuestionUnanswered({
+              agent,
+              hook,
+              pty: current,
+              title: getDisplayPromptLifecycle(
+                lifecycles.get(ptyId),
+                records.terminalTitles.displayClear(ptyId)
+              )
+            })
+    if (
+      unanswered ||
+      inputHolds.isAwaitingUserInput(ptyId) ||
+      guards.refusesOnPermission(handle, ptyId) ||
+      menuOpen
+    ) {
+      return 'agent-interactive-prompt'
+    }
+    if (agent === 'codex' && isCodexInputElsewhere(screens.terminalScreens, ptyId)) {
+      return 'agent-interactive-prompt'
+    }
+    return guards.holdsUnsentDraft(ptyId) ? 'agent-unexpected-composer-text' : null
   }
-  if (agent === 'codex' && isCodexInputElsewhere(screens.terminalScreens, ptyId)) {
-    return 'agent-interactive-prompt'
+  const held = readNow()
+  if (held) {
+    return held
   }
-  return guards.holdsUnsentDraft(ptyId) ? 'agent-unexpected-composer-text' : null
+  // Read again after the look, for the same reason.
+  return (await inputHolds.readEditorOpen(ptyId)) ? 'agent-unexpected-composer-text' : readNow()
 }

@@ -16,7 +16,7 @@ type HostedRow = { connectionId?: string | null; executionHostId?: string | null
 
 export type WslMoveRepoRow = HostedRow & { id: string; path: string }
 
-export type WslMoveFolderWorkspaceRow = HostedRow & { id: string; folderPath: string }
+type WslMoveFolderWorkspaceRow = HostedRow & { id: string; folderPath: string }
 
 function repoStore(repo: WslMoveRepoRow) {
   return { getRepo: (id: string) => (id === repo.id ? repo : undefined) }

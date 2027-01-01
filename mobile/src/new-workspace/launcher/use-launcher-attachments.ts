@@ -28,7 +28,10 @@ import {
   sendableLauncherPhotoBytes
 } from './launcher-bot-photos'
 import { launcherBotClient, type LauncherBot } from './use-launcher-bots'
+import type { LauncherTag } from './LauncherBox'
 import type { useLauncherDraft } from './use-launcher-draft'
+
+const IMAGE_FILE = /\.(?:png|jpe?g|jfif|gif|webp|avif|bmp|tiff?|hei[cf]|svg)$/i
 
 /** Asks the bot's own computer; a failed read keeps the file reference. */
 async function storesPhonePhotos(client: RpcClient): Promise<boolean> {
@@ -160,8 +163,9 @@ export function useLauncherAttachments(args: {
     }
   }
 
-  const tags = files.map(({ name, path }) => ({
+  const tags = files.map(({ name, path, photo }): LauncherTag => ({
     key: path,
+    kind: photo || IMAGE_FILE.test(path) ? 'image' : 'file',
     label: name,
     onRemove: () =>
       setAttachments((current) => {
@@ -186,7 +190,7 @@ export function useLauncherAttachments(args: {
         : overLimit
           ? t('chat.useImageUpload.imageTooLarge', 'Image too large to attach')
           : '',
-    tags: pending ? [...tags, { key: 'upload', label: pending }] : tags,
+    tags: pending ? [...tags, { key: 'upload', kind: 'upload' as const, label: pending }] : tags,
     actions: mobileNativeChatAttachActions({
       t,
       onPhotos: canPick ? () => void attach('library') : undefined,

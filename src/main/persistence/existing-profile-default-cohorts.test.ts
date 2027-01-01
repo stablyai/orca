@@ -14,7 +14,7 @@ import {
   writePersistedStateJson
 } from './persistence-test-harness'
 import { Store } from './loading-store/store'
-import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
+import { profileStateDatabaseFile } from '#shared/orca-profiles/profile-state-storage-paths'
 import {
   openProfileStateDatabase,
   openProfileStateDatabaseReadOnly

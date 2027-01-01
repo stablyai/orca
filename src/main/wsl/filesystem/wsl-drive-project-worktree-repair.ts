@@ -64,7 +64,7 @@ async function wslRecords(
 }
 
 /** A WSL-written record whose worktree is a live drive folder whose `.git` points back at it. */
-export type WslDriveWorktreeRecord = {
+type WslDriveWorktreeRecord = {
   /** `<commonDir>/worktrees/<id>`. */
   entry: string
   /** The record's `gitdir` link, as WSL Git wrote it. */

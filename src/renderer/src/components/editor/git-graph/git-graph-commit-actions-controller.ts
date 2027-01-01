@@ -1,6 +1,6 @@
 import { refreshGitStatusForWorktree } from '@/components/right-sidebar/source-control/sync/git-status-refresh'
 import { switchRuntimeGitBranch } from '@/runtime/source-control/git/runtime-git-branch-client'
-import type { BranchSwitchTarget } from '../../../../../shared/git/branch-switch-target'
+import type { BranchSwitchTarget } from '#shared/git/branch-switch-target'
 import { createStore } from 'zustand/vanilla'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
@@ -18,12 +18,9 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import { translate } from '@/i18n/i18n'
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import type { GitGraphHistoryController } from './git-graph-history-controller'
-import type {
-  GitHistoryItem,
-  GitHistoryItemRef
-} from '../../../../../shared/git/history/git-history-types'
-import type { GitCommitActionResult } from '../../../../../shared/git/commands/git-commit-action'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { GitHistoryItem, GitHistoryItemRef } from '#shared/git/history/git-history-types'
+import type { GitCommitActionResult } from '#shared/git/commands/git-commit-action'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   gitGraphActionOutcome,
   gitGraphActionMessage,
@@ -244,13 +241,13 @@ export class GitGraphCommitActionsController {
     }))
     const refreshing = this.history.settledResult()
     const current = this.history.captureActionView()
-    let result = await refreshing
-    if (current() && !result?.items.some((item) => item.id === commitId) && result?.hasMore) {
-      result = await this.history.loadMore()
+    await refreshing
+    if (!current()) {
+      return
     }
-    if (current() && result?.items.some((item) => item.id === commitId)) {
-      this.history.select(commitId)
-    } else if (current()) {
+    const revealing = this.history.reveal(commitId)
+    const stillRevealing = this.history.captureActionView()
+    if ((await revealing) === -1 && stillRevealing()) {
       toast.message(gitGraphActionOutcome(outcome, action))
     }
   }

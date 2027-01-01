@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
 import {

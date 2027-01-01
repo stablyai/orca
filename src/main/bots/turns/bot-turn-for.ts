@@ -1,4 +1,4 @@
-// Whom a bot's running turn acts for, as its Slack actions tell Orca Cloud (item 167): another Orca bot
+// Whom a bot's running turn acts for, as its Slack actions tell Orca Cloud: another Orca bot
 // hears a post as that person, and a read by the owner's turn reads as the owner. Only the owner's own
 // turn says owner. A request Orca didn't verify as the chat itself (another session, or none it could
 // verify) says none, so its post counts as no one, not even the person its turn started for.
@@ -8,6 +8,7 @@ import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/s
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readBotTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient'
 import {
+  accountOf,
   askedBy,
   distinctAskers,
   whoAsked,
@@ -23,7 +24,7 @@ export const sameSession = (a: string, b: string): boolean =>
 
 /** Who asks: the host itself (a run's final result it delivers), or a request with the session Orca
  *  verified it came from; `undefined` when it verified none (a paired client, or no evidence). */
-export type BotTurnCaller = 'host' | { verifiedSessionId: string | undefined }
+type BotTurnCaller = 'host' | { verifiedSessionId: string | undefined }
 
 /** `known`: the running turn, when the caller already read it. */
 export async function botTurnFor(
@@ -60,12 +61,14 @@ export async function runningTurnOf(
  *  it goes on with and the workers whose report woke it. */
 export function peopleTurnIsFor(turn: BotActingTurn): BotRequestAsker[] {
   const from = turn.goesOn ?? turn
+  const { joinedWork = [] } = turn
   if (from.reportFor) {
-    return from.reportFor
+    return distinctAskers([...from.reportFor, ...joinedWork])
   }
   const { people, notOwner } = from.isFor ?? { people: turn.askers }
   return distinctAskers([
     ...people,
+    ...joinedWork,
     // Woken by mail of nobody's worker, it reads back to the newest message, which the mail may have
     // nothing to do with: everyone it acts for counts.
     ...(from.readBack ? [...from.askers, ...turn.askers] : []),
@@ -103,13 +106,19 @@ export const turnsWorkIsFor = (turn: BotActingTurn): BotRequestAsker[] =>
  *  person who may only ask; or someone Orca can't name. */
 export function whomPeopleAreFor(
   people: readonly BotRequestAsker[],
-  hasFullAccess: (accountId: string) => boolean
+  hasFullAccess: (accountId: string) => boolean,
+  /** For what a bot's team lets them change: a person added by hand counts by their account too. */
+  changesOnTeam = false
 ): BotRequestAsker {
   const [person, another] = people.filter((asker): asker is BotRequestPerson => {
     if (asker.kind !== 'person' || asker.role === 'owner') {
       return false
     }
-    const accountId = asker.source === 'orca' ? asker.userId : asker.viaAccount
+    const accountId = changesOnTeam
+      ? accountOf(asker, true)
+      : asker.source === 'orca'
+        ? asker.userId
+        : asker.viaAccount
     return !accountId || !hasFullAccess(accountId)
   })
   const unnamed = people.filter((asker) => asker.kind === 'unknown')

@@ -1,18 +1,18 @@
-import { legacyBaseRefSearchResult } from '../../../../src/shared/worktree/base-refs/base-ref-search-result'
-import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
-import type { LinearIssue } from '../../../../src/shared/linear/issue-types'
-import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
+import { legacyBaseRefSearchResult } from '#shared/worktree/base-refs/base-ref-search-result'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { JiraIssue, JiraSiteSelection } from '../../../../src/shared/jira/jira-types'
-import { parseLinearIssueUrlIntent } from '../../../../src/shared/linear/links'
+import type { JiraIssue, JiraSiteSelection } from '#shared/jira/jira-types'
+import { parseLinearIssueUrlIntent } from '#shared/linear/links'
 import {
   getSmartWorkspaceLinearSearchQuery,
   isSmartWorkspaceLinearIssueIntentMatch
-} from '../../../../src/shared/new-workspace/smart-workspace-linear-intent'
-import { findLinkInText } from '../../../../src/shared/text/link-in-text'
-import { getJiraIssueSearchQuery } from '../../../../src/shared/new-workspace/smart-workspace-source-results'
-import { searchJiraIssuesByKeyOrText } from '../../../../src/shared/jira/jira-issue-input-search'
+} from '#shared/new-workspace/smart-workspace-linear-intent'
+import { findLinkInText } from '#shared/text/link-in-text'
+import { getJiraIssueSearchQuery } from '#shared/new-workspace/smart-workspace-source-results'
+import { searchJiraIssuesByKeyOrText } from '#shared/jira/jira-issue-input-search'
 import { jiraIssueSearchRead } from '../../tasks/providers/jira/mobile-jira-operations'
 import { repoBaseRefSearchRead } from '../../source-control/branches/mobile-repo-base-ref-operations'
 import {
@@ -21,7 +21,8 @@ import {
   linearAssignedIssueListRead,
   linearIssueSearchRead
 } from '../../tasks/providers/mobile-task-source-search-operations'
-import { PER_REPO_FETCH_LIMIT } from '../../../../src/shared/work-items/work-item-pagination'
+import { throwLinearReadFailure } from '../../tasks/providers/linear/linear-issue-read-failure'
+import { PER_REPO_FETCH_LIMIT } from '#shared/work-items/work-item-pagination'
 import type { MrStateFilter } from './mobile-composer-source-types'
 
 const GITLAB_PER_PAGE = 50
@@ -30,7 +31,7 @@ const JIRA_LIMIT = 50
 const BRANCH_LIMIT = 20
 
 // Pass the raw trimmed query: desktop searches issues and PRs, including both for empty input.
-export function scopeGitHubQuery(query: string): string {
+function scopeGitHubQuery(query: string): string {
   return query.trim()
 }
 
@@ -56,7 +57,7 @@ export async function searchGitLabItems(
   repoId: string,
   query: string,
   state: MrStateFilter
-): Promise<GitLabWorkItem[]> {
+): Promise<{ items: GitLabWorkItem[]; error: Error | null }> {
   const reply = await gitlabWorkItemSearchRead.request(client, {
     repo: `id:${repoId}`,
     state,
@@ -65,11 +66,14 @@ export async function searchGitLabItems(
     query: query.trim() || undefined
   })
   const envelope = gitlabWorkItemSearchRead.interpret(reply)
-  if (envelope.error?.type && envelope.error.type !== 'not_found') {
-    throw new Error(envelope.error.message ?? '')
-  }
+  // Issues and MRs are fetched separately, so a failed list can accompany usable rows.
+  const error =
+    envelope.error?.type && envelope.error.type !== 'not_found'
+      ? new Error(envelope.error.message ?? '')
+      : null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same row rule as the GitHub search above, against `GitLabWorkItem`.
-  return envelope.items.map((item) => ({ ...item, repoId })) as GitLabWorkItem[]
+  const items = envelope.items.map((item) => ({ ...item, repoId })) as GitLabWorkItem[]
+  return { items, error }
 }
 
 export async function searchLinearIssues(
@@ -79,7 +83,7 @@ export async function searchLinearIssues(
 ): Promise<LinearIssue[]> {
   const link = findLinkInText(query, parseLinearIssueUrlIntent)
   const trimmed = link?.identifier ?? getSmartWorkspaceLinearSearchQuery(query)
-  const found = trimmed
+  const { items: found, errors } = trimmed
     ? linearIssueSearchRead.interpret(
         await linearIssueSearchRead.request(client, {
           query: trimmed,
@@ -97,6 +101,9 @@ export async function searchLinearIssues(
   const issues = link
     ? found.filter((issue) => isSmartWorkspaceLinearIssueIntentMatch(link, issue))
     : found
+  if (issues.length === 0) {
+    throwLinearReadFailure(errors)
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: linearIssueRowSchema requires all nine members this row is read for (`id`, `identifier`, `title`, `url`, `updatedAt`, `priority`, `labels`, `state`, `team`), so the only gap left is `labelIds`: the schema salvages it to `string[] | undefined` while the shared LinearIssue declares it `string[]`. No mobile code reads it.
   return issues as LinearIssue[]
 }

@@ -18,7 +18,7 @@ const STANDALONE_SCOPE_PROBE_TIMEOUT_MS = 1_500
 let probeSequence = 0
 
 /** Top-level and unbound: an agent the app launched must not stop when the daemon does. */
-export const APP_PROVIDER_SLICE = 'orca_agents.slice'
+const APP_PROVIDER_SLICE = 'orca_agents.slice'
 
 export type ProviderOwnerScopeRuntime = Pick<
   TerminalScopeRuntime,
@@ -84,7 +84,7 @@ async function pathExistsAsync(path: string): Promise<boolean> {
   }
 }
 
-export type AppProviderScopeDeps = {
+type AppProviderScopeDeps = {
   platform?: NodeJS.Platform
   env?: NodeJS.ProcessEnv
   uid?: number
@@ -168,7 +168,7 @@ export async function resolveAppProviderOwnerScope(
   }
 }
 
-export type StandaloneAppProviderScopeDeps = Omit<
+type StandaloneAppProviderScopeDeps = Omit<
   AppProviderScopeDeps,
   'readDaemonScopeUnit' | 'sliceExists'
 > & {

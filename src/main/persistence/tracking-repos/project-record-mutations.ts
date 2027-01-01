@@ -7,7 +7,7 @@ import type {
 } from '../../../shared/project/project-types'
 import { normalizeProjectRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
 
-export type ProjectRecordState = {
+type ProjectRecordState = {
   projects: Project[]
   projectHostSetups: ProjectHostSetup[]
 }

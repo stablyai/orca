@@ -3,7 +3,7 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import BrowserAddressBar from '../address-bar/BrowserAddressBar'
 import { BrowserChromeToolbar } from './browser-chrome-toolbar'
 import { BrowserToolbarMenuDropdown } from './browser-toolbar-menu-dropdown'
-import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type { DetectedImportBrowser } from '@/lib/browser/cookies/browser-data-import-model'
 import {
@@ -59,17 +59,19 @@ const MANY_PROFILES: BrowserSessionProfile[] = [
   }))
 ]
 
+const listLoaded = async (): Promise<boolean> => true
+
 function Toolbar({
   detectedBrowsers = SEEDED_BROWSERS,
   detectedBrowsersLoaded = true,
-  onFetchDetectedBrowsers = noop,
+  onFetchDetectedBrowsers = listLoaded,
   pageRoute = LOCAL_PAGE_ROUTE,
   profiles = PROFILES,
   effectiveProfileId = 'default'
 }: {
   detectedBrowsers?: DetectedImportBrowser[]
   detectedBrowsersLoaded?: boolean
-  onFetchDetectedBrowsers?: () => void
+  onFetchDetectedBrowsers?: () => Promise<boolean>
   pageRoute?: BrowserPageCookieImportRoute
   profiles?: BrowserSessionProfile[]
   effectiveProfileId?: string
@@ -170,7 +172,10 @@ function RemoteToolbarWithDelayedProbe(): React.JSX.Element {
     <Toolbar
       detectedBrowsers={loaded ? SEEDED_BROWSERS : []}
       detectedBrowsersLoaded={loaded}
-      onFetchDetectedBrowsers={() => setRequested(true)}
+      onFetchDetectedBrowsers={async () => {
+        setRequested(true)
+        return true
+      }}
       pageRoute={{
         kind: 'client-host',
         browserPageId: 'fixture-page',
@@ -239,6 +244,7 @@ export const importPickerProfiles = defineFixture({
   render: () => <Toolbar detectedBrowsers={[chrome(8)]} />,
   interact: async (frame) => {
     await openImportPicker(frame)
+    frame.ownerDocument.querySelector<HTMLButtonElement>('[data-import-row]')?.click()
     await settle()
   }
 })

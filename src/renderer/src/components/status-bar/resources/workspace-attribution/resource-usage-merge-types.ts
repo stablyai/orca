@@ -1,14 +1,11 @@
-import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import type {
-  ChatAgentMemory,
-  WorktreeMemory
-} from '../../../../../../shared/diagnostics/process-stats-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { ChatAgentMemory, WorktreeMemory } from '#shared/diagnostics/process-stats-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { AgentOwnershipEvidence } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+} from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { AgentOwnershipEvidence } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 
 /** Null means no process sample, commonly for SSH PTYs; render an em dash. */
 export type Metric = number | null

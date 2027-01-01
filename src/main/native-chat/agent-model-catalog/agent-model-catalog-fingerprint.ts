@@ -10,7 +10,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 /** Key by agent, account, host and optional project scope; later probes repair login/version drift. */
-export type AgentModelCatalogIdentity = {
+type AgentModelCatalogIdentity = {
   agent: string
   /** Native host uses null; each WSL distro has its own CLI. */
   wslDistro: string | null
@@ -42,7 +42,7 @@ export function agentModelCatalogFingerprint(identity: AgentModelCatalogIdentity
 
 /** The catalog of the account in `record.accountHome`; a session's reads and saves pass the account
  *  it runs on there, which differs from the one it was created under once the selection moved. */
-export function agentModelCatalogIdentityForRecord(
+function agentModelCatalogIdentityForRecord(
   record: Pick<AgentSessionRecord, 'provider' | 'accountHome' | 'location'>
 ): AgentModelCatalogIdentity {
   return {
