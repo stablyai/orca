@@ -61,7 +61,7 @@ export type OrchestrationHandoverReceipt = {
   transferredItem?: OrchestrationHandoverTransferredItem
   /** Present when the turn was delivered, queued, or submitted, but the requested --item was not moved. */
   itemNotTransferred?: OrchestrationHandoverItemTransferFailure
-  /** Present when the turn was delivered, but the item store could not confirm whether --item moved. */
+  /** Present when the turn was delivered or resumed with unknown acceptance, and Orca could not confirm whether --item moved. */
   itemTransferUncertain?: OrchestrationHandoverItemTransferUncertain
 }
 

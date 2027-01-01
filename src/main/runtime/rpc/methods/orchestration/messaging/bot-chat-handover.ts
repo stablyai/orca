@@ -351,6 +351,25 @@ async function prepareHandoverAttempt(
   return { target, text, operationId, cacheKey, item }
 }
 
+function classifyHandoverDelivery(
+  outcome: Awaited<ReturnType<typeof deliverHandoverTurn>>['outcome'],
+  resumed: boolean
+): { queued: boolean; pending: boolean; deliveryState: HandoverDeliveryState } {
+  const queued = outcome.kind === 'queued'
+  const dispatchState = outcome.kind === 'sent' ? outcome.submission?.dispatchState : undefined
+  const pending = outcome.kind === 'sent' && dispatchState !== 'accepted'
+  const acceptanceUnknown =
+    outcome.kind === 'sent' && dispatchState !== 'accepted' && dispatchState !== 'pending'
+  const deliveryState: HandoverDeliveryState = queued
+    ? 'queued'
+    : resumed && acceptanceUnknown
+      ? 'resumed_unknown'
+      : pending
+        ? 'pending'
+        : 'accepted'
+  return { queued, pending, deliveryState }
+}
+
 export async function deliverBotChatHandover(
   context: RpcContext,
   params: HandoverParams
@@ -376,10 +395,7 @@ export async function deliverBotChatHandover(
       (error: unknown) => console.warn('[bots] could not show new handover chat tab', error)
     )
   }
-  const queued = delivered.outcome.kind === 'queued'
-  const pending =
-    delivered.outcome.kind === 'sent' && delivered.outcome.submission?.dispatchState !== 'accepted'
-  const deliveryState: HandoverDeliveryState = queued ? 'queued' : pending ? 'pending' : 'accepted'
+  const { queued, pending, deliveryState } = classifyHandoverDelivery(delivered.outcome, resumed)
   const itemOutcome = item
     ? await settleHandoverItemTransfer({
         context,
@@ -391,8 +407,10 @@ export async function deliverBotChatHandover(
         deliveryState
       })
     : {}
+  const effectiveDelivered = deliveryState === 'accepted' || Boolean(itemOutcome.transferredItem)
+  const effectivePending = pending && !itemOutcome.transferredItem
   const handover: OrchestrationHandoverReceipt = {
-    delivered: deliveryState === 'accepted',
+    delivered: effectiveDelivered,
     botId: source.bot.id,
     botName: source.bot.name,
     fromChatId: source.chatId,
@@ -401,7 +419,7 @@ export async function deliverBotChatHandover(
     targetChatTitle: target.title,
     clientMessageId: delivered.outcome.clientMessageId,
     ...(queued ? { queued: true as const } : {}),
-    ...(pending ? { pending: true as const } : {}),
+    ...(effectivePending ? { pending: true as const } : {}),
     ...(target.createdChat ? { createdChat: true as const } : {}),
     ...(itemOutcome.transferredItem ? { transferredItem: itemOutcome.transferredItem } : {}),
     ...(itemOutcome.itemNotTransferred
@@ -418,14 +436,17 @@ export async function deliverBotChatHandover(
       targetSessionId: delivered.sessionId,
       targetChatTitle: target.title,
       queued,
-      pending,
+      pending: effectivePending,
       transferredItemNumber: itemOutcome.transferredItem?.number,
       itemNotTransferred: itemOutcome.itemNotTransferred,
       itemTransferUncertain: itemOutcome.itemTransferUncertain
     })
   }
   const receipt =
-    item && itemOutcome.itemTransferUncertain && context.orchestrationMutation
+    deliveryState === 'accepted' &&
+    item &&
+    itemOutcome.itemTransferUncertain &&
+    context.orchestrationMutation
       ? attachHandoverItemRecovery(baseReceipt, {
           operationId,
           botId: source.bot.id,

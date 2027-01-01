@@ -146,9 +146,11 @@ export function botChatHandoverReceiptNext(input: {
     return `Queued one-way handover into ${target} (waiting behind its active turn and not yet accepted; do not resend or open another --chat new; no reply will come back to this chat).${item}`
   }
   if (input.pending) {
-    const item = input.itemNotTransferred
-      ? ` Item #${input.itemNotTransferred.number} ownership is unchanged and will not transfer automatically when accepted; confirm this handover (matching its subject) ran in \`${readCmd}\` and check \`orca bot item show ${input.itemNotTransferred.number}\` before reassigning separately, or leave item ownership unchanged until the receiving chat or an authorized operator confirms receipt.`
-      : ` Inspect \`${readCmd}\` (matching this handover's subject) to confirm it ran.`
+    const item = input.itemTransferUncertain
+      ? ` Could not confirm whether item #${input.itemTransferUncertain.number} transferred (${input.itemTransferUncertain.reason}). Confirm this handover (matching its subject) ran in \`${readCmd}\` and check \`orca bot item show ${input.itemTransferUncertain.number}\` before taking any action; do not resend or blindly reassign before checking.`
+      : input.itemNotTransferred
+        ? ` Item #${input.itemNotTransferred.number} ownership is unchanged and will not transfer automatically when accepted; confirm this handover (matching its subject) ran in \`${readCmd}\` and check \`orca bot item show ${input.itemNotTransferred.number}\` before reassigning separately, or leave item ownership unchanged until the receiving chat or an authorized operator confirms receipt.`
+        : ` Inspect \`${readCmd}\` (matching this handover's subject) to confirm it ran.`
     return `Handover to ${target} is still pending acceptance (do not resend or open another --chat new; no reply will come back to this chat).${item}`
   }
   const delivery = `Handed over to ${target} (one-way; no reply will come back to this chat).`

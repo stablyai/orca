@@ -21,7 +21,7 @@ import {
 } from '../../../../../bots/items/bot-item-attachment-claims'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import type { BotItemBotActor } from '../../../../../bots/items/bot-items-input'
-import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
+import type { BotItemEventRecord, BotItemRecord } from '../../../../../bots/items/bot-items-schema'
 import { assertBotItemOwnerWrite } from '../../../../../bots/items/bot-items-tables'
 import { botNotFound } from '../../../../../bots/requests/bot-request-policy'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -281,6 +281,127 @@ export type HandoverItemTransferSource = Pick<
   'bot' | 'chatId' | 'chatTitle' | 'actor' | 'rootOf'
 >
 
+const READ_ONLY_REASSIGN_PAGE_SIZE = 100
+const READ_ONLY_REASSIGN_MAX_PAGES = 20
+
+function matchesCommittedHandoverReassign(
+  event: BotItemEventRecord,
+  operationId: string,
+  botId: string,
+  targetChatId: string
+): boolean {
+  if (event.kind !== 'reassigned') {
+    return false
+  }
+  const { data } = event
+  if (data.handoverOperationId !== operationId || data.toChatId !== targetChatId) {
+    return false
+  }
+  const to = data.to
+  return Boolean(
+    to &&
+    typeof to === 'object' &&
+    !Array.isArray(to) &&
+    'kind' in to &&
+    to.kind === 'bot' &&
+    'botId' in to &&
+    to.botId === botId
+  )
+}
+
+async function finalizeCommittedHandoverTransfer(args: {
+  context: RpcContext
+  source: HandoverItemTransferSource
+  validated: HandoverCheckpointItem
+  target: { chatId: string; sessionId: string; title: string | null }
+  eventId: number | null
+  unchanged: boolean
+}): Promise<OrchestrationHandoverTransferredItem> {
+  const { botItems } = args.context.runtime.parts.bots
+  const store = botItems.store()
+  // Reassignment has committed: post-commit reads or notification failures must never turn a
+  // committed ownership transfer into `itemNotTransferred`.
+  let updated: BotItemRecord | null = null
+  try {
+    updated = await store.get(args.validated.uid)
+  } catch (error) {
+    console.warn('[bots] could not re-read handed-over item after reassign', error)
+  }
+  if (!args.unchanged) {
+    try {
+      botItems.numbers.saw(updated?.number ?? args.validated.number)
+      botItems.changed([updated ?? { uid: args.validated.uid, ownerBotId: args.source.bot.id }])
+    } catch (error) {
+      console.warn('[bots] could not publish handed-over item change', error)
+    }
+    await itemCommentUploads(store, [args.validated.uid])
+      .then((uploads) =>
+        claimTakenOverItemUploads(botItems, args.target.sessionId, uploads, [args.validated.chatId])
+      )
+      .catch((error: unknown) =>
+        console.warn('[bots] could not claim handed-over item files', error)
+      )
+  }
+  return {
+    number: updated?.number ?? args.validated.number,
+    uid: updated?.uid ?? args.validated.uid,
+    title: updated?.title ?? args.validated.title,
+    previousChatId: args.validated.chatId,
+    eventId: args.eventId === null ? null : botItemEventId(args.eventId),
+    ...(args.unchanged ? { unchanged: true as const } : {})
+  }
+}
+
+/** Read-only check for an already-committed handover reassignment event under `operationId`.
+ *  Never writes to the item store; publishes list notifications when a committed move is found. */
+export async function findCommittedHandoverTransferReadOnly(args: {
+  context: RpcContext
+  source: HandoverItemTransferSource
+  validated: HandoverCheckpointItem
+  target: { chatId: string; sessionId: string; title: string | null }
+  operationId: string
+}): Promise<OrchestrationHandoverTransferredItem | null> {
+  const store = args.context.runtime.parts.bots.botItems.store()
+  let beforeId = 0
+  for (let pageIndex = 0; pageIndex < READ_ONLY_REASSIGN_MAX_PAGES; pageIndex += 1) {
+    const page = await store.eventsBefore(
+      args.validated.uid,
+      beforeId,
+      READ_ONLY_REASSIGN_PAGE_SIZE
+    )
+    for (let i = page.length - 1; i >= 0; i -= 1) {
+      const event = page[i]
+      if (
+        event &&
+        matchesCommittedHandoverReassign(
+          event,
+          args.operationId,
+          args.source.bot.id,
+          args.target.chatId
+        )
+      ) {
+        return finalizeCommittedHandoverTransfer({
+          context: args.context,
+          source: args.source,
+          validated: args.validated,
+          target: args.target,
+          eventId: event.id,
+          unchanged: false
+        })
+      }
+    }
+    if (page.length < READ_ONLY_REASSIGN_PAGE_SIZE) {
+      return null
+    }
+    const oldestId = page[0]?.id
+    if (oldestId === undefined || (beforeId !== 0 && oldestId >= beforeId)) {
+      return null
+    }
+    beforeId = oldestId
+  }
+  return null
+}
+
 export async function transferHandoverItemAfterDelivery(
   context: RpcContext,
   source: HandoverItemTransferSource,
@@ -318,39 +439,12 @@ export async function transferHandoverItemAfterDelivery(
       suppressMail: true
     }
   )
-  // Reassignment has committed: post-commit reads or notification failures must never turn a
-  // committed ownership transfer into `itemNotTransferred`.
-  let updated: BotItemRecord | null = null
-  try {
-    updated = await store.get(validated.uid)
-  } catch (error) {
-    console.warn('[bots] could not re-read handed-over item after reassign', error)
-  }
-  if (!out.unchanged) {
-    if (!out.replayed) {
-      try {
-        botItems.numbers.saw(updated?.number ?? validated.number)
-        if (updated) {
-          botItems.changed([updated])
-        }
-      } catch (error) {
-        console.warn('[bots] could not publish handed-over item change', error)
-      }
-    }
-    await itemCommentUploads(store, [validated.uid])
-      .then((uploads) =>
-        claimTakenOverItemUploads(botItems, target.sessionId, uploads, [validated.chatId])
-      )
-      .catch((error: unknown) =>
-        console.warn('[bots] could not claim handed-over item files', error)
-      )
-  }
-  return {
-    number: updated?.number ?? validated.number,
-    uid: updated?.uid ?? validated.uid,
-    title: updated?.title ?? validated.title,
-    previousChatId: validated.chatId,
-    eventId: out.eventId === null ? null : botItemEventId(out.eventId),
-    ...(out.unchanged ? { unchanged: true as const } : {})
-  }
+  return finalizeCommittedHandoverTransfer({
+    context,
+    source,
+    validated,
+    target,
+    eventId: out.eventId,
+    unchanged: Boolean(out.unchanged)
+  })
 }

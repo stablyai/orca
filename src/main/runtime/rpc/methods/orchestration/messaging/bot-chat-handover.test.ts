@@ -626,6 +626,7 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
     expect(items.get(rangerItem.uid)?.chatId).toBe(RANGER_THREAD)
 
     // 6. Successful handover delivers visibly and transfers item ownership cleanly
+    const changedSpy = vi.spyOn(mail.runtime.parts.bots.botItems, 'changed')
     const receipt = await mail.sent(RANGER_THREAD, {
       to: 'bot:Ranger',
       chat: RANGER_CHAT,
@@ -635,6 +636,9 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
       body: 'Architecture chat should drive this from here.'
     })
 
+    expect(changedSpy).toHaveBeenCalledWith([
+      expect.objectContaining({ uid: rangerItem.uid, ownerBotId: 'ranger' })
+    ])
     expect(receipt.handover).toMatchObject({
       delivered: true,
       fromChatId: RANGER_THREAD,
@@ -1002,6 +1006,7 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
     )
     const itemNumber = items.get(uid)!.number
     const baseRemote = memoryBotItemsRemote(items)
+    const changedSpy = vi.spyOn(mail.runtime.parts.bots.botItems, 'changed')
     const seenKeys: (string | undefined)[] = []
     let calls = 0
     vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue({
@@ -1032,6 +1037,9 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
     expect(calls).toBe(2)
     expect(seenKeys[0]).toBeTruthy()
     expect(seenKeys[1]).toBe(seenKeys[0])
+    expect(changedSpy).toHaveBeenCalledWith([
+      expect.objectContaining({ uid, ownerBotId: 'ranger' })
+    ])
     expect(receipt.handover).toMatchObject({
       delivered: true,
       targetChatId: RANGER_CHAT,
@@ -1065,6 +1073,7 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
     )
     const itemNumber = items.get(uid)!.number
     const baseRemote = memoryBotItemsRemote(items)
+    const changedSpy = vi.spyOn(mail.runtime.parts.bots.botItems, 'changed')
     let workerUnavailable = true
     let committedFirstWrite = false
     vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue({
@@ -1120,6 +1129,7 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
     )
 
     expect(sendToSessionMock).toHaveBeenCalledTimes(1)
+    expect(changedSpy).not.toHaveBeenCalled()
     expect(first).toMatchObject({
       handover: {
         delivered: true,
@@ -1154,6 +1164,9 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
     mail.bots[0]!.paused = false
 
     expect(sendToSessionMock).toHaveBeenCalledTimes(1)
+    expect(changedSpy).toHaveBeenCalledWith([
+      expect.objectContaining({ uid, ownerBotId: 'ranger' })
+    ])
     expect(recovered).toMatchObject({
       handover: {
         delivered: true,
@@ -1321,6 +1334,7 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
     const itemNumber = items.get(uid)!.number
 
     const baseRemote = memoryBotItemsRemote(items)
+    const changedSpy = vi.spyOn(mail.runtime.parts.bots.botItems, 'changed')
     let reassigned = false
     vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue({
       ...baseRemote,
@@ -1357,7 +1371,373 @@ describe('same-bot one-way chat handover (orchestration.send --type handover)', 
     })
     expect(receipt.handover.transferredItem?.eventId).toMatch(/^e\d+$/)
     expect(receipt.handover.itemNotTransferred).toBeUndefined()
+    expect(changedSpy).toHaveBeenCalledWith([
+      expect.objectContaining({ uid, ownerBotId: 'ranger' })
+    ])
     expect(items.get(uid)?.chatId).toBe(RANGER_CHAT)
+  })
+
+  it('recovers a committed item transfer read-only or reports itemTransferUncertain when a resumed handover returns unknown acceptance', async () => {
+    const rangerActor = { kind: 'bot', botId: 'ranger', chatId: RANGER_THREAD } as const
+    const sessionCaller = caller(RANGER_THREAD)
+
+    // Case A: reassignment committed before crash; resumed replay returns dispatchState: 'unknown'.
+    const committed = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId: RANGER_THREAD,
+        source: { kind: 'home', title: 'Letter Revisions' },
+        title: 'Committed before unknown replay',
+        status: 'working',
+        links: []
+      },
+      rangerActor,
+      1_000
+    )
+    const committedNumber = items.get(committed.uid)!.number
+    const requestIdA = '77777777-1111-4222-8333-444444444444'
+    const paramsA = {
+      from: `orca_session_id:${RANGER_THREAD}`,
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      item: String(committedNumber),
+      type: 'handover' as const,
+      subject: 'Committed then unknown replay'
+    }
+    const rpcRequestA = {
+      id: requestIdA,
+      authToken: 'test-auth-token',
+      method: 'orchestration.send',
+      orchestrationRequestId: requestIdA,
+      params: paramsA
+    }
+
+    await expect(
+      new OrchestrationMutationExecutor(mail.runtime).run(
+        rpcRequestA,
+        paramsA,
+        (mutation) =>
+          harness.call('orchestration.send', paramsA, {
+            runtime: mail.runtime,
+            orchestrationCaller: sessionCaller,
+            orchestrationMutation: mutation?.identity,
+            recordMutationReceipt: () => {
+              throw new Error('simulated crash before saving receipt')
+            },
+            checkpointMutationReceipt: mutation?.checkpointReceipt,
+            pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+            markMutationEffectPossible: mutation?.markEffectPossible,
+            replayedMutationReceipt: mutation?.replayedReceipt
+          }),
+        'fp-cli-resumed-unknown',
+        sessionCaller
+      )
+    ).rejects.toThrow(/simulated crash/)
+
+    const committedEvent = items
+      .events(committed.uid, 0, 20)
+      .find((event) => event.kind === 'reassigned')
+    expect(committedEvent).toBeDefined()
+
+    const baseRemoteA = memoryBotItemsRemote(items)
+    const reassignSpyA = vi.fn(async () => {
+      throw new Error('must not start a write reassign on resumed unknown acceptance')
+    })
+    const storeSpyA = vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue({
+      ...baseRemoteA,
+      reassign: reassignSpyA
+    })
+    const changedSpyA = vi.spyOn(mail.runtime.parts.bots.botItems, 'changed')
+    sendToSessionMock.mockResolvedValueOnce({
+      sessionId: RANGER_CHAT,
+      outcome: {
+        kind: 'sent',
+        clientMessageId: 'msg_unknown_replay_a',
+        commandFingerprint: 'fp_ura',
+        submission: {
+          clientMessageId: 'msg_unknown_replay_a',
+          dispatchState: 'unknown',
+          reason: 'Submission missing in new epoch'
+        }
+      },
+      fingerprint: 'fp_ura'
+    })
+
+    const resumedA = await new OrchestrationMutationExecutor(mail.runtime).run(
+      rpcRequestA,
+      paramsA,
+      (mutation) =>
+        harness.call('orchestration.send', paramsA, {
+          runtime: mail.runtime,
+          orchestrationCaller: sessionCaller,
+          orchestrationMutation: mutation?.identity,
+          recordMutationReceipt: mutation?.recordReceipt,
+          checkpointMutationReceipt: mutation?.checkpointReceipt,
+          pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+          markMutationEffectPossible: mutation?.markEffectPossible,
+          replayedMutationReceipt: mutation?.replayedReceipt
+        }),
+      'fp-cli-resumed-unknown',
+      sessionCaller
+    )
+
+    expect(reassignSpyA).not.toHaveBeenCalled()
+    expect(changedSpyA).toHaveBeenCalledWith([
+      expect.objectContaining({ uid: committed.uid, ownerBotId: 'ranger' })
+    ])
+    expect(resumedA).toMatchObject({
+      handover: {
+        delivered: true,
+        targetChatId: RANGER_CHAT,
+        transferredItem: {
+          number: committedNumber,
+          uid: committed.uid,
+          previousChatId: RANGER_THREAD,
+          eventId: `e${committedEvent!.id}`
+        }
+      }
+    })
+    expect(resumedA).not.toMatchObject({ handover: { pending: true } })
+    expect(resumedA).not.toMatchObject({ handover: { itemNotTransferred: expect.anything() } })
+    expect(resumedA).not.toMatchObject({ handover: { itemTransferUncertain: expect.anything() } })
+    storeSpyA.mockReturnValue(memoryBotItemsRemote(items))
+    changedSpyA.mockClear()
+
+    // Case B: no committed reassignment event exists; resumed replay returns dispatchState: 'unknown'.
+    const unverified = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId: RANGER_THREAD,
+        source: { kind: 'home', title: 'Letter Revisions' },
+        title: 'Unverified on unknown replay',
+        status: 'working',
+        links: []
+      },
+      rangerActor,
+      2_000
+    )
+    const unverifiedNumber = items.get(unverified.uid)!.number
+    const requestIdB = '77777777-2222-4333-8444-555555555555'
+    const paramsB = {
+      from: `orca_session_id:${RANGER_THREAD}`,
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      item: String(unverifiedNumber),
+      type: 'handover' as const,
+      subject: 'Unverified unknown replay'
+    }
+    const rpcRequestB = {
+      id: requestIdB,
+      authToken: 'test-auth-token',
+      method: 'orchestration.send',
+      orchestrationRequestId: requestIdB,
+      params: paramsB
+    }
+    const invokeB = (
+      mutation: Parameters<Parameters<OrchestrationMutationExecutor['run']>[2]>[0]
+    ) =>
+      harness.call('orchestration.send', paramsB, {
+        runtime: mail.runtime,
+        orchestrationCaller: sessionCaller,
+        orchestrationMutation: mutation?.identity,
+        recordMutationReceipt: mutation?.recordReceipt,
+        checkpointMutationReceipt: mutation?.checkpointReceipt,
+        pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+        markMutationEffectPossible: mutation?.markEffectPossible,
+        replayedMutationReceipt: mutation?.replayedReceipt
+      })
+
+    sendToSessionMock.mockRejectedValueOnce(new Error('host stopped mid-send'))
+    await expect(
+      new OrchestrationMutationExecutor(mail.runtime).run(
+        rpcRequestB,
+        paramsB,
+        invokeB,
+        'fp-cli-resumed-unknown',
+        sessionCaller
+      )
+    ).rejects.toMatchObject({ code: 'delivery_failed' })
+
+    const baseRemoteB = memoryBotItemsRemote(items)
+    const reassignSpyB = vi.fn(async () => {
+      throw new Error('must not start a write reassign on resumed unknown acceptance')
+    })
+    const storeSpyB = vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue({
+      ...baseRemoteB,
+      reassign: reassignSpyB
+    })
+    sendToSessionMock.mockResolvedValueOnce({
+      sessionId: RANGER_CHAT,
+      outcome: {
+        kind: 'sent',
+        clientMessageId: 'msg_unknown_replay_b',
+        commandFingerprint: 'fp_urb',
+        submission: {
+          clientMessageId: 'msg_unknown_replay_b',
+          dispatchState: 'unknown',
+          reason: 'Submission missing in new epoch'
+        }
+      },
+      fingerprint: 'fp_urb'
+    })
+
+    const resumedB = await new OrchestrationMutationExecutor(mail.runtime).run(
+      rpcRequestB,
+      paramsB,
+      invokeB,
+      'fp-cli-resumed-unknown',
+      sessionCaller
+    )
+
+    expect(reassignSpyB).not.toHaveBeenCalled()
+    expect(resumedB).toMatchObject({
+      handover: {
+        delivered: false,
+        pending: true,
+        targetChatId: RANGER_CHAT,
+        itemTransferUncertain: {
+          number: unverifiedNumber,
+          uid: unverified.uid,
+          code: 'delivery_acceptance_unknown'
+        }
+      },
+      next: expect.stringContaining(`orca bot item show ${unverifiedNumber}`)
+    })
+    expect(resumedB).not.toMatchObject({ handover: { itemNotTransferred: expect.anything() } })
+    expect(resumedB).not.toMatchObject({ handover: { transferredItem: expect.anything() } })
+    if (
+      resumedB &&
+      typeof resumedB === 'object' &&
+      'next' in resumedB &&
+      typeof resumedB.next === 'string'
+    ) {
+      expect(resumedB.next).toContain(`orca agent read ${RANGER_CHAT}`)
+      expect(resumedB.next).toMatch(/do not resend/i)
+      expect(resumedB.next).toMatch(/blindly reassign/i)
+    }
+    expect(items.get(unverified.uid)?.chatId).toBe(RANGER_THREAD)
+
+    // Subsequent replay must NOT trigger a write reassign or resend either.
+    const replayedB = await new OrchestrationMutationExecutor(mail.runtime).run(
+      rpcRequestB,
+      paramsB,
+      invokeB,
+      'fp-cli-resumed-unknown',
+      sessionCaller
+    )
+    expect(reassignSpyB).not.toHaveBeenCalled()
+    expect(replayedB).toMatchObject({
+      handover: {
+        delivered: false,
+        pending: true,
+        itemTransferUncertain: { number: unverifiedNumber, code: 'delivery_acceptance_unknown' }
+      },
+      mutation: { requestId: requestIdB, replayed: true }
+    })
+    storeSpyB.mockReturnValue(memoryBotItemsRemote(items))
+
+    // Case C: read-only event lookup fails with items_unavailable -> still reports itemTransferUncertain, never writes.
+    const unreadable = items.add(
+      {
+        ownerBotId: 'ranger',
+        chatId: RANGER_THREAD,
+        source: { kind: 'home', title: 'Letter Revisions' },
+        title: 'Unreadable on unknown replay',
+        status: 'working',
+        links: []
+      },
+      rangerActor,
+      3_000
+    )
+    const unreadableNumber = items.get(unreadable.uid)!.number
+    const requestIdC = '77777777-3333-4444-8555-666666666666'
+    const paramsC = {
+      from: `orca_session_id:${RANGER_THREAD}`,
+      to: 'bot:Ranger',
+      chat: RANGER_CHAT,
+      item: String(unreadableNumber),
+      type: 'handover' as const,
+      subject: 'Unreadable unknown replay'
+    }
+    const rpcRequestC = {
+      id: requestIdC,
+      authToken: 'test-auth-token',
+      method: 'orchestration.send',
+      orchestrationRequestId: requestIdC,
+      params: paramsC
+    }
+    const invokeC = (
+      mutation: Parameters<Parameters<OrchestrationMutationExecutor['run']>[2]>[0]
+    ) =>
+      harness.call('orchestration.send', paramsC, {
+        runtime: mail.runtime,
+        orchestrationCaller: sessionCaller,
+        orchestrationMutation: mutation?.identity,
+        recordMutationReceipt: mutation?.recordReceipt,
+        checkpointMutationReceipt: mutation?.checkpointReceipt,
+        pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+        markMutationEffectPossible: mutation?.markEffectPossible,
+        replayedMutationReceipt: mutation?.replayedReceipt
+      })
+
+    sendToSessionMock.mockRejectedValueOnce(new Error('host stopped mid-send'))
+    await expect(
+      new OrchestrationMutationExecutor(mail.runtime).run(
+        rpcRequestC,
+        paramsC,
+        invokeC,
+        'fp-cli-resumed-unknown',
+        sessionCaller
+      )
+    ).rejects.toMatchObject({ code: 'delivery_failed' })
+
+    const baseRemoteC = memoryBotItemsRemote(items)
+    const reassignSpyC = vi.fn(async () => {
+      throw new Error('must not start a write reassign when read-only lookup fails')
+    })
+    const storeSpyC = vi.spyOn(mail.runtime.parts.bots.botItems, 'store').mockReturnValue({
+      ...baseRemoteC,
+      reassign: reassignSpyC,
+      eventsBefore: async () => {
+        throw new BotItemError('items_unavailable', 'DB worker offline during read-only check')
+      }
+    })
+    sendToSessionMock.mockResolvedValueOnce({
+      sessionId: RANGER_CHAT,
+      outcome: {
+        kind: 'sent',
+        clientMessageId: 'msg_unknown_replay_c',
+        commandFingerprint: 'fp_urc',
+        submission: {
+          clientMessageId: 'msg_unknown_replay_c',
+          dispatchState: 'unknown',
+          reason: 'Submission missing in new epoch'
+        }
+      },
+      fingerprint: 'fp_urc'
+    })
+
+    const resumedC = await new OrchestrationMutationExecutor(mail.runtime).run(
+      rpcRequestC,
+      paramsC,
+      invokeC,
+      'fp-cli-resumed-unknown',
+      sessionCaller
+    )
+    expect(reassignSpyC).not.toHaveBeenCalled()
+    expect(resumedC).toMatchObject({
+      handover: {
+        delivered: false,
+        pending: true,
+        itemTransferUncertain: {
+          number: unreadableNumber,
+          uid: unreadable.uid,
+          code: 'items_unavailable'
+        }
+      }
+    })
+    expect(resumedC).not.toMatchObject({ handover: { itemNotTransferred: expect.anything() } })
+    storeSpyC.mockReturnValue(memoryBotItemsRemote(items))
   })
 
   it('resumes a checkpointed pending handover across restart through OrchestrationMutationExecutor without creating a second chat', async () => {

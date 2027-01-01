@@ -22,11 +22,12 @@ import {
 import type { HandoverCheckpointItem } from './bot-chat-handover-checkpoint'
 import { botChatHandoverReceiptNext } from './bot-chat-handover-format'
 import {
+  findCommittedHandoverTransferReadOnly,
   transferHandoverItemAfterDelivery,
   type HandoverItemTransferSource
 } from './bot-chat-handover-target'
 
-export type HandoverDeliveryState = 'accepted' | 'queued' | 'pending'
+export type HandoverDeliveryState = 'accepted' | 'queued' | 'pending' | 'resumed_unknown'
 
 type HandoverItemTransferOutcome = {
   transferredItem?: OrchestrationHandoverTransferredItem
@@ -108,6 +109,37 @@ function unconfirmedTurnItemGuidance(targetSessionId: string, itemNumber: number
   return `Confirm this handover (matching its subject) ran in \`orca agent read ${targetSessionId}\` and check \`orca bot item show ${itemNumber}\` before reassigning separately; if you cannot verify acceptance, leave item ownership unchanged until the receiving chat or an authorized operator confirms receipt. Do not resend the handover.`
 }
 
+async function settleResumedUnknownHandoverItemTransfer(args: {
+  context: RpcContext
+  source: HandoverItemTransferSource
+  item: HandoverCheckpointItem
+  target: { chatId: string; sessionId: string; title: string | null }
+  operationId: string
+}): Promise<HandoverItemTransferOutcome> {
+  try {
+    const recovered = await findCommittedHandoverTransferReadOnly({
+      context: args.context,
+      source: args.source,
+      validated: args.item,
+      target: args.target,
+      operationId: args.operationId
+    })
+    if (recovered) {
+      return { transferredItem: recovered }
+    }
+    return {
+      itemTransferUncertain: {
+        number: args.item.number,
+        uid: args.item.uid,
+        code: 'delivery_acceptance_unknown',
+        reason: `Turn acceptance could not be confirmed after resuming and no committed transfer for this handover was verified; check \`orca agent read ${args.target.sessionId}\` and \`orca bot item show ${args.item.number}\` before taking any action. Do not resend the handover or blindly reassign.`
+      }
+    }
+  } catch (error) {
+    return toUncertainTransfer(args.item, error)
+  }
+}
+
 export async function settleHandoverItemTransfer(args: {
   context: RpcContext
   source: HandoverItemTransferSource
@@ -136,6 +168,9 @@ export async function settleHandoverItemTransfer(args: {
         reason: `Turn acceptance in the target chat is still pending; item ownership is unchanged and will not transfer automatically when accepted. ${unconfirmedTurnItemGuidance(args.target.sessionId, args.item.number)}`
       }
     }
+  }
+  if (args.deliveryState === 'resumed_unknown') {
+    return settleResumedUnknownHandoverItemTransfer(args)
   }
   return settleAcceptedHandoverItemTransfer({ ...args, retryOnUncertain: true })
 }
