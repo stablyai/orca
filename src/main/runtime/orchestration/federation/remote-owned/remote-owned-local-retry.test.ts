@@ -499,7 +499,7 @@ it("starts a worker ordered without GitHub in no terminal, which has the server'
     await expect(
       startRemoteOwnedWorker(
         home.runtime,
-        WorkerStartParams.parse({ ...order, spec: 'work there', agent: 'codex' }),
+        WorkerStartParams.parse({ ...order, spec: 'work there', agent: 'amp' }),
         { runtime: home.runtime },
         'req_without',
         { withoutGitHub: true }

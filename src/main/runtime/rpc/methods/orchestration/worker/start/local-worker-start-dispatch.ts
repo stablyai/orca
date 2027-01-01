@@ -64,6 +64,7 @@ export function createLocalWorkerStartDispatch(
     assertWorkerFollowUpUnclaimed(db, followUp.of)
   }
   // No await from the native tab and claim checks through the Dispatch insert.
+  followUp?.assertReusable?.()
   const retained = followUp?.retainedChat
     ? prepareRetainedWorkerChat(
         runtime.parts.chats,

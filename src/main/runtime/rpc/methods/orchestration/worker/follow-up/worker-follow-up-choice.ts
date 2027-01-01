@@ -59,6 +59,7 @@ export type WorkerFollowUpPlacement = {
   earlierWork?: string
   reopen?: WorkerFollowUp['reopen']
   retainedChat?: WorkerFollowUp['retainedChat']
+  assertReusable?: WorkerFollowUp['assertReusable']
 }
 
 export async function chooseWorkerFollowUpPlacement(
@@ -106,12 +107,14 @@ export async function chooseWorkerFollowUpPlacement(
     refuseUnsettledWorkerTerminalRelease(resource)
     const handle = resource.terminal_handle
     const retainedChat = { resourceId: found.id, ownerDispatchId: found.owner_dispatch_id, handle }
-    refusePersonsRunningChat(db, handle, latest.id)
+    const assertReusable = () => refusePersonsRunningChat(db, handle, latest.id)
+    assertReusable()
     if (!released(resource) && wasOpen && chatTabOpen(db, resource)) {
       return {
         delivery: 'follow_up',
         worktreeId,
         terminal: handle,
+        assertReusable,
         ...(resource.ownership_state === 'owned' ? { retainedChat } : {})
       }
     }
@@ -120,6 +123,7 @@ export async function chooseWorkerFollowUpPlacement(
     return {
       delivery: 'reopened',
       worktreeId,
+      assertReusable,
       ...(chatAgent && (isTuiAgent(chatAgent) || customAcpLaunchSpecFor(chatAgent))
         ? { agent: chatAgent }
         : {}),
