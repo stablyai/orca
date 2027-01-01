@@ -9,14 +9,7 @@ import {
   runAgentCliUpdateRow,
   type AgentCliUpdateRow
 } from '../status-bar/updates/AgentCliUpdateList'
-import {
-  agentCliUpdateCardWait,
-  agentCliUpdateOfferKey,
-  dismissAgentCliUpdateCardOffer,
-  readAgentCliUpdateCardMemory,
-  subscribeAgentCliUpdateCardMemory,
-  type AgentCliUpdateCardMemory
-} from './agent-cli-update-card-offer'
+import { agentCliUpdateOfferKey } from './agent-cli-update-card-offer'
 import {
   agentCliUpdateRowKey,
   agentCliUpdateRowsByKey,
@@ -30,6 +23,7 @@ import { AgentCliUpdateToast } from './AgentCliUpdateToast'
 import type { AgentCliUpdateToastItem } from './AgentCliUpdateToastList'
 import { openAgentCliUpdateFailure } from './agent-cli-update-failure-modal'
 import { useAgentCliUpdateGroups } from './use-agent-cli-update-groups'
+import { useAgentCliUpdateOffer } from './use-agent-cli-update-offer'
 
 // Same pause as Orca's "you're up to date" card before it leaves on its own.
 const DONE_HIDE_MS = 3000
@@ -46,53 +40,24 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
   // A row Orca can only explain stays in the status bar list; a popup would offer nothing to do.
   const rows = useMemo(() => allRows.filter((row) => !row.update?.message), [allRows])
   const offerKeys = useMemo(() => rows.flatMap((row) => agentCliUpdateOfferKey(row) ?? []), [rows])
-  const [memory, setMemory] = useState<AgentCliUpdateCardMemory>(readAgentCliUpdateCardMemory)
-  const [clock, setClock] = useState(() => Date.now())
+  const { wait, dismissOffer } = useAgentCliUpdateOffer(offerKeys)
   const [session, setSession] = useState<RunSession | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [exiting, setExiting] = useState(false)
   const exitTimer = useRef<number | null>(null)
 
   const rowsByKey = useMemo(() => agentCliUpdateRowsByKey(allRows), [allRows])
-  const wait = useMemo(
-    () => agentCliUpdateCardWait(offerKeys, memory, clock),
-    [offerKeys, memory, clock]
-  )
   const targets = session?.targets ?? []
   const phases = targets.map((target) => targetPhase(target, rowsByKey))
   const view = session === null ? 'offer' : runView(phases)
   const offerRows = rows.filter((row) => row.update !== null)
   const visible = view !== 'offer' || (offerRows.length > 0 && wait === 0)
 
-  // Sync dismissal memory written in another window so acting there clears this card immediately.
-  useEffect(
-    () =>
-      subscribeAgentCliUpdateCardMemory((next) => {
-        setMemory(next)
-        setClock(Date.now())
-      }),
-    []
-  )
-
-  // Wakes the card once its daily wait is over; reads the real clock in case `clock` went stale.
-  useEffect(() => {
-    if (wait === null || wait === 0) {
-      return
-    }
-    const timer = window.setTimeout(
-      () => setClock(Date.now()),
-      agentCliUpdateCardWait(offerKeys, memory, Date.now()) ?? 0
-    )
-    return () => window.clearTimeout(timer)
-  }, [wait, offerKeys, memory])
-
   const close = useCallback(
     (shownKeys: readonly string[]): void => {
       const finish = (): void => {
         exitTimer.current = null
-        const next = dismissAgentCliUpdateCardOffer(shownKeys)
-        setMemory(next)
-        setClock(next.closedAt)
+        dismissOffer(shownKeys)
         setSession(null)
         setDetailsOpen(false)
         setExiting(false)
@@ -106,7 +71,7 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
         exitTimer.current = window.setTimeout(finish, EXIT_MS)
       }
     },
-    [prefersReducedMotion]
+    [prefersReducedMotion, dismissOffer]
   )
   useEffect(
     () => () => {
@@ -132,9 +97,7 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
   const startable = offerRows.filter(agentCliUpdateStartable)
   const hostLabels = new Map(groups.map((group) => [group.hostKey, group.label]))
   const startAll = (): void => {
-    const next = dismissAgentCliUpdateCardOffer(offerKeys)
-    setMemory(next)
-    setClock(next.closedAt)
+    dismissOffer(offerKeys)
     setSession({
       shownKeys: offerKeys,
       targets: runTargets(startable, hostLabels)
