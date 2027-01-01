@@ -129,6 +129,8 @@ export type StructuredAgentLaunchPart<L> = {
   launch: Omit<L, ComposedLaunchFields> & { release?: () => Promise<void> }
   /** The agent's environment, before the seal names the child. */
   env: Record<string, string>
+  /** Set only where neither `env` nor the project's environment has a value. */
+  envDefaults?: Readonly<Record<string, string>>
   /** See `SessionEnvLaunch`. */
   configDir?: string
   /** Agent-specific inherited keys to strip; composition adds the shared pane-identity keys. */
@@ -298,6 +300,7 @@ export function composeStructuredLaunch<L>(
         sessionId: identity.sessionId,
         spawnToken,
         env: resolved.env,
+        envDefaults: resolved.envDefaults,
         inheritedEnvToDelete: resolved.inheritedEnvToDelete,
         explicitLaunchEnv: resolved.explicitLaunchEnv,
         sessionEnv,

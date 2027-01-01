@@ -35,14 +35,16 @@ export function createChatCallerEvidence(
 
 /** Methods whose calling agent session the host reads: a launch, which it records in the caller's
  *  chat (older hosts ignore the evidence), a send, which must not start a stopped WSL distro for an
- *  agent, a bot's worker asking for its GitHub sign-in, and automation, item and connector post
- *  writes, which act for that session. */
+ *  agent, a bot's worker asking for its GitHub sign-in, the list of a bot's connectors, which says
+ *  more in its owner's turn, and automation, item and connector post writes, which act for that
+ *  session. */
 const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'agent.launch',
   'agent.launchReplay',
   'agent.send',
   'automation.create',
   'automation.update',
+  'bots.connectors',
   'bots.github.signIn',
   'bots.wishes.ask',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
@@ -73,7 +75,11 @@ const NAMES_CHAT_OR_TERMINAL: ReadonlySet<string> = new Set([
 ])
 
 function namesChatCaller(method: string): boolean {
-  return SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.')
+  return (
+    SESSION_EVIDENCE_METHODS.has(method) ||
+    method.startsWith('browser.') ||
+    method.startsWith('linear.')
+  )
 }
 
 function namesDesktopBridgeCaller(method: string): boolean {
