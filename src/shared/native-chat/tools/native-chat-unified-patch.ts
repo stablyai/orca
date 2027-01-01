@@ -182,7 +182,8 @@ export function unifiedPatchSections(text: string): {
     }
     // A removed "-- " and added "++ " can be the last two rows before the next @@.
     // Without ranges, keep using the following @@ to identify bare file headers.
-    const pairCompletesHunk = oldRemaining === 1 && newRemaining === 1
+    const pairCompletesHunk =
+      oldRemaining === 1 && newRemaining === 1 && !headerPairNamesOneFile(rows, index)
     if (
       isFileHeaderPair(rows, index) &&
       (!inHunk || (!pairCompletesHunk && (rows[index + 2] ?? '').startsWith('@@')))
@@ -245,6 +246,13 @@ function sectionChangeKind(section: Section): UnifiedPatchSection['changeKind'] 
   }
   // Only explicit Git headers prove moves; bare differing paths may compare directories.
   return section.fromGitHeader ? 'renamed' : 'edited'
+}
+
+/** One path on both sides, or none on one, is a file header even when the hunk counts are off. */
+function headerPairNamesOneFile(rows: readonly string[], index: number): boolean {
+  const oldPath = sourceHeaderPath(rows[index] ?? '')
+  const newPath = sourceHeaderPath(rows[index + 1] ?? '')
+  return oldPath === null || newPath === null || oldPath === newPath
 }
 
 /** `--- a/<path>` / `+++ b/<path>`, where the absent side is `/dev/null` and a
