@@ -30,6 +30,7 @@ import type {
   AgentPaneActivityRequest
 } from '#shared/agent-status/presentation/agent-list-status'
 import type { TitleBarOverlayColors } from '#shared/app-lifecycle/windows/title-bar-overlay-colors'
+import type { WindowNotchCutout } from '#shared/ui-chrome/window-notch-cutout'
 import type { AppMenuSelectionAction } from '#shared/ui-chrome/app-menu-selection-action'
 import type { PreloadApi } from '../../api-types'
 
@@ -228,6 +229,11 @@ export const uiClipboardAndWindowControlsApi = {
     const listener = (_event: Electron.IpcRendererEvent, isFullScreen: boolean) =>
       callback(isFullScreen)
     return subscribeToIpc('window:fullscreen-changed', listener)
+  },
+  onNotchCutoutChanged: (callback: (cutout: WindowNotchCutout | null) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, cutout: WindowNotchCutout | null) =>
+      callback(cutout)
+    return subscribeToIpc('window:notch-cutout-changed', listener)
   },
   onWindowWillMove: (callback: () => void): (() => void) => {
     const listener = () => callback()

@@ -13,6 +13,10 @@ import { installPrivilegedWindowNavigationPolicy } from './security/privileged-w
 import { attachWindowActivityRelay } from './main-window/main-window-activity'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
+import {
+  enterMacNotchFullScreen,
+  setMacNotchFullScreenEnabled
+} from './presentation/mac-notch-fullscreen'
 import { installBrowserClientPagesWhenHubLoads } from '../browser/hub/browser-hub-loader'
 import type { KeybindingOverrides } from '#shared/keybindings/types'
 import { installCompanionWindowZoom } from './companion-window-zoom'
@@ -275,7 +279,12 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   if (options.showOnReady !== false) {
     window.once('ready-to-show', () => {
       if (options.initialFullScreen && !isBackgroundLaunch()) {
-        window.setFullScreen(true)
+        if (process.platform === 'darwin' && settings?.macosNotchFullScreen === true) {
+          setMacNotchFullScreenEnabled(true)
+          void enterMacNotchFullScreen(window)
+        } else {
+          window.setFullScreen(true)
+        }
       } else if (options.initialMaximized && !isBackgroundLaunch()) {
         window.maximize()
       }

@@ -8,7 +8,11 @@ import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosu
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getTitlebarEntries } from './appearance-search'
-import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
+import {
+  getMenuBarIconEntries,
+  getNotchFullScreenEntries,
+  getSystemTrayEntries
+} from './appearance-system-presence-search'
 
 export function AppearanceInterfaceAdvancedSettings({
   settings,
@@ -27,11 +31,13 @@ export function AppearanceInterfaceAdvancedSettings({
   const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
   const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
   const menuBarIconEntry = getMenuBarIconEntries({ showMenuBarIcon: true })[0]
+  const notchFullScreenEntry = getNotchFullScreenEntries({ showNotchFullScreen: true })[0]
   const advancedEntries = [
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
+    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac }),
+    ...getNotchFullScreenEntries({ showNotchFullScreen: isDesktopMac })
   ]
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   if (isSearching && !matchesSettingsSearch(searchQuery, advancedEntries)) {
@@ -100,6 +106,32 @@ export function AppearanceInterfaceAdvancedSettings({
             )}
             checked={settings.showMenuBarIcon !== false}
             onChange={() => updateSettings({ showMenuBarIcon: settings.showMenuBarIcon === false })}
+          />
+        </SearchableSetting>
+      ) : null}
+
+      {isDesktopMac ? (
+        <SearchableSetting
+          title={t(
+            'settings.appearance.notchFullScreen.title',
+            'Use the area around the notch in full screen'
+          )}
+          description={notchFullScreenEntry?.description}
+          keywords={notchFullScreenEntry?.keywords}
+        >
+          <SettingsSwitchRow
+            label={t(
+              'settings.appearance.notchFullScreen.title',
+              'Use the area around the notch in full screen'
+            )}
+            description={t(
+              'settings.appearance.notchFullScreen.description',
+              'Use non-native full screen on macOS so Orca fills the space beside the camera housing. Leaves Orca in the current Space and keeps tabs clear of the notch.'
+            )}
+            checked={settings.macosNotchFullScreen === true}
+            onChange={() =>
+              updateSettings({ macosNotchFullScreen: settings.macosNotchFullScreen !== true })
+            }
           />
         </SearchableSetting>
       ) : null}

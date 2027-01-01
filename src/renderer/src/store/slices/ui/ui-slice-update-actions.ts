@@ -159,6 +159,8 @@ export function createUiUpdateActions(set: AppStoreSet, get: AppStoreGet): Parti
     },
     isFullScreen: false,
     setIsFullScreen: (v) => set({ isFullScreen: v }),
+    notchCutout: null,
+    setNotchCutout: (cutout) => set({ notchCutout: cutout }),
     browserDefaultUrl: null,
     setBrowserDefaultUrl: (url) => {
       void window.api.ui.set({ browserDefaultUrl: url }).catch(console.error)

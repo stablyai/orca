@@ -7,6 +7,7 @@ import type {
   ReadClipboardPasteContentOptions
 } from '../../../shared/clipboard/clipboard-paste-content'
 import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
+import type { WindowNotchCutout } from '../../../shared/ui-chrome/window-notch-cutout'
 import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import type {
   RichMarkdownContextMenuCommandPayload,
@@ -86,6 +87,7 @@ export type UiWindowApi = {
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ) => () => void
   onFullscreenChanged: (callback: (isFullScreen: boolean) => void) => () => void
+  onNotchCutoutChanged?: (callback: (cutout: WindowNotchCutout | null) => void) => () => void
   /** Fires when the user starts dragging the window (macOS/Windows). */
   onWindowWillMove?: (callback: () => void) => () => void
   minimize: () => void

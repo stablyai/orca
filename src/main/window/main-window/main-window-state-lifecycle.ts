@@ -11,6 +11,12 @@ import {
   showWindowWithoutStealingFocus
 } from '../activation/foreground-activation-policy'
 import { restoreMacFullScreen, type MacFullScreenRestore } from './mac-full-screen-restore'
+import {
+  enterMacNotchFullScreen,
+  isWindowInAnyFullScreen,
+  onWindowSimpleFullScreenChanged,
+  setMacNotchFullScreenEnabled
+} from '../presentation/mac-notch-fullscreen'
 import { MIN_HEIGHT, MIN_WIDTH, syncWindowChrome } from './main-window-visual-lifecycle'
 
 export type MainWindowStateLifecycle = {
@@ -95,6 +101,9 @@ export function installMainWindowStateLifecycle(args: {
     if (savedFullScreen && !isBackgroundLaunch() && !revealInBackground) {
       if (process.platform !== 'darwin') {
         mainWindow.setFullScreen(true)
+      } else if (nativeSettings?.getSettings().macosNotchFullScreen === true) {
+        setMacNotchFullScreenEnabled(true)
+        void enterMacNotchFullScreen(mainWindow)
       } else {
         fullScreenRestore = restoreMacFullScreen(mainWindow, () => windowClosing)
         fullScreenRestore.resume()
@@ -116,7 +125,7 @@ export function installMainWindowStateLifecycle(args: {
     }
     boundsTimer = setTimeout(() => {
       boundsTimer = null
-      if (windowClosing || mainWindow.isDestroyed() || mainWindow.isFullScreen()) {
+      if (windowClosing || mainWindow.isDestroyed() || isWindowInAnyFullScreen(mainWindow)) {
         return
       }
       // Persist maximized state and bounds atomically, including near-minimum rejection.
@@ -168,7 +177,7 @@ export function installMainWindowStateLifecycle(args: {
     }
     mainWindow.webContents.send('window:maximize-changed', false)
     // macOS emits unmaximize when a launch-maximized window enters fullscreen; keep the pre-fullscreen state.
-    if (mainWindow.isFullScreen()) {
+    if (isWindowInAnyFullScreen(mainWindow)) {
       return
     }
     const bounds = mainWindow.getBounds()
@@ -198,6 +207,18 @@ export function installMainWindowStateLifecycle(args: {
     mainWindow.webContents.send('window:fullscreen-changed', false)
   })
 
+  const disposeSimpleFullScreenListener = onWindowSimpleFullScreenChanged(
+    mainWindow,
+    (isFullScreen) => {
+      if (!windowClosing) {
+        void nativeSettings?.requestCoreWrite({
+          kind: 'ui',
+          updates: { windowFullScreen: isFullScreen }
+        })
+      }
+    }
+  )
+
   const resumeBoundsPersistence = (): void => {
     windowClosing = false
     // A focus or unlock skipped during the cancelled quit won't repeat while the window stays key.
@@ -207,6 +228,7 @@ export function installMainWindowStateLifecycle(args: {
     clearInitialRevealFallbackTimer,
     dispose: () => {
       app.removeListener('before-quit', freezeBoundsOnQuit)
+      disposeSimpleFullScreenListener()
       fullScreenRestore?.dispose()
     },
     freezeBoundsOnQuit,

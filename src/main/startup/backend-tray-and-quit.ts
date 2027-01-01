@@ -9,6 +9,7 @@ import {
   setBackendTrayAndQuitBridge,
   syncMacMenuBarIcon
 } from './main-window/main-window-actions'
+import { setMacNotchFullScreenEnabled } from '../window/presentation/mac-notch-fullscreen'
 
 export type BackendTrayAndQuitSupervisor = BackendRuntimeControlClient & {
   getConnectionState(): BackendConnectionState
@@ -38,6 +39,9 @@ export function installBackendTrayAndQuit(options: {
     if ('showMenuBarIcon' in updates) {
       hangWatchdog?.setMenuBarIconSetting(settings.showMenuBarIcon !== false)
       syncMacMenuBarIcon(settings.showMenuBarIcon !== false)
+    }
+    if ('macosNotchFullScreen' in updates) {
+      setMacNotchFullScreenEnabled(settings.macosNotchFullScreen === true)
     }
   })
 
@@ -96,6 +100,7 @@ export function installBackendTrayAndQuit(options: {
       }
       settingsSnapshotReceived = true
       hangWatchdog?.setMenuBarIconSetting(settings.showMenuBarIcon !== false)
+      setMacNotchFullScreenEnabled(settings.macosNotchFullScreen === true)
       const create = pendingTrayCreate
       pendingTrayCreate = null
       create?.()

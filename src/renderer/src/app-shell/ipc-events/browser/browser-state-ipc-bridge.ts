@@ -73,6 +73,12 @@ export function registerBrowserStateIpcBridge(unsubs: (() => void)[]): void {
       useAppStore.getState().setIsFullScreen(isFullScreen)
     })
   )
+  const unsubscribeNotchCutout = window.api.ui.onNotchCutoutChanged?.((cutout) => {
+    useAppStore.getState().setNotchCutout(cutout)
+  })
+  if (unsubscribeNotchCutout) {
+    unsubs.push(unsubscribeNotchCutout)
+  }
   unsubs.push(
     window.api.browser.onGuestLoadFailed(({ browserPageId, loadError }) => {
       useAppStore.getState().updateBrowserPageState(browserPageId, {

@@ -38,6 +38,10 @@ import {
 } from './main-window-menu-state'
 import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
+import {
+  setMacNotchFullScreenEnabled,
+  toggleWindowFullScreen
+} from '../../window/presentation/mac-notch-fullscreen'
 
 let windowMenuRegistryWired = false
 const focusListenersByWebContentsId = new Map<number, () => void>()
@@ -106,6 +110,7 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
     throw new Error('Store must be initialized before menu')
   }
   await setMainUiLanguage(settingsSource.getSettings().uiLanguage)
+  setMacNotchFullScreenEnabled(settingsSource.getSettings().macosNotchFullScreen === true)
   logStartupMilestone('i18n-ready')
   wireWindowMenuRegistrySync()
   registerAppMenu({
@@ -153,6 +158,14 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
     },
     onToggleRightSidebar: () => {
       sendToFocusedFullWindow('ui:toggleRightSidebar')
+    },
+    isMacNotchFullScreenEnabled: () => settingsSource.getSettings().macosNotchFullScreen === true,
+    onToggleFullScreen: (targetWindow) => {
+      const win =
+        targetWindow instanceof BrowserWindow ? targetWindow : BrowserWindow.getFocusedWindow()
+      if (win && !win.isDestroyed()) {
+        toggleWindowFullScreen(win, settingsSource.getSettings().macosNotchFullScreen === true)
+      }
     },
     onToggleAppearance: (key) => {
       if (key === 'statusBarVisible') {

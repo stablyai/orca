@@ -166,6 +166,7 @@ export function buildDefaultSettings(args: {
     sourceControlCompareAgainstUpstream: false,
     prAutoRefresh: 'default',
     showTitlebarAppName: true,
+    macosNotchFullScreen: false,
     linuxTilingWindowMode: false,
     showTasksButton: true,
     showAutomationsButton: true,

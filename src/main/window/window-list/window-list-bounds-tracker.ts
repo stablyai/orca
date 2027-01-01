@@ -9,6 +9,10 @@ import type { WindowRect } from '../presentation/window-bounds-validation'
 import type { WindowListMetadata } from './window-list-metadata'
 import { displayForBounds } from './window-list-restore-plan'
 import {
+  isWindowInAnyFullScreen,
+  onWindowSimpleFullScreenChanged
+} from '../presentation/mac-notch-fullscreen'
+import {
   minimumSizeForAppWindowKind,
   type PersistedWindowDisplay,
   type PersistedWindowRecord,
@@ -43,7 +47,7 @@ export function resolvePrimaryFullScreenDisplayId(
     return null
   }
   const isFullScreen =
-    safeReadWindowFlag(() => primaryWindow.isFullScreen()) || tracked?.fullScreen === true
+    safeReadWindowFlag(() => isWindowInAnyFullScreen(primaryWindow)) || tracked?.fullScreen === true
   if (!isFullScreen) {
     return null
   }
@@ -201,7 +205,8 @@ export function createTrackedWindowState(options: {
   const { entry, seed, saveDebounceMs, isFrozen, onPainted, onChanged } = options
   const { window, kind } = entry
   const maximized = safeReadWindowFlag(() => window.isMaximized()) || seed?.maximized === true
-  const fullScreen = safeReadWindowFlag(() => window.isFullScreen()) || seed?.fullScreen === true
+  const fullScreen =
+    safeReadWindowFlag(() => isWindowInAnyFullScreen(window)) || seed?.fullScreen === true
   const initialBounds =
     maximized || fullScreen
       ? (seed?.bounds ?? readValidWindowBounds(window, kind))
@@ -238,7 +243,7 @@ export function createTrackedWindowState(options: {
       if (
         window.isDestroyed() ||
         safeReadWindowFlag(() => window.isMinimized()) ||
-        safeReadWindowFlag(() => window.isFullScreen()) ||
+        safeReadWindowFlag(() => isWindowInAnyFullScreen(window)) ||
         safeReadWindowFlag(() => window.isMaximized())
       ) {
         return
@@ -258,6 +263,7 @@ export function createTrackedWindowState(options: {
       window.off('unmaximize', onUnmaximize)
       window.off('enter-full-screen', onEnterFullScreen)
       window.off('leave-full-screen', onLeaveFullScreen)
+      disposeSimpleFullScreenListener()
       window.off('close', onClose)
     }
   }
@@ -273,7 +279,7 @@ export function createTrackedWindowState(options: {
         isFrozen() ||
         window.isDestroyed() ||
         safeReadWindowFlag(() => window.isMinimized()) ||
-        safeReadWindowFlag(() => window.isFullScreen()) ||
+        safeReadWindowFlag(() => isWindowInAnyFullScreen(window)) ||
         safeReadWindowFlag(() => window.isMaximized())
       ) {
         return
@@ -314,7 +320,11 @@ export function createTrackedWindowState(options: {
   }
 
   const onUnmaximize = (): void => {
-    if (isFrozen() || window.isDestroyed() || safeReadWindowFlag(() => window.isFullScreen())) {
+    if (
+      isFrozen() ||
+      window.isDestroyed() ||
+      safeReadWindowFlag(() => isWindowInAnyFullScreen(window))
+    ) {
       return
     }
     tracked.maximized = false
@@ -357,6 +367,13 @@ export function createTrackedWindowState(options: {
   window.on('unmaximize', onUnmaximize)
   window.on('enter-full-screen', onEnterFullScreen)
   window.on('leave-full-screen', onLeaveFullScreen)
+  const disposeSimpleFullScreenListener = onWindowSimpleFullScreenChanged(window, (active) => {
+    if (active) {
+      onEnterFullScreen()
+    } else {
+      onLeaveFullScreen()
+    }
+  })
   window.on('close', onClose)
 
   return tracked
