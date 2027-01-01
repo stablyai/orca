@@ -270,7 +270,7 @@ export function BotItemRowsWindow({
   // The row an arrow moved to: drawn, then focused as it mounts (scrolled to, unless `quiet`).
   // Focus somewhere in the group: the end's Shift+Tab entry steps aside.
   const [focusWithin, setFocusWithin] = useState(false)
-  const focusRecovery = useBotItemRowFocusRecovery(container, items, all, disabled)
+  const focusRecovery = useBotItemRowFocusRecovery(container, items, all, disabled, searchArrows)
   const [target, setTarget] = useState<
     (RowPick & { quiet?: boolean; edge?: BotItemRowEdge }) | null
   >(null)
@@ -390,6 +390,7 @@ export function BotItemRowsWindow({
         aria-rowcount={all ? undefined : count}
         className="-mb-0.5"
         onKeyDown={onKeyDown}
+        onPointerDown={focusRecovery.onPointerDown}
         onFocus={(event) => {
           setFocusWithin(true)
           focusRecovery.onFocus(event)

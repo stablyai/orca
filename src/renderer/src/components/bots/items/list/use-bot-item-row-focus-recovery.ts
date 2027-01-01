@@ -33,13 +33,17 @@ export function useBotItemRowFocusRecovery(
   container: React.RefObject<HTMLDivElement | null>,
   items: readonly BotItem[],
   enabled: boolean,
-  disabled: boolean
+  disabled: boolean,
+  searching: boolean
 ): {
   onFocus: (event: React.FocusEvent<HTMLDivElement>) => void
   onBlur: (event: React.FocusEvent<HTMLDivElement>) => void
+  onPointerDown: () => void
 } {
   const heldRef = useRef<HeldRowControl | null>(null)
   const prevItemsRef = useRef<readonly BotItem[]>([])
+  // Outside search, a row finished with the mouse doesn't pass focus to the next one.
+  const byKeyboardRef = useRef(false)
   const leaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const focusedAtRender = typeof document === 'undefined' ? null : document.activeElement
 
@@ -72,7 +76,13 @@ export function useBotItemRowFocusRecovery(
     if (next) {
       heldRef.current = next
       prevItemsRef.current = items
+      byKeyboardRef.current = next.control.matches(':focus-visible')
     }
+  }
+
+  // A click on the control Tab had focused keeps its :focus-visible and sends no new focus event.
+  const onPointerDown = (): void => {
+    byKeyboardRef.current = false
   }
 
   const onBlur = (event: React.FocusEvent<HTMLDivElement>): void => {
@@ -112,6 +122,7 @@ export function useBotItemRowFocusRecovery(
       return
     }
     const dropped =
+      (searching || byKeyboardRef.current) &&
       focusedAtRender === held.control &&
       focusedAtRender !== document.activeElement &&
       focusFellToNothing()
@@ -150,11 +161,11 @@ export function useBotItemRowFocusRecovery(
     prevItemsRef.current = heldRef.current ? items : []
   })
 
-  return { onFocus, onBlur }
+  return { onFocus, onBlur, onPointerDown }
 }
 
-/** An empty group has no surviving row. Keep focus in the panel or return it to active search. */
-export function useEmptyGroupFocus(
+/** Returns focus to the search box when a focused search group empties and drops focus to the page. */
+export function useEmptySearchGroupFocus(
   section: React.RefObject<HTMLElement | null>,
   list: React.RefObject<HTMLDivElement | null>,
   searching: boolean,
@@ -166,16 +177,16 @@ export function useEmptyGroupFocus(
     const prev = prevSection.current
     prevSection.current = section.current
     if (
+      searching &&
       !present &&
       prev?.contains(focusedAtRender) &&
       !focusedAtRender?.isConnected &&
       focusFellToNothing()
     ) {
-      const panel = list.current?.closest<HTMLElement>('[data-bot-items-scroller]')
-      const target = searching
-        ? panel?.querySelector<HTMLInputElement>('[data-bot-items-search-input]')
-        : panel
-      target?.focus({ preventScroll: true })
+      list.current
+        ?.closest('[data-bot-items-scroller]')
+        ?.querySelector<HTMLInputElement>('[data-bot-items-search-input]')
+        ?.focus({ preventScroll: true })
     }
   }, [searching, present, focusedAtRender, section, list])
 }
