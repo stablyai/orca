@@ -35,7 +35,7 @@ import {
 } from './native-chat-pane-file-drop'
 
 /** Read the mounted composer’s claim at event time so guard changes apply to the current drag. */
-export type NativeChatPaneDropRegistration = {
+type NativeChatPaneDropRegistration = {
   getClaim: () => NativeChatPaneDropClaim
   destinationKey: string
   focusScopeKey?: string

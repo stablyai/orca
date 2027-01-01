@@ -43,7 +43,7 @@ const EMAIL_PATTERN =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@(?!\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?(?![A-Za-z0-9.-]))[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![A-Za-z0-9-]|\.[A-Za-z0-9])/g
 const REDACTED_TAG_PATTERN = /\[redacted(?::[^\]]+)?\]/g
 
-export const ANTIGRAVITY_AUTH_UNREACHABLE_MESSAGE =
+const ANTIGRAVITY_AUTH_UNREACHABLE_MESSAGE =
   "Antigravity couldn't reach Google to verify your sign-in."
 
 /** Signals that agy's -32000 came from a transient network error while refreshing Google OAuth. */
@@ -58,7 +58,7 @@ export class AntigravityOAuthNetworkError extends Error {
   }
 }
 
-export type AntigravityAcpLogTarget = { kind: 'file'; path: string } | { kind: 'dir'; path: string }
+type AntigravityAcpLogTarget = { kind: 'file'; path: string } | { kind: 'dir'; path: string }
 
 function sanitizeNetworkCause(raw: string): string {
   const bounded = sliceAtCodeUnitLimit(raw, MAX_RAW_CAUSE_CHARS)
@@ -131,7 +131,7 @@ function readGoFlagValue(
 }
 
 /** Resolves where `agy acp` writes its server log for this launch's flags and environment. */
-export function resolveAntigravityAcpLogTarget(input: {
+function resolveAntigravityAcpLogTarget(input: {
   args: readonly string[]
   cwd: string
   env: Readonly<Record<string, string | undefined>>

@@ -23,7 +23,7 @@ type SendFields<Fields> = Prettify<
 >
 
 /** Unlisted wrappers (record/tuple/lazy/intersection) retain the shipped z.output fallback. */
-export type RpcSendInput<Schema> =
+type RpcSendInput<Schema> =
   Schema extends z.ZodOptional<infer Inner>
     ? RpcSendInput<Inner> | undefined
     : Schema extends z.ZodDefault<infer Inner>
@@ -51,6 +51,7 @@ export type RpcSendInput<Schema> =
 type ParamsMayBeMissing =
   | 'agentSession.restartResumable'
   | 'automation.list'
+  | 'bots.agentChoices'
   | 'diagnostics.memory'
   | 'jira.searchUsers'
   | 'preflight.check'
@@ -61,11 +62,11 @@ type ParamsMayBeMissing =
   | 'runtime.automaticWork.resume'
   | 'status.get'
 
-/** The params a client may send for `Method`; `void` for the methods that take none. */
+/** The params a client may send for `Method`; for the methods that take none, nothing, which the host never reads. */
 export type RpcSendParams<Method extends RpcMethodName> =
   | ((typeof RPC_PARAMS_BY_METHOD)[Method] extends z.ZodType
       ? RpcSendInput<(typeof RPC_PARAMS_BY_METHOD)[Method]>
-      : void)
+      : void | null)
   | (Method extends ParamsMayBeMissing ? undefined : never)
 
 /** `satisfies` this where the client holds `Field` as looser than its schema, and only the host checks it. */

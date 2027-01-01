@@ -7,14 +7,14 @@ import type {
   ProjectSecretDeclaration
 } from '../project-config-types'
 
-export type ProjectConfigLayerInputs = {
+type ProjectConfigLayerInputs = {
   builtIn?: ProjectConfig
   orcaYaml?: ProjectConfig
   hostDefaults?: ProjectConfig
   projectOverride?: ProjectConfig
 }
 
-export type ResolvedProjectConfigSources = {
+type ResolvedProjectConfigSources = {
   mcpServers: Record<string, ProjectConfigSource>
   disabledSkills: Record<string, ProjectConfigSource>
   agentDefaults: Partial<Record<keyof ProjectAgentDefaults, ProjectConfigSource>>
@@ -22,7 +22,7 @@ export type ResolvedProjectConfigSources = {
   secretDeclarations: Record<string, ProjectConfigSource>
 }
 
-export type ResolvedProjectConfig = {
+type ResolvedProjectConfig = {
   effective: {
     mcpServers: Record<string, ProjectMcpServerOverride>
     disabledSkills: Record<string, boolean>

@@ -57,7 +57,7 @@ export function chatReplyFollowUp(runtime: OrcaRuntimeService): StructuredMailFo
 }
 
 /** The reader a chat is, for `replyFollowUp`; undefined when Orca can no longer name its party. */
-export function chatReader(
+function chatReader(
   db: OrchestrationDb,
   sessionId: string
 ): { party: OrchestrationCallerIdentity; sessionId: string } | undefined {
@@ -74,7 +74,7 @@ export function chatReader(
 /** The mail `reply` sends instead when it refuses this replier: null when it accepts. A reply that lands
  *  in a bot's chat comes from the bot a request went to, the party the mail went to, or the bot's own
  *  worker. Every `[Reply:]` hint asks this too. */
-export function refusedReplyFollowUp(
+function refusedReplyFollowUp(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   original: MessageRow,
@@ -82,15 +82,18 @@ export function refusedReplyFollowUp(
 ): ReportFollowUpAction | null {
   const request = db.botRequests.getBotRequest(original.id)
   const senderSession = parseOrcaSessionAddress(original.from_handle)
-  const senderBot = senderSession ? botOfSession(runtime.bots, senderSession) : null
+  const senderBot = senderSession ? botOfSession(runtime.parts.bots.records, senderSession) : null
   if (request) {
-    const replierBot = replier.sessionId ? botOfSession(runtime.bots, replier.sessionId) : null
+    const replierBot = replier.sessionId
+      ? botOfSession(runtime.parts.bots.records, replier.sessionId)
+      : null
     if (replierBot?.id === request.to_bot_id) {
       return null
     }
   } else if (senderBot) {
     const creator = creatorSession(db, replier.identity).sessionId
-    const ownWorker = creator !== null && botOfSession(runtime.bots, creator)?.id === senderBot.id
+    const ownWorker =
+      creator !== null && botOfSession(runtime.parts.bots.records, creator)?.id === senderBot.id
     // The mail's reader: its own address, or the Run it coordinates or the Dispatch it holds.
     const reader =
       replier.identity.address === original.to_handle ||
@@ -107,7 +110,7 @@ export function refusedReplyFollowUp(
 }
 
 /** Who runs a printed `[Reply:]` hint: the mail's reader (a chat's own party), declaring the mail's address. */
-export function hintReplier(
+function hintReplier(
   runtime: OrcaRuntimeService,
   message: MessageRow,
   reader: { party: OrchestrationCallerIdentity; sessionId: string } | undefined

@@ -1,14 +1,14 @@
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { z } from 'zod'
 import type { OrchestrationMethodAccessDeclaration } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { toSafeDisplayBlock } from '../../../../../shared/text/display-text-safety'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayBlock } from '#shared/text/display-text-safety'
 import {
   RemoteRuntimeClientError,
   type RemoteRuntimePairingStage
-} from '../../../../../shared/remote-runtime/remote-runtime-client-error'
-import { isRemoteServerUnreachable } from './remote-server-unreachable'
+} from '#shared/remote-runtime/remote-runtime-client-error'
+import { isIdleStopRefusal, isRemoteServerUnreachable } from './remote-server-unreachable'
 import { OrchestrationError } from '../../orchestration-error'
 import { UnsentRequestError } from '../unsent-request-error'
 import { serverAnswered } from './remote-owed-actions'
@@ -110,6 +110,9 @@ const BEFORE_AUTHENTICATED: ReadonlySet<RemoteRuntimePairingStage> = new Set([
 export function failedBeforeSending(error: unknown): boolean {
   return (
     error instanceof UnsentRequestError ||
+    // This Orca refused to send to a server that is too old.
+    (error instanceof OrchestrationError && error.code === 'runtime_compat_block') ||
+    isIdleStopRefusal(error) ||
     (error instanceof RemoteRuntimeClientError &&
       error.pairingStage !== undefined &&
       BEFORE_AUTHENTICATED.has(error.pairingStage))
@@ -125,7 +128,7 @@ export function errorData(error: unknown): Record<string, unknown> | undefined {
 }
 
 /** What the server's answer says that this Orca says otherwise. */
-export type ServerTerms = {
+type ServerTerms = {
   server: string
   forward?: RemoteForwardKey
   /** The link the call went under: the server's Run for it is this Orca's Run here. */

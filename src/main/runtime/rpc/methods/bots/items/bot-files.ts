@@ -34,7 +34,7 @@ export async function admitBotItemFiles(
   // The attachment store and its claims come up with the structured chat host.
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   assertFitsWithFiles(getAgentSessionAttachmentStore()?.rootDir, text, files)
-  const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === item.ownerBotId)
   try {
     return await admitBotItemCommentAttachments(
       {

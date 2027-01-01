@@ -6,8 +6,8 @@ import {
   getProviderAccountsOwnerKey,
   type ProviderAccountsSnapshot
 } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { RateLimitRuntimeTarget } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { RateLimitRuntimeTarget } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStore } from '../../../store/index'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import type { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCredits'

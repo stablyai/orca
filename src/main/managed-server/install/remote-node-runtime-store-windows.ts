@@ -34,7 +34,7 @@ export function hostRuntimeStoreInventoryCommand(
     : runtimeStoreInventoryCommand(host, remoteHome)
 }
 
-export function windowsRuntimeStoreInventoryCommand(root: string): string {
+function windowsRuntimeStoreInventoryCommand(root: string): string {
   const fail = `Write-Output ${powerShellLiteral(REFS_ERR)}; exit 0`
   return powerShellCommand(
     [

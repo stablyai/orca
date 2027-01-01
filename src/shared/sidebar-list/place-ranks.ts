@@ -1,4 +1,4 @@
-export type RankedRow = { readonly id: string; readonly rank?: number }
+type RankedRow = { readonly id: string; readonly rank?: number }
 
 /**
  * The rank changes that put the rows of `order` into the places they hold among `every` row, which

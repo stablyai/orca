@@ -4,7 +4,7 @@
 // command there. Both ends of the format live here.
 
 /** The last record: a wrapper that never reads it got a partial or failed answer and runs nothing. */
-export const MCP_ENV_END = 'ORCA_MCP_ENV_END'
+const MCP_ENV_END = 'ORCA_MCP_ENV_END'
 
 /** `env` as `orca mcp env` prints it. Saved values never hold NUL (the host list refuses one). */
 export function encodeMcpEnvPairs(env: Readonly<Record<string, string>>): string {
@@ -18,7 +18,7 @@ export function encodeMcpEnvPairs(env: Readonly<Record<string, string>>): string
  * <command> <args…>` (workspace empty for none, which the launch chose the server by). It has no single quote or newline, so every shell
  * and config format carries it as one literal string.
  */
-export const MCP_ENV_WRAPPER_SCRIPT = [
+const MCP_ENV_WRAPPER_SCRIPT = [
   // The pairs are collected first and exported only after the end record, so a saved name that
   // matches one of the wrapper's own variables can't change how it reads the rest. The fetch reads
   // no stdin: that is the agent's request pipe, which belongs to the server it execs.

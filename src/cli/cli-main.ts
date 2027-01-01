@@ -26,6 +26,8 @@ import { cliErrorCode, reportCliError } from './output/cli-error'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
 import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orchestration-recovery-command'
@@ -46,7 +48,7 @@ import { CLI_GLOBAL_FLAGS, CLI_GLOBAL_VALUE_FLAGS } from '#shared/cli/cli-argume
 import {
   closeAdmittedEnvironmentStore,
   useInlineEnvironmentStoreForCli
-} from '../shared/remote-runtime/host-store/runtime-environment-store-execution'
+} from '#shared/remote-runtime/host-store/runtime-environment-store-execution'
 
 const COMMAND_PATHS = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
 
@@ -314,9 +316,7 @@ const AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS = 30_000
 async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
   try {
     const client = new (await loadRuntimeClientClass())(undefined, AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS)
-    const response = await client.call<{
-      tmux: { stdout: string; stderr: string; exitCode: number }
-    }>(
+    const response = await client.call<RpcResultByMethod['agentTeams.tmuxCompat']>(
       'agentTeams.tmuxCompat',
       {
         teamId: process.env.ORCA_AGENT_TEAMS_TEAM_ID,
@@ -324,7 +324,7 @@ async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
         envPane: process.env.TMUX_PANE,
         cwd: process.cwd(),
         argv
-      },
+      } satisfies RpcSendParamsExcept<'agentTeams.tmuxCompat', 'teamId' | 'token' | 'envPane'>,
       { timeoutMs: AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS }
     )
     process.stdout.write(response.result.tmux.stdout)

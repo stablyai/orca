@@ -7,6 +7,9 @@ import { readUnderscoreEmphasisOpener } from './terminal-http-url-extraction'
 
 const GITHUB_PR_PATH_MARKER = '/pull/'
 const TERMINAL_SGR_PATTERN = /\x1b\[[0-?]*[ -/]*m/g
+const STYLED_PR_PATH_MARKER = new RegExp(
+  GITHUB_PR_PATH_MARKER.split('').join(`(?:${TERMINAL_SGR_PATTERN.source})*`)
+)
 const TERMINAL_CURSOR_CONTROL_PATTERN = /[\x08\x0b\x0c]/g
 const TERMINAL_CONTROL_GUARD = '\ufffd'
 const TERMINAL_WHITESPACE_PATTERN = /\s/g
@@ -208,7 +211,12 @@ export function createTerminalGitHubPRLinkDetector(): (data: string) => Terminal
     const rawCombined = carry ? carry + data : data
 
     // Skip multi-pass normalization when the chunk cannot contain a PR URL.
-    if (!rawCombined.includes(GITHUB_PR_PATH_MARKER)) {
+    if (
+      !rawCombined.includes(GITHUB_PR_PATH_MARKER) &&
+      (!rawCombined.includes('\x1b') ||
+        !rawCombined.includes('://') ||
+        !STYLED_PR_PATH_MARKER.test(rawCombined))
+    ) {
       carry = getPotentialGitHubPRCarry(rawCombined)
       return []
     }

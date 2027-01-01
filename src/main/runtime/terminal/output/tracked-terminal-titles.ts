@@ -10,7 +10,7 @@ import {
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { TitleDisplayClear } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 
-export type TrackedTerminalTitlesHost = {
+type TrackedTerminalTitlesHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getLeaves(ptyId: string): readonly RuntimeLeafRecord[]
   getTracker(ptyId: string): RuntimePtyTitleTrackerEntry['tracker'] | undefined

@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
 import { runtimeEnvironmentById } from '../runtime-environment-catalog-index'
-import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 
 export const wslHostConnectKeys = ['settings', 'runtimeEnvironments', 'wslHostStatuses'] as const
 type WslHostSlice = Pick<AppState, (typeof wslHostConnectKeys)[number]>
@@ -10,7 +10,7 @@ type WslHostSlice = Pick<AppState, (typeof wslHostConnectKeys)[number]>
 const NOT_DIALED_STATES = new Set(['idle', 'closed'])
 
 // Only a saved WSL host with the switch off can refuse the pane until Ready.
-export function selectWslHostRefusingUntilReady(
+function selectWslHostRefusingUntilReady(
   state: WslHostSlice,
   environmentId: string | null | undefined
 ): boolean {

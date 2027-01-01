@@ -6,7 +6,7 @@ import type { LarkWsConnectionState, LarkWsHistoryEntry } from './lark-ws-manage
 const MAX_HISTORY_ENTRIES = 20
 const MAX_API_ERRORS = 20
 
-export type LarkDiagnosticsInput = {
+type LarkDiagnosticsInput = {
   region: LarkRegion
   appId: string
   wsState: LarkWsConnectionState
@@ -17,7 +17,7 @@ export type LarkDiagnosticsInput = {
   platform?: NodeJS.Platform
 }
 
-export type LarkDiagnosticsBundle = {
+type LarkDiagnosticsBundle = {
   region: LarkRegion
   orcaVersion: string
   platform: string

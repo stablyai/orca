@@ -2,6 +2,7 @@ import { getMediaLibraryPermissionsAsync, PermissionStatus } from 'expo-image-pi
 import { useMemo } from 'react'
 import { Platform } from 'react-native'
 import { saveImageToPhotos, shareFile } from '../../../modules/orca-mobile-web-shell/src/index'
+import { filePreviewExtension, filePreviewForPath } from '#shared/file-preview/file-preview-kind'
 import { mobileFileMediaMime } from '../../files/media/mobile-file-media'
 import { fileShareParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { videoSaveParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-video-save-verb'
@@ -11,6 +12,41 @@ import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-fi
 
 // Android's share intent needs a type; iOS reads it from the file's extension.
 const UNKNOWN_FILE_MIME = 'application/octet-stream'
+
+// Types the preview and media tables lack.
+const OTHER_SHARED_FILE_MIME_TYPES: Readonly<Record<string, string>> = {
+  '.txt': 'text/plain',
+  '.log': 'text/plain',
+  '.md': 'text/markdown',
+  '.markdown': 'text/markdown',
+  '.csv': 'text/csv',
+  '.json': 'application/json',
+  '.html': 'text/html',
+  '.htm': 'text/html',
+  '.xml': 'application/xml',
+  '.yaml': 'text/yaml',
+  '.yml': 'text/yaml',
+  '.zip': 'application/zip',
+  '.gz': 'application/gzip',
+  '.tar': 'application/x-tar',
+  '.7z': 'application/x-7z-compressed',
+  '.rar': 'application/vnd.rar',
+  '.heic': 'image/heic',
+  '.heif': 'image/heif',
+  '.tif': 'image/tiff',
+  '.tiff': 'image/tiff'
+}
+
+// Expo's file.type is empty on Android when the name has spaces or non-ASCII characters.
+function sharedFileMimeType(file: { type: string; name: string }): string {
+  return (
+    file.type ||
+    filePreviewForPath(file.name)?.mimeType ||
+    mobileFileMediaMime(file.name) ||
+    OTHER_SHARED_FILE_MIME_TYPES[filePreviewExtension(file.name)] ||
+    UNKNOWN_FILE_MIME
+  )
+}
 
 // Serves native.file.share: the system share sheet (Save to Files on iOS) for any workspace file up to the download cap.
 export function createNativeFileSharer(
@@ -25,7 +61,7 @@ export function createNativeFileSharer(
     readClient,
     isFocused,
     // The image share's native code takes any file: iOS hands the URL to the activity sheet, Android sends the content URI.
-    present: (uri, file) => shareFile(uri, file.type || UNKNOWN_FILE_MIME)
+    present: (uri, file) => shareFile(uri, sharedFileMimeType(file))
   })
   return {
     serve: async (params: unknown): Promise<Record<string, never>> => {

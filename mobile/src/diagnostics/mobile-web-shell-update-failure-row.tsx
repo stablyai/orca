@@ -12,7 +12,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 type Line = { readonly hostId: string; readonly text: string }
 
 // Ignore orphaned records from hosts no longer paired; they have no host name to display.
-export function updateFailureLines(
+function updateFailureLines(
   failures: readonly MobileWebShellUpdateFailure[],
   hosts: readonly { id: string; name: string }[],
   now: number

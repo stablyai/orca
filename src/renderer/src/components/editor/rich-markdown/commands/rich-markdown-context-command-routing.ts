@@ -1,10 +1,11 @@
 import type { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
-import type { RichMarkdownContextMenuCommandPayload } from '../../../../../../shared/editor/markdown/rich-markdown-context-menu'
+import type { RichMarkdownContextMenuCommandPayload } from '#shared/editor/markdown/rich-markdown-context-menu'
 import {
   runRichMarkdownTableAction,
   type RichMarkdownTableAction
 } from '../tables/rich-markdown-table-actions'
+import { toggleRichMarkdownChecklist } from '../tables/rich-markdown-cell-checkbox-toggle'
 
 export function isRichMarkdownTableContextCommand(
   command: RichMarkdownContextMenuCommandPayload['command']
@@ -36,10 +37,13 @@ export function runRichMarkdownContextCommand({
     try {
       const clickPosition = editor.view.posAtCoords({ left: payload.x, top: payload.y })?.pos
       const selection = editor.state.selection
-      if (
+      const clickInSelection =
         clickPosition !== undefined &&
-        (selection.empty || clickPosition < selection.from || clickPosition > selection.to)
-      ) {
+        !selection.empty &&
+        selection.ranges.some(
+          (range) => clickPosition >= range.$from.pos && clickPosition <= range.$to.pos
+        )
+      if (clickPosition !== undefined && !clickInSelection) {
         editor.view.dispatch(
           editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(clickPosition)))
         )
@@ -95,7 +99,7 @@ export function runRichMarkdownContextCommand({
       editor.chain().focus().toggleOrderedList().run()
       return
     case 'task-list':
-      editor.chain().focus().toggleTaskList().run()
+      toggleRichMarkdownChecklist(editor)
       return
     case 'image':
       pickImage()

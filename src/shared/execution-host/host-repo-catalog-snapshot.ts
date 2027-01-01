@@ -18,7 +18,7 @@ export type HostRepoCatalogSnapshotRepo = Pick<
 >
 
 /** A folder workspace the host listed, by its id and its folder on the host. */
-export type HostFolderWorkspaceCatalogSnapshotEntry = {
+type HostFolderWorkspaceCatalogSnapshotEntry = {
   id: string
   folderPath: string
   connectionId?: string

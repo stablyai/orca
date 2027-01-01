@@ -4,7 +4,7 @@ import { canonicalAgentSessionDigest } from '../../agent-session/lifecycle/opera
 import { parseAgentSessionOperationTimestamp } from '../../agent-session/lifecycle/operations/agent-session-host-authority'
 
 /** Digest launch behavior, excluding its operation ID and mutable host settings; changed defaults must not conflict with an honest retry. */
-export type AgentLaunchFingerprintInput = {
+type AgentLaunchFingerprintInput = {
   agent: string
   target:
     | { kind: 'existing'; worktree: string }

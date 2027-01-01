@@ -1,9 +1,9 @@
 // The phone's chat for one of a teammate's chats with a shared agent: the regular native chat
 // controller and composer, on the client to the agent's host. There is no workspace, terminal or tab
 // around it; the chat is the page.
-import { AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
-import { isStructuredAgentId } from '../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Constants from 'expo-constants'
 import { DEFAULT_LINK_OPEN_MODE, loadLinkOpenMode } from '../../storage/preferences'

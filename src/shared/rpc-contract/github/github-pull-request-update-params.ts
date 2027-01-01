@@ -18,13 +18,16 @@ export const UpdatePr = lazyZodSchema(() =>
     prNumber: z.number().int().positive(),
     updates: z.object({
       title: OptionalString,
-      body: z.string().optional()
+      body: z.string().optional(),
+      baseBody: z.string().optional(),
+      unconfirmedBodies: z.array(z.string()).optional()
     }),
     prRepo: SlugRepo.nullable().optional()
   })
 )
 
-/** `expectedHeadSha`: the PR head the client reviewed; older hosts drop it and merge unfenced. */
+/** `expectedHeadSha`: the PR head the client reviewed; `expectedBaseRefName`: the branch it said this merges into.
+ *  Older hosts drop them and merge unfenced. */
 export const MergePr = lazyZodSchema(() =>
   RepoSelector.extend({
     prNumber: z.number().int().positive(),
@@ -32,7 +35,8 @@ export const MergePr = lazyZodSchema(() =>
     prRepo: SlugRepo.nullable().optional(),
     expectedHeadSha: FullGitObjectId.transform((sha) => sha.toLowerCase())
       .nullable()
-      .optional()
+      .optional(),
+    expectedBaseRefName: z.string().nullable().optional()
   })
 )
 
@@ -93,7 +97,8 @@ export const SubmitPrReview = lazyZodSchema(() =>
     expectedGhAccount: OptionalGhAccountExpectation,
     // Blank is valid for an approval; the main-side writer enforces a body for the other events.
     body: z.string(),
-    commitId: FullGitObjectId.nullable().optional()
+    commitId: FullGitObjectId.nullable().optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

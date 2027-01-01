@@ -8,6 +8,7 @@ import {
 } from './terminal-pane-account-storage'
 import { getOrcaUserDataPath } from '../../codex/configuration/homes/codex-home-paths'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 export type TerminalPaneAccountProvider = 'claude' | 'antigravity' | 'codex'
 
@@ -98,17 +99,9 @@ function applyChanges(panes: Panes, changes: Change[]): void {
   trimPanes(panes)
 }
 
-function parseJson(raw: string): unknown {
-  try {
-    return JSON.parse(raw)
-  } catch {
-    return null
-  }
-}
-
 function parseRegistry(base: string, journal: string): Panes {
   const panes: Panes = new Map()
-  const parsed = base && parseJson(base)
+  const parsed = base && parseJsonOrNull(base)
   // A downgrade may replace the snapshot without knowing about the journal.
   generation =
     isPlainRecord(parsed) && typeof parsed.generation === 'string'
@@ -129,7 +122,7 @@ function parseRegistry(base: string, journal: string): Panes {
     if (!line) {
       continue
     }
-    const batch = parseJson(line)
+    const batch = parseJsonOrNull(line)
     if (!Array.isArray(batch) || batch[0] !== generation || !Array.isArray(batch[1])) {
       continue
     }

@@ -4,10 +4,10 @@
 // sees the items acting for someone in it; any other chat the owner's. It only picks the default
 // view: teammates are trusted, so any caller still reads and changes any item it names, and lists
 // everyone's when it asks (`--everyone`).
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
+import { stampedActsFor } from '../access/bot-stamped-askers'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
@@ -20,7 +20,7 @@ export type BotItemAccess =
   /** Items acting for any of these teammates' accounts; null: the owner's own; empty: none. */
   | { kind: 'people'; accounts: readonly string[] | null }
 
-export const BOT_ITEMS_EVERYONE: BotItemAccess = { kind: 'everyone' }
+const BOT_ITEMS_EVERYONE: BotItemAccess = { kind: 'everyone' }
 
 export function botItemsOfPeople(accounts: readonly string[] | null): BotItemAccess {
   return { kind: 'people', accounts }
@@ -32,7 +32,7 @@ export function botItemPeopleOfAudience(audience: BotTurnAudience): readonly str
 }
 
 /** Whose items a chat sees by default: everyone's from the owner's own chats, else its people's (a Slack or GitHub asker's chat, or one Orca never recorded, reaches the owner's). */
-export function botItemAccessOfAudience(audience: BotTurnAudience): BotItemAccess {
+function botItemAccessOfAudience(audience: BotTurnAudience): BotItemAccess {
   return audience.kind === 'owner'
     ? BOT_ITEMS_EVERYONE
     : botItemsOfPeople(botItemPeopleOfAudience(audience))
@@ -63,7 +63,7 @@ export function botItemAccessOfChat(
 
 /** A caller's identity, as the host has it: a chat or worker session it verified, or the terminal
  *  handle a terminal's own calls carry. */
-export type BotItemCallerIdentity = { handle: string; paneKey?: string | null; sessionId?: string }
+type BotItemCallerIdentity = { handle: string; paneKey?: string | null; sessionId?: string }
 
 /**
  * What a caller reaches: a teammate's share device (the only caller that carries a teammate), their
@@ -102,17 +102,6 @@ export function botItemAccessOfCaller(
     return BOT_ITEMS_EVERYONE
   }
   return botItemAccessOfAudience(botTurnAudienceOf(stampedActsFor(dispatch.acts_for)))
-}
-
-function stampedActsFor(stamp: string): BotRequestAsker[] {
-  try {
-    const parsed: unknown = JSON.parse(stamp)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the Dispatch insert writes it, copied from an acts-for record
-    return Array.isArray(parsed) ? (parsed as BotRequestAsker[]) : [{ kind: 'unknown' }]
-  } catch {
-    // An unreadable stamp names no one, which reaches only the owner's own items.
-    return [{ kind: 'unknown' }]
-  }
 }
 
 /** The list query's part for `access`: its people's items by default, or everyone's when asked. */

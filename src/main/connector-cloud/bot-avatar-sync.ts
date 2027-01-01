@@ -4,12 +4,12 @@
 // its look (today's art, with its tile color and outfit or neither). Until one is drawn it goes as the
 // mascot id, unless the cloud already took a drawing: that one stays, since the id shows older art.
 import { createHash } from 'node:crypto'
-import { parseBotAvatar } from '../../shared/bot-avatar'
-import { botSlackIconLegacyLook } from '../../shared/bots/connectors/bot-slack-icon'
-import { type BotLookupIndex, createBotLookupIndex } from '../../shared/bots/core/bot-lookup-index'
+import { parseBotAvatar } from '#shared/bot-avatar'
+import { botSlackIconLegacyLook } from '#shared/bots/connectors/bot-slack-icon'
+import { type BotLookupIndex, createBotLookupIndex } from '#shared/bots/core/bot-lookup-index'
 import { botHasSyncedConnector } from '#shared/bots/connectors/bot-synced-connector'
-import type { Bot } from '../../shared/bot-types'
-import type { ConnectorBotAvatarRequest } from '../../shared/connector-bot-slack-contract'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorBotAvatarRequest } from '#shared/connector-bot-slack-contract'
 import type { BotController } from '../bots/core/bot-controller'
 import type { BotSlackIcons } from '../bots/connectors/bot-slack-icon-store'
 import type { BotSlackIconShownRecords } from '../bots/connectors/bot-slack-icon-shown'

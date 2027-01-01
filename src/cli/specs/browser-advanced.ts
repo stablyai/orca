@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import { withBrowserPageTarget } from './browser-page-target'
 import { BROWSER_EXTENSION_SPECS } from './browser-extension'
 import { BROWSER_COOKIE_IMPORT_SPECS } from './browser-cookie-import'

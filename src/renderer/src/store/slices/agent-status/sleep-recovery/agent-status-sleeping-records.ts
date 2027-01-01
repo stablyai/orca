@@ -1,14 +1,14 @@
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { sleepingAgentRecordIndex } from '../../../terminals/sleep/sleeping-agent-record-index'
 import type { AppState } from '../../../types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { agentTurnEndedUncleanly } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { agentTurnEndedUncleanly } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type {
   SleepingAgentLaunchConfig,
   SleepingAgentSessionRecord
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { resumeRecordFromStatus } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { resumeRecordFromStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { findTabForAgentEntry } from '../pane-authority/agent-status-pane-key-tab-binding'
 
 export function sleepingRecordFromEntry(args: {
@@ -55,7 +55,7 @@ export function markManualSleepLazyRestore(record: SleepingAgentSessionRecord): 
 }
 
 // Fresh captures replace provisional live/legacy checkpoints; explicit sleep/quit records may be the only surviving resume handle.
-export function isDurableSleepingCapture(record: SleepingAgentSessionRecord): boolean {
+function isDurableSleepingCapture(record: SleepingAgentSessionRecord): boolean {
   return record.origin === 'worktree-sleep' || record.origin === 'quit'
 }
 

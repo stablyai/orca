@@ -1,7 +1,7 @@
 import nacl from 'tweetnacl'
 import { describe, expect, it } from 'vitest'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../src/shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
-import { encodeDeviceProofMessage } from '../../../../src/shared/remote-runtime/pairing/device-key-proof'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+import { encodeDeviceProofMessage } from '#shared/remote-runtime/pairing/device-key-proof'
 import {
   openBotTeamShareHeldMessage,
   openBotTeamShareOffer,
@@ -9,7 +9,7 @@ import {
   sealBotTeamShareOffer,
   type BotTeamShareHeldMessage,
   type BotTeamShareOffer
-} from '../../../../src/shared/bots/sharing/bot-team-share-seal'
+} from '#shared/bots/sharing/bot-team-share-seal'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../../transport/encryption/mobile-paired-e2ee-primitives'
 
 const host = nacl.box.keyPair()

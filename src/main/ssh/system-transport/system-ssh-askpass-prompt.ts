@@ -83,7 +83,7 @@ const fail = () => {
 socket.setTimeout(${ASKPASS_CLIENT_TIMEOUT_MS}, fail)
 socket.on('error', fail)
 socket.on('connect', () => {
-  socket.write(JSON.stringify({ token, prompt, promptType }) + '\\n')
+  socket.write(JSON.stringify({ token, prompt, promptType, ssh: process.ppid }) + '\\n')
 })
 socket.on('data', (chunk) => {
   buffer += chunk.toString('utf8')

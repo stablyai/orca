@@ -1,10 +1,7 @@
 import { resolveProviderChildEnv, type ProviderProcessLaunch } from './provider-process-launch'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
-import {
-  isBunAotExecutable,
-  isBunStandaloneRuntime
-} from '../../shared/runtime/bun-compiled-executable'
-import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
+import { isBunAotExecutable, isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+import { nodeModeEnv } from '#shared/runtime/install-sibling-require'
 import { PROVIDER_SUPERVISOR_ENTRY } from '#shared/runtime/orcad-internal-child'
 import { resolveProviderExecPath } from './provider-exec-path'
 
@@ -317,6 +314,10 @@ export function createProviderSpawnSpec(
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
   assertGraceWithin('SIGTERM', sigtermGraceMs, PROVIDER_SIGTERM_GRACE_MS)
   const supervised = platform !== 'win32'
+  const env = resolveProviderChildEnv(launch, baseEnv)
+  if (supervised && launch.env?.ELECTRON_RUN_AS_NODE === undefined) {
+    delete env.ELECTRON_RUN_AS_NODE
+  }
   const owner = (): string =>
     scriptOwner ? process.execPath : (ownerExecutable ?? resolveProviderExecPath(platform))
   return {
@@ -334,7 +335,7 @@ export function createProviderSpawnSpec(
         ]
       : launch.args,
     command: launch.command,
-    env: resolveProviderChildEnv(launch, baseEnv),
+    env,
     cwd: launch.cwd ?? process.cwd(),
     detached: supervised,
     supervised,

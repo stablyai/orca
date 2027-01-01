@@ -1,4 +1,4 @@
-import type { WindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import type { WindowChromeUIState } from '#shared/ui-chrome/window-chrome-ui-state'
 import type { FullAppWindowKind } from '../app-window-registry'
 import { MIN_HEIGHT, MIN_WIDTH } from '../main-window/main-window-visual-lifecycle'
 import type { WindowRect } from '../presentation/window-bounds-validation'
@@ -56,7 +56,7 @@ export type PlannedRestoreWindow<Kind extends FullAppWindowKind = FullAppWindowK
 export type PlannedPrimaryRestoreWindow = PlannedRestoreWindow<'main'>
 export type PlannedSecondaryRestoreWindow = PlannedRestoreWindow<SecondaryAppWindowKind>
 
-export type WindowRestoreFilterResult =
+type WindowRestoreFilterResult =
   | {
       readonly restorable: true
       readonly payload?: unknown

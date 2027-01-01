@@ -1,8 +1,8 @@
 import type { SubprocessHandle } from './session-subprocess-handle'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import type { PtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
-import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
-import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { PtyStartupIngressIntent } from '#shared/terminal/pty/ingress/pty-startup-ingress-intent'
+import type { PtyOwnerBackend } from '#shared/terminal/pty/lifecycle/pty-owner-backend'
+import type { WslGuestRoot } from '#shared/shell/wsl/wsl-guest-root-marker'
 import type { OutputPlaneHandoverHydration } from './session-handover-state'
 
 export type SessionOptions = {

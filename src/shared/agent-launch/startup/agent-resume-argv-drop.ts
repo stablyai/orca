@@ -6,7 +6,7 @@ import type {
 import { quoteStartupArg, type AgentStartupShell } from './tui-agent-startup-shell'
 
 /** Unrecognized locators require refusal: the caller cannot safely launch a resume it could not cancel. Dropped returns the plain launch command. */
-export type AgentResumeArgvDrop =
+type AgentResumeArgvDrop =
   | { status: 'dropped'; command: string }
   | { status: 'absent' }
   | { status: 'unrecognized' }

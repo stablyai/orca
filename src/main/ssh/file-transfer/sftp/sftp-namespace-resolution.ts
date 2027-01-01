@@ -144,7 +144,7 @@ function logRetainedShellPath(operation: string, detail: string, shellAbsolutePa
 }
 
 /** Redirect only when the owner marker is proven absent at the shell path and present under SFTP start. Uncertain discovery keeps the original path. */
-export async function resolveSftpTransferPath(
+async function resolveSftpTransferPath(
   sftp: SFTPWrapper,
   shellAbsolutePath: string,
   mapping: SftpNamespacePathMapping

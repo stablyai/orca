@@ -11,7 +11,7 @@ import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 import type { TerminalLineCursors } from '../output/terminal-line-cursors'
 import type { TerminalHandleRetirement } from './terminal-handle-retirement'
 
-export type TerminalHandlesHost = {
+type TerminalHandlesHost = {
   readonly runtimeId: string
   getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]
   paneOf(pty: RuntimePtyWorktreeRecord): { paneKey: string | null }

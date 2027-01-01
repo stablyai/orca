@@ -24,7 +24,7 @@ const DOC_LINK_TRIGGER_REGEX =
   /(^|[\s(\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—])\[\[([^[\]|\r\n]*)$/u
 
 /** Insert the atom directly for one undo step without a transient preview-decoration flicker. */
-export function runDocLinkCommand(
+function runDocLinkCommand(
   editor: Editor,
   menu: { from: number; to: number },
   document: MarkdownDocument

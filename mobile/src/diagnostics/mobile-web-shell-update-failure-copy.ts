@@ -1,4 +1,4 @@
-import type { MobileWebBundleErrorCode } from '../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
+import type { MobileWebBundleErrorCode } from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import { BUILD_ID_PREFIX_LENGTH } from '../mobile-web-shell/diagnostics/mobile-web-shell-dev-facts'
 import type {
   MobileWebShellUpdateFailure,

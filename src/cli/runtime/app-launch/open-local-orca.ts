@@ -9,6 +9,7 @@ import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-e
 import { sleep } from '#shared/timers/sleep'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
 import { readProvenProfileLockHolder } from './profile-lock-holder'
+import { isServerOnlyInstall } from './serve-app-launcher'
 
 type ReadStatus = () => Promise<RuntimeRpcSuccess<CliStatusResult>>
 type OpenWindowInBackground = (options: {
@@ -41,6 +42,12 @@ export async function openLocalOrca(
         // Relaunching a running Orca would hand it the foreground, so ask it to show its own window.
         const asked = reachable && (await askToOpenWindow(openWindowInBackground))
         if (!asked && windowStatus !== 'available') {
+          if (isServerOnlyInstall(process.env)) {
+            throw new RuntimeClientError(
+              'runtime_open_failed',
+              'Could not determine how to launch Orca. Start Orca manually and try again.'
+            )
+          }
           quittingPid = down ? readProvenProfileLockHolder(userDataPath) : null
           launchOrcaApp()
         }

@@ -19,7 +19,11 @@ const ALWAYS_IN_FRONT = (): boolean => true
  *  `onSaid` runs once it was, before the chat opens. Nothing opens once `isInFront` says the user left. */
 export async function startBotChatWithMessage(
   bot: Bot,
-  { text, attachments }: { text: string; attachments: readonly StructuredAgentSessionAttachment[] },
+  {
+    text,
+    attachments,
+    newChatId
+  }: { text: string; attachments: readonly StructuredAgentSessionAttachment[]; newChatId?: string },
   onSaid: () => void,
   isInFront: () => boolean = ALWAYS_IN_FRONT
 ): Promise<void> {
@@ -29,8 +33,12 @@ export async function startBotChatWithMessage(
     intent = watchChatOpenIntent()
   }
   try {
-    const sessionId = await startBotSession(bot, {})
-    if (text.trim() || attachments.length > 0) {
+    const sending = text.trim() !== '' || attachments.length > 0
+    const sessionId = await startBotSession(
+      bot,
+      sending ? { newChatId: newChatId ?? createNonSecureContextUuid() } : {}
+    )
+    if (sending) {
       const outcome = await sendStructuredAgentSessionMessage({
         sessionId,
         target: botTarget(bot),

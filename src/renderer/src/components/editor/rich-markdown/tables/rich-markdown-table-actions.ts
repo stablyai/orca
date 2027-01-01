@@ -11,9 +11,7 @@ export type RichMarkdownTableAction =
   | 'delete-column'
   | 'delete-table'
 
-export type RichMarkdownTableActionTarget =
-  | { cellPosition: number }
-  | { clientX: number; clientY: number }
+type RichMarkdownTableActionTarget = { cellPosition: number } | { clientX: number; clientY: number }
 
 type TableContext = {
   columnCount: number

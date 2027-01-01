@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
-import { getTerminalInputByteLength } from '../../../../src/shared/terminal/input/terminal-input'
+import { getTerminalInputByteLength } from '#shared/terminal/input/terminal-input'
 import {
   UNFRAMED_AGENT_INPUT_MAX_BYTES,
   wrapTerminalBracketedPasteText
-} from '../../../../src/shared/terminal/input/terminal-bracketed-paste-text'
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import type { TerminalLiveInputSender } from './terminal-live-input-sender'
 import { writeTerminalLiveInputText } from './terminal-live-input-text-write'
 import {
@@ -257,22 +257,25 @@ export function useTerminalLivePendingInputFlush<TTabType extends string>({
 
   // Queue at key time; waiting for the drain would let text typed meanwhile go first.
   const queueLiveInputControl = useCallback<TerminalLiveInputSender>(
-    (handle, bytes, origin) => {
+    (handle, bytes, origin, own) => {
       // Own the queued bytes so a terminal switch retires them even with an empty field.
       pendingLiveInputHandleRef.current = handle
+      // A sender of its own, so an answer is never joined with keys that answer nothing.
+      const sendAnswer: TerminalLiveMirrorSender = (to, payload, enqueue) =>
+        sendLiveTerminalInputRef.current(to, payload, origin, { ...enqueue, ...own })
       return queueTerminalLiveControlSend(
         pendingLiveInputFlushRef.current,
         handle,
         bytes,
-        origin === 'pointer' ? sendQueuedPointerPayload : sendQueuedMirrorPayload
+        own ? sendAnswer : origin === 'pointer' ? sendQueuedPointerPayload : sendQueuedMirrorPayload
       )
     },
-    [sendQueuedMirrorPayload, sendQueuedPointerPayload]
+    [sendLiveTerminalInputRef, sendQueuedMirrorPayload, sendQueuedPointerPayload]
   )
 
   // Queue held text and the control synchronously so the next keystroke follows them.
   const endLiveInputSessionThenSend = useCallback<TerminalLiveInputSender>(
-    (handle, bytes, origin) => {
+    (handle, bytes, origin, own) => {
       const pendingHandle = pendingLiveInputHandleRef.current
       const flushState = pendingLiveInputFlushRef.current
       if (pendingHandle && pendingHandle !== handle) {
@@ -290,7 +293,7 @@ export function useTerminalLivePendingInputFlush<TTabType extends string>({
           void queueTerminalLiveMirrorSend(flushState, handle, payload, sendQueuedMirrorPayload)
         }
       }
-      const sent = queueLiveInputControl(handle, bytes, origin)
+      const sent = queueLiveInputControl(handle, bytes, origin, own)
       clearHeldCommitTimer()
       heldLiveInputTextRef.current = ''
       liveInputComposingRef.current = undefined

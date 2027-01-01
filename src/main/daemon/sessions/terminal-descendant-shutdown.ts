@@ -8,7 +8,7 @@ import {
 import { findLoginShellRow } from '../../pty/process-retirement/pty-shell-job-preservation'
 import { readTerminalPs } from '../../pty/process-retirement/terminal-process-rows'
 import { executableName } from '../pty-subprocess/spawn-file-child-processes'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   SHUTDOWN_DESCENDANT_TABLE_TIMEOUT_MS,
   SHUTDOWN_DESCENDANT_VERIFY_MS

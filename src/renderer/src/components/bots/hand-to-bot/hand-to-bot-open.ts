@@ -1,8 +1,8 @@
 // The workspace Hand to bot is open for, from its card's menu; the flow is mounted once, outside the card,
 // so it outlives the card leaving Projects when the workspace moves under the bot.
 import { useSyncExternalStore } from 'react'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { Worktree } from '#shared/worktree/types'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** The clicked row itself, since a workspace id can repeat across computers; `key` remounts the flow
  *  when the same workspace is handed again. */

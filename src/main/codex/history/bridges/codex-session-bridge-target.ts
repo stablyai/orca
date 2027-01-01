@@ -27,7 +27,7 @@ export type ManagedDirectorySnapshot = {
   markerNames: Set<string> | null
 }
 
-export type BridgeFileContext = {
+type BridgeFileContext = {
   managedHome: string
   sourcePath: string
   targetPath: string
