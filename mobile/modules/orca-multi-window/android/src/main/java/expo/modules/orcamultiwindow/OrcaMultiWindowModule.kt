@@ -1,12 +1,16 @@
 package expo.modules.orcamultiwindow
 
+import android.app.Activity
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Build
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.util.UUID
 import java.util.WeakHashMap
+import kotlin.math.roundToInt
 
 // Shared with OrcaWindowActivity and OrcaMobileWebShellPackage (which checks the secondary marker).
 const val EXTRA_WINDOW_ROUTE = "orca.multiWindow.route"
@@ -108,11 +112,44 @@ class OrcaMultiWindowModule : Module() {
             addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
           }
         }
-        activity.startActivity(intent)
+        val options =
+          if (!sideBySide && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            launchBounds(activity)?.let { bounds ->
+              ActivityOptions.makeBasic().apply { setLaunchBounds(bounds) }
+            }
+          } else {
+            null
+          }
+        if (options != null) {
+          activity.startActivity(intent, options.toBundle())
+        } else {
+          activity.startActivity(intent)
+        }
         true
       } catch (_: Exception) {
         false
       }
     }
+  }
+
+  // A centered floating window about two thirds of the usable screen, bounded by margins and a
+  // minimum size. The system may ignore this hint when it chooses full-screen or split-screen.
+  private fun launchBounds(activity: Activity): Rect? {
+    val density = activity.resources.displayMetrics.density
+    val availableWidth = activity.resources.displayMetrics.widthPixels
+    val availableHeight = activity.resources.displayMetrics.heightPixels
+    if (density <= 0f || availableWidth <= 0 || availableHeight <= 0) {
+      return null
+    }
+    val margin = (16f * density).roundToInt()
+    val maxWidth = (availableWidth - margin * 2).coerceAtLeast(1)
+    val maxHeight = (availableHeight - margin * 2).coerceAtLeast(1)
+    val minWidth = minOf(maxWidth, (320f * density).roundToInt())
+    val minHeight = minOf(maxHeight, (360f * density).roundToInt())
+    val width = (availableWidth * 2 / 3).coerceIn(minWidth, maxWidth)
+    val height = (availableHeight * 2 / 3).coerceIn(minHeight, maxHeight)
+    val left = ((availableWidth - width) / 2).coerceAtLeast(0)
+    val top = ((availableHeight - height) / 2).coerceAtLeast(0)
+    return Rect(left, top, left + width, top + height)
   }
 }
