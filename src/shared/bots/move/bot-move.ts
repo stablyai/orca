@@ -22,8 +22,9 @@ export type BotArrivalState = {
   state: 'arriving' | 'arrived' | 'cancelled'
   /** The move's own folder, here as long as something is left to do: the bot's home and its chats. */
   path?: string
-  /** The bot until it is saved as one, and its folder's name among the bots once that is chosen. */
-  home?: { bot: Omit<Bot, 'folder' | 'folderWorkspaceId'>; folder?: string }
+  /** The bot until it is saved as one, which copy of its files is here, and its folder's name among the
+   *  bots once that is chosen. */
+  home?: { bot: Omit<Bot, 'folder' | 'folderWorkspaceId'>; copy?: number; folder?: string }
   /** Its chats not installed yet, each with the file in the move's folder that holds it. */
   chats?: ChatMoveCreateParams[]
 }

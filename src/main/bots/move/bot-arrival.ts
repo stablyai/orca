@@ -41,7 +41,8 @@ const ArrivingBot = lazyZodSchema(() =>
 type Home = NonNullable<BotArrivalState['home']>
 type ArrivedChat = NonNullable<BotArrivalState['chats']>[number]
 
-const homeIn = (path: string) => join(path, 'home')
+/** Null until the bot's files are here. */
+const homeIn = (path: string, { copy }: Home) => (copy ? join(path, `home-${copy}`) : null)
 const chatIn = (path: string, { file }: ArrivedChat) => join(path, 'chats', file.id)
 
 function assertFree(store: BotStore, botId: string, name: string): void {
@@ -137,8 +138,8 @@ export function botArrivals(
     path: string,
     home: Home
   ): Promise<string> => {
-    const from = homeIn(path)
-    if (await isFree(from)) {
+    const from = homeIn(path, home)
+    if (!from || (await isFree(from))) {
       if (home.folder) {
         return home.folder
       }
@@ -245,11 +246,12 @@ export function botArrivals(
           return
         }
         if (state === 'arrived') {
-          if (!row?.path || !row.home || (await isFree(homeIn(row.path)))) {
+          const home = row?.path && row.home && homeIn(row.path, row.home)
+          if (!home || (await isFree(home))) {
             return
           }
-          assertFree(store, move.botId, row.home.bot.name)
-          await assertCanGoLive(homeIn(row.path), deps().botsRoot())
+          assertFree(store, move.botId, row.home!.bot.name)
+          await assertCanGoLive(home, deps().botsRoot())
         }
         await save(store, { ...row, move, state })
       })
@@ -258,18 +260,17 @@ export function botArrivals(
     })
 
   return {
-    /** The folder the bot's files go in until the move is decided; the same one at every ask. */
+    /** Makes room for the bot's files and chats until the move is decided. */
     arrive: (
       input: BotMoveIdentity,
       settings: z.input<typeof ArrivingBot>
-    ): Promise<{ folder: string } | { answer: ChatMoveAnswer }> =>
+    ): Promise<ChatMoveAnswer> =>
       queue(async (store) => {
         const { move, row } = read(store, input)
         if (row && row.state !== 'arriving') {
-          return { answer: answerOf(row) }
+          return answerOf(row)
         }
-        let path = row?.path
-        if (!path) {
+        if (!row?.path) {
           const { firstRun: _, ...made } = newBotRecord(ArrivingBot.parse(settings), Date.now())
           const bot = { ...made, id: move.botId, name: BotNameSchema.parse(made.name) }
           // The next start drops a bot it can't read.
@@ -282,17 +283,34 @@ export function botArrivals(
           await filesystem.makeDirectory(botsRoot())
           // Beside the real bots folder, which may be a link to another disk.
           const beside = dirname(await realpath(botsRoot()))
-          path = join(beside, 'arriving-bots', randomUUID())
+          const path = join(beside, 'arriving-bots', randomUUID())
           await save(store, { move, state: 'arriving', path, home: { bot } })
         }
-        const folder = homeIn(path)
-        await deps().filesystem.makeDirectory(folder)
-        return { folder }
+        return 'absent'
       }),
     /** Every later ask answers the same, whichever of the two came first. */
     open: (move: BotMoveIdentity) => decide(move, 'arrived'),
     cancel: (move: BotMoveIdentity) => decide(move, 'cancelled'),
     decision: (move: BotMoveIdentity) => queue(async (store) => answerOf(read(store, move).row)),
+    /** Takes the bot's files, or a newer copy of them, which `unpack` puts in the new folder it is told. */
+    keepHome: <T>(input: BotMoveIdentity, copy: number, unpack: (to: string) => Promise<T>) =>
+      inLane(input.moveId, async () => {
+        const { row } = await queue(async (store) => read(store, input))
+        const { path, state, home } = row ?? {}
+        if (!path || !home || state !== 'arriving' || copy <= (home.copy ?? 0)) {
+          throw new Error('bot_move_changed')
+        }
+        const next = { ...home, copy }
+        const to = homeIn(path, next)!
+        const { filesystem } = deps()
+        // What an earlier, cut try left.
+        await filesystem.removeTree(to)
+        await filesystem.makeDirectory(path)
+        const unpacked = await unpack(to)
+        // The save switches to the new folder; the older one goes with the move's.
+        await queue((store) => save(store, { ...row!, home: next }))
+        return unpacked
+      }),
     /** Takes a chat or its newer copy, whose file `take` puts where it is told; once the bot is here,
      *  only the same copy of a chat still missing, whose file may be lost or damaged. */
     keepChat: (moveId: string, chat: ArrivedChat, take: (to: string) => Promise<void>) =>

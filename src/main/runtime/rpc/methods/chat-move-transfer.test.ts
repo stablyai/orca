@@ -1,8 +1,10 @@
 import { randomUUID, createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { botsRootFolder } from '../../../bots/workspaces/bot-home'
 import {
   chatMovePath,
   discardChatFile,
@@ -12,7 +14,7 @@ import {
 import { chatMoveInstallHeld } from '../../../updater/lifecycle/chat-move-install-hold'
 import type { RpcContext } from '../core'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
-import { transferStep, withChatTransfer } from './chat-move-transfer'
+import { sendBotFolder, transferStep, withChatTransfer } from './chat-move-transfer'
 import { CHAT_MOVE_METHODS } from './chat-move'
 
 const here = randomUUID()
@@ -73,8 +75,8 @@ it('cancelling after the last write but before the lock leaves neither computer 
           case 'release':
             await discardChatFile(dir, file)
             return { ok: true }
-          case 'prepare':
-            throw new Error('unexpected workspace')
+          default:
+            throw new Error(`unexpected ${step.action}`)
         }
       },
       identity,
@@ -148,6 +150,54 @@ describe('files of a move on this computer', () => {
   afterEach(async () => {
     mocks.host.mockReset()
     await rm(root, { recursive: true, force: true })
+  })
+
+  it("sends a bot's home whole, keeps it for the move and leaves no file of the transfer", async () => {
+    const botId = randomUUID()
+    const move = {
+      moveId: randomUUID(),
+      botId,
+      installationId: randomUUID(),
+      targetInstallationId: here
+    }
+    const bots = join(root, 'bots')
+    const memory = 'I know this. '.repeat(50_000)
+    await mkdir(join(bots, 'scout'), { recursive: true })
+    await writeFile(join(bots, 'scout', 'MEMORY.md'), memory)
+    const taken: unknown[] = []
+    const keepHome = async (input: unknown, copy: number, unpack: (to: string) => unknown) => {
+      taken.push(input, copy)
+      return unpack(join(root, 'arrived'))
+    }
+    const list = () => [{ id: botId, folder: 'scout' }]
+    const host = { getRuntimeId: () => '', requireStore: () => ({}) }
+    const both = { host, bots: { records: { list, arrivals: { keepHome } } } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these steps only read the bots, the store and the runtime id
+    const withBots = { runtime: { parts: both } } as unknown as RpcContext
+    installFakeAppEnvironment({ getPath: () => root })
+    expect(botsRootFolder()).toBe(bots)
+    // Another copy of the module, as the other computer has.
+    vi.resetModules()
+    const source = await import('./chat-move-transfer')
+    const sent = await sendBotFolder(
+      async (params, signal) => {
+        const there = params.installationId === here
+        const stateDirectory = join(root, there ? 'target' : 'source')
+        await mkdir(join(stateDirectory, 'chat-moves'), { recursive: true })
+        mocks.host.mockResolvedValue({ deps: { journalDatabase: { stateDirectory } } })
+        const run = there ? transferStep : source.transferStep
+        return run(withBots, { ...params, installationId: here }, signal)
+      },
+      { move, copy: 3 },
+      { from: null, to: null },
+      new AbortController().signal
+    )
+    expect(sent).toEqual({ leftOut: [] })
+    expect(taken).toEqual([move, 3])
+    expect(await readFile(join(root, 'arrived', 'MEMORY.md'), 'utf8')).toBe(memory)
+    for (const side of ['source', 'target']) {
+      expect(await readdir(join(root, side, 'chat-moves'))).toEqual([])
+    }
   })
 
   it('lets an install that already runs go on when it refuses a move', async () => {
