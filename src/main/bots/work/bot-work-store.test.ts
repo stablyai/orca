@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
+import { recoverBotWorkerStart } from './bot-work-start'
 import { botWorkStoreFile } from './bot-work-ops'
 import {
   BOT_WORK_CLOSED_RETENTION_MS,
@@ -40,6 +41,45 @@ describe('BotWorkStore', () => {
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('restores a lost start only to the saved connector thread for that request', async () => {
+    const store = openStore(':memory:')
+    const saved = JSON.stringify({
+      requestKey: 'original',
+      startedAt: 100,
+      turn: { botId: 'bot-1', address: THREAD }
+    })
+    const start = { taskId: 'task-1', dispatchId: 'remote', host: 'peer' }
+    const recover = (key: string) =>
+      recoverBotWorkerStart(
+        {
+          async started(turn, attempt) {
+            store.makeCurrent({ ...turn, ...attempt }, 300)
+          }
+        },
+        saved,
+        key,
+        start
+      )
+    await recover('superseded')
+    expect(store.live('bot-1', THREAD)).toBeNull()
+    await recover('original')
+    await recover('original')
+    expect(store.addressRows('bot-1', THREAD)).toMatchObject([
+      { dispatchId: 'remote', current: true, createdAt: 100 }
+    ])
+  })
+
+  it('recovers a lost receipt without stealing a newer worker’s follow-ups or reopening closed work', () => {
+    const store = openStore(':memory:')
+    store.makeCurrent(bind({ dispatchId: 'newer' }), 200)
+    const restored = store.makeCurrent(bind({ recoveredAtStart: 100 }), 300)
+    expect(restored).toMatchObject({ current: false, createdAt: 100 })
+    expect(store.live('bot-1', THREAD)?.dispatchId).toBe('newer')
+    expect(restored && store.close(restored, 'stopped')).toBe(true)
+    expect(store.makeCurrent(bind({ recoveredAtStart: 100 }), 400)).toBeNull()
+    expect(store.addressRows('bot-1', THREAD)).toHaveLength(1)
   })
 
   it('keeps one live row per address and numbers each new one', () => {

@@ -14,10 +14,15 @@ export function orchestrationMigrationFence(
   meta: RpcEnvelopeMeta
 ): RpcResponse | undefined {
   let reason: OrchestrationMigrationReason | undefined
-  // Before the read and legacy routes: replay-only is admitted for its one producer, nothing else.
+  // Before the read and legacy routes: replay-only is admitted only for keyed operations that keep receipts.
   if (isReplayOnlyRequest(request)) {
     reason =
-      isKeyedWorkerDone(request) || isKeyedAgentSend(request)
+      isKeyedWorkerDone(request) ||
+      isKeyedAgentSend(request) ||
+      (request.method === 'orchestration.workerStart' &&
+        request.orchestrationPeerRun !== undefined &&
+        typeof request.orchestrationRequestId === 'string' &&
+        request.orchestrationRequestId.length > 0)
         ? undefined
         : 'client_contract_unsupported'
   } else if (!isOrchestrationMutation(request.method, request.params)) {
