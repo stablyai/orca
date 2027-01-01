@@ -2,6 +2,7 @@ import type { LanguageFamilyId } from './language-grammar-registry'
 import {
   buildRelativeImportCandidates,
   isRelativeSpecifier,
+  normalizePosixUnderRoot,
   resolveFirstExistingCandidatePaths,
   resolveLiteralThenStrippedPath
 } from './import-candidate-paths'
@@ -21,9 +22,11 @@ import { stripScriptComments } from '#shared/text/script-comment-stripping'
 
 export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 
+type SpecifierMode = PackageSubpathMode | 'url'
+
 type ImportSpecifierAtCursor = {
   specifier: string
-  packageMode?: PackageSubpathMode
+  packageMode?: SpecifierMode
   /** 1-based start column of the specifier text inside the line. */
   startColumn: number
   /** 1-based end column (exclusive) of the specifier text inside the line. */
@@ -45,7 +48,14 @@ const MAX_IMPORT_LINE_SCAN_CHARS = 4096
 // Plain hover existence batches stay within this many paths.
 export const MAX_PASSIVE_PROBES = 16
 const CPP_INCLUDE_LINE = /^\s*#\s*include\s*"([^"\n]+)"/
-const PYTHON_RELATIVE_FROM_LINE = /^\s*from\s+(\.+[\w.]*)\s+import\s+/
+// Python identifiers are not ASCII-only: `计数`, `café`, and `变量2` are all valid names.
+export const PYTHON_IDENTIFIER_PATTERN = String.raw`[_\p{XID_Start}]\p{XID_Continue}*`
+export const PYTHON_DOTTED_NAME_PATTERN = String.raw`${PYTHON_IDENTIFIER_PATTERN}(?:\.${PYTHON_IDENTIFIER_PATTERN})*`
+export const PYTHON_MODULE_SPECIFIER_PATTERN = String.raw`(?:\.+(?:${PYTHON_DOTTED_NAME_PATTERN})?|${PYTHON_DOTTED_NAME_PATTERN})`
+const PYTHON_RELATIVE_FROM_LINE = new RegExp(
+  String.raw`^\s*from\s+(\.+(?:${PYTHON_DOTTED_NAME_PATTERN})?)\s+import\s+`,
+  'u'
+)
 // Spaces may disappear next to braces, stars and quotes, but two names still need a separator.
 const ES_NAMED_IMPORT_STATEMENT = new RegExp(
   String.raw`^[^\S\r\n]*import(?:\s+|(?=[{*]))(?:type(?:\s+|(?=[{*])))?((?:${ES_IDENTIFIER_PATTERN}\s*,\s*)?(?:\{[^};]{0,2048}\}|\*\s*as\s+${ES_IDENTIFIER_PATTERN})|${ES_IDENTIFIER_PATTERN})(?:\s+|(?<=\}))from\s*['"]([^'"\n]{1,512})['"]`,
@@ -55,8 +65,14 @@ const ES_NAMESPACE_BINDING = new RegExp(
   `(?:^|,)\\s*\\*\\s*as\\s+(${ES_IDENTIFIER_PATTERN})\\s*$`,
   'u'
 )
-const PYTHON_FROM_IMPORT_STATEMENT =
-  /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
+const PYTHON_FROM_IMPORT_STATEMENT = new RegExp(
+  String.raw`^[^\S\r\n]*from\s+(\.+(?:${PYTHON_DOTTED_NAME_PATTERN})?)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))`,
+  'gmu'
+)
+const PYTHON_ALIAS_PATTERN = new RegExp(
+  `^(${PYTHON_IDENTIFIER_PATTERN})\\s+as\\s+(${PYTHON_IDENTIFIER_PATTERN})$`,
+  'u'
+)
 
 const PYTHON_NON_CODE =
   /"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n])*"?|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n])*'?|#[^\r\n]*|\\\r?\n/g
@@ -168,6 +184,13 @@ function extractEsImportSpecifierAtColumn(
         return null
       }
       const beforeQuote = (codeBefore + lineText.slice(segmentStart, openQuoteIdx)).trimEnd()
+      if (
+        /\bnew\s+URL\s*\($/.test(beforeQuote) &&
+        /^\s*,\s*import\.meta\.url\s*,?\s*\)/.test(lineText.slice(closeQuoteIdx + 1)) &&
+        /^\.{1,2}\//.test(specifier)
+      ) {
+        return { specifier, startColumn, endColumn, packageMode: 'url' }
+      }
       const isRequire = /\brequire\s*\($/.test(beforeQuote)
       const isImportContext =
         isRequire ||
@@ -229,7 +252,7 @@ export function findLocalSymbolImport(
         if (!trimmed) {
           continue
         }
-        const aliasMatch = /^(\w+)\s+as\s+(\w+)$/.exec(trimmed)
+        const aliasMatch = PYTHON_ALIAS_PATTERN.exec(trimmed)
         if (aliasMatch) {
           if (aliasMatch[2] === symbolName) {
             return { specifier, importedName: aliasMatch[1] }
@@ -288,7 +311,7 @@ export async function resolveImportTargetPath(
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
   signal?: AbortSignal,
   cacheScopeKey = 'local',
-  packageMode: PackageSubpathMode = 'import',
+  packageMode: SpecifierMode = 'import',
   passive = false
 ): Promise<{ filePath: string; relativePath: string } | null> {
   const findExisting = (relCandidates: string[]) => {
@@ -299,6 +322,12 @@ export async function resolveImportTargetPath(
           .slice(0, MAX_PASSIVE_PROBES)
       : relCandidates
     return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
+  }
+  if (packageMode === 'url') {
+    // A worker URL names an exact file. Never substitute a sibling .ts file for .js.
+    const directory = currentRelativePath.replace(/\\/g, '/').split('/').slice(0, -1)
+    const path = normalizePosixUnderRoot([...directory, specifier.split(/[?#]/, 1)[0]].join('/'))
+    return path && !signal?.aborted ? findExisting([path]) : null
   }
   const findTsconfigAliasTarget = (targetPath: string) =>
     resolveTsconfigAliasTarget(
