@@ -162,12 +162,14 @@ export function useMobileSessionDocumentReaders(
     async (
       tab: Extract<MobileSessionTab, { type: 'file' }>,
       /** Set for a tap or Refresh; a restored or landed-on tab stays passive. */
-      wakeWslDistro = false
+      wakeWslDistro = false,
+      options?: { refreshMedia?: boolean }
     ): Promise<FileDocState | null> => {
       if (!client) {
         return null
       }
       const seq = claimDocumentRead(fileReadSeqRef.current, tab.id)
+      const refreshSeq = options?.refreshMedia ? seq : undefined
       const isNewest = () => documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq)
       const loading: FileDocState = { status: 'loading' }
       setFileDocs((prev) =>
@@ -184,7 +186,8 @@ export function useMobileSessionDocumentReaders(
             tab.id,
             loading,
             nextDoc,
-            diffTooLarge ? () => nextDoc : settleFileRead
+            (current, placeholder, result) =>
+              diffTooLarge ? result : settleFileRead(current, placeholder, result, refreshSeq)
           )
         })
       }
@@ -248,7 +251,7 @@ function documentReadErrorMessage(err: unknown, fallback: string): string {
   if (message === 'invalid_relative_path') {
     return translate(
       'session.documentReaders.outsideWorkspace',
-      'This file is outside the workspace. Open it on desktop to view it.'
+      'This file is outside the workspace. Open it on your computer to view it.'
     )
   }
   return fallback

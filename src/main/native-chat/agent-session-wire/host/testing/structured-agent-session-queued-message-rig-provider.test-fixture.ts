@@ -39,6 +39,9 @@ export type QueuedRigProviderOptions = TestAgentSessionRecordStoreOptions & {
   recoverRewind?: NonNullable<StructuredAgentSessionAdapter['recoverRewind']>
   /** Resume the saved thread on later children after close/death. */
   restartable?: true
+  /** Whether a start now would run a newer Claude than the live child; yes by default. */
+  newerCliInstalled?: () => Promise<boolean>
+  noteCliUpdated?: () => void
   /** Startup never answers; queued input cannot run. */
   starting?: true
   /** Wait for stopped work to end or grace expiry before closing the child. */
@@ -106,6 +109,12 @@ export function createQueuedRigProvider(
     ...(options.reportsInteractionMode ? { interactionMode: options.reportsInteractionMode } : {})
   })
   const scripted: StructuredAgentSessionAdapter = {
+    ...(options.agent === 'claude'
+      ? {
+          newerCliInstalled: options.newerCliInstalled ?? (async () => true),
+          noteCliUpdated: options.noteCliUpdated
+        }
+      : {}),
     ...(options.readOptions ? { readOptions: options.readOptions } : {}),
     open: (input) => {
       const link = options.linksOnOpen ? openLinks.get(input.sessionId) : undefined
@@ -314,10 +323,12 @@ export type RigSendOptions = {
   /** With internal: a host send of a person's words, as a bot room delivers one. */
   personsMessage?: true
   from?: AgentMessageSource
+  typedBy?: AgentJournalMessageItem['typedBy']
   /** With internal: what Orca writes on a message it delivers, such as a connector's. */
   origin?: AgentJournalMessageItem['origin']
   carried?: Readonly<Record<string, string>>
   optionsAgent?: 'claude' | 'codex'
+  writtenBehindTurn?: true
   targetSelection?: StructuredAgentSessionTargetSelection
   /** The runtime fence the client last saw; the rig's first one otherwise. */
   fence?: number
@@ -334,6 +345,7 @@ export function rigMessage(text: string, options?: RigSendOptions): AgentJournal
       ? { blocks: [...message.blocks, { type: 'image-ref', path: options.imagePath }] }
       : {}),
     ...(options?.from ? { from: options.from } : {}),
+    ...(options?.typedBy ? { typedBy: options.typedBy } : {}),
     ...(options?.origin ? { origin: options.origin } : {})
   }
 }

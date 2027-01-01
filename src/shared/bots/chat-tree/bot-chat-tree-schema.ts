@@ -107,6 +107,13 @@ const chatSchema = lazyZodSchema(() =>
     foldableRunOf: salvagedOptional('foldableRunOf', z.string()),
     preview: salvagedOptional('preview', z.string()),
     person: salvagedOptional('person', z.looseObject({ accountId: z.string(), name: z.string() })),
+    sharedWith: salvagedOptional(
+      'sharedWith',
+      z.looseObject({
+        everyone: z.literal(true).optional(),
+        people: z.array(z.looseObject({ accountId: z.string(), name: z.string() }))
+      })
+    ),
     workPeople: salvagedOptional('workPeople', z.array(whoseSchema())),
     running: salvagingArray(workerSchema),
     runningTotal: z.number(),

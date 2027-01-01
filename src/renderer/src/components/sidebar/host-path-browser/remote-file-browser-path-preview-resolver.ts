@@ -1,6 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import {
+  isUnfinishedUncShare,
   parsePathInput,
   resolveSegmentStep,
   type DirEntry
@@ -157,8 +158,11 @@ export async function resolvePathInput({
 }
 
 // Portion before the final separator; distinguishes filter-only edits from committed-path changes.
-// A path with no separator (`.`, `..`, `~`, `C:`) names its own directory, so it is its own prefix.
+// A path with no separator (`.`, `..`, `~`, `C:`) or a bare `\\server\share` names its own directory, so it is its own prefix.
 export function committedPrefix(raw: string): string {
+  if (isUnfinishedUncShare(raw)) {
+    return raw
+  }
   const i = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\'))
   return i === -1 ? raw : raw.slice(0, i + 1)
 }

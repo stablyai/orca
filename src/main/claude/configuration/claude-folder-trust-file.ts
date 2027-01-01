@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
-import { posix, resolve, win32 } from 'node:path'
+import { dirname, posix, resolve, win32 } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { runSerializedForClaudeConfig, underClaudeConfigLock } from './claude-global-config-lock'
 import { createClaudeGlobalConfig } from './claude-global-config-creation'
+import { enclosingCheckoutRoot } from './claude-git-trust-root'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
@@ -220,24 +221,29 @@ export type ClaudeTrustConfigTarget = {
   toClaudePath?: (hostPath: string) => string | null
 }
 
+/** Claude stores real paths; the resolved form alone still matches an unsymlinked path. */
+async function workspaceTrustForms(path: string): Promise<string[]> {
+  const resolved = resolve(path)
+  const real = await realpath(path).catch(() => resolved)
+  return [...new Set([resolved, real])]
+}
+
+function workspaceTrustKey(target: ClaudeTrustConfigTarget, hostPath: string): string | null {
+  const claudePath = target.toClaudePath ? target.toClaudePath(hostPath) : hostPath
+  return claudePath ? toClaudeTrustKey(claudePath, target.keyStyle) : null
+}
+
 export async function grantClaudeWorkspaceTrust(
   target: ClaudeTrustConfigTarget,
   workspacePath: string,
   extraPaths: readonly string[] = []
 ): Promise<ClaudeFolderTrustOutcome> {
-  const toClaudePath = target.toClaudePath ?? ((hostPath: string) => hostPath)
   const keys = new Set<string>()
   for (const candidate of [workspacePath, ...extraPaths]) {
-    const forms = [resolve(candidate)]
-    try {
-      forms.push(await realpath(candidate))
-    } catch {
-      // The resolved form alone still matches an unsymlinked path.
-    }
-    for (const form of forms) {
-      const claudePath = toClaudePath(form)
-      if (claudePath) {
-        keys.add(toClaudeTrustKey(claudePath, target.keyStyle))
+    for (const form of await workspaceTrustForms(candidate)) {
+      const key = workspaceTrustKey(target, form)
+      if (key) {
+        keys.add(key)
       }
     }
   }
@@ -245,4 +251,40 @@ export async function grantClaudeWorkspaceTrust(
   return folderKeys.length === 0
     ? 'unchanged'
     : grantClaudeFolderTrust({ configFile: target.configFile, folderKeys })
+}
+
+/** Whether Claude's saved config trusts the folder: by its own key, one of `extraPaths`, or a folder
+ *  above it up to its checkout root. Claude 2.1.358 still asks in a repository under a trusted folder. */
+export async function isClaudeWorkspaceTrusted(
+  target: ClaudeTrustConfigTarget,
+  workspacePath: string,
+  extraPaths: readonly string[] = []
+): Promise<boolean> {
+  const read = await readConfigAt(await resolveConfigTarget(target.configFile))
+  if (typeof read === 'string' || !isPlainRecord(read.config.projects)) {
+    return false
+  }
+  const { projects } = read.config
+  const trusts = (hostPath: string): boolean => {
+    const key = workspaceTrustKey(target, hostPath)
+    const entry = key !== null && Object.hasOwn(projects, key) ? projects[key] : null
+    return isPlainRecord(entry) && entry.hasTrustDialogAccepted === true
+  }
+  for (const extraPath of extraPaths) {
+    if ((await workspaceTrustForms(extraPath)).some(trusts)) {
+      return true
+    }
+  }
+  for (const form of await workspaceTrustForms(workspacePath)) {
+    const checkoutRoot = await enclosingCheckoutRoot(form)
+    for (let folder = form; ; folder = dirname(folder)) {
+      if (trusts(folder)) {
+        return true
+      }
+      if (folder === checkoutRoot || dirname(folder) === folder) {
+        break
+      }
+    }
+  }
+  return false
 }

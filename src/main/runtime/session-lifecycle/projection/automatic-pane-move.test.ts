@@ -19,64 +19,15 @@ import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import {
-  EMPTY_TAIL_LINE_RING,
-  EMPTY_TRANSCRIPT_LINE_RING
-} from '../../terminal/output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { AutomaticPaneMover, UNSENT_INPUT } from './automatic-pane-move'
+import { makeManagedAccount, makePty } from './automatic-pane-move.test-fixture'
 import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from './automatic-terminal-adapters'
 import { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
 import { makeMockRuntime } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
-
-function makePty(ptyId: string): RuntimePtyWorktreeRecord {
-  return {
-    ptyId,
-    incarnationId: null,
-    worktreeId: 'wt-1',
-    connectionId: null,
-    runtimeSessionOwned: false,
-    isWsl: null,
-    wslDistro: null,
-    launchConfig: null,
-    launchToken: null,
-    launchIncarnationId: null,
-    launchAgent: null,
-    launchCommandAgent: null,
-    agentSessionOwners: [],
-    foregroundAgent: null,
-    connected: true,
-    disconnectedAt: null,
-    lastExitCode: null,
-    lastExitCause: null,
-    lastAgentStatus: null,
-    lastAgentStatusObservedLive: false,
-    lastAgentStatusStartedAtEpochMs: null,
-    lastAgentStatusRichInvalidatedAtEpochMs: null,
-    lastOscTitle: null,
-    lastOscTitleAt: null,
-    lastOscTitleEpochMs: null,
-    managementTitle: null,
-    managementTitleAt: null,
-    controllerTitle: null,
-    title: null,
-    titleUpdatedAt: null,
-    lastOutputAt: null,
-    tailBuffer: EMPTY_TAIL_LINE_RING,
-    tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
-    tailTranscriptChars: 0,
-    tailPartialLine: '',
-    tailPendingAnsi: '',
-    tailRedrawCursor: null,
-    tailTruncated: false,
-    tailLinesTotal: 0,
-    tailPreview: '',
-    waitBlockedAt: null
-  }
-}
 
 function makePane(
   ptyId: string,
@@ -208,22 +159,6 @@ it.each([
     expect(held).toEqual(['t1:l1'])
   }
 )
-
-function makeManagedAccount(
-  id: string,
-  email: string,
-  managedAuthPath: string
-): ClaudeManagedAccount {
-  return {
-    id,
-    email,
-    managedAuthPath,
-    authMethod: 'subscription-oauth',
-    createdAt: 0,
-    updatedAt: 0,
-    lastAuthenticatedAt: 0
-  }
-}
 
 type ClaudeMoveEntry = {
   ptyId: string
@@ -610,4 +545,69 @@ it('requires a closed reason for every missed terminal continuation', () => {
   expect(schema.safeParse({ ...missed, reason: 'unsent_input' }).success).toBe(true)
   expect(schema.safeParse(recovered).success).toBe(true)
   expect(schema.safeParse({ ...recovered, reason: 'foreground_other' }).success).toBe(false)
+})
+
+it('automatic move warns for unsent text when the stop gate refuses with unsent_input', async () => {
+  const held: string[] = []
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    readUnsentText: async () => false,
+    onHeldForUnsentText: (_provider, pane) => held.push(pane.paneKey),
+    restartAgentPaneInPlace: async () => ({ ok: false, reason: 'unsent_input' })
+  })
+  const adapter: AutomaticSwitchTerminalAdapter = {
+    agents: ['claude'],
+    resumes: true,
+    hostAccount: () => 'b',
+    panes: async () => [],
+    paneAccount: () => 'a',
+    paneStillMoves: async () => true
+  }
+  const pane = makePane('p1', 't1:l1', 's1')
+  expect(await mover.movePane('claude', adapter, pane)).toEqual({
+    moved: false,
+    reason: 'unsent_input'
+  })
+  expect(held).toEqual(['t1:l1'])
+})
+
+it('tells the window when the stop gate held a background Claude for its prompt editor', async () => {
+  const { run, change } = claudeMoveFixture()
+  const { moves } = run([['pty-a', '01', 'sess-a']])
+  vi.spyOn(moves['restarts'], 'restart').mockResolvedValue({ ok: false, reason: 'unsent_input' })
+  const held = vi.spyOn(moves['host'], 'tellWindowPaneHeld')
+  await moves.move(change('restart'))
+  await vi.waitFor(() => expect(held).toHaveBeenCalledWith('pty-a', 'wt-1'))
+})
+
+it('lists a custom Claude row by its harness once its hook preset is none, never one with its own login', () => {
+  const agents: CustomCliAgentConfig[] = [
+    { id: 'claude-opus', name: 'Opus', command: 'claude', args: [] },
+    {
+      id: 'claude-gateway',
+      name: 'Gateway',
+      command: 'claude',
+      args: [],
+      env: { ANTHROPIC_AUTH_TOKEN: 'gateway-token' }
+    },
+    { id: 'claude-wrapper', name: 'Wrapper', command: 'claude-glm', args: [] }
+  ]
+  syncCustomCliProcessConfigs(agents.map((agent) => ({ ...agent, hookPreset: 'none' })))
+  try {
+    const { run } = claudeMoveFixture()
+    const { moves, entries } = run([
+      ['pty-opus', '01', 'sess-opus'],
+      ['pty-gateway', '02', 'sess-gateway'],
+      ['pty-wrapper', '03', 'sess-wrapper']
+    ])
+    for (const [index, { id }] of agents.entries()) {
+      entries[index]!.pty.launchConfig = null
+      Object.assign(entries[index]!.row, { agentType: id, harness: 'claude' })
+    }
+    expect(moves.listPanes().map(({ session }) => session?.id)).toEqual(['sess-opus'])
+  } finally {
+    syncCustomCliProcessConfigs([])
+  }
 })

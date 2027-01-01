@@ -2,7 +2,11 @@ import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay
 import { isNewerDaemonRelayClient } from '../daemon/providers/routing/daemon-newer-protocol-relay-clients'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { providerRelayAgentReattachable } from './provider-relay-agent-capabilities'
-import { providerRelayLaunchClaimed } from './provider-relay-shared-agents'
+import { saveProviderRelayIdleStopped } from './provider-relay-placed-records'
+import {
+  providerRelayAgentShared,
+  providerRelayLaunchClaimed
+} from './provider-relay-shared-agents'
 
 /** Chats whose detached agent the daemon idle-stopped: it stops only work that had ended, so
  *  nothing of theirs was cut and restart offers leave them alone. */
@@ -32,6 +36,33 @@ async function closeUnsupportedRelay(
   await closing
 }
 
+const releasing = new Set<string>()
+
+/** An idle-stopped shared server still listed keeps its daemon running for a day after an update. */
+async function releaseIdleStoppedServer(
+  channel: ProviderRelayChannel,
+  instance: string,
+  info: ProviderRelayInfo
+): Promise<void> {
+  const key = `${instance}\0${info.relayId}`
+  if (releasing.has(key)) {
+    return
+  }
+  releasing.add(key)
+  try {
+    if (
+      (await saveProviderRelayIdleStopped(instance, info.relayId)) &&
+      channel.daemonInstance === instance
+    ) {
+      await channel.close(info.relayId)
+    }
+  } catch {
+    // Still listed, so the next listing tries again.
+  } finally {
+    releasing.delete(key)
+  }
+}
+
 /**
  * A relay someone else is attached to belongs to another running app. One this build can't
  * reattach (left by a newer build on this build's daemon) is asked to end, so its chat is not
@@ -59,6 +90,16 @@ export async function keepListedProviderRelays(
     }
     if (!info.attached && info.chatKey && info.exit?.idleStopped) {
       idleStoppedThisRun.add(info.chatKey)
+    }
+    if (
+      !newer &&
+      !info.attached &&
+      info.exit?.idleStopped &&
+      !info.exit.capStopped &&
+      info.outputEnded &&
+      providerRelayAgentShared(info.agent)
+    ) {
+      void releaseIdleStoppedServer(channel, instance, info)
     }
   }
 }

@@ -1,5 +1,5 @@
 // @protected-copy
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '../ui/button'
@@ -18,6 +18,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { runKillAllTerminalSurfaces } from './kill-all-terminal-surfaces'
 import { snapshotKillAllTerminalSurfaceIds } from '@/lib/workspace/ownership/kill-all-terminal-targets'
 
+import { notifyTerminalServiceReachable } from './terminal-service-reachable'
 import { showKillAllTerminalSurfacesResult } from './kill-all-terminal-result'
 
 export type DaemonActionKind = 'restart' | 'killAll'
@@ -32,7 +33,12 @@ type DaemonActionCallbacks = {
 
 type PendingConfirm =
   | DaemonActionKind
-  | { adoptedNonce: string; relay?: 'review' | 'confirm' }
+  | {
+      adoptedNonce: string
+      relay?: 'review' | 'confirm'
+      silent?: true
+      olderServiceKept?: boolean
+    }
   | null
 
 export type DaemonActionsApi = {
@@ -47,16 +53,69 @@ export type DaemonActionsApi = {
   runConfirmed: () => void
 }
 
+function olderServiceKeptText(): string {
+  return translate(
+    'components.shared.useDaemonActions.olderServiceKept',
+    'An older terminal service keeps running with its terminals and agents, but Orca can’t reach them.'
+  )
+}
+
+export function warnOlderServiceKept(): void {
+  toast.warning(
+    translate(
+      'components.shared.useDaemonActions.restartedOlderServiceKept',
+      'Terminal service restarted.'
+    ),
+    { description: olderServiceKeptText() }
+  )
+}
+
+/** What the confirmation says ends, for every dialog that asks it. */
+export function adoptedRestartText(olderServiceKept: boolean, t: Translate = translate): string {
+  return olderServiceKept
+    ? t(
+        'components.shared.useDaemonActions.adoptedOlderKeptDescription',
+        'Restarting ends your terminals and agents, including those with no open tab. Unsaved work will be lost. An older terminal service keeps running with its terminals and agents, but Orca can’t reach them.'
+      )
+    : t(
+        'components.shared.useDaemonActions.adoptedDescription',
+        'Orca connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.'
+      )
+}
+
 export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActionsApi {
   const [pending, setPending] = useState<PendingConfirm>(null)
   const [busyKind, setBusyKind] = useState<DaemonActionKind | null>(null)
   const [error, setError] = useState<string | null>(null)
   const mountedRef = useMountedRef()
+  const latestChoiceRef = useRef(0)
+  /** The silent service answered or was replaced, so its panes reopen once the questions end. */
+  const reopenPanesRef = useRef(false)
 
-  const changePending = useCallback((kind: PendingConfirm): void => {
-    setError(null)
-    setPending(kind)
-  }, [])
+  const changePending = useCallback(
+    (kind: PendingConfirm): void => {
+      setError(null)
+      const choice = ++latestChoiceRef.current
+      if (kind !== 'restart') {
+        if (kind === null && reopenPanesRef.current) {
+          reopenPanesRef.current = false
+          notifyTerminalServiceReachable()
+        }
+        setPending(kind)
+        return
+      }
+      // A service known not to answer needs one question, bound to that exact process.
+      void window.api.pty.management
+        .confirmSilentRestart()
+        .catch(() => null)
+        .then((adoptedNonce) => {
+          if (mountedRef.current && choice === latestChoiceRef.current) {
+            setPending(adoptedNonce ? { adoptedNonce, silent: true } : 'restart')
+          }
+        })
+    },
+    [mountedRef]
+  )
 
   // Keep it open on failure so the same confirmation can retry in place.
   const settlePendingAction = useCallback(
@@ -93,8 +152,25 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
     try {
       const result = await window.api.pty.management.restart(approval?.adoptedNonce)
       terminalsRestarted = result.success || result.reason === 'relay-failed'
+      if ((result.success || result.reason === 'relay-failed') && result.olderServiceKept) {
+        warnOlderServiceKept()
+      }
+      if (terminalsRestarted) {
+        reopenPanesRef.current = false
+        notifyTerminalServiceReachable()
+      }
+      if (
+        !result.success &&
+        approval?.silent &&
+        (result.reason === 'confirmation-required' || result.reason === 'stale')
+      ) {
+        reopenPanesRef.current = true
+      }
       if (result.success) {
         outcome = null
+        if (result.olderServiceKept) {
+          return
+        }
         toast.success(
           approval?.relay
             ? translate(
@@ -104,7 +180,11 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
             : translate('auto.components.shared.useDaemonActions.0e9da1b98e', 'Daemon restarted.')
         )
       } else if (result.reason === 'confirmation-required') {
-        next = { adoptedNonce: result.adoptedNonce, relay: approval?.relay ? 'confirm' : undefined }
+        next = {
+          adoptedNonce: result.adoptedNonce,
+          relay: approval?.relay ? 'confirm' : undefined,
+          olderServiceKept: result.olderServiceKept
+        }
         outcome = null
       } else if (result.reason === 'relay-failed') {
         next = { adoptedNonce: result.relayNonce, relay: 'review' }
@@ -223,16 +303,27 @@ function getCopy(kind: NonNullable<PendingConfirm>, t: Translate = translate): D
           : t('auto.components.shared.useDaemonActions.busyRestarting', 'Restarting…')
     }
   }
+  if (typeof kind === 'object' && kind.silent) {
+    return {
+      title: t(
+        'auto.components.shared.useDaemonActions.922548bc66',
+        'Restart the terminal service?'
+      ),
+      description: t(
+        'components.shared.useDaemonActions.silentDescription',
+        'The terminal service isn’t responding. Restarting it ends the terminals and agents it runs, including those with no open tab, and any you opened since it stopped responding. Unsaved work will be lost. Terminals on remote hosts are not affected.'
+      ),
+      confirmLabel: t('auto.components.shared.useDaemonActions.confirmRestart', 'Restart'),
+      busyLabel: t('auto.components.shared.useDaemonActions.busyRestarting', 'Restarting…')
+    }
+  }
   if (typeof kind === 'object') {
     return {
       title: t(
         'components.shared.useDaemonActions.adoptedTitle',
         'Restart the running terminal service?'
       ),
-      description: t(
-        'components.shared.useDaemonActions.adoptedDescription',
-        'Orca connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.'
-      ),
+      description: adoptedRestartText(kind.olderServiceKept === true, t),
       confirmLabel: t('auto.components.shared.useDaemonActions.confirmRestart', 'Restart'),
       busyLabel: t('auto.components.shared.useDaemonActions.busyRestarting', 'Restarting…')
     }

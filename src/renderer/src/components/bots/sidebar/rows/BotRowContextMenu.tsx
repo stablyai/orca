@@ -32,10 +32,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
@@ -169,6 +166,25 @@ export function BotRowMenuFooter({
   )
 }
 
+/** A teammate's agent is only its owner's to manage; one no longer shared can be removed from here. */
+export function SharedBotRowMenuFooter({ bot }: { bot: Bot }): React.JSX.Element | null {
+  const t = useTranslate()
+  const host = useSharedBotHostOf(bot.hostId)
+  return host?.ended ? (
+    <>
+      <ContextMenuSeparator />
+      <ContextMenuItem
+        onSelect={() =>
+          void window.api.sharedBotHosts.removeEnded?.({ environmentId: host.environmentId })
+        }
+      >
+        <Trash2 className="size-3.5" />
+        {t('bots.sharedAgents.removeEnded', 'Remove {{bot}}', { bot: bot.name })}
+      </ContextMenuItem>
+    </>
+  ) : null
+}
+
 /** Mounted inside ContextMenuContent so closed rows hold zero menu subscriptions. */
 export function BotRowContextMenuBody({
   bot,
@@ -201,7 +217,13 @@ export function BotRowContextMenuBody({
           <BotRowMenuItems bot={bot} home={home} offline={offline} onShare={onShare} />
         )
       }
-      menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
+      menuFooter={
+        shared ? (
+          <SharedBotRowMenuFooter bot={bot} />
+        ) : (
+          <BotRowMenuFooter bot={bot} offline={offline} />
+        )
+      }
     />
   )
 }
@@ -226,7 +248,7 @@ export function BotGroupContextMenuBody({
     <BotSidebarRowMenuItems
       entryKey={botSidebarEntryKey(group)}
       workspaceId={folderWorkspaceKey(home.id)}
-      hostId={LOCAL_EXECUTION_HOST_ID}
+      hostId={group.hostId}
       isUnread={home.isUnread}
       onRename={onRename}
       menuHeader={

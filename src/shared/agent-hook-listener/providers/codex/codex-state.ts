@@ -66,16 +66,20 @@ export function codexReplayLeftTranscriptWork(state: HookListenerState, paneKey:
 export function setCodexMainAgentTurnState(
   state: HookListenerState,
   paneKey: string,
-  next: Omit<CodexLeadTurnState, 'stateStartedAt' | 'turnId'> & {
+  next: Omit<CodexLeadTurnState, 'stateStartedAt' | 'turnId' | 'lastHookModel'> & {
     stateStartedAt?: number
     /** Omitted keeps the current turn; null starts a turn Codex sent no id for. */
     turnId?: string | null
+    /** Omitted keeps the last observed hook model; null clears it on a new session. */
+    lastHookModel?: string | null
   },
   now = Date.now()
 ): CodexLeadTurnState {
   const previous = state.codexLeadStateByPaneKey.get(paneKey)
   const continued = continueMainAgentStatus(previous, next, now)
   const turnId = next.turnId === null ? undefined : (next.turnId ?? previous?.turnId)
+  const lastHookModel =
+    next.lastHookModel === null ? undefined : (next.lastHookModel ?? previous?.lastHookModel)
   const sessionId = next.sessionId ?? previous?.sessionId
   const record: CodexLeadTurnState = {
     state: next.state,
@@ -85,6 +89,7 @@ export function setCodexMainAgentTurnState(
       : {}),
     stateStartedAt: continued.stateStartedAt,
     model: next.model,
+    ...(lastHookModel ? { lastHookModel } : {}),
     ...(sessionId ? { sessionId } : {}),
     ...(turnId ? { turnId } : {})
   }
@@ -338,6 +343,16 @@ export function reconcileRemoteCodexState(
       state: payload.mainAgent.state,
       model: payload.model ?? state.codexLeadStateByPaneKey.get(paneKey)?.model
     })
+  } else if (
+    !eventName &&
+    payload.mainAgent &&
+    payload.mainAgent.state !== 'blocked' &&
+    payload.model
+  ) {
+    const currentLead = state.codexLeadStateByPaneKey.get(paneKey)
+    if (currentLead && currentLead.model !== payload.model) {
+      setCodexMainAgentTurnState(state, paneKey, { ...currentLead, model: payload.model })
+    }
   }
   const lead = state.codexLeadStateByPaneKey.get(paneKey)
   if (!lead) {

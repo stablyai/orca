@@ -146,10 +146,7 @@ export function appOf(toolkit: z.infer<typeof Toolkit>): ComposioApp {
   }
 }
 
-export function statusOf(
-  status: string,
-  reason: string | null | undefined
-): ComposioConnectionStatus {
+function statusOf(status: string, reason: string | null | undefined): ComposioConnectionStatus {
   // A link nobody finished expires too; it never was a sign-in, so it reads as abandoned.
   if (/before authorization|authorization was started but not completed/i.test(reason ?? '')) {
     return 'failed'

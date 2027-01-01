@@ -21,13 +21,13 @@ export type CodexGuestCarryForward = {
   registrations: readonly CodexGuestCarriedRegistration[]
 }
 
-export type CodexGuestCarriedRegistration = {
+type CodexGuestCarriedRegistration = {
   promotion: CodexRegistrationPromotion
   system: string | null
   identity: string | null
 }
 
-export const EMPTY_GUEST_CARRY_FORWARD: CodexGuestCarryForward = {
+const EMPTY_GUEST_CARRY_FORWARD: CodexGuestCarryForward = {
   settings: new Map(),
   registrations: []
 }
