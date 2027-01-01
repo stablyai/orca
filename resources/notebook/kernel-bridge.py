@@ -60,8 +60,30 @@ def forward(msg):
 def execute_all(client, codes):
     while True:
         code = codes.get()
-        # allow_stdin=False: input() raises a clear error instead of reading Orca's command pipe.
-        reply = client.execute_interactive(code, allow_stdin=False, output_hook=forward)
+        try:
+            # allow_stdin=False: input() raises a clear error instead of reading Orca's command pipe.
+            reply = client.execute_interactive(code, allow_stdin=False, output_hook=forward)
+        except Exception as error:
+            # A transport failure can leave the kernel alive without a reply. Report the failure
+            # and finish this run so Orca does not wait forever; the error status also clears
+            # the cells queued behind it.
+            send(
+                {
+                    "type": "error",
+                    "content": {
+                        "ename": type(error).__name__,
+                        "evalue": str(error),
+                        "traceback": [f"{type(error).__name__}: {error}"],
+                    },
+                }
+            )
+            send({"type": "done", "status": "error", "execution_count": None})
+            while True:
+                try:
+                    codes.get_nowait()
+                except queue.Empty:
+                    break
+            continue
         content = reply["content"]
         # `obj?` help comes in the reply, not as an output; like Jupyter, show the first page.
         pages = [p for p in content.get("payload") or [] if p.get("source") == "page"]
