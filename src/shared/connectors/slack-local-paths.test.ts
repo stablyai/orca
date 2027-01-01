@@ -259,6 +259,8 @@ describe('redactLocalPaths before Chinese and Japanese text', () => {
     [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada (Lovelace)/x.md`, 'x.md'],
     ['/Users/ada/报告（终稿）/x.md', 'x.md'],
     ['`/Users/ada/v1.0，终稿/x.md`', '`x.md`'],
+    ['`cat /Users/ada/客户，机密/计划/x.md`', '`cat x.md`'],
+    ['"/Users/ada/a.md、/Users/ada/客户，机密/x.md"', '"a.md、x.md"'],
     [String.raw`"C:\Users\ada\notes.md中文\private\x.txt"`, '"x.txt"']
   ])('still hides account names and folders that hold such punctuation %#', (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)

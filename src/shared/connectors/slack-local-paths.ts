@@ -252,7 +252,7 @@ function bareText(whole: string, delimited: boolean): string {
   const path =
     whole.length <= MAX_SPLIT_CHARS && CJK_TEXT.test(whole) ? pattern.exec(whole)?.[0] : undefined
   if (path !== undefined) {
-    const split = barePathName(path) + redactLocalPaths(whole.slice(path.length))
+    const split = barePathName(path) + redactLocalPaths(whole.slice(path.length), delimited)
     const showsSpacedAccount = [...whole.matchAll(SPACED_ACCOUNT)].some(([, account = '']) =>
       account.match(WORDS)?.some((word) => split.includes(word))
     )
@@ -300,7 +300,7 @@ function localReferenceText(
 }
 
 /** Recognized local targets become names or labels; excluded and relative targets stay as written. */
-export function redactLocalPaths(text: string): string {
+export function redactLocalPaths(text: string, insideDelimiters = false): string {
   if (!text) {
     return text
   }
@@ -349,7 +349,10 @@ export function redactLocalPaths(text: string): string {
       }
     }
     const whole = text.slice(match.index, end)
-    const delimited = DELIMITER.test(text[match.index - 1] ?? '') && DELIMITER.test(text[end] ?? '')
+    const delimited =
+      insideDelimiters ||
+      DELIMITER.test(text[match.index - 1] ?? '') ||
+      DELIMITER.test(text[end] ?? '')
     const replacement = localReferenceText(whole, groups, delimited)
     if (replacement !== whole) {
       parts.push(text.slice(copied, match.index), replacement)

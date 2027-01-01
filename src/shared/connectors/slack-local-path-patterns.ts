@@ -88,6 +88,6 @@ export const STILL_PRIVATE = new RegExp(
 )
 /** An account name before a space, comma or parenthesis, with the next word: it may belong to the name. */
 export const SPACED_ACCOUNT = new RegExp(
-  String.raw`(?:${ACCOUNT_PARENT}|[\\/]\.\.?)[\\/]+([^\s\\/()]+(?:[\\/][\\/.,;:!?]*)?[ (),]+[^\s\\/()]*)`,
+  String.raw`(?:${ACCOUNT_PARENT}|[\\/]\.\.?)[\\/]+(?=([^\s\\/()]+(?:[\\/][\\/.,;:!?]*)?[ (),]+[^\s\\/()]*))`,
   'gu'
 )
