@@ -38,16 +38,12 @@ export function useCombinedDiffTreeNavigation({
   const sectionIndexByKeyRef = useRef<ReadonlyMap<string, number>>(sectionIndexByKey)
   sectionIndexByKeyRef.current = sectionIndexByKey
 
-  const [activeTreeSectionState, setActiveTreeSectionState] = useState<{
-    entrySignature: string
-    key: string | null
-  }>(() => ({ entrySignature, key: null }))
+  const [navigatedSectionKey, setNavigatedSectionKey] = useState<string | null>(null)
+  // A file added to the list keeps the highlight; a file that left it does not.
   const activeTreeSectionKey =
-    activeTreeSectionState.entrySignature === entrySignature ? activeTreeSectionState.key : null
-  if (activeTreeSectionState.entrySignature !== entrySignature) {
-    // Reset before paint so another entry set cannot inherit a stale highlight.
-    setActiveTreeSectionState({ entrySignature, key: null })
-  }
+    navigatedSectionKey !== null && sectionIndexByKey.has(navigatedSectionKey)
+      ? navigatedSectionKey
+      : null
   const viewedSectionCacheRef = useRef<{
     entrySignature: string
     sections: DiffSection[]
@@ -117,21 +113,10 @@ export function useCombinedDiffTreeNavigation({
         scrollToIndex
       })
       if (navigatedIndex !== null) {
-        setActiveTreeSectionState({
-          entrySignature,
-          key: sectionsRef.current[navigatedIndex]?.key ?? null
-        })
+        setNavigatedSectionKey(sectionsRef.current[navigatedIndex]?.key ?? null)
       }
     },
-    [
-      ensureSectionLoaded,
-      entrySignature,
-      scrollToIndex,
-      sectionIndexByKey,
-      sectionsRef,
-      toggleSection,
-      treeMode
-    ]
+    [ensureSectionLoaded, scrollToIndex, sectionIndexByKey, sectionsRef, toggleSection, treeMode]
   )
 
   return {

@@ -29,7 +29,11 @@ export const BOT_CHANGE_HANDLERS: Record<string, CommandHandler> = {
     )
     printResult(result, json, (value) => {
       if (value.kind === 'allowed') {
-        return `Nothing was saved. Whoever asked may change you, so change ${file.toUpperCase()}.md yourself.`
+        const forget =
+          file === 'memory' && old
+            ? " Take a fact out with `orca bot memory forget --fact '<its words>'`: one deleted by hand is put back."
+            : ''
+        return `Nothing was saved. Whoever asked may change you, so change ${file.toUpperCase()}.md yourself.${forget}`
       }
       const who = value.approvers.join(' or ') || 'your owner or an Admin'
       return `${value.again ? 'Already asked for' : 'Asked for'}, not saved. It waits for a yes from ${who}. Orca saves it then and tells you here. Don’t change the file yourself.`
