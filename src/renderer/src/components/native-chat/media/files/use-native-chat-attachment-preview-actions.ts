@@ -1,4 +1,5 @@
 import { useCallback, useContext, useMemo } from 'react'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
 import {
@@ -132,7 +133,8 @@ function buildPreviewMenuActions({
     return actions
   }
 
-  if (linkActions.alternate) {
+  // Why: a paired web client has no local disk, so the download-first open always fails there.
+  if (linkActions.alternate && !isPairedWebClientWindow()) {
     const alternate = linkActions.alternate
     actions.push({
       id: 'default-app',
@@ -211,6 +213,7 @@ export function useNativeChatAttachmentPreviewActions({
   const canOpenDefaultApp =
     resolvedTarget !== null &&
     fileLinkContext !== null &&
+    !isPairedWebClientWindow() &&
     !isHtmlFilePath(path) &&
     getTerminalFileContext(
       fileLinkContext.worktreeId,
