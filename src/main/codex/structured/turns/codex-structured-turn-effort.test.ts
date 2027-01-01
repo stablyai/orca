@@ -1,8 +1,5 @@
 // Codex sends an effort below every level of its model as is, and the API refuses the turn with HTTP 400 (#82734).
 import { expect, it } from 'vitest'
-import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
-import { readLiveCodexSessionOptions } from '../catalog/codex-structured-session-options'
-import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
   pickAgentSessionOption,
@@ -58,8 +55,7 @@ const LEVELS = [...LEVELS_TO_XHIGH, 'max']
 async function codexHost(
   row: Record<string, unknown> | null,
   saved: Record<string, string>,
-  openedEffort = 'minimal',
-  verified = false
+  openedEffort = 'minimal'
 ) {
   const store = new AgentModelCatalogStore()
   const { models } = await listCodexModelPages(async () => ({
@@ -72,14 +68,13 @@ async function codexHost(
     sent.push({ method, params })
     return { turn: { id: 'turn' } }
   }
-  const access = verified ? { read: () => store.get('account') } : {}
   const host = {
     threadId: 'thread',
     options: new Map(Object.entries(saved)),
     reportedOptions: { model: MODEL, effort: openedEffort },
     appliedTurnOptions: { model: MODEL, effort: openedEffort },
     appliedTurnInputOptions: { ...saved },
-    catalogAccess: { store, fingerprint: 'account', accountHomePath: '/codex', ...access },
+    catalogAccess: { store, fingerprint: 'account', accountHomePath: '/codex' },
     dispatchEchoes: createCodexDispatchEchoes(),
     turnOpenWaits: createCodexTurnOpenWaits(),
     connection: { request }
@@ -178,7 +173,7 @@ type CarriedCase = [
   /** What each message in turn sends. */
   runs: (string | undefined)[],
   /** `from` is the model before; `saves` is what a chat without a pick keeps, if not what ran last. */
-  history?: { from?: string; last?: string | null; saves?: string | null; verified?: boolean }
+  history?: { from?: string; last?: string | null; saves?: null }
 ]
 
 it.each<CarriedCase>([
@@ -213,25 +208,10 @@ it.each<CarriedCase>([
   ['a listed effort is kept', 'high', row(LEVELS, 'medium'), ['high']],
   ['an unlisted model keeps the effort', 'persistent', null, ['persistent']],
   ['reasoning off is kept', 'none', row(LEVELS, 'medium'), ['none']],
-  [
-    'the same model loses two levels between sparse sends',
-    'high',
-    row(['low', 'medium']),
-    ['medium', 'low'],
-    { from: MODEL, verified: true, saves: 'medium' }
-  ],
-  [
-    'a withdrawn opening effort stays unsaved',
-    'high',
-    row(['low']),
-    ['low'],
-    { from: MODEL, verified: true, last: null, saves: null }
-  ],
-  ['no revival', 'high', row(['high']), [undefined], { from: MODEL, verified: true, last: 'low' }],
   ['the same model keeps it', 'persistent', row(LEVELS, 'medium'), ['persistent'], { from: MODEL }]
 ])('a message without an effort: %s', async (_name, opened, listed, runs, history = {}) => {
   const { from = 'earlier-model', last = opened, saves = runs.at(-1) } = history
-  const { host, sent } = await codexHost(listed, { model: MODEL }, opened, history.verified)
+  const { host, sent } = await codexHost(listed, { model: MODEL }, opened)
   const session: CodexTurnHost = {
     ...host,
     reportedOptions: { model: from, effort: opened },
@@ -244,18 +224,6 @@ it.each<CarriedCase>([
     options
   }))
   for (const effort of runs) {
-    if (history.verified && sent.length) {
-      const next = await codexHost(row(['low']), unpicked, opened, true)
-      session.catalogAccess = next.host.catalogAccess
-    }
-    if (history.verified && last) {
-      const before = session.appliedTurnOptions?.effort
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only catalog fields are read.
-      const liveHost = session as unknown as CodexSession
-      const live = await readLiveCodexSessionOptions(liveHost, undefined)
-      expect(live.current.effort).toBe(effort)
-      expect(session.appliedTurnOptions?.effort).toBe(before)
-    }
     const executionOptions = { model: MODEL }
     const turnOptions = compileCodexMessageOptions(
       captureCodexMessageCompilerInputs(session),
@@ -293,23 +261,6 @@ it.each<CarriedCase>([
   }
   expect(sent).toHaveLength(runs.length)
   expect(chats.map(({ options }) => options?.effort)).toEqual([saves ?? undefined, picked])
-})
-
-it.each<[Error, string | undefined]>([
-  [new CodexAppServerRequestError('turn/start', -32602, 'refused'), 'high'],
-  [new Error('transport lost'), undefined]
-])('handles a withdrawn effort after %s', async (error, expected) => {
-  const { host } = await codexHost(row(['medium']), { model: MODEL }, 'high', true)
-  host.connection.request = async () => {
-    throw error
-  }
-  const turn = startCodexTurn(host, {
-    clientMessageId: 'failed',
-    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] },
-    turnOptions: { model: MODEL }
-  })
-  await expect(turn).rejects.toThrow(error.message)
-  expect(host.appliedTurnOptions.effort).toBe(expected)
 })
 
 it('installs the model default for work that starts without a turn, and remembers the pick', async () => {

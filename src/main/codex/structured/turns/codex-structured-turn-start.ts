@@ -42,6 +42,24 @@ function carriedEffort(
     : listed.efforts.find((effort) => effort === listed.defaultEffort)
 }
 
+function reconcileCarriedEffort(
+  retained: Record<string, string>,
+  sameModel: boolean,
+  carried: string | undefined
+): string | undefined {
+  if (sameModel && retained.effort && retained.effort !== carried) {
+    // A failed write cannot confirm that the replacement ran.
+    delete retained.effort
+    return carried
+  }
+  if (retained.effort && carried) {
+    retained.effort = carried
+  } else {
+    delete retained.effort
+  }
+  return undefined
+}
+
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
   host: CodexTurnHost,
@@ -150,16 +168,7 @@ export async function startCodexTurn(
         : {})
     }
     retainedApplied = { ...previousApplied }
-    replacementEffort = undefined
-    if (sameModel && retainedApplied.effort && retainedApplied.effort !== carried) {
-      // A failed write cannot confirm that the replacement ran.
-      replacementEffort = carried
-      delete retainedApplied.effort
-    } else if (retainedApplied.effort && carried) {
-      retainedApplied.effort = carried
-    } else {
-      delete retainedApplied.effort
-    }
+    replacementEffort = reconcileCarriedEffort(retainedApplied, sameModel, carried)
     const knownInput = { ...previousInput }
     for (const key of new Set([...Object.keys(requested), ...Object.keys(inputChoices)])) {
       delete retainedApplied[key]
