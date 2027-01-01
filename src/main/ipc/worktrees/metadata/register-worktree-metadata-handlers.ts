@@ -86,11 +86,10 @@ export function registerWorktreeMetadataHandlers(
       if (!target) {
         return null
       }
-      assertRepoAccountPinUpdates(
-        target.hostId,
-        sanitizedUpdates,
-        store.peekWorktreeMetaForHost(target.id, target.hostId)
-      )
+      const previousMeta = store.peekWorktreeMetaForHost(target.id, target.hostId)
+      assertRepoAccountPinUpdates(target.hostId, sanitizedUpdates, previousMeta)
+      const previousIsPinned =
+        sanitizedUpdates.isPinned !== undefined ? (previousMeta?.isPinned ?? false) : undefined
       const meta = store.setWorktreeMeta(target, sanitizedUpdates)
       if (sanitizedUpdates.isUnread !== undefined) {
         const change: WorktreeUnreadChange = {
@@ -112,7 +111,11 @@ export function registerWorktreeMetadataHandlers(
         broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:diffCommentsChanged', change)
       }
       // Local optimistic state is current; notifying it would re-sort the sidebar (#209).
-      if (args.updates.displayName !== undefined || hasAgentAccountPinUpdate(args.updates)) {
+      if (
+        args.updates.displayName !== undefined ||
+        hasAgentAccountPinUpdate(args.updates) ||
+        (previousIsPinned !== undefined && meta.isPinned !== previousIsPinned)
+      ) {
         // Remote clients need rename and pin pushes; per-click unread changes must remain event-free.
         runtime.parts.events.notifyWorktreesChangedForRemoteClients(
           getRepoIdFromWorktreeId(args.worktreeId)

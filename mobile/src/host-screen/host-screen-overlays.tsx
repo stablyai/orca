@@ -79,6 +79,7 @@ export function HostScreenOverlays({
   const repoLookById = useRepoLookById(controller.sectionsResult.repoById)
   // Tied to the menu's row, so a menu closed elsewhere never reopens on the rename sheet.
   const [renameTarget, setRenameTarget] = useState<Worktree | null>(null)
+  const [renameUnsaved, setRenameUnsaved] = useState(false)
   const [statusTarget, setStatusTarget] = useState<Worktree | null>(null)
   const [accountTarget, setAccountTarget] = useState<Worktree | null>(null)
   // Hand off's two choices, swapped into the drawer when both are offered.
@@ -141,6 +142,8 @@ export function HostScreenOverlays({
         <BottomDrawer
           visible={actionTarget != null}
           dismissible={
+            !renameUnsaved &&
+            !handToBot.hasGoal &&
             !(handToBot.busy && actionTarget != null && handToBot.target === actionTarget)
           }
           {...menuFollowUp.drawerProps}
@@ -173,6 +176,7 @@ export function HostScreenOverlays({
               rename={actions.renameWorktree}
               blockedOffline={actions.workspaceRenameWrite.blockedOffline}
               onClose={closeActionSheet}
+              onUnsavedChange={setRenameUnsaved}
             />
           ) : actionTarget && statusTarget === actionTarget ? (
             <WorkspaceStatusSheet

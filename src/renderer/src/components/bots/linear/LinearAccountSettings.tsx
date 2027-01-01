@@ -17,7 +17,7 @@ import {
   useConnectorConnect
 } from '@/lib/bots/connectors/connector-connect-state'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { refreshBotLinear, useBotLinear } from '@/lib/bot-linear-state'
+import { refreshBotLinear, useBotLinear } from '@/lib/bots/connectors/bot-linear-state'
 import type { ConnectorLinearWorkspace } from '#shared/connector-bot-linear-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'

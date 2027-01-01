@@ -18,6 +18,7 @@ import type { AgentSessionRewindRecord } from '#shared/agent-session/lifecycle/r
 import {
   deathEvidenceEndsRun,
   withEndedPooledRunPart,
+  withRelayedRunIdleStopped,
   withoutRelayedRunRuntime,
   withRelayedRunRootExited
 } from '#shared/agent-session/lifecycle/agent-session-run-placement'
@@ -133,6 +134,7 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
   | { kind: 'pooled-run-part-ended'; workload: string }
+  | { kind: 'run-idle-stopped'; instance: string; relayId: string }
   | { kind: 'gone-run-settled'; fence: number }
   | AccountMoveCommand
   | AgentSessionProviderSwitchCommand
@@ -292,6 +294,9 @@ export function applyAgentSessionRecordCommand(
       break
     case 'pooled-run-part-ended':
       next = withEndedPooledRunPart(record, command.workload)
+      break
+    case 'run-idle-stopped':
+      next = withRelayedRunIdleStopped(record, command.instance, command.relayId)
       break
     case 'gone-run-settled':
       // The run's own death evidence already ends recovery; a live owner is a later run's.
