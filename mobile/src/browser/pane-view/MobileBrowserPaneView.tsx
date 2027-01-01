@@ -17,6 +17,8 @@ import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'
 import { useShownAfter } from '../../components/motion/use-shown-after'
+import { MobileHtmlPreview } from '../../files/preview/documents/MobileHtmlPreview'
+import type { PhoneHtmlPage } from '../phone-html/use-phone-html-page'
 import { MobileBrowserBottomBar } from './MobileBrowserBottomBar'
 import { useNewBrowserTabAddressFocus } from './new-browser-tab-address-focus'
 import { MobileBrowserJavaScriptDialog } from './MobileBrowserJavaScriptDialog'
@@ -55,6 +57,8 @@ type MobileBrowserPaneViewProps = {
   controlsDisabled: boolean
   dialog: BrowserDialogState | null
   pagePrompt: MobileBrowserPagePromptState | null
+  /** The tab's workspace HTML file, when the phone can draw it. */
+  phonePage: PhoneHtmlPage | null
   answerPagePrompt: (value: unknown) => Promise<void>
   error: string | null
   frameGeometry: BrowserFrameGeometry | null
@@ -107,6 +111,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     controlsDisabled,
     dialog,
     pagePrompt,
+    phonePage,
     answerPagePrompt,
     error,
     frameGeometry,
@@ -156,7 +161,10 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   // Keyed on received pixels, not ready status: ready streams may send no frames, and a page kept
   // from the last visit needs no spinner over it.
   const spinning = useShownAfter(
-    connected && (busy || (!renderedFrameSource && !error && !streamStopped)),
+    connected &&
+      (phonePage?.drawn
+        ? phonePage.html === null
+        : busy || (!renderedFrameSource && !error && !streamStopped)),
     MOTION_ROLES.contentSwap.spinnerDelayMs
   )
   const menuGroups = useMobileBrowserPageMenu({
@@ -165,6 +173,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     controlsDisabled,
     browserViewMode,
     selectBrowserViewMode,
+    phonePage,
     goForward,
     proceedUnsafe: loadFailure?.proceedUnsafe ?? null,
     onToast
@@ -228,6 +237,14 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
             )
           ) : null}
         </div>
+        {phonePage?.drawn ? (
+          // Opaque before the file arrives too, so no touch reaches the page on the computer.
+          <View style={styles.phonePage}>
+            {phonePage.html === null ? null : (
+              <MobileHtmlPreview html={phonePage.html} mode="preview" renderSource={() => null} />
+            )}
+          </View>
+        ) : null}
         {loadFailure ? (
           <MobileBrowserLoadFailure
             failure={loadFailure}
@@ -286,6 +303,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
         reloadPage={reloadPage}
         goBack={goBack}
         onKeyboard={typing.focus}
+        onShowLivePage={phonePage?.drawn ? () => phonePage.setLive(true) : null}
         menuGroups={menuGroups}
       />
       <TextInput

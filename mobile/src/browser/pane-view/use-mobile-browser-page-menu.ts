@@ -1,4 +1,4 @@
-import { ArrowRight, Copy, ExternalLink, Monitor, ShieldAlert } from 'lucide-react-native'
+import { ArrowRight, Cast, Copy, ExternalLink, Monitor, ShieldAlert } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../platform/external-links/external-link'
@@ -6,6 +6,7 @@ import { triggerError } from '../../platform/haptics/haptics'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { phoneOpenableBrowserUrl } from '../link-open/phone-openable-browser-url'
 import type { MobileBrowserViewMode } from '../screencast/browser-screencast-request-parameters'
+import type { PhoneHtmlPage } from '../phone-html/use-phone-html-page'
 import { isBlankBrowserUrl } from './browser-url'
 
 /** The bottom bar's ⋯: the page's less frequent controls, and a certificate warning's unsafe way past. */
@@ -15,6 +16,7 @@ export function useMobileBrowserPageMenu({
   controlsDisabled,
   browserViewMode,
   selectBrowserViewMode,
+  phonePage,
   goForward,
   proceedUnsafe,
   onToast
@@ -24,6 +26,7 @@ export function useMobileBrowserPageMenu({
   controlsDisabled: boolean
   browserViewMode: MobileBrowserViewMode
   selectBrowserViewMode: (mode: MobileBrowserViewMode) => void
+  phonePage: PhoneHtmlPage | null
   goForward: () => void
   proceedUnsafe: (() => void) | null
   onToast: (message: string, durationMs?: number) => void
@@ -44,14 +47,29 @@ export function useMobileBrowserPageMenu({
           }
         ]
       : []),
-    {
-      id: 'desktopSite',
-      label: t('browser.pageMenu.desktopSite', 'Desktop site'),
-      icon: Monitor,
-      checked: browserViewMode === 'web',
-      disabled: controlsDisabled,
-      onPress: () => selectBrowserViewMode(browserViewMode === 'web' ? 'mobile' : 'web')
-    }
+    ...(phonePage
+      ? [
+          {
+            id: 'livePage',
+            label: t('browser.pageMenu.livePage', 'Live page from computer'),
+            icon: Cast,
+            checked: phonePage.live,
+            onPress: () => phonePage.setLive(!phonePage.live)
+          }
+        ]
+      : []),
+    ...(phonePage?.drawn
+      ? []
+      : [
+          {
+            id: 'desktopSite',
+            label: t('browser.pageMenu.desktopSite', 'Desktop site'),
+            icon: Monitor,
+            checked: browserViewMode === 'web',
+            disabled: controlsDisabled,
+            onPress: () => selectBrowserViewMode(browserViewMode === 'web' ? 'mobile' : 'web')
+          }
+        ])
   ]
   const link: ActionSheetAction[] = [
     ...(blank

@@ -46,6 +46,8 @@ type MobileBrowserStreamArgs = {
   foregroundVisit: number | null
   hostName: string | null
   onToast: (message: string) => void
+  /** The phone draws the page itself, so nothing is streamed. */
+  paused: boolean
   initialFrameUri: string | null
   lastStreamCacheKeyRef: { current: string | null }
   lastZoomResetUrlRef: { current: string }
@@ -97,6 +99,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     foregroundVisit,
     hostName,
     onToast,
+    paused,
     initialFrameUri,
     lastStreamCacheKeyRef,
     lastZoomResetUrlRef,
@@ -198,6 +201,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     setError(null)
     setStreamStopped(null)
     if (
+      paused ||
       !client ||
       !connected ||
       !binaryScreencastGranted ||
@@ -208,7 +212,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     ) {
       busyRef.current = false
       setBusy(false)
-      if (!connected) {
+      if (paused || !connected) {
         // The header says so; the last picture stays.
         return
       }
@@ -332,6 +336,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     foregroundVisit,
     handlePageEvent,
     pagePromptsSupported,
+    paused,
     framePacer,
     reconnectRequest,
     resetBrowserZoomState,

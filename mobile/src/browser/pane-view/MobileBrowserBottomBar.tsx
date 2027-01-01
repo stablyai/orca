@@ -13,7 +13,7 @@ import {
   type HostInstance,
   type TextInputInstance
 } from 'react-native'
-import { ChevronLeft, Ellipsis, Keyboard, Lock, RotateCw, X } from 'lucide-react-native'
+import { Cast, ChevronLeft, Ellipsis, Keyboard, Lock, RotateCw, X } from 'lucide-react-native'
 import { MotionView } from '../../components/motion/css-transition'
 import { useKeyboardFollow, useRaisedByKeyboard } from '../../components/motion/keyboard-follow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -57,6 +57,8 @@ type Props = {
   goBack: () => void
   /** Focuses the page's typing field; runs inside the tap so iOS raises the keyboard. */
   onKeyboard: () => void
+  /** Set while the phone draws the page, which takes no typing; streams it instead. */
+  onShowLivePage: (() => void) | null
   menuGroups: readonly (readonly ActionSheetAction[])[]
 }
 
@@ -154,6 +156,7 @@ function AddressPill({
   stopPage,
   reloadPage,
   onKeyboard,
+  onShowLivePage,
   focusWhenReady,
   inputRef
 }: Props & { inputRef: RefObject<TextInputInstance | null> }) {
@@ -170,6 +173,7 @@ function AddressPill({
   const label = mobileBrowserAddressLabel(url)
   const placeholder = t('browser.bottomBar.addressPlaceholder', 'Search or enter address')
   const ReloadIcon = showStop ? X : RotateCw
+  const StartIcon = onShowLivePage ? Cast : Keyboard
   return (
     <View style={styles.pill}>
       <TextField
@@ -214,11 +218,15 @@ function AddressPill({
               controlsDisabled && styles.disabled
             ]}
             disabled={controlsDisabled}
-            onPress={onKeyboard}
+            onPress={onShowLivePage ?? onKeyboard}
             accessibilityRole="button"
-            accessibilityLabel={t('browser.bottomBar.typeOnPage', 'Type on page')}
+            accessibilityLabel={
+              onShowLivePage
+                ? t('browser.pageMenu.livePage', 'Live page from computer')
+                : t('browser.bottomBar.typeOnPage', 'Type on page')
+            }
           >
-            <Keyboard size={18} color={colors.textSecondary} strokeWidth={2} />
+            <StartIcon size={18} color={colors.textSecondary} strokeWidth={2} />
           </Pressable>
           <Pressable
             style={({ pressed }) => [

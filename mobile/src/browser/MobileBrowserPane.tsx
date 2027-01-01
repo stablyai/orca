@@ -41,6 +41,8 @@ import { MobileBrowserPaneView } from './pane-view/MobileBrowserPaneView'
 import { useMobileBrowserInteractions } from './page-interaction/use-mobile-browser-interactions'
 import type { BrowserPageCommandSend } from './page-interaction/use-mobile-browser-request'
 import { useMobileBrowserStream } from './screencast/use-mobile-browser-stream'
+import { usePhoneHtmlPage } from './phone-html/use-phone-html-page'
+import type { BrowserTabWorkspace } from './phone-html/workspace-html-page'
 import { useMobileBrowserPagePrompts } from './page-interaction/use-mobile-browser-page-prompts'
 import { useBrowserBinaryScreencastGrant } from './screencast/use-browser-binary-screencast-grant'
 import type { MobileBrowserHostSupport } from './mobile-browser-host-support'
@@ -58,6 +60,8 @@ type MobileBrowserPaneProps = {
   /** The computer the page runs on, when it is known. */
   hostName: string | null
   worktreeId: string
+  /** Lets the phone draw the workspace's own HTML files instead of streaming them. */
+  workspace?: BrowserTabWorkspace
   tab: MobileBrowserTab
   screencastSupported: boolean | null
   hostSupport: MobileBrowserHostSupport
@@ -76,6 +80,7 @@ export function MobileBrowserPane({
   presentedConnState,
   hostName,
   worktreeId,
+  workspace,
   tab,
   screencastSupported,
   hostSupport,
@@ -152,18 +157,27 @@ export function MobileBrowserPane({
     }
   }, [worktreeId])
 
+  const { phonePage, readAgain: readPhonePageAgain } = usePhoneHtmlPage({
+    client,
+    connected: connState === 'connected',
+    tab,
+    workspace,
+    worktreeId
+  })
+  const phoneDrawn = phonePage?.drawn === true
+
   useLayoutEffect(() => {
     // Publish committed gesture/stream refs before passive effects without leaking uncommitted render values.
     frameMetadataRef.current = frameMetadata
     layoutRef.current = layout
-    const pageCovered = dialog !== null || pagePrompts.prompt !== null
-    // A touch already down when a card opens must not land its tap or long-press right-click under it.
+    const pageCovered = dialog !== null || pagePrompts.prompt !== null || phoneDrawn
+    // A touch already down when a card or the phone's own page opens must not land its tap or long-press right-click under it.
     if (pageCovered && !pageCoveredRef.current) {
       cancelGestureRef.current({ suppressUntilRelease: true })
     }
     pageCoveredRef.current = pageCovered
     zoomRef.current = zoom
-  }, [dialog, frameMetadata, layout, pagePrompts.prompt, zoom])
+  }, [dialog, frameMetadata, layout, pagePrompts.prompt, phoneDrawn, zoom])
 
   useEffect(() => {
     lastZoomResetUrlRef.current = tab.url || 'about:blank'
@@ -198,6 +212,7 @@ export function MobileBrowserPane({
     foregroundVisit,
     hostName,
     onToast,
+    paused: phoneDrawn,
     initialFrameUri: cachedInitialFrame?.uri ?? null,
     lastStreamCacheKeyRef,
     lastZoomResetUrlRef,
@@ -325,10 +340,11 @@ export function MobileBrowserPane({
     if (controlsDisabled) {
       return
     }
+    readPhonePageAgain()
     runPageCommand(async (rpc, page, options) =>
       browserReload.interpret(await browserReload.request(rpc, page, options))
     )
-  }, [controlsDisabled, runPageCommand])
+  }, [controlsDisabled, readPhonePageAgain, runPageCommand])
   // As on desktop, the reload button doubles as Stop while the page loads.
   // An older paired desktop relaying to a newer server refuses browser.stop from a phone.
   const stopRelayed = useRouteRelaysCapability(BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY)
@@ -385,6 +401,7 @@ export function MobileBrowserPane({
       controlsDisabled={controlsDisabled}
       dialog={dialog}
       pagePrompt={pagePrompts.prompt}
+      phonePage={phonePage}
       answerPagePrompt={pagePrompts.answer}
       error={error}
       frameGeometry={frameGeometry}
