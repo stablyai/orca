@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { DiffComment } from '../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
 
 it('keeps a newer same-ID edit when an older delivery receipt reaches the workspace host', () => {

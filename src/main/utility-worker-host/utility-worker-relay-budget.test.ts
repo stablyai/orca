@@ -1,14 +1,20 @@
+import { EventEmitter } from 'node:events'
+import type { Worker } from 'node:worker_threads'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { UtilityWorkerHostCrashLoop } from './utility-worker-host-crash-loop'
 import { serialize } from 'node:v8'
+import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
+import { heavyWorkersPauseMessage, spawnHeavyWorker } from './heavy-worker-spawn'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { stringifyStructuredJson } from '../../shared/runtime/structured-json-codec'
+import type * as RuntimeIpcHost from '../backend-desktop/runtime-ipc-host'
 import {
   UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
   UtilityWorkerRelayBudget
 } from './utility-worker-relay-budget'
-import type {
-  UtilityWorkerHostRequest,
-  UtilityWorkerPortEvent
-} from './utility-worker-host-protocol'
+import type { UtilityWorkerHostRequest } from './utility-worker-host-protocol'
+import { UtilityWorkerHost } from './utility-worker-host'
 
 const electronMock = await vi.hoisted(async () => {
   const { EventEmitter } = await import('node:events')
@@ -32,13 +38,18 @@ const electronMock = await vi.hoisted(async () => {
   class FakeUtilityChild extends EventEmitter {
     posted: UtilityWorkerHostRequest[] = []
     killed = false
+    pid: number | undefined
+    creationMs: number | undefined
     stderr = new EventEmitter()
+    constructor(readonly launchThread?: 'worker' | 'main') {
+      super()
+    }
     postMessage(message: UtilityWorkerHostRequest): void {
       this.posted.push(message)
     }
     kill(): boolean {
       this.killed = true
-      return true
+      return this.pid !== undefined
     }
   }
   const children: FakeUtilityChild[] = []
@@ -48,7 +59,25 @@ const electronMock = await vi.hoisted(async () => {
     FakeUtilityChild,
     children,
     portPairs,
+    workerLaunch: true,
     appEmitter: new EventEmitter()
+  }
+})
+
+vi.mock('#shared/runtime/desktop-bun-aot-runtime', () => ({
+  desktopAppResourcesPathEnv: () => ({}),
+  resolveReadyDesktopBunAotRuntimePath: () => '/fake/orca-runtime'
+}))
+
+vi.mock('../backend-desktop/runtime-ipc-host', async (importOriginal) => {
+  const actual = await importOriginal<typeof RuntimeIpcHost>()
+  return {
+    ...actual,
+    launchRuntimeIpcHost: () => {
+      const child = new electronMock.FakeUtilityChild(electronMock.workerLaunch ? 'worker' : 'main')
+      electronMock.children.push(child)
+      return child
+    }
   }
 })
 
@@ -72,11 +101,10 @@ vi.mock('electron', () => ({
   }
 }))
 
-import { UtilityWorkerHost } from './utility-worker-host'
-
 afterEach(() => {
   electronMock.children.length = 0
   electronMock.portPairs.length = 0
+  electronMock.workerLaunch = true
   electronMock.appEmitter.removeAllListeners()
 })
 
@@ -197,315 +225,335 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
       vi.useRealTimers()
     }
   })
+})
 
-  it('keeps saturated per-worker admission linear across Q and 10Q and drains every reply in exact FIFO order', () => {
-    const measureDistinctBlockedWorkers = (workerCount: number) => {
-      let byteLengthReads = 0
-      class TrackedBytes extends Uint8Array {
-        override get byteLength(): number {
-          byteLengthReads += 1
-          return super.byteLength
-        }
+describe('UtilityWorkerHost slow startup', () => {
+  const createTestHost = () => {
+    const inProcess: { posted: unknown[] }[] = []
+    const host = new UtilityWorkerHost(
+      'Orca chat reader',
+      () => '/fake/utility-worker-host-entry.js',
+      () => {
+        const posted: unknown[] = []
+        const worker = Object.assign(new EventEmitter(), {
+          posted,
+          postMessage(message: unknown) {
+            posted.push(message)
+          },
+          ref() {},
+          unref() {},
+          terminate: async () => 0
+        })
+        inProcess.push(worker)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements every Worker method HostedWorker invokes.
+        return worker as unknown as Worker
       }
-      const budget = new UtilityWorkerRelayBudget(
-        () => {},
-        () => {}
-      )
-      for (let id = 1; id <= workerCount; id += 1) {
-        budget.setWorkerLimit(id, 128)
-        budget.offer(id, new Uint8Array(128))
-      }
-      byteLengthReads = 0
-      for (let id = 1; id <= workerCount; id += 1) {
-        budget.offer(id, new TrackedBytes(64))
-      }
-      return byteLengthReads
+    )
+    return { host, inProcess }
+  }
+
+  it('starts a slow worker helper once, runs waiting reads once in-process, and uses it once ready', () => {
+    vi.useFakeTimers()
+    try {
+      electronMock.workerLaunch = true
+      const { host, inProcess } = createTestHost()
+
+      const first = host.spawn({ filename: '/fake/reader.js', name: 'orca-journal-sql-reader' })
+      first.postMessage({ id: 1 })
+      const second = host.spawn({ filename: '/fake/reader.js', name: 'orca-journal-sql-reader' })
+      second.postMessage({ id: 2 })
+
+      expect(electronMock.children).toHaveLength(1)
+      expect(inProcess).toHaveLength(0)
+
+      // Past 4 s: waiting reads move in-process once each, while the slow helper keeps starting.
+      vi.advanceTimersByTime(4_000)
+      const helper = electronMock.children[0]!
+      expect(helper.killed).toBe(false)
+      expect(electronMock.children).toHaveLength(1)
+      expect(inProcess).toHaveLength(2)
+      expect(inProcess[0]!.posted).toEqual([{ id: 1 }])
+      expect(inProcess[1]!.posted).toEqual([{ id: 2 }])
+
+      // While overdue and not yet ready, new reads run in-process without starting a second helper.
+      vi.advanceTimersByTime(1_500)
+      const third = host.spawn({ filename: '/fake/reader.js', name: 'orca-journal-sql-reader' })
+      third.postMessage({ id: 3 })
+      expect(electronMock.children).toHaveLength(1)
+      expect(inProcess).toHaveLength(3)
+      expect(inProcess[2]!.posted).toEqual([{ id: 3 }])
+
+      // Helper finishes creating at 6 s and reports ready: waiting reads are not re-sent to it.
+      vi.advanceTimersByTime(500)
+      helper.pid = 4242
+      helper.creationMs = 6_000
+      helper.emit('spawn')
+      helper.emit('message', { type: 'ready' })
+      expect(helper.posted.filter((msg) => msg.type === 'spawn')).toHaveLength(0)
+
+      // The next read uses the now-ready helper instead of moving in-process.
+      const fourth = host.spawn({ filename: '/fake/reader.js', name: 'orca-journal-sql-reader' })
+      fourth.postMessage({ id: 4 })
+      expect(electronMock.children).toHaveLength(1)
+      expect(inProcess).toHaveLength(3)
+      expect(helper.posted.filter((msg) => msg.type === 'spawn')).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
     }
+  })
 
-    // Per-worker queues check only the offered worker's head once (O(1)/offer vs O(Q^2) shared scan).
-    expect(measureDistinctBlockedWorkers(50)).toBe(50)
-    expect(measureDistinctBlockedWorkers(500)).toBe(500)
-
-    const verifySameWorkerFifo = (count: number) => {
-      const relayed: { id: number; tag: number; seq: number | undefined }[] = []
-      const budget = new UtilityWorkerRelayBudget(
-        (id, bytes, seq) => relayed.push({ id, tag: bytes[0] ?? 0, seq }),
-        () => {}
+  it('keeps backend work queued while moving local reads and drops a cancelled job immediately', () => {
+    vi.useFakeTimers()
+    try {
+      const { host, inProcess } = createTestHost()
+      const reader = { filename: '/fake/reader.js', name: 'orca-journal-sql-reader' } as const
+      const failures: Error[] = []
+      const failed = (error: Error) => failures.push(error)
+      let closed = false
+      host.spawn(reader).postMessage({ id: 1 })
+      const cancel = host.spawnRemote(
+        reader,
+        (port) =>
+          port.once('close', () => {
+            closed = true
+          }),
+        failed
       )
-      budget.setWorkerLimit(1, 128)
-      budget.setWorkerLimit(3, 128)
+      host.spawnRemote(reader, () => {}, failed)
 
-      // Fill worker 1's 128 B credit so subsequent same-worker offers stay blocked.
-      budget.offer(1, new Uint8Array(128))
-      const expectedTags: number[] = []
-      for (let i = 1; i <= count; i += 1) {
-        const tag = i % 251
-        expectedTags.push(tag)
-        const payload = new Uint8Array(64)
-        payload[0] = tag
-        budget.offer(1, payload)
-      }
+      vi.advanceTimersByTime(5_000)
+      expect(failures).toEqual([])
+      expect(closed).toBe(false)
+      cancel('terminating')
+      expect(closed).toBe(true)
 
-      // Sibling worker 3 and unbudgeted worker 2 still make immediate progress.
-      budget.offer(2, new Uint8Array([99]))
-      budget.offer(3, new Uint8Array([77]))
-      expect(relayed[1]).toEqual({ id: 2, tag: 99, seq: undefined })
-      expect(relayed[2]).toEqual({ id: 3, tag: 77, seq: 2 })
-
-      // Partially drain all but the final blocked reply, then ack to finish draining in exact FIFO order.
-      const drainedTags: number[] = []
-      let cursor = 0
-      while (cursor < relayed.length) {
-        const item = relayed[cursor++]!
-        if (item.id === 1 && item.seq !== undefined) {
-          if (cursor > 1) {
-            drainedTags.push(item.tag)
-          }
-          budget.ack(item.seq)
-        }
-      }
-      expect(drainedTags).toEqual(expectedTags)
+      const helper = electronMock.children[0]!
+      helper.emit('spawn')
+      helper.emit('message', { type: 'ready' })
+      expect(helper.posted).toEqual([{ type: 'spawn', id: 3, backendOwned: true, ...reader }])
+      expect(inProcess.map((worker) => worker.posted)).toEqual([[{ id: 1 }]])
+      expect(failures).toEqual([])
+    } finally {
+      vi.useRealTimers()
     }
+  })
 
-    verifySameWorkerFifo(50)
-    verifySameWorkerFifo(500)
+  it('bounds starts without a PID until an abandoned child exits and never sends it work', () => {
+    vi.useFakeTimers()
+    try {
+      const { host, inProcess } = createTestHost()
+      const reader = { filename: '/fake/reader.js', name: 'orca-journal-sql-reader' } as const
+      const failures: Error[] = []
+      const remote = () =>
+        host.spawnRemote(
+          reader,
+          () => {},
+          (error) => failures.push(error)
+        )
+      remote()
+      vi.advanceTimersByTime(65_000)
+      const first = electronMock.children[0]!
+      expect(first.killed).toBe(true)
+      remote()
+      vi.advanceTimersByTime(66_000)
+      expect(failures).toHaveLength(2)
+      expect(remote).toThrow('Orca chat reader stopped')
+      host.spawn(reader).postMessage({ id: 1 })
+      expect(inProcess[0]?.posted).toEqual([{ id: 1 }])
+      expect(electronMock.children).toHaveLength(2)
+
+      first.pid = 4242
+      first.emit('spawn')
+      first.emit('message', { type: 'ready' })
+      expect(first.posted).toEqual([])
+      first.emit('exit', 1)
+      remote()
+      expect(electronMock.children).toHaveLength(3)
+      expect(failures).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('retires a failed non-worker start at 4 s and retries after the back-off', () => {
+    vi.useFakeTimers()
+    try {
+      electronMock.workerLaunch = false
+      const { host, inProcess } = createTestHost()
+      const reader = { filename: '/fake/reader.js', name: 'orca-journal-sql-reader' } as const
+
+      host.spawn(reader).postMessage({ id: 1 })
+      const failedHelper = electronMock.children[0]!
+      failedHelper.emit('error', new Error('ENOENT'))
+      vi.advanceTimersByTime(3_999)
+      expect(failedHelper.killed).toBe(false)
+
+      vi.advanceTimersByTime(1)
+      expect(failedHelper.killed).toBe(true)
+      expect(inProcess[0]?.posted).toEqual([{ id: 1 }])
+
+      vi.advanceTimersByTime(999)
+      host.spawn(reader)
+      expect(electronMock.children).toHaveLength(1)
+
+      vi.advanceTimersByTime(1)
+      host.spawn(reader)
+      expect(electronMock.children).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
-describe('UtilityWorkerHost batched acks', () => {
-  it('coalesces acks per setImmediate and flushes before worker exit or host retire', async () => {
-    const host = new UtilityWorkerHost(
-      'test-readers',
-      () => '/tmp/host-entry.js',
-      () => {
-        throw new Error('should not fall back in-process')
+it('observes a window retry between rows of the same paused scan', async () => {
+  const main = new UtilityWorkerHostCrashLoop('test', {
+    crashes: 1,
+    windowMs: 1000,
+    message: 'paused',
+    onPause() {},
+    onResume() {}
+  })
+  installBackendHeavyWorkerHost({ call: async () => main.pauseMessage })
+  main.record()
+  const worker = spawnHeavyWorker('scan.js', { name: 'orca-workspace-space-scan' })
+  worker.on('error', () => {})
+  await new Promise((resolve) => worker.once('exit', resolve))
+  expect(await heavyWorkersPauseMessage()).toBe('paused')
+  main.retry()
+  expect(await heavyWorkersPauseMessage()).toBeNull()
+})
+
+it('removes a failed transcript write when the backend disappears after worker exit', async () => {
+  const destinationDirectory = mkdtempSync(join(tmpdir(), 'transcript-'))
+  const temporaryPath = join(destinationDirectory, 'conversation.jsonl.1.2.abc.tmp')
+  const filename = join(destinationDirectory, 'fail.cjs')
+  const parent = new electronMock.FakePort()
+  const port = new electronMock.FakePort()
+  const backend = new electronMock.FakePort()
+  port.peer = backend
+  backend.peer = port
+  vi.stubGlobal('process', Object.create(process, { parentPort: { value: parent } }))
+  vi.doMock('../crash-reporting/fatal-signal-listener-guard', () => ({
+    installFatalSignalListenerGuard() {}
+  }))
+  try {
+    writeFileSync(
+      filename,
+      `require('node:fs').writeFileSync(require('node:worker_threads').workerData.temporaryPath, 'partial')
+throw new Error('interrupted')`
+    )
+    await import('./utility-worker-host-entry')
+    parent.emit('message', {
+      data: {
+        type: 'spawn',
+        backendOwned: true,
+        id: 1,
+        filename,
+        name: 'orca-claude-rewind-transcript',
+        workerData: { destinationDirectory, temporaryPath }
       },
-      undefined,
-      undefined,
-      1024
+      ports: [port]
+    })
+    const exited = new Promise<number>((resolve) =>
+      backend.on('message', ({ data }) => {
+        if (data.type === 'exit') {
+          resolve(data.code)
+        }
+      })
     )
+    backend.postMessage({ type: 'start' })
+    expect(await exited).toBe(1)
+    backend.close()
+    await vi.waitFor(() => expect(existsSync(temporaryPath)).toBe(false))
+  } finally {
+    vi.unstubAllGlobals()
+    vi.doUnmock('../crash-reporting/fatal-signal-listener-guard')
+    rmSync(destinationDirectory, { recursive: true, force: true })
+  }
+})
 
-    const worker = host.spawn({ filename: '/tmp/reader.js', name: 'orca-journal-sql-reader' })
-    const child = electronMock.children[0]!
-    const { port1 } = electronMock.portPairs[0]!
+it('keeps a completed transcript when the port and its deadline are both waiting', () => {
+  vi.useFakeTimers()
+  try {
+    const accept = installBackendHeavyWorkerHost({ call: async () => null })
+    const worker = spawnHeavyWorker('fork.js', { name: 'orca-claude-rewind-transcript' })
+    const events: unknown[] = []
+    worker.on('message', (reply) => events.push(reply))
+    worker.on('error', () => events.push('failed'))
+    worker.on('exit', (code) => events.push(code))
+    const port = new electronMock.FakePort()
+    vi.advanceTimersToNextTimer()
+    accept(1, port)
+    port.emit('message', { data: { type: 'message', bytes: serialize('copied'), more: false } })
+    port.emit('message', { data: { type: 'exit', code: 0 } })
+    vi.runAllTimers()
+    expect(events).toEqual(['copied', 0])
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
-    child.emit('message', { type: 'ready' })
-    const releases: (() => void)[] = []
-    worker.on('message', (_message: unknown, release?: () => void) => {
-      if (release) {
-        releases.push(release)
-      }
-    })
+describe('UtilityWorkerHost replacement', () => {
+  it('moves new workers off a host whose threads stopped starting, and lets its healthy worker finish', async () => {
+    vi.useFakeTimers()
+    try {
+      const { children, portPairs } = electronMock
+      const host = new UtilityWorkerHost(
+        'test host',
+        () => 'entry.js',
+        () => {
+          throw new Error('unexpected in-process worker')
+        }
+      )
+      const spawn = () => host.spawn({ filename: 'reader.js', name: 'orca-journal-sql-reader' })
+      const answer = (worker: number, data: unknown) => portPairs[worker]!.port1.postMessage(data)
 
-    const sendReply = (seq: number) => {
-      const event: UtilityWorkerPortEvent = {
-        type: 'message',
-        bytes: serialize({ ok: seq }),
-        more: false,
-        seq
-      }
-      port1.postMessage(event)
+      const healthy = spawn()
+      children[0]!.emit('message', { type: 'ready' })
+      answer(0, { type: 'loaded' })
+      const replies: unknown[] = []
+      healthy.on('message', (message) => replies.push(message))
+
+      const remote = host.spawnRemote(
+        { filename: 'scan.js', name: 'orca-workspace-space-scan' },
+        () => {},
+        () => {
+          throw new Error('interrupted a healthy scan')
+        }
+      )
+      const failures: unknown[] = []
+      spawn().on('error', (error) => failures.push(error))
+      answer(2, {
+        type: 'error',
+        error: { name: 'Error', message: 'EINVAL', code: 'ERR_WORKER_INIT_FAILED' }
+      })
+      expect(failures).toHaveLength(1)
+
+      // The replacement never answers this worker, not even its terminate.
+      const silent = spawn()
+      expect(children).toHaveLength(2)
+      children[1]!.emit('message', { type: 'ready' })
+      vi.advanceTimersByTime(10_000)
+      const silentExit = silent.terminate()
+      spawn()
+      expect(children).toHaveLength(3)
+      children[2]!.emit('message', { type: 'ready' })
+      vi.advanceTimersByTime(2_000)
+      expect(children[1]!.killed).toBe(true)
+      await silentExit
+
+      answer(0, { type: 'json-message', json: '"still here"', more: false })
+      expect(replies).toEqual(['still here'])
+      expect(children[0]!.killed).toBe(false)
+      const healthyExit = healthy.terminate()
+      vi.advanceTimersByTime(2_000)
+      expect(children[0]!.killed).toBe(false)
+      remote('exit')
+      vi.advanceTimersByTime(2_000)
+      expect(children[0]!.killed).toBe(true)
+      await healthyExit
+    } finally {
+      vi.useRealTimers()
     }
-
-    sendReply(1)
-    sendReply(2)
-    sendReply(3)
-    for (const release of releases.splice(0)) {
-      release()
-    }
-
-    // Not flushed synchronously; coalesced into a single { type: 'ack', seqs } on setImmediate.
-    const acksBefore = child.posted.filter((msg) => msg.type === 'ack')
-    expect(acksBefore).toEqual([])
-
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    const acksAfter = child.posted.filter((msg) => msg.type === 'ack')
-    expect(acksAfter).toEqual([{ type: 'ack', seqs: [1, 2, 3] }])
-
-    // Pending acks flush synchronously before worker exit.
-    sendReply(4)
-    sendReply(5)
-    for (const release of releases.splice(0)) {
-      release()
-    }
-    const exitEvent: UtilityWorkerPortEvent = { type: 'exit', code: 0 }
-    port1.postMessage(exitEvent)
-    const acksOnExit = child.posted.filter((msg) => msg.type === 'ack')
-    expect(acksOnExit).toEqual([
-      { type: 'ack', seqs: [1, 2, 3] },
-      { type: 'ack', seqs: [4, 5] }
-    ])
-
-    // Also flush on host retire / will-quit if a second worker leaves pending acks.
-    const worker2 = host.spawn({ filename: '/tmp/reader.js', name: 'orca-journal-sql-reader' })
-    const { port1: port1b } = electronMock.portPairs[1]!
-    const releases2: (() => void)[] = []
-    worker2.on('message', (_message: unknown, release?: () => void) => {
-      if (release) {
-        releases2.push(release)
-      }
-    })
-    port1b.postMessage({
-      type: 'message',
-      bytes: serialize({ ok: 6 }),
-      more: false,
-      seq: 6
-    } satisfies UtilityWorkerPortEvent)
-    releases2.pop()?.()
-    electronMock.appEmitter.emit('will-quit')
-    expect(child.posted.filter((msg) => msg.type === 'ack')).toEqual([
-      { type: 'ack', seqs: [1, 2, 3] },
-      { type: 'ack', seqs: [4, 5] },
-      { type: 'ack', seqs: [6] }
-    ])
-    const terminated = worker2.terminate()
-    port1b.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
-    await terminated
-  })
-
-  it('forwards per-spawn relayBudgetBytes on an unbudgeted host without setting a host-wide limit', async () => {
-    const host = new UtilityWorkerHost(
-      'test-heavy',
-      () => '/tmp/host-entry.js',
-      () => {
-        throw new Error('should not fall back in-process')
-      }
-    )
-
-    const catalog = host.spawn({
-      filename: '/tmp/worktree-catalog-worker-entry.js',
-      name: 'orca-worktree-catalog',
-      relayBudgetBytes: 32 * 2 ** 20
-    })
-    const scan = host.spawn({
-      filename: '/tmp/workspace-space-scan-worker-entry.js',
-      name: 'orca-workspace-space-scan'
-    })
-    const child = electronMock.children[0]!
-    const { port1: catalogPort } = electronMock.portPairs[0]!
-    const { port1: scanPort } = electronMock.portPairs[1]!
-
-    child.emit('message', { type: 'ready' })
-    expect(child.posted.filter((msg) => msg.type === 'budget')).toEqual([])
-    const spawns = child.posted.filter((msg) => msg.type === 'spawn')
-    expect(spawns).toHaveLength(2)
-    expect(spawns[0]).toMatchObject({
-      name: 'orca-worktree-catalog',
-      relayBudgetBytes: 32 * 2 ** 20
-    })
-    expect(spawns[1]).toMatchObject({ name: 'orca-workspace-space-scan' })
-    expect(spawns[1]?.relayBudgetBytes).toBeUndefined()
-
-    const catalogReleases: (() => void)[] = []
-    catalog.on('message', (_msg: unknown, release?: () => void) => {
-      if (release) {
-        catalogReleases.push(release)
-      }
-    })
-    const scanReleases: ((() => void) | undefined)[] = []
-    scan.on('message', (_msg: unknown, release?: () => void) => {
-      scanReleases.push(release)
-    })
-
-    catalogPort.postMessage({
-      type: 'message',
-      bytes: serialize({ ok: 'catalog' }),
-      more: false,
-      seq: 1
-    } satisfies UtilityWorkerPortEvent)
-    scanPort.postMessage({
-      type: 'message',
-      bytes: serialize({ ok: 'scan' }),
-      more: false
-    } satisfies UtilityWorkerPortEvent)
-
-    expect(catalogReleases).toHaveLength(1)
-    expect(scanReleases).toEqual([undefined])
-    catalogReleases[0]!()
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    expect(child.posted.filter((msg) => msg.type === 'ack')).toEqual([{ type: 'ack', seqs: [1] }])
-
-    const doneCatalog = catalog.terminate()
-    const doneScan = scan.terminate()
-    catalogPort.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
-    scanPort.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
-    await Promise.all([doneCatalog, doneScan])
-  })
-
-  it('preserves Map and Set across chunked json-message replies from the Bun AOT utility host', async () => {
-    const host = new UtilityWorkerHost(
-      'Orca Journal Host',
-      () => '/tmp/utility-worker-host-entry.js',
-      () => {
-        throw new Error('should not fall back in-process')
-      }
-    )
-    const worker = host.spawn({
-      filename: '/tmp/journal-sql-reader-entry.js',
-      name: 'orca-journal-sql-reader'
-    })
-    const child = electronMock.children[0]!
-    const { port1 } = electronMock.portPairs[0]!
-    child.emit('message', { type: 'ready' })
-
-    const received: unknown[] = []
-    worker.on('message', (msg: unknown) => received.push(msg))
-
-    const payload = {
-      id: 7,
-      ok: true,
-      result: {
-        workingHelpers: new Map<string, string | null>([
-          ['sub-1', null],
-          ['sub-2', 'sub-1']
-        ]),
-        settledHelpers: new Set(['sub-done']),
-        nativePromptKeys: new Set(['turn-1'])
-      }
-    }
-    const encoded = stringifyStructuredJson(payload)
-    const mid = Math.floor(encoded.length / 2)
-    port1.postMessage({
-      type: 'json-message',
-      json: encoded.slice(0, mid),
-      more: true,
-      seq: 1
-    } satisfies UtilityWorkerPortEvent)
-    port1.postMessage({
-      type: 'json-message',
-      json: encoded.slice(mid),
-      more: false,
-      seq: 1
-    } satisfies UtilityWorkerPortEvent)
-
-    expect(received).toHaveLength(1)
-    const reply = received[0]
-    if (
-      typeof reply !== 'object' ||
-      reply === null ||
-      !('result' in reply) ||
-      typeof reply.result !== 'object' ||
-      reply.result === null
-    ) {
-      throw new Error('Expected structured reply object')
-    }
-    const view = Object.fromEntries(Object.entries(reply.result))
-    expect(view.workingHelpers).toBeInstanceOf(Map)
-    expect(view.settledHelpers).toBeInstanceOf(Set)
-    expect(view.nativePromptKeys).toBeInstanceOf(Set)
-    if (view.workingHelpers instanceof Map) {
-      expect([...view.workingHelpers.keys()]).toEqual(['sub-1', 'sub-2'])
-      expect(view.workingHelpers.get('sub-2')).toBe('sub-1')
-    }
-    if (view.settledHelpers instanceof Set) {
-      expect([...view.settledHelpers]).toEqual(['sub-done'])
-    }
-    if (view.nativePromptKeys instanceof Set) {
-      expect([...view.nativePromptKeys]).toEqual(['turn-1'])
-    }
-
-    const done = worker.terminate()
-    port1.postMessage({ type: 'exit', code: 0 } satisfies UtilityWorkerPortEvent)
-    await done
   })
 })

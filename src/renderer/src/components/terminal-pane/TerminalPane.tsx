@@ -4,5 +4,5 @@ import { useTerminalPaneController } from './controller/use-terminal-pane-contro
 import type { TerminalPaneProps } from './controller/terminal-pane-types'
 
 export default function TerminalPane(props: TerminalPaneProps): React.JSX.Element {
-  return <TerminalPaneSurface controller={useTerminalPaneController(props)} />
+  return <TerminalPaneSurface groups={useTerminalPaneController(props)} />
 }

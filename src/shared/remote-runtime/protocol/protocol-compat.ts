@@ -1,4 +1,11 @@
-// Pure compatibility checks take versions as inputs so renderer/tests and the Expo mirror need no platform dependencies.
+import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
+import { AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY } from '../../agent-session/capabilities/agent-session-runtime-capabilities'
+import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../host-catalog/remote-server-update'
+import { MIN_COMPATIBLE_RUNTIME_SERVER_VERSION, RUNTIME_PROTOCOL_VERSION } from './protocol-version'
+
+/** The oldest server the desktop app, Orca Web and the CLI accept. */
+// Not v1.4.224 or later yet: a server Orca installs over SSH or in WSL (v1.4.224, v1.4.228) must pass this gate before Orca can update it.
+export const OLDEST_ACCEPTED_SERVER = 'v1.4.200'
 
 export type RuntimeCompatVerdict =
   | {
@@ -13,9 +20,51 @@ export type RuntimeCompatVerdict =
       serverProtocolVersion: number
       requiredClientProtocolVersion?: number
       requiredServerProtocolVersion?: number
+      /** The old server takes updates from a paired app that has a server build. */
+      updatableFromHere?: boolean
     }
 
-export function evaluateRuntimeCompat(input: {
+export function evaluateRuntimeStatusCompat(status: Partial<RuntimeStatus>): RuntimeCompatVerdict {
+  const isSupportedRelease = !isOlderThanOldestAccepted(status)
+  const verdict = evaluateRuntimeCompat({
+    clientProtocolVersion: RUNTIME_PROTOCOL_VERSION,
+    minCompatibleServerProtocolVersion: MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
+    serverProtocolVersion: isSupportedRelease
+      ? (status.runtimeProtocolVersion ??
+        status.protocolVersion ??
+        MIN_COMPATIBLE_RUNTIME_SERVER_VERSION)
+      : 0,
+    serverMinCompatibleClientProtocolVersion:
+      status.minCompatibleRuntimeClientVersion ?? status.minCompatibleMobileVersion
+  })
+  const updatableFromHere =
+    verdict.kind === 'blocked' &&
+    verdict.reason === 'server-too-old' &&
+    status.remoteUpdateSupport?.automatic === true &&
+    status.capabilities?.includes(REMOTE_SERVER_UPDATE_CAPABILITY)
+  return updatableFromHere ? { ...verdict, updatableFromHere } : verdict
+}
+
+/** Protocol numbers can't tell: 3 covers v1.4.5 to today. An incomplete status is never too old. */
+function isOlderThanOldestAccepted(status: Partial<RuntimeStatus>): boolean {
+  const { capabilities } = status
+  if (Array.isArray(capabilities)) {
+    // Every release from v1.4.3 on lists the first; the second came with v1.4.200.
+    return (
+      capabilities.includes('runtime.status.compat.v1') &&
+      !capabilities.includes(AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY)
+    )
+  }
+  // Servers before v1.4.3 send none of these.
+  return [
+    status.runtimeProtocolVersion,
+    status.minCompatibleRuntimeClientVersion,
+    capabilities,
+    status.appVersion
+  ].every((field) => field === undefined)
+}
+
+function evaluateRuntimeCompat(input: {
   clientProtocolVersion: number
   minCompatibleServerProtocolVersion: number
   serverProtocolVersion: number | undefined
@@ -50,52 +99,12 @@ export function evaluateRuntimeCompat(input: {
   }
 }
 
-export function describeRuntimeCompatBlock(verdict: RuntimeCompatVerdict): string {
+export function describeRuntimeCompatBlock(verdict: RuntimeCompatVerdict, server: string): string {
   if (verdict.kind === 'ok') {
     return 'Runtime client and server are compatible.'
   }
   if (verdict.reason === 'client-too-old') {
     return `This Orca client is too old for the selected server. Update Orca on this machine. Client protocol ${verdict.clientProtocolVersion}, server requires client protocol ${verdict.requiredClientProtocolVersion}.`
   }
-  return `The selected Orca server is too old for this client. Update Orca on the server. Server protocol ${verdict.serverProtocolVersion}, client requires server protocol ${verdict.requiredServerProtocolVersion}.`
-}
-
-export type CompatVerdict =
-  | { kind: 'ok' }
-  | {
-      kind: 'blocked'
-      reason: 'mobile-too-old' | 'desktop-too-old'
-      desktopVersion: number
-      requiredMobileVersion?: number
-      requiredDesktopVersion?: number
-    }
-
-export function evaluateCompat(input: {
-  mobileProtocolVersion: number
-  minCompatibleDesktopVersion: number
-  desktopProtocolVersion: number | undefined
-  desktopMinCompatibleMobileVersion: number | undefined
-}): CompatVerdict {
-  // Missing desktop fields mean version 0: allow legacy peers until a positive minimum deliberately fences them.
-  const desktopVersion = input.desktopProtocolVersion ?? 0
-  const requiredMobile = input.desktopMinCompatibleMobileVersion ?? 0
-
-  // Desktop’s mobile kill switch outranks mobile’s local desktop-age refusal.
-  if (input.mobileProtocolVersion < requiredMobile) {
-    return {
-      kind: 'blocked',
-      reason: 'mobile-too-old',
-      desktopVersion,
-      requiredMobileVersion: requiredMobile
-    }
-  }
-  if (desktopVersion < input.minCompatibleDesktopVersion) {
-    return {
-      kind: 'blocked',
-      reason: 'desktop-too-old',
-      desktopVersion,
-      requiredDesktopVersion: input.minCompatibleDesktopVersion
-    }
-  }
-  return { kind: 'ok' }
+  return `This app needs Orca ${OLDEST_ACCEPTED_SERVER} or newer on ${server}. On that computer, open orca.dev/download, install Orca over the old version and restart it. Until then, anything running there keeps running.`
 }

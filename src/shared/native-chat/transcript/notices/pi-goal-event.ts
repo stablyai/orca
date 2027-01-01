@@ -1,12 +1,13 @@
 import type { NativeChatTextBlock } from '../../native-chat-types'
 import { collapsedPrefix, sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
+import { asPlainRecord } from '../../../validation/plain-record'
 
 export const PI_GOAL_CUSTOM_TYPE = 'pi-goal-event'
 export const PI_GOAL_EVENT_PRESENTATION = 'pi-goal-event'
 export const PI_GOAL_EVENT_FRAME_PROVIDER = 'pi'
 export const PI_GOAL_EVENT_FRAME_KIND = 'custom:pi-goal-event'
 
-export const PI_GOAL_EVENT_KINDS = [
+const PI_GOAL_EVENT_KINDS = [
   'active',
   'continuation',
   'paused',
@@ -52,14 +53,6 @@ const UNSAFE_CONTROL_CHARS =
 const ALL_CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]+/g
 /* eslint-enable no-control-regex */
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function asPlainObject(value: unknown): Record<string, unknown> | null {
-  return isPlainObject(value) ? value : null
-}
-
 function isNonNegativeFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
 }
@@ -93,11 +86,11 @@ function normalizeObjective(value: unknown): string | undefined {
   return `${sliceAtCodeUnitLimit(cleaned, MAX_PI_GOAL_OBJECTIVE_CODE_UNITS - 1)}\u2026`
 }
 
-export function isPiGoalEventKind(value: unknown): value is PiGoalEventKind {
+function isPiGoalEventKind(value: unknown): value is PiGoalEventKind {
   return typeof value === 'string' && PI_GOAL_EVENT_KIND_SET.has(value)
 }
 
-export function piGoalEventStatusText(kind: PiGoalEventKind): string {
+function piGoalEventStatusText(kind: PiGoalEventKind): string {
   return PI_GOAL_EVENT_STATUS_LABELS[kind]
 }
 
@@ -127,7 +120,7 @@ export function formatPiGoalElapsed(seconds: number): string {
   return remMinutes ? `${hours}h ${remMinutes}m` : `${hours}h`
 }
 
-export function formatPiGoalUsage(usage: PiGoalEventUsage): string {
+function formatPiGoalUsage(usage: PiGoalEventUsage): string {
   if ('tokenBudget' in usage) {
     return `${formatPiGoalTokens(usage.tokensUsed)} / ${formatPiGoalTokens(usage.tokenBudget)} tokens`
   }
@@ -181,14 +174,14 @@ function buildGoalEvent(
 
 /** Parse raw `pi-goal-event` extension details; returns null on malformed payloads so callers fall back to content. */
 export function parsePiGoalEventDetails(details: unknown): PiGoalEventDetails | null {
-  const record = asPlainObject(details)
+  const record = asPlainRecord(details)
   if (!record || !isPiGoalEventKind(record.kind)) {
     return null
   }
   if (record.goal === undefined || record.goal === null) {
     return { kind: record.kind }
   }
-  const goal = asPlainObject(record.goal)
+  const goal = asPlainRecord(record.goal)
   if (
     !goal ||
     (goal.objective !== undefined && goal.objective !== null && typeof goal.objective !== 'string')
@@ -224,7 +217,7 @@ export function readPiGoalEventFrame(
     return null
   }
   try {
-    const parsed = asPlainObject(JSON.parse(frame.payload.head))
+    const parsed = asPlainRecord(JSON.parse(frame.payload.head))
     if (
       !parsed ||
       !isPiGoalEventKind(parsed.kind) ||
@@ -232,7 +225,7 @@ export function readPiGoalEventFrame(
     ) {
       return null
     }
-    return buildGoalEvent(parsed.kind, parsed.objective, asPlainObject(parsed.usage))
+    return buildGoalEvent(parsed.kind, parsed.objective, asPlainRecord(parsed.usage))
   } catch {
     return null
   }

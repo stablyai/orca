@@ -1,5 +1,6 @@
-import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import type { GitBranchCompareSummary } from '#shared/git/diff/git-diff-compare-types'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
+import { isRemoteRebaseBaseRef } from '#shared/source-control/dropdown/source-control-dropdown-labels'
 import type {
   RebaseAutoStashSetting,
   RebaseStopInspectFailure,
@@ -26,7 +27,7 @@ export type BaseRebaseState =
 // An empty stop cannot be continued until its index changes.
 export type RebaseContinueState = 'ready' | 'empty' | 'blocked' | 'unknown' | 'unreadable'
 
-export type BaseRebaseInputs = {
+type BaseRebaseInputs = {
   summary: GitBranchCompareSummary | null
   compareBaseRef: string | null
   effectiveBaseRef: string | null
@@ -41,7 +42,7 @@ export type BaseRebaseInputs = {
 }
 
 /** Commits behind the rebase target, or null when the compare row measures another ref (e.g. upstream mode). */
-export function resolveRebaseBehindCount(
+function resolveRebaseBehindCount(
   summary: GitBranchCompareSummary | null,
   compareBaseRef: string | null,
   effectiveBaseRef: string | null
@@ -58,8 +59,16 @@ export function resolveRebaseBehindCount(
   return summary.commitsBehind ?? null
 }
 
+/** The rebase target as the host qualified it, so a bare local `release/24` is not taken for a remote branch. */
+function resolveRebaseBaseRef(
+  { summary, effectiveBaseRef }: BaseRebaseInputs,
+  behind: number | null
+): string | null {
+  return (behind === null ? null : summary?.resolvedBaseRef) ?? effectiveBaseRef
+}
+
 // Git refuses to rebase over tracked edits; an unprobed config counts as off, which most users have.
-export function isRebaseBlockedByDirtyTree(
+function isRebaseBlockedByDirtyTree(
   hasTrackedChanges: boolean,
   rebaseAutoStash: RebaseAutoStashSetting
 ): boolean {
@@ -74,8 +83,10 @@ export function resolveSourceControlRebaseModel(inputs: BaseRebaseInputs) {
     inputs.compareBaseRef,
     inputs.effectiveBaseRef
   )
+  const rebaseBaseRef = resolveRebaseBaseRef(inputs, rebaseBehindCount)
   return {
     baseRebaseState,
+    rebaseBaseRef,
     rebaseBehindCount,
     rebaseBlockedByDirtyTree: isRebaseBlockedByDirtyTree(
       inputs.hasTrackedChanges,
@@ -87,7 +98,7 @@ export function resolveSourceControlRebaseModel(inputs: BaseRebaseInputs) {
     shouldProbeRebaseAutoStash:
       inputs.hasTrackedChanges &&
       inputs.conflictOperation !== 'rebase' &&
-      inputs.effectiveBaseRef?.includes('/') === true &&
+      isRemoteRebaseBaseRef(rebaseBaseRef) &&
       rebaseBehindCount !== 0
   }
 }
@@ -114,7 +125,7 @@ export function resolveRebaseContinueState(
   return rebaseStop.blocked === 'empty' ? 'empty' : rebaseStop.blocked ? 'blocked' : 'ready'
 }
 
-export function resolveBaseRebaseState(inputs: BaseRebaseInputs): BaseRebaseState {
+function resolveBaseRebaseState(inputs: BaseRebaseInputs): BaseRebaseState {
   if (inputs.conflictOperation === 'rebase') {
     const continueState = resolveRebaseContinueState(
       inputs.rebaseStop,
@@ -138,7 +149,11 @@ export function resolveBaseRebaseState(inputs: BaseRebaseInputs): BaseRebaseStat
     ? formatSourceControlRefLabel(inputs.effectiveBaseRef)
     : null
   // Only remote bases are rebase targets; the action fetches the base first.
-  if (behind === null || !baseLabel?.includes('/')) {
+  if (
+    behind === null ||
+    !baseLabel ||
+    !isRemoteRebaseBaseRef(resolveRebaseBaseRef(inputs, behind))
+  ) {
     return { kind: 'none' }
   }
   if (behind === 0) {

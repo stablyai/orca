@@ -10,15 +10,12 @@ import {
   unlinkSync,
   writeFileSync
 } from 'node:fs'
-import { hostname } from 'node:os'
+import { hostname, uptime } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ProfileStateAccessError } from './profile-state-access-error'
-import {
-  bestEffortFsyncDirectorySync,
-  fsyncFileSync
-} from '../../../../shared/secure-storage/secure-file'
-import '../../../filesystem/atomic-file-publication'
-import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
+import { bestEffortFsyncDirectorySync, fsyncFileSync } from '#shared/secure-storage/secure-file'
+import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
+import { inspectProcessSignal } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import {
   START_TIME_TOLERANCE_MS,
   startTimesWithinTolerance
@@ -29,8 +26,9 @@ import {
   profileStateAccessProcessIdentity,
   profileStateAccessWrittenThisBoot
 } from './profile-state-access-identity'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
-export type ProfileStateAccessPaths = ReturnType<typeof profileStateAccessPaths>
+type ProfileStateAccessPaths = ReturnType<typeof profileStateAccessPaths>
 
 export function profileStateAccessPaths(userDataPath: string) {
   mkdirSync(userDataPath, { recursive: true, mode: 0o700 })
@@ -47,7 +45,7 @@ export function profileStateAccessPaths(userDataPath: string) {
   return paths
 }
 
-export const PROFILE_STATE_ACCESS_TOKEN = /^[a-f0-9-]{36}$/
+const PROFILE_STATE_ACCESS_TOKEN = /^[a-f0-9-]{36}$/
 
 type AccessOwner = {
   token: string
@@ -121,7 +119,7 @@ function readOwner(path: string): AccessOwner | undefined {
       }
     }
   } catch (error) {
-    if (hasCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return undefined
     }
     throw new ProfileStateAccessError(`Profile state ownership is unverifiable: ${path}`)
@@ -134,19 +132,32 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
   const currentMachine = profileStateAccessMachineIdentity()
   const sameBoot = Boolean(owner.bootIdentity && owner.bootIdentity === currentBoot)
   const sameMachine = Boolean(owner.machineIdentity && owner.machineIdentity === currentMachine)
-  const sameHost = owner.host === hostname()
+  const win32 = process.platform === 'win32'
+  const host = hostname()
+  const sameHost = win32 ? owner.host.toLowerCase() === host.toLowerCase() : owner.host === host
+  // macOS changes its own host name, so its hardware UUID identifies it.
+  const renamedMac = process.platform === 'darwin' && !sameHost
+  if (
+    (sameHost || renamedMac) &&
+    owner.platform === process.platform &&
+    sameMachine &&
+    owner.bootIdentity &&
+    currentBoot &&
+    !sameBoot
+  ) {
+    // Clones repeat the machine identity; only a record older than this boot is this machine's.
+    return !profileStateAccessWrittenThisBoot(
+      path,
+      renamedMac ? Date.now() - uptime() * 1000 : undefined
+    )
+  }
   // Windows has no boot UUID to verify a renamed host.
   if (
-    (process.platform === 'win32' && !sameHost) ||
-    (!sameBoot && !sameHost) ||
+    (!sameHost && (win32 || !sameBoot)) ||
     owner.platform !== process.platform ||
     (!sameBoot && owner.machineIdentity && currentMachine && !sameMachine)
   ) {
     return false
-  }
-  if (sameHost && sameMachine && owner.bootIdentity && currentBoot && !sameBoot) {
-    // Clones repeat machine-id and hostname; only a record older than this boot is this machine's.
-    return !profileStateAccessWrittenThisBoot(path)
   }
   // Windows/WSL and Linux PID namespaces cannot establish each other's process absence.
   if (
@@ -155,19 +166,15 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
   ) {
     return false
   }
-  try {
-    process.kill(owner.pid, 0)
-  } catch (error) {
-    // EPERM is a live process this one may not signal; its start time can still prove PID reuse.
-    if (!hasCode(error, 'EPERM')) {
-      return hasCode(error, 'ESRCH')
-    }
+  // EPERM is a live process this one may not signal; its start time can still prove PID reuse.
+  const signal = inspectProcessSignal(owner.pid)
+  if (signal !== 'occupied' && signal !== 'permission_denied') {
+    return signal === 'missing'
   }
   const recordedStart = owner.processStartIdentity
   // Absolute Windows creation times also detect PID reuse across reboots, including legacy null-machineIdentity records.
   const canCompareStart =
-    sameBoot ||
-    (process.platform === 'win32' && sameHost && (sameMachine || owner.machineIdentity == null))
+    sameBoot || (win32 && sameHost && (sameMachine || owner.machineIdentity == null))
   const actualStart =
     !canCompareStart || recordedStart == null ? null : profileStateAccessProcessIdentity(owner.pid)
   return (
@@ -184,15 +191,11 @@ function ownerExited(owner: AccessOwner, path: string): boolean {
   )
 }
 
-export function hasCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code
-}
-
-export function removeOwnerEntry(path: string): void {
+function removeOwnerEntry(path: string): void {
   try {
     unlinkSync(path)
   } catch (error) {
-    if (!hasCode(error, 'ENOENT')) {
+    if (!isFileMissing(error)) {
       throw error
     }
   }
@@ -202,7 +205,7 @@ function removeEmptyOwnerDirectory(path: string): void {
   try {
     rmdirSync(path)
   } catch (error) {
-    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EBUSY'].some((code) => hasCode(error, code))) {
+    if (!['ENOENT', 'ENOTEMPTY', 'EEXIST', 'EBUSY'].some((code) => hasErrorCode(error, code))) {
       throw error
     }
   }
@@ -217,7 +220,7 @@ export function reclaimExitedOwner(path: string): void {
     }
     entries = readdirSync(path)
   } catch (error) {
-    if (hasCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return
     }
     throw error

@@ -1,26 +1,26 @@
-import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { Worktree } from '#shared/worktree/types'
 import { canAssignWorktreeParent } from './worktree-parent-eligibility'
 import {
   getCyclicProjectedWorktreeLineageIds,
   type SidebarLineageParentIdentities
-} from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+} from '#shared/sidebar-list/lineage/worktree-lineage-projection'
 import {
   lineageStoreKeyOfRow,
   OWN_LINEAGE_STORE_KEY
-} from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+} from '#shared/worktree/lineage/cross-store-lineage-resolution'
 import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
-} from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { supportsFolderParent } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
+import { supportsFolderParent } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 type ParentCandidateArgs = {
   child: Worktree
@@ -42,7 +42,7 @@ function getWorktreeOwnerHostId(
 }
 
 /** Where a picked parent may live relative to the child; null when it can't be the parent. */
-export type WorktreeParentPlacement = 'same-machine' | 'other-machine'
+type WorktreeParentPlacement = 'same-machine' | 'other-machine'
 
 /** Classifies parent candidates for one child; the picker and drag-to-nest share it. */
 export function worktreeParentPlacementFor({
@@ -180,7 +180,7 @@ function closesResolvedLoop(
   }
 }
 
-export function isEligibleWorktreeParent({
+function isEligibleWorktreeParent({
   child,
   candidateParent,
   lineageById,

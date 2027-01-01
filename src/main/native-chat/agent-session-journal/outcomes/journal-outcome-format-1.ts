@@ -1,9 +1,9 @@
-import type { JournalKeyedMap, JournalKeyedSet } from '../journal-keyed-storage'
+import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { AgentJournalTurnScopeSchema } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
-import { AgentSessionExecutionOptionsSchema } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AgentJournalTurnScopeSchema } from '#shared/agent-session/journal/agent-session-journal-schemas'
+import { AgentSessionExecutionOptionsSchema } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import type { JournalHistoryOrigin } from '../context-epochs/journal-history-origin'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
@@ -101,38 +101,42 @@ const member = (value: z.ZodString) =>
 /** What format 1 stores, as declared; reads admit values only through their strict forms. */
 export const outcomeFormat1Stored = {
   items: storedItem,
-  itemFences: entry(number),
-  itemExecutionOwners: entry(number),
-  providerActivityAt: z.tuple([number, number]),
-  tombstones: entry(number),
-  removedTurnIds: member(z.string()),
-  submissions: entry(storedSubmission),
-  receipts: entry(receipt),
-  aliases: entry(z.string()),
-  itemEchoes: z.union([z.tuple([z.string()]), z.tuple([z.string(), z.unknown()])]),
-  appliedSettlementIds: member(z.string()),
-  stoppedHistoryCarried: entry(z.array(z.string())),
-  queuedHandOffPlaces: entry(place),
-  normalizedHandOffs: member(z.string()),
-  'queue.cards': entry(card)
+  itemFences: lazyZodSchema(() => entry(number)),
+  itemExecutionOwners: lazyZodSchema(() => entry(number)),
+  providerActivityAt: lazyZodSchema(() => z.tuple([number, number])),
+  tombstones: lazyZodSchema(() => entry(number)),
+  removedTurnIds: lazyZodSchema(() => member(z.string())),
+  submissions: lazyZodSchema(() => entry(storedSubmission)),
+  receipts: lazyZodSchema(() => entry(receipt)),
+  aliases: lazyZodSchema(() => entry(z.string())),
+  itemEchoes: lazyZodSchema(() =>
+    z.union([z.tuple([z.string()]), z.tuple([z.string(), z.unknown()])])
+  ),
+  appliedSettlementIds: lazyZodSchema(() => member(z.string())),
+  stoppedHistoryCarried: lazyZodSchema(() => entry(z.array(z.string()))),
+  queuedHandOffPlaces: lazyZodSchema(() => entry(place)),
+  normalizedHandOffs: lazyZodSchema(() => member(z.string())),
+  'queue.cards': lazyZodSchema(() => entry(card))
 }
-export const outcomeFormat1StoredScalars = z.object({
-  sessionId: z.string(),
-  epoch: z.string(),
-  lastSequence: z.number().int().nonnegative(),
-  lastActivityAt: number,
-  oldestSequence: number,
-  highestFence: number,
-  contextBoundary: z.number().int().safe().min(2).optional(),
-  derivedTurnScope: z.string().nullable(),
-  latestAcceptedTurnSequence: number,
-  queuePauseMarks: pauseMarks,
-  historyOrigin: z.object({ providerHandle: storedProviderHandle, raw: z.unknown() }).nullable(),
-  queue: z.object({ revision: number })
-})
+export const outcomeFormat1StoredScalars = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string(),
+    epoch: z.string(),
+    lastSequence: z.number().int().nonnegative(),
+    lastActivityAt: number,
+    oldestSequence: number,
+    highestFence: number,
+    contextBoundary: z.number().int().safe().min(2).optional(),
+    derivedTurnScope: z.string().nullable(),
+    latestAcceptedTurnSequence: number,
+    queuePauseMarks: pauseMarks,
+    historyOrigin: z.object({ providerHandle: storedProviderHandle, raw: z.unknown() }).nullable(),
+    queue: z.object({ revision: number })
+  })
+)
 
 /** Keyed collections, in the order the golden fixture pins. */
-export const OUTCOME_FORMAT_1_COLLECTIONS = [
+const OUTCOME_FORMAT_1_COLLECTIONS = [
   'items',
   'itemFences',
   'itemExecutionOwners',
@@ -166,10 +170,10 @@ type Stored<F> =
       : never
 type Cards = State['queue']['cards']
 const s = outcomeFormat1Stored
-const scalar = outcomeFormat1StoredScalars.shape
 
 /** Typed views of the stored schemas for decoding admitted records into reducer state. */
 export const outcomeFormat1EntryParsers = {
+  items: checked<AgentJournalRenderItem>(s.items),
   itemFences: checked<Stored<State['itemFences']>>(s.itemFences),
   itemExecutionOwners: checked<Stored<State['itemExecutionOwners']>>(s.itemExecutionOwners),
   providerActivityAt: checked<Stored<State['providerActivityAt']>>(s.providerActivityAt),
@@ -186,37 +190,40 @@ export const outcomeFormat1EntryParsers = {
   'queue.cards': checked<Stored<Cards>>(s['queue.cards'])
 }
 const p = outcomeFormat1EntryParsers
-export const outcomeFormat1Fields = {
-  ...outcomeFormat1StoredScalars.shape,
-  items: z.array(checked<AgentJournalRenderItem>(s.items)),
-  itemFences: z.array(p.itemFences),
-  itemExecutionOwners: z.array(p.itemExecutionOwners),
-  providerActivityAt: z.array(p.providerActivityAt),
-  tombstones: z.array(p.tombstones),
-  removedTurnIds: z.array(p.removedTurnIds),
-  submissions: z.array(p.submissions),
-  receipts: z.array(p.receipts),
-  aliases: z.array(p.aliases),
-  itemEchoes: z.array(p.itemEchoes),
-  appliedSettlementIds: z.array(p.appliedSettlementIds),
-  queuePauseMarks: checked<State['queuePauseMarks']>(scalar.queuePauseMarks),
-  stoppedHistoryCarried: z.array(p.stoppedHistoryCarried),
-  queuedHandOffPlaces: z.array(p.queuedHandOffPlaces),
-  normalizedHandOffs: z.array(p.normalizedHandOffs),
-  queue: z.object({ revision: number, cards: z.array(p['queue.cards']) }),
-  historyOrigin: checked<State['historyOrigin']>(scalar.historyOrigin)
+export function createOutcomeFormat1Fields() {
+  const scalar = outcomeFormat1StoredScalars.shape
+  return {
+    ...scalar,
+    items: z.array(p.items),
+    itemFences: z.array(p.itemFences),
+    itemExecutionOwners: z.array(p.itemExecutionOwners),
+    providerActivityAt: z.array(p.providerActivityAt),
+    tombstones: z.array(p.tombstones),
+    removedTurnIds: z.array(p.removedTurnIds),
+    submissions: z.array(p.submissions),
+    receipts: z.array(p.receipts),
+    aliases: z.array(p.aliases),
+    itemEchoes: z.array(p.itemEchoes),
+    appliedSettlementIds: z.array(p.appliedSettlementIds),
+    queuePauseMarks: checked<State['queuePauseMarks']>(scalar.queuePauseMarks),
+    stoppedHistoryCarried: z.array(p.stoppedHistoryCarried),
+    queuedHandOffPlaces: z.array(p.queuedHandOffPlaces),
+    normalizedHandOffs: z.array(p.normalizedHandOffs),
+    queue: z.object({ revision: number, cards: z.array(p['queue.cards']) }),
+    historyOrigin: checked<State['historyOrigin']>(scalar.historyOrigin)
+  }
 }
-export const outcomeFormat1Scalars = outcomeFormat1StoredScalars.extend({
-  queuePauseMarks: outcomeFormat1Fields.queuePauseMarks,
-  historyOrigin: outcomeFormat1Fields.historyOrigin
-})
 
 /** The scalars as a whole, strict: a chat with no input prefix holds every one. */
 export const outcomeFormat1StrictScalars = strictStorage(outcomeFormat1StoredScalars)
 const strictly = (schemas: Record<string, z.ZodType>) =>
   new Map(Object.entries(schemas).map(([field, schema]) => [field, strictStorage(schema)]))
-const collections = strictly(outcomeFormat1Stored)
-const scalars = strictly(outcomeFormat1StoredScalars.shape)
+let collectionsCache: Map<string, z.ZodType> | null = null
+let scalarsCache: Map<string, z.ZodType> | null = null
+const getCollections = (): Map<string, z.ZodType> =>
+  (collectionsCache ??= strictly(outcomeFormat1Stored))
+const getScalars = (): Map<string, z.ZodType> =>
+  (scalarsCache ??= strictly(outcomeFormat1StoredScalars.shape))
 
 /** A record's key and value as admission parsed and checked them; decoding takes them as they are. */
 export type AdmittedOutcome = { readonly entryKey: unknown; readonly kept: unknown }
@@ -234,9 +241,9 @@ export function admitOutcomeFormat1(value: {
   const schema =
     value.field === '$'
       ? typeof key === 'string'
-        ? scalars.get(key)
+        ? getScalars().get(key)
         : undefined
-      : collections.get(value.field)
+      : getCollections().get(value.field)
   if (!schema) {
     return 'unknown'
   }
@@ -277,14 +284,20 @@ type StoredIn<F> = F extends 'items'
         string,
         Omit<
           Cards extends JournalKeyedMap<string, infer V> ? V : never,
-          'recovers' | 'deliveryMode' | 'unattended' | 'steerIntoTurnItemId'
+          | 'recovers'
+          | 'deliveryMode'
+          | 'unattended'
+          | 'steerIntoTurnItemId'
+          | 'steerWithRunningTurnOptions'
+          | 'followsChatModel'
+          | 'sentAt'
         >
       ]
     : F extends keyof State
       ? Stored<State[F]>
       : never
 type Marks = State['queuePauseMarks']
-// Live Stop settlement is never stored (durableQueuePauseMarks).
+// Live Stop settlement is never stored.
 // The cause split lives only in the domain database; importing these layouts writes their marks as held.
 type StoredMarks = Omit<
   Marks,

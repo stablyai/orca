@@ -1,7 +1,7 @@
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { RemoteServerUpdateEntry } from '#shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { RuntimeServersPageProvider, useRuntimeServersPage } from './runtime-servers-page-context'
@@ -149,7 +149,7 @@ function Section({
             activeRuntimeEnvironmentId={activeId}
             remoteServerUpdates={remoteServerUpdates}
             remoteServerUpdatesRunning={running}
-            connectingId={null}
+            connectingIds={new Set()}
             switchingValue={null}
             disconnectingId={null}
             removingId={null}

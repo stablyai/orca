@@ -1,4 +1,4 @@
-import type { AutomationRunStatus } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRunStatus } from '#shared/automations/history/automation-run'
 import { pendingAutomationSetupReviewFromSummary } from '../authoring/automation-setup-review'
 import type { AutomationListViewItem } from './automation-list-view'
 

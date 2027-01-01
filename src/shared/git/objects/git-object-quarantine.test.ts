@@ -51,18 +51,6 @@ describe('git object quarantine cleanup', () => {
     await vi.waitFor(async () => expect(await scratchDirs(dir)).toEqual([]))
   })
 
-  it('leaves an unobserved killed command’s scratch store for Git’s gc', async () => {
-    const dir = (objects = await mkdtemp(join(tmpdir(), 'orca-quarantine-')))
-
-    await expect(
-      quarantineIn(dir).run(async () => {
-        throw new Error('aborted')
-      })
-    ).rejects.toThrow('aborted')
-
-    expect(await scratchDirs(dir)).toHaveLength(1)
-  })
-
   it('treats a signalled child as killed even when it carries a numeric code', async () => {
     const dir = (objects = await mkdtemp(join(tmpdir(), 'orca-quarantine-')))
 

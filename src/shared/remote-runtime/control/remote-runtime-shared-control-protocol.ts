@@ -57,6 +57,21 @@ export function getCleanupRequest(
       subscription.requestId
     )
   }
+  if (subscription.method === 'managedRuntime.subscribe') {
+    const agent =
+      typeof subscription.params === 'object' &&
+      subscription.params !== null &&
+      'agent' in subscription.params &&
+      typeof subscription.params.agent === 'string'
+        ? subscription.params.agent
+        : undefined
+    return agent
+      ? {
+          method: 'managedRuntime.unsubscribe',
+          params: { agent, subscriptionId: subscription.requestId }
+        }
+      : null
+  }
   if (subscription.method === 'session.tabs.subscribeAll') {
     return {
       method: 'session.tabs.unsubscribeAll',

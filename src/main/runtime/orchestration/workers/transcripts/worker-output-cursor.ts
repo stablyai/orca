@@ -13,7 +13,7 @@ type WorkerOutputCursorPayload = {
   c?: string
 }
 
-export type DecodedWorkerOutputCursor =
+type DecodedWorkerOutputCursor =
   | {
       source: 'terminal'
       sourceIdentity: string | null

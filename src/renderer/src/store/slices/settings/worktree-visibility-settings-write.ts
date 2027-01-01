@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
@@ -10,14 +11,13 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { AppState } from '../../types'
-import type { SettingsStateSetter } from './settings-owner-hydration-publication'
+import type { AppState, AppStoreSet } from '../../types'
 
 function writeRuntimeWorktreeVisibilityDefaults(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   worktreeVisibilityDefaults: WorktreeVisibilityDefaults | undefined
 ) {
-  return callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+  return callRuntimeRpc(
     target,
     'settings.update',
     { worktreeVisibilityDefaults },
@@ -25,7 +25,7 @@ function writeRuntimeWorktreeVisibilityDefaults(
   )
 }
 
-export function saveWorktreeVisibilityDefaults(set: SettingsStateSetter, get: () => AppState) {
+export function saveWorktreeVisibilityDefaults(set: AppStoreSet, get: () => AppState) {
   return async (
     owner: RuntimeClientTarget,
     defaults: WorktreeVisibilityDefaults
@@ -103,6 +103,10 @@ export async function persistVisibilityAwareSettings(args: {
   const target = defaultScopeHost(currentSettings)
   if ('worktreeVisibilityDefaults' in normalizedUpdates && target.kind === 'environment') {
     const { worktreeVisibilityDefaults, ...localUpdates } = normalizedUpdates
+    const isStillFocused = (settings: GlobalSettings | null): boolean => {
+      const current = defaultScopeHost(settings)
+      return current.kind === 'environment' && current.environmentId === target.environmentId
+    }
     if (target.environmentId !== supportedRuntimeEnvironmentId) {
       throw new Error('Update this server to configure visibility defaults.')
     }
@@ -120,23 +124,19 @@ export async function persistVisibilityAwareSettings(args: {
         : currentSettings
     let nextSettings = localSettings
     if (target.environmentId === supportedRuntimeEnvironmentId) {
-      let result: { settings: Partial<GlobalSettings> }
+      let result: RpcResultByMethod['settings.update']
       try {
         result = await writeRuntimeWorktreeVisibilityDefaults(target, worktreeVisibilityDefaults)
       } catch (error) {
         if (localSettings && shouldPublish()) {
           set((state) => {
-            const currentTarget = defaultScopeHost(state.settings)
-            const stillFocused =
-              currentTarget.kind === 'environment' &&
-              currentTarget.environmentId === target.environmentId
             const defaults =
               state.worktreeVisibilityDefaultsByHost[
                 toRuntimeExecutionHostId(target.environmentId)
               ] ?? currentSettings?.worktreeVisibilityDefaults
             return {
               settings:
-                stillFocused && defaults
+                isStillFocused(state.settings) && defaults
                   ? { ...localSettings, worktreeVisibilityDefaults: defaults }
                   : state.settings
             }
@@ -156,11 +156,8 @@ export async function persistVisibilityAwareSettings(args: {
       return
     }
     set((state) => {
-      const currentTarget = defaultScopeHost(state.settings)
-      const stillFocused =
-        currentTarget.kind === 'environment' && currentTarget.environmentId === target.environmentId
       return {
-        settings: stillFocused ? nextSettings : state.settings,
+        settings: isStillFocused(state.settings) ? nextSettings : state.settings,
         worktreeVisibilityDefaultsByHost:
           target.environmentId === supportedRuntimeEnvironmentId &&
           nextSettings?.worktreeVisibilityDefaults
@@ -184,14 +181,16 @@ export async function persistVisibilityAwareSettings(args: {
       const persisted = nextSettings
         ? keepUnchangedSettings(state.settings, nextSettings, normalizedUpdates)
         : state.settings
-      if (!persisted || target.kind !== 'environment') {
+      // Why: the default host may have changed while this save was in flight.
+      const owner = defaultScopeHost(persisted)
+      if (!persisted || owner.kind !== 'environment') {
         return persisted
       }
       const defaults =
-        state.worktreeVisibilityDefaultsByHost[toRuntimeExecutionHostId(target.environmentId)] ??
+        state.worktreeVisibilityDefaultsByHost[toRuntimeExecutionHostId(owner.environmentId)] ??
         currentSettings?.worktreeVisibilityDefaults
       if (
-        target.environmentId ===
+        owner.environmentId ===
           (state.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId ??
             supportedRuntimeEnvironmentId) &&
         defaults

@@ -1,10 +1,7 @@
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
-import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import { dispatchCompletionEpoch } from '../../db/dispatch-context/dispatch-completion-epoch'
 import type {
   DispatchContextRow,
@@ -30,7 +27,7 @@ export function repoWorktreeHostScope(
   return JSON.stringify({ kind: 'local', hostId: 'local' })
 }
 
-export type CreatedWorktreeEffect = {
+type CreatedWorktreeEffect = {
   createdAt: number | null
   hostScope: string | null
 }

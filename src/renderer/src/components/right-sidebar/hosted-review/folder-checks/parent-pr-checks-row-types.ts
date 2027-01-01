@@ -1,13 +1,13 @@
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type {
   CheckStatus,
   ProviderCheckSummary,
   PRInfo
-} from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
 
@@ -16,6 +16,7 @@ export type ParentPrChecksCacheEntry<T> = {
   fetchedAt: number
   headSha?: string
   linkedReviewHintKey?: string
+  branchLookupGitHubPRNumber?: number
 }
 
 export type ParentPrChecksRefreshOutcome =
@@ -53,8 +54,9 @@ export type ParentPrChecksGroupKey =
   | 'unavailable'
 
 export type ParentPrChecksRow = {
+  /** The workspace's host identity; ids repeat across hosts. */
   id: string
-  refreshIdentity: string
+  checkDetailsContextKey: string
   worktree: Worktree
   repo: Repo | null
   branch: string | null
@@ -64,6 +66,7 @@ export type ParentPrChecksRow = {
   checksSummary?: ProviderCheckSummary
   title: string
   reviewNumber: number | null
+  headSha: string | null
   reviewLabel: string | null
   reviewUrl: string | null
   reviewState: HostedReviewInfo['state'] | null
@@ -73,6 +76,7 @@ export type ParentPrChecksRow = {
   summary: string
   detailNames: string[]
   checks: PRCheckDetail[]
+  checksRead: boolean
   isRefreshing: boolean
   hasLinkedReview: boolean
 }
@@ -99,7 +103,7 @@ export type ParentPrChecksProjection = {
 
 export type BuildParentPrChecksRowsArgs = {
   worktrees: readonly Worktree[]
-  repos: readonly Repo[]
+  repos: AppState['repos']
   settings: AppState['settings']
   hostedReviewCache: Record<string, ParentPrChecksCacheEntry<HostedReviewInfo>>
   prCache: Record<string, ParentPrChecksCacheEntry<PRInfo>>

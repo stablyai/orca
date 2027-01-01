@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../../types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type CommitMessageGenerationContext = {
   worktreeId: string
@@ -11,7 +11,7 @@ export type CommitMessageGenerationContext = {
   runtimeTarget: RuntimeClientTarget
 }
 
-export type CommitMessageGenerationStatus = 'idle' | 'running' | 'canceled' | 'failed' | 'succeeded'
+type CommitMessageGenerationStatus = 'idle' | 'running' | 'canceled' | 'failed' | 'succeeded'
 
 export type CommitMessageGenerationRecord = {
   context: CommitMessageGenerationContext
@@ -21,7 +21,8 @@ export type CommitMessageGenerationRecord = {
   hydrated: boolean
 }
 
-export type CommitMessageGenerationRecords = Record<string, CommitMessageGenerationRecord>
+/** Keyed by the commit draft each message is written for. */
+type CommitMessageGenerationRecords = Record<string, CommitMessageGenerationRecord>
 
 export type CommitMessageGenerationSlice = {
   commitMessageGenerationRequestSeq: number
@@ -33,16 +34,6 @@ export type CommitMessageGenerationSlice = {
     updater: (record: CommitMessageGenerationRecord | null) => CommitMessageGenerationRecord | null
   ) => void
   pruneCommitMessageGenerationRecords: (liveWorktreeKeys: ReadonlySet<string>) => void
-}
-
-export function getCommitMessageGenerationRecordKey(
-  worktreeId: string | null | undefined,
-  worktreePath: string | null | undefined
-): string | null {
-  if (worktreeId) {
-    return worktreeId
-  }
-  return worktreePath?.trim() ? worktreePath : null
 }
 
 export function createRunningCommitMessageGenerationRecord(
@@ -170,11 +161,7 @@ export const createCommitMessageGenerationSlice: StateCreator<
       let changed = false
       const nextRecords: CommitMessageGenerationRecords = {}
       for (const [key, record] of Object.entries(state.commitMessageGenerationRecords)) {
-        const worktreeKey = getCommitMessageGenerationRecordKey(
-          record.context.worktreeId,
-          record.context.worktreePath
-        )
-        if (worktreeKey && liveWorktreeKeys.has(worktreeKey)) {
+        if (liveWorktreeKeys.has(record.context.worktreeId)) {
           nextRecords[key] = record
         } else {
           changed = true

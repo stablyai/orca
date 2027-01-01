@@ -13,6 +13,8 @@ const MAX_RING_CAPACITY = 1 << Math.ceil(Math.log2(Math.max(16, MAX_TAIL_LINES))
 const INITIAL_RING_CAPACITY = 16
 const EMPTY_STRING_ARRAY: string[] = []
 
+export type LineTest = (line: string) => boolean
+
 /**
  * Bounded circular buffer of retained terminal lines.
  * Appending k lines is O(k + evicted) with no 2,000-element copy per chunk.
@@ -25,8 +27,13 @@ export class TerminalLineRing {
   private _totalChars = 0
   private _rightTrimmed = true
   private _baseSeq = 0
+  private _revision = 0
   private readonly sentinels: TerminalRingSentinelIndex | null
   private cachedArray: string[] | null = null
+  private lineScan: {
+    tests: readonly LineTest[]
+    found: { scannedTo: number; last: number }[]
+  } | null = null
   private owner: TerminalLineRingOwner | null = null
   readonly isReadonlyEmpty: boolean
 
@@ -67,6 +74,10 @@ export class TerminalLineRing {
   }
   get rightTrimmed(): boolean {
     return this._rightTrimmed
+  }
+  /** Changes whenever the retained lines may have. */
+  get revision(): number {
+    return this._revision
   }
 
   at(index: number): string {
@@ -145,7 +156,7 @@ export class TerminalLineRing {
         this.shiftOne()
       }
       this.sentinels?.pruneBefore(this._baseSeq)
-      this.cachedArray = null
+      this.contentChanged()
       return true
     }
 
@@ -165,23 +176,21 @@ export class TerminalLineRing {
 
     if (appendedStart < appended.length) {
       this.ensureCapacity(finalLength)
-      const sentinel = this.sentinels?.beginAppend(this._length === 0) ?? null
+      if (this._length === 0) {
+        this.sentinels?.beginEmptyRing()
+      }
       for (let i = appendedStart; i < appended.length; i += 1) {
         const line = appended[i]!
-        const seq = this._baseSeq + this._length
         this.slots[(this.head + this._length) & this.mask] = line
         this._length += 1
         this._totalChars += line.length
-        if (sentinel !== null && sentinel.test(line)) {
-          this.sentinels!.recordMatch(seq)
-        }
       }
       if (!appendedRightTrimmed) {
         this._rightTrimmed = false
       }
     }
 
-    this.cachedArray = null
+    this.contentChanged()
     return dropCount > 0
   }
 
@@ -203,12 +212,13 @@ export class TerminalLineRing {
       }
       this._length = clampedPrefix
       this.sentinels?.truncateFrom(this._baseSeq + clampedPrefix)
+      this.rescanLinesFrom(this._baseSeq + clampedPrefix)
     }
     if (!this._rightTrimmed && this._length > 0) {
       this.rightTrimRetainedRows()
     }
     const truncated = this.append(replacement, maxLines, maxChars, charCapPartialChars, true)
-    this.cachedArray = null
+    this.contentChanged()
     return truncated
   }
 
@@ -230,6 +240,50 @@ export class TerminalLineRing {
   }
   getSentinelMatchIndices(): number[] {
     return this.sentinels?.matchIndices(this._length, this._baseSeq, (i) => this.at(i)) ?? []
+  }
+
+  /** Per test, the sequence of the last retained line it matches, else -1. Tests read the trimmed,
+   *  lowercased line; repeat calls with one list read only new or rewritten lines. */
+  lastMatches(tests: readonly LineTest[]): number[] {
+    if (this.lineScan?.tests !== tests) {
+      this.lineScan = { tests, found: tests.map(() => ({ scannedTo: 0, last: -1 })) }
+    }
+    const end = this._baseSeq + this._length
+    const lines = new Map<number, string>()
+    const lineAt = (seq: number): string => {
+      const line =
+        lines.get(seq) ??
+        this.at(seq - this._baseSeq)
+          .trim()
+          .toLowerCase()
+      lines.set(seq, line)
+      return line
+    }
+    return this.lineScan.found.map((entry, index) => {
+      const start = Math.max(entry.scannedTo, this._baseSeq)
+      let seq = end - 1
+      while (seq >= start && !tests[index]!(lineAt(seq))) {
+        seq -= 1
+      }
+      entry.last = seq >= start ? seq : entry.last
+      entry.scannedTo = end
+      return entry.last >= this._baseSeq ? entry.last : -1
+    })
+  }
+
+  private rescanLinesFrom(seq: number): void {
+    for (const entry of this.lineScan?.found ?? []) {
+      if (entry.last >= seq) {
+        entry.last = -1
+        entry.scannedTo = 0
+      }
+      entry.scannedTo = Math.min(entry.scannedTo, seq)
+    }
+  }
+
+  private contentChanged(): void {
+    this.cachedArray = null
+    this._revision += 1
   }
 
   private assertMutable(): void {
@@ -301,7 +355,7 @@ export class TerminalLineRing {
     this._length = 0
     this._totalChars = 0
     this._rightTrimmed = rightTrimmed
-    this.cachedArray = null
+    this.contentChanged()
     this.sentinels?.reset()
   }
 

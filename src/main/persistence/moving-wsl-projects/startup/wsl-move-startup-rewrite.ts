@@ -4,23 +4,21 @@
  * back over the rewrite. So startup waits for the pass, but never long.
  */
 import { wslHostsServing } from '../../../wsl/host-lifecycle/wsl-host-gate'
-import {
-  runWslMoveDesktopRewritePass,
-  type WslMoveDesktopRewritePassOptions
-} from '../desktop-state/wsl-move-desktop-rewrite'
+import { runWslMoveDesktopRewritePass } from '../desktop-state/wsl-move-desktop-rewrite'
+import type { WslMoveDesktopRewritePassOptions } from '../desktop-state/wsl-move-rewrite-step'
 
 // A pass is a few profile writes and flushes; past this the window opens and the pass finishes
-// behind it, holding the window's saves and reloading it.
-export const WSL_MOVE_STARTUP_REWRITE_WAIT_MS = 5_000
+// behind it: its window-owned steps then wait until the window can reload without losing text.
+const WSL_MOVE_STARTUP_REWRITE_WAIT_MS = 5_000
 
-export type WslMoveStartupRewriteSteps = {
+type WslMoveStartupRewriteSteps = {
   /** Resets a move interrupted before commit; its failure never skips what follows. */
   recover?: () => Promise<unknown>
 }
 
 /**
  * Resolves when the pass finishes or the wait runs out; at once with the gate closed. `recover`
- * runs first inside the same wait. A pass that finishes behind the window reloads it.
+ * runs first inside the same wait. A pass that finishes behind the window may reload it.
  */
 export function runWslMoveStartupRewrite(
   options: WslMoveDesktopRewritePassOptions,

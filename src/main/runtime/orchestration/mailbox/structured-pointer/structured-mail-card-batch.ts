@@ -2,8 +2,9 @@ import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
-import { parseBotItemMailOwner } from '../../../../../shared/bots/bot-item-owner'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
+import { parseBotItemMailOwner } from '#shared/bots/items/bot-item-owner'
+import { isBotWishMail } from '#shared/bots/wishes/bot-wish-mail-id'
 import { botItemMailImageBlocks } from '../structured-mail/bot-item-mail-images'
 import { foldsWhileWorking, isFyi } from '../structured-mail/structured-mail-coalesce'
 import type { StructuredMailAdmissionCache } from './structured-mail-admission-cache'
@@ -29,7 +30,7 @@ function offered(message: MessageRow): boolean {
 function sameFoldGroup(a: MessageRow, b: MessageRow): boolean {
   const aItem = a.from_handle === BOT_ITEM_MAIL_SENDER
   const bItem = b.from_handle === BOT_ITEM_MAIL_SENDER
-  if (offered(a) !== offered(b) || aItem !== bItem) {
+  if (offered(a) !== offered(b) || aItem !== bItem || isBotWishMail(a.id) !== isBotWishMail(b.id)) {
     return false
   }
   if (!aItem) {
@@ -54,7 +55,7 @@ function firstFoldable(batch: readonly MessageRow[]): readonly MessageRow[] {
   return end === -1 ? batch : batch.slice(0, end)
 }
 
-/** A pass's selected mail, oldest first. Each card goes as soon as its first message is ready, as
+/** A pass's selected mail, in queue order. Each card goes as soon as its first message is ready, as
  *  one card per message did; into a chat that card would start a turn in, it carries the following
  *  messages that are ready too. In `holdMode` (a working chat) every card carries the messages after
  *  it once their guidance is read, as many as fit one card. A card the chat's queue took ends the batch for a mailbox that

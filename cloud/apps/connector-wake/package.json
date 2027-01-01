@@ -1,7 +1,7 @@
 {
   "name": "@orca-cloud/connector-wake",
-  "private": true,
   "version": "0.0.0",
+  "private": true,
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --port 8790 --ip 127.0.0.1",
@@ -23,6 +23,6 @@
     "typescript": "^7.0.2",
     "vitest": "^5.1.2",
     "wrangler": "^4.173.1",
-    "ws": "^8.23.2"
+    "ws": "^8.23.4"
   }
 }

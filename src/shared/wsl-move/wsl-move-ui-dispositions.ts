@@ -25,6 +25,13 @@ export const UI_STATE_DISPOSITIONS = {
   gitGraphFiltersByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
   showDotfilesByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
   notificationsMutedByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
+  threadNotificationSnoozes: notApplicableDisposition(
+    38,
+    'Temporary delivery policy on the originating host.'
+  ),
+  threadRecords: notApplicableDisposition(38, 'Threads belong to the host that ran them.'),
+  threadRecordsFloor: notApplicableDisposition(38, 'Threads belong to the host that ran them.'),
+  mobileAnnouncementsSeen: notApplicableDisposition(38, 'Names no workspace.'),
   filterRepoIds: moveDisposition(38),
   agentsFilterRepoIds: moveDisposition(38),
   setupScriptPromptDismissedRepoIds: moveDisposition(38),
@@ -82,7 +89,7 @@ export const UI_STATE_DISPOSITIONS = {
   )
 } as const satisfies Partial<Record<keyof PersistedUIState, WslMoveFieldDisposition>>
 
-export const UI_STATE_GLOBAL_FIELDS = [
+const UI_STATE_GLOBAL_FIELDS = [
   'activeView',
   'sidebarWidth',
   'sidebarOpen',
@@ -118,6 +125,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'botSidebarFolders',
   'botsVisibleHostIds',
   'botChatFolds',
+  'botGroupItemsEverywhere',
   'botItemActivityMarks',
   'activityMarkSeeds',
   'agentsShowChildAgents',
@@ -125,6 +133,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'agentsShowSearch',
   'agentsReadFilter',
   'agentsGroupBy',
+  'agentsCollapsedGroups',
   'activityInboxStatusFilter',
   'uiZoomLevel',
   'editorFontZoomLevel',
@@ -137,7 +146,9 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'workspaceBoardOpacity',
   'workspaceBoardColumnWidth',
   'sidebarBotsHeight',
+  'sidebarBotsHeightIsExact',
   'sidebarThreadsHeight',
+  'sidebarThreadsSizedWithoutProjects',
   'sidebarProjectsFirst',
   'sidebarThreadsPosition',
   'syncTaskStatusFromWorkspaceBoard',
@@ -166,23 +177,15 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'trayMinimizeNoticeShown',
   'mobileEmulatorTabIntroDismissed',
   'mobileEmulatorAgentSetupDismissed',
-  'projectOrderManualDefaultNoticeDismissed',
-  'usagePercentageDisplayChangeNoticeDismissed',
-  'statusBarCompactChangeNoticeDismissed',
   'usageEmptyStateDismissed',
-  'pluginsAlphaNoticeDismissed',
   'codexTerminalServerIsolationNoticeSeen',
-  'botFollowUpsChangeNoticeSeen',
   'codexSharedSettingsNoticeSeen',
   'localBaseRefSuggestionFirstSkipped',
-  'worktreeCardsUpdateNoticeSeen',
   'worktreeCardsIntroNoticeSeen',
   'worktreeCardsV2IntroNoticeSeen',
   'worktreeCardsMinimalDisplayIntroSeen',
   'appRailIntroSeen',
-  'speechModelUpdateNoticeSeen',
   'claudeDiffPanelNoticeSeen',
-  'claudeAccountSignInNoticeSeen',
   'wslMovedSectionCollapsed',
   'browserDefaultUrl',
   'browserDefaultSearchEngine',
@@ -205,6 +208,8 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'petId',
   'customPets',
   'petSize',
+  'petOutsideWindow',
+  'petWindowAnchor',
   'sidekickVisible',
   'sidekickId',
   'customSidekicks',
@@ -214,6 +219,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'contextualToursSeenIds',
   'contextualToursAutoEligible',
   'osc52ClipboardDefaultOnNoticePending',
+  '_agentsReadFilterDefaultedToUnread',
   '_antigravityStatusBarDefaultAdded',
   '_antigravityStatusBarDefaultRestored',
   '_cursorStatusBarDefaultAdded',
@@ -248,7 +254,7 @@ type UnclassifiedUiField = Exclude<
 const uiStateExhaustive: [UnclassifiedUiField] extends [never] ? true : never = true
 void uiStateExhaustive
 
-/** Settings are desktop-global. These are the ones holding a path, each decided (item 41). */
+/** Settings are desktop-global. These are the ones holding a path, each decided. */
 export const SETTINGS_KEYS_NAMING_A_PATH = {
   workspaceDir: 'Desktop default for new workspaces; the host has its own.',
   floatingTerminalCwd: 'The floating terminal stays a desktop terminal; D4 rewrites a UNC cwd.',

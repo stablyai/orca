@@ -1,17 +1,14 @@
 import { GITHUB_CONNECTION_CHANGED, githubOperationResponse } from './github-target-invocation'
 import { captureMobilePRCheckContract } from '../pull-request/checks/pr-check-observation-contract'
-import { acceptPRCheckObservation } from '../../../../../src/shared/github/checks/complete-pr-check-owner'
+import { acceptPRCheckObservation } from '#shared/github/checks/complete-pr-check-owner'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { withGitHubTargetOperation } from './github-work-item-operation'
-import { requireGitHubWorkItemTargetDetails } from '../../../../../src/shared/github/work-items/work-item-target'
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../src/shared/github/checks/check-types'
-import type { GitHubAssignableUser } from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../src/shared/github/repositories/repository-identity'
-import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
-import type { HostedReviewInfo } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import { requireGitHubWorkItemTargetDetails } from '#shared/github/work-items/work-item-target'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { mobileRepoSelectorFromWorktreeId } from '../creation/mobile-hosted-review-service'
@@ -102,7 +99,7 @@ export function fetchHostedReviewForBranch(
       ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
       ...(args.currentHeadOid ? { currentHeadOid: args.currentHeadOid } : {}),
       ...(args.force ? { force: true } : {}),
-      // The user's Refresh alone may start the host's stopped WSL distro (E9).
+      // The user's Refresh alone may start the host's stopped WSL distro.
       ...(args.userRefresh ? { userRefresh: true, wakeWslDistro: true } : {}),
       // Why: the mobile PR sidebar is only ever open on the selected worktree,
       // so it belongs in the host's fast re-check tier (#11532).
@@ -252,7 +249,7 @@ export function fetchPRChecks(
         worktreeId,
         {
           prNumber: args.prNumber,
-          // Only an action's read may start the host's stopped WSL distro (E9); passive loads never do.
+          // Only an action's read may start the host's stopped WSL distro; passive loads never do.
           ...(args.refresh ? { noCache: true, userRefresh: true, wakeWslDistro: true } : {}),
           ...(args.background && !args.refresh ? { reason: 'swr' } : {})
         },
@@ -271,7 +268,7 @@ export function fetchPRCheckDetails(
     checkName?: string
     url?: string | null
     prRepo?: GitHubPrRepoSlug | null
-    // Only a user's tap or action may start the host's stopped WSL distro (E9); prefetches never do.
+    // Only a user's tap or action may start the host's stopped WSL distro; prefetches never do.
     wakeWslDistro?: boolean
   }
 ): Promise<GitHubPrReadOutcome<PRCheckRunDetails | null>> {

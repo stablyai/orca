@@ -9,7 +9,7 @@ export const customKeyModalStylesSheet = themedStyleSheet((colors) => ({
   keyInput: {
     height: 56,
     fontFamily: typography.monoFamily,
-    // Keep 22px key capture above input floor; binding seam would lower it to 16px merely to satisfy census (C7 ruling 12).
+    // Keep 22px key capture above input floor; binding seam would lower it to 16px merely to satisfy census.
     fontSize: 22,
     fontWeight: '600',
     textAlign: 'center'
@@ -35,7 +35,7 @@ export const customKeyModalStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill
   },
   keyCellSelected: {
-    backgroundColor: colors.surfaceBright
+    backgroundColor: colors.accentBlue
   },
   keyCellText: {
     fontSize: 13,
@@ -44,7 +44,7 @@ export const customKeyModalStylesSheet = themedStyleSheet((colors) => ({
     fontFamily: typography.monoFamily
   },
   keyCellTextSelected: {
-    color: colors.bgBase
+    color: colors.onAccent
   },
   enterGroup: {
     marginTop: spacing.lg

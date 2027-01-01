@@ -1,10 +1,10 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RecoverySurface,
   UnresolvedRecoverySurface
 } from '../surfaces/web-session-terminal-orphan-recovery-surface'
 
-export type SurfaceRecoveryFingerprintInput = {
+type SurfaceRecoveryFingerprintInput = {
   handle: string
   incomingId?: string
   incomingStatus?: string
@@ -231,10 +231,4 @@ export function cacheStablePaneResolutionFailure(args: {
     }
     cachedPaneResolutionFailures.delete(oldest)
   }
-}
-
-export function clearCachedSurfaceResolutions(): void {
-  stableSurfaceRecoveryFailures.clear()
-  cachedPaneResolutionFailures.clear()
-  surfaceInventoryAbsences.clear()
 }

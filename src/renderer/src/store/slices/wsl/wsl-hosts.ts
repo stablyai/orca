@@ -1,12 +1,14 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 
 /** Each WSL host's connection status as main's liveness owner publishes it, by environment id. */
 export type WslHostsSlice = {
   wslHostStatuses: Readonly<Record<string, WslHostStatus>>
   applyWslHostStatus: (status: WslHostStatus) => void
+  /** For hosts removed from the list: main publishes nothing more about them. */
+  forgetWslHostStatuses: (environmentIds: readonly string[]) => void
   /** Whether this build ships the server files WSL hosts deploy from; unknown until main answers. */
   wslHostServerFiles: 'unknown' | 'present' | 'missing'
   setWslHostServerFiles: (present: boolean) => void
@@ -42,5 +44,14 @@ export const createWslHostsSlice: StateCreator<AppState, [], [], WslHostsSlice> 
         return state
       }
       return { wslHostStatuses: { ...state.wslHostStatuses, [status.environmentId]: status } }
+    }),
+  forgetWslHostStatuses: (environmentIds) =>
+    set((state) => {
+      const kept = Object.entries(state.wslHostStatuses).filter(
+        ([id]) => !environmentIds.includes(id)
+      )
+      return kept.length === Object.keys(state.wslHostStatuses).length
+        ? state
+        : { wslHostStatuses: Object.fromEntries(kept) }
     })
 })

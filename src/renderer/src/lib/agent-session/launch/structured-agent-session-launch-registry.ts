@@ -1,31 +1,25 @@
 import { launchStateLifecycle } from './structured-agent-session-launch-lifecycle'
-import { forgetStructuredSessionSelection } from '../options/structured-agent-session-selection-controller'
 import { useSyncExternalStore } from 'react'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { StructuredLaunchFailure } from './structured-agent-session-launch-failure'
 import type {
   StructuredAgentSessionForkSource,
   StructuredAgentSessionResumeSource
-} from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+} from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   hasStructuredAgentLaunchCancellationTombstonePersisted,
   readStructuredAgentLaunchRecord
 } from './structured-agent-session-launch-persistence'
 import {
-  resetStructuredAgentLaunchCancellationForTests,
   retireAbsentStructuredAgentLaunchCancellations,
   retireStructuredAgentLaunchCancellation
 } from './structured-agent-session-launch-cancellation'
-import { resetStructuredAgentLocalLaunchCancelsForTests } from './structured-agent-session-local-launch-cancel'
 import {
-  clearStructuredLaunchStateStoreForTests,
   getStructuredLaunchStateBySessionId,
   notifyStructuredLaunchListeners,
-  structuredLaunchSessionIds,
   subscribeStructuredAgentLaunchStatus
 } from './structured-agent-session-launch-state-store'
 
@@ -37,19 +31,10 @@ export type StructuredAgentSessionLaunchLifecycle =
   | 'published'
   | 'cancelled'
 
-export function resetStructuredAgentLaunchRegistryForTests(): void {
-  for (const sessionId of structuredLaunchSessionIds()) {
-    forgetStructuredSessionSelection(sessionId)
-  }
-  clearStructuredLaunchStateStoreForTests()
-  resetStructuredAgentLaunchCancellationForTests()
-  resetStructuredAgentLocalLaunchCancelsForTests()
-}
-
 // Key by agent for concurrent Claude/Codex starts, and conversation so resumes never join unrelated blank launches.
 export function structuredLaunchIdentity(
   worktreeId: string,
-  agent: TuiAgent,
+  agent: string,
   scope: {
     resumeFrom?: StructuredAgentSessionResumeSource
     forkFrom?: StructuredAgentSessionForkSource
@@ -90,7 +75,7 @@ export function getStructuredAgentSessionLaunchOwner(
   )
 }
 
-export function getStructuredAgentSessionLaunchFailure(
+function getStructuredAgentSessionLaunchFailure(
   worktreeId: string,
   sessionId: string
 ): StructuredLaunchFailure | null {

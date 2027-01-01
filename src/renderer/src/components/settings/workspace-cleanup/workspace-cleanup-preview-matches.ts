@@ -1,8 +1,8 @@
 import type {
   WorkspaceCleanupPreview,
   WorkspaceCleanupPreviewRow
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { WORKSPACE_CLEANUP_RULE_KEYS } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
+import { WORKSPACE_CLEANUP_RULE_KEYS } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupRuleMatches } from './workspace-cleanup-rule-rows'
 import {
   WORKSPACE_CLEANUP_RULE_REASON,

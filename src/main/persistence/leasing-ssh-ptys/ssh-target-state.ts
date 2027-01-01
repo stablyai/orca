@@ -1,10 +1,7 @@
 import type { ProfileSaveDomains } from '../profile-save-domains'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type {
-  RemovedSshTargetTombstone,
-  SshTarget
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { RemovedSshTargetTombstone, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { ProtectedSecretPersistence } from '../../credentials/protected-secret-persistence'
 import { sshPtyOwnerLeaseSecretSlot } from '../../credentials/protected-secret-persistence'
 import {
@@ -13,7 +10,7 @@ import {
   collectSshTargetRemovalEvidenceDependencies
 } from '../../ssh/targets/removed-ssh-target-tombstone-retention'
 import { normalizeSshTarget } from './ssh-normalization'
-import { isRuntimeOwnedSshTargetId } from '../../../shared/execution-host/execution-host'
+import { isRuntimeOwnedSshTargetId } from '#shared/execution-host/execution-host'
 import {
   migrateRetirementNamespaceHostIdentity,
   sshHostIdentity
@@ -144,16 +141,6 @@ export function removeDeletedSshConfigAlias(
   }
   operations.state.deletedSshConfigAliases = current.filter((entry) => entry !== alias)
   operations.scheduleSave(['deletedSshConfigAliases'])
-}
-
-export function clearDeletedSshConfigAliases(operations: SshTargetStateOperations): void {
-  if (
-    operations.state.deletedSshConfigAliases &&
-    operations.state.deletedSshConfigAliases.length > 0
-  ) {
-    operations.state.deletedSshConfigAliases = []
-    operations.scheduleSave(['deletedSshConfigAliases'])
-  }
 }
 
 export function getRemovedSshTargetTombstones(state: PersistedState): RemovedSshTargetTombstone[] {

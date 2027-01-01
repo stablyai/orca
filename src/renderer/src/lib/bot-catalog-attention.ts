@@ -1,5 +1,5 @@
-import { botHostKey } from '../../../shared/bots/bot-host-key'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { BotHostEntry } from './bot-catalog-host-entry'
 
 const attentionListeners = new Set<(key: string) => void>()

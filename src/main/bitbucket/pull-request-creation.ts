@@ -1,18 +1,20 @@
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../source-control/hosted-review-execution-host'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult
-} from '../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { errorMessage } from '#shared/errors/error-message'
+import { HostedReviewApiRequestError } from '../source-control/hosted-review-api-request'
 import {
-  normalizeHostedReviewBaseRef,
-  normalizeHostedReviewHeadRef
-} from '../../shared/source-control/hosted-review/hosted-review-refs'
-import {
-  HostedReviewApiRequestError,
-  requestHostedReviewJson
-} from '../source-control/hosted-review-api-request'
-import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
+  EXISTING_PULL_REQUEST,
+  UNCONFIRMED_PULL_REQUEST,
+  findCreatedPullRequest,
+  postPullRequest,
+  resolvePullRequestFields,
+  withExistingPullRequest,
+  type CreatePullRequestFailure
+} from '../source-control/rest-pull-request-creation'
 import { authHeaders, getEnvAuthConfig, hasAuth } from './bitbucket-auth-config'
 import { resolveBitbucketAuthConfig } from './resolve-auth'
 import { hasStoredBitbucketCredential } from './credential-store'
@@ -21,8 +23,6 @@ import { mapBitbucketPullRequest, type RawBitbucketPullRequest } from './pull-re
 import { getBitbucketRepoRef, type BitbucketRepoRef } from './repository-ref'
 import type { HostedReviewExecutionOptions } from '../source-control/hosted-review-git-options'
 import { getHostedReviewLocalGitOptions } from '../source-control/hosted-review-git-options'
-
-const CREATE_REQUEST_TIMEOUT_MS = 60_000
 
 // Sidebar eligibility must avoid keychain prompts; creation validates the actual credential.
 export async function isBitbucketReviewCreationAuthenticated(): Promise<boolean> {
@@ -33,18 +33,14 @@ function encodedRepoPath(repo: BitbucketRepoRef): string {
   return `${encodeURIComponent(repo.workspace)}/${encodeURIComponent(repo.repoSlug)}`
 }
 
-function apiErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-function classifyCreateError(error: unknown): CreateHostedReviewResult {
-  const message = apiErrorMessage(error)
+function classifyCreateError(error: unknown): CreatePullRequestFailure {
+  const message = errorMessage(error)
   if (message) {
     console.warn('createBitbucketPullRequest failed:', message)
   }
   const lower = message.toLowerCase()
   const status = error instanceof HostedReviewApiRequestError ? error.status : null
-  if (status === 401 || status === 403 || lower.includes('unauthorized')) {
+  if (status === 401 || status === 403 || (status === null && lower.includes('unauthorized'))) {
     return {
       ok: false,
       code: 'auth_required',
@@ -55,20 +51,10 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
   }
   // Duplicate branches return HTTP 400, so inspect the message.
   if (lower.includes('already exists') || lower.includes('already a pull request')) {
-    return {
-      ok: false,
-      code: 'already_exists',
-      error: 'A pull request already exists for this branch.',
-      reason: 'existing_review'
-    }
+    return EXISTING_PULL_REQUEST
   }
   if (error instanceof HostedReviewApiRequestError && error.unconfirmed) {
-    return {
-      ok: false,
-      code: 'unknown_completion',
-      error: 'PR creation may have completed. Refreshing branch review state...',
-      reason: 'creation_unconfirmed'
-    }
+    return UNCONFIRMED_PULL_REQUEST
   }
   if (status === 400 || status === 422) {
     return {
@@ -94,22 +80,6 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
     error: 'Create PR failed: Bitbucket could not create the pull request. Try again in a moment.',
     reason: 'create_failed'
   }
-}
-
-async function findExistingPullRequest(
-  repoPath: string,
-  head: string,
-  connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {}
-): Promise<{ number: number; url: string } | null> {
-  const existing = await getBitbucketPullRequestForBranch(
-    repoPath,
-    head,
-    null,
-    connectionId,
-    options
-  )
-  return existing ? { number: existing.number, url: existing.url } : null
 }
 
 export async function createBitbucketPullRequest(
@@ -155,87 +125,35 @@ export async function createBitbucketPullRequest(
     }
   }
 
-  const base = normalizeHostedReviewBaseRef(input.base)
-  const head = input.head ? normalizeHostedReviewHeadRef(input.head) : ''
-  const title = input.title.trim()
-  if (!base || !head || !title) {
-    return {
-      ok: false,
-      code: 'validation',
-      error: 'Create PR failed: base branch, head branch, and title are required.',
-      reason: 'base_head_title_required'
-    }
+  const fields = await resolvePullRequestFields(repoPath, input, connectionId)
+  if (!fields.ok) {
+    return fields
   }
-  if (head === base) {
-    return {
-      ok: false,
-      code: 'validation',
-      error: 'Create PR failed: choose a different base branch before creating a pull request.',
-      reason: 'same_base_branch'
-    }
-  }
+  const { base, head, title, body } = fields
   // Ignore saved draft defaults because Bitbucket's composer has no control to clear them.
-  const description =
-    input.useTemplate && !input.body?.trim()
-      ? await readHostedPullRequestTemplate(repoPath, connectionId)
-      : (input.body ?? '')
   const requestBody = {
     title,
-    description,
+    description: body,
     source: { branch: { name: head } },
     destination: { branch: { name: base } }
   }
 
+  const findPullRequest = () =>
+    getBitbucketPullRequestForBranch(repoPath, head, null, connectionId, options)
   try {
-    const raw = await requestHostedReviewJson<RawBitbucketPullRequest>(
+    const raw = await postPullRequest<RawBitbucketPullRequest>(
       new URL(
         `${config.baseUrl.replace(/\/+$/, '')}/repositories/${encodedRepoPath(repo)}/pullrequests`
       ),
-      {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          ...authHeaders(config)
-        },
-        body: JSON.stringify(requestBody)
-      },
-      CREATE_REQUEST_TIMEOUT_MS
+      authHeaders(config),
+      requestBody
     )
     const created = mapBitbucketPullRequest(raw, 'neutral')
     if (created) {
       return { ok: true, number: created.number, url: created.url }
     }
-    const found = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
-      () => null
-    )
-    return found
-      ? { ok: true, ...found }
-      : {
-          ok: false,
-          code: 'unknown_completion',
-          error: 'PR creation may have completed. Refreshing branch review state...',
-          reason: 'creation_unconfirmed'
-        }
+    return await findCreatedPullRequest(findPullRequest)
   } catch (error) {
-    const classified = classifyCreateError(error)
-    if (
-      !classified.ok &&
-      (classified.code === 'already_exists' || classified.code === 'unknown_completion')
-    ) {
-      const existing = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
-        () => null
-      )
-      if (existing) {
-        return {
-          ok: false,
-          code: 'already_exists',
-          error: 'A pull request already exists for this branch.',
-          reason: 'existing_review',
-          existingReview: existing
-        }
-      }
-    }
-    return classified
+    return withExistingPullRequest(classifyCreateError(error), findPullRequest)
   }
 }

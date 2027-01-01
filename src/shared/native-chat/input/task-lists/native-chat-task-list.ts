@@ -1,3 +1,5 @@
+import { asPlainRecord } from '../../../validation/plain-record'
+
 export type NativeChatTaskStatus = 'pending' | 'in_progress' | 'completed' | 'skipped' | 'failed'
 export type NativeChatTask = {
   content: string
@@ -33,12 +35,6 @@ export function nativeChatTaskListTool(name: string): NativeChatTaskListTool | n
   return taskListFormat(name)?.tool ?? null
 }
 
-function record(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
-
 function nonemptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
@@ -49,6 +45,9 @@ function parseTaskStatus(status: unknown, format: TaskListFormat): NativeChatTas
   }
   if (status === 'completed' || (format.entries === 'steps' && status === 'done')) {
     return 'completed'
+  }
+  if (format.tool === 'todowrite' && status === 'cancelled') {
+    return 'skipped'
   }
   if (format.entries === 'steps' && (status === 'skipped' || status === 'failed')) {
     return status
@@ -71,7 +70,7 @@ export function normalizeNativeChatTaskList(
       return null
     }
   }
-  const value = record(input)
+  const value = asPlainRecord(input)
   let entries: unknown = value?.[format.entries]
   // Antigravity transcripts can store `steps` as JSON-encoded text.
   if (format.entries === 'steps' && typeof entries === 'string') {
@@ -86,7 +85,7 @@ export function normalizeNativeChatTaskList(
   }
   const tasks: NativeChatTask[] = []
   for (const entry of entries) {
-    const item = record(entry)
+    const item = asPlainRecord(entry)
     const content = nonemptyString(item?.[format.label])
     if (!item || !content) {
       continue
@@ -107,29 +106,7 @@ export function normalizeNativeChatTaskList(
   }
 }
 
-/** Shared task copy for desktop translations and direct mobile rendering. */
-export const NATIVE_CHAT_TASK_LIST_COPY = {
-  title: 'Tasks',
-  completed: 'Completed',
-  inProgress: 'In progress',
-  pending: 'Pending',
-  skipped: 'Skipped',
-  failed: 'Failed',
-  empty: 'No tasks',
-  progress: '{{completed}} of {{total}} tasks completed',
-  added: 'Added {{task}}',
-  removed: 'Removed {{task}}',
-  started: 'Started {{task}}',
-  finished: 'Completed {{task}}',
-  skippedTask: 'Skipped {{task}}',
-  failedTask: 'Failed {{task}}',
-  reset: 'Marked pending: {{task}}',
-  updated: 'Updated {{task}}',
-  unchanged: 'Tasks unchanged',
-  showAll: 'Full task list'
-} as const
-
-export type NativeChatTaskChangeCopyKey =
+type NativeChatTaskChangeCopyKey =
   | 'added'
   | 'removed'
   | 'started'

@@ -3,20 +3,20 @@ import { ChevronDown, ChevronUp } from 'lucide-react'
 import type {
   BundledSkillOutcome,
   BundledSkillPlan
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import {
   bundledSkillOutcomeText,
   bundledSkillPlanState
-} from '../../../../../shared/skills/bundled/bundled-skill-summary'
+} from '#shared/skills/bundled/bundled-skill-summary'
 import type {
   BundledSkillPlanSkillSummary,
   BundledSkillPlanState
-} from '../../../../../shared/skills/bundled/bundled-skill-summary'
+} from '#shared/skills/bundled/bundled-skill-summary'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { SkillUpdateRow, type SkillReplaceToggle, type SkillRowPhase } from './SkillUpdateRow'
-import type { SkillBackupLocation } from './skill-backup-location'
+import type { SkillBackupLocation } from '@/lib/skills/presentation/skill-backup-location'
 
 // Why: what Update changes reads first, then what it leaves for the user.
 const ROW_ORDER: readonly BundledSkillPlanState[] = [

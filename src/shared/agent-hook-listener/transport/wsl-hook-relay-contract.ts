@@ -1,4 +1,4 @@
-// Share Windows/guest relay paths, methods and exit codes (docs/agent-status-over-wsl.md, STA-1515).
+// Share Windows/guest relay paths, methods and exit codes (STA-1515).
 
 /** Guest-side install dir for the relay bundle, relative to `$HOME`. */
 export const WSL_HOOK_RELAY_DIR = '.orca-wsl/hook-relay'
@@ -21,6 +21,8 @@ export const WSL_HOOK_FS_METHODS = {
   readFile: 'wslfs.readFile',
   writeFile: 'wslfs.writeFile',
   stat: 'wslfs.stat',
+  lstat: 'wslfs.lstat',
+  realpath: 'wslfs.realpath',
   rename: 'wslfs.rename',
   unlink: 'wslfs.unlink',
   chmod: 'wslfs.chmod',
@@ -37,6 +39,8 @@ export type WslFsFailure = {
 }
 export type WslFsResult<T extends object = object> = ({ ok: true } & T) | WslFsFailure
 
+export type WslFsStat = { mode: number; uid: number; gid: number }
+
 /** Restart-stable per-instance endpoint directory. Rewrite the same file so surviving agents discover fresh port/token values. */
 export function wslHookRelayEndpointDir(guestHome: string, instanceKey: string): string {
   const home = guestHome.endsWith('/') ? guestHome.slice(0, -1) : guestHome
@@ -50,7 +54,7 @@ export function sanitizeWslHookInstanceKey(value: string | undefined): string | 
 }
 
 /** The guest always uses POSIX endpoint.env; the Windows host’s getEndpointFileName would choose endpoint.cmd. */
-export const WSL_HOOK_RELAY_ENDPOINT_FILE = 'endpoint.env'
+const WSL_HOOK_RELAY_ENDPOINT_FILE = 'endpoint.env'
 
 /** WSL transport provenance only. These panes execute locally, so ownership checks treat the prefix as null, not a remote connection. */
 export const WSL_HOOK_RELAY_CONNECTION_PREFIX = 'wsl:'

@@ -1,4 +1,4 @@
-import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { withSharedRemoteUrlReads } from '../git/remotes/remote-url-probe'
 import { isRemoteListedAbsent } from '../git/remotes/remote-name-listing'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'

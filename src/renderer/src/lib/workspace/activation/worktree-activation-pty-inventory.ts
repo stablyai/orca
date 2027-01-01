@@ -1,10 +1,10 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   PtyListedSession,
   PtySessionListScope
-} from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/terminal/pty/lifecycle/pty-listed-session'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../ownership/worktree-runtime-owner'
 import { resolveIndexedRepoOwner } from '../ownership/repo-owner-index'
 import { resolveIndexedWorktreeOwner } from '../ownership/worktree-runtime-owner-index'

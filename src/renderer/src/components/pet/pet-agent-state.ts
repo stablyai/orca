@@ -1,44 +1,19 @@
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { isAgentStatusFresh } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { isAgentStatusFresh } from '#shared/agent-status/contracts/agent-status-freshness'
 import {
   agentAttentionTurnAt,
   isAgentTurnUnacknowledged
 } from '@/attention/agent-attention-acknowledgement'
+import type { PetAgentBaseAnimation } from '#shared/pets/pet-window-types'
 
-export type PetAgentBaseAnimation = 'idle' | 'running' | 'waiting' | 'review'
-
-export type PetAnimationName = PetAgentBaseAnimation | 'jumping' | 'running-right' | 'running-left'
-
-export type PetDragAnimation = 'running-right' | 'running-left' | null
-
-// Advance horizontal hysteresis only after accepted travel so slow diagonal drags accumulate.
-export function nextPetDragAnimation(
-  current: PetDragAnimation,
-  deltaX: number
-): { animation: PetDragAnimation; accepted: boolean } {
-  if (deltaX >= 4) {
-    return { animation: 'running-right', accepted: true }
-  }
-  if (deltaX <= -4) {
-    return { animation: 'running-left', accepted: true }
-  }
-  return { animation: current, accepted: false }
-}
-
-export type PetAgentBaseAnimationInput = {
+type PetAgentBaseAnimationInput = {
   entries: Iterable<AgentStatusEntry>
   acknowledgedAgentsByPaneKey: Record<string, number>
   now: number
   staleAfterMs: number
 }
 
-export type PetAnimationInput = PetAgentBaseAnimationInput & {
-  dragging: boolean
-  dragAnimation: PetDragAnimation
-  hovering: boolean
-}
-
-export function selectPetAgentBaseAnimation({
+function selectPetAgentBaseAnimation({
   entries,
   acknowledgedAgentsByPaneKey,
   now,
@@ -77,47 +52,7 @@ export function selectPetAgentBaseAnimation({
   return 'idle'
 }
 
-export function resolvePetAnimationName(
-  base: PetAgentBaseAnimation,
-  {
-    dragging,
-    dragAnimation,
-    hovering
-  }: {
-    dragging: boolean
-    dragAnimation: PetDragAnimation
-    hovering: boolean
-  }
-): PetAnimationName {
-  // Horizontal drags run toward the pointer; stationary grabs retain live agent state, and plain hover jumps.
-  if (dragging) {
-    return dragAnimation ?? base
-  }
-  if (hovering) {
-    return 'jumping'
-  }
-  return base
-}
-
-export function selectPetAnimationName({
-  entries,
-  acknowledgedAgentsByPaneKey,
-  dragging,
-  dragAnimation,
-  hovering,
-  now,
-  staleAfterMs
-}: PetAnimationInput): PetAnimationName {
-  const base = selectPetAgentBaseAnimation({
-    entries,
-    acknowledgedAgentsByPaneKey,
-    now,
-    staleAfterMs
-  })
-  return resolvePetAnimationName(base, { dragging, dragAnimation, hovering })
-}
-
-export type PetBaseAnimationStoreSlice = {
+type PetBaseAnimationStoreSlice = {
   agentStatusByPaneKey: ReadonlyMap<string, AgentStatusEntry>
   acknowledgedAgentsByPaneKey: Record<string, number>
   agentStatusEpoch: number

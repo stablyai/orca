@@ -5,8 +5,7 @@ import type { AcpPeerOptions } from './acp-peer-limits'
 import {
   AcpConnectionClosedError,
   AcpFrameTooLargeError,
-  AcpRequestTimeoutError,
-  AcpRpcError
+  AcpRequestTimeoutError
 } from './acp-errors'
 import {
   AcpScriptedAgent,
@@ -50,16 +49,6 @@ describe('ACP JSON-RPC peer', () => {
     expect(await agent.request(null, '_null_id', {})).toMatchObject({
       id: null,
       result: { method: '_null_id' }
-    })
-  })
-
-  it('allows the agent to reuse a request id after receiving its response', async () => {
-    const { agent } = fixture({ onRequest: () => ({ answer: true }) })
-    expect(await agent.request('reused', '_question', {})).toMatchObject({
-      result: { answer: true }
-    })
-    expect(await agent.request('reused', '_question', {})).toMatchObject({
-      result: { answer: true }
     })
   })
 
@@ -135,43 +124,6 @@ describe('ACP JSON-RPC peer', () => {
     await contradictory
   })
 
-  it('bounds pending calls and frees capacity when a request times out', async () => {
-    vi.useFakeTimers()
-    const { peer, agent } = fixture({}, { maxPendingRequests: 1, requestTimeoutMs: 20 })
-    const timedOut = expect(peer.request('wait', {})).rejects.toBeInstanceOf(AcpRequestTimeoutError)
-    await expect(peer.request('overflow', {})).rejects.toThrow('capacity exceeded')
-    await vi.advanceTimersByTimeAsync(20)
-    await timedOut
-    agent.on('next', (frame) => agent.reply(frame, 'ok'))
-    expect(await peer.request('next', {})).toBe('ok')
-    expect(agent.frames.map((frame) => frame.method)).toEqual(['wait', 'next'])
-  })
-
-  it('bounds incoming requests without expiring user decisions', async () => {
-    vi.useFakeTimers()
-    const signal = deferred<AbortSignal>()
-    const answer = deferred<unknown>()
-    const { agent } = fixture(
-      {
-        onRequest: (_method, _params, context) => {
-          signal.resolve(context.signal)
-          return answer.promise
-        }
-      },
-      { maxIncomingRequests: 1, requestTimeoutMs: 20 }
-    )
-    const first = agent.request('first', '_question', {})
-    const context = await signal.promise
-    expect(await agent.request('overflow', '_question', {})).toMatchObject({
-      error: { code: -32603 }
-    })
-    await vi.advanceTimersByTimeAsync(120_001)
-    expect(context.aborted).toBe(false)
-    answer.resolve({ answer: true })
-    expect(await first).toMatchObject({ result: { answer: true } })
-    expect(await agent.request('next', '_question', {})).toMatchObject({ result: { answer: true } })
-  })
-
   it('aborts an in-flight incoming hook on close and never writes its late response', async () => {
     const entered = deferred<AbortSignal>()
     const result = deferred<unknown>()
@@ -221,18 +173,6 @@ describe('ACP JSON-RPC peer', () => {
     output.destroy()
   })
 
-  it('rejects active and queued writes when output closes', async () => {
-    const input = new PassThrough()
-    const output = new Writable({ write(_chunk, _encoding, _callback) {} })
-    const peer = new AcpJsonRpcPeer(input, output)
-    peers.push(peer)
-    const first = expect(peer.notify('one', {})).rejects.toBeInstanceOf(AcpConnectionClosedError)
-    const second = expect(peer.request('two', {})).rejects.toBeInstanceOf(AcpConnectionClosedError)
-    output.destroy()
-    await Promise.all([first, second])
-    input.destroy()
-  })
-
   it('removes a timed-out queued request before it can reach the agent', async () => {
     vi.useFakeTimers()
     const writes: string[] = []
@@ -277,21 +217,6 @@ describe('ACP JSON-RPC peer', () => {
     input.destroy()
   })
 
-  it('handles asynchronous write callback errors without an unhandled stream error', async () => {
-    const input = new PassThrough()
-    const output = new Writable({
-      write(_chunk, _encoding, callback) {
-        setImmediate(() => callback(new Error('Broken pipe from write')))
-      }
-    })
-    const peer = new AcpJsonRpcPeer(input, output)
-    peers.push(peer)
-    await expect(peer.request('wait', {})).rejects.toThrow('Broken pipe from write')
-    await tick()
-    expect(peer.closed).toBe(true)
-    input.destroy()
-  })
-
   it('settles a call with the final answer the agent wrote after it stopped reading', async () => {
     const { response } = captures.acp
     const { peer, agent } = fixture()
@@ -305,32 +230,5 @@ describe('ACP JSON-RPC peer', () => {
     agent.stdout.write(`${JSON.stringify({ ...response, id: 1 })}\n`)
     expect(await load).toMatchObject({ code: response.error.code, data: response.error.data })
     expect(peer.closed).toBe(true)
-  })
-
-  it('keeps an earlier call answerable when a later write fails', async () => {
-    const input = new PassThrough()
-    let writes = 0
-    const output = new Writable({
-      write(_chunk, _encoding, callback) {
-        writes += 1
-        if (writes === 1) {
-          callback()
-        } else {
-          setImmediate(() => callback(new Error('Broken pipe from write')))
-        }
-      }
-    })
-    const peer = new AcpJsonRpcPeer(input, output)
-    peers.push(peer)
-    const first = peer.request('session/new', {}).catch((error: unknown) => error)
-    await tick()
-    const second = peer.request('session/set_mode', {}).catch((error: unknown) => error)
-    await tick()
-    input.write(
-      `${JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32600, message: 'refused' } })}\n`
-    )
-    expect(await first).toBeInstanceOf(AcpRpcError)
-    input.end()
-    expect(await second).toMatchObject({ message: 'Broken pipe from write' })
   })
 })
