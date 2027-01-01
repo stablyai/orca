@@ -30,12 +30,8 @@ import {
 } from '../orchestration/callers/orchestration-session-caller'
 import { admitOrchestrationPeerCall } from '../orchestration/callers/orchestration-peer-caller'
 import { waitForRestoredWorkerCallerIdentity } from '../orchestration/callers/worker-caller-identity-restore-wait'
-import {
-  BOT_MEMBER_REFUSED,
-  BOT_TEAM_PAUSED,
-  botMemberRefusalText
-} from '#shared/bots/sharing/bot-share-role'
-import { botMemberRefusal } from '../../../bots/team-share/bot-member-refusal'
+import { BOT_MEMBER_REFUSED, botMemberRefusalText } from '#shared/bots/sharing/bot-share-role'
+import { botMemberRefusal, botTeamPausedRefusal } from '../../../bots/team-share/bot-member-refusal'
 import {
   browserTarget,
   reachesHostWindow,
@@ -92,7 +88,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
         ...(method ? { method: method.name } : {})
       })
       if (callerScope.paused) {
-        const data = { reason: BOT_TEAM_PAUSED }
+        const data = botTeamPausedRefusal(runtime, callerScope.botId)
         return reject(errorResponse(rawRequest.id, meta, 'forbidden', denial, data))
       }
       if (callerScope.member && teammateMethodClass(rawRequest.method) !== 'refused') {
