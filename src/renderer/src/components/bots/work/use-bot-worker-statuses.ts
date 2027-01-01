@@ -231,7 +231,7 @@ export function useBotStatusWorkerWorkspaces(
   return useBotStatusWorkers(bot, useBotWorkerWorkspaces(bot, home).childWorktrees)
 }
 
-function readWorkerStatus(state: WorktreeActivityInputs, id: string): WorktreeStatus {
+export function readBotWorkerStatus(state: WorktreeActivityInputs, id: string): WorktreeStatus {
   const status = selectWorktreeActivityStatus(state, id)
   const statuses = state.agentStatusByPaneKey
   const agentAsks =
@@ -247,7 +247,7 @@ function readWorkerStatus(state: WorktreeActivityInputs, id: string): WorktreeSt
 function useBotWorkerWorkspaceStatuses(
   workspaceIds: readonly string[]
 ): Map<string, WorktreeStatus> {
-  return useWorktreeActivityStatuses(workspaceIds, readWorkerStatus)
+  return useWorktreeActivityStatuses(workspaceIds, readBotWorkerStatus)
 }
 
 /** Each workspace's status; a line whose own server is down shows no live work, whatever its bot's server does. */

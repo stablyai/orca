@@ -34,7 +34,7 @@ import { BotSidebarSectionHeader } from './BotSidebarSectionHeader'
 
 import { LazyBotGroupMembersDialog, LazyBotCreationDialog } from '../create/lazy-bot-dialogs'
 import { rankBotsForPreview, summarizeBotPreview } from '../../../../../shared/bots/sidebar/bot-collapsed-preview'
-import { botSidebarEntryKey } from '../hosts/bot-sidebar-entry-keys'
+import { botSidebarEntryKey } from '@/components/bots/hosts/bot-sidebar-entry-keys'
 import { BotSidebarSearchHost } from './BotSidebarSearch'
 import { observeBotActiveLine } from './bot-auto-unfold-memory'
 import * as pending from '../../sidebar/worktree-list/navigation/pending-reveal-inputs'
