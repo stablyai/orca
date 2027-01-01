@@ -9,7 +9,7 @@ const JOIN_AFTER_PARTS = 8_192
 // The only letter whose lowercase form is longer (two code units).
 const DOTTED_I = '\u0130'
 
-type PreviewText = { original: string; folded: string }
+type PreviewText = { original: string; folded: string; inCell: boolean }
 type FoundText = { foldedNeedle: string; text: PreviewText; starts: number[] }
 
 /** Offsets must be asked for in ascending order; undefined means inside a lowercase expansion. */
@@ -27,7 +27,7 @@ function sourceOffsets({ original, folded }: PreviewText): (at: number) => numbe
 
 /** The doc's text as each replacement would leave it. Only changed paragraphs are folded again. */
 export async function createDocReplacementPreview(
-  originals: readonly string[],
+  originals: readonly { text: string; inCell: boolean }[],
   matchCase: boolean
 ) {
   // The caller just read the whole doc, so a large one yields at the first clock check.
@@ -49,40 +49,58 @@ export async function createDocReplacementPreview(
 
   const texts: PreviewText[] = []
   let size = 0
-  for (const original of originals) {
+  for (const { text: original, inCell } of originals) {
     if (yieldDue(original.length + STEP_UNITS)) {
       await pause()
     }
-    texts.push({ original, folded: fold(original) })
+    texts.push({ original, folded: fold(original), inCell })
     size += original.length
   }
   // An already larger document may still shrink.
   const maxCodeUnits = Math.max(MAX_CODE_UNITS, size)
 
   return {
-    async find(needle: string): Promise<{ count: number; found: FoundText[] }> {
+    async find(needle: string, literals: readonly FoundText[] = []) {
       const foldedNeedle = fold(needle)
       const found: FoundText[] = []
+      let literalIndex = 0
       let count = 0
+      let cellCount = 0
       for (const text of foldedNeedle ? texts : []) {
         if (yieldDue(text.folded.length + STEP_UNITS)) {
           await pause()
         }
+        const literal = literals[literalIndex]?.text === text ? literals[literalIndex++] : undefined
+        let range = 0
         const starts: number[] = []
         let at = text.folded.indexOf(foldedNeedle)
         while (at !== -1) {
-          starts.push(at)
+          const end = at + foldedNeedle.length
+          if (literal) {
+            while (
+              range < literal.starts.length &&
+              literal.starts[range] + literal.foldedNeedle.length < end
+            ) {
+              range++
+            }
+          }
+          if (!literal || range === literal.starts.length || literal.starts[range] > at) {
+            starts.push(at)
+          }
           if (yieldDue(STEP_UNITS)) {
             await pause()
           }
-          at = text.folded.indexOf(foldedNeedle, at + foldedNeedle.length)
+          at = text.folded.indexOf(foldedNeedle, end)
         }
         if (starts.length > 0) {
           found.push({ foldedNeedle, text, starts })
           count += starts.length
+          if (text.inCell) {
+            cellCount += starts.length
+          }
         }
       }
-      return { count, found }
+      return { needle, count, cellCount, found }
     },
 
     /** Whether `docs read` shows `needle` somewhere one of its `<br>` is a cell's line break. */
@@ -92,7 +110,7 @@ export async function createDocReplacementPreview(
         if (yieldDue(text.folded.length + STEP_UNITS)) {
           await pause()
         }
-        if (acrossBreaks && text.folded.search(acrossBreaks) !== -1) {
+        if (text.inCell && acrossBreaks && text.folded.search(acrossBreaks) !== -1) {
           return true
         }
       }

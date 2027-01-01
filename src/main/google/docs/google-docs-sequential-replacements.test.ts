@@ -14,8 +14,11 @@ const Batch = z.object({
   )
 })
 
-function documentApi(original: string | string[]) {
+function documentApi(original: string | string[], cell?: string) {
   let saved = typeof original === 'string' ? [original] : [...original]
+  if (cell !== undefined) {
+    saved.push(cell)
+  }
   const unexpected = () => Promise.reject(new Error('Unexpected Google call'))
   const api: GoogleApi = {
     email: 'writer@example.com',
@@ -27,9 +30,12 @@ function documentApi(original: string | string[]) {
         documentId: 'document-123456789012345',
         revisionId: 'unchanged-revision',
         body: {
-          content: saved.map((content) => {
+          content: saved.map((content, index) => {
             const paragraph = { elements: [{ startIndex, textRun: { content } }] }
             startIndex += content.length
+            if (cell !== undefined && index === saved.length - 1) {
+              return { table: { tableRows: [{ tableCells: [{ content: [{ paragraph }] }] }] } }
+            }
             return { paragraph }
           })
         }
@@ -57,6 +63,38 @@ function documentApi(original: string | string[]) {
   }
   return { api, saved: () => saved.join('') }
 }
+
+it('replaces a copied table pipe in both the preview and the saved cell', async () => {
+  const document = documentApi([], 'red|blue\n')
+  await replaceInDoc(document.api, {
+    ref: 'document-123456789012345',
+    pairs: [
+      { old: 'red\\|blue', new: 'green' },
+      { old: 'green', new: 'green|blue' }
+    ]
+  })
+  expect(document.saved()).toBe('green|blue\n')
+})
+
+it('replaces a literal escaped pipe inside a table cell', async () => {
+  const document = documentApi([], '\\| Deploy\n')
+  await replaceInDoc(document.api, {
+    ref: 'document-123456789012345',
+    pairs: [{ old: '\\| Deploy', new: 'Ship' }]
+  })
+  expect(document.saved()).toBe('Ship\n')
+})
+
+it('refuses a copied table pipe that also matches literal body text without writing', async () => {
+  const document = documentApi('red\\|blue\n', 'red|blue\n')
+  await expect(
+    replaceInDoc(document.api, {
+      ref: 'document-123456789012345',
+      pairs: [{ old: 'red\\|blue', new: 'green' }]
+    })
+  ).rejects.toThrow('Nothing changed.')
+  expect(document.saved()).toBe('red\\|blue\nred|blue\n')
+})
 
 const refused: {
   name: string

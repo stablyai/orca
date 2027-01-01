@@ -17,6 +17,7 @@ import {
   findQuote,
   flatTabs,
   renderDocument,
+  unescapeCellPipes,
   VERTICAL_TAB,
   type GoogleDocument
 } from './google-docs-text'
@@ -214,14 +215,10 @@ export async function replaceInDoc(
   args: { ref: string; pairs: ReplacePair[]; suggest?: boolean; all?: boolean; matchCase?: boolean }
 ): Promise<DocsWriteView> {
   const doc = await getDocument(api, args.ref)
-  const preview = await createDocReplacementPreview(
-    // Outside a cell `docs read` shows a line break as a newline, so `<br>` there is only literal.
-    documentTexts(doc).map(({ text, inCell }) =>
-      inCell ? text : text.replaceAll(VERTICAL_TAB, '\n')
-    ),
-    args.matchCase === true
-  )
+  const matchCase = args.matchCase === true
+  const preview = await createDocReplacementPreview(documentTexts(doc), matchCase)
   const problems: string[] = []
+  const requests = []
   for (const [index, pair] of args.pairs.entries()) {
     const label =
       args.pairs.length > 1 ? `Pair ${index + 1} ("${short(pair.old)}")` : `"${short(pair.old)}"`
@@ -231,8 +228,21 @@ export async function replaceInDoc(
       continue
     }
     const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
-    const { count, found } = await preview.find(pair.old)
-    const breaks = await preview.spansBreak(pair.old)
+    const literal = await preview.find(pair.old)
+    const unescaped = unescapeCellPipes(pair.old)
+    const resolved =
+      unescaped === pair.old ? undefined : await preview.find(unescaped, literal.found)
+    // Google replaces globally, so a copied cell must not also target unrelated text.
+    if (resolved?.cellCount && (literal.count || resolved.count !== resolved.cellCount)) {
+      problems.push(
+        `${label} is ambiguous between table and literal text. Quote more surrounding text.`
+      )
+      continue
+    }
+    const { needle, count, found } = resolved?.cellCount ? resolved : literal
+    const breaks =
+      (await preview.spansBreak(pair.old)) ||
+      (unescaped !== pair.old && (await preview.spansBreak(unescaped)))
     if (breaks && (count === 0 || !args.all)) {
       problems.push(spansBreak)
     } else if (count === 0) {
@@ -253,21 +263,14 @@ export async function replaceInDoc(
       )
       break
     }
+    requests.push({
+      replaceAllText: { containsText: { text: needle, matchCase }, replaceText: pair.new }
+    })
   }
   if (problems.length > 0) {
     throw new GoogleToolError(`Nothing changed. ${problems.join(' ')}`)
   }
-  const answer = await batchUpdate(
-    api,
-    doc,
-    args.pairs.map((pair) => ({
-      replaceAllText: {
-        containsText: { text: pair.old, matchCase: args.matchCase === true },
-        replaceText: pair.new
-      }
-    })),
-    args.suggest === true
-  )
+  const answer = await batchUpdate(api, doc, requests, args.suggest === true)
   const changed = answer.replies.reduce(
     (sum, reply) => sum + (reply.replaceAllText?.occurrencesChanged ?? 0),
     0
