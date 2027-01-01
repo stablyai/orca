@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { botHomeLookup } from '../../runtime/workspaces/process-listing/runtime-worktree-ps-summaries'
+import { describe, expect, it, vi } from 'vitest'
 import { botOwnerOf, readHostBotWorkspacePlace } from './bot-workspace-place'
 import { updateRuntimeManagedWorktreeMetadata } from '../../runtime/workspaces/metadata/runtime-managed-worktree-metadata'
 import { makeTestBot } from '../core/bot.test-fixture'
@@ -179,6 +180,35 @@ function makeInMemoryStore(init?: {
 }
 
 describe('durable workspace botOwner', () => {
+  it('reads projected lineage once per listing and sees a changed projection next time', () => {
+    const { store, workspaceLineage } = makeInMemoryStore()
+    const rows = ['one', 'two'].map((id) => makeWorktreeRow(id))
+    const trees = vi.spyOn(store, 'getAllWorktreeLineage')
+    const single = vi.spyOn(store, 'getWorktreeLineage')
+    const workspace = vi.spyOn(store, 'getWorkspaceLineage')
+    const bulk = vi
+      .spyOn(store, 'getAllWorkspaceLineage')
+      .mockImplementation(() => ({ ...workspaceLineage }))
+    const list = () => {
+      const home = botHomeLookup(store, rows, INST_ALPHA)
+      return rows.map((row) => home(`worktree:${row.id}`, row))
+    }
+    workspaceLineage['worktree:one'] = {
+      childWorkspaceKey: 'worktree:one',
+      parentWorkspaceKey: `folder:${HOME_NOVA}`,
+      origin: 'manual',
+      capture: { source: 'manual-action', confidence: 'explicit' },
+      createdAt: 1
+    }
+    expect(list()).toEqual([`folder:${HOME_NOVA}`, undefined])
+    delete workspaceLineage['worktree:one']
+    expect(list()).toEqual([undefined, undefined])
+    expect(single).not.toHaveBeenCalled()
+    expect(workspace).not.toHaveBeenCalled()
+    expect(bulk).toHaveBeenCalledTimes(2)
+    expect(trees).toHaveBeenCalledTimes(2)
+  })
+
   it('survives manual re-parent, clears on Move to Project (noParent), and refuses local botOwner spoofing', async () => {
     const workerId = 'repo-demo::/work/wt-stamped'
     const otherHumanId = 'repo-demo::/work/wt-other-human'

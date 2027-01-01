@@ -22,6 +22,7 @@ import {
   isUngroupedCrossStoreLineage,
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
+import { folderLineageEdgeOf } from '#shared/worktree/lineage/folder-lineage-parents'
 import type { WorktreeLineage } from '#shared/worktree/lineage-types'
 
 export function summaryHostId(summary: RuntimeWorktreePsSummary): ExecutionHostId | null {
@@ -62,41 +63,55 @@ export function buildFolderMembership(
     ...store.getBots().map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)),
     ...(runtime ? loadedBotGroupHomeFolderIds(runtime).map((id) => folderWorkspaceKey(id)) : [])
   ])
-  const folderEdges = store.getAllWorkspaceLineage()
-  const parentEdges = store.getAllWorktreeLineage()
-  const crossStoreEdges = store.getAllCrossStoreWorkspaceLineage()
+  // The sidebar can hide a saved parent without detaching the checkout from its cleanup group.
+  const saved = store.parts?.metadata?.getLineageForPruning?.()
+  const folderEdges = saved?.workspaceLineage ?? store.getAllWorkspaceLineage()
+  const parentEdges = saved?.worktreeLineage ?? store.getAllWorktreeLineage()
+  const crossStoreEdges = saved?.crossStoreLineage ?? store.getAllCrossStoreWorkspaceLineage()
   const rows = summaries.filter((summary) => summary.workspaceKind !== 'folder-workspace')
   const byIdentity = new Map(rows.map((row) => [summaryIdentity(row), row]))
-  // A listed row speaks for itself; one the listing lacks (its repo's scan failed) is read from its stored lineage.
   const folderOf = (hostId: ExecutionHostId | undefined, worktreeId: string): string | null => {
     const seen = new Set<string>()
     let worker = false
     for (let id: string | null = worktreeId; id !== null && !seen.has(id);) {
       seen.add(id)
-      const edge: WorktreeLineage | undefined = parentEdges[id]
-      worker ||= edge !== undefined && isOrchestrationLineage(edge)
       const row = byIdentity.get(composeWorktreeHostIdentity(hostId, id))
       // An archived ancestor hides its subtree from the folder.
       if (row?.isArchived) {
         return null
       }
-      // Stored lineage also holds plain worktree parents, which are climbed through parentEdges below.
-      const storedKey = folderEdges[worktreeWorkspaceKey(id)]?.parentWorkspaceKey
+      const key = worktreeWorkspaceKey(id)
+      const instance = row?.worktreeInstanceId
+      const edge: WorktreeLineage | undefined = parentEdges[id]
+      const current: WorktreeLineage | undefined =
+        edge && (!instance || edge.worktreeInstanceId === instance) ? edge : undefined
+      worker ||= !!current && isOrchestrationLineage(current)
+      const folder = folderEdges[key]
       const folderKey = row
-        ? row.workspaceLineage?.parentWorkspaceKey
-        : storedKey?.startsWith('folder:')
-          ? storedKey
-          : undefined
-      if (folderKey) {
+        ? (row.workspaceLineage ?? folderLineageEdgeOf(folder, instance))?.parentWorkspaceKey
+        : folder?.parentWorkspaceKey
+      if (folderKey?.startsWith('folder:')) {
         return botHomes.has(folderKey) ? null : folderKey
       }
-      const elsewhere = row ? row.crossStoreParent : crossStoreEdges[worktreeWorkspaceKey(id)]
+      const remote = crossStoreEdges[key]
+      const elsewhere =
+        row?.crossStoreParent ??
+        (!instance || remote?.childInstanceId === instance ? remote : undefined)
       if (elsewhere) {
         return worker || isUngroupedCrossStoreLineage(elsewhere)
           ? null
           : `${elsewhere.parent.installationId}|${elsewhere.parent.workspaceKey}`
       }
-      id = row ? row.parentWorktreeId : (edge?.parentWorktreeId ?? null)
+      id = row?.parentWorktreeId ?? current?.parentWorktreeId ?? null
+      if (id && current?.parentWorktreeInstanceId) {
+        const parent = byIdentity.get(composeWorktreeHostIdentity(hostId, id))
+        if (
+          parent?.worktreeInstanceId &&
+          parent.worktreeInstanceId !== current.parentWorktreeInstanceId
+        ) {
+          return null
+        }
+      }
     }
     return null
   }
@@ -126,7 +141,7 @@ export function buildFolderMembership(
     }
   }
   for (const [worktreeId, lineage] of Object.entries(parentEdges)) {
-    if (!recorded.has(worktreeId)) {
+    if (lineage && !recorded.has(worktreeId)) {
       recorded.set(worktreeId, lineage.worktreeInstanceId)
     }
   }

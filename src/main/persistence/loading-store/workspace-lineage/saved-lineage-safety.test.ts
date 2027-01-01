@@ -1,9 +1,15 @@
+import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { eraseRpcMethods } from '../../../runtime/rpc/core'
+import { WORKTREE_METHODS } from '../../../runtime/rpc/methods/workspaces/worktree'
+import * as hostDescriptor from '../../../runtime/hosts/platform-probe/host-descriptor'
+import * as userData from '../user-data-path'
+import { readPairedFolderChildren } from '../../../workspaces/cleanup/workspace-cleanup-paired-folder-children'
 import { fixture as delayedStore } from '../profile-writing/profile-state-delayed-authority-fixture'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import { composeWorktreeId } from '#shared/worktree/id'
 import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -160,4 +166,54 @@ it('does not admit a competing reparent while a relaxation is waiting on disk', 
   expect(store.parts.metadata.getLineageForPruning().worktreeLineage[child]).toBeUndefined()
   await store.updateSettingsAndFlush({ workspaceLineagePolicy: 'any-project' })
   expect(write()).toEqual(edge)
+})
+
+it('reports hidden children only to their paired cleanup pass, without changing displayed lineage', async () => {
+  const state = getDefaultPersistedState(testState.dir)
+  writeDataFile({
+    ...state,
+    settings: { ...state.settings, workspaceLineagePolicy: 'same-project' },
+    crossStoreLineageByChildKey: {
+      [worktreeWorkspaceKey(child)]: {
+        childWorkspaceKey: worktreeWorkspaceKey(child),
+        childInstanceId: 'child',
+        parent: { installationId: 'own', workspaceKey: 'folder:group', instanceId: 'group' },
+        origin: 'manual',
+        capture: { source: 'manual-action', confidence: 'explicit' },
+        createdAt: 1
+      }
+    }
+  })
+  const runtime = new OrcaRuntimeService(createStore())
+  const list = eraseRpcMethods(WORKTREE_METHODS).find(
+    (method) => method.name === 'worktree.lineageList'
+  )
+  if (!list || 'stream' in list) {
+    throw new Error('Missing lineage list')
+  }
+  const call = async (params?: unknown) => list.handler(list.params?.parse(params), { runtime })
+  vi.spyOn(runtime.parts.host, 'readStoreInstallationId').mockResolvedValue('remote')
+  vi.spyOn(hostDescriptor, 'readCallerStoreInstallationId').mockResolvedValue('own')
+  vi.spyOn(userData, 'getCanonicalUserDataPath').mockReturnValue(testState.dir)
+  try {
+    expect(await call()).toHaveProperty('crossStoreLineage', {})
+    expect(await call({ cleanupParentInstallationId: 'unrelated' })).toHaveProperty(
+      'crossStoreLineage',
+      {}
+    )
+    vi.spyOn(runtime.parts.orchestration, 'listOrchestrationWorkerServers').mockResolvedValue([
+      { environmentId: 'remote', name: 'remote' }
+    ])
+    vi.spyOn(runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockImplementation(
+      async (_env, _method, params) => call(params)
+    )
+    const result = await readPairedFolderChildren(runtime)
+    expect(result).toMatchObject({
+      complete: true,
+      children: [{ parentWorkspaceKey: 'folder:group' }]
+    })
+    expect(runtime.parts.catalog.listCrossStoreLineage()).toEqual({})
+  } finally {
+    vi.restoreAllMocks()
+  }
 })

@@ -387,7 +387,7 @@ describe('project-scoped persisted lineage', () => {
     await expect(pending).resolves.toMatchObject({ kind: 'lineage' })
   })
 
-  it('admits a new external checkout by path without migrating metadata', async () => {
+  it.each(['path', 'id'])('admits external %s without metadata writes', async (kind) => {
     const { store, runtime, snapshot } = catalogFixture('git')
     const path = store.getRepo('repo-a')!.path
     const external = join(testState.dir, 'external')
@@ -397,12 +397,10 @@ describe('project-scoped persisted lineage', () => {
     await selectors.resolveWorkspace(`path:${path}`)
     execFileSync('git', ['-C', path, 'worktree', 'add', '-q', '-b', 'external', external])
     const before = await snapshot()
-    await expect(
-      selectors.resolveWorkspace(`path:${external}`, { readOnlyAdmission: true })
-    ).resolves.toMatchObject({
-      kind: 'worktree',
-      worktree: { path: external }
-    })
+    const id = composeWorktreeId('repo-a', external)
+    const selector = kind === 'id' ? `id:${id}` : `path:${external}`
+    const found = await selectors.resolveWorkspace(selector, { readOnlyAdmission: true })
+    expect(found).toMatchObject({ kind: 'worktree', worktree: { path: external } })
     expect(await snapshot()).toEqual(before)
   })
 

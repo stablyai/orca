@@ -13,8 +13,9 @@ vi.mock('../../runtime/hosts/platform-probe/host-descriptor', () => ({
   readCallerStoreInstallationId: vi.fn(async () => 'install-local')
 }))
 
-function createStubStore(): RuntimeStore {
+function createStubStore(saved?: object): RuntimeStore {
   const raw = {
+    parts: { metadata: { getLineageForPruning: () => saved } },
     getBots: () => [],
     getAllWorkspaceLineage: () => ({}),
     getAllWorktreeLineage: () => ({}),
@@ -113,6 +114,65 @@ function makeWorkspace(
 }
 
 describe('workspace cleanup folder-group and paired-host invariants', () => {
+  it.each(['direct', 'nested'] as const)(
+    'keeps hidden %s siblings together only while held',
+    async (kind) => {
+      const a = { ...summary('a', 'group'), workspaceLineage: undefined, worktreeInstanceId: 'a' }
+      const b = { ...summary('b', 'group'), workspaceLineage: undefined, worktreeInstanceId: 'b' }
+      const store = createStubStore({
+        workspaceLineage: {
+          'worktree:a': {
+            ...summary('a', 'group').workspaceLineage,
+            childInstanceId: 'a',
+            childWorkspaceKey: 'worktree:a'
+          },
+          ...(kind === 'direct' ? { 'worktree:b': summary('b', 'group').workspaceLineage } : {})
+        },
+        worktreeLineage:
+          kind === 'nested'
+            ? {
+                b: { worktreeInstanceId: 'b', parentWorktreeId: 'a', parentWorktreeInstanceId: 'a' }
+              }
+            : {},
+        crossStoreLineage: {}
+      })
+      const membership = buildFolderMembership(store, [a, b])
+      const decide = (pinned: boolean) =>
+        decideWorkspaceCleanups(
+          createStubRuntime(),
+          [makeWorkspace(a, membership), makeWorkspace(b, membership, { pinned })],
+          10_000_000
+        )
+      expect((await decide(true))[0]).toMatchObject({
+        action: 'keep',
+        cause: 'folder-workspace-sibling'
+      })
+      expect((await decide(false)).map((v) => v.action)).toEqual(['delete', 'delete'])
+      expect(membership.localFolderKeyOf(b)).toBe('folder:group')
+      expect(a.workspaceLineage).toBeUndefined()
+      const reused = { ...a, worktreeInstanceId: 'replacement' }
+      expect(buildFolderMembership(store, [reused, b]).localFolderKeyOf(reused)).toBeNull()
+    }
+  )
+
+  it('holds a hidden cross-store child only for the recorded instance', () => {
+    const a = { ...summary('a', 'group'), workspaceLineage: undefined, worktreeInstanceId: 'a' }
+    const store = createStubStore({
+      workspaceLineage: {},
+      worktreeLineage: {},
+      crossStoreLineage: {
+        'worktree:a': {
+          childInstanceId: 'a',
+          parent: { installationId: 'other', workspaceKey: 'folder:group' },
+          capture: { source: 'manual-action' }
+        }
+      }
+    })
+    expect(buildFolderMembership(store, [a]).siblingsOf(a)).toContain('?|other|folder:group')
+    const reused = { ...a, worktreeInstanceId: 'replacement' }
+    expect(buildFolderMembership(store, [reused]).siblingsOf(reused)).toEqual([])
+  })
+
   it('holds a removable local folder when a paired child is attached', async () => {
     const store = createStubStore()
     const a = summary('wt-a', 'f-1')

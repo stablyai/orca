@@ -27,6 +27,7 @@ import {
 } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
 import {
   WorktreeForceDeleteBranch,
+  WorktreeLineageList,
   WorktreeRemoveRequest,
   WorktreePreviewNestedRemoval,
   WorktreeResolveMrBase,
@@ -104,12 +105,16 @@ export const WORKTREE_METHODS = [
     ...notShared('workspace'),
     // The Bots section lists the workspaces a bot's workers made from its home.
     callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
-    params: null,
-    handler: async (_params, { runtime }) => ({
+    params: WorktreeLineageList,
+    handler: async (params, { runtime, callerScope }) => ({
       lineage: await runtime.parts.projects.listWorktreeLineage(),
       workspaceLineage: await runtime.parts.projects.listWorkspaceLineage(),
       // Older desktops ignore it, so these children stay standalone there.
-      crossStoreLineage: runtime.parts.catalog.listCrossStoreLineage(),
+      crossStoreLineage: runtime.parts.catalog.listCrossStoreLineage(
+        callerScope?.kind === 'bot-share' || callerScope?.kind === 'mobile'
+          ? undefined
+          : params?.cleanupParentInstallationId
+      ),
       // Paired clients name this store by it when linking a child on another machine.
       installationId: await runtime.parts.host.readStoreInstallationId()
     })

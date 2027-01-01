@@ -48,7 +48,6 @@ export function buildRuntimeWorktreePsSummaries(args: {
   includeFloating?: boolean
 }): Map<string, RuntimeWorktreePsSummary> {
   const summaries = new Map<string, RuntimeWorktreePsSummary>()
-  const botOf = botOwnerLookup(args.store, args.resolvedWorktrees)
   // A same-id twin on another host has its own metadata; an unhosted row keeps the id-keyed read.
   const readMeta = (worktree: ResolvedWorktree): WorktreeMeta | undefined => {
     const hostId = worktree.identity?.executionHostId ?? worktree.hostId
@@ -64,6 +63,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
   const prCache = ghCache && hasOwnEntries(ghCache.pr) ? ghCache.pr : null
   const crossStoreLineage = args.store?.getAllCrossStoreWorkspaceLineage() ?? {}
   const workspaceLineage = args.store?.getAllWorkspaceLineage()
+  const botOf = botOwnerLookup(args.store, args.resolvedWorktrees, workspaceLineage)
   const resolvedWorktrees =
     args.worktreeId === undefined
       ? args.resolvedWorktrees
@@ -193,13 +193,17 @@ export function buildRuntimeWorktreePsSummaries(args: {
 type BotLookupRow = Worktree & Partial<Pick<ResolvedWorktree, 'parentWorktreeId' | 'lineage'>>
 
 /** The bot a workspace is under, resolved through the host's single `botOwnerOf` resolver. */
-function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly ResolvedWorktree[]) {
+function botOwnerLookup(
+  store: RuntimeStore | null,
+  worktrees: readonly ResolvedWorktree[],
+  workspaceLineage: ReturnType<RuntimeStore['getAllWorkspaceLineage']> | undefined
+) {
   const bots = store?.getBots() ?? []
   if (bots.length === 0) {
     return (): { bot?: string; botHome?: true } => ({})
   }
   const botByHome = new Map(bots.map((b) => [folderWorkspaceKey(b.folderWorkspaceId), b.name]))
-  const homeOf = botHomeLookup(store, worktrees)
+  const homeOf = botHomeLookup(store, worktrees, undefined, workspaceLineage)
   return (key: WorkspaceKey, worktree: BotLookupRow): { bot?: string; botHome?: true } => {
     const home = homeOf(key, worktree)
     const bot = home ? botByHome.get(home) : undefined
@@ -211,18 +215,34 @@ function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly Resolved
 export function botHomeLookup(
   store: RuntimeStore | null,
   worktrees: readonly BotLookupRow[],
-  ownInstallationId = knownHostInstallationId(getCanonicalUserDataPath())
+  ownInstallationId = knownHostInstallationId(getCanonicalUserDataPath()),
+  workspaceLineage = store?.getAllWorkspaceLineage?.()
 ): (key: WorkspaceKey, worktree: BotLookupRow) => WorkspaceKey | undefined {
   const homeByBotId = new Map(
     (store?.getBots() ?? []).map((b) => [b.id, folderWorkspaceKey(b.folderWorkspaceId)])
   )
+  // Scope the projection to this walk: policy and metadata can change before the next listing.
+  const worktreeLineage = store?.getAllWorktreeLineage?.()
+  const projectedStore =
+    store && worktreeLineage && workspaceLineage
+      ? {
+          getBots: () => store.getBots(),
+          getSettings: () => store.getSettings?.(),
+          getFolderWorkspace: (id: string) => store.getFolderWorkspace(id),
+          peekWorktreeMetaForHost: store.peekWorktreeMetaForHost?.bind(store),
+          getWorktreeLineage: (id: string) => worktreeLineage[id],
+          getWorkspaceLineage: (key: WorkspaceKey) => workspaceLineage[key],
+          getCrossStoreWorkspaceLineage: (key: WorkspaceKey) =>
+            store.getCrossStoreWorkspaceLineage?.(key)
+        }
+      : store
   const opts = {
     ownInstallationId,
     rowsByHostIdentity: new Map(worktrees.map((row) => [getWorktreeHostIdentity(row), row]))
   }
   return (key, worktree) => {
     const owner = botOwnerOf(
-      store,
+      projectedStore,
       {
         ...worktree,
         workspaceId: key,

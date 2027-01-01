@@ -188,6 +188,10 @@ export function assertLinkedWorkItemSourceContextMatch(
   }
 }
 
+export const WorktreeLineageList = lazyZodSchema(() =>
+  z.object({ cleanupParentInstallationId: z.string().min(1).optional() }).optional()
+)
+
 /** A create's caller context, resolved by the caller's own Orca as its same-machine create would. */
 export const WorktreeResolveCallerParent = lazyZodSchema(() =>
   z.object({

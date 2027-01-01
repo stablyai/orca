@@ -82,8 +82,8 @@ export function collectAgentWorkerWorkspaces(
   if (botByHome.size === 0) {
     return byBot
   }
-  const homeOf = botHomeLookup(store, worktrees)
   const lineage = store?.getAllWorkspaceLineage() ?? {}
+  const homeOf = botHomeLookup(store, worktrees, undefined, lineage)
   const rows = [
     ...worktrees.map((row) => [worktreeWorkspaceKey(row.id), row] as const),
     ...(store?.getFolderWorkspaces() ?? []).map(

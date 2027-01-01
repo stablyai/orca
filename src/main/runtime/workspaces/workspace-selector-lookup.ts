@@ -307,7 +307,6 @@ export class WorkspaceSelectorLookup {
       options.readOnlyAdmission &&
       !folders.length &&
       !worktrees.length &&
-      selector.startsWith('path:') &&
       (await this.refreshMissedCheckout(selector, requiredHostId))
     ) {
       const refreshed = await this.catalog.compute(undefined, true)
