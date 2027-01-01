@@ -43,8 +43,13 @@ version 2.
 
 ## 1. Setup workflow
 
-Drive these with the user. The order is fixed: the auth snapshot (step 6) boots from the base
-snapshot (step 5), and `create` boots from the authenticated snapshot they produce. A
+For an **existing SSH host** (for example, a VM on AnotherVM), read `references/ssh-host.md`
+first. Check for an existing project or recipe. If the user wants a recipe, confirm the host,
+repo and agent. Use the host's own credentials and skip the snapshot steps. Wire only `create`
+and `destroy: none`, then follow steps 8–10 with the same checkpoints.
+
+For snapshot-based environments the order is fixed. The auth snapshot (step 6) boots from the
+base snapshot (step 5), and `create` boots from the authenticated snapshot they produce. A
 **[CHECKPOINT]** label marks a step the autonomy envelope stops for.
 
 1. **Inspect the repo** for an existing `environmentRecipes` entry, `scripts/orca-vm/`, a state
@@ -391,9 +396,9 @@ CLIs and their sign-in, Git fetch and a dry-run push, the `orca.yaml` setup scri
 Add `--run-setup` to re-run `scripts.setup` and gate on its exit code. Loop on it the same way: fix
 `orca.yaml` or the image, re-run, until no check fails and every `warn` is resolved or explained.
 
-The self-test sees only what the scripts print, so confirm separately that state holds an
-**authenticated** `snapshotId` and that `destroy` is implemented and tested. With `destroy: none`
-the self-test tears nothing down and you must clean up by hand.
+The self-test sees only what the scripts print. For snapshot-based environments, confirm separately
+that state holds an **authenticated** `snapshotId` and test `destroy`. With `destroy: none` clean up
+only resources created for the test. Leave an existing SSH host and its checkout in place.
 
 ## Conditional references
 
