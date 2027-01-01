@@ -219,5 +219,5 @@ describe('readOrcaJournalDiscoveryRows keyset paging', () => {
       await exits()
       writer.close()
     }
-  }, 15_000)
+  })
 })
