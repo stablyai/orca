@@ -2,7 +2,6 @@ import type { BotSharePhoneCredentialOutbox } from '../../../bots/team-share/bot
 import { onSharedHostOneLinkTurnedOff } from '../../../bots/team-share/shared-host-one-link-switch'
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-request'
-import { botShareSeesChat } from '../../../bots/team-share/bot-share-chats'
 import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -32,7 +31,7 @@ export class SharingCutoff {
     })
     // A role that gives more or less: their devices, phones too, connect again and read it afresh.
     this.stopFollowingRoles = runtime.parts.bots.records.shareRoles.onAccessChanged((people) => {
-      people.forEach((person) => this.closeUnseenChats(person))
+      people.forEach((person) => this.touchTabList(person))
       sockets.close(({ device: { botShare } }) =>
         people.some(
           (person) => person.botId === botShare?.botId && person.accountId === botShare.accountId
@@ -54,21 +53,15 @@ export class SharingCutoff {
     this.stopFollowingLanes = onSharedHostOneLinkTurnedOff(() => sockets.closeLanes())
   }
 
-  /** A new Member's tabs on other people's chats, opened while they saw them all. */
-  private closeUnseenChats(person: { botId: string; accountId: string }): void {
-    const { runtime } = this.host
-    const { records } = runtime.parts.bots
-    const bot = records.list().find(({ id }) => id === person.botId)
-    if (!bot || records.shareRoles.accessOf(person) !== 'member') {
-      return
-    }
-    const { personChatTabs } = runtime.parts.chats
-    const home = folderWorkspaceKey(bot.folderWorkspaceId)
-    const list = personChatTabs.listOf(teammateTabListKey(person), home)
-    if (list) {
-      personChatTabs.closeUnseen(list, (sessionId) =>
-        botShareSeesChat(runtime, { kind: 'bot-share', ...person, member: true }, sessionId)
-      )
+  /** A Member is shown fewer of their tabs than an Admin, and apps drop a list at a version they have. */
+  private touchTabList({ botId, accountId }: { botId: string; accountId: string }): void {
+    const { bots, tabs } = this.host.runtime.parts
+    const bot = bots.records.list().find(({ id }) => id === botId)
+    if (bot) {
+      tabs.touchSessionTabList({
+        workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+        holder: teammateTabListKey({ botId, accountId })
+      })
     }
   }
 

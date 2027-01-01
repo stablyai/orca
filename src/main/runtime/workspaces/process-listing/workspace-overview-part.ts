@@ -27,8 +27,8 @@ type OverviewDraft = {
   ps: PsHelpers
   summaries: ReturnType<PsHelpers['buildRuntimeWorktreePsSummaries']>
   getSummary: RuntimeWorktreePsSummaryLookup
-  /** The terminals this viewer may see; `leaves` the window's. */
-  leaves: Iterable<RuntimeLeafRecord>
+  /** The terminals this viewer may see; `leaves` the window's, read anew for each pass. */
+  leaves: () => Iterable<RuntimeLeafRecord>
   ptysById: ReturnType<WorkspaceOverviewDeps['records']['ptysVisibleTo']>
 }
 
@@ -155,7 +155,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     const draft: OverviewDraft = {
       ps,
       summaries,
-      leaves: seesAgent ? [] : records.leaves.values(),
+      leaves: () => (seesAgent ? [] : records.leaves.values()),
       ptysById: seesAgent ? new Map() : records.ptysVisibleTo(viewer),
       getSummary: worktreePsView(viewer, summaries, platformByRepoId)
     }
@@ -209,7 +209,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     const titleEvidence = ps.applyRuntimeWorktreePsTerminalActivity({
       freshPtyLiveness,
       countedPtyIds,
-      leaves,
+      leaves: leaves(),
       ptysById,
       tabs: records.windowTabs,
       session: host.store?.getWorkspaceSession(),
@@ -220,7 +220,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     })
     ps.applyRuntimeWorktreePsUnverifiableTerminals({
       countedPtyIds,
-      leaves,
+      leaves: leaves(),
       ptysById,
       getLivenessVerdict: (ptyId) => ptyHost.getPtyLivenessVerdict(ptyId),
       getSummary

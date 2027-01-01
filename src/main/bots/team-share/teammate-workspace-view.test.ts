@@ -92,6 +92,9 @@ beforeEach(() => {
     getProjectGroups: () => [],
     // The worker was started from the bot's home: its record parents it there.
     getAllWorkspaceLineage: () => lineage,
+    getAllCrossStoreWorkspaceLineage: () => ({}),
+    peekWorktreeMetaForHost: () => undefined,
+    getGitHubCache: () => ({ pr: {}, issue: {} }),
     getSettings: () => ({})
   }
   scanned = [WORKER, OWNERS, OWNERS_IN_AGENT_REPO]
@@ -428,6 +431,32 @@ describe('a workspace teammate on a shared agent', () => {
     }))
     expect(await clientEvents(MEMBER, moved)).toEqual([moved[0]])
     expect(await clientEvents(TEAMMATE, moved)).toEqual(moved)
+  })
+
+  it('counts a window’s terminal whose state is unknown, which keeps its worktree from being cleaned up', async () => {
+    vi.mocked(runtime.parts.overview.getWorktreePs).mockRestore()
+    runtime.parts.graph.attachWindow(1)
+    const pane = { tabId: 'tab-1', leafId: 'leaf-1', worktreeId: WORKER }
+    await runtime.parts.graph.syncWindowGraph(1, {
+      tabs: [{ ...pane, title: null, activeLeafId: pane.leafId, layout: null }],
+      leaves: [{ ...pane, paneRuntimeId: 1, ptyId: 'pty-lost' }]
+    })
+    // Its host is out of reach, and only the pane still names it.
+    vi.spyOn(runtime.parts.records, 'ptysVisibleTo').mockReturnValue(new Map())
+    vi.spyOn(runtime.parts.registry, 'refreshPtyWorktreeRecordsFromController').mockResolvedValue(
+      new Set()
+    )
+    vi.spyOn(runtime.parts.ptyHost, 'getPtyLivenessVerdict').mockReturnValue({
+      status: 'unverifiable',
+      reason: 'host lost'
+    })
+    const { worktrees } = await runtime.parts.overview.getWorktreePs()
+    expect(
+      worktrees.map(({ worktreeId, unverifiableTerminalCount }) => [
+        worktreeId,
+        unverifiableTerminalCount
+      ])
+    ).toContainEqual([WORKER, 1])
   })
 
   it('says nothing of a terminal held in a worktree that has left the agent', async () => {
