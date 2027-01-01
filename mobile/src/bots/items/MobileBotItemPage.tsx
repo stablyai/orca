@@ -280,6 +280,7 @@ export function MobileBotItemPage({
   const links = useMobileBotItemLinks({
     bot,
     links: view.item?.links,
+    showToast,
     onOpenWorker,
     onOpenFile: openLinkFile
   })
