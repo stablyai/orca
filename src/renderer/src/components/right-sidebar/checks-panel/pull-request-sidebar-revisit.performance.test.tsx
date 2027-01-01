@@ -16,7 +16,10 @@ import { getSidebarWorkItemDetailsCacheKey } from './review-data/use-pull-reques
 import {
   countCacheNotifies,
   DetailsSidecar,
-  makeDetails
+  makeDetails,
+  makePR,
+  REPO,
+  PR_REPO
 } from './pull-request-sidebar-details.test-harness'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
@@ -26,20 +29,10 @@ import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { PRComment } from '#shared/github/comments/comment-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
-import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-const REPO: Repo = {
-  id: 'repo-revisit-1',
-  path: '/workspace/acme/app',
-  displayName: 'app',
-  badgeColor: '#000',
-  addedAt: 0,
-  executionHostId: 'local'
-}
-const PR_REPO = { host: 'github.com', owner: 'acme', repo: 'app' }
 const ALWAYS_CONFIRM = async () => true
 const makeWt = (id: string, branch: string, head = 'head-1', ov?: Partial<Worktree>): Worktree => ({
   id,
@@ -60,19 +53,6 @@ const makeWt = (id: string, branch: string, head = 'head-1', ov?: Partial<Worktr
   linkedIssue: null,
   linkedPR: null,
   linkedLinearIssue: null,
-  ...ov
-})
-const makePR = (number: number, ov?: Partial<PRInfo>): PRInfo => ({
-  number,
-  title: `PR #${number}`,
-  state: 'open',
-  url: `https://github.com/acme/app/pull/${number}`,
-  checksStatus: 'success',
-  updatedAt: '2026-12-16T10:00:00Z',
-  mergeable: 'MERGEABLE',
-  mergeStateStatus: 'CLEAN',
-  headSha: `sha-${number}-v1`,
-  prRepo: PR_REPO,
   ...ov
 })
 const makeCheck = (name: string, runId = 1): PRCheckDetail => ({
@@ -728,7 +708,10 @@ describe('pull request sidebar details revisit scale contract', () => {
       throw new Error('temporary details error')
     })
     await runRefresh()
-    expect([rs.isRefreshing, obs.details?.body]).toEqual([false, 'warmed after refresh'])
+    expect([obs.groups!.refreshState.isRefreshing, obs.details?.body]).toEqual([
+      false,
+      'warmed after refresh'
+    ])
     ghApi.workItemDetails.mockImplementationOnce(async () => {
       counts.workItemDetails += 1
       return makeDetails(makePR(42), 'recovered after failure')

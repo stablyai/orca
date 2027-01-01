@@ -35,7 +35,7 @@ type SidebarDetailsPR = Pick<PRInfo, 'number' | 'prRepo' | 'url'> &
 
 type PendingReadRevision = {
   dispatchedRevision: string
-  latestPR?: SidebarDetailsPR
+  followUpPR?: SidebarDetailsPR
 }
 
 // WeakMaps follow the in-flight promise, settled details, and cache entry lifetimes with no leaks.
@@ -187,18 +187,23 @@ function startSidebarDetailsFetch(
   const dispatchedAt = Date.now()
   const dispatchedRevision = getPRCardRevision(pr)
   const revisionState: PendingReadRevision = { dispatchedRevision }
+  const followUpIfNeeded = (details: GitHubWorkItemDetails | null) => {
+    const next = revisionState.followUpPR
+    if (!next || (details && !didPRCardMove(next, details))) {
+      return
+    }
+    // Use the revision that moved, even if the first subscriber still has the old card.
+    if (hasActivePullRequestSidebarDetailsSubscriber(cacheKey)) {
+      startSidebarDetailsFetch(cacheKey, repo, next)
+    } else {
+      invalidateWorkItemDetailsCacheForKey(cacheKey)
+    }
+  }
   const attempt = startWorkItemDetailsFetch(cacheKey, () => loadSidebarDetails(repo, pr, opts), {
     target,
     onAccepted: (acceptedDetails) => {
       detailsDispatchedAt.set(acceptedDetails, dispatchedAt)
-      const latestPR = revisionState.latestPR
-      if (
-        latestPR &&
-        getPRCardRevision(latestPR) !== dispatchedRevision &&
-        didPRCardMove(latestPR, acceptedDetails)
-      ) {
-        invalidateWorkItemDetailsCacheForKey(cacheKey)
-      }
+      followUpIfNeeded(acceptedDetails)
     },
     onFailed: () => {
       const settledEntry = workItemDetailsCache.get(cacheKey)
@@ -206,14 +211,7 @@ function startSidebarDetailsFetch(
         return
       }
       failedRevisionByEntry.set(settledEntry, dispatchedRevision)
-      const latestPR = revisionState.latestPR
-      if (
-        latestPR &&
-        getPRCardRevision(latestPR) !== dispatchedRevision &&
-        (!settledEntry.details || didPRCardMove(latestPR, settledEntry.details))
-      ) {
-        invalidateWorkItemDetailsCacheForKey(cacheKey)
-      }
+      followUpIfNeeded(settledEntry.details)
     }
   })
   pendingReadRevisions.set(attempt.pending, revisionState)
@@ -291,47 +289,48 @@ export function usePullRequestSidebarDetails(
   })
   // Retry a failed details entry only on a new panel entry (mount, visibility return, or PR switch),
   // never on background prFetchedAt/card updates while staying mounted.
-  const lastEntryKeyRef = useRef<string | null>(null)
+  const lastCardRef = useRef<{ key: string; revision: string } | null>(null)
 
   useEffect(() => {
     const { repo: r, pr: p, cacheKey: key } = liveRef.current
     if (!visible || !key || !r || !p) {
-      lastEntryKeyRef.current = null
-      return
-    }
-    const isNewEntry = lastEntryKeyRef.current !== key
-    lastEntryKeyRef.current = key
-    const current = workItemDetailsCache.get(key)
-    if (current?.pending) {
-      const pendingMeta = pendingReadRevisions.get(current.pending)
-      if (pendingMeta) {
-        pendingMeta.latestPR = p
-      }
+      lastCardRef.current = null
       return
     }
     const currentRevision = getPRCardRevision(p)
+    const isNewEntry = lastCardRef.current?.key !== key
+    const cardChanged = isNewEntry || lastCardRef.current?.revision !== currentRevision
+    if (cardChanged) {
+      lastCardRef.current = { key, revision: currentRevision }
+    }
+    const current = workItemDetailsCache.get(key)
+    if (current?.pending) {
+      const pendingMeta = pendingReadRevisions.get(current.pending)
+      if (cardChanged && pendingMeta && pendingMeta.dispatchedRevision !== currentRevision) {
+        pendingMeta.followUpPR = p
+      }
+      return
+    }
     const failedRevision = current ? failedRevisionByEntry.get(current) : undefined
-    const failedSameRevision = !isNewEntry && failedRevision === currentRevision
+    if (
+      failedRevision !== undefined &&
+      !isNewEntry &&
+      (!cardChanged || failedRevision === currentRevision)
+    ) {
+      return
+    }
     const detailsBaselineFetchedAt = current?.details
       ? (detailsDispatchedAt.get(current.details) ?? current.fetchedAt)
       : 0
     const cardMoved = Boolean(
-      !failedSameRevision &&
       current?.details &&
       prFetchedAt !== undefined &&
       detailsBaselineFetchedAt < prFetchedAt &&
       didPRCardMove(p, current.details)
     )
-    const expired = Boolean(
-      !failedSameRevision && current?.details && Date.now() - current.fetchedAt > CACHE_TTL
-    )
+    const expired = Boolean(current?.details && Date.now() - current.fetchedAt > CACHE_TTL)
     const retryFailedOnEntry = isNewEntry && (!current?.details || Boolean(current.error))
-    const retryColdOnRevisionAdvance = Boolean(
-      current &&
-      !current.details &&
-      failedRevision !== undefined &&
-      failedRevision !== currentRevision
-    )
+    const retryColdOnRevisionAdvance = !current?.details && failedRevision !== undefined
     const due =
       !current ||
       retryFailedOnEntry ||

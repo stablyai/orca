@@ -1,11 +1,36 @@
 import { useLayoutEffect } from 'react'
 import { vi } from 'vitest'
+import type { Repo } from '#shared/repository/repo-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import { subscribeWorkItemDetailsCache } from '@/lib/work-items/github/work-item-details-cache'
 import type { ChecksPanelGroups } from './panel/panel-groups'
 import { derivePullRequestSidebarDetailsState } from './review-data/pull-request-sidebar-detail-state'
 import { usePullRequestSidebarDetails } from './review-data/use-pull-request-sidebar-details'
+
+export const REPO: Repo = {
+  id: 'repo-revisit-1',
+  path: '/workspace/acme/app',
+  displayName: 'app',
+  badgeColor: '#000',
+  addedAt: 0,
+  executionHostId: 'local'
+}
+export const PR_REPO = { host: 'github.com', owner: 'acme', repo: 'app' }
+
+export const makePR = (number: number, ov?: Partial<PRInfo>): PRInfo => ({
+  number,
+  title: `PR #${number}`,
+  state: 'open',
+  url: `https://github.com/acme/app/pull/${number}`,
+  checksStatus: 'success',
+  updatedAt: '2026-12-16T10:00:00Z',
+  mergeable: 'MERGEABLE',
+  mergeStateStatus: 'CLEAN',
+  headSha: `sha-${number}-v1`,
+  prRepo: PR_REPO,
+  ...ov
+})
 
 export const makeDetails = (
   pr: PRInfo,
