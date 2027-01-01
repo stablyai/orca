@@ -57,6 +57,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--linear-issue <id|url|null> Linked Linear issue identifier or URL; null clears on set',
   json: '--json                 Emit machine-readable JSON',
   key: '--key <key>            Key argument for this command',
+  threshold:
+    '--threshold <score>    Minimum text overlap score, greater than 0 and at most 1 (default 0.62)',
   limit: '--limit <n>            Maximum number of rows to return',
   local: '--local                Target the current project instead of the global install',
   skill: '--skill <name>         Bundled skill to act on; repeat for several',

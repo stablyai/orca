@@ -1,3 +1,4 @@
+import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import { WORKTREE_LISTING_SCOPE_NOTES } from './worktree-listing-scope-notes'
@@ -72,6 +73,17 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     rootHelp: { section: 'Worktrees' },
     usage: 'orca worktree show --worktree <selector> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+  },
+  {
+    path: ['worktree', 'instructions'],
+    summary: 'Find text overlap candidates for review in one local workspace',
+    usage: 'orca worktree instructions --worktree <selector> [--threshold <score>] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'worktree', 'threshold'],
+    notes: [
+      'Compares instruction files by Unicode character trigrams after removing ASCII spaces. Reports relative paths, scores, byte equality and scan limits. No text is printed.',
+      'Local Git and folder workspaces only. Skips links, .git and node_modules.'
+    ],
+    examples: ['orca worktree instructions --worktree current --threshold 0.8 --json']
   },
   {
     path: ['worktree', 'activate'],
