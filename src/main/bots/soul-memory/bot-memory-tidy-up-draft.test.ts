@@ -180,9 +180,18 @@ describe('lines with the same words, which are one fact', () => {
     expect(files.size).toBe(0)
   })
 
+  it('keep a correction written on the pointer line, without its pointer', async () => {
+    const old = '- 2026-01-02 Ship on Monday\n'
+    const fixed = '- 2026-11-22 Ship on Tuesday'
+    const reply = `${index(`${fixed}: memory/release.md\n`)}${topic('# Release\n[L1]\n[L2]\n')}BEGIN REPLACED\n[L3]\nEND REPLACED\n`
+    const { file, files } = await tidy(a + b + old, '', reply)
+    expect(file.trimEnd().split('\n').toSorted()).toEqual([a.trimEnd(), b.trimEnd(), fixed])
+    expect([...files.keys()]).toEqual([join('/home', 'memory', 'archive.md')])
+  })
+
   it('keep the new pointer to a topic that has its file already', async () => {
     const release = join('/home', 'memory', 'release.md')
-    const reply = index(`[L3]\n${pointer}`) + topic('[L1]\n[L2]\n')
+    const reply = index(`[L3]\n${pointer}`) + topic('# Release\n[L1]\n[L2]\n')
     const { file, files } = await tidy(a + b + other, '', reply, undefined, [
       [release, '# Release\n']
     ])

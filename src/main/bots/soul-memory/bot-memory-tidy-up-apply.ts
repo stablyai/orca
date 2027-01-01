@@ -6,6 +6,7 @@ import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryChange,
   type BotMemoryLine,
+  botMemoryLineKey,
   countBotMemoryLines
 } from '#shared/bot-memory-lines'
 import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
@@ -78,23 +79,33 @@ export async function applyTidyUpDraft(
       )
 }
 
-/** Without the topics that get no line and have no file yet, and the new pointers to only those: a fact
- *  stated twice stays in MEMORY.md, each line with its source, so it can leave its new topic empty. */
+const TOPIC_REFERENCE = /[\s:,;(`]*memory\/([a-z0-9-]+)\.md[)`]*/g
+
+/** Without the topics that get no line, or new pointers only to those that have no file: a fact stated
+ *  twice stays in MEMORY.md, each line with its source, so it can leave its new topic empty. */
 async function withoutEmptyTopics(
   fs: Pick<BotHomeFilesystem, 'fileMissing'>,
   folder: string,
   plan: TidyUpPlan
 ): Promise<TidyUpPlan> {
   const topics = new Map(plan.topics)
+  const missing = new Set<string>()
   for (const [name, lines] of plan.topics) {
-    const filed = lines.some((line) => !line.startsWith('# '))
-    if (!filed && (await fs.fileMissing(join(folder, `${name}.md`)))) {
+    if (lines.every((line) => line.startsWith('# '))) {
       topics.delete(name)
+      if (await fs.fileMissing(join(folder, `${name}.md`))) {
+        missing.add(name)
+      }
     }
   }
-  const added = plan.change.added.filter(({ line }) => {
-    const named = [...line.matchAll(/memory\/([a-z0-9-]+)\.md/g)].map(([, name]) => name)
-    return !named.length || named.some((name) => topics.has(name) || !plan.topics.has(name))
+  // A new line may be what a removed one became: then only its reference goes, never its words.
+  const corrects = plan.change.removed.some((line) => !plan.filed.has(botMemoryLineKey(line) ?? ''))
+  const added = plan.change.added.flatMap((entry) => {
+    const named = [...entry.line.matchAll(TOPIC_REFERENCE)].map(([, name]) => name)
+    if (named.length === 0 || named.some((name) => !missing.has(name))) {
+      return [entry]
+    }
+    return corrects ? [{ ...entry, line: entry.line.replace(TOPIC_REFERENCE, '') }] : []
   })
   return { ...plan, topics, change: { ...plan.change, added } }
 }
