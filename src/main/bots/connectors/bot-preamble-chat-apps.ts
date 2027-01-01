@@ -1,5 +1,6 @@
 // Per-bot chat app tool lines rendered outside the shared bot-preamble rules cache.
 import { CHAT_APPS, type ChatAppSource } from '../../../shared/connectors/chat-app-registry'
+import { wecomOfficePreambleLine } from './wecom-preamble'
 
 // Whose name a chat app's own command posts under, and how far the owner asking for theirs goes.
 export const CHAT_APP_IDENTITY =
@@ -79,6 +80,9 @@ export function buildNonSlackChatAppLines(
     if (writingLine) {
       const heard = teamsBotsHear ? TEAMS_BOTS_HEAR : TEAMS_BOTS_DEAF
       lines.push(source === 'teams' ? writingLine + heard : writingLine)
+    }
+    if (source === 'wecom') {
+      lines.push(wecomOfficePreambleLine(cli))
     }
   }
   if (availableCount >= 2) {

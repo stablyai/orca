@@ -5,6 +5,7 @@ import type { ServerSharedBotHosts } from '../bots/shared-with-me/server-shared-
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../backend/service-composition'
+import { installStartupWeComHost } from '../bots/core/wecom-connector-install'
 
 /** orcad's connector, as its own Orca account and install id; installed before RPC admits a sign-in. */
 export function installOrcadConnector(
@@ -21,7 +22,8 @@ export function installOrcadConnector(
     store,
     userDataPath: getAppEnvironment().getPath('userData'),
     kind,
-    isFenced: () => lifetime.signal.aborted
+    isFenced: () => lifetime.signal.aborted,
+    installWeCom: (options) => installStartupWeComHost({ runtime, store, ...options })
   })
   const fence = (): void => {
     lifetime.abort()

@@ -213,6 +213,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('../chat-apps/plugin-chat-app.js')).PLUGIN_CHAT_APP_HANDLERS
   },
   {
+    name: 'wecom',
+    keys: ['wecom find', 'wecom post', 'wecom attach', 'wecom tools', 'wecom call'],
+    load: async () => (await import('../wecom/wecom.js')).WECOM_HANDLERS
+  },
+  {
     name: 'teams',
     keys: ['teams find', 'teams read', 'teams post', 'teams react'],
     load: async () => (await import('../teams/teams.js')).TEAMS_HANDLERS

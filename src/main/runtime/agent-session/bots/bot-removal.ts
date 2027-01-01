@@ -5,6 +5,9 @@ import type { UnsettledBotSessions } from '../../../bots/chats/bot-unsettled-ses
 import type { BotLookAroundStore } from '../../../bots/look-around/bot-look-around-store'
 import type { InstalledChatAppHost } from '../../../plugins/chat-apps/chat-app-host-install'
 import type { InstalledLarkHost, LarkHostService } from '../../../lark/lark-host-install'
+import type { WeComHostApi } from '../../../wecom/wecom-host-api'
+import type { InstalledWeComHost } from '../../../wecom/wecom-host-install'
+import { forgetWeComBotOffline } from '../../../wecom/wecom-offline-cleanup'
 import type {
   InstalledTelegramHost,
   TelegramHostService
@@ -21,6 +24,8 @@ export type BotMessagingHosts = {
   telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null
   larkHost: LarkHostService | null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null
+  wecomHost?: WeComHostApi | null
+  wecomHostLifecycle?: Omit<InstalledWeComHost, 'stop'> | null
   chatAppHostLifecycle: InstalledChatAppHost | null
 }
 
@@ -66,7 +71,16 @@ export async function forgetDeletedBot(
   await revokeDeletedBotShareDevices(host.botShareDevices, botId)
   void forgetOnTelegram(messaging, botId)?.catch(() => undefined)
   void messaging.larkHost?.forgetBot(botId).catch(() => undefined)
+  await forgetWeComOn(messaging, botId).catch(() => undefined)
   void bots.slackIcons.forget(botId).catch(() => undefined)
+}
+
+/** Cleans WeCom leftovers even when ORCA_WECOM_CONNECTOR=0 keeps the lazy host uncreated. */
+function forgetWeComOn(messaging: BotMessagingHosts, botId: string) {
+  if (messaging.wecomHost) {
+    return messaging.wecomHost.forgetBot(botId)
+  }
+  return forgetWeComBotOffline(botId, messaging.wecomHostLifecycle?.credentialFilePath())
 }
 
 function forgetOnTelegram(

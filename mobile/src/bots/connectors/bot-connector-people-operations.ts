@@ -16,6 +16,7 @@ import {
 import { ConnectorBotTeamsPeopleResponse } from '../../../../src/shared/connector-bot-teams-contract'
 import type { IMessageCard } from '../../../../src/shared/connector-imessage-contract'
 import { ConnectorBotSlackMembersResponse } from '../../../../src/shared/connector-bot-slack-contract'
+import type { ConnectorWeComPeopleResult } from '../../../../src/shared/connector-bot-wecom-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
@@ -31,6 +32,7 @@ function connectorRead<
     | 'bots.telegram.people'
     | 'bots.plugin.people'
     | 'bots.lark.people'
+    | 'bots.wecom.people'
     | 'bots.teams.people'
     | 'bots.imessage.setup',
   Value extends z.ZodType
@@ -122,3 +124,10 @@ export const iMessageRead = connectorRead(
   'bots.imessage.setup',
   z.custom<IMessageCard>((card) => iMessageCard.safeParse(card).success).nullable()
 )
+
+const wecomPeopleResultSchema: z.ZodType<ConnectorWeComPeopleResult> = z.looseObject({
+  people: z.array(z.looseObject({ userId: z.string(), name: z.string() })),
+  groups: z.array(z.looseObject({ chatId: z.string(), name: z.string() })).optional()
+})
+
+export const wecomPeopleRead = connectorRead('bots.wecom.people', wecomPeopleResultSchema)

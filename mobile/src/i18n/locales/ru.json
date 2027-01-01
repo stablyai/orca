@@ -10734,6 +10734,17 @@
       "agentCopies_many": "{{agents}} хранят свои копии чатов.",
       "agentCopies_few": "{{agents}} хранят свои копии чатов.",
       "copiesLeft": "Некоторые чаты, возможно, остались в {{agents}}."
+    },
+    "wecom": {
+      "serviceName": "WeCom",
+      "whoCanAsk": {
+        "emptyHint": "Сначала попросите их написать боту в WeCom.",
+        "search": "Поиск людей или ID пользователей в WeCom",
+        "heading": "Люди в WeCom",
+        "groupsHeading": "Группы WeCom",
+        "noMatch": "Нет пользователей по запросу «{{query}}»",
+        "noMatchDetail": "Здесь появляются люди, которых {{name}} видел в WeCom. Попросите их сначала отправить сообщение боту."
+      }
     }
   },
   "sidebar": {

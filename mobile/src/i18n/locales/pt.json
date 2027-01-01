@@ -10740,6 +10740,17 @@
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
       "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+    },
+    "wecom": {
+      "serviceName": "WeCom",
+      "whoCanAsk": {
+        "emptyHint": "Peça que enviem uma mensagem para o bot do WeCom primeiro.",
+        "search": "Buscar pessoas ou IDs de usuário no WeCom",
+        "heading": "Pessoas no WeCom",
+        "groupsHeading": "Grupos do WeCom",
+        "noMatch": "Nenhuma pessoa corresponde a “{{query}}”",
+        "noMatchDetail": "As pessoas que {{name}} viu no WeCom aparecem aqui. Peça que enviem uma mensagem ao bot primeiro."
+      }
     }
   },
   "hostMutation": {

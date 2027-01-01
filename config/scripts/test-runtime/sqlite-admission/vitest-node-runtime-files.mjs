@@ -32,6 +32,8 @@ const NODE_RUNTIME_INCLUDE = [
   // Exercises the packaged Node transport and a blocked Node fs stream close.
   'src/main/managed-server/install/orcad-local-host-transport.test.ts',
   'src/main/managed-server/install/orcad-local-install.test.ts',
+  // WeCom long-connection transport tests use ws over Node sockets (Bun's built-in ws ignores agent and stalls on keepalive).
+  'src/main/wecom/**/*.test.ts',
   'src/cli/**/*.test.ts',
   'src/main/persistence/**/*.test.ts',
   'src/main/persistence*.test.ts',

@@ -12,6 +12,7 @@ import { retireStateOfEndedSharedHosts } from '../../runtime/environments/saved-
 import { whenBotSubsystemsLoaded } from '../../runtime/construction/bot-subsystems-slot'
 import { remoteCliBrowserScopeWorkspaceId } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { mainProcessState as state } from '../main-process-state'
+import { installStartupWeComHost } from '../../bots/core/wecom-connector-install'
 import { installChatAppAccounts } from '../plugin-startup/install-chat-app-accounts'
 import {
   isMainProcessCloudFenced,
@@ -41,7 +42,9 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
       store: state.store,
       userDataPath,
       kind: serve ? 'serve' : 'desktop',
-      isFenced: isMainProcessCloudFenced
+      isFenced: isMainProcessCloudFenced,
+      installWeCom: (options) =>
+        installStartupWeComHost({ runtime, store: state.store!, ...options })
     })
     if (!serve) {
       installChatAppAccounts(runtime, state.store, userDataPath)

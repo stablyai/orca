@@ -10454,6 +10454,17 @@
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
       "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
+    },
+    "wecom": {
+      "serviceName": "企業微信",
+      "whoCanAsk": {
+        "emptyHint": "請對方先給企業微信機器人發訊息。",
+        "search": "搜尋企業微信成員或 UserID",
+        "heading": "企業微信成員",
+        "groupsHeading": "企業微信群組",
+        "noMatch": "找不到符合「{{query}}」的成員",
+        "noMatchDetail": "{{name}} 在企業微信中看過的成員會顯示在這裡。可先請對方傳訊息給機器人。"
+      }
     }
   },
   "hostMutation": {

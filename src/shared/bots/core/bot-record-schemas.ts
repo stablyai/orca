@@ -143,6 +143,16 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
   })
 )
 
+/** A local WeCom Smart Bot (智能机器人长连接) bound 1:1 to this bot (contains zero secrets). */
+export const BotWeComBotSchema = lazyZodSchema(() =>
+  z.object({
+    wecomBotId: z.string().min(1),
+    botName: z.string().optional(),
+    ownerWeComUserId: z.string().optional(),
+    ownerName: z.string().optional()
+  })
+)
+
 /** An account of a chat app that a plugin connects on this computer (contains zero secrets). */
 const BotPluginAccountSchema = lazyZodSchema(() =>
   z.object({
@@ -185,6 +195,7 @@ const BotDiscordLinkSchema = lazyZodSchema(() =>
 )
 const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
 const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
+const BotWeComLinkSchema = lazyZodSchema(() => BotWeComBotSchema.extend(createBotLinkOwner()))
 const BotTeamsLinkSchema = lazyZodSchema(() => BotTeamsCompanySchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */
@@ -272,6 +283,8 @@ export const BotSchema = lazyZodSchema(() =>
     telegramBots: z.array(BotTelegramLinkSchema).optional().catch(undefined),
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
     larkApps: z.array(BotLarkLinkSchema).optional().catch(undefined),
+    /** Connected local WeCom Smart Bots; absent on older records, dropped cleanly if malformed. */
+    wecomBots: z.array(BotWeComLinkSchema).optional().catch(undefined),
     /** Accounts connected through plugins; absent on older records. Only the host writes them. */
     pluginAccounts: salvagingArray(BotPluginAccountSchema).optional().catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
@@ -374,4 +387,5 @@ export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>
 export type BotTeamsLink = z.infer<typeof BotTeamsLinkSchema>
 export type BotTelegramLink = z.infer<typeof BotTelegramLinkSchema>
 export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>
+export type BotWeComLink = z.infer<typeof BotWeComLinkSchema>
 export type BotPluginAccount = z.infer<typeof BotPluginAccountSchema>

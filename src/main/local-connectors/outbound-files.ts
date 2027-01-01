@@ -52,6 +52,8 @@ export type OutboundFileSendResult = {
   readonly failedDetail?: string
   /** The text is there already, whatever becomes of the files. */
   readonly textArrived?: true
+  /** Set by a sender that knows the caption's state: false when the caption is still owed. */
+  readonly textPosted?: boolean
 }
 
 type SenderHost = {
@@ -75,6 +77,7 @@ type FileSource = Exclude<LocalConnectorSource, 'plugin'>
 const LOCAL_FILE_OUT_LIMITS: Record<FileSource, { maxBytes: number; maxImageBytes: number }> = {
   lark: { maxBytes: 30 * MB, maxImageBytes: 10 * MB },
   telegram: { maxBytes: 50 * MB, maxImageBytes: 10 * MB },
+  wecom: { maxBytes: 50 * MB, maxImageBytes: 10 * MB },
   imessage: { maxBytes: 50 * MB, maxImageBytes: 50 * MB }
 }
 /** For an app that says itself how big a file may be; null: it takes none. */
@@ -88,7 +91,7 @@ export type LocalFileWay = {
   ): Promise<OutboundFileSendResult>
 }
 const isLocal = (s: ConnectorSource): s is FileSource =>
-  s === 'lark' || s === 'telegram' || s === 'imessage'
+  s === 'lark' || s === 'telegram' || s === 'imessage' || s === 'wecom'
 
 async function sniffImageMime(filePath: string): Promise<ImageFileSignature['mimeType'] | null> {
   const fh = await open(filePath, 'r')
@@ -236,9 +239,11 @@ async function hostOf(
       ? [bots.larkHost, bots.larkHostLifecycle]
       : source === 'telegram'
         ? [bots.telegramHost, bots.telegramHostLifecycle]
-        : source === 'imessage'
-          ? [bots.imessageHost, null]
-          : [null, null]
+        : source === 'wecom'
+          ? [bots.wecomHost, bots.wecomHostLifecycle]
+          : source === 'imessage'
+            ? [bots.imessageHost, null]
+            : [null, null]
   return liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
 }
 
@@ -251,6 +256,8 @@ export async function sendLocalFiles(input: {
         larkHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
         telegramHost?: SenderHost | null
         telegramHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
+        wecomHost?: SenderHost | null
+        wecomHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
         imessageHost?: SenderHost | null
         chatAppHostLifecycle?: { filesTo(id: string): LocalFileWay | null } | null
       }
@@ -311,7 +318,7 @@ export async function sendLocalFiles(input: {
     await save()
     wakeReplyDrainers(runtime)
   }
-  const { sent, failed, failedDetail, textArrived } = await send(
+  const { sent, failed, failedDetail, textArrived, textPosted } = await send(
     prepared,
     caption ? { id: reply.id, caption, save } : undefined
   )
@@ -327,7 +334,7 @@ export async function sendLocalFiles(input: {
     }
     const isWaiting = failed === 'unreachable' || failed === 'too_slow'
     const isQueued = sent === 0 && (isWaiting || Boolean(caption)) && !textArrived
-    const textState = !text ? 'none' : isQueued ? 'queued' : 'posted'
+    const textState = !text ? 'none' : (textPosted ?? !isQueued) ? 'posted' : 'queued'
     const posted = names.slice(0, sent)
     throw outboundFileRefusal(
       app,

@@ -9,6 +9,7 @@ import type {
   BotSlackLink,
   BotTeamsLink,
   BotTelegramLink,
+  BotWeComLink,
   BotWakeConnectionField
 } from '../../../shared/bot-types'
 import {
@@ -224,6 +225,10 @@ function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'go
     teamsCompanies: bot.teamsCompanies?.map(teamsLink),
     telegramBots: bot.telegramBots?.map(telegramLink),
     larkApps: bot.larkApps?.map(larkLink),
+    wecomBots: bot.wecomBots?.map((link: BotWeComLink) => ({
+      wecomBotId: link.wecomBotId,
+      ...(link.botName !== undefined ? { botName: link.botName } : {})
+    })),
     pluginAccounts: bot.pluginAccounts?.map(({ id, pluginKey, appName, name }) => ({
       id,
       pluginKey,

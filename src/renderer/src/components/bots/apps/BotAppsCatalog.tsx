@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotLark } from '@/lib/bot-lark-state'
 import { isAccountOfPluginApp, useBotPlugins } from '@/lib/bot-plugin-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
+import { useBotWeCom } from '@/lib/bot-wecom-state'
 import { botPluginAccounts, type Bot } from '../../../../../shared/bot-types'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
 import { composioAppName } from '../../../../../shared/composio/composio-curated-apps'
@@ -91,8 +92,11 @@ export function BotAppsCatalog({
   const state = useBotConnectorState(bot)
   const lark = useBotLark(bot.hostId)
   const telegram = useBotTelegram(bot.hostId)
+  const wecom = useBotWeCom(bot.hostId)
   const startupErrorOf = (id: BotConnector['id']) =>
-    localConnectorStartupError(id === 'lark' ? lark : id === 'telegram' ? telegram : null)
+    localConnectorStartupError(
+      id === 'lark' ? lark : id === 'telegram' ? telegram : id === 'wecom' ? wecom : null
+    )
   const plugins = useBotPlugins(bot.hostId)
   const composio = useComposioBot(bot)
   const [view, setView] = useState<BotAppsView>('all')

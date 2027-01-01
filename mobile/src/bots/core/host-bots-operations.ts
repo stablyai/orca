@@ -43,6 +43,7 @@ export const phoneBotSchema = z.looseObject({
   teamsCompanies: BotSchema.shape.teamsCompanies,
   telegramBots: BotSchema.shape.telegramBots,
   larkApps: BotSchema.shape.larkApps,
+  wecomBots: BotSchema.shape.wecomBots,
   pluginAccounts: BotSchema.shape.pluginAccounts,
   google: BotSchema.shape.google,
   lookAround: BotSchema.shape.lookAround,

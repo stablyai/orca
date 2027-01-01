@@ -10,7 +10,8 @@ import {
   type BotMember,
   type BotSlackLink,
   type BotTeamsLink,
-  type BotTelegramLink
+  type BotTelegramLink,
+  type BotWeComLink
 } from './bots/core/bot-record-schemas'
 import { overOlderBuildLimits } from './bots/sharing/bot-older-build-support'
 import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
@@ -54,7 +55,9 @@ export {
   type BotTeamsLink,
   type BotTelegramLink,
   type BotLarkLink,
-  type BotPluginAccount
+  type BotPluginAccount,
+  type BotWeComLink,
+  BotWeComBotSchema
 } from './bots/core/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
@@ -113,6 +116,11 @@ export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []
 }
 
+/** Connected local WeCom Smart Bots, in saved order. */
+export function botWeComBots(bot: Pick<Bot, 'wecomBots'>): BotWeComLink[] {
+  return bot.wecomBots ?? []
+}
+
 /** Accounts of chat apps that plugins connect, in saved order. */
 export function botPluginAccounts(bot: Partial<Pick<Bot, 'pluginAccounts'>>): BotPluginAccount[] {
   return bot.pluginAccounts ?? []
@@ -161,6 +169,7 @@ export const BOT_WAKE_CONNECTION_FIELDS = [
   'teamsCompanies',
   'telegramBots',
   'larkApps',
+  'wecomBots',
   'pluginAccounts'
 ] as const satisfies readonly (keyof Bot)[]
 
@@ -178,6 +187,7 @@ export function botHasWakeConnection(bot: BotWakeConnectionOwner): boolean {
     botTeamsCompanies({ teamsCompanies: bot.teamsCompanies }).length > 0 ||
     botTelegramBots({ telegramBots: bot.telegramBots }).length > 0 ||
     botLarkApps({ larkApps: bot.larkApps }).length > 0 ||
+    botWeComBots({ wecomBots: bot.wecomBots }).length > 0 ||
     botPluginAccounts(bot).length > 0
   )
 }

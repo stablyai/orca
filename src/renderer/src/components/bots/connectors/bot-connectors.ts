@@ -21,6 +21,7 @@ import { useBotLinear } from '@/lib/bot-linear-state'
 import { imessageState } from '@/lib/bot-imessage-state'
 import { useTeamsOffer } from '@/lib/bot-teams-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
+import { useBotWeCom } from '@/lib/bot-wecom-state'
 import {
   botDiscordServers,
   botLarkApps,
@@ -28,6 +29,7 @@ import {
   botSlackApps,
   botTeamsCompanies,
   botTelegramBots,
+  botWeComBots,
   type Bot
 } from '#shared/bot-types'
 import { localConnectorStartupError } from './bot-connector-status'
@@ -39,6 +41,7 @@ import { LinearIcon } from '../../icons/LinearIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
 import { TeamsIcon } from '../../icons/TeamsIcon'
 import { TelegramIcon } from '../../icons/TelegramIcon'
+import { WeComIcon } from '../wecom/WeComIcon'
 import { useWebhooksConnector } from '../webhooks/use-webhooks-connector'
 
 export type BotConnector = {
@@ -49,6 +52,7 @@ export type BotConnector = {
     | 'discord'
     | 'telegram'
     | 'lark'
+    | 'wecom'
     | 'google'
     | 'linear'
     | 'github'
@@ -84,6 +88,15 @@ export const BOT_CONNECTORS: readonly BotConnector[] = [
     available: true,
     add: 'link'
   },
+  {
+    id: 'wecom',
+    get label() {
+      return translate('bots.wecom.serviceName', 'WeCom')
+    },
+    Icon: WeComIcon,
+    available: true,
+    add: 'link'
+  },
   { id: 'google', label: 'Google', Icon: GoogleIcon, available: true, add: 'link' },
   { id: 'linear', label: 'Linear', Icon: LinearIcon, available: true, add: 'link' },
   { id: 'github', label: 'GitHub', Icon: GitHubIcon, available: true, add: 'link' },
@@ -112,6 +125,7 @@ export function useBotConnectorAvailable(
   const discord = useBotDiscord(hostId)
   const telegram = useBotTelegram(hostId)
   const lark = useBotLark(hostId)
+  const wecom = useBotWeCom(hostId)
   const teams = useTeamsOffer(hostId)
   const cloudOn = {
     // These sign in as the owner.
@@ -125,7 +139,8 @@ export function useBotConnectorAvailable(
     // Only once the cloud lists it for this account: no guess while it can't be read.
     teams: teams.status === 'on' && teams.setUp,
     telegram: teammate ? telegram.status === 'ready' : localConnectorAvailable(telegram),
-    lark: teammate ? lark.status === 'ready' : localConnectorAvailable(lark)
+    lark: teammate ? lark.status === 'ready' : localConnectorAvailable(lark),
+    wecom: teammate ? wecom.status === 'ready' : localConnectorAvailable(wecom)
   }
   return (connector) =>
     connector.available &&
@@ -135,7 +150,8 @@ export function useBotConnectorAvailable(
     connector.id === 'discord' ||
     connector.id === 'teams' ||
     connector.id === 'telegram' ||
-    connector.id === 'lark'
+    connector.id === 'lark' ||
+    connector.id === 'wecom'
       ? cloudOn[connector.id]
       : true)
 }
@@ -153,6 +169,7 @@ export function connectorAdded(
     (id === 'discord' && botDiscordServers(bot).length > 0) ||
     (id === 'telegram' && botTelegramBots(bot).length > 0) ||
     (id === 'lark' && botLarkApps(bot).length > 0) ||
+    (id === 'wecom' && botWeComBots(bot).length > 0) ||
     (id === 'linear' && botLinearWorkspaces(bot).length > 0) ||
     (id === 'github' && bot.github !== null) ||
     (id === 'google' && bot.google === true)
@@ -162,7 +179,7 @@ export function connectorAdded(
 /** A computer's line for a connector whose links live on its bots. */
 export function botsLinkSummary(
   bots: readonly Bot[],
-  id: 'discord' | 'teams' | 'telegram' | 'lark'
+  id: 'discord' | 'teams' | 'telegram' | 'lark' | 'wecom'
 ): string {
   return bots.some((bot) => connectorAdded(bot, id))
     ? translate('settings.bots.slackConnected', 'Connected')
@@ -172,7 +189,9 @@ export function botsLinkSummary(
         ? translate('settings.bots.googleNotConnected', 'Not connected yet')
         : id === 'telegram'
           ? translate('settings.bots.noTelegramBots', 'No bots on Telegram yet')
-          : translate('settings.bots.noLarkBots', 'No bots on Feishu / Lark yet')
+          : id === 'wecom'
+            ? translate('settings.bots.noWeComBots', 'No bots on WeCom yet')
+            : translate('settings.bots.noLarkBots', 'No bots on Feishu / Lark yet')
 }
 
 /**
@@ -211,7 +230,7 @@ export function useBotConnectorState(bot: Bot): {
         (connector.id !== 'teams' ||
           accountAvailable(connector) ||
           connectorAdded(bot, connector.id)) &&
-        ((connector.id !== 'telegram' && connector.id !== 'lark') ||
+        ((connector.id !== 'telegram' && connector.id !== 'lark' && connector.id !== 'wecom') ||
           accountAvailable(connector) ||
           // A teammate keeps the row of one whose state can't be read.
           (Boolean(bot.shareViewer) && connectorAdded(bot, connector.id)))

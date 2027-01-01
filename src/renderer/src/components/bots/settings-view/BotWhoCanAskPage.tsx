@@ -7,7 +7,8 @@ import type {
   BotLinear,
   BotPluginAccount,
   BotTeamsLink,
-  BotTelegramLink
+  BotTelegramLink,
+  BotWeComLink
 } from '#shared/bot-types'
 import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
 import { BotNoConnectors } from '../../settings/bots/BotConnectorsSection'
@@ -24,10 +25,22 @@ import { usePluginWhoCanAsk } from '../plugin-chat/use-plugin-who-can-ask'
 import { useSlackWhoCanAsk } from '../slack/use-slack-who-can-ask'
 import { useTeamsWhoCanAsk } from '../teams/use-teams-who-can-ask'
 import { useTelegramWhoCanAsk } from '../telegram/use-telegram-who-can-ask'
+import { useWeComWhoCanAsk } from '../wecom/use-wecom-who-can-ask'
 
 type PeopleEntry = Extract<
   BotConnectorEntry,
-  { kind: 'slack' | 'linear' | 'discord' | 'teams' | 'telegram' | 'lark' | 'plugin' | 'github' }
+  {
+    kind:
+      | 'slack'
+      | 'linear'
+      | 'discord'
+      | 'teams'
+      | 'telegram'
+      | 'lark'
+      | 'wecom'
+      | 'plugin'
+      | 'github'
+  }
 >
 
 function ConnectorPeople({
@@ -128,6 +141,24 @@ function PluginPeople(p: { bot: Bot; entry: PeopleEntry; account: BotPluginAccou
   )
 }
 
+function WeComPeople({
+  bot,
+  entry,
+  link
+}: {
+  bot: Bot
+  entry: PeopleEntry & { kind: 'wecom' }
+  link: BotWeComLink
+}) {
+  const people = useWeComWhoCanAsk(
+    bot,
+    { botWid: link.wecomBotId, ownerWeComUserId: link.ownerWeComUserId, ownerName: link.ownerName },
+    Boolean(link.ownerWeComUserId),
+    { includeGroups: true }
+  )
+  return <ConnectorPeople bot={bot} entry={entry} people={people} />
+}
+
 function GitHubPeople({
   bot,
   entry,
@@ -151,6 +182,7 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
       entry.kind === 'teams' ||
       entry.kind === 'telegram' ||
       entry.kind === 'lark' ||
+      entry.kind === 'wecom' ||
       entry.kind === 'plugin' ||
       entry.kind === 'github'
   )
@@ -173,6 +205,8 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
             return <TelegramPeople key={entry.key} bot={bot} entry={entry} link={entry.telegram} />
           case 'lark':
             return <LarkPeople key={entry.key} bot={bot} entry={entry} app={entry.lark} />
+          case 'wecom':
+            return <WeComPeople key={entry.key} bot={bot} entry={entry} link={entry.wecom} />
           case 'plugin':
             return <PluginPeople key={entry.key} bot={bot} entry={entry} account={entry.account} />
           case 'github':

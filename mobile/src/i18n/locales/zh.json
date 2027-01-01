@@ -10322,6 +10322,17 @@
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+    },
+    "wecom": {
+      "serviceName": "企业微信",
+      "whoCanAsk": {
+        "emptyHint": "请对方先给企业微信机器人发消息。",
+        "search": "搜索企业微信成员或 UserID",
+        "heading": "企业微信成员",
+        "groupsHeading": "企业微信群",
+        "noMatch": "没有匹配“{{query}}”的成员",
+        "noMatchDetail": "{{name}} 在企业微信中见过的成员会显示在这里。可先让对方给机器人发一条消息。"
+      }
     }
   },
   "hostMutation": {

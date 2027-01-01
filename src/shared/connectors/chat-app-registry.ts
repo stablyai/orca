@@ -11,6 +11,7 @@ import {
   CONNECTOR_CLOUD_TEAMS_FEATURE
 } from '../connector-cloud-features'
 import type { CoreChatVerb } from './connector-action-metadata'
+import type { ConnectorActionVerb } from '../connector-action-contract'
 import { parseLinearIssueInput } from '../linear/links'
 import { isPluginRef } from './plugin-chat-accounts'
 import {
@@ -28,7 +29,8 @@ export const CHAT_APP_SOURCES = [
   'lark',
   'telegram',
   'imessage',
-  'teams'
+  'teams',
+  'wecom'
 ] as const
 export type ChatAppSource = (typeof CHAT_APP_SOURCES)[number]
 
@@ -37,8 +39,9 @@ type ChatAppDescriptor = {
   readonly label: string
   /** Top-level `orca <command>` name once its CLI is registered; null when unavailable or owner-only. */
   readonly command: string | null
-  /** CLI verbs advertised in per-bot rules, look-around reads, and cross-app refusal hints. */
-  readonly verbs?: readonly CoreChatVerb[]
+  /** CLI verbs advertised in per-bot rules, look-around reads, and cross-app refusal hints.
+   *  May include app-specific extra verbs (e.g. WeCom `tools` and `call`). */
+  readonly verbs?: readonly (CoreChatVerb | Extract<ConnectorActionVerb, 'tools' | 'call'>)[]
   /** What Orca Cloud must list before a run's results can go to one of its channels. */
   readonly resultsFeature?: string
   /** True when the app is strictly paired-owner-only via `orca bot post --to owner`. */
@@ -87,6 +90,12 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     verbs: ['find', 'read', 'post', 'react'],
     resultsFeature: CONNECTOR_CLOUD_TEAMS_FEATURE,
     byAccount: true
+  },
+  wecom: {
+    source: 'wecom',
+    label: CONNECTOR_SOURCE_NAMES.wecom,
+    command: 'wecom',
+    verbs: ['find', 'post', 'attach', 'tools', 'call']
   }
 }
 
@@ -213,7 +222,14 @@ export function wrongSourceRefusal(
 export type BotChatAppLinks = Partial<
   Pick<
     Bot,
-    'id' | 'slack' | 'slackApps' | 'discordServers' | 'larkApps' | 'telegramBots' | 'teamsCompanies'
+    | 'id'
+    | 'slack'
+    | 'slackApps'
+    | 'discordServers'
+    | 'larkApps'
+    | 'telegramBots'
+    | 'teamsCompanies'
+    | 'wecomBots'
   >
 >
 
@@ -240,6 +256,9 @@ export function botConnectedChatApps(
   }
   if (botTelegramBots({ telegramBots: bot.telegramBots }).length > 0) {
     connected.push('telegram')
+  }
+  if ((bot.wecomBots?.length ?? 0) > 0) {
+    connected.push('wecom')
   }
   if (options?.cloudHasTeams && botIsInTeams(bot)) {
     connected.push('teams')

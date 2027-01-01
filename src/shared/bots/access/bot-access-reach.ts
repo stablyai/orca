@@ -81,6 +81,7 @@ export type BotAccessConnector =
   | 'teams'
   | 'telegram'
   | 'lark'
+  | 'wecom'
   | 'plugin'
 
 export type BotReachLine =
@@ -158,6 +159,7 @@ export const CONNECTOR_REACH_COPY: Record<BotAccessConnector, BotAccessCopyId> =
   teams: 'reachTeams',
   telegram: 'reachTelegram',
   lark: 'reachLark',
+  wecom: 'reachWeCom',
   plugin: 'reachChatApp'
 }
 

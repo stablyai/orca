@@ -11,6 +11,7 @@ import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { TeamsId } from '../connector-bot-teams-contract'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../connector-bot-lark-contract'
+import { isAllowedWeComWsUrl } from '../connector-bot-wecom-contract'
 import {
   CONNECTOR_CONNECT_SOURCES,
   CONNECTOR_TRIP_SOURCES
@@ -271,6 +272,20 @@ export const BotTelegramPeople = lazyZodSchema(() =>
 export const BotTelegramDisconnect = lazyZodSchema(() =>
   z.object({ botId: Id, telegramBotId: TelegramNumericId })
 )
+
+const WeComBotId = lazyZodSchema(() => z.string().trim().min(1).max(128))
+export const BotWeComBotId = lazyZodSchema(() => z.object({ botWid: WeComBotId }))
+export const BotWeComConnect = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    botWid: WeComBotId,
+    secret: z.string().trim().min(1).max(256),
+    wsUrl: z.string().trim().url().refine(isAllowedWeComWsUrl).optional(),
+    replaceBotWid: WeComBotId.optional()
+  })
+)
+export const BotWeComPeople = lazyZodSchema(() => z.object({ botWid: WeComBotId, query: Query }))
+export const BotWeComDisconnect = lazyZodSchema(() => z.object({ botId: Id, botWid: WeComBotId }))
 
 export const BotIMessageSetup = lazyZodSchema(() =>
   z.discriminatedUnion('action', [
