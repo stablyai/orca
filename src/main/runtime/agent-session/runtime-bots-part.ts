@@ -52,7 +52,7 @@ import type { RuntimeWorktreeLineageController } from '../workspaces/lineage/run
 import { AgentQuestionChecks } from './bots/agent-question-checks'
 import type { BotWishes } from '../../bots/wishes/bot-wishes'
 import { runtimeBotWishes } from '../../bots/wishes/runtime-bot-wishes'
-import { BotAnnouncements } from './bots/bot-announcements'
+import { BotAnnouncements, type BotChatShareChange } from './bots/bot-announcements'
 import { botAttentionRules } from './bots/bot-attention-rules'
 import { createBotRecords } from './bots/bot-records'
 import { forgetDeletedBot, leaveBotGroups, type BotMessagingHosts } from './bots/bot-removal'
@@ -196,6 +196,13 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   onBotsWritten(listener: () => void): () => void {
     return this.announcements.onWritten(listener)
   }
+
+  onChatSharesChanged(listener: (change: BotChatShareChange) => void): () => void {
+    return this.announcements.onChatSharesChanged(listener)
+  }
+
+  readonly chatSharesChanged = (change: BotChatShareChange): void =>
+    this.announcements.chatSharesChanged(change)
 
   agentListChangedBotIds(paneKeys: ReadonlySet<string> | null): string[] | undefined {
     return this.workspaces.botsShownIn(paneKeys)

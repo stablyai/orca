@@ -3,6 +3,7 @@
 // a `filtered` list answers is kept to the agent's workspaces (scoped is what the host
 // lists, not what it refuses). The shared agent itself, its views and the caller's own connection
 // keep the share guard every teammate has, so the tier only ever adds to what a teammate may do.
+import { isDeepStrictEqual } from 'node:util'
 import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../runtime/rpc/core'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import {
@@ -25,7 +26,9 @@ import {
   CONNECTOR_SOURCES,
   type ConnectorSource
 } from '#shared/connectors/external-conversation-link'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botOfSession } from '../chats/bot-session-tabs'
+import { botShareReachesSession } from './bot-share-chats'
 import { resolveItem } from '../../runtime/rpc/methods/bots/items/write-support'
 import { webhookAgentOf } from '../../runtime/rpc/methods/bots/composio/composio-ingress'
 import {
@@ -215,6 +218,8 @@ const NamedChats = lazyZodSchema(() =>
   })
 )
 
+const NamedMessage = lazyZodSchema(() => z.looseObject({ messageId: z.string() }))
+
 const NamedItem = lazyZodSchema(() => z.looseObject({ item: z.string() }))
 
 /** Every chat a call names; one named in a way this can't read counts as no chat of the agent's. */
@@ -238,7 +243,11 @@ const MEMBERS_OWN_CHAT: ReadonlySet<string> = new Set([
   'agentSession.delete',
   'agentSession.rewind',
   'agentSession.setOption',
-  'agentSession.setTargetSelection',
+  'agentSession.setTargetSelection'
+])
+
+/** The same, but for their own message still waiting in a chat shared with them. */
+const MEMBERS_OWN_MESSAGE: ReadonlySet<string> = new Set([
   'agentSession.queuedMessageUpdate',
   'agentSession.queuedMessageEditHold',
   'agentSession.queuedMessageMove',
@@ -258,9 +267,32 @@ const MemberParams = lazyZodSchema(() =>
     key: z.unknown().optional(),
     restoreFiles: z.unknown().optional(),
     person: z.unknown().optional(),
-    targetSelection: z.looseObject({ permissionMode: z.unknown().optional() }).nullish()
+    targetSelection: z
+      .looseObject({
+        agent: z.unknown().optional(),
+        options: z.record(z.string(), z.string()).optional(),
+        permissionMode: z.unknown().optional()
+      })
+      .nullish()
   })
 )
+
+/** Whether a message's pick is what its chat is set to anyway: every send names an agent. */
+function picksWhatChatHas(
+  pick: { agent?: unknown; options?: Record<string, string> },
+  chats: readonly string[]
+): boolean {
+  const store = getStructuredAgentSessionHost()?.deps.store
+  return chats.every((sessionId) => {
+    const record = store?.getRecord(sessionId)
+    const has = record?.stagedTargetSelection ?? { agent: record?.provider, options: undefined }
+    return (
+      Boolean(record) &&
+      pick.agent === has.agent &&
+      isDeepStrictEqual(pick.options ?? {}, has.options ?? {})
+    )
+  })
+}
 
 /** Why a Member may not make this marked call, by what it names; the chats and Home come after. */
 function onlyAnAdminMay(
@@ -290,10 +322,43 @@ function onlyAnAdminMay(
   ) {
     return true
   }
+  const changesPick = pick && !(name === 'agentSession.send' && picksWhatChatHas(pick, chats))
+  return (MEMBERS_OWN_CHAT.has(name) || Boolean(changesPick)) && !ownsChats(context, scope, chats)
+}
+
+function ownsChats(
+  context: RpcContext,
+  scope: BotShareCallerScope,
+  chats: readonly string[]
+): boolean {
   const caller = actingShareScopeOf(scope)
-  const own = (sessionId: string) =>
-    caller !== null && isWorkOf(workPersonOfSession(context.runtime, sessionId), caller)
-  return (MEMBERS_OWN_CHAT.has(name) || Boolean(pick)) && !chats.every(own)
+  return (
+    caller !== null &&
+    chats.every((sessionId) => isWorkOf(workPersonOfSession(context.runtime, sessionId), caller))
+  )
+}
+
+/** Whether the waiting message a call names is the caller's, in a chat they see. */
+async function isOwnWaitingMessage(
+  context: RpcContext,
+  scope: BotShareCallerScope,
+  chats: readonly string[],
+  params: unknown
+): Promise<boolean> {
+  const { messageId } = NamedMessage.safeParse(params).data ?? {}
+  const [sessionId] = chats
+  const host = getStructuredAgentSessionHost()
+  if (
+    !messageId ||
+    !sessionId ||
+    !host ||
+    !botShareReachesSession(context.runtime, scope, sessionId)
+  ) {
+    return false
+  }
+  const { journal } = await host.conversation(sessionId)
+  const typedBy = (await journal.queuedMessages.get(messageId))?.body.typedBy
+  return typedBy?.by === 'device' && typedBy.accountId === scope.accountId
 }
 
 async function namesItemOf(context: RpcContext, botId: string, params: unknown): Promise<boolean> {
@@ -313,7 +378,12 @@ async function holdMemberCall(
   { method, params }: Admitted
 ): Promise<{ params: unknown } | { refusal: BotShareRefusal }> {
   const chats = chatsNamed(params)
-  if (onlyAnAdminMay(context, scope, { method, params }, chats)) {
+  if (
+    onlyAnAdminMay(context, scope, { method, params }, chats) ||
+    (MEMBERS_OWN_MESSAGE.has(method.name) &&
+      !ownsChats(context, scope, chats) &&
+      !(await isOwnWaitingMessage(context, scope, chats, params)))
+  ) {
     return { refusal: 'member_refused' }
   }
   const share = MEMBERS_FOLDER_READS.has(method.name) ? SHARE_BY_BOT_FOLDER : method.share

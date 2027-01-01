@@ -1,0 +1,55 @@
+// `bots.chats.share`: a person shares one of their chats with others who have the bot, who then read all
+// of it and write in it; naming nobody stops it. Only its own person shares a chat, and the bot's owner
+// can take it back too.
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { BotChatsShare } from '#shared/rpc-contract/bots-params'
+import { isShareableBotChat } from '../../../../../bots/chat-tree/bot-chat-tree-host'
+import {
+  narrowsChatShare,
+  setBotChatShare,
+  teammatesOf
+} from '../../../../../bots/team-share/bot-chat-shares'
+import { actingTeammateOf } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  isOwnerWork,
+  isWorkOf,
+  workPersonOfSession
+} from '../../../../../bots/team-share/work-person'
+import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
+import { defineMethod, InvalidArgumentError } from '../../../core'
+import { botById } from '../access/caller-bot'
+import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
+
+const NOT_THIS_CHAT = 'This chat can’t be shared.'
+
+export const BOT_CHATS_SHARE_METHOD = defineMethod({
+  name: 'bots.chats.share',
+  permission: 'workspace',
+  share: SHARE_BY_BOT,
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
+  params: BotChatsShare,
+  handler: async ({ botId, chatId: named, everyone, accountIds }, context) => {
+    ownerOnly(context, 'Only people share their chats, in Orca.')
+    requireTeamSharing()
+    const { runtime } = context
+    const bot = botById(context, botId)
+    if (!(await isShareableBotChat(runtime, bot, named))) {
+      throw new InvalidArgumentError(NOT_THIS_CHAT)
+    }
+    const chatId = createChatOrcaSessionIdResolver()(named)
+    const share = { everyone, accountIds: [...new Set(accountIds)] }
+    const person = workPersonOfSession(runtime, chatId)
+    const teammate = actingTeammateOf(context)
+    const isTheirs = teammate ? isWorkOf(person, teammate) : isOwnerWork(person)
+    if (!isTheirs && (teammate || !narrowsChatShare(runtime, chatId, share))) {
+      throw new InvalidArgumentError('Only who started this chat can share it.')
+    }
+    const people = teammatesOf(bot).filter((id) => person === 'owner' || id !== person.accountId)
+    if (!share.accountIds.every((id) => people.includes(id))) {
+      throw new InvalidArgumentError('A chat can be shared only with people who have this bot.')
+    }
+    await setBotChatShare(runtime, bot, chatId, share)
+    return { ok: true as const }
+  }
+})

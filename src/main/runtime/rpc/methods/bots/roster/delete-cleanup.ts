@@ -122,6 +122,7 @@ export async function cleanupDeletedBotOrchestration(
       sessionIds,
       listHolderPrefix: teammateTabListKey({ botId, accountId: '' })
     })
+    db.botChatShares.deleteBotChatShares(botId)
     db.botRequests.pruneSettledBotRequests(botId)
     if (sessionIds.length === 0) {
       return
