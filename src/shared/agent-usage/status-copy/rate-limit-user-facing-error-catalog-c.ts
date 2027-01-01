@@ -279,5 +279,10 @@ export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
     test: 'ZCode Coding Plan account changed during refresh',
     key: 'auto.lib.rateLimits.errors.zcodeAccountChanged',
     fallback: 'ZCode Coding Plan account changed during refresh'
+  },
+  {
+    test: 'Usage refresh took too long. Try again.',
+    key: 'auto.lib.rateLimits.errors.usageRefreshTimedOut',
+    fallback: 'Usage refresh took too long. Try again.'
   }
 ]

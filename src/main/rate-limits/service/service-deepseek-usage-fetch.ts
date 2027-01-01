@@ -66,12 +66,13 @@ export function startDeepSeekUsageFetch(options: {
   }>
   restoreIfAborted: () => void
 } {
-  let publishedGen: number | null = null
+  let published: { reading: ProviderRateLimits | null; generation: number } | null = null
   const restoreIfAborted = (): void => {
     if (
-      publishedGen !== null &&
-      publishedGen === options.getGeneration() &&
-      options.getCurrent()?.status === 'fetching'
+      published !== null &&
+      published.generation === options.getGeneration() &&
+      // A timed-out cycle can settle after a newer one marked its own reading.
+      published.reading === options.getCurrent()
     ) {
       options.onBeforeFetch(options.previous)
     }
@@ -123,8 +124,8 @@ export function startDeepSeekUsageFetch(options: {
     }
     const generation = options.getGeneration()
     const before = options.withFetchingStatus(configChanged ? null : options.previous)
-    publishedGen = generation
     options.onBeforeFetch(before)
+    published = { reading: options.getCurrent(), generation }
     const settled = await fetchDeepSeekFromConfig(resolved, options.signal)
     return { settled, generation, configChanged, skipped: false }
   })
