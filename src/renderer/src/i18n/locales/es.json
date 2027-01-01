@@ -859,6 +859,9 @@
       "permissionOverrideMore_many": "y {{count}} más",
       "permissionOverridesUse": "Usar {{mode}}",
       "approveForMe": "aprobar por mí",
+      "agentStatusHooks": {
+        "wslDescription": "Muestra cuándo los agentes trabajan, esperan o terminan. Desactivarlo detiene los hooks de estado de Orca en este host WSL; las entradas de hooks compartidas con el puente de Windows permanecen."
+      },
       "codexHistorySharing": {
         "title": "Compartir el historial de Codex entre cuentas",
         "description": "Reanuda chats entre cuentas de Codex, incluido ~/.codex. Desactivarlo conserva el historial compartido.",
@@ -25054,6 +25057,7 @@
         "messageTrust": "No volver a preguntar por esta aplicación en este chat"
       },
       "duration": {
+        "hoursMinutes": "{{hours}} h {{minutes}} min",
         "hoursMinutesSeconds": "{{hours}} h {{minutes}} min {{seconds}} s",
         "minutesSeconds": "{{minutes}} min {{seconds}} s",
         "seconds": "{{seconds}} s"
