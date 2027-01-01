@@ -1,7 +1,7 @@
 import * as rightSidebarVisibility from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
-import { hasVisibleOverlay, isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
@@ -240,7 +240,6 @@ export function createAppCommandHandlers(
         // A new profile has no board, so its (user-bound) chord falls through like any unbound key.
         if (
           activeView === 'settings' ||
-          isModalBackdropShown() ||
           !isWorkspaceBoardAvailable(useAppStore.getState().settings)
         ) {
           return false
@@ -255,11 +254,7 @@ export function createAppCommandHandlers(
       'view.tasks',
       () => {
         const store = useAppStore.getState()
-        if (
-          activeView === 'settings' ||
-          isModalBackdropShown() ||
-          !store.repos.some((repo) => isGitRepoKind(repo))
-        ) {
+        if (activeView === 'settings' || !store.repos.some((repo) => isGitRepoKind(repo))) {
           return false
         }
         return claim('view.tasks', () => store.openTaskPage())
