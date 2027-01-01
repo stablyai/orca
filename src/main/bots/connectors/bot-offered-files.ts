@@ -5,10 +5,9 @@ import { constants } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rm, stat, utimes } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { restrictWindowsDirectoryAsync } from '#shared/secure-storage/secure-path-windows-acl'
-import { mayBeSentFrom, sendingFile } from './bot-note-sent-files'
+import { mayBeSentFrom, offersFolder, sendingFile, type SendingFile } from './bot-note-sent-files'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 import { mainSessionFetch } from '../../network/main-session-fetch'
-import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { DeliverAgainError } from '../../connector-cloud/connector-deliver-again'
 
 type Offer = { offerId: string; botId: string; sessionId: string }
@@ -22,7 +21,6 @@ const KEPT_MS = 25 * 60 * 60_000
 const SEND_WITHIN_MS = 60_000
 const PLAIN_ID = /^[\w-]{1,128}$/
 
-const offersFolder = (): string => join(getProfileUserDataPath(), 'teams-offers')
 const namesIn = (folder: string): Promise<string[]> => readdir(folder).catch(() => [])
 
 async function keptOffers(): Promise<Kept[]> {
@@ -56,8 +54,13 @@ export async function dropOffers(gone: (offer: Offer) => boolean = () => false):
 export const dropAllOffers = (): Promise<void> =>
   rm(offersFolder(), { recursive: true, force: true })
 
-/** Keeps the bytes the person is asked about; why not, where they can't be kept. */
-export async function keepOffer(offer: Offer, path: string, size: number): Promise<string | null> {
+/** Keeps the bytes the person is asked about; why not, where they can't be kept. `file` is as it was before
+ *  anything was announced. */
+export async function keepOffer(
+  offer: Offer,
+  { path, version }: SendingFile,
+  size: number
+): Promise<string | null> {
   const refused = "Nothing was offered: that file can't be read, or it changed just now."
   if (![offer.offerId, offer.botId, offer.sessionId].every((id) => PLAIN_ID.test(id))) {
     return refused
@@ -71,8 +74,7 @@ export async function keepOffer(offer: Offer, path: string, size: number): Promi
   if (kept.length >= MOST_KEPT) {
     return `Nothing was offered: ${MOST_KEPT} files already wait for an answer in Teams. Try again once some were answered.`
   }
-  const before = await sendingFile(path)
-  if (!before.version || !(await mayBeSentFrom(offer.sessionId, path))) {
+  if (!version || !(await mayBeSentFrom(offer.sessionId, path))) {
     return refused
   }
   const root = offersFolder()
@@ -83,8 +85,8 @@ export async function keepOffer(offer: Offer, path: string, size: number): Promi
     await copyFile(path, copy, constants.COPYFILE_EXCL)
     // A copy can keep the age of its file.
     await utimes(copy, new Date(), new Date())
-    const { version } = await sendingFile(path)
-    if (version === before.version && (await stat(copy)).size === size) {
+    const after = await sendingFile(path)
+    if (after.version === version && (await stat(copy)).size === size) {
       return null
     }
   } catch (error) {

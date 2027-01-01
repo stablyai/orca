@@ -35,7 +35,7 @@ import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
-import { answerOffer, dropAllOffers } from '../bots/connectors/bot-offered-files'
+import { answerOffer, dropAllOffers, dropOffers } from '../bots/connectors/bot-offered-files'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
 import { backfillOpaqueSlackPlaces } from '../external-conversations/external-conversation-slack-place-backfill'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
@@ -173,6 +173,9 @@ export function createConnectorCloud({
   }
   const slackDrain = installRuntimeBotItemSlackDrain(runtime)
   const origin = resolveConnectorOrigin(process.env, environment.isPackaged())
+  void dropOffers().catch((error: unknown) =>
+    console.warn('[bots] old files offered in Teams stayed', error)
+  )
   return new ConnectorCloud({
     userDataPath,
     origin,

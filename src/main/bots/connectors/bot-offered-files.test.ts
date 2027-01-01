@@ -1,9 +1,19 @@
 // A wrong step here sends somebody another file than the one they accepted, or leaves a declined one behind.
-import { mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DeliverAgainError } from '../../connector-cloud/connector-deliver-again'
+import { sendingFile } from './bot-note-sent-files'
 import { answerOffer, dropAllOffers, dropOffers, keepOffer } from './bot-offered-files'
 
 const place = vi.hoisted(() => ({ root: '' }))
@@ -47,10 +57,10 @@ function cloud(status: number) {
 }
 
 it('sends the bytes that were offered, whatever becomes of the file', async () => {
-  expect(await keepOffer(offer, file, 4)).toBeNull()
+  expect(await keepOffer(offer, await sendingFile(file), 4)).toBeNull()
   await writeFile(file, 'plum')
   // Asked again with another file, the card still shows the first.
-  expect(await keepOffer(offer, file, 4)).toBeNull()
+  expect(await keepOffer(offer, await sendingFile(file), 4)).toBeNull()
   const { asked, request } = cloud(204)
   expect(await answerOffer(wanted, open, request)).toBe(true)
   expect(asked).toEqual([{ method: 'PUT', body: 'figs', length: '4' }])
@@ -62,7 +72,7 @@ it('sends the bytes that were offered, whatever becomes of the file', async () =
 
 it('keeps the file for another try, and leaves none once it is over', async () => {
   for (const status of [409, 503]) {
-    await keepOffer(offer, file, 4)
+    await keepOffer(offer, await sendingFile(file), 4)
     await expect(answerOffer(wanted, open, cloud(status).request)).rejects.toThrow(
       DeliverAgainError
     )
@@ -81,7 +91,7 @@ it('keeps the file for another try, and leaves none once it is over', async () =
     }
   ]
   for (const end of ends) {
-    await keepOffer(offer, file, 4)
+    await keepOffer(offer, await sendingFile(file), 4)
     expect(await left()).toBe(1)
     await end()
     expect(await left()).toBe(0)
@@ -91,14 +101,32 @@ it('keeps the file for another try, and leaves none once it is over', async () =
 it('offers no link, no changed file and nothing past its limit, and sends nowhere else', async () => {
   const link = join(place.root, 'link.txt')
   await symlink(file, link)
-  expect(await keepOffer(offer, link, 4)).toMatch(/Nothing was offered/)
-  expect(await keepOffer(offer, file, 5)).toMatch(/Nothing was offered/)
-  expect(await keepOffer({ ...offer, botId: '../x' }, file, 4)).toMatch(/Nothing was offered/)
+  expect(await keepOffer(offer, await sendingFile(link), 4)).toMatch(/Nothing was offered/)
+  expect(await keepOffer(offer, await sendingFile(file), 5)).toMatch(/Nothing was offered/)
+  expect(await keepOffer({ ...offer, botId: '../x' }, await sendingFile(file), 4)).toMatch(
+    /Nothing was offered/
+  )
+  // Another file of the same size took its place after it was announced.
+  const announced = await sendingFile(file)
+  await rename(file, join(place.root, 'old.txt'))
+  await writeFile(file, 'plum')
+  expect(await keepOffer(offer, announced, 4)).toMatch(/Nothing was offered/)
+  await rename(join(place.root, 'old.txt'), file)
+  // Nor is a copy that waits for somebody's answer.
+  expect(await keepOffer(offer, await sendingFile(file), 4)).toBeNull()
+  const copy = await sendingFile(join(place.root, 'teams-offers', 'bot-1', 'chat-1', 'offer-1'))
+  const other = { offerId: 'offer-2', botId: 'bot-1', sessionId: 'chat-2' }
+  expect(await keepOffer(other, copy, 4)).toMatch(/Nothing was offered/)
+  await dropAllOffers()
   expect(await left()).toBe(0)
   for (let n = 0; n < 50; n++) {
-    expect(await keepOffer({ ...offer, offerId: `offer-${n}` }, file, 4)).toBeNull()
+    expect(
+      await keepOffer({ ...offer, offerId: `offer-${n}` }, await sendingFile(file), 4)
+    ).toBeNull()
   }
-  expect(await keepOffer({ ...offer, offerId: 'one-more' }, file, 4)).toMatch(/50 files/)
+  expect(await keepOffer({ ...offer, offerId: 'one-more' }, await sendingFile(file), 4)).toMatch(
+    /50 files/
+  )
   expect(await left()).toBe(50)
   const { asked, request } = cloud(204)
   const elsewhere = { ...wanted, url: 'https://evil.example/x' }
