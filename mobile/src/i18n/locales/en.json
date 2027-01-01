@@ -8246,7 +8246,8 @@
       "answer": "Answer…",
       "changed": "It changed before your answer went. Check it again.",
       "outsideSandbox": "Runs outside the sandbox",
-      "alreadySent": "It was already sent."
+      "alreadySent": "It was already sent.",
+      "connectorFix": "Sign in or fix it"
     },
     "chat": {
       "nothingToReport": "Nothing to report",
