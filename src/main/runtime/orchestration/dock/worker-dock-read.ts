@@ -1,5 +1,5 @@
 export { workerDockSession } from './worker-dock-source'
-import { workerDockSession } from './worker-dock-source'
+import { workerDockSession, workerDockSourceSessions } from './worker-dock-source'
 export { acknowledgeWorkerDock } from './worker-dock-acknowledgment'
 export { readWorkerDockResult } from './worker-dock-result'
 import { readWorkerDockSnapshot } from './worker-dock-read-snapshot'
@@ -38,6 +38,7 @@ import {
   workerDockDelegationsBackfillStarted
 } from './worker-dock-delegations'
 import { workerDockDelegationWake } from './worker-dock-delegation-wake'
+import { pairedWorkerDockRosterSql, projectPairedWorkerDockRow } from './worker-dock-remote'
 
 const stateSql = `CASE f.state
   WHEN 'ready' THEN 'unavailable' WHEN 'succeeded' THEN CASE WHEN f.result_lost_at IS NOT NULL THEN 'unavailable' ELSE 'saving' END
@@ -148,17 +149,27 @@ function readWorkerDockOnce(
             .all(source, now - WORKER_DOCK_UNKNOWN_MS)
             .map((row) => String(row.dispatch_id))
         : []
+    const remoteRows = new Map<string, WorkerDockEntry>()
     const identities: WorkerDockSnapshot['identities'] = db.db
       .prepare(`SELECT ${identitySql} AS id, f.dispatch_id AS dispatchId,
       ${stateSql} AS state, f.changed_at AS changedAt, f.settlement, (f.model IS NOT NULL AND length(trim(f.model)) > 0) AS hasModel,
       NOT EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS ownerActionsAvailable,
-      f.state AS lifecycleState FROM ${candidates}`)
+      f.state AS lifecycleState, NULL AS environment_id, NULL AS agent, NULL AS last_failure,
+      NULL AS created_at, NULL AS updated_at, NULL AS progress_note, NULL AS progress_updated_at,
+      NULL AS name, NULL AS title FROM ${candidates}
+      UNION ALL ${pairedWorkerDockRosterSql}`)
       .all(
         ...(current
           ? [source, source, now - WORKER_DOCK_UNKNOWN_MS, source, now - WORKER_DOCK_FAILURE_MS]
-          : [source])
+          : [source]),
+        JSON.stringify(workerDockSourceSessions(source))
       )
       .flatMap((row) => {
+        if (row.lifecycleState === 'paired-server') {
+          const entry = projectPairedWorkerDockRow(row, source)
+          remoteRows.set(entry.id, entry)
+          return [Metadata.parse({ ...entry, hasModel: false })]
+        }
         const identity = Metadata.parse(row)
         const ready = row.lifecycleState === 'ready'
         const live = ready ? activity?.get(identity.dispatchId) : undefined
@@ -196,11 +207,10 @@ function readWorkerDockOnce(
         ? center
         : Math.max(0, center - (request.direction === 'before' ? 49 : 10))
     const selected = request.includeRows === false ? [] : identities.slice(start, start + 50)
-    const workers = providerFailures?.length
-      ? selected.filter((row) => !row.kind || row.kind === 'worker')
-      : selected
+    const workers = selected.filter((row) => !row.kind || row.kind === 'worker')
+    const localIds = workers.filter((row) => !remoteRows.has(row.id)).map((row) => row.dispatchId)
     const details = new Map(
-      workers.length
+      localIds.length
         ? db.db
             .prepare(`SELECT f.dispatch_id, f.source, f.changed_at, f.report_id, f.reason,
       w.start_options, w.created_at, w.last_error, w.state,
@@ -208,11 +218,15 @@ function readWorkerDockOnce(
       FROM json_each(?) selected CROSS JOIN worker_dock_facts f ON f.dispatch_id = selected.value
       CROSS JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
       CROSS JOIN dispatch_contexts d ON d.id = f.dispatch_id CROSS JOIN tasks t ON t.id = d.task_id`)
-            .all(JSON.stringify(workers.map((row) => row.dispatchId)))
+            .all(JSON.stringify(localIds))
             .map((row) => [row.dispatch_id, row])
         : []
     )
     const rows = workers.map((identity) => {
+      const remote = remoteRows.get(identity.id)
+      if (remote) {
+        return remote
+      }
       const row = details.get(identity.dispatchId)
       if (!row) {
         throw new Error('Worker dock snapshot changed inside its read transaction.')

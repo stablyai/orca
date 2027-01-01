@@ -74,6 +74,7 @@ export function subscribeWorkerDock(
   let producer = sources.get(key)
   if (!producer) {
     const timers: Partial<Record<TimerSlot, ReturnType<typeof setTimeout>>> = {}
+    let unwatchRemote: (() => void) | undefined
     let unwatchDb: (() => void) | undefined
     let unwatchClose: (() => void) | undefined
     let elsewhere: WorkerDockElsewhereRead | undefined
@@ -126,7 +127,8 @@ export function subscribeWorkerDock(
       ;(['expiry', 'elsewhere', 'aging', 'retry'] as const).forEach(clearSlot)
       unwatchClose?.()
       unwatchDb?.()
-      unwatchClose = unwatchDb = undefined
+      unwatchRemote?.()
+      unwatchClose = unwatchDb = unwatchRemote = undefined
       watch.close()
     }
     const refreshDeadline = (
@@ -279,6 +281,10 @@ export function subscribeWorkerDock(
           globalDirty = true
           schedule()
         }
+      })
+      unwatchRemote = db.workerDockSources.watchRemote(source, () => {
+        activityChanged = true
+        schedule()
       })
       watch.sync(held.snapshot)
       unwatchClose = db.onClose(() => {

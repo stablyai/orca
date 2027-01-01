@@ -24,6 +24,7 @@ export class WorkerDockSourcePresence {
   private readonly elsewhereOpen = new Map<string, boolean>()
   private readonly sourcesWithoutProviderFailures = new Set<string>()
   private listener: (() => void) | undefined
+  private readonly remoteListeners = new Map<string, Set<() => void>>()
   private readonly dispatchSources = new Map<string, string>()
   private readonly fallbackByRun = new Map<string, Set<string>>()
   private readonly runs = new Map<string, string | null>()
@@ -39,6 +40,23 @@ export class WorkerDockSourcePresence {
         this.listener = undefined
       }
     }
+  }
+
+  watchRemote(source: string, listener: () => void): () => void {
+    const listeners = this.remoteListeners.get(source) ?? new Set<() => void>()
+    listeners.add(listener)
+    this.remoteListeners.set(source, listeners)
+    return () => {
+      listeners.delete(listener)
+      if (listeners.size === 0) {
+        this.remoteListeners.delete(source)
+      }
+    }
+  }
+
+  invalidateRemote(source: string): void {
+    this.invalidate(source)
+    this.remoteListeners.get(source)?.forEach((listener) => listener())
   }
 
   needsSeed(source: string): boolean {
