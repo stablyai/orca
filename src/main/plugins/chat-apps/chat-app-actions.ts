@@ -11,6 +11,7 @@ import {
   pluginPlaceRef,
   type PluginRef
 } from '#shared/connectors/plugin-chat-accounts'
+import { inlineUntrusted } from '#shared/quoted-text-fence'
 import type { OwnerPlaceTarget } from '../../local-connectors/admission'
 import {
   abortedLocalAction,
@@ -276,9 +277,12 @@ export class ChatAppActions {
     whom: BotRequestAsker,
     signal: AbortSignal
   ): Promise<{ named: ChatAppDest[]; unsure?: Failure }> {
-    const wanted = written.toLowerCase()
+    // Lists show names without hidden characters, and a bot writes what it was shown.
+    const asShown = (name: string) =>
+      (inlineUntrusted(name, name.length) || name.trim()).toLowerCase()
+    const wanted = asShown(written)
     const isNamed = ({ names }: Pick<ChatAppDest, 'names'>) =>
-      names.some((name) => name?.toLowerCase() === wanted)
+      names.some((name) => Boolean(name) && asShown(name ?? '') === wanted)
     const people = lives.flatMap((live) => this.reach.people(live))
     if (wanted === 'owner') {
       return { named: people.filter(({ isOwner }) => isOwner) }
