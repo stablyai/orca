@@ -65,3 +65,10 @@ export const ready = defineFixture({
     </div>
   )
 })
+
+export const expanded = defineFixture({
+  ...ready,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('[data-native-chat-visual-expand]')?.click()
+  }
+})

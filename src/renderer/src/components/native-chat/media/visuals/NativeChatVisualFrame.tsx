@@ -47,8 +47,10 @@ export function NativeChatVisualFrame({
   title,
   themeScope,
   heightMemoryKey,
+  fill = false,
   onRetired,
-  onReaderGesture
+  onReaderGesture,
+  onEscape
 }: {
   document: NativeChatVisualDocument
   title: string
@@ -56,9 +58,13 @@ export function NativeChatVisualFrame({
   themeScope: RefObject<Element | null>
   /** Stable visual identity so hidden placeholders reuse the last measured height across mounts. */
   heightMemoryKey?: string
+  /** Fill the parent instead of fitting the document; the page scrolls itself. */
+  fill?: boolean
   onRetired: () => void
   /** Uncancelled input; the transcript owner checks whether the conversation moved. */
   onReaderGesture?: (gesture: ReaderGesture) => void
+  /** A trusted Escape from inside the page, after the visual had its chance to handle it. */
+  onEscape?: () => void
 }): React.JSX.Element {
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const theme = useNativeChatVisualTheme(themeScope)
@@ -67,14 +73,16 @@ export function NativeChatVisualFrame({
   // The latest theme for the next document build and the load-time post, without rebuilding on it.
   const themeRef = useRef(theme)
   const onReaderGestureRef = useRef(onReaderGesture)
+  const onEscapeRef = useRef(onEscape)
   const revisionRef = useRef(visual.revision)
   const heightMemoryKeyRef = useRef(heightMemoryKey)
   useLayoutEffect(() => {
     themeRef.current = theme
     onReaderGestureRef.current = onReaderGesture
+    onEscapeRef.current = onEscape
     revisionRef.current = visual.revision
     heightMemoryKeyRef.current = heightMemoryKey
-  }, [heightMemoryKey, onReaderGesture, theme, visual.revision])
+  }, [heightMemoryKey, onEscape, onReaderGesture, theme, visual.revision])
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
   const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
@@ -153,10 +161,16 @@ export function NativeChatVisualFrame({
         return
       }
       if (message.kind === 'size') {
-        latestReported = message.height
-        if (!deferred) {
-          applyHeight()
+        if (!fill) {
+          latestReported = message.height
+          if (!deferred) {
+            applyHeight()
+          }
         }
+        return
+      }
+      if (message.kind === 'escape') {
+        onEscapeRef.current?.()
         return
       }
       if (message.kind === 'reader-scroll') {
@@ -193,7 +207,7 @@ export function NativeChatVisualFrame({
         clearTimeout(deferred)
       }
     }
-  }, [built.channel])
+  }, [built.channel, fill])
 
   // A frame rebuilt for a new revision, hidden, or unmounted owes no answer.
   useEffect(
@@ -217,9 +231,9 @@ export function NativeChatVisualFrame({
 
   return (
     <div
-      className="w-full"
-      style={{ height }}
-      data-native-chat-visual-loading={measuredHeight === undefined ? '' : undefined}
+      className={fill ? 'size-full min-h-0' : 'w-full'}
+      style={fill ? undefined : { height }}
+      data-native-chat-visual-loading={!fill && measuredHeight === undefined ? '' : undefined}
     >
       <iframe
         key={built.channel}
@@ -232,7 +246,8 @@ export function NativeChatVisualFrame({
         referrerPolicy="no-referrer"
         className="block size-full border-0 bg-transparent"
         style={{
-          height: measuredHeight === undefined ? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT : undefined,
+          height:
+            !fill && measuredHeight === undefined ? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT : undefined,
           colorScheme: theme.colorScheme,
           pointerEvents: dragPassthrough ? 'none' : undefined
         }}

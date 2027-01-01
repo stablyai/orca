@@ -1,8 +1,8 @@
 import { useAppStore } from '@/store/index'
 import { captureLinkOpenIntent } from '@/lib/links/placement/link-open-intent'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { useContext, useEffect, useRef, useState } from 'react'
-import { SquareArrowOutUpRight } from 'lucide-react'
+import { useContext, useEffect, useRef, useState, type RefObject } from 'react'
+import { Maximize2, SquareArrowOutUpRight, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import {
@@ -11,8 +11,12 @@ import {
 } from '@/components/artifacts/artifact-publish-flow'
 import { withSharedVisualImages } from './native-chat-visual-share'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { fileArtifactSourceKey } from '@/lib/files/artifacts/file-artifact-source-key'
 import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
 import { basename } from '@/lib/path'
@@ -32,7 +36,8 @@ import { useNativeChatPaneVisible } from '../../pane/ownership/native-chat-pane-
 import {
   nativeChatVisualKey,
   peekCachedNativeChatVisual,
-  readNativeChatVisualFile
+  readNativeChatVisualFile,
+  type NativeChatVisualDocument
 } from './native-chat-visual-read-client'
 import { useNativeChatVisualDocument } from './use-native-chat-visual-document'
 import { isNativeChatVisualImageFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
@@ -103,6 +108,103 @@ async function readNativeChatVisualShareRequest(
   return prepared
 }
 
+function NativeChatVisualExpandedView({
+  open,
+  document: visual,
+  title,
+  themeScope,
+  returnFocus,
+  onOpenFile,
+  onClose,
+  onRetired
+}: {
+  open: boolean
+  document: NativeChatVisualDocument
+  title: string
+  themeScope: RefObject<Element | null>
+  returnFocus: RefObject<HTMLButtonElement | null>
+  onOpenFile: () => void
+  onClose: () => void
+  onRetired: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const isFullScreen = useAppStoreKey('isFullScreen')
+  const reserveMacTrafficLights = hasMacTrafficLights && !isFullScreen
+  const openLabel = t('components.native-chat.visualOpenInNewTab', 'Open in new tab')
+  const closeLabel = t('auto.components.ui.dialog.f26c4baeda', 'Close')
+  return (
+    <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+      <DialogContent
+        surface="media-canvas"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="flex flex-col"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          if (event.currentTarget instanceof HTMLElement) {
+            event.currentTarget.focus({ preventScroll: true })
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          returnFocus.current?.focus({ preventScroll: true })
+        }}
+      >
+        {open ? (
+          <div className="flex min-h-0 flex-1 flex-col pt-[var(--window-controls-height,0px)]">
+            <header
+              className={cn(
+                'flex h-11 shrink-0 items-center gap-2 border-b border-media-surface-border pr-4',
+                reserveMacTrafficLights ? 'pl-0' : 'pl-4'
+              )}
+            >
+              {reserveMacTrafficLights ? (
+                <div className="titlebar-traffic-light-pad" aria-hidden />
+              ) : null}
+              <DialogTitle className="sr-only">{title}</DialogTitle>
+              <span className="min-w-0 truncate rounded-md bg-media-surface px-2 py-1 text-xs font-medium text-media-paper-foreground">
+                {title}
+              </span>
+              <div className="ml-auto flex items-center gap-1">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="media-tool"
+                      size="icon-sm"
+                      aria-label={openLabel}
+                      onClick={onOpenFile}
+                    >
+                      <SquareArrowOutUpRight />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" sideOffset={4}>
+                    {openLabel}
+                  </TooltipContent>
+                </Tooltip>
+                <DialogClose asChild>
+                  <Button variant="media-tool" size="icon-sm" aria-label={closeLabel}>
+                    <X className="size-3.5" />
+                  </Button>
+                </DialogClose>
+              </div>
+            </header>
+            <div data-native-chat-visual-expanded="" className="min-h-0 flex-1 overflow-hidden">
+              <NativeChatVisualFrame
+                document={visual}
+                title={title}
+                themeScope={themeScope}
+                fill
+                onRetired={onRetired}
+                onEscape={onClose}
+              />
+            </div>
+          </div>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /** Mount near the viewport, then keep the frame mounted so interactive state survives scrolling away. */
 export function NativeChatInlineVisual({
   owner,
@@ -115,6 +217,8 @@ export function NativeChatInlineVisual({
 }): React.JSX.Element {
   const t = useTranslate()
   const boxRef = useRef<HTMLDivElement | null>(null)
+  const expandButtonRef = useRef<HTMLButtonElement | null>(null)
+  const [expanded, setExpanded] = useState(false)
   const visualKey = nativeChatVisualKey({ target: owner.target, sessionId: owner.sessionId, file })
   const [near, setNear] = useState(
     () =>
@@ -148,6 +252,7 @@ export function NativeChatInlineVisual({
     return <NativeChatVisualUnavailable />
   }
   const label = title ?? file
+  const expandLabel = t('components.native-chat.visualOpenLarger', 'Open larger view')
   const openLabel = t('components.native-chat.visualOpenInNewTab', 'Open in new tab')
   const rememberedHeight = peekRememberedVisualHeight(visualKey)
   const placeholderHeight =
@@ -161,6 +266,24 @@ export function NativeChatInlineVisual({
         <>
           {/* Above the frame, not over it: the page owns every pixel of its box. */}
           <div className="-mr-1.5 mb-1 flex items-center justify-end gap-0.5">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  ref={expandButtonRef}
+                  variant="ghost-muted"
+                  size="icon-xs"
+                  aria-label={expandLabel}
+                  aria-expanded={expanded}
+                  data-native-chat-visual-expand=""
+                  onClick={() => setExpanded(true)}
+                >
+                  <Maximize2 />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {expandLabel}
+              </TooltipContent>
+            </Tooltip>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -190,6 +313,19 @@ export function NativeChatInlineVisual({
             heightMemoryKey={visualKey}
             onRetired={() => setRetired(true)}
             onReaderGesture={forwardGesture ?? undefined}
+          />
+          <NativeChatVisualExpandedView
+            open={expanded}
+            document={state.document}
+            title={label}
+            themeScope={boxRef}
+            returnFocus={expandButtonRef}
+            onOpenFile={() => {
+              setExpanded(false)
+              openNativeChatVisualFile(owner, state.document.path)
+            }}
+            onClose={() => setExpanded(false)}
+            onRetired={() => setExpanded(false)}
           />
         </>
       ) : (

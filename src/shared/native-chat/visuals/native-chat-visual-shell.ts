@@ -24,6 +24,7 @@ const NATIVE_CHAT_VISUAL_THEME_TYPE = 'orca-visual-theme'
 const NATIVE_CHAT_VISUAL_PING_TYPE = 'orca-visual-ping'
 const NATIVE_CHAT_VISUAL_PONG_TYPE = 'orca-visual-pong'
 const NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE = 'orca-visual-reader-scroll'
+const NATIVE_CHAT_VISUAL_ESCAPE_TYPE = 'orca-visual-escape'
 /** Visuals' own wait for an answer: at 1 s, a busy visual in WebKit answered too late. */
 export const NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS = 5_000
 
@@ -73,6 +74,7 @@ function bootstrapScript(channel: string): string {
     ping: NATIVE_CHAT_VISUAL_PING_TYPE,
     pong: NATIVE_CHAT_VISUAL_PONG_TYPE,
     scroll: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE,
+    escape: NATIVE_CHAT_VISUAL_ESCAPE_TYPE,
     maxHeight: NATIVE_CHAT_VISUAL_MAX_HEIGHT
   })
   // Check wheel boundaries before default scrolling, then honor visual handlers that cancel the event.
@@ -154,6 +156,8 @@ window.addEventListener('wheel', function (event) {
 window.addEventListener('touchmove', function () { send({ type: C.scroll, input: 'touch' }) }, { capture: true, passive: true })
 // The transcript never hears a press here; like a press on chat text, it makes the view the reader's.
 window.addEventListener('pointerdown', function (event) { if (event.isTrusted) send({ type: C.scroll, input: 'press' }) }, { capture: true, passive: true })
+// Bubble so a visual can keep Escape for its own controls.
+window.addEventListener('keydown', function (event) { if (event.isTrusted && event.key === 'Escape' && !event.defaultPrevented) send({ type: C.escape }) })
 // Promote inlined data:/blob: lazy images so below-fold stacked images decode without scrolling.
 function promoteEagerImages() {
   var imgs = document.querySelectorAll('img[loading]')
@@ -253,6 +257,7 @@ ${args.html}`
 type NativeChatVisualFrameMessage =
   | { kind: 'size'; height: number }
   | { kind: 'open-link'; url: string }
+  | { kind: 'escape' }
   /** Forwarded input; the host checks whether the transcript actually moved. */
   | { kind: 'reader-scroll'; input: 'wheel'; deltaY: number }
   | { kind: 'reader-scroll'; input: 'touch' }
@@ -274,6 +279,9 @@ export function readNativeChatVisualFrameMessage(
     return typeof height === 'number' && Number.isFinite(height) && height > 0
       ? { kind: 'size', height }
       : null
+  }
+  if (data.type === NATIVE_CHAT_VISUAL_ESCAPE_TYPE) {
+    return { kind: 'escape' }
   }
   if (data.type === NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE) {
     const input = 'input' in data ? data.input : undefined
