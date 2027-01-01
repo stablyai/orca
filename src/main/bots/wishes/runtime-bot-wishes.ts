@@ -19,6 +19,10 @@ export function runtimeBotWishes(
     memory: records.memory,
     changed,
     ownerName: hostOwnerName,
+    reaches: async (wish, bot) => {
+      const { botChatMailReach } = await import('../../runtime/rpc/methods/bots/chats/chat-reach')
+      return (await botChatMailReach(runtime, bot, wish.chatId)).kind === 'reachable'
+    },
     tell: async (wish, bot) => {
       const { tellBotWish } = await import('./bot-wish-mail')
       return tellBotWish(runtime, wish, bot)

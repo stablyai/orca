@@ -7451,7 +7451,9 @@
       "letBotReactHelp": "Cada resultado inicia um turno para que {{name}} possa agir sobre ele.",
       "time": "Horário",
       "minute": "Minuto",
-      "runs": "Execuções"
+      "runs": "Execuções",
+      "changedSinceTyped": "O texto salvo mudou desde que você digitou isto. Salvar o substitui.",
+      "useStoredText": "Usar o texto salvo"
     },
     "botEvents": {
       "label": "Eventos",
