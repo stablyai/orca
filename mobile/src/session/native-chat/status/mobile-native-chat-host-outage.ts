@@ -13,6 +13,7 @@ import {
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { ServerHostDesktopReach } from '../../../worktree/execution-hosts/server-host-health'
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
+import { mobileNativeChatStateSentence } from './mobile-native-chat-state-sentence'
 import type { MobileNativeChatStateCardAction } from './MobileNativeChatStateCard'
 
 /** What the card above the message box says of the chat's host, with Reconnect only when redialing can help. */
@@ -148,10 +149,8 @@ export function useMobileSessionNativeChatHostOutage(
     return {
       text: says
         .filter((text) => text !== null)
-        .map((text) => t('chat.stateCard.sentence', '{{text}}. ', { text }))
+        .map((text) => mobileNativeChatStateSentence(text, t))
         .join('')
-        // A time that ends in an abbreviation ("2:30 p. m.") already closes its sentence.
-        .replace(/\.\./g, '.')
         .trim(),
       tellsSends: true,
       ...(showConnectionRetry

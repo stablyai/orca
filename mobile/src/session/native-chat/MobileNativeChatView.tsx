@@ -18,10 +18,8 @@ import { View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-n
 import { MobileNativeChatReadMark } from './status/MobileNativeChatReadMark'
 import { useMobileNativeChatSendAgain } from './composer/delivery/use-mobile-native-chat-send-again'
 import { useMobileNativeChatSettlingSend } from './composer/delivery/use-mobile-native-chat-settling-send'
-import {
-  MobileNativeChatComposerNotices,
-  MobileNativeChatStateCardTurn
-} from './status/MobileNativeChatComposerNotices'
+import { MobileNativeChatComposerNotices } from './status/MobileNativeChatComposerNotices'
+import { MobileNativeChatStateProvider } from './status/MobileNativeChatStateProvider'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -246,7 +244,13 @@ export function MobileNativeChatView({
   })
 
   const dictating = Boolean(micActive || micStarting || micProcessing)
-  const again = useMobileNativeChatSendAgain(handleSend, draftKey, sendFollowUp ?? null, failedSend)
+  const botPaused = useContext(MobileBotPausedContext)
+  const sendDisabled = botPaused !== null || (!structuredActivityUi && hasPrompt)
+  const again = useMobileNativeChatSendAgain(handleSend, failedSend, {
+    key: draftKey,
+    followUp: sendFollowUp ?? null,
+    blocked: dictating || sendDisabled || sessionOptions?.controller.pendingId != null
+  })
   const questionAnswer = useMobileBotQuestionAnswering(
     again.send,
     { scope: sendSurfaceId, agent, draftKey, inputRef, hasAttachments, dictating },
@@ -267,7 +271,6 @@ export function MobileNativeChatView({
   )
 
   const turnBot = useContext(MobileNativeChatBotIdentityContext)
-  const botPaused = useContext(MobileBotPausedContext)
   const drawsChangedFilesCard = showsTurnDiffs && turnBot === null
   const firstScreen = useMobileBotFirstScreen(
     messages,
@@ -371,16 +374,10 @@ export function MobileNativeChatView({
     <MobileNativeChatEmptyStateView copy={emptyState} onRetry={onRetryRead} />
   )
 
-  const notices = {
-    lockReason: offlineQueue.lockReason,
-    waitingText: composerPlaceholder,
-    hostOutage,
-    startFailure: agentInstall ? null : startFailure
-  }
   const stateCard = (
     <MobileNativeChatComposerNotices
-      {...{ ...notices, messages, error: banner, onSendAgain: again.sendAgain }}
       onDismissError={onDismissSendError ?? onClearSendError}
+      {...{ sendAgain: again.sendAgain, onCoverError: failedSend?.cover }}
     />
   )
 
@@ -421,8 +418,7 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...{ ...offlineQueue.composerLock, ...Install.mobileInstallComposerLock(agentInstall) }}
-          sendDisabled={botPaused !== null || (!structuredActivityUi && hasPrompt)}
-          placeholder={questionAnswer.placeholder ?? composerPlaceholder}
+          {...{ sendDisabled, placeholder: questionAnswer.placeholder ?? composerPlaceholder }}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
           stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}
@@ -494,7 +490,11 @@ export function MobileNativeChatView({
           floor={insets.bottom}
           isFollowing={tail.pageListProps.isFollowing}
         >
-          <MobileNativeChatStateCardTurn {...notices}>
+          <MobileNativeChatStateProvider
+            {...{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder }}
+            {...{ hostOutage, messages, error: banner }}
+            startFailure={agentInstall ? null : startFailure}
+          >
             {readFailedFinally && emptyStateView ? (
               <>
                 {emptyStateView}
@@ -516,7 +516,7 @@ export function MobileNativeChatView({
                 </MobileNativeChatLowerRegion>
               </>
             )}
-          </MobileNativeChatStateCardTurn>
+          </MobileNativeChatStateProvider>
         </MobileNativeChatRidingColumn>
       </GestureHandlerRootView>
     </MobileNativeChatOpenFileContext>

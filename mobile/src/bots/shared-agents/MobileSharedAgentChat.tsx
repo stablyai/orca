@@ -152,8 +152,9 @@ export function MobileSharedAgentChat() {
                 name,
                 owner: view.ownerName
               })
-            : `${name} · ${t('agents.sections.offline', 'Offline')}`
+            : name
         }
+        state={page.live ? undefined : t('agents.sections.offline', 'Offline')}
         onBack={back}
       />
       <View ref={chatRef} style={styles.chat}>

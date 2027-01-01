@@ -23,8 +23,8 @@ import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-st
 import { MobileNativeChatEventSheet } from '../messages/MobileNativeChatEventSheet'
 import { MobileNativeChatLongPressContent } from '../message-content/MobileNativeChatLongPressContent'
 import {
-  MobileNativeChatStateCard,
-  MobileNativeChatStateDockContext
+  MobileNativeChatDockedContext,
+  MobileNativeChatStateCard
 } from '../../status/MobileNativeChatStateCard'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 
@@ -78,7 +78,7 @@ export function MobileNativeChatNoticeCard({
   const ink = mobileNativeChatToneInk(useMobileColors(), muted ? 'neutral' : tone)
   // A heading takes no full stop.
   const heading = text.length > HEADING ? text : text.replace(/[.。]$/u, '')
-  const docked = useContext(MobileNativeChatStateDockContext) !== null
+  const docked = useContext(MobileNativeChatDockedContext)
   const line = <Icon size={NOTIFICATION_MARK} strokeWidth={2} color={ink} />
   const show = details || (!action && mayClip(text, fontScale)) ? () => setOpen(true) : undefined
   return (

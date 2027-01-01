@@ -1,120 +1,96 @@
-import { useContext, type ReactNode } from 'react'
+import { useContext, useEffect } from 'react'
 import { View } from 'react-native'
 import { AlertCircle, Clock, CloudOff, Pause } from 'lucide-react-native'
-import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { Presence } from '../../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { MobileNativeChatInputLockReason } from '../MobileNativeChatView'
 import { useNativeChatFontScale } from '../preferences/native-chat-text-settings'
 import { MobileNativeChatNoticeRow } from '../transcript/notices/MobileNativeChatNoticeRow'
-import { useMobileNativeChatOfferedLimitRow } from '../transcript/notices/MobileNativeChatUsageLimitStatus'
-import { MobileBotPausedContext } from '../use-mobile-paused-bot'
-import type { MobileNativeChatHostOutage } from './mobile-native-chat-host-outage'
+import type { MobileNativeChatSendAgain } from '../composer/delivery/use-mobile-native-chat-send-again'
+import { MobileNativeChatShownStateContext } from './MobileNativeChatStateProvider'
 import {
-  MobileNativeChatStateCard,
-  MobileNativeChatStateCardTakenContext,
-  MobileNativeChatStateDockContext
+  MobileNativeChatDockedContext,
+  MobileNativeChatStateCard
 } from './MobileNativeChatStateCard'
 
-type Notices = {
-  lockReason: MobileNativeChatInputLockReason | null
-  waitingText?: string
-  hostOutage: MobileNativeChatHostOutage | null
-  startFailure?: NativeChatMessage | null
-}
-
-/** The outage the card says: one that leaves the message box as it is isn't shown. */
-function shownOutage({ lockReason, hostOutage }: Notices): MobileNativeChatHostOutage | null {
-  return lockReason === 'disconnected' || lockReason === 'unreachable' || hostOutage?.holdsSends
-    ? hostOutage
-    : null
-}
-
-/** Tells the chat's usage limit whether a state that goes before it has the card. */
-export function MobileNativeChatStateCardTurn({
-  children,
-  ...notices
-}: Notices & { children: ReactNode }): React.JSX.Element {
-  const pausedBot = useContext(MobileBotPausedContext)
-  const taken =
-    shownOutage(notices) !== null ||
-    (notices.lockReason === 'waiting' && Boolean(notices.waitingText)) ||
-    pausedBot !== null ||
-    Boolean(notices.startFailure)
-  return (
-    <MobileNativeChatStateCardTakenContext value={taken}>
-      {children}
-    </MobileNativeChatStateCardTakenContext>
-  )
-}
-
-const NO_MESSAGES: readonly NativeChatMessage[] = []
-
-/** The one thing the chat says above its message box, the first that applies. */
+/** The card above the message box, for the state its provider picked. */
 export function MobileNativeChatComposerNotices({
-  messages = NO_MESSAGES,
-  error = null,
   onDismissError,
-  onSendAgain,
-  ...notices
-}: Notices & {
-  messages?: readonly NativeChatMessage[]
-  error?: string | null
+  sendAgain,
+  onCoverError
+}: {
   onDismissError?: () => void
-  /** Sends the draft a failed send handed back. */
-  onSendAgain?: () => void
+  /** Sends the message that failed once more. */
+  sendAgain?: MobileNativeChatSendAgain
+  /** Whether another state has the card, until which the error waits. */
+  onCoverError?: (covered: boolean) => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const fontScale = useNativeChatFontScale()
-  const pausedBot = useContext(MobileBotPausedContext)
-  const offeredLimit = useMobileNativeChatOfferedLimitRow(messages)
-  const { lockReason, waitingText } = notices
-  const outage = shownOutage(notices)
-  const row = notices.startFailure ?? offeredLimit
-  const card = outage ? (
-    <MobileNativeChatStateCard
-      icon={outage.icon ?? CloudOff}
-      text={outage.text}
-      actions={
-        outage.action
-          ? [outage.action]
-          : outage.onReconnect && [
-              { label: t('common.offline.reconnect', 'Reconnect'), onPress: outage.onReconnect }
-            ]
-      }
-    />
-  ) : lockReason === 'waiting' && waitingText ? (
-    <MobileNativeChatStateCard icon={Clock} text={waitingText} />
-  ) : pausedBot ? (
-    <MobileNativeChatStateCard
-      icon={Pause}
-      text={t('chat.stateCard.paused', '{{bot}} takes no messages until you resume it.', {
-        bot: pausedBot.name
-      })}
-      actions={[{ label: t('bots.webhooks.resume', 'Resume'), onPress: pausedBot.resume }]}
-    />
-  ) : row ? (
-    <MobileNativeChatNoticeRow blocks={row.blocks} cardId={row.id} fontScale={fontScale} />
-  ) : error ? (
-    <MobileNativeChatStateCard
-      icon={AlertCircle}
-      text={error}
-      actions={
-        onSendAgain && [{ label: t('chat.install.tryAgain', 'Try again'), onPress: onSendAgain }]
-      }
-    />
-  ) : null
+  const { state, outage, waitingText, pausedBot, startFailure, limitRow, error } = useContext(
+    MobileNativeChatShownStateContext
+  )
+  const row = state === 'startFailed' ? startFailure : state === 'limit' ? limitRow : null
+  const covered = error !== null && state !== 'notSent'
+  useEffect(() => {
+    if (!covered) {
+      return
+    }
+    onCoverError?.(true)
+    return () => onCoverError?.(false)
+  }, [onCoverError, covered])
   // Always mounted: a live region must exist before its text changes.
   return (
     <View
-      accessibilityRole={error ? 'alert' : undefined}
-      accessibilityLiveRegion={error ? 'assertive' : 'polite'}
+      accessibilityRole={state === 'notSent' ? 'alert' : undefined}
+      accessibilityLiveRegion={state === 'notSent' ? 'assertive' : 'polite'}
     >
       <Presence>
-        {card && (
-          <MobileNativeChatStateDockContext value={{ error, onDismissError }}>
-            {card}
-          </MobileNativeChatStateDockContext>
+        {state && (
+          <MobileNativeChatDockedContext value>
+            {state === 'outage' && outage ? (
+              <MobileNativeChatStateCard
+                icon={outage.icon ?? CloudOff}
+                text={outage.text}
+                actions={
+                  outage.action
+                    ? [outage.action]
+                    : outage.onReconnect && [
+                        {
+                          label: t('common.offline.reconnect', 'Reconnect'),
+                          onPress: outage.onReconnect
+                        }
+                      ]
+                }
+              />
+            ) : state === 'waiting' ? (
+              <MobileNativeChatStateCard icon={Clock} text={waitingText} />
+            ) : state === 'paused' && pausedBot ? (
+              <MobileNativeChatStateCard
+                icon={Pause}
+                text={t('chat.stateCard.paused', '{{bot}} takes no messages until you resume it.', {
+                  bot: pausedBot.name
+                })}
+                actions={[
+                  { label: t('bots.webhooks.resume', 'Resume'), onPress: pausedBot.resume }
+                ]}
+              />
+            ) : row ? (
+              <MobileNativeChatNoticeRow
+                blocks={row.blocks}
+                cardId={row.id}
+                fontScale={fontScale}
+              />
+            ) : (
+              <MobileNativeChatStateCard
+                icon={AlertCircle}
+                text={error ?? ''}
+                actions={
+                  sendAgain && [{ label: t('chat.install.tryAgain', 'Try again'), ...sendAgain }]
+                }
+                onDismiss={onDismissError}
+              />
+            )}
+          </MobileNativeChatDockedContext>
         )}
       </Presence>
     </View>

@@ -23,13 +23,14 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
 vi.mock('../../../../platform/haptics/haptics', () => ({ triggerError: () => {} }))
 
 const SCOPE = 'host\0worktree\0tab'
-type FollowUp = Parameters<typeof useMobileNativeChatSendAgain>[2]
+type FollowUp = Parameters<typeof useMobileNativeChatSendAgain>[2]['followUp']
 const STEERS: FollowUp = { action: 'steer', offersChoice: true }
 
 // Regression: Try again sent whatever the box held by then, and steered a message that was to queue.
 describe('useMobileNativeChatSendAgain', () => {
   let renderer: ReactTestRenderer | null = null
   let again: ReturnType<typeof useMobileNativeChatSendAgain>
+  let message: string | null = null
   const sent: { text: string; intent?: MobileNativeChatSendIntent }[] = []
 
   function Harness({ followUp }: { followUp: FollowUp }) {
@@ -40,7 +41,8 @@ describe('useMobileNativeChatSendAgain', () => {
       error.show('Message not sent')
       return false
     }
-    again = useMobileNativeChatSendAgain(refuse, SCOPE, followUp, error)
+    again = useMobileNativeChatSendAgain(refuse, error, { key: SCOPE, followUp, blocked: false })
+    message = error.message
     again.sendRef.current = (intent) =>
       void again.send(readMobileNativeChatDraftText(SCOPE), intent)
     return null
@@ -73,17 +75,16 @@ describe('useMobileNativeChatSendAgain', () => {
     render(null)
     await fail('Message A')
     const pressed = again.sendAgain
-    expect(pressed).toBeDefined()
+    await act(async () => pressed?.onPress())
+    expect(sent).toEqual([{ text: 'Message A' }])
 
+    sent.length = 0
     type('')
+    expect(message).toBeNull()
     type('Message B')
     expect(again.sendAgain).toBeUndefined()
-    pressed?.()
+    pressed?.onPress()
     expect(sent).toEqual([])
-
-    type('Message A')
-    await act(async () => again.sendAgain?.())
-    expect(sent).toEqual([{ text: 'Message A' }])
   })
 
   it('offers nothing once an attachment was added', async () => {
@@ -100,12 +101,12 @@ describe('useMobileNativeChatSendAgain', () => {
   it('queues a message that was to queue, whatever the default is by then', async () => {
     render(STEERS)
     await fail('After this, the footer', { alternate: true })
-    await act(async () => again.sendAgain?.())
+    await act(async () => again.sendAgain?.onPress())
     expect(sent).toEqual([{ text: 'After this, the footer', intent: { alternate: true } }])
 
     sent.length = 0
     render({ action: 'queue', offersChoice: true })
-    await act(async () => again.sendAgain?.())
+    await act(async () => again.sendAgain?.onPress())
     expect(sent).toEqual([{ text: 'After this, the footer' }])
 
     render({ action: 'steer', offersChoice: false })

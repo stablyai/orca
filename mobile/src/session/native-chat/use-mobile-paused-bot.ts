@@ -5,7 +5,7 @@ import { failToast } from '../../components/feedback/fail-toast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { MobileSessionGroups } from '../mobile-session-groups'
 
-type MobilePausedBot = { name: string; resume: () => void }
+export type MobilePausedBot = { name: string; resume: () => void }
 
 /** The paused bot whose own chat is open, so its Send waits. */
 export const MobileBotPausedContext = createContext<MobilePausedBot | null>(null)
