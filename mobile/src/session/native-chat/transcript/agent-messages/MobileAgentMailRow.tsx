@@ -12,7 +12,7 @@ import { foldedMailSenderLabel } from '#shared/agent-session/view/messages/folde
 import { agentSenderIdentities } from '#shared/orchestration/mailbox/agent-sender-resolution'
 import { workerActivityBadgeLabel } from '#shared/orchestration/workers/worker-activity-badge'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { useCustomAgentLabelsVersion } from '../../../../agents/use-mobile-tui-agent-label'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   MobileNativeChatNotificationRow,
@@ -138,7 +138,7 @@ export function useMobileAgentMailSenderNames(
   unnamed: string,
   dispatchId?: string
 ): string[] {
-  useCustomAgentLabelsVersion()
+  useMobileTuiAgentLabels()
   const source = useContext(MobileAgentMessageContext)
   const t = useMobileTranslation()
   const identities = collectSenderIdentities(senders, dispatchId)

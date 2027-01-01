@@ -25,7 +25,8 @@ export function mobileNativeChatUnsentNotices(
   agent: string | null | undefined,
   t: Translate,
   /** The chat's computer's shared update line, so update notices name it. */
-  hostUpdate?: string
+  hostUpdate?: string,
+  agentLabel: (agent: string) => string = mobileTuiAgentLabel
 ): MobileNativeChatUnsentNotices {
   const rejected = (journal?.submissions ?? []).filter(
     (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
@@ -34,14 +35,14 @@ export function mobileNativeChatUnsentNotices(
     return NO_NOTICES
   }
   const startFailures = agentSessionVisibleFailureFacts(journal.items)
-  const agentName = agent ? mobileTuiAgentLabel(agent) : undefined
+  const agentName = agent ? agentLabel(agent) : undefined
   const texts = new Map<string, string>()
   const hostUpdates = new Set<string>()
   for (const submission of rejected) {
     const target = submission.targetSelection?.agent
     const rejectionAgentName =
       readWholeAgentSessionFailureFact(submission.rejection)?.kind === 'attachmentInvalid' && target
-        ? mobileTuiAgentLabel(target)
+        ? agentLabel(target)
         : agentName
     const key = agentJournalSubmissionKey(submission.clientMessageId)
     const parts = structuredAgentSessionRecordedRejectionParts(

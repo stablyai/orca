@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { useCustomAgentLabelsVersion } from '../../../../agents/use-mobile-tui-agent-label'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileAgentMessageReadableName } from './mobile-agent-message-readable-name'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
@@ -287,7 +287,7 @@ export function useMobileAgentMessageBadge(
 }
 
 export function useMobileAgentMessageName(sender: Sender | undefined, dispatchId?: string) {
-  useCustomAgentLabelsVersion()
+  useMobileTuiAgentLabels()
   const source = useContext(MobileAgentMessageContext)
   const t = useMobileTranslation()
   const subscribe = useCallback(
