@@ -128,7 +128,9 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
     if (pending?.released) {
       openGenerationRef.current += 1
       pendingRef.current = null
-      commitFallback(pending)
+      if (!isModalBackdropShown()) {
+        commitFallback(pending)
+      }
     }
   }, [])
 
@@ -140,6 +142,11 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
 
   const openOrAdvance = useCallback(
     (direction: 1 | -1): void => {
+      // Why: the chord stays claimed, but must not switch tabs hidden behind a modal.
+      if (isModalBackdropShown()) {
+        cancel()
+        return
+      }
       const current = switcherRef.current
       settleReleasedLookup()
       if (pendingRef.current) {
@@ -147,11 +154,6 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         if (!current) {
           return
         }
-      }
-      // Why: the chord stays claimed, but must not switch tabs hidden behind a modal.
-      if (isModalBackdropShown()) {
-        cancel()
-        return
       }
       const store = useAppStore.getState()
       const targetWorktreeId =
@@ -229,6 +231,10 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
               }
               return
             }
+            if (isModalBackdropShown()) {
+              cancel()
+              return
+            }
             const pending =
               pendingRef.current?.generation === generation ? pendingRef.current : null
             if (pending) {
@@ -289,9 +295,14 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
             if (pendingRef.current?.generation === generation) {
               const pending = pendingRef.current
               pendingRef.current = null
-              if (openGenerationRef.current === generation) {
-                commitFallback(pending)
+              if (openGenerationRef.current !== generation) {
+                return
               }
+              if (isModalBackdropShown()) {
+                cancel()
+                return
+              }
+              commitFallback(pending)
             }
           })
       }
