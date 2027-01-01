@@ -1,4 +1,5 @@
 import React, { useLayoutEffect } from 'react'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
 import { SectionCollapseAllButton } from '@/components/sidebar/worktree-list/controls/SectionCollapseAllButton'
 import { useTranslate } from '@/i18n/use-translate'
@@ -21,7 +22,7 @@ export function BotsCollapseAllButton({
   )
   const enabled = sidebarAvailable && Boolean(shortcut)
   useLayoutEffect(() => {
-    if (!enabled) {
+    if (!enabled || isWebClientLocation()) {
       return
     }
     let reported = false
@@ -31,12 +32,30 @@ export function BotsCollapseAllButton({
         window.api.ui.setBotRowsShortcutAvailable(available)
       }
     }
-    const sync = (): void =>
+    let unsubscribe: (() => void) | undefined
+    const sync = (): void => {
+      if (document.activeElement?.tagName !== 'WEBVIEW') {
+        unsubscribe?.()
+        unsubscribe = undefined
+        report(false)
+        return
+      }
+      if (!unsubscribe) {
+        unsubscribe = subscribeOverlayFocusChanges(sync, [
+          'data-shortcut-recorder-active',
+          'aria-hidden'
+        ])
+      }
       report(!hasVisibleOverlay() && !document.querySelector('[data-shortcut-recorder-active]'))
+    }
+    // Entering a guest can blur the host window without a DOM focusin.
+    window.addEventListener('blur', sync, true)
+    window.addEventListener('focus', sync, true)
     sync()
-    const unsubscribe = subscribeOverlayFocusChanges(sync)
     return () => {
-      unsubscribe()
+      window.removeEventListener('blur', sync, true)
+      window.removeEventListener('focus', sync, true)
+      unsubscribe?.()
       report(false)
     }
   }, [enabled])
