@@ -106,7 +106,11 @@ export function useProjectGroupSetup(
     ...derived,
     support,
     /** Throws when the group's saved script or run policy is no longer the one this render shows. */
-    assertSetupUnchanged: (saved: RepoHookSettings | undefined): void => {
+    assertSetupUnchanged: (saved: RepoHookSettings | undefined, stoppedForChoice = false): void => {
+      // That stop already named this group; the warning would blame the one selected since.
+      if (stoppedForChoice && selectedContext.current !== context) {
+        return
+      }
       if (ready && setupKeyOf(saved) !== setupKeyOf(inspectedGroup?.hookSettings)) {
         throw setupChangedError()
       }
