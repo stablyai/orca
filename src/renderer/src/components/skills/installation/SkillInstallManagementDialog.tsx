@@ -330,13 +330,12 @@ export function SkillInstallManagementDialog({
         })
       )
       // One rejection must not unlock the dialog while other removals still run.
-      await Promise.allSettled(removals)
-      const operations = await Promise.all(removals)
+      const settled = await Promise.allSettled(removals)
+      const operations = settled.flatMap((operation) =>
+        operation.status === 'fulfilled' ? [operation.value] : []
+      )
+      const failed = settled.some((operation) => operation.status === 'rejected')
       const unsupported = operations.find((operation) => operation.status !== 'ok')
-      if (unsupported?.status === 'unsupported') {
-        setError(unsupported.message)
-        return
-      }
       const summary = summarizeManagedSkillRemoval(operations, selected.installs.length)
       setResult(summary.lastResult)
       setNotice(summary.notice)
@@ -359,6 +358,16 @@ export function SkillInstallManagementDialog({
       }
       if (kept?.status === 'kept-for-host') {
         setError(managedRemovalKeptForHost(kept, t))
+      }
+      if (failed) {
+        setError(
+          t(
+            'auto.components.skills.install.removeFailed',
+            'Orca could not safely remove this skill.'
+          )
+        )
+      } else if (unsupported?.status === 'unsupported') {
+        setError(unsupported.message)
       }
     } catch (cause) {
       console.warn('[skills] managed removal failed:', cause)
