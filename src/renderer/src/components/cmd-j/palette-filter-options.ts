@@ -204,7 +204,6 @@ export function buildPaletteFilterModel({
   worktrees,
   hostOptions,
   catalog,
-  selectedCounts,
   projectGroups,
   defaultHostId = LOCAL_EXECUTION_HOST_ID
 }: {
@@ -212,7 +211,6 @@ export function buildPaletteFilterModel({
   worktrees: readonly Worktree[]
   hostOptions: readonly SidebarHostOption[]
   catalog: PaletteProjectCatalog
-  selectedCounts: ReadonlyMap<string, number>
   projectGroups: readonly ProjectGroup[]
   defaultHostId?: ExecutionHostId
 }): PaletteFilterModel {
@@ -254,19 +252,15 @@ export function buildPaletteFilterModel({
       .map((host) => [host.id, expandEquivalentExecutionHostIds(hostOptions, [host.id])] as const)
   )
 
-  const repositories = entries.map(({ key, label, names, paths, repoIds }) => {
-    const count = selectedCounts.get(key)
-    return toFilterOption({
+  const repositories = entries.map(({ key, label, names, paths, repoIds }) =>
+    toFilterOption({
       id: key,
-      label:
-        count !== undefined && count < repoIds.length
-          ? `${label} (${count}/${repoIds.length})`
-          : label,
+      label,
       detail: paths.length === 1 ? paths[0] : '',
       searchText: [...names, ...paths].join(' '),
       count: repoIds.reduce((total, id) => total + (worktreeCountByRepoId.get(id) ?? 0), 0)
     })
-  })
+  )
   // Folder rows already use their group's synthetic repo ID; expose the same ID in the picker.
   for (const group of getDistinctProjectGroups(projectGroups)) {
     const id = folderWorkspaceRepoId(group.id)

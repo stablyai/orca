@@ -47,7 +47,6 @@ export function getPaletteFilterSelectionCount(filter: PaletteFilterSelection): 
 /** Anchor choices to the checkouts the user selected. Section keys can change as Git metadata arrives. */
 export function resolvePaletteSelection(saved: PaletteFilterState, catalog: PaletteProjectCatalog) {
   const selected = new Map<string, string[]>()
-  const selectedCounts = new Map<string, number>()
   const visible: string[] = []
   for (const id of saved.repoIds) {
     const key = catalog.keyByRepoId.get(id) ?? id
@@ -56,9 +55,6 @@ export function resolvePaletteSelection(saved: PaletteFilterState, catalog: Pale
     selected.set(key, ids)
     if (catalog.listedIds.has(id) || projectGroupIdFromRepoId(id) !== null) {
       visible.push(id)
-      selectedCounts.set(key, (selectedCounts.get(key) ?? 0) + 1)
-    } else if (!selectedCounts.has(key)) {
-      selectedCounts.set(key, 0)
     }
   }
   const selection: PaletteFilterSelection = {
@@ -75,7 +71,7 @@ export function resolvePaletteSelection(saved: PaletteFilterState, catalog: Pale
     )
     return { hostIds: next.hostIds, repoIds: ids.sort() }
   }
-  return { selection, change, selectedCounts, repoIds: saved.repoIds.length ? visible : null }
+  return { selection, change, repoIds: saved.repoIds.length ? visible : null }
 }
 
 function toggleValue(values: readonly string[], id: string): readonly string[] {

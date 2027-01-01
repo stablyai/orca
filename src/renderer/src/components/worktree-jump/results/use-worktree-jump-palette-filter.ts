@@ -103,11 +103,10 @@ export function useWorktreeJumpPaletteFilter({
         worktrees: workspaces,
         hostOptions,
         catalog,
-        selectedCounts: picker.selectedCounts,
         projectGroups,
         defaultHostId
       }),
-    [repos, workspaces, hostOptions, catalog, picker.selectedCounts, projectGroups, defaultHostId]
+    [repos, workspaces, hostOptions, catalog, projectGroups, defaultHostId]
   )
   const repoIds = useShallow((ids: readonly string[] | null) => ids)(picker.repoIds)
   const filter = useMemo(
