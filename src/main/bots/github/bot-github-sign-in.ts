@@ -131,8 +131,8 @@ export class BotGitHubSignIns {
     }
     const { login, token, code, expiresAt } = answer.value
     const signIn: AppSignIn = { as: 'app', login, token, ...(code === 'write' ? {} : { code }) }
-    const until =
-      code === 'write' ? Date.parse(expiresAt) - RENEW_BEFORE_MS : now + KEEP_WITHOUT_CODE_MS
+    const renewAt = Date.parse(expiresAt) - RENEW_BEFORE_MS
+    const until = code === 'write' ? renewAt : Math.min(renewAt, now + KEEP_WITHOUT_CODE_MS)
     this.kept.set(key, { signIn, until })
     return signIn
   }
