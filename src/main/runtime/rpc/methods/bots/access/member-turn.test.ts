@@ -18,8 +18,10 @@ import {
 import { runtimeBotAutomationSessions } from '../../../../../bots/runs/bot-automation-sessions'
 import {
   assertBotGroupRoomAutomationCaller,
+  editedFor,
   withCallerHome
 } from '../../automations/runs-in-caller-chat'
+import { whomReadIsFor } from '../../../../../bots/turns/bot-read-for'
 import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
 import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
@@ -95,6 +97,8 @@ const linked = (['viaAccount', 'sharedAccount'] as const).flatMap((mark) =>
     by: (accountId: string) => slack(`U_${accountId}`, undefined, { source, [mark]: accountId })
   }))
 )
+/** A chat app's message whose sender can't be read. */
+const UNREAD = { origin: 'connector' }
 const leasChat = [
   {
     kind: 'person' as const,
@@ -244,6 +248,10 @@ it.each<[string, Record<string, unknown>[], refused: boolean, chat?: string]>([
     [`an Admin ${how}`, [by('ben')], false],
     [`someone it was shared with by hand ${how}`, [by('ana')], false]
   ]),
+  ['somebody in a chat app whose name can’t be read', [UNREAD], true],
+  ['them, whom the owner joined', [UNREAD, typed()], false],
+  ['a Member with a message of theirs', [{ ...slack('U', 'lea'), carriedAskers: [null] }], true],
+  ['an Admin with a message of theirs', [{ ...slack('U', 'ben'), carriedAskers: [null] }], false],
   ['an Admin with a Member who wrote while it ran', [typed('ben'), typed('lea')], false],
   [
     'several people’s queued messages sent as one',
@@ -284,6 +292,10 @@ it('runs a removed person’s resumed automation, but none for somebody the team
   await saveTeam({ ben: 'admin' })
   expect(() => homeOf('lea')).toThrow('no longer has this bot')
   expect(() => homeOf(undefined, leasChat[0])).toThrow('no longer has this bot')
+  for (const mark of ['viaAccount', 'sharedAccount']) {
+    const onGitHub = { ...leasChat[0]!, source: 'github' as const, userId: '77', [mark]: 'lea' }
+    expect(() => homeOf(undefined, onGitHub), mark).toThrow('no longer has this bot')
+  }
   expect(homeOf('ana')).toEqual({ accountId: 'ana' })
 })
 
@@ -383,6 +395,7 @@ it.each<[string, Record<string, unknown>]>([
   ['somebody it was shared with by hand', typed('ana')],
   ['somebody in Slack without an account', slack('U_DANA')],
   ...linked.map(({ how, by }): [string, Record<string, unknown>] => [`somebody ${how}`, by('ana')]),
+  ['somebody whose name can’t be read', UNREAD],
   ['another bot', { from: { agent: 'claude', orchestration: { message: 'other' } } }],
   ['an automation', { automationRun: {}, memorySource: 'x' }]
 ])('changes nothing for a bot without a team: %s', async (_who, body) => {
@@ -526,6 +539,39 @@ it('leaves someone Orca doesn’t know only the automations made for their own l
   expect(await refused({ isFor: { ...isFor, userId: 'U_SOL' } })).toEqual([true, true, true, true])
 })
 
+it('leaves somebody whose name can’t be read no automation to make or change', async () => {
+  const bot = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
+  await startWorker(UNREAD)
+  for (const chat of [RANGER_THREAD, WORKER]) {
+    expect(await run('bots.memory.forget', chat), chat).toEqual(REFUSED)
+    expect(await refusedAutomation('automation.create', chat, { bot })).toBe(true)
+    for (const made of [{}, { home: 'lea' }, { isFor: { kind: 'unknown', notOwner: true } }]) {
+      saved = { bot: { ...bot, ...made } }
+      expect(await refusedAutomation('automation.runNow', chat, { id: 'a1' })).toBe(true)
+    }
+  }
+})
+
+it.each(linked)('lets an Admin change what the owner’s automation does $how', async ({ by }) => {
+  const bot = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' } as const
+  const edit = (chat: string) =>
+    editedFor({ runtime }, chat, { bot, prompt: 'Old' }, { prompt: 'New' })
+  const readsAs = async () =>
+    (await whomReadIsFor(runtime, 'ranger', RANGER_THREAD, RANGER_THREAD)).turnFor
+  journals[RANGER_THREAD] = [message('m1', by('lea'))]
+  await expect(edit(RANGER_THREAD)).rejects.toThrow('Only the owner')
+  await startWorker(by('ben'))
+  for (const chat of [RANGER_THREAD, WORKER]) {
+    expect(await edit(chat), chat).toEqual({})
+  }
+  // Without a team, and for what may be read, only the account that lets them ask counts.
+  const lets = 'viaAccount' in by('ben').asker
+  expect((await readsAs()) === 'someone_else').toBe(!lets)
+  vi.spyOn(runtime.parts.bots.records.shareRoles, 'teamOf').mockReturnValue(undefined)
+  journals[RANGER_THREAD] = [message('m1', by('ana'))]
+  await (lets ? edit(RANGER_THREAD) : expect(edit(RANGER_THREAD)).rejects.toThrow('Only the owner'))
+})
+
 it.each(linked)('saves and finds a Member’s automation as theirs $how', async ({ by }) => {
   const bot = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
   journals[RANGER_THREAD] = [message('m1', by('lea'))]
@@ -604,6 +650,7 @@ it('puts no automation in a group room in a turn a Member has a part in', async 
   await saves(...opened(typed()))
   await saves(...opened(typed('ben')), joined(typed()))
   await saves(...opened(typed('ana')), continued)
+  await expect(saves(...opened(UNREAD))).rejects.toThrow('human owner')
   await expect(saves(...opened(typed('lea')))).rejects.toThrow('human owner')
   await expect(saves(...opened(typed('lea')), continued)).rejects.toThrow('human owner')
   await expect(saves(...opened(typed()), joined(typed('lea')))).rejects.toThrow('human owner')
@@ -687,7 +734,7 @@ it('tells the bot who writes once, holds a turn a Member joins to their rule, an
   const outside = await says(slack('U_LEA', 'lea'))
   expect(outside).toContain('a Member writes here')
   expect(outside).not.toContain('Ben')
-  expect(await says({ origin: 'connector' })).toContain('from somebody else')
+  expect(await says(UNREAD)).toContain('may use you but not change you, as a Member')
   expect(await says(slack('U_LEA', 'lea'))).toContain('a Member writes here')
   // After a restart the agent hears it again, and the owner still gets the turn back.
   lines.forget(RANGER_THREAD)
@@ -715,7 +762,7 @@ it('tells an old chat of full access given by hand, and takes it back with the s
   shares = byHand
   expect(await says(typed('lea'))).toContain('They have full access to you now')
   // Somebody Orca can't name gets none of it.
-  expect(await says({ origin: 'connector' })).toContain('no longer counts')
+  expect(await says(UNREAD)).toContain('may use you but not change you, as a Member')
   // Whoever has it no more is held to a Member's rule.
   expect(await says(typed('lea'))).toContain('They have full access to you now')
   shares = byHand.slice(1)

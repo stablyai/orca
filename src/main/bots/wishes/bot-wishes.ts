@@ -42,6 +42,7 @@ export class BotWishes {
       fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'fileMissing'>
       memory: Pick<BotMemoryRecord, 'change'>
       changed: (botId: string) => void
+      onTeam: (botId: string) => boolean
       /** Null while this computer is signed out of Orca. */
       ownerName: () => string | null
       /** Whether mail to the asking chat goes out now. */
@@ -360,10 +361,12 @@ export class BotWishes {
    *  is never stored here, nor told to the bot. */
   private named(wish: StoredWish): StoredWish {
     const shares = this.botOf(wish.botId)?.shares ?? []
+    const onTeam = this.deps.onTeam(wish.botId)
     const unnamed = whoAsked(wish.people).filter((one) => one.kind === 'person' && !one.name)
     const names = unnamed.flatMap((one) => {
       const share = shares.find(
-        (entry) => entry.kind === 'account' && entry.accountId === teammateOf(one, true)?.accountId
+        (entry) =>
+          entry.kind === 'account' && entry.accountId === teammateOf(one, onTeam)?.accountId
       )
       return botAccountDisplayName(share) ?? []
     })

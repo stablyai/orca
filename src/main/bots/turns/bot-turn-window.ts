@@ -258,12 +258,20 @@ export function turnWriters(
   lookups: BotActingTurnLookups
 ): readonly DispatchAsker[] {
   const nobodyKnown: readonly BotRequestAsker[] = [{ kind: 'unknown' }]
+  // A chat app says who wrote: on a team, whoever can't be read there is somebody Orca doesn't know.
+  const namedByApp = (asker: BotRequestAsker, { body }: AgentJournalRenderItem): BotRequestAsker =>
+    lookups.onTeam &&
+    asker.kind === 'unknown' &&
+    body.kind === 'message' &&
+    body.origin === 'connector'
+      ? { ...asker, notOwner: true }
+      : asker
   const writers = (item: AgentJournalRenderItem): readonly BotRequestAsker[] => {
     const { body } = item
     const reading = readItem(body, lookups)
     switch (reading.kind) {
       case 'asker':
-        return [reading.asker]
+        return [namedByApp(reading.asker, item)]
       case 'request':
         // Another assistant wrote it, for whoever asked there.
         return reading.messageIds.flatMap((id) =>
@@ -288,7 +296,9 @@ export function turnWriters(
         ? { ...by, withOthers: true as const }
         : by
     ),
-    ...carriedAskersOf(item.body, lookups.conversationWorkspaceId)
+    ...carriedAskersOf(item.body, lookups.conversationWorkspaceId).map((asker) =>
+      namedByApp(asker, item)
+    )
   ])
 }
 

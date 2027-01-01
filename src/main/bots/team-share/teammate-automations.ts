@@ -13,7 +13,7 @@ import { actingShareScopeOf } from './teammate-view-caller'
 export function isTheirs(
   { home, isFor }: AutomationBotTarget,
   person: BotRequestPerson,
-  onTeam = false
+  onTeam: boolean
 ): boolean {
   const idsOf = (one: BotRequestPerson) => [
     `${one.source}:${one.workspaceId}:${one.userId}`,
@@ -24,14 +24,16 @@ export function isTheirs(
 }
 
 /** `isTheirs`, by their Orca account: the app and a chat's commands ask the same. */
-export const isOfAccount = (target: AutomationBotTarget, accountId: string): boolean =>
-  isTheirs(target, {
-    kind: 'person',
-    source: 'orca',
-    userId: accountId,
-    workspaceId: null,
-    role: 'member'
-  })
+export const isOfAccount = (
+  target: AutomationBotTarget,
+  accountId: string,
+  onTeam: boolean
+): boolean =>
+  isTheirs(
+    target,
+    { kind: 'person', source: 'orca', userId: accountId, workspaceId: null, role: 'member' },
+    onTeam
+  )
 
 export type SavedAutomationFields = Partial<Pick<Automation, 'on' | 'precheck'>>
 
@@ -45,29 +47,34 @@ export const savesWhatMembersMayNot = (
 /** The one rule for the Automations page, the Home tab and an automation's line in a chat. */
 export function teammateFindsAutomation(
   scope: BotShareCallerScope,
-  { bot }: Pick<Automation, 'bot'>
+  { bot }: Pick<Automation, 'bot'>,
+  onTeam: boolean
 ): boolean {
   const { accountId } = actingShareScopeOf(scope) ?? scope
-  return bot?.botId === scope.botId && isOfAccount(bot, accountId)
+  return bot?.botId === scope.botId && isOfAccount(bot, accountId, onTeam)
 }
 
 /** The Home tab's: on a view of someone's workspace, that person's which its viewer finds too. */
 export function teammateHomeListsAutomation(
   scope: BotShareCallerScope,
-  automation: Pick<Automation, 'bot'>
+  automation: Pick<Automation, 'bot'>,
+  onTeam: boolean
 ): boolean {
   return (
     !scope.viewsOwnerList &&
-    teammateFindsAutomation(scope, automation) &&
-    isOfAccount(automation.bot!, scope.accountId)
+    teammateFindsAutomation(scope, automation, onTeam) &&
+    isOfAccount(automation.bot!, scope.accountId, onTeam)
   )
 }
 
 export function teammateAutomationList(
   scope: BotShareCallerScope,
-  listed: AutomationListResult
+  listed: AutomationListResult,
+  onTeam: boolean
 ): AutomationListResult {
-  const automations = listed.automations.filter((entry) => teammateFindsAutomation(scope, entry))
+  const automations = listed.automations.filter((entry) =>
+    teammateFindsAutomation(scope, entry, onTeam)
+  )
   const ids = new Set(automations.map(({ id }) => id))
   const items = listed.items.filter(({ automationId }) => ids.has(automationId))
   return {

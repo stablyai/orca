@@ -46,12 +46,13 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
 
   function writersOf(botId: string, turns: readonly BotWriteTurn[]): Writers {
     const { shareRoles } = records
+    const onTeam = shareRoles.teamOf(botId) !== undefined
     const wrote = turns.flatMap(({ turn }) => turn.wrote ?? [])
     const unnamed =
       turns.some(({ turn }) => turn.typedByUnnamed) ||
       wrote.some((asker) => asker.kind === 'unknown' && asker.notOwner)
     const team = wrote.flatMap((asker): { person: [string, string]; member: boolean }[] => {
-      const { accountId, name } = teammateOf(asker, true) ?? {}
+      const { accountId, name } = teammateOf(asker, onTeam) ?? {}
       if (!accountId) {
         return []
       }
@@ -68,11 +69,15 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
       return { kind: 'member', people: of(true) }
     }
     const guests = wrote.flatMap((asker): [string, string][] =>
-      asker.kind === 'person' && asker.role !== 'owner' && !teammateOf(asker, true)
-        ? [[`${asker.source}:${asker.userId}`, asker.name ?? '']]
-        : []
+      asker.kind === 'unknown'
+        ? asker.notOwner
+          ? [['', '']]
+          : []
+        : asker.kind === 'person' && asker.role !== 'owner' && !teammateOf(asker, onTeam)
+          ? [[`${asker.source}:${asker.userId}`, asker.name ?? '']]
+          : []
     )
-    if (guests.length > 0 && shareRoles.teamOf(botId)) {
+    if (guests.length > 0 && onTeam) {
       return { kind: 'guest', people: [...new Map(guests)] }
     }
     const members = shareRoles.teamOf(botId)?.people.some(({ role }) => role === 'member')
@@ -85,7 +90,7 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
     // Said only of a turn nobody else but the owner has a part in: it would hold for them too.
     const others = wrote.filter((asker) => !actsForOwner([asker]))
     const people = others.flatMap((asker): [string, string][] => {
-      const { accountId, name } = teammateOf(asker, true) ?? {}
+      const { accountId, name } = teammateOf(asker, onTeam) ?? {}
       return accountId && shareRoles.accessOf({ botId, accountId }) === 'full'
         ? [[accountId, name ?? '']]
         : []

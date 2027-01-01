@@ -169,7 +169,12 @@ export function botShareScopedView(
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
-    'automation.list': (listed) => teammateAutomationList(scope, listed),
+    'automation.list': (listed) =>
+      teammateAutomationList(
+        scope,
+        listed,
+        runtime.parts.bots.records.shareRoles.teamOf(scope.botId) !== undefined
+      ),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,
     'bots.teams.state': (state) =>

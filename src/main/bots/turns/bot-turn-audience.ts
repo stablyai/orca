@@ -66,7 +66,7 @@ export function botTurnAskerLine(
       ? `[Orca: this message is from your owner, in ${quotedNames(audience.people, agent)}'s chat.]`
       : chatLine
   }
-  const teammate = typist ? teammateOf(typist) : null
+  const teammate = typist ? teammateOf(typist, false) : null
   const chatIsTheirs =
     audience.kind === 'teammates' &&
     audience.people.length === 1 &&
@@ -82,7 +82,7 @@ function quotedNames(people: readonly BotTurnTeammate[], agent: BotAgent | undef
 
 /** The teammate an asker is, by Orca account (`accountOf`); null for the owner or anyone else. `onTeam`:
  *  for what a bot's team lets them change; whose a chat is never asks with it. */
-export function teammateOf(asker: BotRequestAsker, onTeam = false): BotTurnTeammate | null {
+export function teammateOf(asker: BotRequestAsker, onTeam: boolean): BotTurnTeammate | null {
   if (asker.kind !== 'person' || asker.role === 'owner') {
     return null
   }
@@ -104,7 +104,7 @@ export function botTurnAudienceOf(
     return { kind: 'owner' }
   }
   const people = new Map<string, BotTurnTeammate>()
-  for (const teammate of actsFor.map((asker) => teammateOf(asker))) {
+  for (const teammate of actsFor.map((asker) => teammateOf(asker, false))) {
     if (teammate && !people.has(teammate.accountId)) {
       people.set(teammate.accountId, teammate)
     }
