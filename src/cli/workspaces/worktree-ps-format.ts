@@ -23,6 +23,16 @@ type PsRow = RuntimeWorktreePsSummary & Partial<WorkspaceAnnotation>
 const EXCHANGE_CHARS = 240
 /** Children shown by name on a parent's row; the rest are counted. */
 const CHILDREN_NAMED = 3
+const LOCAL_BRANCH_PREFIX = 'refs/heads/'
+
+/** Strip only the local branch namespace; tags, remote refs and absent branches stay as sent. */
+export function shortWorktreePsBranch(branch: string): string {
+  return branch.startsWith(LOCAL_BRANCH_PREFIX) ? branch.slice(LOCAL_BRANCH_PREFIX.length) : branch
+}
+
+function visibleBranch(row: Pick<RuntimeWorktreePsSummary, 'branch'>): string {
+  return row.branch ? shortWorktreePsBranch(row.branch) : ''
+}
 
 const AGENT_STATE_WORDS: Record<string, string> = {
   working: 'working',
@@ -113,8 +123,9 @@ function linkLine(row: RuntimeWorktreePsSummary): string | null {
   if (row.linkedIssue !== null) {
     parts.push(`issue #${row.linkedIssue}`)
   }
-  if (row.workspaceKind !== 'folder-workspace' && row.branch) {
-    parts.unshift(`branch ${row.branch}`)
+  const branch = visibleBranch(row)
+  if (row.workspaceKind !== 'folder-workspace' && branch) {
+    parts.unshift(`branch ${branch}`)
   }
   if (parts.length === 0) {
     return null
@@ -135,11 +146,28 @@ function agentLines(agent: RuntimeWorktreePsSummary['agents'][number], now: numb
   const address = agent.address ? ` (--terminal ${agent.address})` : ''
   const asked = oneLine(agent.prompt)
   const said = oneLine(agent.lastAssistantMessage)
+  const meta = agentMetaLine(agent)
   return [
     `agent ${agent.agentType ?? 'unknown'} ${state}${when ? `, ${when}` : ''}${address}`,
     ...(asked ? [`  last asked: ${asked}`] : []),
-    ...(said ? [`  last said: ${said}`] : [])
+    ...(said ? [`  last said: ${said}`] : []),
+    ...(meta ? [meta] : [])
   ]
+}
+
+function agentMetaLine(agent: RuntimeWorktreeAgentRow): string | null {
+  const parts: string[] = []
+  if (agent.kind) {
+    parts.push(`kind: ${agent.kind}`)
+  }
+  const task = agent.taskTitle?.replace(/\s+/g, ' ').trim()
+  if (task) {
+    parts.push(`task: ${task}`)
+  }
+  if (agent.dispatchId) {
+    parts.push(`dispatch: ${agent.dispatchId}`)
+  }
+  return parts.length ? `  ${parts.join('  ')}` : null
 }
 
 // Which workspace started which: a coordinator's own exchanges rarely say what its children work on.
@@ -167,7 +195,7 @@ function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>):
   const owner = row.botHome ? `home of bot ${row.bot}` : row.bot ? `under bot ${row.bot}` : null
   const active = ago(worktreePsLastActive(row), now)
   const header = [
-    `${row.displayName || row.branch}`,
+    `${row.displayName || visibleBranch(row)}`,
     `${row.repo}${row.workspaceKind === 'folder-workspace' ? ' (folder)' : ''}`,
     `host=${row.hostId ?? 'unverifiable'}`,
     ...(active ? [`active ${active}`] : []),
@@ -212,7 +240,7 @@ export function formatWorktreePs(
       : `No worktrees found.\n${scope}`
   }
   const names = new Map(
-    result.worktrees.map((row) => [row.worktreeId, row.displayName || row.branch])
+    result.worktrees.map((row) => [row.worktreeId, row.displayName || visibleBranch(row)])
   )
   const body = [
     ...result.worktrees.map((row) => formatRow(row, now, names)),
