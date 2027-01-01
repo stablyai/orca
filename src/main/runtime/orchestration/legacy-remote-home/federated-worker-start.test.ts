@@ -85,12 +85,11 @@ it('refuses a reviewer Task that enters the legacy path without an explicit role
     })
     await expect(
       startOnLegacy(fixture, { task: task.id }, fixture.db.tasks.getTask(task.id))
-    ).rejects.toMatchObject({
-      code: 'capability_unsupported',
-      message:
-        'Connected server legacy-server uses legacy federation, which cannot carry worker roles. This Task is already marked reviewer. Start locally or use a remote-owned server that supports worker roles. No effects were applied.'
-    })
+    ).rejects.toMatchObject({ code: 'capability_unsupported', data: { effectsApplied: false } })
     expect(fixture.db.db.prepare('SELECT COUNT(*) AS n FROM dispatch_contexts').get()).toEqual({
+      n: 0
+    })
+    expect(fixture.db.db.prepare('SELECT COUNT(*) AS n FROM worker_dispatches').get()).toEqual({
       n: 0
     })
   } finally {

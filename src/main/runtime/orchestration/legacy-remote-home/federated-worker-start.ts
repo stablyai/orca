@@ -56,8 +56,8 @@ function assertLegacyFederationCarriesRole(
   }
   // Legacy federation has no host Task or role projection, so a role it records here couldn't reach the server.
   const instruction =
-    params.kind === undefined
-      ? 'This Task is already marked reviewer. Start locally or use a remote-owned server that supports worker roles. No effects were applied.'
+    existingRole !== null && existingRole !== 'worker'
+      ? `This Task is already marked ${existingRole}. Start locally or use a remote-owned server that supports worker roles. No effects were applied.`
       : 'Start without --kind. No effects were applied.'
   throw new OrchestrationError(
     'capability_unsupported',
