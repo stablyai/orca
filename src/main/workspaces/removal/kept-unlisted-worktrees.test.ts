@@ -1,12 +1,21 @@
 // Deciding wrongly here deletes the tabs, terminal output and workspace links of a worktree that still exists.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { WorkspaceRemovalPart } from '../../runtime/workspaces/removal/workspace-removal-part'
+import type * as PathPresence from '../catalog/local-worktree-path-presence'
 import { pruneMetadataMissingFromAuthoritativeLocalScan } from '../catalog/authoritative-local-worktree-metadata-pruning'
 import { getLocalWorktreeScanGeneration } from '../catalog/local-worktree-scan-generation'
 import { pruneLineageForMissingRepoWorktrees } from '../catalog/worktree-lineage-pruning'
@@ -16,17 +25,37 @@ import {
   noteWorkspaceRemovedInOrca
 } from './workspaces-removed-in-orca'
 
-const drive = vi.hoisted((): { present: Set<string>; probed: string[] } => ({
+const drive = vi.hoisted((): { present: Set<string>; probed: string[]; realFs: boolean } => ({
   present: new Set(),
-  probed: []
+  probed: [],
+  realFs: false
 }))
-vi.mock('../catalog/local-worktree-path-presence', () => ({
-  localWorktreePathPresence: async (path: string) => {
-    const probed = path.replaceAll('\\', '/')
-    drive.probed.push(probed)
-    return drive.present.has(probed) ? 'directory' : 'missing'
+vi.mock('../catalog/local-worktree-path-presence', async (importOriginal) => {
+  const actual = await importOriginal<typeof PathPresence>()
+  return {
+    ...actual,
+    localWorktreePathPresence: async (path: string) => {
+      if (drive.realFs) {
+        return actual.localWorktreePathPresence(path)
+      }
+      const probed = path.replaceAll('\\', '/')
+      drive.probed.push(probed)
+      return drive.present.has(probed) ? 'directory' : 'missing'
+    },
+    localWorktreeDirectoryEmptiness: async (path: string) => {
+      if (drive.realFs) {
+        return actual.localWorktreeDirectoryEmptiness(path)
+      }
+      const probed = path.replaceAll('\\', '/')
+      drive.probed.push(probed)
+      if (!drive.present.has(probed)) {
+        return 'missing'
+      }
+      const prefix = probed.endsWith('/') ? probed : `${probed}/`
+      return [...drive.present].some((entry) => entry.startsWith(prefix)) ? 'nonempty' : 'empty'
+    }
   }
-}))
+})
 
 const DRIVE = 'C:/qamix/uc-c'
 const DISTRO = '\\\\wsl.localhost\\qarun\\home\\u\\qamix\\uc-in'
@@ -70,6 +99,7 @@ beforeEach(() => {
   record('in-distro', '/home/u/qamix/uc-in')
   drive.present = new Set(['C:/qamix', DRIVE, `${DRIVE}/.git`])
   drive.probed = []
+  drive.realFs = false
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
 })
 
@@ -172,16 +202,16 @@ it('keeps everything it cannot check', async () => {
   await expect(kept(DISTRO)).resolves.toEqual([id(DISTRO)])
 })
 
-it('lets go of a worktree removed with Git or in Orca, not from a present parent folder alone', async () => {
+it('lets go of a worktree removed with Git, by hand or in Orca', async () => {
   for (const name of ['on-drive', 'in-distro']) {
     rmSync(join(repo.path, '.git', 'worktrees', name), { recursive: true })
   }
-  drive.present = new Set(['C:/qamix'])
+  drive.present = new Set(['C:/qamix', 'C:/qamix/sibling'])
   await expect(kept(DRIVE, DISTRO)).resolves.toEqual([])
 
   mkdirSync(join(repo.path, '.git', 'worktrees', 'on-drive'), { recursive: true })
   record('on-drive', '/mnt/c/qamix/uc-c')
-  await expect(kept(DRIVE)).resolves.toEqual([id(DRIVE)])
+  await expect(kept(DRIVE)).resolves.toEqual([])
 
   drive.present.add(DRIVE).add(`${DRIVE}/.git`)
   noteWorkspaceRemovedInOrca(id(DRIVE))
@@ -205,7 +235,7 @@ it('keeps a published worktree whose tabs are not saved yet', async () => {
   await expect(kept()).resolves.toEqual([id(DRIVE)])
 })
 
-it('keeps worktrees of an unmounted macOS or Linux drive, even when the empty mount folder remains', async () => {
+it('keeps worktrees under a missing or empty mount folder, and drops a hand-deleted one beside another', async () => {
   const mount = join(root, 'mount')
   const paths = [join(mount, 'plain'), join(mount, 'relative')]
   record('on-drive', paths[0])
@@ -214,12 +244,34 @@ it('keeps worktrees of an unmounted macOS or Linux drive, even when the empty mo
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
     drive.present.clear()
     await expect(kept(...paths, join(mount, 'never-registered'))).resolves.toEqual(paths.map(id))
-    // An unmounted drive often leaves its empty mount folder behind; Git's records still hold the checkout.
     drive.present.add(mount)
     await expect(kept(...paths, join(mount, 'never-registered'))).resolves.toEqual(paths.map(id))
+    drive.present.add(join(mount, 'sibling'))
+    await expect(kept(...paths)).resolves.toEqual([])
   }
+  drive.present = new Set([mount])
   rmSync(join(repo.path, '.git', 'worktrees', 'in-distro'), { recursive: true })
   await expect(kept(...paths)).resolves.toEqual([id(paths[0])])
+})
+
+it('uses real directory emptiness so an empty mount folder keeps tabs while a sibling lets them go', async () => {
+  vi.restoreAllMocks()
+  drive.realFs = true
+  const mount = join(root, 'real-mount')
+  const direct = join(mount, 'wt-direct')
+  mkdirSync(mount)
+  record('on-drive', direct)
+  await expect(kept(direct, join(mount, 'never-registered'))).resolves.toEqual([id(direct)])
+  mkdirSync(join(mount, 'other-workspace'))
+  await expect(kept(direct)).resolves.toEqual([])
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    try {
+      chmodSync(mount, 0o111)
+      await expect(kept(direct)).resolves.toEqual([id(direct)])
+    } finally {
+      chmodSync(mount, 0o755)
+    }
+  }
 })
 
 it('changes nothing on other hosts and in folder projects', async () => {

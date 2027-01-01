@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -8,11 +8,15 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import { splitWorktreeId } from '#shared/worktree/id'
 import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
-import { localWorktreePathPresence } from '../catalog/local-worktree-path-presence'
+import {
+  localWorktreeDirectoryEmptiness,
+  localWorktreePathPresence
+} from '../catalog/local-worktree-path-presence'
 import { readWorktreeRecordPlaces } from './worktree-record-places'
 import { wasWorkspaceRemovedInOrca } from './workspaces-removed-in-orca'
 
 type Presence = typeof localWorktreePathPresence
+type ParentEmptiness = typeof localWorktreeDirectoryEmptiness
 
 /** Git reports worktrees on an unmounted drive, or written by the other Git on Windows, like deleted ones. */
 export function unlistedWorktreesNeedProof(repo: Repo): boolean {
@@ -28,7 +32,8 @@ export function unlistedWorktreesNeedProof(repo: Repo): boolean {
 export async function worktreesNotProvenRemoved(
   repo: Repo,
   unlistedIds: readonly string[],
-  presenceOf: Presence = localWorktreePathPresence
+  presenceOf: Presence = localWorktreePathPresence,
+  parentEmptinessOf: ParentEmptiness = localWorktreeDirectoryEmptiness
 ): Promise<string[]> {
   if (unlistedIds.length === 0 || !unlistedWorktreesNeedProof(repo)) {
     return []
@@ -37,6 +42,15 @@ export async function worktreesNotProvenRemoved(
   const recorded = async (path: string): Promise<boolean> => {
     records ??= readWorktreeRecordPlaces(repo.folderUpgradeGitRootPath ?? repo.path)
     return (await records)?.mayName(path) ?? true
+  }
+  const parentChecks = new Map<string, ReturnType<ParentEmptiness>>()
+  const parentEmptiness = (dir: string): ReturnType<ParentEmptiness> => {
+    let check = parentChecks.get(dir)
+    if (!check) {
+      check = parentEmptinessOf(dir)
+      parentChecks.set(dir, check)
+    }
+    return check
   }
   const kept = await Promise.all(
     unlistedIds.map(async (id) => {
@@ -49,7 +63,7 @@ export async function worktreesNotProvenRemoved(
         // Looking at a distro folder could start the distro; a mapped drive's record names another path.
         return parseWslUncPath(path) === null || recorded(path)
       }
-      return (await hasCheckoutOrUncheckable(id, path, presenceOf)) || recorded(path)
+      return (await folderProof(id, path, presenceOf, parentEmptiness)) ?? recorded(path)
     })
   )
   return unlistedIds.filter((_, index) => kept[index])
@@ -61,23 +75,36 @@ const HANGING_CHECK_REUSE_MS = 30_000
 const HANGING_CHECK_MS = 500
 const hangingUntilById = new Map<string, number>()
 
-/** True: still a checkout on disk, or can't tell. A missing or empty folder alone proves nothing. */
-async function hasCheckoutOrUncheckable(
+/** True: still a checkout, or can't tell. False: deleted. Null: the folder alone doesn't say. */
+async function folderProof(
   id: string,
   path: string,
-  presenceOf: Presence
-): Promise<boolean> {
+  presenceOf: Presence,
+  parentEmptinessOf: ParentEmptiness
+): Promise<boolean | null> {
   if (Date.now() < (hangingUntilById.get(id) ?? 0)) {
     return true
   }
   hangingUntilById.delete(id)
   const startedAt = Date.now()
+  const uncheckable = (): true => {
+    if (Date.now() - startedAt >= HANGING_CHECK_MS) {
+      hangingUntilById.set(id, Date.now() + HANGING_CHECK_REUSE_MS)
+    }
+    return true
+  }
   const marker = await presenceOf(join(path, '.git'))
-  if (marker === 'missing') {
-    return false
+  if (marker !== 'missing') {
+    return marker === 'unknown' ? uncheckable() : true
   }
-  if (marker === 'unknown' && Date.now() - startedAt >= HANGING_CHECK_MS) {
-    hangingUntilById.set(id, Date.now() + HANGING_CHECK_REUSE_MS)
+  const folder = await presenceOf(path)
+  if (folder === 'unknown') {
+    return uncheckable()
   }
-  return true
+  if (folder !== 'missing') {
+    return null
+  }
+  // A missing or empty parent folder looks like an unmounted drive; only a non-empty parent proves deletion.
+  const parent = await parentEmptinessOf(dirname(path))
+  return parent === 'unknown' ? uncheckable() : parent === 'nonempty' ? false : null
 }
