@@ -157,12 +157,22 @@ export function MentionTextarea({
         }}
         onClick={(event) => syncMentionQuery(event.currentTarget)}
         onKeyUp={(event) => {
-          if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(event.key)) {
+          // Releasing the submit shortcut must not reopen the list it closed.
+          const releasesModifier = event.key === 'Meta' || event.key === 'Control'
+          if (
+            !['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(event.key) &&
+            !(releasesModifier && mentionQuery === null)
+          ) {
             syncMentionQuery(event.currentTarget)
           }
         }}
         onBlur={() => setMentionQuery(null)}
         onKeyDown={(event) => {
+          if (isScreenSubmitShortcut(event)) {
+            setMentionQuery(null)
+            onKeyDown?.(event)
+            return
+          }
           if (showSuggestions && (suggestions.length > 0 || event.key === 'Escape')) {
             if (event.key === 'ArrowDown') {
               event.preventDefault()
@@ -174,7 +184,7 @@ export function MentionTextarea({
               setActiveIndex((current) => (current - 1 + suggestions.length) % suggestions.length)
               return
             }
-            if ((event.key === 'Enter' || event.key === 'Tab') && !isScreenSubmitShortcut(event)) {
+            if (event.key === 'Enter' || event.key === 'Tab') {
               event.preventDefault()
               insertMention(suggestions[activeIndex] ?? suggestions[0])
               return
