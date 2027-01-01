@@ -108,7 +108,7 @@ export async function assertNoWorktreeInsideCompanion({
     })
     if (location && isWorktreePathDescendant(location, root)) {
       throw new CheckoutIdentityRefusal(
-        `${displayName} contains another worktree at ${nested}. Move or remove it with Git, then delete the workspace again.`
+        `Refusing to delete workspace because ${displayName} contains another registered worktree: ${nested}`
       )
     }
   }

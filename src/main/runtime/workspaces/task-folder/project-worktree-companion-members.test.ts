@@ -402,7 +402,7 @@ describe('cleanupCompanionMembersForWorktree', () => {
     git(checkout, 'worktree', 'add', '-b', 'helper', nested)
     const unsaved = path.join(nested, 'unsaved.txt')
     await fs.writeFile(unsaved, 'only copy')
-    const refusal = `web contains another worktree at ${nested}`
+    const refusal = `web contains another registered worktree: ${nested}`
 
     await expect(checkClean()).rejects.toThrow(refusal)
     await expect(remove({ force: true })).rejects.toThrow(refusal)
@@ -416,7 +416,9 @@ describe('cleanupCompanionMembersForWorktree', () => {
     await fs.writeFile(registration, `${alias}/agents/helper/.git\n`)
     await fs.chmod(worktreesDir, 0)
     try {
-      await expect(remove({ force: true })).rejects.toThrow('web contains another worktree at')
+      await expect(remove({ force: true })).rejects.toThrow(
+        'web contains another registered worktree:'
+      )
     } finally {
       await fs.chmod(worktreesDir, 0o755)
       await fs.writeFile(registration, registered)
