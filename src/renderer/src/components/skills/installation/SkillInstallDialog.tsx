@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
@@ -145,16 +145,16 @@ export function SkillInstallDialog({
 
   /** Skip the paste step while a caller-supplied link resolves, until preview or error arrives. */
   const resolvingInitialLink = initialLinkPending && !preview && !error
+  const activeShareId = preview?.shareId ?? parseSkillShareId(link)
 
   useEffect(() => {
     if (!open || !pendingSkillShareId) {
       return
     }
-    const activeShareId = preview?.shareId ?? parseSkillShareId(link)
     if (pendingSkillShareId === activeShareId) {
       appStoreActions.clearPendingSkillShare()
     }
-  }, [link, open, pendingSkillShareId, preview?.shareId])
+  }, [activeShareId, open, pendingSkillShareId])
 
   // A supplied link opens directly on review rather than asking the user to paste it again.
   useEffect(() => {
@@ -312,6 +312,19 @@ export function SkillInstallDialog({
             (providerChoice.size !== defaultProviders.size ||
               [...providerChoice].some((id) => !defaultProviders.has(id)))))
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => hasUnsavedDraft)
+
+  const yieldToPendingShare = useEffectEvent((): void => {
+    const installing = bundleBusy || (busy && preview !== null)
+    if (pendingSkillShareId !== activeShareId && !installing && !hasUnsavedDraft) {
+      close()
+    }
+  })
+  // Checked only when a link arrives, so an install that finishes later keeps its result on screen.
+  useEffect(() => {
+    if (open && pendingSkillShareId) {
+      yieldToPendingShare()
+    }
+  }, [open, pendingSkillShareId])
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && !bundleBusy && close()}>
