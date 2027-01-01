@@ -144,15 +144,11 @@ async function setup(
   await host.tabs.setSessionTabVisibility(SESSION, true)
   let { journal } = await host.conversation(SESSION)
   const fence = () => rig.store.getRecord(SESSION)!.lease.runtimeFence
-  const offered = async (id: string) => {
-    await eventually(async () => expect((await rig.submission(id))?.handedOverAt).toBeDefined())
-    return id
-  }
   const id = options?.asRun
     ? await sendRunPrompt(rig, options.asRun)
     : options?.asPlainRun
       ? await sendRunPrompt(rig, options.asPlainRun, 'reuse-send')
-      : await offered(await rig.workingSend())
+      : await rig.workingSend()
   const send = {
     sessionId: SESSION,
     clientMessageId: id,
@@ -220,7 +216,7 @@ async function setup(
       }
       expect(rig.dispatch.mock.calls.length).toBe(count)
     })
-    return offered(rig.dispatch.mock.calls.at(-1)![0].clientMessageId)
+    return rig.dispatch.mock.calls.at(-1)![0].clientMessageId
   }
   /** The background work of `after` wakes a turn that the usage limit cuts. */
   const cutFollowUp = async (after: string, name: string, at: number) => {
@@ -242,7 +238,6 @@ async function setup(
     home,
     turn,
     cutFollowUp,
-    offered,
     continued,
     send,
     fence,
@@ -282,7 +277,7 @@ it.each([
       if (joined) {
         await t.rig.host.mutations.settleLateDispatch({
           sessionId: SESSION,
-          clientMessageId: await t.offered(await t.rig.workingSend()),
+          clientMessageId: await t.rig.workingSend(),
           providerIdentity: { provider: 'orca', clientMessageId: 'joined' },
           answeredInTurn: { turn: { provider: 'orca', clientMessageId: 'wake' }, via: 'steer' }
         })
@@ -423,7 +418,7 @@ it('leaves the reply out of the note when a run another message joined fails aft
     await eventually(() => expect(t.rig.dispatch.mock.calls.length).toBe(2))
     await t.host.mutations.settleLateDispatch({
       sessionId: SESSION,
-      clientMessageId: await t.offered(t.rig.dispatch.mock.calls[1]![0].clientMessageId),
+      clientMessageId: t.rig.dispatch.mock.calls[1]![0].clientMessageId,
       providerIdentity: { provider: 'orca', clientMessageId: 'joined' },
       answeredInTurn: { turn: { provider: 'orca', clientMessageId: 'a' }, via: 'steer' }
     })

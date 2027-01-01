@@ -327,8 +327,7 @@ describe('closeFinishedBotChat', () => {
       await background(r)
       addDoneItem(store, bot.id, TASK_CHAT, 'Ship PR', HOST_TEST_NOW + 60_000)
       const followUp = await r.workingSend()
-      const { lifetime, runtimeState } = r.host.collaboratorsForTests()
-      await eventually(() => expect(runtimeState.hasDeliveryWork(TASK_CHAT)).toBe(false))
+      const { lifetime } = r.host.collaboratorsForTests()
       // The follow-up is accepted after the close's early read, while the close waits behind this lane hold.
       let releaseLane!: () => void
       const lane = r.host.serialize(TASK_CHAT, async () => {

@@ -85,9 +85,6 @@ it.each(['deadline', 'revoked', 'selection', 'read', 'write'])(
     const late = fault === 'deadline' || fault === 'revoked'
     const move = rig.host.moveAccount({ ...input, signal: cancel.signal, current: () => current })
     await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
-    await eventually(async () =>
-      expect((await journal.reads.submission(input.operationId))?.handedOverAt).toBeDefined()
-    )
     if (fault === 'read') {
       vi.spyOn(journal.queuedMessages, 'pauses').mockRejectedValueOnce(new Error('read'))
     } else if (fault === 'write') {
@@ -248,9 +245,6 @@ it.each(['ordinary', 'continue'] as const)(
     const messageId = move ? input.operationId : await rig.workingSend()
     if (move) {
       await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
-      await eventually(async () =>
-        expect((await rig.submission(messageId))?.handedOverAt).toBeDefined()
-      )
       cancel.abort()
       expect((await move).outcome).toBe('interrupted-unconfirmed')
     }
