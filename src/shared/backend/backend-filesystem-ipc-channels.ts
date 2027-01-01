@@ -43,6 +43,7 @@ export const FILESYSTEM_WRITE_CHANNELS = [
   'fs:importExternalPaths',
   'fs:stageExternalPathsForRuntimeUpload',
   'fs:uploadExternalFileToRuntime',
+  'fs:cancelRuntimeUpload',
   'fs:resolveDroppedPathsForAgent',
   'fs:uploadPathsToAgentSessionAttachments',
   'fs:abortAgentSessionAttachmentUpload'
@@ -75,7 +76,7 @@ export const BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS = [
   'fs:importExternalPaths'
 ] as const
 
-/** All 15 local/WSL write, mutation, attachment upload, and dropped-path invoke channels. */
+/** All 16 local/WSL write, mutation, attachment upload, and dropped-path invoke channels. */
 const BACKEND_FILESYSTEM_WRITE_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_WRITE_CHANNELS,
   ...FILESYSTEM_DROP_CHANNELS
@@ -193,5 +194,6 @@ export const BACKEND_FILESYSTEM_HOST_SEND_CHANNELS = [
   'fs:watchPaused',
   'fs:fileChanged',
   'fs:localLogTailChanged',
-  'agentSessionAttachment:uploadProgress'
+  'agentSessionAttachment:uploadProgress',
+  'fs:runtimeUploadProgress'
 ] as const
