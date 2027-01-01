@@ -5,9 +5,12 @@ import type { Bot } from '#shared/bot-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { BotSidebarEntry } from './BotSidebarEntry'
 
-let collapsed = true
-const toggleCollapsedGroup = vi.fn(() => {
-  collapsed = false
+const harness = vi.hoisted(() => {
+  const value = { collapsed: true, toggleCollapsedGroup: vi.fn() }
+  value.toggleCollapsedGroup.mockImplementation(() => {
+    value.collapsed = false
+  })
+  return value
 })
 
 vi.mock('./BotRow', () => ({
@@ -79,17 +82,17 @@ vi.mock('../../hosts/bot-window-scope', () => ({
   useBotEntryShortcutWorkersLifecycle: () => {},
   useBotExpandedShortcutWorkersReport: () => {}
 }))
-vi.mock('@/store/actions', () => ({ appStoreActions: { toggleCollapsedGroup } }))
+vi.mock('@/store/actions', () => ({ appStoreActions: { toggleCollapsedGroup: harness.toggleCollapsedGroup } }))
 vi.mock('@/store', () => ({
   useAppStore: Object.assign(
     (selector: (state: { collapsedGroups: { has: () => boolean } }) => unknown) =>
-      selector({ collapsedGroups: { has: () => collapsed } }),
-    { getState: () => ({ collapsedGroups: { has: () => collapsed } }) }
+      selector({ collapsedGroups: { has: () => harness.collapsed } }),
+    { getState: () => ({ collapsedGroups: { has: () => harness.collapsed } }) }
   )
 }))
 vi.mock('@/store/use-app-store-keys', () => ({
   useAppStoreKey: (key: string, selector: (value: unknown) => unknown) =>
-    selector(key === 'collapsedGroups' ? { has: () => collapsed } : true)
+    selector(key === 'collapsedGroups' ? { has: () => harness.collapsed } : true)
 }))
 vi.mock('../../chat-tree/use-bot-chat-tree', () => ({
   useBotOwnChatTree: () => ({
@@ -106,8 +109,8 @@ vi.mock('../../chat-tree/use-bot-chat-tree', () => ({
 
 afterEach(() => {
   cleanup()
-  collapsed = true
-  toggleCollapsedGroup.mockClear()
+  harness.collapsed = true
+  harness.toggleCollapsedGroup.mockClear()
 })
 
 const bot: Bot = {
@@ -152,7 +155,7 @@ it('uses the row chevron to expand the existing inline chat tree below the BotRo
   expect(screen.queryByTestId('bot-sidebar-chat-list')).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Expand bot' }))
-  expect(toggleCollapsedGroup).toHaveBeenCalledTimes(1)
+  expect(harness.toggleCollapsedGroup).toHaveBeenCalledTimes(1)
 
   view.rerender(<BotSidebarEntry bot={bot} home={home} isActive={false} onOpen={() => {}} />)
   expect(screen.getByTestId('bot-sidebar-chat-list')).toBeTruthy()
