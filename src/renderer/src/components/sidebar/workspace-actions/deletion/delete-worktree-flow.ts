@@ -23,6 +23,7 @@ import {
   isConfirmedWorktree,
   resolveWorktreeBatchDeleteTargets,
   toWorktreeDeleteIdentities,
+  withShownCheckout,
   type WorktreeBatchDeleteOptions,
   type WorktreeDeleteIdentity,
   type WorktreeDeleteOptions
@@ -63,12 +64,13 @@ export function runSelectedWorktreeDelete(
 export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOptions = {}): void {
   const state = useAppStore.getState()
   // Qualify row actions by host; an unqualified id shared by two hosts resolves to nothing, never the first copy.
-  const target = getWorktreeOnHostFromState(state, worktreeId, options.expectedHostId) ?? null
+  const row = getWorktreeOnHostFromState(state, worktreeId, options.expectedHostId) ?? null
   const { expectedIdentity } = options
-  if (!target || (expectedIdentity && !isConfirmedWorktree(target, expectedIdentity))) {
+  if (!row || (expectedIdentity && !isConfirmedWorktree(row, expectedIdentity))) {
     refuseMissingWorktree(worktreeId)
     return
   }
+  const target = withShownCheckout(row, expectedIdentity)
   if (target.isMainWorktree) {
     const repo = findRepoForHost(state.repos, target.repoId, {
       hostId: target.hostId,

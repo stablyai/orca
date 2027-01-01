@@ -26,11 +26,23 @@ export async function previewNestedWorktreeRemoval(
     if (!preview) {
       throw new Error(unsupportedMessage)
     }
-    return preview({ worktreeId: target.id, hostId })
+    return withShownParent(await preview({ worktreeId: target.id, hostId }), target)
   }
   const runtimeHostId = qualifyRuntimeCallHost(runtimeTarget, hostId)
-  return callRuntimeRpc(runtimeTarget, 'worktree.previewNestedRemoval', {
+  const plan = await callRuntimeRpc(runtimeTarget, 'worktree.previewNestedRemoval', {
     worktree: toRuntimeWorktreeSelector(target.id),
     ...(runtimeHostId ? { hostId: runtimeHostId } : {})
   })
+  return withShownParent(plan, target)
+}
+
+/** The parent comes last. A slow disk can leave its id out of the plan; the one shown still names it. */
+function withShownParent(
+  plan: GitWorktreeInfo[],
+  { checkoutId }: WorktreeRemovalTarget
+): GitWorktreeInfo[] {
+  const parent = plan.at(-1)
+  return parent && !parent.checkoutId && checkoutId
+    ? [...plan.slice(0, -1), { ...parent, checkoutId }]
+    : plan
 }

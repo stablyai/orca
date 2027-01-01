@@ -21,6 +21,7 @@ import { useWorkspaceSpaceDecisionProjection } from '../decisions/use-workspace-
 import { useWorkspaceSpaceGitRefreshAction } from '../decisions/use-workspace-space-git-refresh-action'
 import { useWorkspaceSpaceManagerProjection } from './use-workspace-space-manager-projection'
 import { getWorkspaceSpaceWorktreeIdentity } from './workspace-space-delete-selection'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { blockRemovalForUnsavedFilesInAnyWindow } from '../../../sidebar/workspace-actions/deletion/removal-unsaved-files'
 
 export function useWorkspaceSpaceManagerPanel() {
@@ -209,6 +210,10 @@ export function useWorkspaceSpaceManagerPanel() {
           worktree.executionHostId ?? undefined
         )
       const storeRow = currentRow()
+      const refused = getDeleteStateForWorktreeHost(
+        { id: worktree.worktreeId, hostId: worktree.executionHostId ?? undefined },
+        useAppStore.getState().deleteStateByWorktreeId
+      )
       forceDeleteChecksRef.current.add(identity)
       // Why: this retry has no list of its own, so edits made since the first attempt refuse it.
       const blocked = await blockRemovalForUnsavedFilesInAnyWindow(
@@ -228,7 +233,7 @@ export function useWorkspaceSpaceManagerPanel() {
         {
           id: worktree.worktreeId,
           executionHostId: worktree.executionHostId ?? null,
-          checkoutId: storeRow?.checkoutId ?? null
+          checkoutId: refused?.checkoutId ?? storeRow?.checkoutId ?? null
         },
         true,
         { allowUnverifiedPtyStop: true }

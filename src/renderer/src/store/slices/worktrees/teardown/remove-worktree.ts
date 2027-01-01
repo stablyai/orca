@@ -175,6 +175,7 @@ export function createRemoveWorktree(
             error,
             canForceDelete: forceDeleteReason !== null,
             forceDeleteReason,
+            ...(removalTarget.checkoutId ? { checkoutId: removalTarget.checkoutId } : {}),
             ...(canWaiveArchiveHook ? { canWaiveArchiveHook: true } : {}),
             ...(wslOfflineDistro ? { wslOfflineDistro } : {}),
             ...(locked ? { lockReason: getLockedWorktreeRemovalReason(error) } : {})
