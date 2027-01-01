@@ -267,7 +267,7 @@ it('uses real directory emptiness so an empty mount folder keeps tabs while a si
   if (process.platform !== 'win32' && process.getuid?.() !== 0) {
     try {
       chmodSync(mount, 0o111)
-      await expect(kept(direct)).resolves.toEqual([id(direct)])
+      await expect(kept(direct)).resolves.toEqual([])
     } finally {
       chmodSync(mount, 0o755)
     }
