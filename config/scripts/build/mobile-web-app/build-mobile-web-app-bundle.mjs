@@ -212,6 +212,24 @@ const expoTypeGlobalsPlugin = {
   }
 }
 
+// Expo's server and Metro-dev branches, which the page never runs, use a direct eval. That one can read every
+// name in its chunk, so the minifier shortened none of the boot chunk's; an indirect one sees only globals.
+const expoIndirectEvalPlugin = {
+  name: 'orca-expo-indirect-eval',
+  setup(build) {
+    build.onLoad(
+      {
+        filter:
+          /[\\/](?:expo-modules-core[\\/]build[\\/]uuid[\\/]uuid\.web|expo[\\/]build[\\/]async-require[\\/]fetchThenEvalJs)\.js$/
+      },
+      async (args) => ({
+        contents: (await readFile(args.path, 'utf8')).replace('return eval(', 'return (0, eval)('),
+        loader: 'js'
+      })
+    )
+  }
+}
+
 // Render checks bundle components on their own; share the page's module shims so they resolve alike.
 export const mobileWebRenderCheckPlugins = [lucideBarrelPlugin, reactNativeSvgWebPlugin]
 
@@ -294,6 +312,7 @@ export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
       routeManifestPlugin(renderMobileWebAppRouteManifest(routes), routes),
       lucideBarrelPlugin,
       expoTypeGlobalsPlugin,
+      expoIndirectEvalPlugin,
       reactNativeSvgWebPlugin,
       hairlineDevicePixelPlugin,
       packageBuildPlugin,
@@ -419,6 +438,19 @@ function assertNoZodLocaleTables(metafile) {
   }
 }
 
+// A direct eval can read any name in its chunk, so the minifier keeps them all: one cost the boot chunk ~280 KB.
+function assertNoDirectEval(outputFiles) {
+  const found = outputFiles
+    .filter(({ path }) => isScriptOutput(path))
+    .map(({ text }) => /.{0,80}(?<![.\w$])eval\(.{0,40}/.exec(text)?.[0])
+    .find(Boolean)
+  if (found) {
+    throw new Error(
+      `[build-mobile-web-app-bundle] a direct eval reached the page (${found}); call it as \`(0, eval)(…)\` so names still minify`
+    )
+  }
+}
+
 function entryOutput(metafile) {
   const path = Object.keys(metafile.outputs).find(
     (output) => basename(output) === `${ENTRY_CHUNK_NAME}.js`
@@ -450,6 +482,7 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   await assertRoutesCarryNoSynchronousExports(routes)
   const result = await buildMobileWebAppScripts(routes)
   assertNoZodLocaleTables(result.metafile)
+  assertNoDirectEval(result.outputFiles)
   const entryOutputPath = entryOutput(result.metafile)
   const outputFiles = bannerOnlyWhereScriptsRunFirst(result.metafile, result.outputFiles)
   const renamed = renameOutputsByContent(result.metafile, outputFiles)
