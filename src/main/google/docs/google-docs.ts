@@ -228,21 +228,19 @@ export async function replaceInDoc(
       continue
     }
     const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
-    const literal = await preview.find(pair.old)
-    const unescaped = unescapeCellPipes(pair.old)
-    const resolved =
-      unescaped === pair.old ? undefined : await preview.find(unescaped, literal.found)
-    // Google replaces globally, so a copied cell must not also target unrelated text.
-    if (resolved?.cellCount && (literal.count || resolved.count !== resolved.cellCount)) {
-      problems.push(
-        `${label} is ambiguous between table and literal text. Quote more surrounding text.`
-      )
-      continue
+    let target = pair
+    let match = await preview.find(pair.old)
+    if (match.count === 0 && pair.old.includes('\\|')) {
+      const cellPair = { old: unescapeCellPipes(pair.old), new: unescapeCellPipes(pair.new) }
+      const cellMatch = await preview.find(cellPair.old)
+      // Google replaces every match, so this form must occur only where `docs read` escapes it.
+      if (cellMatch.count > 0 && cellMatch.found.every(({ text }) => text.inCell)) {
+        target = cellPair
+        match = cellMatch
+      }
     }
-    const { needle, count, found } = resolved?.cellCount ? resolved : literal
-    const breaks =
-      (await preview.spansBreak(pair.old)) ||
-      (unescaped !== pair.old && (await preview.spansBreak(unescaped)))
+    const { count, found } = match
+    const breaks = await preview.spansBreak(target.old)
     if (breaks && (count === 0 || !args.all)) {
       problems.push(spansBreak)
     } else if (count === 0) {
@@ -255,7 +253,7 @@ export async function replaceInDoc(
       // Suggest mode: how Google matches later pairs against pending suggestions is unverified.
       !args.suggest &&
       index < args.pairs.length - 1 &&
-      !(await preview.replace(found, pair.new))
+      !(await preview.replace(found, target.new))
     ) {
       // Later pairs can't be checked without this one.
       problems.push(
@@ -264,7 +262,7 @@ export async function replaceInDoc(
       break
     }
     requests.push({
-      replaceAllText: { containsText: { text: needle, matchCase }, replaceText: pair.new }
+      replaceAllText: { containsText: { text: target.old, matchCase }, replaceText: target.new }
     })
   }
   if (problems.length > 0) {

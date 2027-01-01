@@ -60,47 +60,29 @@ export async function createDocReplacementPreview(
   const maxCodeUnits = Math.max(MAX_CODE_UNITS, size)
 
   return {
-    async find(needle: string, literals: readonly FoundText[] = []) {
+    async find(needle: string): Promise<{ count: number; found: FoundText[] }> {
       const foldedNeedle = fold(needle)
       const found: FoundText[] = []
-      let literalIndex = 0
       let count = 0
-      let cellCount = 0
       for (const text of foldedNeedle ? texts : []) {
         if (yieldDue(text.folded.length + STEP_UNITS)) {
           await pause()
         }
-        const literal = literals[literalIndex]?.text === text ? literals[literalIndex++] : undefined
-        let range = 0
         const starts: number[] = []
         let at = text.folded.indexOf(foldedNeedle)
         while (at !== -1) {
-          const end = at + foldedNeedle.length
-          if (literal) {
-            while (
-              range < literal.starts.length &&
-              literal.starts[range] + literal.foldedNeedle.length < end
-            ) {
-              range++
-            }
-          }
-          if (!literal || range === literal.starts.length || literal.starts[range] > at) {
-            starts.push(at)
-          }
+          starts.push(at)
           if (yieldDue(STEP_UNITS)) {
             await pause()
           }
-          at = text.folded.indexOf(foldedNeedle, end)
+          at = text.folded.indexOf(foldedNeedle, at + foldedNeedle.length)
         }
         if (starts.length > 0) {
           found.push({ foldedNeedle, text, starts })
           count += starts.length
-          if (text.inCell) {
-            cellCount += starts.length
-          }
         }
       }
-      return { needle, count, cellCount, found }
+      return { count, found }
     },
 
     /** Whether `docs read` shows `needle` somewhere one of its `<br>` is a cell's line break. */

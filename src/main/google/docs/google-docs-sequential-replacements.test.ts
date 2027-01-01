@@ -69,11 +69,11 @@ it('replaces a copied table pipe in both the preview and the saved cell', async 
   await replaceInDoc(document.api, {
     ref: 'document-123456789012345',
     pairs: [
-      { old: 'red\\|blue', new: 'green' },
-      { old: 'green', new: 'green|blue' }
+      { old: 'red\\|blue', new: 'red\\|green' },
+      { old: 'red\\|green', new: 'teal\\|green' }
     ]
   })
-  expect(document.saved()).toBe('green|blue\n')
+  expect(document.saved()).toBe('teal|green\n')
 })
 
 it('replaces a literal escaped pipe inside a table cell', async () => {
@@ -85,15 +85,15 @@ it('replaces a literal escaped pipe inside a table cell', async () => {
   expect(document.saved()).toBe('Ship\n')
 })
 
-it('refuses a copied table pipe that also matches literal body text without writing', async () => {
-  const document = documentApi('red\\|blue\n', 'red|blue\n')
+it('refuses a copied table pipe whose cell text also occurs outside a table without writing', async () => {
+  const document = documentApi('red|blue\n', 'red|blue\n')
   await expect(
     replaceInDoc(document.api, {
       ref: 'document-123456789012345',
       pairs: [{ old: 'red\\|blue', new: 'green' }]
     })
   ).rejects.toThrow('Nothing changed.')
-  expect(document.saved()).toBe('red\\|blue\nred|blue\n')
+  expect(document.saved()).toBe('red|blue\nred|blue\n')
 })
 
 const refused: {
