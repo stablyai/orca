@@ -190,7 +190,7 @@ export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   /** On `notSignedIn`: the agent that was not signed in. */
   agent?: string
   account?: AgentSessionAccountKind
-  /** Provider diagnostic, rejected model/plugin identity, or the host error on `launchPreparationFailed`; never Orca's sentence. */
+  /** Provider diagnostic, rejected model/plugin identity, or the host error on `launchPreparationFailed`; Orca's sentence only there, for `person`. */
   detail?: ProviderDiagnostic
   /** On `restartFailed` and `startFailed`: the refusal that kept the agent from starting. On
    *  `commandRefused`: the refusal that kept the command from running. */

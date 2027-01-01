@@ -13,6 +13,7 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isAgentSessionCreateAdmissionRefusal } from '../../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
 import { AgentConversationCopyError } from '../../../../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import { botAccountErrorOf } from '../../../../../bots/accounts/bot-account-error'
 import { wslOfflineOf } from '../../../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { tuiAgentDisplayName } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { wslBridgeOfflineSentence } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
@@ -75,6 +76,14 @@ function precommitRefusal(error: unknown, agent?: string): AgentSessionWireRefus
   const offline = wslOfflineDetails(error)
   if (offline) {
     return refuse('agent_session_operation_invalid', offline, offlineSentence(error))
+  }
+  const account = botAccountErrorOf(error)
+  if (account) {
+    return refuse(
+      'agent_session_operation_invalid',
+      { reason: 'launchPreparationFailed' },
+      account.message
+    )
   }
   const code = wireRefusalCode(error)
   if (code) {

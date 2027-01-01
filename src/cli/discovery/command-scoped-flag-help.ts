@@ -19,6 +19,10 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'bot set': {
+    account:
+      "--account <provider>=<id|email|name|default>  Saved account the bot and its workers run on; default follows the computer's selection"
+  },
   'bot change': {
     file: '--file soul|memory     What to change; also accepted positionally',
     old: "--old <lines>          Whole lines to change or remove, as they stand there; --old='---' for a line that starts with --",

@@ -38,6 +38,7 @@ import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareCodeWorkTip } from './start/worker-code-work-tip'
+import { assertWorkerKeepsBotAccount } from './start/worker-bot-account'
 import { handoffOfWorkerStart } from './start/worker-handoff-link'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
 
@@ -121,6 +122,12 @@ export async function startWorker(
         })
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
+    assertWorkerKeepsBotAccount(runtime, {
+      agent: params.agent ?? null,
+      from: params.from,
+      callerSession: orchestrationCaller,
+      place: 'server'
+    })
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
     const receipt = await startFederatedWorker({
       params: linkedParams,
@@ -312,6 +319,7 @@ export async function prepareWorkerStart(
       reopen,
       reopensTerminal,
       retainedChat,
+      reopensChat,
       earlierWork,
       ...launchPlacement
     } = placement
@@ -319,7 +327,7 @@ export async function prepareWorkerStart(
       .filter(Boolean)
       .join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
-    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, earlierWork }
+    followUp = { ...followUp, reopen, reopensTerminal, retainedChat, reopensChat, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
     params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)

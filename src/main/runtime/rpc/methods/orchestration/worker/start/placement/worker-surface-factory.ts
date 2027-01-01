@@ -84,6 +84,12 @@ export function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
+      // A new workspace settles chat or terminal only now, past the check made before the start.
+      args.runtime.parts.chatHost.botSessionAccounts.assertStartable(
+        agent,
+        { dispatchId: args.dispatchId },
+        'terminal'
+      )
       recordSurfaceStage(args, worktreeId)
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       if (args.mode.mode === 'structured') {

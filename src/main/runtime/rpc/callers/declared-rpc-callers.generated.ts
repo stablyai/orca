@@ -330,6 +330,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.access.decide': CALLERS_1,
   'bots.access.list': CALLERS_1,
   'bots.access.redeem': CALLERS_1,
+  'bots.accounts.list': CALLERS_1,
   'bots.activity': CALLERS_10,
   'bots.agentChoices': CALLERS_5,
   'bots.asks': CALLERS_0,

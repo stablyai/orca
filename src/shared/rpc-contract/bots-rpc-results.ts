@@ -14,6 +14,7 @@ import type {
   BotToolProblem,
   BotTools
 } from '../bot-tools'
+import type { BotAccountProviderChoice } from '../bots/settings/bot-accounts'
 import type { BotChatTreeRead } from '../bots/chat-tree/bot-chat-tree'
 import type { BotChatCloseOutcome, BotChatRow } from '../bots/chats/bot-chat-row'
 import type { BotChatSearchResult } from '../bots/chats/bot-chat-search'
@@ -140,6 +141,7 @@ export type BotRpcResults = {
   'bots.access.decide': BotSlackResult<undefined>
   'bots.access.list': BotSlackResult<ConnectorAccessRequest[]>
   'bots.access.redeem': BotAccessRedeemOutcome
+  'bots.accounts.list': { providers: BotAccountProviderChoice[] }
   'bots.wishes.list': BotWish[]
   'bots.wishes.show': BotWishPage
   'bots.wishes.soulHistory': { rows: BotMemoryHistoryView[] }

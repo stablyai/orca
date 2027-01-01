@@ -34,6 +34,7 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
     | 'usageLimitAutoContinue'
     | 'logger'
     | 'launchAccountHome'
+    | 'chosenAccounts'
     | 'ephemeralSession'
     | 'isBotHome'
     | 'chatPaused'

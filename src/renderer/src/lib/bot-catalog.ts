@@ -11,6 +11,7 @@ import {
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
+import { withBotAccount } from '#shared/bots/settings/bot-accounts'
 import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { BOT_DELETE_REPLY_TIMEOUT_MS } from '#shared/bots/deletion/bot-delete-reply-timeout'
 import {
@@ -351,9 +352,14 @@ export async function createBot(
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
+  const { account, ...fields } = updates
+  const shown = ({ accounts }: Bot) =>
+    account
+      ? { ...fields, accounts: withBotAccount(accounts, account.provider, account.account) }
+      : fields
   publish(
     readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
+      entry.id === target.id ? applyBotUpdates(entry, shown(entry)) : entry
     ),
     undefined,
     hostId
@@ -371,6 +377,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
       ...(updates.questions !== undefined && { questions: before?.questions }),
+      ...(account && { accounts: before?.accounts }),
       ...(updates.paused !== undefined && before && { paused: before.paused })
     }
     publish(

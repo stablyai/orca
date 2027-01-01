@@ -208,12 +208,19 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
     abort: AbortController
   ): Promise<void> {
     const turnId = turn.turnId
-    const stillCurrent = (): boolean =>
-      !this.disposed &&
-      !abort.signal.aborted &&
-      this.deps.isEnabled() &&
-      this.readers.has(sessionId) &&
-      state.sourceTurnId === turnId
+    const stillCurrent = (): boolean => {
+      if (
+        this.disposed ||
+        abort.signal.aborted ||
+        !this.deps.isEnabled() ||
+        !this.readers.has(sessionId) ||
+        state.sourceTurnId !== turnId
+      ) {
+        return false
+      }
+      const current = this.deps.getRecord(sessionId)
+      return !current || !this.deps.hasOwnAccount(current)
+    }
 
     let slotHeld = false
     try {

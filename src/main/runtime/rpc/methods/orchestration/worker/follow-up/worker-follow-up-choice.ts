@@ -58,6 +58,7 @@ export type WorkerFollowUpPlacement = {
   earlierWork?: string
   reopen?: WorkerFollowUp['reopen']
   retainedChat?: WorkerFollowUp['retainedChat']
+  reopensChat?: WorkerFollowUp['reopensChat']
 }
 
 export async function chooseWorkerFollowUpPlacement(
@@ -118,6 +119,7 @@ export async function chooseWorkerFollowUpPlacement(
     return {
       delivery: 'reopened',
       worktreeId,
+      reopensChat: handle,
       ...(chatAgent && (isTuiAgent(chatAgent) || customAcpLaunchSpecFor(chatAgent))
         ? { agent: chatAgent }
         : {}),

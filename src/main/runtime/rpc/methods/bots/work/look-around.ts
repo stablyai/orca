@@ -22,6 +22,7 @@ import {
 } from '../../../../../bots/look-around/bot-look-around-seen'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { runtimeLookAroundRunner } from '../../../../../bots/look-around/bot-look-around-runtime'
+import { withoutBotAccounts } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { noteInChat } from '../../../../../bots/chats/bot-chat-status-line'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { botById } from '../access/caller-bot'
@@ -79,7 +80,7 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   })
   const change = lookAroundChangeText(before, botLookAround(saved))
   noteInChat(caller, change)
-  return { bot: saved, change }
+  return { bot: withoutBotAccounts(context, saved), change }
 }
 
 export const BOT_LOOK_AROUND_METHODS = [

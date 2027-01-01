@@ -1,3 +1,4 @@
+import type { ChosenSessionAccounts } from './structured-agent-session-chosen-account'
 import { launchAccountFencedError } from '../providers/structured-agent-session-adapter-errors'
 import { readForkMarker, withForkMarker } from '../publication/history/agent-session-fork-marker'
 import {
@@ -105,6 +106,7 @@ export type AttachFlowInput = {
   onAcquiring?: () => Promise<void> | void
   /** Refuses the spawn while a terminal may still be writing the record's conversation. */
   assertNoTerminalWriter?: (record: AgentSessionRecord) => Promise<void>
+  chosenAccounts?: ChosenSessionAccounts | undefined
   /** Settles writes already captured by the superseded journal before opening another. */
   beforeJournalOpen?: () => Promise<void> | void
   /** Adopt the conversation’s journal; attach never owns its open. */

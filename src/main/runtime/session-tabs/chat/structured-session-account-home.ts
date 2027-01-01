@@ -1,4 +1,5 @@
 import * as codexLaunch from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
+import type { ChosenSessionAccounts } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-chosen-account'
 import type { TargetAccount } from '../../agent-session/launch/structured-agent-account-route'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
@@ -36,6 +37,7 @@ export type StructuredAgentAccountHomesHost = {
     settings: Partial<StructuredAgentLaunchEnvSettings>
   ): Record<string, string>
   resolveWorktreePath(selector: string): Promise<string>
+  chosenAccounts?(): ChosenSessionAccounts
 }
 
 /** Which account home a structured chat of this host launches, reads or lists models under. */
@@ -115,6 +117,10 @@ export class StructuredAgentAccountHomes {
       metadata?.followsSelectionBeforeFirstTurn === true && record.providerHandleChain.length === 0
     if (!metadata) {
       return null
+    }
+    const chosen = await this.host.chosenAccounts?.().resolve(record)
+    if (chosen) {
+      return chosen.moves === 'next-start' ? chosen.home : null
     }
     const launchEnv = this.host.launchEnv(provider, this.host.requireStore().getSettings())
     if (!beforeFirstTurn && !(await metadata.launchFollowsSelection?.(launchEnv))) {

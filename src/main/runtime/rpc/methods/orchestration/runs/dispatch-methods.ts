@@ -35,6 +35,10 @@ import {
   chatAssigneeOf,
   refuseChatSelfAssignment
 } from '../chat-assignee-admission'
+import {
+  assertAssigneeKeepsBotAccount,
+  terminalTaskAccountCheck
+} from '../worker/start/worker-bot-account'
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
@@ -175,6 +179,16 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         await refuseChatInStoppedDistro(chatSession.sessionId)
       }
 
+      if (params.inject && assigneeParty) {
+        assertAssigneeKeepsBotAccount(
+          runtime,
+          assigneeParty,
+          chatSession?.sessionId ?? null,
+          params.from,
+          orchestrationCaller
+        )
+      }
+
       revalidateLegacyCoordinator?.()
       const ctx = db.dispatches.createDispatchContext({
         taskId: params.task,
@@ -254,6 +268,11 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
               input: runtime.parts.input,
               handle: to,
               refuseComposerDraft: true,
+              assertContinuation: terminalTaskAccountCheck(runtime, ctx.id, () =>
+                assigneeParty
+                  ? runtime.parts.mail.orchestrationSenderNames.liveAgentOf(assigneeParty)
+                  : observedAgent
+              ),
               turn
             })
           }

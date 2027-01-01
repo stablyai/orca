@@ -58,7 +58,7 @@ import type {
 } from './structured-agent-session-usage-limit-account-types'
 type AttributionHost = Pick<
   UsageLimitContinueDeps['host'],
-  'launchAccountHome' | 'usageLimitAutoContinue' | 'adapter'
+  'chosenAccounts' | 'launchAccountHome' | 'usageLimitAutoContinue' | 'adapter'
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
 function savedAccountScope(
@@ -151,7 +151,8 @@ export class UsageLimitAccountHolds {
     }
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
-      if (record && record.location.wslDistro === null) {
+      // A bot's own account never follows the selection either.
+      if (record && record.location.wslDistro === null && !host.chosenAccounts?.pins(record)) {
         // Off WSL a launch home follows only the provider's selection, never the chat.
         const target = JSON.stringify([binding.witness, record.provider])
         const launch =

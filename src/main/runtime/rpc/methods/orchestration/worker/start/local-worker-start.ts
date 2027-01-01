@@ -42,6 +42,7 @@ import {
   recordWorkerStartOutcome
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
+import { assertLocalWorkerKeepsBotAccount } from './worker-bot-account'
 import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
 
 export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<WorkerStartReceipt> {
@@ -128,6 +129,15 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         receipt: reusedWorkerLaunchReceipt(runtime.parts.mail, preflight.launch.receipt, terminal)
       }
     : preflight.launch
+  assertLocalWorkerKeepsBotAccount(runtime, {
+    terminal,
+    chat,
+    agent,
+    mode: mode.mode,
+    followUp,
+    from: params.from,
+    callerSession
+  })
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
     requestedWorktree,

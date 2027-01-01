@@ -21,6 +21,10 @@ import { structuredAgentSessionStartFailure } from '../startup/structured-agent-
 import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
+import {
+  chosenAccountInputRefusal,
+  wrongAccountRejection
+} from '../acquisition/structured-agent-session-chosen-account'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
@@ -225,6 +229,17 @@ export async function assertStructuredAgentSessionInputReady(input: {
     if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
       refuseLiveInput()
     }
+    await assertChildReady(false)
+  }
+  const wrongAccount = await chosenAccountInputRefusal(
+    deps.chosenAccounts,
+    deps.record(sessionId),
+    binding.accountHome
+  )
+  if (wrongAccount !== null) {
+    throw new StructuredAgentSessionInputNotAdmitted(wrongAccountRejection(wrongAccount))
+  }
+  if (deps.chosenAccounts) {
     await assertChildReady(false)
   }
   const selection = session.restartSelection

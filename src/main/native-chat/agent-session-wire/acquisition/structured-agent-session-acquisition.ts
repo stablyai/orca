@@ -16,7 +16,10 @@ import type {
 } from '../../../../shared/agent-session/agent-session-wire'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { recordStructuredChatAgentStart } from '../../../telemetry/structured-chat-dispatch'
-import { takeProviderRelayRunPlacement } from '../../../provider-relay/app-provider-relays'
+import {
+  keptRunningProviderRelayPid,
+  takeProviderRelayRunPlacement
+} from '../../../provider-relay/app-provider-relays'
 import { takeProviderRelayFrontPin } from '../../../provider-relay/provider-relay-front-pins'
 import { tuiAgentToAgentKind } from '../../../../shared/agent-status/identity/agent-kind'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -35,6 +38,11 @@ import {
   isAgentSessionPreSpawnError
 } from '../providers/structured-agent-session-adapter-errors'
 import { rethrowAfterAgentSessionAcquisitionCleanup } from '../termination/structured-agent-session-provider-exit-proof'
+import {
+  assertKeptAgentAccount,
+  chosenAccountLaunchError,
+  chosenAccountStart
+} from './structured-agent-session-chosen-account'
 import { journalIdentityFor } from './structured-agent-session-attach'
 import type { AttachFlowInput } from './structured-agent-session-attach-flow'
 import { mintStructuredAgentSessionStartupAttempt } from '../startup/structured-agent-session-startup-attempt-mint'
@@ -82,16 +90,23 @@ export async function acquireOwner(
         message: 'a terminal may still be writing this conversation'
       })
     }
+    const chosen = await chosenAccountStart(
+      input.chosenAccounts,
+      record,
+      input.targetAccount,
+      () => keptRunningProviderRelayPid(record.sessionId) !== null
+    )
     // Right before the spawn: a close, Stop or quit that landed during any wait above launches nothing.
     if (input.acquireSignal?.aborted) {
       throw new AgentSessionPreSpawnError(abortSignalReason(input.acquireSignal))
     }
-    const target = input.targetAccount
+    const target = chosen ? chosen.target : input.targetAccount
+    const restartAccountCurrent = chosen?.target ? undefined : input.restartAccountCurrent
     if (
       target &&
       ((record.provider !== 'claude' && record.provider !== 'codex') ||
         record.location.wslDistro !== null ||
-        input.restartAccountCurrent ||
+        restartAccountCurrent ||
         !target.current())
     ) {
       throw launchAccountFencedError()
@@ -113,7 +128,7 @@ export async function acquireOwner(
       .acquire({
         ...attempt,
         ...(target ? { targetAccount: target } : {}),
-        restartAccountCurrent: input.restartAccountCurrent,
+        restartAccountCurrent,
         startedFor: input.startedFor,
         passiveRelayRebind: input.passiveRelayRebind,
         ...(input.recordPhase ? { recordPhase: input.recordPhase } : {}),
@@ -127,6 +142,9 @@ export async function acquireOwner(
             now: input.now()
           })
         }
+      })
+      .catch((error: unknown) => {
+        throw chosen && !input.accountFence ? chosenAccountLaunchError(error) : error
       })
       // The launch's front pin served its spawn, or the launch failed: none outlives it.
       .finally(() => takeProviderRelayFrontPin({ chatKey: record.sessionId, spawnToken }))
@@ -198,6 +216,7 @@ export async function acquireOwner(
         throw new Error('agent_session_ownership_unknown')
       }
     }
+    assertKeptAgentAccount(chosen, acquired.launchAccount, record)
     const proved = await input.store.proveOwner({
       sessionId: record.sessionId,
       fence,
@@ -225,7 +244,7 @@ export async function acquireOwner(
     const accountKey =
       acquired.launchAccount.kind === 'kept'
         ? (acquired.launchAccount.keptAccountKey ??
-          (input.restartAccountCurrent ? acquired.accountKey : undefined))
+          (restartAccountCurrent ? acquired.accountKey : undefined))
         : acquired.accountKey
     const accountTarget =
       acquired.launchAccount.kind === 'kept' ? undefined : acquired.accountTarget

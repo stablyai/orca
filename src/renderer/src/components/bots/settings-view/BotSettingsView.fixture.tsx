@@ -249,10 +249,47 @@ function linkedLinear(): void {
   })
 }
 
+/** Three Claude accounts saved on the bot's computer, one of them signed out. */
+function savedAccounts(): void {
+  const { runtime } = window.api
+  const accounts = [
+    { id: 'account-work', label: 'work@example.com (Acme)' },
+    { id: 'account-home', label: 'home@example.com' },
+    { id: 'account-old', label: 'old@example.com', unavailable: 'signed out' }
+  ]
+  Reflect.set(window.api, 'runtime', {
+    ...runtime,
+    call: async (request: { method: string; params: Record<string, unknown> }) =>
+      request.method === 'bots.accounts.list'
+        ? {
+            ok: true,
+            result: {
+              providers: [{ provider: 'claude', label: 'Claude', agents: ['claude'], accounts }]
+            }
+          }
+        : runtime.call(request)
+  })
+}
+
 export const root = at('panel', null)
 export const rootNarrow = at('panel', null, 260)
 export const rootPage = at('page', null, 900)
 export const agent = at('panel', 'agent')
+export const agentAccount = at(
+  'panel',
+  'agent',
+  380,
+  { ...builder, accounts: { claude: 'account-work' } },
+  savedAccounts
+)
+export const agentAccountDefault = at('panel', 'agent', 380, builder, savedAccounts)
+export const agentAccountSignedOut = at(
+  'panel',
+  'agent',
+  380,
+  { ...builder, accounts: { claude: 'account-old' } },
+  savedAccounts
+)
 export const permissions = at('panel', 'permissions')
 export const computer = at('panel', 'computer')
 export const lookAround = at('panel', 'look-around')

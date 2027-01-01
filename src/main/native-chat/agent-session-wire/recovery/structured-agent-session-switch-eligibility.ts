@@ -95,7 +95,8 @@ export function eligibleAccountSwitchCut(
     cut.fence === undefined ||
     (record.provider === 'antigravity' && cut.chain !== 0) ||
     record.location.executionHostId !== store.hostId ||
-    record.location.wslDistro !== null
+    record.location.wslDistro !== null ||
+    deps.chosenAccounts?.pins(record)
   ) {
     skip(cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ? 'chain_limit' : 'not_eligible')
     return null

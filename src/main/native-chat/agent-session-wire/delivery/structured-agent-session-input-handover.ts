@@ -39,6 +39,7 @@ import {
 } from '../startup/structured-agent-session-start-failure-row'
 import { noteRefusedModels } from '../recovery/structured-agent-session-outgrown-child'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
+import { chosenAccountInputRefusal } from '../acquisition/structured-agent-session-chosen-account'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
 
@@ -110,6 +111,8 @@ export async function beginStructuredAgentSessionInputHandover(
           }
         : {}),
       ...(deps.childOnOtherAccount ? { accountRefreshDue: accountDue } : {}),
+      wrongAccount: () =>
+        chosenAccountInputRefusal(deps.chosenAccounts, deps.record(sessionId), binding.accountHome),
 
       admitFreshInput: createFreshInputAdmission(
         deps,

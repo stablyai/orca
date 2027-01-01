@@ -36,6 +36,7 @@ import type {
   StructuredAgentSessionAdapter
 } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
+import { wrongAccountRejection } from '../acquisition/structured-agent-session-chosen-account'
 import {
   compactionChildWork,
   conversationCommandBlocked
@@ -141,6 +142,8 @@ export type StructuredAgentSessionCommandHandoverContext = {
   currentWork?: () => Promise<StructuredAgentSessionCurrentWork | null>
   childWork: () => readonly AgentChildWorkView[] | undefined
   childWorkOpen: () => boolean
+  /** Why the running agent must not take this command: it is on another account than chosen. */
+  wrongAccount?: () => Promise<string | null>
   now: () => number
 }
 
@@ -184,18 +187,22 @@ export async function handOverStructuredAgentSessionCommand(
   const instructions = body.command?.instructions
   let admission: AgentSessionCommandAdmission
   try {
-    admission = await ctx.adapter.compact!({
-      sessionId: ctx.sessionId,
-      fence: ctx.fence,
-      executionOptions: submission.options,
-      command: {
-        clientMessageId,
-        ...turn,
-        running,
-        ...(instructions ? { instructions } : {}),
-        ...(body.command?.idle ? { idle: true } : {})
-      }
-    })
+    // Asked again: the choice can change while the command's turn is saved.
+    const wrongAccount = await ctx.wrongAccount?.()
+    admission = wrongAccount
+      ? wrongAccountRejection(wrongAccount)
+      : await ctx.adapter.compact!({
+          sessionId: ctx.sessionId,
+          fence: ctx.fence,
+          executionOptions: submission.options,
+          command: {
+            clientMessageId,
+            ...turn,
+            running,
+            ...(instructions ? { instructions } : {}),
+            ...(body.command?.idle ? { idle: true } : {})
+          }
+        })
   } catch (error) {
     // Ready-child writes can lose replies after running; never infer non-delivery from throws.
     await settleUnsentCommand(ctx, clientMessageId, {

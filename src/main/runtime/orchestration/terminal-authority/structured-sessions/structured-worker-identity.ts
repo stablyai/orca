@@ -47,6 +47,8 @@ export type StructuredWorkerIdentity = {
   paneKey: string
   processIncarnation: string
   worktreeId: string
+  /** The Dispatch it was created for, known here before that Dispatch names its chat. */
+  dispatchId?: string
   hostScope: WorkerTerminalHostScope
 }
 
