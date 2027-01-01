@@ -10,6 +10,7 @@ import {
 } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type {
   SkillCloudOperation,
@@ -98,7 +99,13 @@ it('keeps the alert visible until Retry loads fresh links', async () => {
     const shares = useOwnedSkillShares()
     return createElement(SkillSharedLinksView, { query: '', shares })
   }
-  render(createElement(TooltipProvider, null, createElement(SharedLinks)))
+  render(
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(ConfirmationDialogProvider, null, createElement(SharedLinks))
+    )
+  )
 
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toBe("Couldn't refresh links")
@@ -155,21 +162,30 @@ it('keeps every link after a failed delete and drops them once it succeeds', asy
     const shares = useOwnedSkillShares()
     return createElement(SkillSharedLinksView, { query: '', shares })
   }
-  render(createElement(TooltipProvider, null, createElement(SharedLinks)))
+  render(
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(ConfirmationDialogProvider, null, createElement(SharedLinks))
+    )
+  )
   await screen.findByText('https://example.com/first')
 
   const [menu] = screen.getAllByRole('button', { name: 'More actions for Skills' })
-  await act(async () => {
-    fireEvent.pointerDown(menu, { button: 0, ctrlKey: false, pointerType: 'mouse' })
-  })
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from the Cloud' }))
-  const confirm = await screen.findByRole('button', { name: 'Delete with all links' })
+  const confirmDelete = async () => {
+    await act(async () => {
+      fireEvent.pointerDown(menu, { button: 0, ctrlKey: false, pointerType: 'mouse' })
+    })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete from the Cloud' }))
+    const confirm = await screen.findByRole('button', { name: 'Delete with all links' })
+    await act(async () => fireEvent.click(confirm))
+  }
 
-  await act(async () => fireEvent.click(confirm))
+  await confirmDelete()
   expect(screen.getByText('https://example.com/first')).toBeTruthy()
   expect(screen.getByText('https://example.com/sibling')).toBeTruthy()
 
-  await act(async () => fireEvent.click(confirm))
+  await confirmDelete()
   expect(screen.queryByText('https://example.com/first')).toBeNull()
   expect(screen.queryByText('https://example.com/sibling')).toBeNull()
   expect(screen.getByText('https://example.com/second')).toBeTruthy()
