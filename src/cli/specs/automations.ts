@@ -5,6 +5,9 @@ import { TRIGGER_REPEATS_NOTE } from './automation-trigger-hints'
 const THREAD_RESULTS_NOTE =
   '--results-to thread needs --runs-in new or chat:<id>. With new, only events of Slack, GitHub, Linear, Feishu / Lark or Telegram can start the automation, and it cannot have a schedule. With chat:<id>, each run answers in the thread that chat answers, on a schedule, once or on events; a chat without a thread is refused, and --results-to none stops it.'
 
+const BASE_BRANCH_NOTE =
+  'With --base-branch, a local branch such as main includes its unpushed commits; pass a remote branch such as origin/main to leave them out.'
+
 const AUTOMATION_TARGET_FLAGS = [
   'repo',
   'workspace',
@@ -75,6 +78,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       '--host takes local, ssh:<target-id>, runtime:<environment-id>, or the bare host name `orca host list` prints for any of them.',
       'Use --source-context with a JSON TaskSourceContext when task/provider data should come from a specific host/account; pass null on edit to clear it.',
       'Use --workspace to run in an existing worktree. With --repo or a project target, the automation creates a new worktree per run; with no target, a local create runs in the current Orca worktree unless you pass --workspace-mode new-per-run.',
+      BASE_BRANCH_NOTE,
       'Use --setup run|skip for repository setup on new-per-run automations. Explicit choices override the repository setup policy and need a host running current Orca. When omitted on create, no choice is saved; current Orca skips setup.',
       'Use --precheck to run a command only before scheduled runs; exit code 0 continues, any other exit, error, or timeout skips the run.',
       'Use --precheck-timeout <seconds> to set the time limit (default 60 seconds). Skips appear in Orca run history and orca automations runs --id <automation-id> as skipped_precheck.',
@@ -170,7 +174,8 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       "--agent, --model and --effort change a bot automation's own agent: --model or --effort alone keeps its agent and other choices; another --agent starts that agent on its defaults; --agent bot goes back to the bot's agent.",
       'Use --setup run|skip only for new-per-run automations. Omit it to preserve the saved setup choice.',
       'Omit --precheck to keep the saved precheck and its timeout; pass --precheck-timeout alone to retime the saved command, or --precheck "" to remove the precheck.',
-      'Omit --base-branch to keep the saved base branch; pass --base-branch= or --base-branch "" to go back to the repository default base (--base-branch= is safer on Windows PowerShell 5.1).'
+      'Omit --base-branch to keep the saved base branch; pass --base-branch= or --base-branch "" to go back to the repository default base (--base-branch= is safer on Windows PowerShell 5.1).',
+      BASE_BRANCH_NOTE
     ],
     examples: [
       'orca automations edit 2f9e... --disabled',

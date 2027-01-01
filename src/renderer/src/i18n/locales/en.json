@@ -21762,6 +21762,7 @@
           "6ff66f9012": "New run",
           "a2e688226d": "Worktree",
           "6f9610e667": "Worktree runs in the selected workspace. New run creates a fresh workspace from the selected branch each time.",
+          "localBranchHint": "Local branches include unpushed commits. To leave them out, choose a remote branch such as origin/main.",
           "2c3fd9bfa1": "Workspace mode help",
           "b28b140eaf": "Workspace",
           "0d17f4ca8f": "Select project",

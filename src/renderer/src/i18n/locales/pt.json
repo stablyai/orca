@@ -18871,6 +18871,7 @@
           "6ff66f9012": "Nova execução",
           "a2e688226d": "Worktree",
           "6f9610e667": "Worktree é executada no espaço de trabalho selecionado. Nova execução cria um espaço de trabalho novo a partir da branch selecionada a cada vez.",
+          "localBranchHint": "Branches locais incluem commits não enviados. Para deixá-los de fora, escolha uma branch remota, como origin/main.",
           "2c3fd9bfa1": "Ajuda do modo de espaço de trabalho",
           "b28b140eaf": "Espaço de Trabalho",
           "0d17f4ca8f": "Selecionar projeto",

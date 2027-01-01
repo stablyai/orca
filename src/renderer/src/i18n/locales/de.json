@@ -21748,6 +21748,7 @@
           "6ff66f9012": "Neue Ausführung",
           "a2e688226d": "Worktree",
           "6f9610e667": "Im Modus „Worktree“ erfolgen Ausführungen im ausgewählten Arbeitsbereich. „Neue Ausführung“ erstellt jedes Mal einen neuen Arbeitsbereich aus dem ausgewählten Branch.",
+          "localBranchHint": "Lokale Branches enthalten nicht gepushte Commits. Um sie auszuschließen, wähle einen Remote-Branch wie origin/main.",
           "2c3fd9bfa1": "Hilfe zum Arbeitsbereichsmodus",
           "b28b140eaf": "Arbeitsbereich",
           "0d17f4ca8f": "Projekt auswählen",

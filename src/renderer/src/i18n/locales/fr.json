@@ -21496,6 +21496,7 @@
           "6ff66f9012": "Nouvelle exécution",
           "a2e688226d": "Worktree",
           "6f9610e667": "En mode Worktree, l’automatisation s’exécute dans l’espace de travail sélectionné. En mode « Nouvelle exécution », elle crée à chaque fois un nouvel espace de travail depuis la branche sélectionnée.",
+          "localBranchHint": "Les branches locales incluent les commits non poussés. Pour les exclure, choisissez une branche distante comme origin/main.",
           "2c3fd9bfa1": "Aide sur le mode espace de travail",
           "b28b140eaf": "Espace de travail",
           "0d17f4ca8f": "Sélectionner un projet",

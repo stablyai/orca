@@ -21748,6 +21748,7 @@
           "6ff66f9012": "Yeni çalıştırma",
           "a2e688226d": "Worktree",
           "6f9610e667": "Worktree, seçilen çalışma alanında çalışır. Yeni çalıştırma, her seferinde seçilen branch'ten yeni bir çalışma alanı oluşturur.",
+          "localBranchHint": "Yerel branch'ler push edilmemiş commit'leri içerir. Bunları hariç tutmak için origin/main gibi bir uzak branch seçin.",
           "2c3fd9bfa1": "Çalışma alanı modu yardımı",
           "b28b140eaf": "Çalışma alanı",
           "0d17f4ca8f": "Proje seç",

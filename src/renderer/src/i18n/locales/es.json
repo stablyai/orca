@@ -20743,6 +20743,7 @@
           "6ff66f9012": "Nueva ejecución",
           "a2e688226d": "Worktree",
           "6f9610e667": "Con «Worktree», la automatización se ejecuta en el espacio de trabajo seleccionado. Con «Nueva ejecución», se crea cada vez un espacio de trabajo nuevo desde la rama seleccionada.",
+          "localBranchHint": "Las ramas locales incluyen los commits sin enviar. Para excluirlos, elige una rama remota como origin/main.",
           "2c3fd9bfa1": "Ayuda del modo de espacio de trabajo",
           "b28b140eaf": "Espacio de trabajo",
           "0d17f4ca8f": "Seleccionar proyecto",
