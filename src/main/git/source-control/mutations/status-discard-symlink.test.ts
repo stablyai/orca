@@ -173,12 +173,15 @@ describe('discardChanges symlink safety', () => {
       bulkDiscardChanges(repo, ['tools/clone/', 'tools/inner/'], {}, [project])
     ).resolves.toEqual({
       refused: [
-        { path: 'tools/inner/', reason: expect.stringContaining('another Orca project is at') }
+        {
+          path: 'tools/inner/',
+          reason: expect.stringContaining('a Git worktree is checked out at')
+        }
       ]
     })
     await expect(access(clone)).rejects.toThrow()
     await expect(discardChanges(repo, 'tools/', {}, [project])).rejects.toThrow(
-      'another Orca project is at'
+      'a Git worktree is checked out at'
     )
     await expect(readFile(path.join(project, 'work.txt'), 'utf8')).resolves.toBe('only here')
   })
