@@ -18,7 +18,7 @@ import { PrThreadCode } from '../pull-request/comments/PrThreadCode'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import type { ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
 import { placePickedLines, type PickedLines } from '../diff-state/mobile-diff-line-changes'
-import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
+import type { MobileReviewNotesTarget } from '../terminal-delivery/review-terminal-reply-schema'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useActionError } from '../../../query/offline-refusal'
 
@@ -42,7 +42,7 @@ export function MobileDiffReviewRangeSheet({
   const [openedOn] = useState(controller.currentItem)
   // Only the file the lines were picked in; another file's lines never take this note.
   const item = controller.currentItem?.key === picked.itemKey ? controller.currentItem : null
-  const { agent, agentName, terminals } = useAgentTerminals(controller)
+  const { agent, agentName, targets } = useNotesTargets(controller)
   const [destination, setDestination] = useState<'agent' | 'github'>('agent')
   const [busy, setBusy] = useState(false)
   const [postError, setPostError] = useActionError(controller.connState === 'connected')
@@ -87,7 +87,7 @@ export function MobileDiffReviewRangeSheet({
               }
               return posted
             })
-        : controller.sendRange(range, terminals ?? undefined)
+        : controller.sendRange(range, targets ?? undefined)
     void sent
       .then((result) => {
         if (result.ok) {
@@ -230,27 +230,27 @@ function quotedLines(
     }))
 }
 
-// The workspace's terminals, listed once per sheet: Send reuses them, and the agent row names the one agent.
-function useAgentTerminals(controller: Props['controller']) {
-  const [terminals, setTerminals] = useState<readonly MobileReviewTerminalTab[] | null>(null)
-  const loadTerminals = controller.loadTerminals
+// The workspace's chats and terminals, listed once per sheet: Send reuses them, and the agent row names the one agent.
+function useNotesTargets(controller: Props['controller']) {
+  const [targets, setTargets] = useState<readonly MobileReviewNotesTarget[] | null>(null)
+  const loadTargets = controller.loadTargets
   useEffect(() => {
     let active = true
-    void loadTerminals()
+    void loadTargets()
       .then((listed) => {
         if (active) {
-          setTerminals(listed)
+          setTargets(listed)
         }
       })
-      // The row still works without a name; sending lists terminals again and reports its own failure.
+      // The row still works without a name; sending lists them again and reports its own failure.
       .catch(() => {})
     return () => {
       active = false
     }
-  }, [loadTerminals])
-  const agents = terminals?.filter((terminal) => terminal.agent !== undefined) ?? []
+  }, [loadTargets])
+  const agents = targets?.filter((target) => target.agent !== undefined) ?? []
   const [only] = agents
   const agent = agents.length === 1 && only?.agent ? only.agent : null
   const agentName = agent ? (tuiAgentDisplayName(agent) ?? only?.title ?? null) : null
-  return { agent, agentName, terminals }
+  return { agent, agentName, targets }
 }

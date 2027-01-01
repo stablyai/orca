@@ -49,7 +49,7 @@ Use `--precheck <command>` to run a shell command only before scheduled runs. Ex
 orca automations create \
   --name "PR review" \
   --trigger hourly \
-  --precheck "gh pr list --json number -q .[0].number" \
+  --precheck "gh pr list --search review-requested:@me --limit 1 --json number --jq first//error" \
   --prompt "Review requested PRs" \
   --provider codex \
   --repo my-repo \

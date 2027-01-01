@@ -8,6 +8,8 @@ import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflin
 import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { RailMainAction } from '../../components/nav-bar/RailMainAction'
+import { useNavRail } from '../../layout/nav-rail'
 import { spacing, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -129,8 +131,10 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     retryAction()
   }
 
-  // Force Push can take the place of Push.
-  const once = usePressOnce(pushId)
+  // Force Push can take the place of Push, and another branch's the place of either.
+  const pushKey = `${branchName}:${pushId}`
+  const once = usePressOnce(pushKey)
+  const inRail = useNavRail()
   const runHere = useCallback(
     (action: () => Promise<unknown>) => {
       setRanHere(true)
@@ -198,7 +202,14 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   // The branch's next step sits in the same bottom bar as on Changes, while there is something to push.
   const push =
     view.kind === 'rows' && onPush && pushLabel && hasUnpushedSection(items) ? onPush : null
-  const listBottom = push ? pushBarHeight : bottomInset
+  const pushAction = push && {
+    label: pushLabel ?? '',
+    icon: pushDirection === 'both' ? ArrowDownUp : ArrowUp,
+    busy: pushBusy,
+    disabled: pushDisabled || !connected,
+    onPress: once(() => runHere(push))
+  }
+  const listBottom = push && !inRail ? pushBarHeight : bottomInset
   let body
   if (view.kind === 'waiting') {
     body = <MobileOfflineState bottomInset={bottomInset} />
@@ -285,18 +296,13 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
         asOf={loaded?.readAt}
       />
       {body}
-      {push ? (
+      {!pushAction ? null : inRail ? (
+        <RailMainAction key={pushKey} {...pushAction} />
+      ) : (
         <MobileNextStepButtonBar bottomInset={bottomInset} onHeightChange={setPushBarHeight}>
-          <SheetPrimaryButton
-            key={pushId}
-            label={pushLabel ?? ''}
-            icon={pushDirection === 'both' ? ArrowDownUp : ArrowUp}
-            busy={pushBusy}
-            disabled={pushDisabled || !connected}
-            onPress={once(() => runHere(push))}
-          />
+          <SheetPrimaryButton key={pushKey} {...pushAction} />
         </MobileNextStepButtonBar>
-      ) : null}
+      )}
     </View>
   )
 })

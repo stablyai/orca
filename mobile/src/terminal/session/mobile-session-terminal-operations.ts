@@ -6,6 +6,8 @@ import {
 } from '../host-operations/terminal-reply-schema'
 import { sessionTerminalInventorySchema } from './mobile-session-terminal-reply-schema'
 import { sessionWriteUnreadReplySchema } from '../../transport/rpc/rpc-uninterpreted-reply-schemas'
+import { refused } from '../input-delivery/mobile-terminal-input-owner'
+import { terminalQuestionSeen } from '../input-delivery/terminal-question'
 
 export const nativeChatTerminalDraftRead = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -29,7 +31,7 @@ export const sessionTerminalListRead = bindDeferredRpcOperation(
 )
 
 // Keep chat writes distinct from query/accessory responders: losing a reply here means unknown delivery and forbids automatic retry.
-export const nativeChatTerminalWrite = bindDeferredRpcOperation(
+const nativeChatWrite = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'terminal.native-chat-write',
     method: 'terminal.send',
@@ -38,6 +40,15 @@ export const nativeChatTerminalWrite = bindDeferredRpcOperation(
     read: rpcResultVariant('terminal-send-accepted', terminalSendAcceptedSchema)
   })
 )
+export const nativeChatTerminalWrite: typeof nativeChatWrite = {
+  ...nativeChatWrite,
+  request: (client, params, options) => {
+    const seen = terminalQuestionSeen(params.terminal)
+    return seen
+      ? nativeChatWrite.request(client, { ...params, ...seen }, options)
+      : Promise.resolve(refused(params.terminal))
+  }
+}
 
 // Display-mode replies are unread; resize arrives on the existing subscription, and only transport rejection reaches the caller.
 export const terminalDisplayModeSet = bindDeferredRpcOperation(

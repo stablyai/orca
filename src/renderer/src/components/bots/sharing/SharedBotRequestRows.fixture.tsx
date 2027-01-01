@@ -67,6 +67,15 @@ export const dialog = defineFixture({
   interact: (frame) => rows(frame)[0]?.click()
 })
 
+/** The same through the team, whose Members get chats alone. */
+export const teamDialog = defineFixture({
+  width: 340,
+  render: () => (
+    <Sidebar requests={[{ ...BUILDER, shareId: 'team-builder', ownerName: 'Maya Torres' }]} />
+  ),
+  interact: (frame) => rows(frame)[0]?.click()
+})
+
 const AGENT: Bot = {
   id: 'windows',
   name: 'windows agent 2',
