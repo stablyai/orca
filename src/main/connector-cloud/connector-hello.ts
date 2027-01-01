@@ -35,6 +35,7 @@ import {
 import type { ConnectorResult } from './connector-cloud-request'
 import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
 import type { ConnectorMachine, ConnectorTransport } from './connector-machine'
+import type { BotMarksSaid } from '../bots/move/bot-move-server'
 import { jsonBytes } from './connector-snapshot'
 
 // turnCancel: a cancel naming a turn is refused once that turn is no longer current. trigger: trigger
@@ -83,7 +84,8 @@ const ConnectorHelloAnswer = lazyZodSchema(() =>
   ConnectorHelloResponse.extend({
     wake: ConnectorHelloWakeOfferSchema,
     // Absent from a cloud that doesn't say which shares it holds; unreadable, it holds none.
-    sharesHeld: z.array(z.string()).optional().catch([])
+    sharesHeld: z.array(z.string()).optional().catch([]),
+    marks: z.record(z.string(), z.string()).optional().catch(undefined)
   })
 )
 
@@ -105,7 +107,7 @@ type ConnectorHelloSaid = {
   teams?: true
   /** The cloud lists Teams, by its own answer alone. */
   teamsRead?: true
-}
+} & BotMarksSaid
 
 /**
  * What the next hello says to a cloud whose last answer listed `cloudFeatures` (null before one).
@@ -115,7 +117,8 @@ type ConnectorHelloSaid = {
  */
 export function connectorHelloSaid(
   machine: ConnectorMachine,
-  cloudFeatures: ReadonlySet<string> | null
+  cloudFeatures: ReadonlySet<string> | null,
+  account: string | null = null
 ): ConnectorHelloSaid {
   const bots = machine.bots()
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
@@ -129,6 +132,7 @@ export function connectorHelloSaid(
   const takesTeamsRules = cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE) ?? teams
   const triggers = machine.triggers().filter(({ source }) => source !== 'teams' || takesTeamsRules)
   const same = {
+    ...(account !== null ? machine.botMarks?.said(account) : {}),
     triggers,
     hostKey,
     itemAskCard,
@@ -241,7 +245,9 @@ export function connectorHello(
       ...(said.teams ? [CONNECTOR_TEAMS_ACCESS_REQUESTS_FEATURE] : [])
     ],
     sources: said.teams ? [...SOURCES, 'teams'] : SOURCES,
-    ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {})
+    ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {}),
+    ...(said.marks ? { marks: said.marks } : {}),
+    ...(said.deleted ? { deleted: said.deleted } : {})
   }
   let bytes = jsonBytes({ ...envelope, triggers: [], triggersTruncated: false })
   const fitting = <T>(entries: readonly T[]): T[] => {

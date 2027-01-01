@@ -16,6 +16,10 @@ export const BotMoveIdentity = lazyZodSchema(() =>
 )
 export type BotMoveIdentity = z.infer<typeof BotMoveIdentity>
 
+/** What the cloud last called a bot that ever moved, for the account it was asked as. `deleted`: a person
+ *  deleted the bot here. */
+export type BotMark = { account: string; mark: string; deleted?: true }
+
 /** What the computer a bot moves to has saved about one move. Once decided it never changes. */
 export type BotArrivalState = {
   move: BotMoveIdentity

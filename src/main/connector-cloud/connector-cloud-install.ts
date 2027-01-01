@@ -1,3 +1,4 @@
+import { botMarksHeard, botMarksSaid, type BotMarkStore } from '../bots/move/bot-move-server'
 import { ConnectorBotPurposes } from './connector-bot-purposes'
 import { withTeamOffers } from '../bots/team-share/team-offers'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
@@ -44,6 +45,7 @@ import type { ExternalConversationLinkStore } from '../external-conversations/ex
 const FIRST_GITHUB_ANSWER_WAIT_MS = 3_000
 
 export type ConnectorCloudStore = ConnectorPlacesStore &
+  BotMarkStore &
   ExternalConversationLinkStore &
   Pick<
     RuntimeStore,
@@ -177,6 +179,10 @@ export function createConnectorCloud({
     }
   }
   const slackDrain = installRuntimeBotItemSlackDrain(runtime)
+  const owesDeletion = () => {
+    const account = connectorAccount(userDataPath)
+    return account !== null && botMarksSaid(store, account).deleted !== undefined
+  }
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
@@ -205,6 +211,10 @@ export function createConnectorCloud({
         return project(github ? gitHubInstallations.ids() : [])
       },
       previewBots: () => gitHubInstallations.snapshot(botInventory()),
+      botMarks: {
+        said: (account) => botMarksSaid(store, account),
+        heard: (...args) => botMarksHeard(store, ...args)
+      },
       beforeFirstHello: async () => {
         await Promise.all([
           runtime.parts.host.machineNameReady(),
@@ -303,7 +313,7 @@ export function createConnectorCloud({
         hostNeedsConnector(
           sharedBots(),
           connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId))
-        ),
+        ) || owesDeletion(),
       onHelloInputsChanged: (listener) => {
         // One hello per write, once Google's read has what it changed.
         runtime.parts.bots.onBotsWritten(() => void google.botsWritten(listener))
