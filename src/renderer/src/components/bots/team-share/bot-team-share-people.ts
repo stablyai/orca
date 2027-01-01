@@ -3,6 +3,7 @@
 import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import type { useTranslate } from '@/i18n/use-translate'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { teamAccessNow, type BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import {
   BotShareEmailSchema,
   botShareUnemailed,
@@ -81,6 +82,23 @@ function waitingWords(person: TeamSharePerson, t: ReturnType<typeof useTranslate
   return person.emailed === false
     ? t('bots.teamShare.emailNotSent', 'Email not sent')
     : t('bots.teamShare.invited', 'Invited')
+}
+
+/** With the team's switch on, who only uses the bot and who has all of it; else everybody has all. */
+export function teamAccessLabel(
+  shareId: string | undefined,
+  everyone: BotTeamEveryoneView | null | undefined,
+  t: ReturnType<typeof useTranslate>
+): string {
+  if (!shareId || !everyone?.on) {
+    return ''
+  }
+  const access = teamAccessNow(everyone, shareId)
+  return access === 'member'
+    ? t('bots.teamShare.member', 'Member')
+    : access === 'full'
+      ? t('bots.teamShare.fullAccess', 'Full access')
+      : ''
 }
 
 export function teamSharePersonName(person: TeamSharePerson): string {

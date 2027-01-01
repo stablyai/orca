@@ -28544,6 +28544,8 @@
         "ownerSilent": "El dispositivo desde el que se intentó iniciar sesión dejó de responder.",
         "superseded": "Un cambio de cuenta en este host detuvo el inicio de sesión. Vuelve a iniciarlo.",
         "noPrompt": "El comando de inicio de sesión del servidor no mostró un enlace de inicio de sesión en un minuto. Actualiza Orca en el servidor y vuelve a intentarlo.",
+        "addUnsupported": "Este servidor ejecuta una versión anterior de Orca que no permite añadir cuentas desde aquí. Actualiza Orca en ese servidor o ejecuta allí `orca account add` en una terminal.",
+        "reauthUnsupported": "Este servidor ejecuta una versión anterior de Orca que no permite volver a autenticar cuentas desde aquí. Actualiza Orca en ese servidor, o elimina la cuenta y vuelve a añadirla.",
         "failed": "No se pudo iniciar sesión. Vuelve a intentarlo."
       }
     },
@@ -37294,7 +37296,8 @@
         "title": "Actualizar {{name}} en Teams",
         "how": "Teams todavía muestra el nombre antiguo. Tu administrador de Teams lo actualiza con este archivo.",
         "message": "Actualiza el asistente {{name}} en el centro de administración de Teams: ábrelo en Administrar aplicaciones, elige Cargar archivo y selecciona el archivo adjunto.",
-        "addAgain": "Después de la actualización, quita a {{name}} de cada equipo y vuelve a añadirlo. Si no, puede dejar de ver los mensajes anteriores de los hilos."
+        "addAgain": "Después de la actualización, quita a {{name}} de cada equipo y vuelve a añadirlo. Si no, puede dejar de ver los mensajes anteriores de los hilos.",
+        "files": "Para enviar archivos a {{name}} en un mensaje directo, primero un administrador lo actualiza en Teams y después cada persona pulsa «Actualizar ahora» en su chat con él."
       },
       "unreadable": {
         "team": "{{name}} no puede leer los mensajes anteriores en {{team}}. Un propietario del equipo puede arreglarlo: quitar a {{name}} del equipo y volver a añadirlo.",
