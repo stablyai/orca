@@ -23,6 +23,8 @@ import {
   assertBrowserRouteProxyEndpoint,
   prepareBrowserRouteSessionPolicy,
   sameBrowserRouteProxyEndpoint,
+  setBrowserRouteProxy,
+  type BrowserRouteProxyEndpoint,
   type BrowserRouteElectronSession
 } from './browser-route-session-policy'
 import type { BrowserRouteSessionRegistryDependencies } from './browser-route-session-registry-contract'
@@ -57,6 +59,51 @@ export class BrowserRouteSessionRegistry {
     this.derivePartition = dependencies.derivePartition ?? deriveBrowserRoutePartition
     this.maxLivePartitions = dependencies.maxLivePartitions ?? DEFAULT_MAX_LIVE_PARTITIONS
     this.maxPagesPerPartition = dependencies.maxPagesPerPartition ?? DEFAULT_MAX_PAGES_PER_PARTITION
+  }
+
+  async retargetProxy(
+    previous: BrowserRouteProxyEndpoint,
+    next: BrowserRouteProxyEndpoint
+  ): Promise<void> {
+    assertBrowserRouteProxyEndpoint(next)
+    if (!previous.certificate || !next.certificate) {
+      throw new Error('browser_route_partition_proxy_retarget')
+    }
+    const updates: Promise<void>[] = []
+    for (const state of this.live.values()) {
+      if (sameBrowserRouteProxyEndpoint(state.proxyEndpoint, previous)) {
+        state.proxyEndpoint = next
+        updates.push(setBrowserRouteProxy(state.session, next, state.viewer))
+      }
+    }
+    for (const pending of this.pending.values()) {
+      if (!pending.admitted && sameBrowserRouteProxyEndpoint(pending.proxyEndpoint, previous)) {
+        pending.proxyEndpoint = next
+      }
+    }
+    await Promise.all(updates)
+  }
+
+  async restorePinnedProxies(): Promise<void> {
+    const states = [
+      ...this.live.values(),
+      ...Array.from(this.pending.values()).filter((p) => !p.admitted)
+    ]
+    await Promise.all(
+      states.map(async (state) => {
+        if (!state.proxyEndpoint.certificate) {
+          return
+        }
+        const session =
+          'session' in state ? state.session : this.dependencies.getSession(state.partition)
+        // A round trip waits for the replacement network context to bind.
+        await session.resolveProxy('http://127.0.0.1/')
+        const current = this.live.get(state.partition) ?? this.pending.get(state.partition)
+        if (current?.proxyEndpoint.certificate) {
+          await setBrowserRouteProxy(session, current.proxyEndpoint, current.viewer)
+        }
+      })
+    )
   }
 
   /** Include preparing partitions so eviction cannot race admission. */
@@ -195,6 +242,12 @@ export class BrowserRouteSessionRegistry {
     try {
       const state = await pending.promise
       pending.state = state
+      if (
+        !pending.admitted &&
+        !sameBrowserRouteProxyEndpoint(state.proxyEndpoint, pending.proxyEndpoint)
+      ) {
+        throw new Error('browser_route_partition_proxy_retarget')
+      }
       rendererFence.assertCurrent()
       if (!pending.admitted) {
         this.live.set(state.partition, state)
