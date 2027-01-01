@@ -43,6 +43,23 @@ const withTeammates: Bot = {
   ]
 }
 
+// Dara has full access; Noor may only open the page, which adds its automations.
+const withViewer: Bot = {
+  ...withTeammates,
+  viewOnlyShares: [
+    {
+      kind: 'account',
+      shareId: 'share-noor',
+      accountId: 'acct-noor',
+      name: 'Noor Haddad',
+      email: 'noor@example.com',
+      addedAt: 4,
+      acceptedAt: 5
+    }
+  ],
+  sharePage: { automations: true }
+}
+
 /** A cloud that takes shares, a host signed in as Jinwoo, and optionally the bot's live copy link. */
 function stub(bot: Bot, link: boolean): void {
   Reflect.set(window.api, 'sharedBotHosts', {
@@ -95,6 +112,7 @@ function at(bot: Bot, link: boolean) {
 
 export const none = at(builder, false)
 export const teammates = at(withTeammates, false)
+export const viewOnly = at(withViewer, false)
 export const link = at(builder, true)
 export const both = at(withTeammates, true)
 // The link's ⋯ open.

@@ -1,4 +1,5 @@
 import { createCmdJOpenSession } from '@/lib/workspace/search/palette/cmd-j-open-session'
+import { signalPageChosen } from '@/lib/workspace/activation/workspace-activation-signal'
 import type { UISlice } from './ui-slice-contract'
 import { isWorkspaceCreationTip } from './ui-slice-contextual-tour-progression'
 import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
@@ -68,6 +69,7 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
   const terminalDeliveries = new Map<string, symbol>()
   const visit = (state: AppState, pages: StartPages, closeModal = false): void => {
     rememberStartPageOpener(selectStartPageShown(state))
+    signalPageChosen()
     const patch = startPageVisit(state, pages)
     set({
       ...patch,

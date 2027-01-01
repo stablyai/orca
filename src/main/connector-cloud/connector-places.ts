@@ -34,6 +34,8 @@ import type { ExternalConversationBot } from '#shared/connectors/external-conver
 import { BOT_MAX_SHARES, botShareUsable, type BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { ConnectorBotShareSchema, type ConnectorBotShare } from '#shared/connector-share-contract'
 import type { AgentCard } from '#shared/bots/sharing/agent-card-contract'
+import { botInvitedShares } from '#shared/bots/sharing/bot-view-only-shares'
+import { viewOnlyText } from '#shared/bots/sharing/bot-view-only-text'
 import { agentCardOf } from '#shared/bots/shared-with-me/shared-agent-card'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
@@ -92,9 +94,12 @@ function sharedWith(shares: readonly BotShare[] | undefined): { sharedWith?: Con
   return people.length > 0 ? { sharedWith: people } : {}
 }
 
-// Only beside people: a bot left with none may end the connection, and the cloud would keep the team.
+// Only beside people, View only ones too: a bot left with none may end the connection, and the cloud
+// would keep the team.
 function everyoneField(bot: Bot, orgId: string | undefined): { sharedWithEveryoneOf?: string } {
-  return orgId && sharedWith(bot.shares).sharedWith ? { sharedWithEveryoneOf: orgId } : {}
+  return orgId && sharedWith(botInvitedShares(bot)).sharedWith
+    ? { sharedWithEveryoneOf: orgId }
+    : {}
 }
 
 // Only a shared bot's, so none while sharing is off.
@@ -102,10 +107,17 @@ function purposeField(botPurpose: string | undefined): { botPurpose?: string } {
   return botPurpose && teamSharingOn() ? { botPurpose } : {}
 }
 
-// Only an agent the hello lists as shared: nobody else is shown it.
+// Only an agent the hello lists as shared: nobody else is shown it. The card is one for everyone, so
+// with view-only people on it, its services wait until their page shows them too.
 function cardField(bot: Bot, google: boolean): { agentCard?: AgentCard } {
-  const agentCard = sharedWith(bot.shares).sharedWith ? agentCardOf(bot, google) : undefined
-  return agentCard ? { agentCard } : {}
+  if (!sharedWith(botInvitedShares(bot)).sharedWith) {
+    return {}
+  }
+  const card: AgentCard = agentCardOf(bot, google) ?? {}
+  const { services, ...picture } = card
+  const hidden = Boolean(bot.viewOnlyShares?.length) && bot.sharePage?.access !== true
+  const agentCard: AgentCard = { ...picture, ...(services && !hidden ? { services } : {}) }
+  return Object.keys(agentCard).length > 0 ? { agentCard } : {}
 }
 
 const DROPPABLE_SOURCES: ReadonlySet<string | undefined> = new Set(['teams', 'discord', 'github'])
@@ -135,7 +147,7 @@ export function connectorBots(
   /** What the cloud's last hello answer listed; null before one. */
   cloudFeatures: ReadonlySet<string> | null = null,
   /** A shared bot's purpose (`ConnectorBotPurposes`); absent, none goes. */
-  purposeOf: (botId: string) => string | undefined = () => undefined,
+  purposeOf: (bot: Pick<Bot, 'id' | 'viewOnlyShares'>) => string | undefined = () => undefined,
   /** Whether a shared bot's Google works (`ConnectorBotGoogle`); absent, its card names none. */
   googleWorks: (botId: string) => boolean = () => false,
   /** The team a bot is shared with everyone of; absent when it isn't, or that can't be read. */
@@ -269,7 +281,8 @@ export function connectorBots(
     .slice(0, maxHelloBots * maxBotPages)
     .map((bot) => ({
       id: bot.id,
-      name: displayText(bot.name),
+      // Cleaned before the cut, which can leave part of an address no pattern knows.
+      name: displayText(bot.viewOnlyShares?.length ? viewOnlyText(bot.name) : bot.name),
       agent: bot.agent,
       // The cloud reads these as Slack user ids; another source's people go in their workspace below.
       members: memberIds(botMembersFrom(bot.members, 'slack'), maxBotMemberIdLength, maxBotMembers),
@@ -301,9 +314,9 @@ export function connectorBots(
         ]),
         ...teamsCompanies(bot)
       ],
-      ...sharedWith(bot.shares),
+      ...sharedWith(botInvitedShares(bot)),
       ...everyoneField(bot, everyoneOf(bot.id)),
-      ...purposeField(purposeOf(bot.id)),
+      ...purposeField(purposeOf(bot)),
       ...cardField(bot, googleWorks(bot.id))
     }))
     .map(withinBotBudget)

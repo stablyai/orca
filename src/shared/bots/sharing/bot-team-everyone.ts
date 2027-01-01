@@ -14,7 +14,8 @@ export type BotTeamEveryoneView = {
   /** Its people wait: the team's list is too old, or its owner isn't on it or not signed in here. */
   paused: boolean
   /** By share, declined ones too: the team role of each account on the list that is on the team. One by
-   *  hand has full access whatever it says. */
+   *  hand has full access whatever it says, and one that is View only has the page alone: it says what
+   *  the team would give them once that is removed. */
   roles: Record<string, TeamRole>
   /** The shares of the team that were declined and can be asked again now. */
   askAgain: string[]

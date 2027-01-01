@@ -10,6 +10,7 @@ import {
 import { botHostKey } from '#shared/bots/hosts/bot-host-key'
 import type { BotRef } from './bot-hosts'
 import { keepBotHostList } from './bot-host-kept-lists'
+import { isViewOnlyBotRow } from './shared-bot-placeholder'
 import { reuseEqualJson } from '../../../shared/reuse-equal-json'
 import {
   BOT_WORK_TOPICS,
@@ -44,6 +45,9 @@ let hostIds: readonly ExecutionHostId[] = [...hosts.keys()]
 let liveHostIds: readonly ExecutionHostId[] = hostIds
 let flattened: readonly Bot[] = []
 let roster = flattened
+// These also hold the agents this person may only view, which only the sidebar lists.
+let everyRow = flattened
+let sidebarRoster = flattened
 let hasSyncedBot: boolean | undefined
 // Paired servers whose Orca is too old to list bots, for the sidebar's update line.
 let updateNeeded: readonly ExecutionHostId[] = []
@@ -58,18 +62,24 @@ function entryOf(hostId: ExecutionHostId): BotHostEntry | undefined {
 function reflatten(): void {
   hasSyncedBot = undefined
   // One host hands out its own list, so a read never allocates and React sees a stable value.
-  flattened =
+  everyRow =
     hostIds.length === 1
       ? (entryOf(hostIds[0])?.bots ?? [])
       : hostIds.flatMap((id) => entryOf(id)?.bots ?? [])
+  flattened = everyRow.some(isViewOnlyBotRow)
+    ? everyRow.filter((bot) => !isViewOnlyBotRow(bot))
+    : everyRow
   // Keep readBots changing for consumers that also read host activity.
-  if (
-    hostIds.length <= 1 ||
-    roster.length !== flattened.length ||
-    roster.some((bot, i) => bot !== flattened[i])
-  ) {
-    roster = flattened
-  }
+  roster = rosterAfter(roster, flattened)
+  sidebarRoster = rosterAfter(sidebarRoster, everyRow)
+}
+
+function rosterAfter(before: readonly Bot[], next: readonly Bot[]): readonly Bot[] {
+  return hostIds.length <= 1 ||
+    before.length !== next.length ||
+    before.some((bot, i) => bot !== next[i])
+    ? next
+    : before
 }
 
 /** A bot a host answered with, stamped with that host, as its listing would. */
@@ -312,7 +322,7 @@ export function readHasBot(): boolean | null {
 
 /** Whether any bot is listed, or one still may be: a connected host's first read hasn't ended. */
 export function readBotsListedOrPending(): boolean {
-  return flattened.length > 0 || liveHostIds.some((id) => !entryOf(id)?.firstReadEnded)
+  return everyRow.length > 0 || liveHostIds.some((id) => !entryOf(id)?.firstReadEnded)
 }
 
 /**
@@ -391,7 +401,8 @@ export function readBotPairedServerAsk(
 /** Hears later changes to the list without loading it; the sidebar keeps it loaded. */
 export const subscribeToBotChanges = listeners.subscribe
 
-/** Every listed host's bots, for code outside React; the sidebar keeps them loaded. */
+/** Every listed host's bots, for code outside React; the sidebar keeps them loaded. Agents this
+ *  person may only view are left out: they can't be asked, mentioned or given work. */
 export function readBots(): readonly Bot[] {
   return flattened
 }
@@ -399,6 +410,11 @@ export function readBots(): readonly Bot[] {
 /** The same bots in the same order keep their list across host metadata changes. */
 export function readBotRoster(): readonly Bot[] {
   return roster
+}
+
+/** `readBotRoster` with the agents this person may only view, for the sidebar's own list. */
+export function readSidebarBots(): readonly Bot[] {
+  return sidebarRoster
 }
 
 let pausedBots: readonly Bot[] = []

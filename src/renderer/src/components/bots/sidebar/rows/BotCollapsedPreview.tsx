@@ -6,6 +6,7 @@ import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
 import { openBotWorkspace } from '@/lib/bot-catalog'
 import { readBotHostDown, type BotHostDown } from '@/lib/bot-host-views'
+import { isViewOnlyBotRow } from '@/lib/shared-bot-placeholder'
 import {
   readBotHostState,
   readBotItemsNeedingOwner,
@@ -394,7 +395,9 @@ function CollapsedBotHoverDetails({
   showHostOnFocus: boolean
   onOpenHome: () => void
 }) {
-  const details = useBotRowDetails(fact.bot, fact.home)
+  const details = useBotRowDetails(fact.bot, fact.home, {
+    skipHostReads: isViewOnlyBotRow(fact.bot)
+  })
   return (
     <BotHoverDetails
       bot={fact.bot}

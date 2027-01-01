@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { Bot } from '#shared/bot-types'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { viewOnlyLimits } from '#shared/bots/sharing/bot-view-only-shares'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
@@ -242,24 +243,40 @@ export function runtimeBotAutomationSessions(
   }
 }
 
-/** Why an automation can't run for its person now: the team that gave them the bot no longer does. One
- *  the owner resumed after removing their share runs. */
+/** Why an automation can't run for its person now: they are View only, their invite declined or
+ *  not, so the bot does no work in their name, or the team that gave them the bot no longer does.
+ *  One the owner resumed after removing their share runs. */
 export function automationPersonRefusal(
   runtime: OrcaRuntimeService,
-  bot: Pick<Bot, 'id' | 'shares'>,
+  bot: Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>,
   target: Pick<AutomationBotTarget, 'home' | 'isFor'> | undefined
 ): string | null {
-  // A helper's names its person without their Home. Only whoever has the bot through a team is asked about.
-  const accountId = target?.home ?? (target?.isFor && teammateOf(target.isFor, true)?.accountId)
+  // A helper's names its person without their Home, by any login linked to their account.
+  const isFor = target?.isFor && teammateOf(target.isFor, true)?.accountId
+  const accountId = target?.home ?? isFor
+  if (!accountId) {
+    return null
+  }
+  const { shareRoles } = runtime.parts.bots.records
+  const accessOf = (person: string) => shareRoles.accessOf({ botId: bot.id, accountId: person })
+  const access = accessOf(accountId)
+  const sharedWith = (person: string) =>
+    bot.shares?.some((share) => share.kind === 'account' && share.accountId === person)
+  const onTeam = (person: string) =>
+    shareRoles.teamOf(bot.id)?.people.find((one) => one.accountId === person)
+  // `bot` may be as it was when the run started; accessOf reads it now, but not a declined entry.
+  const viewOnly = (person: string) =>
+    accessOf(person) === 'view' ||
+    (!sharedWith(person) && viewOnlyLimits(bot, onTeam(person) ?? { accountId: person }))
+  // Made in another's chat it has both, and its runs work for the one it names.
+  if (viewOnly(accountId) || (isFor && isFor !== accountId && viewOnly(isFor))) {
+    return 'The person this automation is for has this bot as View only.'
+  }
   const throughTeam = bot.shares?.some(
     (share) =>
       share.kind === 'account' && share.accountId === accountId && isTeamShareId(share.shareId)
   )
-  if (!accountId || !throughTeam) {
-    return null
-  }
-  const access = runtime.parts.bots.records.shareRoles.accessOf({ botId: bot.id, accountId })
-  return access === 'none' || access === 'paused'
+  return throughTeam && (access === 'none' || access === 'paused')
     ? 'The person this automation is for no longer has this bot.'
     : null
 }

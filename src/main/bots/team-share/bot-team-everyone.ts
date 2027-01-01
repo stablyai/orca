@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { Bot } from '#shared/bot-types'
 import { isTeamShareId, teamShareIdPrefix, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
+import { botInvitedShares } from '#shared/bots/sharing/bot-view-only-shares'
 import type { BotController } from '../core/bot-controller'
 import { NOT_ON_TEAM_ENDS_MS } from './bot-share-roles'
 import { TeamLists, type SeenTeam, type TeamListRead } from './team-list-read'
@@ -71,9 +72,10 @@ export class BotTeamEveryone {
       return null
     }
     const { orgId, ownerId, teamName } = team
-    const shares = this.bot(botId).shares ?? []
+    const bot = this.bot(botId)
+    const shares = bot.shares ?? []
     const people = on?.people ?? (read?.kind === 'team' ? read.people : null)
-    const leftOut = people && offeredTeamShares(shares, { ...NO_ENTRY, ...team, people }).leftOut
+    const leftOut = people && offeredTeamShares(bot, { ...NO_ENTRY, ...team, people }).leftOut
     const readable = shareRoles.readable()
     const offering = shareRoles.offeringTeam(botId)?.people
     return {
@@ -85,7 +87,8 @@ export class BotTeamEveryone {
       leftOut,
       paused: on !== undefined && shareRoles.isPaused(botId),
       roles: Object.fromEntries(
-        shares.flatMap((share) => {
+        // View only people too, so the owner is told whom the team gets back once they are removed.
+        botInvitedShares(bot).flatMap((share) => {
           const person = on?.people.find(
             ({ accountId }) => share.kind === 'account' && accountId === share.accountId
           )
@@ -128,7 +131,7 @@ export class BotTeamEveryone {
         }
         const people = teamInOrder([], read.people)
         const team: BotTeam = { ...active, key: randomUUID(), readAt: read.at, people }
-        if (offeredTeamShares(this.bot(botId).shares ?? [], team).leftOut > 0) {
+        if (offeredTeamShares(this.bot(botId), team).leftOut > 0) {
           throw new Error(`${active.teamName} has too many people.`)
         }
         await shareRoles.saveTeams(new Map([[botId, team]]))
@@ -212,11 +215,15 @@ export class BotTeamEveryone {
     }
   }
 
-  private offerOf(bot: Pick<Bot, 'id' | 'shares'> | undefined, shareId: string, accountId: string) {
+  private offerOf(
+    bot: Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'> | undefined,
+    shareId: string,
+    accountId: string
+  ) {
     const team = bot && this.deps.records.shareRoles.offeringTeam(bot.id)
     return (
       team &&
-      offeredTeamShares(bot.shares ?? [], team).offered.find(
+      offeredTeamShares(bot, team).offered.find(
         (offer) => offer.shareId === shareId && offer.accountId === accountId
       )
     )

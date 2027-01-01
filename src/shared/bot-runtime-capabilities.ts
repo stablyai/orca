@@ -165,6 +165,10 @@ export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-act
 // Discord server, or puts it back in an org; on an older host a teammate sees no Remove or Add back.
 export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v1' as const
 
+// Host shares a bot as View only (bots.teamShares.addViewOnly, bots.teamShares.setPage) and serves that
+// person's page (bots.sharePage.read); an older host has none of them, so it is never asked.
+export const BOTS_SHARE_VIEW_ONLY_CAPABILITY = 'bots.share-view-only.v1' as const
+
 // Host makes a scan code that a Lark account outside mainland China can use; one from an older host is
 // expired at once, so only manual setup is offered there.
 export const BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY = 'bots.lark-account-scan.v1' as const
@@ -256,6 +260,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_SHARE_CONNECTION_SET_CAPABILITY,
+  BOTS_SHARE_VIEW_ONLY_CAPABILITY,
   BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,

@@ -10,11 +10,18 @@ import {
   normalizeShareEmail,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
+import { botInvitedShares, type BotShareLists } from '#shared/bots/sharing/bot-view-only-shares'
 
 /** An Orca account's answer to the share: not yet, Accept, or Decline. */
 type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
 
-export type TeamSharePerson =
+/** What an invite gives: everything the owner has through the agent, or its page alone. */
+export type TeamShareAccess = 'full' | 'view'
+
+export type TeamSharePerson = {
+  /** They may only open the agent's page. Absent: full access. */
+  viewOnly?: true
+} & (
   | {
       kind: 'account'
       key: string
@@ -32,6 +39,7 @@ export type TeamSharePerson =
       /** The invite email went out; else only Resend sends it. */
       emailed: boolean
     }
+)
 
 /** What the Add field offers: an invite for a typed email; the host links it to their Orca account. */
 export type TeamShareSuggestion = { kind: 'invite'; key: string; email: string }
@@ -51,11 +59,23 @@ export function teamShareResendable(person: TeamSharePerson): boolean {
   return person.kind === 'invite' || (person.answer === 'pending' && person.emailed === false)
 }
 
-/** Where someone not in yet stands, the same on every list of people. */
+/** Where someone not in yet stands, the same on every list of people; a view-only person always reads
+ *  as one. */
 export function teamShareWaitingStatus(
   person: TeamSharePerson,
   t: ReturnType<typeof useTranslate>
 ): string {
+  if (!person.viewOnly) {
+    return waitingWords(person, t)
+  }
+  return teamSharePersonWaiting(person)
+    ? t('bots.teamShare.viewOnlyDetail', 'View only · {{detail}}', {
+        detail: waitingWords(person, t)
+      })
+    : t('bots.viewOnly.label', 'View only')
+}
+
+function waitingWords(person: TeamSharePerson, t: ReturnType<typeof useTranslate>): string {
   if (person.kind === 'account' && person.answer === 'declined') {
     return t('bots.teamShare.declined', 'Declined')
   }
@@ -85,8 +105,16 @@ export function teamSharePersonName(person: TeamSharePerson): string {
   return person.kind === 'invite' ? person.email : person.name
 }
 
-/** The bot's share list as rows, keyed by shareId: an account with its answer, an invite for an email. */
-export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSharePerson[] {
+/** The bot's people as rows, those with full access first. */
+export function teamSharePeople(bot: BotShareLists): TeamSharePerson[] {
+  return [
+    ...sharePeople(bot.shares),
+    ...sharePeople(bot.viewOnlyShares).map((person) => ({ ...person, viewOnly: true as const }))
+  ]
+}
+
+/** A share list as rows, keyed by shareId: an account with its answer, an invite for an email. */
+function sharePeople(shares: readonly BotShare[] | undefined): TeamSharePerson[] {
   return (shares ?? []).map((share) =>
     share.kind === 'account'
       ? {
@@ -114,7 +142,8 @@ export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSh
 /** What the Add field offers: an invite for a typed email not on the list yet, else no match. */
 export function teamShareSuggestions(
   query: string,
-  shares: readonly BotShare[] | undefined
+  bot: BotShareLists,
+  picked: TeamShareAccess
 ): TeamShareSuggestion[] | null {
   const email = normalizeShareEmail(query)
   if (email === '') {
@@ -123,8 +152,30 @@ export function teamShareSuggestions(
   if (!BotShareEmailSchema.safeParse(email).success) {
     return []
   }
-  // Who has it through the team can still be given full access.
-  return (shares ?? []).some((share) => share.email === email && !isTeamShareId(share.shareId))
+  // Who has it through the team can still be given full access, but not only the page.
+  return botInvitedShares(bot).some(
+    (share) => share.email === email && (picked === 'view' || !isTeamShareId(share.shareId))
+  )
     ? []
     : [{ kind: 'invite', key: email, email }]
+}
+
+/** What keeps the typed person from the picked access: the other one, or `team` for what the team gives. */
+export type TeamShareOtherAccess = TeamShareAccess | 'team'
+
+/** The access the typed person already has, when it rules out the one picked: it has to end first. */
+export function teamShareOtherAccess(
+  query: string,
+  bot: BotShareLists,
+  picked: TeamShareAccess
+): TeamShareOtherAccess | null {
+  const email = normalizeShareEmail(query)
+  const other = picked === 'view' ? 'full' : 'view'
+  const theirs = ((other === 'full' ? bot.shares : bot.viewOnlyShares) ?? []).filter(
+    (share) => share.email === email
+  )
+  if (theirs.length === 0) {
+    return null
+  }
+  return theirs.every((share) => isTeamShareId(share.shareId)) ? 'team' : other
 }

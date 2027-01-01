@@ -1,4 +1,5 @@
 import { appStoreActions } from '@/store/actions'
+import { signalPageChosen } from '@/lib/workspace/activation/workspace-activation-signal'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import {
@@ -101,6 +102,7 @@ export function activateRailDestination(id: AppRailDestinationId): void {
     }
     const state = useAppStore.getState()
     if (state.activeView === id) {
+      signalPageChosen()
       return
     }
     DESTINATION_OPEN[id](state)

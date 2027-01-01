@@ -7,6 +7,7 @@ import {
 } from '#shared/keybindings/modifier-double-tap-detector'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
+import { isViewOnlyBotPageOpen } from '@/lib/view-only-bot-page'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
@@ -61,7 +62,7 @@ export function useTabBarQuickCommandsShortcut({
       })
     }
     const toggleMenu = (e: KeyboardEvent): void => {
-      if (!menuOpen && canOpen?.() === false) {
+      if (!menuOpen && (isViewOnlyBotPageOpen() || canOpen?.() === false)) {
         return
       }
       e.preventDefault()
@@ -146,7 +147,7 @@ export function useTabBarQuickCommandsShortcut({
       return
     }
     const onToggleQuickCommandsMenu = (): void => {
-      if (!menuOpen && canOpen?.() === false) {
+      if (!menuOpen && (isViewOnlyBotPageOpen() || canOpen?.() === false)) {
         return
       }
       onOpenChange(!menuOpen)

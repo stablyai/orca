@@ -348,10 +348,12 @@ import {
   BotShareStop
 } from './bots-share-params'
 import {
+  BotSharePageRead,
   BotTeamSharesAdd,
   BotTeamSharesEveryone,
   BotTeamSharesRemove,
-  BotTeamSharesResend
+  BotTeamSharesResend,
+  BotTeamSharesSetPage
 } from './bots-team-shares-params'
 import {
   BotToolAdd,
@@ -1734,6 +1736,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.share.status': BotShareStatusParams,
   'bots.share.stop': BotShareStop,
   'bots.share.view': BotSharePartView,
+  'bots.sharePage.read': BotSharePageRead,
   'bots.skillProjects.scan': BotSkillProjectsScan,
   'bots.slack.adoptApp': BotSlackSetUp,
   'bots.slack.forgetGrant': BotSlackTeam,
@@ -1750,9 +1753,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.suggestions.start': BotSuggestionAct,
   'bots.takeOver': BotTakeOverParams,
   'bots.teamShares.add': BotTeamSharesAdd,
+  'bots.teamShares.addViewOnly': BotTeamSharesAdd,
   'bots.teamShares.everyone': BotTeamSharesEveryone,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesResend,
+  'bots.teamShares.setPage': BotTeamSharesSetPage,
   'bots.teams.cancel': BotTeamsBot,
   'bots.teams.disconnect': BotTeamsCompany,
   'bots.teams.file': BotTeamsCompany,

@@ -83,7 +83,9 @@ export async function askForBotChange(
     edits: [{ old: lines(old), next: lines(next) }]
   }
   // Outside Orca the bot may repeat it to anyone, so it names nobody else.
-  const approvers = inConversation ? [] : decidersForBot(shareRoles.teamOf(bot.id), hostOwnerName())
+  const approvers = inConversation
+    ? []
+    : decidersForBot(bot, shareRoles.teamOf(bot.id), hostOwnerName())
   if (requestId) {
     const id = await botWishes.reword(requestId, words)
     return { kind: 'asked', id, again: false, approvers }

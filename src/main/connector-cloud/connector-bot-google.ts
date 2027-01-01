@@ -2,12 +2,13 @@
 // hello, which is said without reading credentials: a teammate's invite lists Google for them.
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { Bot } from '#shared/bot-types'
+import { botInvitedShares } from '#shared/bots/sharing/bot-view-only-shares'
 import { botGoogleConnectState } from '#shared/google/google-bot-connect-state'
 import type { GoogleAccountView } from '#shared/google/google-connect-types'
 import { SerialRerun } from '#shared/concurrency/serial-rerun'
 
 type ConnectorBotGoogleDeps = {
-  bots: () => readonly Pick<Bot, 'id' | 'shares' | 'google' | 'googleAccounts'>[]
+  bots: () => readonly Pick<Bot, 'id' | 'shares' | 'viewOnlyShares' | 'google' | 'googleAccounts'>[]
   /** This host's Google accounts; null where Google isn't installed. */
   accounts: () => Promise<readonly GoogleAccountView[]> | null
 }
@@ -50,7 +51,7 @@ export class ConnectorBotGoogle {
     // Only a shared bot with Google on, while sharing is on: nobody else's card is shown, and none
     // means no read.
     const shared = teamSharingOn()
-      ? this.deps.bots().filter((bot) => (bot.shares?.length ?? 0) > 0 && bot.google === true)
+      ? this.deps.bots().filter((bot) => botInvitedShares(bot).length > 0 && bot.google === true)
       : []
     const accounts = shared.length > 0 ? await (this.deps.accounts()?.catch(() => []) ?? []) : []
     const next = new Set(

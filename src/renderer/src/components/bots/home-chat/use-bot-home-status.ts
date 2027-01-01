@@ -29,13 +29,17 @@ export function useBotWorkspaceActivityStatus(homeWorkspaceId: string): Worktree
 export function useBotHomeStatus(
   bot: BotRef,
   homeWorkspaceId: string,
-  options?: { readonly skipHostReads?: boolean }
+  options?: { readonly skipHostReads?: boolean; readonly skipFeed?: boolean }
 ): WorktreeStatus {
   const ownershipSnapshot = useWindowOwnershipSnapshot()
   const ownedHere = isWorkspaceOwnedByThisWindow(homeWorkspaceId, bot.hostId, ownershipSnapshot)
   const scope = useBotOthersWorkScope(options?.skipHostReads || !ownedHere ? null : bot)
   const status = useBotWorkspaceActivityStatus(homeWorkspaceId)
-  const feedEntries = useBotHomeFeedAgentStatusEntries(bot, homeWorkspaceId, !ownedHere)
+  const feedEntries = useBotHomeFeedAgentStatusEntries(
+    bot,
+    homeWorkspaceId,
+    !ownedHere && !options?.skipFeed
+  )
   const localEntries = useAppStore((state) =>
     selectLiveAgentStatusEntriesForWorktree(state, homeWorkspaceId)
   )

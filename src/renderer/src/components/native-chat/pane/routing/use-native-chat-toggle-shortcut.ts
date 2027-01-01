@@ -19,6 +19,7 @@ import { isNativeChatTranscriptLocalReadable } from '#shared/native-chat/transcr
 import { maskDisabledAgentOverrides } from '#shared/keybindings/keybinding-feature-gates'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { matchesNativeChatToggleShortcut } from '@/lib/keyboard/native-chat-shortcut'
+import { isViewOnlyBotPageOpen } from '@/lib/view-only-bot-page'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { resolveKeyboardWorkspaceId } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
@@ -107,7 +108,8 @@ export function useNativeChatToggleShortcut(worktreeId: string, isWorktreeActive
         return
       }
       // Main and floating surfaces can coexist; only the key’s originating surface may act.
-      if (resolveKeyboardWorkspaceId(e.target, state.activeWorktreeId) !== worktreeId) {
+      const shownWorktreeId = isViewOnlyBotPageOpen() ? null : state.activeWorktreeId
+      if (resolveKeyboardWorkspaceId(e.target, shownWorktreeId) !== worktreeId) {
         return
       }
       const activeGroupId = state.activeGroupIdByWorktree[worktreeId]

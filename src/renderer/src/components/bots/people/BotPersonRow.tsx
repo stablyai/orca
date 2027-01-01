@@ -24,6 +24,7 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import {
   teamSharePersonName,
+  teamSharePersonWaiting,
   teamShareResendable,
   teamShareWaitingStatus,
   type TeamSharePerson
@@ -75,7 +76,7 @@ export function WaitingPersonRow({
       }
       status={{ label: teamShareWaitingStatus(person, t), tone: declined ? 'warning' : 'neutral' }}
       onOpen={null}
-      muted
+      muted={teamSharePersonWaiting(person)}
       actions={[...(ask ? [ask] : []), ...(isTeamShareId(person.key) ? [] : [remove])]}
     />
   )

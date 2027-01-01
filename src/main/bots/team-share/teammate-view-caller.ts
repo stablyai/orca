@@ -128,7 +128,8 @@ export function actingShareScopeOf(scope: RpcCallerScope | undefined): BotShareC
     accountId: scope.viewedBy.accountId,
     ...(scope.workspaceTier ? { workspaceTier: true as const } : {}),
     ...(scope.member ? { member: true as const } : {}),
-    ...(scope.paused ? { paused: true as const } : {})
+    ...(scope.paused ? { paused: true as const } : {}),
+    ...(scope.viewOnly ? { viewOnly: true as const } : {})
   }
 }
 
@@ -183,7 +184,7 @@ export function peerTeammateViewCaller(
   bots: readonly Pick<Bot, 'id' | 'folderWorkspaceId' | 'shares'>[]
 ): (TeammateViewCaller & { key: PersonWorkspaceKey }) | null {
   const agent = bots.find((bot) => bot.id === viewer.botId)
-  if (!agent || !viewer.workspaceTier || view.accountId === viewer.accountId) {
+  if (!agent || !viewer.workspaceTier || viewer.viewOnly || view.accountId === viewer.accountId) {
     return null
   }
   const key = personWorkspaceKey({

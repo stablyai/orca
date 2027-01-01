@@ -5,11 +5,14 @@ import {
   BotShareEmailSchema,
   normalizeShareEmail
 } from '../bots/sharing/bot-team-shares'
+import { BOT_SHARE_PAGE_PARTS } from '../bots/sharing/bot-share-page'
 import { requiredString } from './rpc-param-primitives'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 const BotId = requiredString('Missing bot')
 
+/** Also `bots.teamShares.addViewOnly`'s, a method of its own rather than a field here: an older host
+ *  drops a field it doesn't know and would give full access. */
 export const BotTeamSharesAdd = lazyZodSchema(() =>
   z.object({
     botId: BotId,
@@ -19,6 +22,14 @@ export const BotTeamSharesAdd = lazyZodSchema(() =>
       .max(BOT_MAX_SHARES)
   })
 )
+
+/** Shows or hides one part of the page view-only people read. */
+export const BotTeamSharesSetPage = lazyZodSchema(() =>
+  z.object({ botId: BotId, part: z.enum(BOT_SHARE_PAGE_PARTS), shown: z.boolean() })
+)
+
+/** The page a view-only person reads, of the bot shared with them. */
+export const BotSharePageRead = lazyZodSchema(() => z.object({ botId: BotId }))
 
 export const BotTeamSharesRemove = lazyZodSchema(() =>
   z.object({

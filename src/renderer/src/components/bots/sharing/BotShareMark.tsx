@@ -7,6 +7,7 @@ import {
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '#shared/bot-types'
 import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
+import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 
 /** "Shared by <owner>" on an agent shared with this account, "Shared with <people>" on one it shares. */
 export function useBotShareLine(bot: Bot): string | null {
@@ -17,9 +18,15 @@ export function useBotShareLine(bot: Bot): string | null {
     return t('bots.share.sharedBy', 'Shared by {{name}}', { name: sharedHost.ownerName })
   }
   // The owner's list stays kept, but shows only where the cloud takes shares, as Share… does.
-  const people = (offered ? (bot.shares ?? []) : []).map(
-    (share) => botAccountDisplayName(share) ?? share.email
-  )
+  const name = (share: BotShare): string => botAccountDisplayName(share) ?? share.email
+  const people = offered
+    ? [
+        ...(bot.shares ?? []).map(name),
+        ...(bot.viewOnlyShares ?? []).map((share) =>
+          t('bots.share.viewOnlyPerson', '{{name}} (view only)', { name: name(share) })
+        )
+      ]
+    : []
   return people.length > 0
     ? t('bots.share.sharedWith', 'Shared with {{names}}', { names: people.join(', ') })
     : null

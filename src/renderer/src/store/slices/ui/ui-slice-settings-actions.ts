@@ -1,5 +1,6 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
+import { signalPageChosen } from '@/lib/workspace/activation/workspace-activation-signal'
 import type { UISlice } from './ui-slice-contract'
 import { isSettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
 import { isFloatingWorkspaceInSettings } from '#shared/settings/floating-workspace-cohort'
@@ -24,6 +25,7 @@ export function createUiSettingsActions(set: AppStoreSet, get: AppStoreGet): Par
       }
       // Why: settings search is a transient filter; opening Settings shouldn't inherit hidden sections from last visit.
       get().setSettingsSearchQuery('')
+      signalPageChosen()
       set((state) => ({
         activeView: 'settings',
         // Why: preserve the originating view so Settings back returns there (e.g. in-progress draft), not always terminal.

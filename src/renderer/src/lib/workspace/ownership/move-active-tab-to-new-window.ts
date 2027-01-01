@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { translate } from '@/i18n/i18n'
+import { isViewOnlyBotPageOpen } from '@/lib/view-only-bot-page'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { getResolvedExecutionHostIdForWorktree } from './resolved-worktree-execution-host'
@@ -13,6 +14,7 @@ export function moveActiveTabToNewWindow(): void {
   const worktreeId = state.activeWorktreeId
   if (
     state.activeView !== 'terminal' ||
+    isViewOnlyBotPageOpen() ||
     !worktreeId ||
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID
   ) {

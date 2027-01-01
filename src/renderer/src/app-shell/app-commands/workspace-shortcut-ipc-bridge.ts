@@ -4,6 +4,7 @@ import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { emitCmdJRowIndexJump } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { signalPageChosen } from '@/lib/workspace/activation/workspace-activation-signal'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
@@ -69,6 +70,8 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
   }
   const digit = START_PAGE_PROJECT_DIGITS[index]
   if (digit && requestStartPageProjectShortcut(shownStartPage(store.startPages), digit)) {
+    // The page can be under a view-only bot's page.
+    signalPageChosen()
     return
   }
   const visibleTargets = getVisibleWorktreeShortcutTargets()
@@ -100,10 +103,14 @@ export function jumpToTabIndexFromShortcut(index: number): void {
   if (selectStartPageShown(store)) {
     if (selectGroupIdBehindStartPage(store) !== null && activateTabNumberShortcut(index)) {
       store.leaveStartPage()
+      signalPageChosen()
     }
     return
   }
-  activateTabNumberShortcut(index)
+  if (activateTabNumberShortcut(index)) {
+    // The tab already in front can be under a view-only bot's page.
+    signalPageChosen()
+  }
 }
 
 export function navigateWorktreeHistoryFromShortcut(direction: 'back' | 'forward'): void {

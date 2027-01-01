@@ -49,6 +49,7 @@ import {
   useBotStatusWorkerWorkspaces,
   useLiveWorkspaceStatuses
 } from '../../work/use-bot-worker-statuses'
+import { isViewOnlyBotRow } from '@/lib/shared-bot-placeholder'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
 import {
   isWorkspaceOwnedByThisWindow,
@@ -89,6 +90,8 @@ export function useBotRowLine(
   status: BotRowStatus
 } {
   const skipHostReads = options?.skipHostReads === true
+  // Its host refuses this person the status feed, which would ask again forever.
+  const viewOnly = isViewOnlyBotRow(bot)
   const t = useTranslate()
   const links = home.externalConversations ?? NO_LINKS
   const chats = useBotOwnChats(bot.paused || skipHostReads ? null : bot)
@@ -124,7 +127,7 @@ export function useBotRowLine(
   const feedEntries = useBotHomeFeedAgentStatusEntries(
     bot,
     homeWorkspaceId,
-    !bot.paused && !ownedHere
+    !bot.paused && !ownedHere && !viewOnly
   )
   // Other people's chats and workers in the Home are theirs, not this reader's work.
   const others = useBotOthersWorkScope(skipHostReads ? null : bot)
@@ -152,7 +155,11 @@ export function useBotRowLine(
         : [...(bot.chatSessionId ? [bot.chatSessionId] : []), ...links.map((l) => l.sessionId)],
     [bot.paused, bot.chatSessionId, links]
   )
-  const startingSessionIds = useStructuredAgentSessionsStarting(sessionIds, botTarget(bot))
+  const startingSessionIds = useStructuredAgentSessionsStarting(
+    sessionIds,
+    botTarget(bot),
+    !viewOnly
+  )
   const waits = useBotWaits(bot)
   const pairedServerAsk = useBotPairedServerAsk(bot)
   const statusWorkers = useBotStatusWorkerWorkspaces(skipHostReads ? null : bot, home)
@@ -165,7 +172,7 @@ export function useBotRowLine(
     () => (bot.paused ? [] : [folderWorkspaceKey(home.id), ...workerIds]),
     [bot.paused, home.id, workerIds]
   )
-  const [stop] = useBotUsageLimitStops(bot, stopWorkspaces)
+  const [stop] = useBotUsageLimitStops(bot, stopWorkspaces, !viewOnly)
   const given = options?.elsewhere
   const readsElsewhere = !given && !skipHostReads && !bot.paused
   const [found] = useBotsWorkersElsewhere(
@@ -190,7 +197,7 @@ export function useBotRowLine(
   )
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
-  const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, { skipHostReads })
+  const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, { skipHostReads, skipFeed: viewOnly })
   // The panel, tab badge or toggle's count when one is mounted for the bot; else the rows' own asks
   // plus the items its host's list counted. Neither starts a read.
   const published = usePublishedBotNeedsYou(bot)

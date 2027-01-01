@@ -464,6 +464,8 @@ describe('teammate peer view', () => {
     for (const [method, params] of [
       ['bots.teamShares.remove', remove],
       ['bots.teamShares.add', add],
+      ['bots.teamShares.addViewOnly', add],
+      ['bots.teamShares.setPage', { botId: TEAMMATE.botId, part: 'access', shown: true }],
       ['bots.teamShares.resend', remove],
       ['bots.teamShares.everyone', { botId: remove.botId, on: true }]
     ] as const) {

@@ -15,6 +15,7 @@ import { appStoreActions } from '@/store/actions'
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { useAppStoreFields, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -34,7 +35,8 @@ import type { VirtualizedScrollAnchor } from '../lib/list-interaction/virtualize
 import {
   BotDialogMounts,
   RightSidebarLazyHost,
-  SharedBotPendingPageHost
+  SharedBotPendingPageHost,
+  ViewOnlyBotPageHost
 } from './AppWorkspaceShellLazyHosts'
 import { TitlebarLeftControls } from './chrome/TitlebarLeftControls'
 import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
@@ -46,6 +48,10 @@ import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { LeftSidebarStyleVariables } from './appearance/left-sidebar-appearance'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
+
+// Hidden, not unmounted, so the page underneath keeps its drafts and scroll. The workbench and the start page hide themselves.
+const PAGE_UNDER_VIEW_ONLY_BOT_HIDDEN =
+  '[&>:not([data-terminal-workbench-container]):not([data-view-only-bot-page]):not([data-shared-bot-pending-page])]:invisible'
 
 // Skips the shell render each workspace switch causes; its props only change on toggle.
 const MemoFloatingTerminalToggleButton = memo(FloatingTerminalToggleButton)
@@ -161,10 +167,11 @@ function ActivePage({
   layout: AppChromeLayout
   unifiedSidebar: boolean
 }): React.JSX.Element {
-  const { activeView, activePendingCreationId, creationLayoutActive } = layout
+  const { activeView, activePendingCreationId, creationSurfaceShown } = layout
   const startPages = useAppStoreKeyWhen(unifiedSidebar, 'startPages', selectMounts, NO_START_PAGES)
   const warmPageId = warmStartPageId(startPages)
   const startPageShown = activeView === 'terminal' && shownStartPage(startPages) !== undefined
+  const startPageInSight = startPageShown && !layout.viewOnlyPageOpen
   // An instant folder create shows no loader; a page opened under it would keep its workspace from opening.
   const creating = useAppStoreFields(
     ['activePendingCreationId', 'pendingWorktreeCreations'],
@@ -190,14 +197,16 @@ function ActivePage({
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
       <BotDialogMounts />
-      {windowUsesUnifiedSidebar(unifiedSidebar) && startPageShown ? <StartPageSidebarTour /> : null}
+      {windowUsesUnifiedSidebar(unifiedSidebar) && startPageInSight ? (
+        <StartPageSidebarTour />
+      ) : null}
       {startPages.map((page) =>
         page.resting ? null : (
           // Not Suspense: React would hold the page back 300 ms, losing what is typed meanwhile.
           <StartPage.WithFallback
             key={page.id}
             fallback={null}
-            page={page.shown && !startPageShown ? { ...page, shown: false } : page}
+            page={page.shown && !startPageInSight ? { ...page, shown: false } : page}
             rests={!page.shown && page.id !== warmPageId}
             showsSetupIssues={unifiedSidebar && layout.nothingOpen}
             reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
@@ -205,7 +214,7 @@ function ActivePage({
         )
       )}
       {activeView === 'terminal' &&
-      creationLayoutActive &&
+      creationSurfaceShown &&
       activePendingCreationId &&
       !startPageShown ? (
         <PendingCreationSurface
@@ -353,11 +362,12 @@ export function AppWorkspaceShell(props: {
                     ref={pageColumnRef}
                     data-app-page-column=""
                     // Isolate non-workspace pages so sticky headers stay below the rail, sidebar handles, and floating panels.
-                    className={
+                    className={cn(
                       layout.terminalWorkbenchVisible
                         ? 'relative flex flex-1 min-w-0 min-h-0 flex-col'
-                        : 'relative isolate flex flex-1 min-w-0 min-h-0 flex-col'
-                    }
+                        : 'relative isolate flex flex-1 min-w-0 min-h-0 flex-col',
+                      layout.viewOnlyPageOpen && PAGE_UNDER_VIEW_ONLY_BOT_HIDDEN
+                    )}
                   >
                     {layout.shouldMountTerminalWorkbench ? (
                       <TerminalWorkbenchContainer isVisible={layout.terminalWorkbenchVisible}>
@@ -394,6 +404,7 @@ export function AppWorkspaceShell(props: {
                         <ActivePage layout={layout} unifiedSidebar={unifiedSidebar} />
                       </RecoverableRenderErrorBoundary>
                     </Suspense>
+                    <ViewOnlyBotPageHost />
                     <SharedBotPendingPageHost />
                   </div>
                 </div>

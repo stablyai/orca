@@ -27,6 +27,8 @@ export type BotItemListQuery = {
   activeAtMost?: number
   /** Leave out items snoozed past this time, counts included. */
   awakeAt?: number
+  /** Only items closed at or after this time, counts included. */
+  closedSince?: number
   /** Skip the per-status count scan when the caller already has counts for the same scope. */
   skipCounts?: boolean
   limit: number

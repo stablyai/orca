@@ -14,6 +14,7 @@ import {
   type TeamRole
 } from '#shared/bots/sharing/bot-share-role'
 import { botShareUsable, type BotAccountShare } from '#shared/bots/sharing/bot-team-shares'
+import { botViewOnlyFor, viewOnlyLimits } from '#shared/bots/sharing/bot-view-only-shares'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
@@ -22,7 +23,7 @@ const TeamsFile = lazyZodSchema(() =>
   z.object({ v: z.literal(1), teams: z.record(z.string(), BotTeamSchema) })
 )
 
-type SharedBots = readonly Pick<Bot, 'id' | 'shares'>[]
+type SharedBots = readonly Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>[]
 type Person = { botId: string; accountId: string }
 /** `isOpen`: this attempt itself still waits, not a newer one that took its place. `id`: for one a
  *  repeated start answers again, so it is kept once. `ownerConnects`: of an app `onlyOwnerConnects` is
@@ -86,7 +87,7 @@ export class BotShareRoles {
   }
 
   /** Whether a known person may not change a bot that has a team: a Member, and anybody without the bot
-   *  now. For a bot without a known team, only somebody whose team can't be read. */
+   *  now. For a bot without a known team, only View only people and somebody whose team can't be read. */
   mayOnlyUse(person: Person): boolean {
     const access = this.accessOf(person)
     return access !== 'full' && (access !== 'none' || this.teamOf(person.botId) !== undefined)
@@ -98,18 +99,19 @@ export class BotShareRoles {
   }
 
   /** Whether they have the bot and the team has them as owner or admin, as it was last read. The bot by
-   *  hand alone is full access, but no role. */
+   *  hand alone is full access, but no role; View only is never more, whatever the team says. */
   isTeamAdmin({ botId, accountId }: Person): boolean {
     const access = this.accessOf({ botId, accountId })
     const role = this.teamOf(botId)?.people.find((one) => one.accountId === accountId)?.role
-    return access !== 'none' && !!role && role !== 'member' && !this.isPaused(botId)
+    return access === 'full' && !!role && role !== 'member' && !this.isPaused(botId)
   }
 
-  /** Who a Member is sent to: the bot's owner, then the team's owners and admins, by name: an unnamed
-   *  one's email never goes into a bot's words. */
+  /** Who a Member is sent to: the bot's owner, then the team's owners and admins who aren't View only, by
+   *  name: an unnamed one's email never goes into a bot's words. */
   adminNames(botId: string, ownerName: string | null): string[] {
-    const names = (this.teamOf(botId)?.people ?? []).flatMap(({ name, role }) =>
-      role === 'member' ? [] : name?.trim() || []
+    const bot = this.deps.bots().find((entry) => entry.id === botId)
+    const names = (this.teamOf(botId)?.people ?? []).flatMap((person) =>
+      person.role === 'member' || viewOnlyLimits(bot, person) ? [] : person.name?.trim() || []
     )
     return [...new Set([...(ownerName ? [ownerName] : []), ...names])]
   }
@@ -292,7 +294,8 @@ export class BotShareRoles {
   private standingOf(person: Person): { access: BotShareAccess; role?: TeamRole } {
     const share = this.shareOf(person)
     if (!share) {
-      return { access: 'none' }
+      const bot = this.deps.bots().find((entry) => entry.id === person.botId)
+      return { access: botViewOnlyFor(bot, person.accountId) ? 'view' : 'none' }
     }
     // By hand is full access, whatever the team says of them: it gives, and never takes away.
     if (!isTeamShareId(share.shareId)) {

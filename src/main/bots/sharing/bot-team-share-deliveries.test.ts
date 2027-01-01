@@ -10,6 +10,7 @@ import {
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import {
   acceptBotShare,
+  answerBotShare,
   resolveBotShareInvite,
   type BotShareAcceptDeps
 } from './bot-team-share-deliveries'
@@ -21,6 +22,7 @@ import { withTeamSharingOn } from '../team-share/team-sharing-switch.test-fixtur
 import { BOT_TEAM_SHARES_METHODS } from '../../runtime/rpc/methods/bots/sharing/team-shares'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { createBotHarness } from '../workspaces/bot-home-wiring.test-fixture'
+import { setMainHttpClient } from '../../network/http-client'
 
 withTeamSharingOn()
 
@@ -150,6 +152,60 @@ describe('share accept on the host', () => {
   })
 })
 
+describe('a view-only share on the host', () => {
+  const viewing = shares.slice(0, 1)
+
+  it('is accepted by their computer alone, answered on its own list, and never becomes a full one', async () => {
+    const { value, mintOffer } = deps({ ok: true })
+    const saved: { id: string; shares: BotShare[]; viewOnlyShares: BotShare[] } = {
+      id: 'bot-1',
+      shares: [],
+      viewOnlyShares: viewing
+    }
+    const bots = {
+      list: () => [saved],
+      update: async (_botId: string, edit: (bot: typeof saved) => object) =>
+        Object.assign(saved, edit(saved))
+    }
+    const asked = accept('share-alice', 'acct-alice')
+    const phone = { ...asked, phone: true as const, phonePass: 'pass' }
+    const viewer = { ...value, bots, accessOf: () => 'view' as const }
+    await expect(acceptBotShare(viewer, phone)).resolves.toBe(false)
+    expect(mintOffer).not.toHaveBeenCalled()
+
+    const markAccepted = (answer: Parameters<typeof answerBotShare>[1]) =>
+      answerBotShare(bots, answer, 5)
+    await expect(acceptBotShare({ ...viewer, markAccepted }, asked)).resolves.toBe(true)
+    expect(saved).toEqual({
+      id: 'bot-1',
+      shares: [],
+      viewOnlyShares: [{ ...viewing[0], acceptedAt: 5 }]
+    })
+  })
+
+  it('ends the device it minted when the person was removed meanwhile', async () => {
+    let viewOnlyShares = viewing
+    const { value, putOffer } = deps({ ok: true })
+    const revokeDevices = vi.fn<BotShareAcceptDeps['revokeDevices']>(async () => true)
+    const accepted = acceptBotShare(
+      {
+        ...value,
+        bots: { list: () => [{ id: 'bot-1', shares: [], viewOnlyShares }] },
+        accessOf: () => (viewOnlyShares.length > 0 ? 'view' : 'none'),
+        revokeDevices,
+        mintOffer: async () => {
+          viewOnlyShares = []
+          return offer
+        }
+      },
+      accept('share-alice', 'acct-alice')
+    )
+    await expect(accepted).resolves.toBe(false)
+    expect(revokeDevices).toHaveBeenCalledExactlyOnceWith('bot-1', 'acct-alice')
+    expect(putOffer).not.toHaveBeenCalled()
+  })
+})
+
 describe('a share its teammate declined', () => {
   const declined: BotShare[] = [
     {
@@ -187,9 +243,9 @@ describe('a share its teammate declined', () => {
 
   it('names the team of a bot only while somebody has it, so its last hello leaves none behind', () => {
     const team = 'org_00000001-0000-4000-8000-000000000000'
-    const told = (shares: BotShare[]) =>
+    const told = (shares: BotShare[], viewOnlyShares: BotShare[] = []) =>
       connectorBots(
-        { getBots: () => [makeTestBot({ id: 'bot-1', shares })] },
+        { getBots: () => [makeTestBot({ id: 'bot-1', shares, viewOnlyShares })] },
         undefined,
         undefined,
         undefined,
@@ -203,7 +259,7 @@ describe('a share its teammate declined', () => {
       email: 'bob@example.com',
       addedAt: 1
     }
-    expect([told([bob]), told([])]).toEqual([team, undefined])
+    expect([told([bob]), told([], [bob]), told([])]).toEqual([team, team, undefined])
   })
 })
 
@@ -307,6 +363,52 @@ describe('a changed share list', () => {
     await harness.bots.sharesSaved()
     expect(harness.bot().shares).toMatchObject(marked)
     dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+  })
+
+  it('names the bot without its email address to a view-only invitee, and as written to a full one', async () => {
+    const dirs: string[] = []
+    const name = 'Scout for bob@example.com'
+    const harness = await createBotHarness(makeTestBot({ id: 'bot-1', name }), dirs)
+    const mailed: unknown[] = []
+    setMainHttpClient({
+      fetch: async (_url, init) => {
+        mailed.push(JSON.parse(String(init?.body)))
+        return Response.json({ sent: true })
+      },
+      proxySession: () => null
+    })
+    const runtime = {
+      parts: {
+        bots: {
+          records: harness.bots,
+          getConnectorCloud: () => ({
+            signedInAccount: () => 'acct-owner',
+            sharesHeld: async (ids: string[]) => ids
+          }),
+          botCloudAuth: async (send: (token: string, url: string) => Promise<boolean>) => ({
+            status: 'ok',
+            value: await send('token', 'https://cloud.example.com')
+          })
+        }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset the handler reads.
+    const context = { runtime } as unknown as RpcContext
+    const addViewOnly = BOT_TEAM_SHARES_METHODS.find(
+      (method) => method.name === 'bots.teamShares.addViewOnly'
+    )!
+    const add = BOT_TEAM_SHARES_METHODS.find((method) => method.name === 'bots.teamShares.add')!
+    try {
+      await addViewOnly.handler({ botId: 'bot-1', emails: ['dora@example.com'] }, context)
+      await add.handler({ botId: 'bot-1', emails: ['erin@example.com'] }, context)
+    } finally {
+      setMainHttpClient(null)
+      dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+    }
+    expect(mailed).toMatchObject([
+      { to: 'dora@example.com', agentName: 'Scout for …' },
+      { to: 'erin@example.com', agentName: name }
+    ])
   })
 
   it('mails a person whose share was registered late once, on Resend, and never after a removal', async () => {

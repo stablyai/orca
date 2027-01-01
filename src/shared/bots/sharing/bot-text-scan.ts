@@ -160,11 +160,12 @@ const SECRET_PARAM_WORDS = new Set([
 ])
 
 const TRAILING_URL_DELIMITERS = new Set('"\'`<>)]}.,;:!?')
+const TRAILING_QUOTES = new Set('"\'`)')
 
-/** Where a URL ends once the Markdown, quote or punctuation after it is dropped. A loop, since `[…]+$` is quadratic. */
-function urlEnd(word: string): number {
+/** Where a word ends once the Markdown, quote or punctuation after it is dropped. A loop, since `[…]+$` is quadratic. */
+function wordEnd(word: string, delimiters: ReadonlySet<string>): number {
   let end = word.length
-  while (end > 0 && TRAILING_URL_DELIMITERS.has(word[end - 1])) {
+  while (end > 0 && delimiters.has(word[end - 1])) {
     end--
   }
   return end
@@ -177,7 +178,7 @@ function hasSecretQueryParam(line: string): boolean {
     if (query === -1) {
       continue
     }
-    const queryText = word.slice(query + 1, urlEnd(word)).split('#')[0]
+    const queryText = word.slice(query + 1, wordEnd(word, TRAILING_URL_DELIMITERS)).split('#')[0]
     // Decoded as a server reads them, so `%74oken=` is the `token` it is.
     for (const [name, value] of new URLSearchParams(queryText)) {
       const joined = wordsOf(name)
@@ -239,7 +240,8 @@ function commandWords(line: string): string[] {
   for (const token of line.replace(/\|\|?|&&|;/g, ' $& ').match(COMMAND_WORD) ?? []) {
     const quotedArgument = token.startsWith('"') && !startsCommand(words, words.length)
     for (const piece of quotedArgument ? token.split(/\s+/) : [token]) {
-      const word = piece.replace(/^["'`(]+|["'`)]+$/g, '')
+      const opened = piece.replace(/^["'`(]+/, '')
+      const word = opened.slice(0, wordEnd(opened, TRAILING_QUOTES))
       if (word) {
         words.push(word)
       }

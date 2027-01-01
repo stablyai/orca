@@ -34052,7 +34052,8 @@
       "ownersComputer": "{{name}} adlı kişinin bilgisayarı",
       "requestFailed": "İstek yanıtlanamadı. Yeniden deneyin.",
       "accept": "Kabul et",
-      "decline": "Reddet"
+      "decline": "Reddet",
+      "viewOnlyPerson": "{{name}} (yalnızca görüntüleme)"
     },
     "upNext": {
       "lookNow": "Şimdi göz at",
@@ -35582,7 +35583,8 @@
         "stillTeam": "{{firstName}}, {{agent}} ajanını ekip üzerinden yeniden alabilir.",
         "title": "{{name}} adlı kişinin erişimi kaldırılsın mı?",
         "body": "{{firstName}} artık {{agent}} ajanına erişemeyecek ve cihazlarının bağlantısı kesilecek. Bilgisayarınızdaki çalışma alanı terminalleriyle birlikte kapanacak ve bu kişi için oluşturulan otomasyonlar duraklatılacak. Sohbetleri kalacak.",
-        "confirm": "Erişimi kaldır"
+        "confirm": "Erişimi kaldır",
+        "viewOnlyBody": "{{firstName}} artık {{agent}} hakkındaki sayfayı açamaz ve cihazlarının bağlantısı kesilir."
       },
       "addPlaceholderOrca": "E-posta veya Orca hesabı",
       "namesAnd": " ve ",
@@ -35609,7 +35611,23 @@
         "leftOutMany": "{{team}} ekibinden {{people}} kişide henüz {{agent}} yok. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
         "what": "{{team}} üyeleri {{agent}} botunu kullanabilir. Yöneticileri botu değiştirebilir ve ana makineyi ({{host}}) de kullanabilir."
       },
-      "member": "Üye"
+      "member": "Üye",
+      "viewOnlyDetail": "Yalnızca görüntüleme · {{detail}}",
+      "accessLabel": "Yeni eklenen kişilerin erişimi",
+      "viewOnlyNote": "Yalnızca görüntüleme ile eklediğiniz kişiler {{name}} hakkında tek bir sayfa açabilir. Onunla sohbet edemez, dosyalarını açamaz ve hesaplarınızı kullanamazlar.",
+      "alreadyViewOnly": "Zaten yalnızca görüntüleme ile listede. Tam erişim vermek için önce kaldırın.",
+      "alreadyFull": "Zaten tam erişimle listede. Yalnızca görüntüleme ile eklemek için önce kaldırın.",
+      "alreadyTeam": "Bu kişiyle zaten ekip üzerinden paylaşılıyor. Yalnızca görüntüleme ile eklemek için “Ekipteki herkes” seçeneğini kapatın.",
+      "page": {
+        "title": "Görüntüleme sayfasına eklenenler",
+        "always": "Sayfa her zaman adı, resmi, amacı, sizin adınızı, duraklatılıp duraklatılmadığını ve kaç öğesi olduğunu gösterir.",
+        "itemTitles": "Açık öğelerin başlıkları",
+        "itemTitlesDetail": "Orca'nın tanıdığı e-posta adresleri, anahtarlar ve parolalar çıkarılır",
+        "automations": "Otomasyon adları",
+        "automationsDetail": "Açık olanlar",
+        "access": "Erişim ayrıntıları",
+        "accessDetail": "Bağlı hizmetler, izinler ve kimlerin sorabileceği"
+      }
     },
     "sharingPage": {
       "teammates": "Ekip arkadaşları",
@@ -36392,7 +36410,8 @@
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
       "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz.",
-      "teamOwnerLeft": "{{owner}} artık {{team}} ekibinde değil, bu yüzden {{bot}} şu anda kullanılamıyor."
+      "teamOwnerLeft": "{{owner}} artık {{team}} ekibinde değil, bu yüzden {{bot}} şu anda kullanılamıyor.",
+      "viewOnly": "Bu ajan sizinle yalnızca görüntüleme için paylaşıldı."
     },
     "delete": {
       "chats": "{{name}} ve tüm sohbetleri kalıcı olarak silinir.",
@@ -36406,6 +36425,33 @@
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "copiesLeft": "Bazı sohbetler hâlâ {{agents}} içinde olabilir."
+    },
+    "viewOnly": {
+      "label": "Yalnızca görüntüleme",
+      "refresh": "Yenile",
+      "removed": "Bu ajan artık sizinle paylaşılmıyor.",
+      "connecting": "Sahibinin bilgisayarına bağlanılıyor…",
+      "hostFull": "Sahibinin bilgisayarı bağlantı sınırına ulaştı. Daha sonra yeniden deneyin.",
+      "offline": "Sahibinin bilgisayarı çevrimdışı. Geri döndüğünde bu sayfa yüklenir.",
+      "failed": "Bu sayfa yüklenemedi.",
+      "stale": "Son yüklenen içerik gösteriliyor.",
+      "retry": "Yeniden dene",
+      "work": "Çalışma",
+      "noWork": "Devam eden öğe yok ve son {{days}} günde tamamlanan bir şey yok.",
+      "doneWindow": "“Bitti” son {{days}} günü sayar.",
+      "openItems": "Açık öğeler",
+      "automations": "Otomasyonlar",
+      "noAutomations": "Açık otomasyon yok.",
+      "none": "Yok",
+      "services": "Bağlı hizmetler",
+      "permissionDefault": "Ajan varsayılanı",
+      "nobodyNamed": "Listelenen kimse yok",
+      "status": {
+        "working": "Çalışıyor",
+        "waiting": "Bekliyor",
+        "done": "Bitti"
+      },
+      "pluginApp": "Başka bir sohbet uygulaması"
     },
     "wish": {
       "you": "siz",

@@ -1,6 +1,7 @@
 // The words for what only a bot's Admins may do, on a greyed control and on a call its host refused.
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import {
+  isBotViewOnlyRefusal,
   readBotMemberRefusal,
   readBotTeamPausedRefusal,
   type BotOwnerLeft
@@ -33,6 +34,14 @@ export function memberRefusalMessage(data: unknown): string | null {
         )
     sentences.add(paused)
     return paused
+  }
+  if (isBotViewOnlyRefusal(data)) {
+    const viewOnly = translate(
+      'bots.member.viewOnly',
+      'This agent is shared with you as View only.'
+    )
+    sentences.add(viewOnly)
+    return viewOnly
   }
   const refusal = readBotMemberRefusal(data)
   return refusal ? botMemberSentence(refusal.admins) : null

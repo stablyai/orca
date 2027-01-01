@@ -35924,7 +35924,8 @@
       "ownersComputer": "Equipo de {{name}}",
       "requestFailed": "No se pudo responder a la solicitud. Inténtalo de nuevo.",
       "accept": "Aceptar",
-      "decline": "Rechazar"
+      "decline": "Rechazar",
+      "viewOnlyPerson": "{{name}} (solo ver)"
     },
     "host": {
       "errors": {
@@ -36493,7 +36494,8 @@
         "stillTeam": "{{firstName}} puede volver a obtener {{agent}} a través del equipo.",
         "title": "¿Quitar el acceso de {{name}}?",
         "body": "{{firstName}} pierde acceso a {{agent}} y sus dispositivos se desconectan de él. Su espacio de trabajo en tu equipo se cierra, incluidas sus terminales, y las automatizaciones creadas para esta persona se pausan. Sus chats se conservan.",
-        "confirm": "Quitar acceso"
+        "confirm": "Quitar acceso",
+        "viewOnlyBody": "{{firstName}} ya no podrá abrir la página sobre {{agent}} y sus dispositivos se desconectarán."
       },
       "addPlaceholderOrca": "Correo o cuenta de Orca",
       "namesAnd": " y ",
@@ -36520,7 +36522,23 @@
         "leftOutMany": "{{people}} personas de {{team}} aún no tienen {{agent}}. Un bot se puede compartir con un máximo de {{max}}.",
         "what": "Los miembros de {{team}} pueden usar {{agent}}. Sus administradores también pueden cambiarlo y usar {{host}}."
       },
-      "member": "Miembro"
+      "member": "Miembro",
+      "viewOnlyDetail": "Solo ver · {{detail}}",
+      "accessLabel": "Las personas nuevas reciben",
+      "viewOnlyNote": "Las personas que agregues como «Solo ver» pueden abrir una página sobre {{name}}. No pueden chatear con él, abrir sus archivos ni usar tus cuentas.",
+      "alreadyViewOnly": "Ya está en la lista como «Solo ver». Quítala primero para darle acceso completo.",
+      "alreadyFull": "Ya está en la lista con acceso completo. Quítala primero para agregarla como «Solo ver».",
+      "alreadyTeam": "Ya se comparte con esta persona a través del equipo. Desactiva «Todo el equipo» para agregarla como «Solo ver».",
+      "page": {
+        "title": "Qué agrega la página de solo ver",
+        "always": "La página siempre muestra el nombre, la imagen, el propósito, tu nombre, si está en pausa y cuántos elementos tiene.",
+        "itemTitles": "Títulos de los elementos abiertos",
+        "itemTitlesDetail": "Se omiten las direcciones de correo, claves y contraseñas que Orca reconoce",
+        "automations": "Nombres de las automatizaciones",
+        "automationsDetail": "Las que están activadas",
+        "access": "Detalles de acceso",
+        "accessDetail": "Servicios conectados, permisos y quién puede preguntar"
+      }
     },
     "sharingPage": {
       "teammates": "Compañeros",
@@ -37315,7 +37333,8 @@
       "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
       "adminOnly": "Solo un administrador puede hacer esto.",
       "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo.",
-      "teamOwnerLeft": "{{owner}} ya no está en {{team}}, así que no puedes usar {{bot}} en este momento."
+      "teamOwnerLeft": "{{owner}} ya no está en {{team}}, así que no puedes usar {{bot}} en este momento.",
+      "viewOnly": "Este agente se comparte contigo como «Solo ver»."
     },
     "delete": {
       "chats": "Esto elimina para siempre a {{name}} y todos sus chats.",
@@ -37330,6 +37349,33 @@
       "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
       "agentCopies_many": "{{agents}} guardan sus propias copias de los chats.",
       "copiesLeft": "Es posible que algunos chats sigan en {{agents}}."
+    },
+    "viewOnly": {
+      "label": "Solo ver",
+      "refresh": "Actualizar",
+      "removed": "Este agente ya no se comparte contigo.",
+      "connecting": "Conectando con el equipo del propietario…",
+      "hostFull": "El equipo del propietario no admite más conexiones. Inténtalo más tarde.",
+      "offline": "El equipo del propietario está sin conexión. Esta página se cargará cuando vuelva.",
+      "failed": "No se pudo cargar esta página.",
+      "stale": "Se muestra lo último que se cargó.",
+      "retry": "Intentar de nuevo",
+      "work": "Trabajo",
+      "noWork": "No hay nada en curso ni nada terminado en los últimos {{days}} días.",
+      "doneWindow": "«Hecho» cuenta los últimos {{days}} días.",
+      "openItems": "Elementos abiertos",
+      "automations": "Automatizaciones",
+      "noAutomations": "No hay automatizaciones activadas.",
+      "none": "Ninguno",
+      "services": "Servicios conectados",
+      "permissionDefault": "Predeterminado del agente",
+      "nobodyNamed": "Nadie en la lista",
+      "status": {
+        "working": "En curso",
+        "waiting": "En espera",
+        "done": "Hecho"
+      },
+      "pluginApp": "Otra app de chat"
     },
     "wish": {
       "you": "ti",

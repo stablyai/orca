@@ -35124,7 +35124,8 @@
       "ownersComputer": "Computer von {{name}}",
       "requestFailed": "Anfrage konnte nicht beantwortet werden. Erneut versuchen.",
       "accept": "Annehmen",
-      "decline": "Ablehnen"
+      "decline": "Ablehnen",
+      "viewOnlyPerson": "{{name}} (nur ansehen)"
     },
     "host": {
       "errors": {
@@ -35691,7 +35692,8 @@
         "stillTeam": "{{firstName}} kann {{agent}} über das Team wieder bekommen.",
         "title": "Zugriff von {{name}} entfernen?",
         "body": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Der Arbeitsbereich dieser Person auf deinem Computer wird einschließlich seiner Terminals geschlossen, und für sie erstellte Automatisierungen werden pausiert. Die Chats dieser Person bleiben erhalten.",
-        "confirm": "Zugriff entfernen"
+        "confirm": "Zugriff entfernen",
+        "viewOnlyBody": "{{firstName}} kann die Seite über {{agent}} nicht mehr öffnen, und die zugehörigen Geräte werden getrennt."
       },
       "addPlaceholderOrca": "E-Mail oder Orca-Konto",
       "namesAnd": " und ",
@@ -35718,7 +35720,23 @@
         "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen."
       },
-      "member": "Mitglied"
+      "member": "Mitglied",
+      "viewOnlyDetail": "Nur ansehen · {{detail}}",
+      "accessLabel": "Neue Personen erhalten",
+      "viewOnlyNote": "Personen, die du mit „Nur ansehen“ hinzufügst, können eine Seite über {{name}} öffnen. Sie können nicht damit chatten, keine Dateien öffnen und deine Konten nicht verwenden.",
+      "alreadyViewOnly": "Bereits mit „Nur ansehen“ auf der Liste. Entferne die Person zuerst, um vollen Zugriff zu geben.",
+      "alreadyFull": "Bereits mit vollem Zugriff auf der Liste. Entferne die Person zuerst, um sie mit „Nur ansehen“ hinzuzufügen.",
+      "alreadyTeam": "Bereits über das Team mit dieser Person geteilt. Schalte „Alle im Team“ aus, um sie mit „Nur ansehen“ hinzuzufügen.",
+      "page": {
+        "title": "Was die Nur-Ansehen-Seite zusätzlich zeigt",
+        "always": "Die Seite zeigt immer Name, Bild, Zweck, deinen Namen, ob der Agent pausiert ist und wie viele Einträge er hat.",
+        "itemTitles": "Titel offener Einträge",
+        "itemTitlesDetail": "E-Mail-Adressen, Schlüssel und Passwörter, die Orca erkennt, werden weggelassen",
+        "automations": "Namen der Automatisierungen",
+        "automationsDetail": "Nur die aktiven",
+        "access": "Zugriffsdetails",
+        "accessDetail": "Verbundene Dienste, Berechtigungen und wer fragen darf"
+      }
     },
     "sharingPage": {
       "teammates": "Teammitglieder",
@@ -36501,7 +36519,8 @@
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin.",
       "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen.",
-      "teamOwnerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum kannst du {{bot}} gerade nicht nutzen."
+      "teamOwnerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum kannst du {{bot}} gerade nicht nutzen.",
+      "viewOnly": "Dieser Agent ist mit dir nur zum Ansehen geteilt."
     },
     "delete": {
       "chats": "{{name}} und alle seine Chats werden endgültig gelöscht.",
@@ -36515,6 +36534,33 @@
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
       "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
+    },
+    "viewOnly": {
+      "label": "Nur ansehen",
+      "refresh": "Aktualisieren",
+      "removed": "Dieser Agent ist nicht mehr mit dir geteilt.",
+      "connecting": "Verbindung zum Computer des Besitzers wird hergestellt…",
+      "hostFull": "Der Computer des Besitzers nimmt keine weiteren Verbindungen an. Versuche es später erneut.",
+      "offline": "Der Computer des Besitzers ist offline. Diese Seite wird geladen, sobald er wieder da ist.",
+      "failed": "Diese Seite konnte nicht geladen werden.",
+      "stale": "Angezeigt wird der zuletzt geladene Stand.",
+      "retry": "Erneut versuchen",
+      "work": "Arbeit",
+      "noWork": "Nichts in Arbeit und in den letzten {{days}} Tagen nichts erledigt.",
+      "doneWindow": "„Erledigt“ zählt die letzten {{days}} Tage.",
+      "openItems": "Offene Einträge",
+      "automations": "Automatisierungen",
+      "noAutomations": "Keine Automatisierung ist aktiv.",
+      "none": "Keine",
+      "services": "Verbundene Dienste",
+      "permissionDefault": "Standard des Agenten",
+      "nobodyNamed": "Niemand aufgeführt",
+      "status": {
+        "working": "In Arbeit",
+        "waiting": "Wartet",
+        "done": "Erledigt"
+      },
+      "pluginApp": "Eine weitere Chat-App"
     },
     "wish": {
       "you": "dir",

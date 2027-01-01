@@ -26,6 +26,7 @@ import { dispatchZoomLevelChanged } from '@/app-shell/chrome/zoom-events'
 
 import { useAppStore } from '@/store/index'
 import { focusedBrowserPageId, resolveZoomTarget } from '@/app-shell/chrome/resolve-zoom-target'
+import { isViewOnlyBotPageOpen } from '@/lib/view-only-bot-page'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { dispatchBrowserPageZoom } from '@/components/browser-pane/host-guest/viewport/browser-page-zoom'
 import {
@@ -43,7 +44,7 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
         activeView,
         activeTabType,
         activeElement: document.activeElement,
-        startPageShown: selectStartPageShown(store)
+        startPageShown: selectStartPageShown(store) || isViewOnlyBotPageOpen()
       })
       if (target === 'chat' && nativeChatOwnsFontZoom(settings?.nativeChatAppearance)) {
         void writeNativeChatFontSize(

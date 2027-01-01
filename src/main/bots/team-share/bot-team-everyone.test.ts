@@ -1,13 +1,11 @@
 // Who has a bot through a team, over a real roles file and what the sign-in service answers. What this
 // catches is somebody who left the team, or has a lower role, keeping or getting back the bot.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
+import { withBotInvitesOn } from '#shared/bots/sharing/bot-view-only-shares'
 import {
   BOT_MAX_SHARES,
-  withBotShareInvites,
   type BotAccountShare,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
@@ -20,124 +18,43 @@ import nacl from 'tweetnacl'
 import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { bindBotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-offer'
 import { shareDeviceGranted } from './bot-share-access'
-import { makeTestBot } from '../core/bot.test-fixture'
-import { BotShareRoles } from './bot-share-roles'
-import { BotTeamEveryone } from './bot-team-everyone'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { endBotShare } from './end-bot-share'
+import {
+  addByHand,
+  byHand,
+  clock,
+  DOWN,
+  endsNothing,
+  folder,
+  HOUR,
+  listOf,
+  MAYA,
+  member,
+  MINUTE,
+  NOT_ON_IT,
+  removeByHand,
+  resolve,
+  rig,
+  SEEN,
+  withTeamFolder
+} from './bot-team-everyone.test-fixture'
 import { renewedTeamShareId, teamShareId, toldTeamOf, withTeamOffers } from './team-offers'
+import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 
-const MINUTE = 60_000
-const HOUR = 60 * MINUTE
-const member = (name: string, role = 'member', email: string | null = `${name}@acme.example`) => ({
-  userId: `acct-${name}`,
-  email,
-  displayName: name,
-  role
-})
-const MAYA = member('maya', 'owner')
-const listOf = (...members: unknown[]) => ({ status: 200, body: { teamPlan: true, members } })
-const NOT_ON_IT = { status: 403, body: { error: 'not_a_member' } }
-const DOWN = { status: 503, body: null }
-const byHand = (name: string): BotAccountShare => ({
-  kind: 'account',
-  shareId: `hand-${name}`,
-  accountId: `acct-${name}`,
-  email: `${name}@acme.example`,
-  addedAt: 1
-})
-const SEEN = { orgId: 'acme', ownerId: 'acct-maya' }
-const endsNothing = async () => true
+withTeamSharingOn()
+withTeamFolder()
 
-let folder: string
-let clock: number
-beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), 'team-everyone-'))
-  clock = Date.now()
-  vi.spyOn(Date, 'now').mockImplementation(() => clock)
-})
-afterEach(() => {
-  vi.restoreAllMocks()
-  rmSync(folder, { recursive: true, force: true })
-})
-
-function rig(shares: BotShare[] = [], bots = 1) {
-  const state: {
-    bots: Bot[]
-    answer: { status: number; body: unknown }
-    account: string | null
-    team: typeof SEEN & { teamName: string }
-    asked: number
-    told: number
-    beforeAnswer: () => Promise<void>
-  } = {
-    bots: Array.from({ length: bots }, (_, index) =>
-      makeTestBot({ id: index === 0 ? 'scout' : `bot-${index}`, shares: index === 0 ? shares : [] })
-    ),
-    answer: listOf(MAYA),
-    account: 'acct-maya',
-    team: { ...SEEN, teamName: 'Acme' },
-    asked: 0,
-    told: 0,
-    beforeAnswer: async () => {}
-  }
-  const file = join(folder, 'roles.json')
-  const start = () => {
-    const roles = new BotShareRoles({
-      file: () => file,
-      bots: () => state.bots,
-      changed: () => state.told++,
-      account: () => state.account
-    })
-    const records = {
-      list: () => state.bots,
-      update: async (id: string, edit: unknown) => {
-        const saved = state.bots.find((bot) => bot.id === id)!
-        const updates = typeof edit === 'function' ? edit(saved) : edit
-        const next = { ...saved, ...updates }
-        state.bots = state.bots.map((bot) => (bot === saved ? next : bot))
-        return next
-      },
-      shareRoles: roles
-    }
-    const everyone = new BotTeamEveryone({
-      records,
-      activeTeam: () => (state.account ? state.team : null),
-      ask: async () => {
-        state.asked++
-        await state.beforeAnswer()
-        return state.answer
-      },
-      account: () => state.account,
-      endShare: (id, shareId) =>
-        records.update(id, (saved: Bot) => ({
-          shares: saved.shares?.filter((share) => share.shareId !== shareId)
-        })),
-      sharingOn: () => true
-    })
-    const access = (name: string) => roles.accessOf({ botId: 'scout', accountId: `acct-${name}` })
-    const offered = () =>
-      (withTeamOffers(state.bots, (id) => roles.offeringTeam(id))[0]!.shares ?? []).filter(
-        (share) => !state.bots[0]!.shares?.includes(share)
-      )
-    const answer = async (name: string, how: 'accepted' | 'declined') => {
-      const share = {
-        botId: 'scout',
-        accountId: `acct-${name}`,
-        shareId: teamShareId(roles.teamOf('scout')!, `acct-${name}`)
-      }
-      await everyone.answered(share)
-      return await answerBotShare(records, { ...share, answer: how }, clock)
-    }
-    return { roles, records, everyone, access, offered, answer }
-  }
-  const people = () => (state.bots[0]!.shares ?? []).map((share) => share.email.split('@')[0])
-  /** Past what windows share, so the next check asks again. */
-  const later = (ms = 5 * MINUTE) => {
-    clock += ms
-  }
-  return { state, file, start, people, later }
-}
+/** Adds the address as View only, as the owner does. */
+const addViewOnly = (
+  host: ReturnType<ReturnType<typeof rig>['start']>,
+  name: string,
+  shareId: string
+) =>
+  host.records.update('scout', (bot: Bot) =>
+    withBotInvitesOn(bot, 'viewOnlyShares', [`${name}@acme.example`], () => ({
+      shareId,
+      addedAt: clock
+    }))
+  )
 
 describe('Everyone on the team', () => {
   it('offers the bot to the team, and gives it with the role of now to who accepts', async () => {
@@ -425,67 +342,6 @@ describe('Everyone on the team', () => {
     expect(r.state.bots[0]!.shares).toEqual(before)
   })
 
-  /** Adds the address by hand; the sign-in service says whose it is now. */
-  const addByHand = async (
-    host: ReturnType<ReturnType<typeof rig>['start']>,
-    name: string,
-    accountId = `acct-${name}`,
-    ends = true
-  ) => {
-    const shareId = `hand-${++clock}`
-    await host.records.update('scout', (bot: Bot) => ({
-      shares: withBotShareInvites(bot.shares ?? [], [`${name}@acme.example`], () => ({
-        shareId,
-        addedAt: clock
-      }))
-    }))
-    return { shareId, ended: await resolve(host, name, shareId, accountId, ends) }
-  }
-  const resolve = async (
-    host: ReturnType<ReturnType<typeof rig>['start']>,
-    name: string,
-    shareId: string,
-    accountId = `acct-${name}`,
-    ends = true
-  ) => {
-    // Whose devices are ended.
-    const ended: string[] = []
-    await resolveBotShareInvite(
-      host.records,
-      {
-        kind: 'share_resolved',
-        botId: 'scout',
-        shareId,
-        accountId,
-        deliveryId: shareId,
-        expiresAt: clock + HOUR,
-        conversation: { source: 'orca', externalId: shareId },
-        email: `${name}@acme.example`,
-        name: 'Their Name'
-      },
-      async (_botId, whose) => {
-        ended.push(whose)
-        return ends
-      }
-    )
-    return ended
-  }
-  const removeByHand = async (
-    host: ReturnType<ReturnType<typeof rig>['start']>,
-    shareId: string
-  ) => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the parts a removal uses.
-    const runtime = {
-      parts: {
-        bots: { records: host.records },
-        host: { botShareDevices: null },
-        commands: { automations: { listForScope: () => ({ automations: [] }) } },
-        workspaceRemoval: { teammateWorkspaceEnding: { endUnshared: async () => {} } }
-      }
-    } as unknown as OrcaRuntimeService
-    await endBotShare(runtime, 'scout', shareId)
-  }
-
   it('gives full access by hand to whoever has the address now, not to who had it', async () => {
     const r = rig()
     const host = r.start()
@@ -592,6 +448,94 @@ describe('Everyone on the team', () => {
     expect(new Set([...first, ...second, ...offers()]).size).toBe(6)
     await host.answer('lea', 'accepted')
     expect(host.access('lea')).toBe('member')
+  })
+
+  it('never gives somebody who is View only more through the team, until that is removed', async () => {
+    const r = rig()
+    const host = r.start()
+    r.state.answer = listOf(MAYA, member('ben', 'admin'), member('lea'))
+    await addViewOnly(host, 'ben', 'view-ben')
+    await host.everyone.set('scout', SEEN, true)
+    const ben = { botId: 'scout', accountId: 'acct-ben' }
+    const offer = () => teamShareId(host.roles.teamOf('scout')!, ben.accountId)
+    // What Orca Cloud is told: the bot as it is, with nobody but these people offered it.
+    const told = () => withTeamOffers(r.state.bots, (id) => host.roles.offeringTeam(id))
+    const offeredTo = (...names: string[]) => {
+      const team = host.roles.teamOf('scout')!
+      const shares = names.map((name) => ({
+        ...byHand(name),
+        shareId: teamShareId(team, `acct-${name}`),
+        name,
+        addedAt: team.readAt
+      }))
+      return [{ ...r.state.bots[0]!, shares }]
+    }
+    const standing = () => [
+      host.access('ben'),
+      host.roles.isTeamAdmin(ben),
+      host.roles.adminNames('scout', 'Maya'),
+      told()
+    ]
+    // Before the sign-in service says whose address it is, and after.
+    expect(await host.answer('ben', 'accepted')).toBe(false)
+    expect(standing()).toEqual(['none', false, ['Maya'], offeredTo('lea')])
+    await resolve(host, 'ben', 'view-ben')
+    expect(await host.answer('ben', 'accepted')).toBe(false)
+    expect([standing(), r.people()]).toEqual([['view', false, ['Maya'], offeredTo('lea')], []])
+
+    const before = offer()
+    await removeByHand(host, 'view-ben')
+    expect([host.access('ben'), told()]).toEqual(['none', offeredTo('ben', 'lea')])
+    expect(offer()).not.toBe(before)
+    await host.answer('ben', 'accepted')
+    expect(host.access('ben')).toBe('full')
+  })
+
+  it('counts no answer to an offer from before a View only invite that was removed unanswered', async () => {
+    const r = rig()
+    const host = r.start()
+    r.state.answer = listOf(MAYA, member('ben', 'admin'))
+    await host.everyone.set('scout', SEEN, true)
+    const { shareId } = host.offered()[0]!
+    await addViewOnly(host, 'ben', 'view-ben')
+    await removeByHand(host, 'view-ben')
+
+    const ben = { botId: 'scout', accountId: 'acct-ben' }
+    await host.everyone.answered({ ...ben, shareId })
+    expect([r.people(), host.access('ben')]).toEqual([[], 'none'])
+    await host.answer('ben', 'accepted')
+    expect(host.access('ben')).toBe('full')
+  })
+
+  it('never makes somebody who has the bot through the team View only, until that is over', async () => {
+    const r = rig()
+    const host = r.start()
+    r.state.answer = listOf(MAYA, member('ben', 'admin'), member('lea'))
+    await host.everyone.set('scout', SEEN, true)
+    await host.answer('ben', 'accepted')
+    await host.answer('lea', 'accepted')
+    const viewing = () => r.state.bots[0]!.viewOnlyShares?.map((share) => share.shareId)
+    await addViewOnly(host, 'ben', 'view-ben')
+    expect(viewing()).toEqual([])
+    // By an address only the sign-in service knows is hers.
+    await addViewOnly(host, 'home', 'view-lea')
+    expect(viewing()).toEqual(['view-lea'])
+    expect(await resolve(host, 'home', 'view-lea', 'acct-lea')).toEqual([])
+    expect([viewing(), r.people(), host.access('ben'), host.access('lea')]).toEqual([
+      [],
+      ['ben', 'lea'],
+      'full',
+      'member'
+    ])
+
+    await host.everyone.set('scout', SEEN, false)
+    await addViewOnly(host, 'ben', 'view-ben')
+    await resolve(host, 'ben', 'view-ben')
+    await host.everyone.set('scout', SEEN, true)
+    expect([host.access('ben'), host.offered().map((share) => share.email)]).toEqual([
+      'view',
+      ['lea@acme.example']
+    ])
   })
 
   it('7: keeps a decline, and asks again only under an id that is still the team’s', async () => {

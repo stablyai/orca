@@ -1,4 +1,6 @@
 import { useAppStore } from '@/store'
+import { isViewOnlyBotPageOpen } from '@/lib/view-only-bot-page'
+import { signalPageChosen } from '@/lib/workspace/activation/workspace-activation-signal'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { unfoldProjectsSectionForReveal } from './reveal-ancestors'
@@ -11,6 +13,12 @@ import {
 } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 
 export function focusActiveWorkspaceSurfaceFromSidebar(list: HTMLElement): void {
+  if (isViewOnlyBotPageOpen()) {
+    // The workspace is still hidden: the closed page hands it the keyboard, once the list lets go.
+    list.removeAttribute('data-keyboard-navigation')
+    signalPageChosen()
+    return
+  }
   const state = useAppStore.getState()
   if (selectStartPageShown(state)) {
     list.removeAttribute('data-keyboard-navigation')

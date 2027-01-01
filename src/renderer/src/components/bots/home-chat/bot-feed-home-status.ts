@@ -1,6 +1,7 @@
 // React hooks reading live session-status feed entries for bots whose homes live in another window.
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { botHostTarget, type BotRef } from '@/lib/bot-hosts'
+import { isViewOnlyBotRow } from '@/lib/shared-bot-placeholder'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   getStructuredAgentSessionStatusFeed,
@@ -208,7 +209,8 @@ export function useUnownedBotHomeFeedActivityFlags(
       { feed: ReturnType<typeof getStructuredAgentSessionStatusFeed>; homeKeys: Set<string> }
     >()
     for (const { home, bot } of homes) {
-      if (!bot) {
+      // A view-only bot's host refuses its feed.
+      if (!bot || isViewOnlyBotRow({ folderWorkspaceId: home.id })) {
         continue
       }
       const homeKey = folderWorkspaceKey(home.id)

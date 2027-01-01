@@ -1,5 +1,6 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
+import { signalPageChosen } from '@/lib/workspace/activation/workspace-activation-signal'
 import type { UISlice } from './ui-slice-contract'
 import { rewindHistoryIndexPastView } from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
@@ -13,6 +14,7 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         routeAppViewToMainWindow({ view: 'activity' })
         return
       }
+      signalPageChosen()
       set((state) => ({
         activeView: 'activity',
         previousViewBeforeActivity:
@@ -65,6 +67,7 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         automationsPageFocusTitleOnOpen: true,
         automationsPageBotFilterRequest: null
       })
+      signalPageChosen()
       set((state) => ({
         activeView: 'automations',
         previousViewBeforeAutomations:
@@ -88,6 +91,7 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         void window.api.workspaceSpace.openWindow()
         return
       }
+      signalPageChosen()
       set((state) => ({
         activeView: 'space',
         previousViewBeforeSpace:
@@ -108,6 +112,7 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         return
       }
       get().recordViewVisit('skills')
+      signalPageChosen()
       set((state) => ({
         activeView: 'skills',
         previousViewBeforeSkills:
@@ -126,6 +131,7 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         return
       }
       get().recordViewVisit('skills')
+      signalPageChosen()
       set((state) => ({
         activeView: 'skills',
         previousViewBeforeSkills:
@@ -139,6 +145,7 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         return
       }
       get().recordViewVisit('skills')
+      signalPageChosen()
       set((state) => ({
         activeView: 'skills',
         previousViewBeforeSkills:
@@ -153,6 +160,7 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         return
       }
       get().recordViewVisit('artifacts')
+      signalPageChosen()
       set((state) => ({
         activeView: 'artifacts',
         previousViewBeforeArtifacts:
@@ -169,6 +177,7 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         routeAppViewToMainWindow({ view: 'mobile' })
         return
       }
+      signalPageChosen()
       set((state) => ({
         activeView: 'mobile',
         previousViewBeforeMobile:
@@ -184,6 +193,7 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
         routeAppViewToMainWindow({ view: 'plugins' })
         return
       }
+      signalPageChosen()
       set((state) => ({
         activeView: 'plugins',
         previousViewBeforePlugins:

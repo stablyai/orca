@@ -6,6 +6,9 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { runtimeRpcErrorData } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isBotViewOnlyRefusal } from '#shared/bots/sharing/bot-share-role'
 import {
   BOT_CATALOG_CHANGE_KINDS,
   doesBotNoticeAffectCatalog,
@@ -32,6 +35,7 @@ import {
   noteBotHostLinkRead,
   sendBotHostLinkRead
 } from './bot-host-link-read'
+import { publishViewOnlyRow, readBotSharePage } from './view-only-bot-row'
 
 type HostRefresh = {
   updatesInFlight: number
@@ -149,9 +153,29 @@ async function readBotHost(
     )
     noteBotHostLinkRead(hostId, true, ticket)
     readWhenNeedsYouGoesStale(hostId, state)
-  } catch (error) {
+  } catch (listError) {
     if (!current()) {
       return
+    }
+    let error: unknown = listError
+    // This person may only view the agent: its page is all its host answers.
+    const viewed = isBotViewOnlyRefusal(runtimeRpcErrorData(error)) ? sharedBotHostOf(hostId) : null
+    if (viewed) {
+      const read = await readBotSharePage({ hostId, id: viewed.botId }, { signal }).then(
+        (page) => ({ page }),
+        (pageError: unknown) => ({ page: null, pageError })
+      )
+      if (!current() || readBotHostState(hostId) === null) {
+        return
+      }
+      publishViewOnlyRow(hostId, read.page)
+      if (read.page) {
+        state.retry.reset()
+        noteBotHostLinkRead(hostId, true, ticket)
+        return
+      }
+      // The row stands on what is known; the page is read again as a failed list is.
+      error = read.pageError
     }
     if (!slot?.signal.aborted) {
       noteBotHostLinkRead(hostId, false, ticket)

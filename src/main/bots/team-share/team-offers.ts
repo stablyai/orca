@@ -14,6 +14,11 @@ import {
   type BotAccountShare,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
+import {
+  botInvitedShares,
+  viewOnlyLimits,
+  type BotShareLists
+} from '#shared/bots/sharing/bot-view-only-shares'
 
 type TeamPerson = BotTeam['people'][number]
 
@@ -45,15 +50,19 @@ export function renewedTeamShareId(team: BotTeam | undefined, accountId: string)
 }
 
 /** The shares the team's people without one get by answering, and how many there is no room for beside
- *  those already on the list. */
+ *  those already on either list. Nobody added as View only is offered one. */
 export function offeredTeamShares(
-  shares: readonly BotShare[],
+  bot: BotShareLists,
   team: BotTeam
 ): { offered: BotAccountShare[]; leftOut: number } {
+  const shares: readonly BotShare[] = bot.shares ?? []
   const accounts = new Set(shares.map((share) => share.kind === 'account' && share.accountId))
   const invited = new Set(shares.map((share) => share.kind === 'invite' && share.email))
   const waiting = team.people.flatMap(({ accountId, email, name }): BotAccountShare[] =>
-    !email || accounts.has(accountId) || invited.has(email)
+    !email ||
+    accounts.has(accountId) ||
+    invited.has(email) ||
+    viewOnlyLimits(bot, { accountId, email })
       ? []
       : [
           {
@@ -66,7 +75,7 @@ export function offeredTeamShares(
           }
         ]
   )
-  const offered = waiting.slice(0, Math.max(0, BOT_MAX_SHARES - shares.length))
+  const offered = waiting.slice(0, Math.max(0, BOT_MAX_SHARES - botInvitedShares(bot).length))
   return { offered, leftOut: waiting.length - offered.length }
 }
 
@@ -88,13 +97,15 @@ export function withTeamOffers(
   return bots.map((bot) => {
     const team = teamOf(bot.id)
     const shares = bot.shares ?? []
-    if (team) {
-      return { ...bot, shares: [...shares, ...offeredTeamShares(shares, team).offered] }
-    }
     const told = shares.filter(
       (share) =>
-        !isTeamShareId(share.shareId) || (share.kind === 'account' && botShareJoined(share))
+        !isTeamShareId(share.shareId) ||
+        team !== undefined ||
+        (share.kind === 'account' && botShareJoined(share))
     )
+    if (team) {
+      return { ...bot, shares: [...told, ...offeredTeamShares(bot, team).offered] }
+    }
     return told.length < shares.length ? { ...bot, shares: told } : bot
   })
 }

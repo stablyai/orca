@@ -1,3 +1,4 @@
+// @protected-copy scope=file
 import type { useTranslate } from '@/i18n/use-translate'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 

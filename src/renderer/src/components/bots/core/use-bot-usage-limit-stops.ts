@@ -34,15 +34,17 @@ function createStopReader(
   }
 }
 
-/** The stopped sessions in these workspaces (the bot's home and its workers'), soonest first. */
+/** The stopped sessions in these workspaces (the bot's home and its workers'), soonest first. Reads its
+ *  host only while `enabled`. */
 export function useBotUsageLimitStops(
   bot: BotOnHost,
-  workspaceIds: readonly string[]
+  workspaceIds: readonly string[],
+  enabled = true
 ): readonly BotUsageLimitStop[] {
   const target = botTarget(bot)
   const feed = useMemo(() => getStructuredAgentSessionStatusFeed(target), [target])
   const hostStops = useMemo(() => hostUsageLimitStops(feed), [feed])
-  useEffect(() => feed.activate(), [feed])
+  useEffect(() => (enabled ? feed.activate() : undefined), [enabled, feed])
   const read = useMemo(() => createStopReader(hostStops, workspaceIds), [hostStops, workspaceIds])
   const key = useSyncExternalStore(hostStops.subscribe, read)
   // Only a bot with a stop needs the minute tick. A backwards jump can restore one.

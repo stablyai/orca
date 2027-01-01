@@ -80,7 +80,11 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
     if (guests.length > 0 && onTeam) {
       return { kind: 'guest', people: [...new Map(guests)] }
     }
-    const members = shareRoles.teamOf(botId)?.people.some(({ role }) => role === 'member')
+    const teamPeople = shareRoles.teamOf(botId)?.people ?? []
+    const members = teamPeople.some(
+      ({ role, accountId }) =>
+        role === 'member' || shareRoles.accessOf({ botId, accountId }) === 'view'
+    )
     if (members && unnamed) {
       return { kind: 'unsure', people: [] }
     }
@@ -141,7 +145,7 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
       const outside = turns.some((turn) => turn.inConversation)
       const [owner = 'your owner', ...admins] = outside
         ? []
-        : decidersForBot(records.shareRoles.teamOf(bot.id), hostOwnerName(), quote)
+        : decidersForBot(bot, records.shareRoles.teamOf(bot.id), hostOwnerName(), quote)
       return {
         text: writerText(writers.kind, {
           who: who.join(' and ') || 'whoever wrote this',

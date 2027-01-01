@@ -1,5 +1,5 @@
 import { refreshBotHost, updateBot } from '@/lib/bot-catalog'
-import { readBotHostIds, readBotHostState, readBots } from '@/lib/bot-catalog-snapshot'
+import { readBotHostIds, readBotHostState, readSidebarBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups, reorderBotGroups } from '@/lib/bot-group-list'
 import { readBotListsRead } from '@/lib/bot-lists-read'
@@ -61,9 +61,9 @@ export async function saveBotOrder(
     const fresh = Promise.all([refreshBotHost(own), refreshBotHostGroups(own).catch(console.error)])
     await waitForPromiseWithSignal(fresh, AbortSignal.timeout(READ_LIMIT_MS)).catch(() => {})
     const homes = known.map(({ home }) => home)
-    const every = getHostKeyedBotSidebarEntries(readBots(), readBotGroups(), homes)
-    const complete =
-      readBotListsRead() && every.length === readBots().length + readBotGroups().length
+    const bots = readSidebarBots()
+    const every = getHostKeyedBotSidebarEntries(bots, readBotGroups(), homes)
+    const complete = readBotListsRead() && every.length === bots.length + readBotGroups().length
     const byId = new Map(every.map((entry) => [entry.id, entry]))
     const rows = every.map((entry) => ({
       id: entry.id,
