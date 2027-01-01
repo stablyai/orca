@@ -115,9 +115,8 @@ it('shows a teammate nothing of the owner’s approval', async () => {
   })
 })
 
-it('keeps a removed workspace removed while the cloud still lists its app, until it is set up again', async () => {
-  const links = { status: 200, body: { links: [] } }
-  const read = async (...listed: [teamId: string, state: string, step: string][]) => {
+it('ignores a removed workspace’s leftover app until the bot is in Slack or set up there again', async () => {
+  const states = (...listed: [teamId: string, state: string, step: string][]) => {
     const teams = listed.map(([teamId, state]) => ({
       state,
       teamId,
@@ -126,22 +125,48 @@ it('keeps a removed workspace removed while the cloud still lists its app, until
       installerUserId: 'U2'
     }))
     const viaOrca = listed.map(([teamId, , step]) => ({ teamId, step }))
-    answers.push({ status: 200, body: { ...teams[0], teams, viaOrca } }, links)
+    return { status: 200, body: { ...teams[0], teams, viaOrca } }
+  }
+  const read = async (...listed: Parameters<typeof states>) => {
+    answers.push(states(...listed), { status: 200, body: { links: [] } })
     await call('bots.slack.state', { botId: 'scout' })
     return bot.slackApps?.map((app) => app.teamId)
   }
+  const done = { ok: true, value: undefined }
+  const remove = () => {
+    answers.push({ status: 204, body: null })
+    return call('bots.slack.remove', { botId: 'scout', teamId: 'T1' })
+  }
+  const untouched = bot
   expect(await read(['T1', 'created', 'ready'])).toEqual(['T1'])
-
-  answers.push({ status: 204, body: null })
-  expect(await call('bots.slack.remove', { botId: 'scout', teamId: 'T1' })).toEqual({
-    ok: true,
-    value: undefined
-  })
+  expect(await remove()).toEqual(done)
+  const removed = bot
   expect(await read(['T1', 'created', 'ready'])).toEqual([])
   expect(await read(['T1', 'created', 'adding'])).toEqual([])
-  expect(await read(['T1', 'installed', 'ready'], ['T2', 'created', 'ready'])).toEqual(['T2'])
+  expect(await read(['T1', 'created', 'ready'], ['T2', 'created', 'ready'])).toEqual(['T2'])
 
-  answers.push({ status: 200, body: { state: 'installed' } })
-  await setUp({ viaOrca: true })
+  // Back in Slack, and kept when a later read finds its app out of date.
   expect(await read(['T1', 'installed', 'ready'])).toEqual(['T2', 'T1'])
+  expect(await read(['T1', 'created', 'ready'])).toEqual(['T2', 'T1'])
+
+  // Forgetting the grant drops a bot that only reads `created` for now.
+  answers.push({ status: 204, body: null }, states(['T1', 'created', 'ready']))
+  expect(await call('bots.slack.forgetGrant', { teamId: 'T1' })).toEqual(done)
+  expect(await read(['T1', 'created', 'ready'])).toEqual(['T2'])
+  expect(await read(['T1', 'installed', 'ready'])).toEqual(['T2', 'T1'])
+
+  // A read from before the removal says nothing about after it.
+  bot = untouched
+  meanwhile = () => {
+    bot = removed
+  }
+  expect(await read(['T1', 'installed', 'ready'])).toEqual([])
+  meanwhile = () => {}
+
+  // Removed while it only waits for approval.
+  answers.push({ status: 200, body: { state: 'adding' } })
+  await setUp({ viaOrca: true })
+  expect(bot.slackPending).toBe('T1')
+  expect(await remove()).toEqual(done)
+  expect(await read(['T1', 'created', 'ready'])).toEqual([])
 })

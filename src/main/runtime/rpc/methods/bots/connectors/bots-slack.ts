@@ -126,17 +126,14 @@ async function setUpSlackApp(
         return accountChanged
       }
       const { value } = result
-      const accountSwitched = () => (cloud?.signedInAccount() ?? null) !== account
       if ('appId' in value) {
         await recordSlack(runtime, botId, { set: { appId: value.appId, teamId } })
       } else if (value.state === 'allow' || value.state === 'adding') {
         // 'busy' started nothing, so nothing waits yet.
         await recordSlack(runtime, botId, {
           pending: teamId,
-          accountChanged: accountSwitched
+          accountChanged: () => (cloud?.signedInAccount() ?? null) !== account
         })
-      } else if (value.state === 'installed') {
-        await recordSlack(runtime, botId, { restored: teamId, accountChanged: accountSwitched })
       }
     }
     return result
