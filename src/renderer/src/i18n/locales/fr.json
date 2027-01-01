@@ -978,6 +978,7 @@
         "editTooltip": "Modifier",
         "removeAria": "Supprimer {{name}}",
         "removeTooltip": "Supprimer",
+        "removeDescription": "Orca supprime la commande, les variables d’environnement et les autres paramètres de cet agent sur {{host}}. Cette action est irréversible.",
         "probeFailed": "Impossible de joindre l’agent ACP.",
         "probeTitle": "Vérification de la connexion",
         "probing": "Test en cours…",
@@ -16120,6 +16121,9 @@
           "updating": "Mise à jour d’Orca sur {{host}}…",
           "starting": "Démarrage d’Orca sur {{host}}…",
           "notServing": "Orca n’a pas pu confirmer que son serveur sur {{host}} répond.",
+          "programMissing": "Le serveur d’Orca ne fonctionne pas sur {{host}} car ses fichiers y sont manquants ou illisibles. Connectez-vous pour les réinstaller.",
+          "hostDiskFull": "Le serveur d’Orca ne fonctionne pas sur {{host}} car le disque y est plein. Libérez de l’espace, puis reconnectez-vous.",
+          "hostNoWrite": "Le serveur d’Orca ne fonctionne pas sur {{host}} car Orca ne peut pas écrire dans son dossier. Donnez à votre compte l’accès en écriture à ce dossier. Si le serveur ne démarre pas tout seul, reconnectez-vous.",
           "hostNewer": "Exécute une version du serveur Orca plus récente que cette app ; il conserve cette version.",
           "failureDetails": "Détails",
           "cause": {
@@ -38911,6 +38915,13 @@
     "queued": "En file d’attente",
     "readyForReview": "Prête pour la revue",
     "resolveComments": "Résoudre les commentaires",
-    "resolveConflicts": "Résoudre les conflits"
+    "resolveConflicts": "Résoudre les conflits",
+    "copyLink": "Copier le lien",
+    "copyLinkFailed": "Impossible de copier le lien",
+    "editTitle": "Modifier le titre",
+    "linkCopied": "Lien copié",
+    "notLinked": "Cette {{review}} n’est pas liée à cet espace de travail.",
+    "openedAt": "Ouverte le {{date}}",
+    "refreshing": "Actualisation…"
   }
 }
