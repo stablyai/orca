@@ -11,14 +11,15 @@ import {
   GitAbortOperation,
   GitBranchCompare,
   GitBulkDiscard,
-  GitBulkPaths,
   GitBulkStage,
+  GitBulkUnstage,
   GitCheckIgnored,
   GitCheckout,
   GitCommit,
   GitCommitCompare,
   GitContinueRebase,
   GitFilePath,
+  GitStagePath,
   GitResolveConflict,
   GitForkSync,
   GitHistory,
@@ -241,9 +242,9 @@ export const GIT_METHODS = [
     name: 'git.stage',
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: GitFilePath,
+    params: GitStagePath,
     handler: async (params, { runtime }) =>
-      runtime.stageRuntimeGitPath(params.worktree, params.filePath)
+      runtime.stageRuntimeGitPath(params.worktree, params.filePath, params.expectedBranch)
   }),
   defineGitUserActMethod({
     name: 'git.bulkStage',
@@ -251,7 +252,12 @@ export const GIT_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitBulkStage,
     handler: async (params, { runtime }) =>
-      runtime.bulkStageRuntimeGitPaths(params.worktree, params.filePaths, params.scope)
+      runtime.bulkStageRuntimeGitPaths(
+        params.worktree,
+        params.filePaths,
+        params.scope,
+        params.expectedBranch
+      )
   }),
   defineGitUserActMethod({
     name: 'git.resolveConflict',
@@ -265,17 +271,17 @@ export const GIT_METHODS = [
     name: 'git.unstage',
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: GitFilePath,
+    params: GitStagePath,
     handler: async (params, { runtime }) =>
-      runtime.unstageRuntimeGitPath(params.worktree, params.filePath)
+      runtime.unstageRuntimeGitPath(params.worktree, params.filePath, params.expectedBranch)
   }),
   defineGitUserActMethod({
     name: 'git.bulkUnstage',
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: GitBulkPaths,
+    params: GitBulkUnstage,
     handler: async (params, { runtime }) =>
-      runtime.bulkUnstageRuntimeGitPaths(params.worktree, params.filePaths)
+      runtime.bulkUnstageRuntimeGitPaths(params.worktree, params.filePaths, params.expectedBranch)
   }),
   defineGitUserActMethod({
     name: 'git.discard',
