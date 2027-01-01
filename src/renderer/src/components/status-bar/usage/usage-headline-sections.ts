@@ -138,10 +138,24 @@ function hasReset(window: RateLimitWindow, now: number): boolean {
   return resetAt !== null && resetAt <= now
 }
 
-/** Whether `a` ranks above `b`: more used, or as much used while `b`'s reset has passed. */
+/** Whether `a` beats `b`: more used, live over reset, or longer spent window on equal resets. */
 function ranksAbove(a: RateLimitWindow, b: RateLimitWindow, now: number): boolean {
-  const more = clampUsedPercent(a.usedPercent) - clampUsedPercent(b.usedPercent)
-  return more > 0 || (more === 0 && hasReset(b, now) && !hasReset(a, now))
+  const usedA = clampUsedPercent(a.usedPercent)
+  const more = usedA - clampUsedPercent(b.usedPercent)
+  if (more !== 0) {
+    return more > 0
+  }
+  if (hasReset(b, now) && !hasReset(a, now)) {
+    return true
+  }
+  if (hasReset(a, now) && !hasReset(b, now)) {
+    return false
+  }
+  return (
+    usedA >= 100 &&
+    validResetAt(a.resetsAt) === validResetAt(b.resetsAt) &&
+    a.windowMinutes > b.windowMinutes
+  )
 }
 
 /** Most-consumed window within the scope; a live one beats an equal one whose reset passed. */
@@ -171,7 +185,10 @@ function getLastSpentSection(sections: readonly UsageSection[], pick: UsageSecti
       continue
     }
     const at = validResetAt(section.window.resetsAt)
-    if (at !== null && (latestAt === null || at > latestAt)) {
+    const later = at !== null && (latestAt === null || at > latestAt)
+    const sameAndLonger =
+      at === latestAt && section.window.windowMinutes > latest.window.windowMinutes
+    if (later || sameAndLonger) {
       latest = section
       latestAt = at
     }

@@ -34,6 +34,7 @@ import {
   readBrowserPasswordFieldFocused,
   readBrowserPasswordFillResult,
   readBrowserPasswordFormSummaries,
+  readBrowserPasswordNavigationInput,
   readBrowserPasswordPickedUsername,
   readBrowserPasswordSubmitted,
   readBrowserPasswordToken
@@ -153,6 +154,11 @@ function installGuestHandlers(): void {
   }
   onGuest(channels.typed, readBrowserPasswordCapture, (ctx, capture) =>
     ctx.state.tracker.typed(ctx.origin, capture)
+  )
+  onGuest(
+    channels.navigationInput,
+    readBrowserPasswordNavigationInput,
+    (ctx, { username, action }) => ctx.state.tracker.navigationInput(ctx.origin, username, action)
   )
   onGuest(channels.submitted, readBrowserPasswordSubmitted, (ctx, submitted) =>
     ctx.state.tracker.submitted(ctx.origin, submitted, ctx.state.guest.isLoadingMainFrame())

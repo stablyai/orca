@@ -4586,7 +4586,7 @@ M 1423 src/main/bun-runtime/bun-aot-helper-session-health.ts
 F 1423 0 b0 - 1:1
 M 1424 src/main/bun-runtime/bun-aot-runtime-health.ts
 F 1424 0 b0 - 1:1
-M 1425 src/main/bun-runtime/bun-aot-scanner-slow-start.ts
+M 1425 src/main/bun-runtime/bun-aot-slow-start.ts
 F 1425 0 b0 - 1:1
 M 1426 src/main/bun-runtime/bun-aot-circuit-breaker.ts
 F 1426 0 b0 - 1:1
@@ -5940,15 +5940,15 @@ M 1689 src/shared/connector-bot-slack-contract.ts
 F 1689 0 b0 - 1:1
 M 1690 src/shared/connector-prompt-contract.ts
 F 1690 0 b0 - 1:1
-M 1691 src/shared/connector-item-ask-contract.ts
+M 1691 src/shared/connectors/connector-item-ask-contract.ts
 F 1691 0 b0 - 1:1
 M 1692 src/shared/connectors/connector-failure-contract.ts
 F 1692 0 b0 - 1:1
 M 1693 src/shared/connector-webhook-contract.ts
 F 1693 0 b0 - 1:1
-M 1694 src/shared/connector-trigger-event-contract.ts
+M 1694 src/shared/connectors/connector-trigger-event-contract.ts
 F 1694 0 b0 - 1:1
-M 1695 src/shared/connector-pr-event-contract.ts
+M 1695 src/shared/connectors/connector-pr-event-contract.ts
 F 1695 0 b0 - 1:1
 M 1696 src/shared/acp/custom-acp-agent-icon.ts
 F 1696 0 b0 - 1:1
@@ -5965,7 +5965,7 @@ M 1701 src/shared/bots/sharing/agent-card-contract.ts
 F 1701 0 b0 - 1:1
 M 1702 src/shared/connectors/connector-cloud-paths.ts
 F 1702 0 b0 - 1:1
-M 1703 src/shared/connector-share-contract.ts
+M 1703 src/shared/connectors/connector-share-contract.ts
 F 1703 0 b0 - 1:1
 M 1704 src/shared/connectors/connector-cloud-schemas.ts
 F 1704 0 b0 - 1:1

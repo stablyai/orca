@@ -55,15 +55,25 @@ export function isCandidatePasswordFormField(field: PasswordFieldDescriptor): bo
   if (field.disabled || !isCredentialInputType(field.type, field.wasPassword)) {
     return false
   }
+  return credentialFieldKind(field) === 'credential'
+}
+
+export function credentialFieldKind(
+  field: Pick<PasswordFieldDescriptor, 'autocomplete' | 'name' | 'id'>
+): 'credential' | 'verification' | 'excluded' {
   const role = autocompleteRoleToken(field.autocomplete)
-  if (role === 'one-time-code' || role.startsWith('cc-')) {
-    return false
+  if (role === 'one-time-code') {
+    return 'verification'
+  }
+  if (role.startsWith('cc-')) {
+    return 'excluded'
   }
   // Why word-split: `\b` alone misses `otp_code` and `otpCode`.
   const nameAndId = words(`${field.name} ${field.id}`).join(' ')
-  return (
-    !OTP_PATTERN.test(nameAndId) && !SSN_PATTERN.test(nameAndId) && !CVC_PATTERN.test(nameAndId)
-  )
+  if (OTP_PATTERN.test(nameAndId)) {
+    return 'verification'
+  }
+  return SSN_PATTERN.test(nameAndId) || CVC_PATTERN.test(nameAndId) ? 'excluded' : 'credential'
 }
 
 export function matchesUsernameWords(field: PasswordFieldDescriptor): boolean {

@@ -1,10 +1,10 @@
 // Mirror of cloud/packages/connector-contract/src/share-messages.ts for the host of a shared bot.
 // Copies, not imports: the CLI compiles src/shared with rootDir src, so it can't reach cloud files.
 import * as z from 'zod'
-import { BotShareEmailSchema, BotShareIdSchema } from './bots/sharing/bot-team-shares'
-import { AgentCardSchema } from './bots/sharing/agent-card-contract'
-import { CONNECTOR_PATHS } from './connectors/connector-cloud-paths'
-import { lazyZodSchema } from './schema/lazy-zod-schema'
+import { BotShareEmailSchema, BotShareIdSchema } from '../bots/sharing/bot-team-shares'
+import { AgentCardSchema } from '../bots/sharing/agent-card-contract'
+import { CONNECTOR_PATHS } from './connector-cloud-paths'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 const Id = lazyZodSchema(() => z.string().min(1).max(128))
 const Name = lazyZodSchema(() => z.string().min(1).max(200))
