@@ -10,6 +10,8 @@ import {
   settle
 } from './connector-poll-client.test-fixture'
 import { ConnectorCloud } from '../connector-cloud'
+import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
+import { botGitHubOf } from '../../bots/github/bot-github-runtime'
 import { FAKE_BOT, fakeMachine, fakeSeam } from '../fake-connector-seam.test-fixture'
 
 const h = pollClientHarness()
@@ -101,6 +103,58 @@ describe('ConnectorPollClient', () => {
     await expect(late).resolves.toEqual([])
     client.stop()
   })
+
+  // Windows has no GitHub sign-in for such a bot.
+  it.skipIf(process.platform === 'win32')(
+    'asks for a new bot’s GitHub sign-in only once the cloud knows the bot',
+    async () => {
+      const seam = fakeSeam()
+      const machine = fakeMachine(() => seam)
+      const cloud = new ConnectorCloud({
+        userDataPath: h.userDataPath,
+        machine,
+        origin: h.fake.origin,
+        account: () => 'ada',
+        isFenced: () => false,
+        mintFor: (account) => h.fake.mintFor(account),
+        fetchImpl: h.fake.fetch
+      })
+      h.fake.features = [CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE]
+      cloud.connect()
+      await settle(1_000)
+      const parts = {
+        records: { shareRoles: { onTeam: () => true }, list: () => [] },
+        getConnectorCloud: () => cloud
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the app's sign-in reads only these parts of the host.
+      const gitHub = botGitHubOf(parts as unknown as Parameters<typeof botGitHubOf>[0])
+      vi.spyOn(gitHub.accounts, 'signIn').mockResolvedValue(null)
+      const path = `${CONNECTOR_PATHS.github}/bots/new/sign-in`
+      h.fake.forced.set(path, { status: 200, body: { ok: false, error: 'not_installed' } })
+      const answered = vi.fn()
+      const ask = () => void gitHub.signIn({ id: 'new' }, 'acme/web').then(answered)
+
+      // Made a moment ago: the hello that names it is still on its way.
+      h.fake.holdBefore.add(CONNECTOR_PATHS.hello)
+      machine.botList = [FAKE_BOT, { ...FAKE_BOT, id: 'new' }]
+      ask()
+      await settle(2_000)
+      expect(h.fake.requestsTo(path)).toHaveLength(0)
+      h.fake.holdBefore.clear()
+      h.fake.release(CONNECTOR_PATHS.hello)
+      await settle(1_000)
+      expect(JSON.stringify(h.fake.hellos.at(-1))).toContain('"new"')
+      expect(answered).toHaveBeenCalledOnce()
+
+      // Nothing new to say: asked at once, without another hello.
+      const hellos = h.fake.hellos.length
+      ask()
+      await settle()
+      expect(answered).toHaveBeenCalledTimes(2)
+      expect(h.fake.hellos).toHaveLength(hellos)
+      cloud.signOutStarted()
+    }
+  )
 
   describe('a call that moved a bot here', () => {
     const MOVED = { status: 200, body: {}, headers: { 'x-orca-bot-moved': '1' } }

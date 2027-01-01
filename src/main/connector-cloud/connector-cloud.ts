@@ -132,6 +132,15 @@ export class ConnectorCloud {
     }
   }
 
+  /** Settles once the cloud knows this machine's bots as they are now, or after a short time. At once where
+   *  it does, or isn't connected. */
+  async botsSaid(): Promise<void> {
+    if (this.hasActiveHello()) {
+      this.client?.sayChanged()
+      await this.client?.helloTaken()
+    }
+  }
+
   /** Which of these shares the cloud holds, waiting a short time for it to take them; signed out, none. */
   async sharesHeld(shareIds: readonly string[]): Promise<string[]> {
     this.reconcile()
