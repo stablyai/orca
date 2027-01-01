@@ -45,6 +45,8 @@ type RuntimeTerminalTailState = {
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean
   tailLinesTotal: number
+  /** Line numbers whose start was cut, including the next line while its unfinished line is cut. */
+  tailCutLineNumbers: readonly number[]
   /** Cached preview string; null means stale and must be derived via `readTerminalTailPreview`. */
   tailPreview: string | null
   waitBlockedAt: number | null

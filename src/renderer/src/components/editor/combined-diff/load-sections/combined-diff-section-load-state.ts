@@ -17,9 +17,9 @@ export function hasUnsavedEdit(section: DiffSection | undefined): boolean {
   return Boolean(section?.dirty || section?.saveConflict)
 }
 
-/** A loaded diff or typed text, which goes away with its row. */
+/** A loaded diff or typed text, which goes away with its row. A failed read only holds an empty diff. */
 export function holdsDiffReview(section: DiffSection | undefined): boolean {
-  return Boolean(section?.diffResult) || hasUnsavedEdit(section)
+  return Boolean(section?.diffResult && !section.error) || hasUnsavedEdit(section)
 }
 
 type ReloadedDiffSectionContent = Pick<
