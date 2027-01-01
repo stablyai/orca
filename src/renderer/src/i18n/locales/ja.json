@@ -36683,7 +36683,7 @@
       "unchangedLines": "変更のない {{count}} 行を表示",
       "soul": "ソウル",
       "memory": "メモリー",
-      "listConflict": "{{file}}の競合: {{title}}",
+      "listConflict": "{{file}} の競合: {{title}}",
       "list": "{{file}}: {{title}}",
       "askSeveral": "この変更を行いますか？",
       "askChange": "この行を変更しますか？",
@@ -36704,10 +36704,10 @@
       "conflict": "{{name}} の提案は、{{other}} がその後行った変更と競合しています。",
       "original": "元の行",
       "askConflict": "どちらを残しますか？",
-      "theirs": "{{name}}のバージョン",
-      "wordsGo": "{{name}}の「{{words}}」はなくなります。",
+      "theirs": "{{name}} のバージョン",
+      "wordsGo": "{{name}} の「{{words}}」はなくなります。",
       "today": "現在の行",
-      "declines": "{{name}}の要望は拒否されます。"
+      "declines": "{{name}} の要望は拒否されます。"
     }
   },
   "speechModelUpdate": {
