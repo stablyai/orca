@@ -11,6 +11,7 @@ import {
   withTrailingCr
 } from '../toml/config-toml-line-scan'
 import { parseTomlKeyPath, parseTomlTableHeaderPath } from '../toml/config-toml-key-path'
+import { findTablePlacement } from './codex-config-table-placement'
 
 // Qualify table keys so baseline/update entries cannot collide with top-level settings.
 export function tableStructuredKey(table: string, key: string): string {
@@ -132,17 +133,6 @@ function upsertTopLevelSettingsInContent(content: string, updates: Map<string, s
   return `${bom}${joinPreservingTrailingNewline(lines, usesCrlf)}`
 }
 
-type TablePlacementScan = {
-  bareKeyIndexes: Map<string, number>
-  dottedKeyIndexes: Map<string, number>
-  hasBareTable: boolean
-  hasDottedKey: boolean
-  blocksNewTable: boolean
-  blockedAbsentKeys: Set<string>
-  bareBodyInsertIndex: number
-  lastDottedKeyIndex: number
-}
-
 /** Preserve existing key form; otherwise use the bare table, dotted preamble, then a new EOF table. */
 export function upsertTableSettingsInContent(
   content: string,
@@ -151,196 +141,54 @@ export function upsertTableSettingsInContent(
 ): string {
   const { bom, text } = splitByteOrderMark(content)
   const lines = text.split('\n')
-  const scan = scanTablePlacement(lines, table, updates)
+  const placement = findTablePlacement(lines, { name: table, keys: updates })
   const usesCrlf = text.includes('\r\n')
-  const bareBodyInserts: string[] = []
-  const dottedPreambleInserts: string[] = []
-  const newTableKeys: string[] = []
-
+  const missing: string[] = []
   for (const [key, raw] of updates) {
-    const dottedIndex = scan.dottedKeyIndexes.get(key)
+    const dottedIndex = placement.dottedKeyIndexes.get(key)
+    const bareIndex = placement.bareKeyIndexes.get(key)
     if (dottedIndex !== undefined) {
       lines[dottedIndex] = withTrailingCr(lines[dottedIndex]!, `${table}.${key} = ${raw}`)
-      continue
-    }
-    const bareIndex = scan.bareKeyIndexes.get(key)
-    if (bareIndex !== undefined) {
+    } else if (bareIndex !== undefined) {
       lines[bareIndex] = withTrailingCr(lines[bareIndex]!, `${key} = ${raw}`)
-      continue
-    }
-    // A scalar cannot replace a key already defined as a table by its descendants.
-    if (scan.blockedAbsentKeys.has(key)) {
-      continue
-    }
-    if (scan.hasBareTable) {
-      bareBodyInserts.push(`${key} = ${raw}`)
-    } else if (scan.hasDottedKey) {
-      dottedPreambleInserts.push(`${table}.${key} = ${raw}`)
-    } else if (!scan.blocksNewTable) {
-      // Inline/array definitions cannot coexist with a new plain table.
-      newTableKeys.push(`${key} = ${raw}`)
+    } else if (!placement.blockedAbsentKeys.has(key)) {
+      missing.push(`${key} = ${raw}`)
     }
   }
-
-  // Apply splices from EOF backward so earlier indices remain valid.
-  if (newTableKeys.length > 0) {
-    appendNewTable(lines, table, newTableKeys, usesCrlf)
-  }
-  if (bareBodyInserts.length > 0) {
-    lines.splice(
-      scan.bareBodyInsertIndex,
-      0,
-      ...bareBodyInserts.map((line) => withCrLine(line, usesCrlf))
-    )
-  }
-  if (dottedPreambleInserts.length > 0) {
-    lines.splice(
-      scan.lastDottedKeyIndex + 1,
-      0,
-      ...dottedPreambleInserts.map((line) => withCrLine(line, usesCrlf))
-    )
+  if (missing.length > 0) {
+    insertMissingTableSettings(lines, table, missing, placement, usesCrlf)
   }
   return `${bom}${joinPreservingTrailingNewline(lines, usesCrlf)}`
 }
 
-function scanTablePlacement(
-  lines: string[],
-  tableName: string,
-  updates: Map<string, string>
-): TablePlacementScan {
-  let state = createTomlLineScanState()
-  let inPreamble = true
-  let tableSeen = false
-  let tableBodyActive = false
-  let tableBodyHeaderIndex = -1
-  let tableBodyEndIndex = -1
-  let hasDottedKey = false
-  let blocksNewTable = false
-  let lastDottedKeyIndex = -1
-  let inDottedKeyMultilineValue = false
-  const bareKeyIndexes = new Map<string, number>()
-  const dottedKeyIndexes = new Map<string, number>()
-  const blockedAbsentKeys = new Set<string>()
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index] ?? ''
-    if (isTomlStructuralLine(state)) {
-      const header = getTomlTableHeader(line)
-      if (header) {
-        if (tableBodyActive) {
-          tableBodyEndIndex = index
-          tableBodyActive = false
-        }
-        const table = parseTomlTableHeaderPath(header)
-        if (
-          table &&
-          !table.isArray &&
-          table.segments.length === 1 &&
-          table.segments[0] === tableName &&
-          !tableSeen
-        ) {
-          tableSeen = true
-          tableBodyActive = true
-          tableBodyHeaderIndex = index
-        }
-        // A plain table would redefine the existing array table.
-        if (table?.isArray && table.segments.length === 1 && table.segments[0] === tableName) {
-          blocksNewTable = true
-        }
-        const descendantKey =
-          table?.segments[0] === tableName && table.segments.length > 1 ? table.segments[1] : null
-        if (descendantKey && updates.has(descendantKey)) {
-          blockedAbsentKeys.add(descendantKey)
-        }
-        inPreamble = false
-        state = updateTomlLineScanState(state, line)
-        continue
-      }
-      if (inPreamble) {
-        // Any dotted key implicitly defines its table, including keys outside the promotion allowlist.
-        const parsed = parseTomlKeyPath(line)
-        const isAssignment = parsed && line[parsed.end] === '='
-        if (isAssignment && parsed.segments[0] === tableName && parsed.segments.length > 1) {
-          hasDottedKey = true
-          lastDottedKeyIndex = index
-          inDottedKeyMultilineValue = true
-          const promotedKey = parsed.segments.length === 2 ? parsed.segments[1] : null
-          if (promotedKey && updates.has(promotedKey)) {
-            dottedKeyIndexes.set(promotedKey, index)
-          }
-          const descendantKey = parsed.segments.length > 2 ? parsed.segments[1] : null
-          if (descendantKey && updates.has(descendantKey)) {
-            blockedAbsentKeys.add(descendantKey)
-          }
-        } else if (
-          isAssignment &&
-          parsed.segments.length === 1 &&
-          parsed.segments[0] === tableName
-        ) {
-          blocksNewTable = true
-        }
-      } else if (tableBodyActive) {
-        const parsed = parseTomlKeyPath(line)
-        const key = parsed?.segments.length === 1 ? parsed.segments[0] : null
-        if (parsed && line[parsed.end] === '=' && key && updates.has(key)) {
-          bareKeyIndexes.set(key, index)
-        }
-        const descendantKey = parsed && parsed.segments.length > 1 ? parsed.segments[0] : null
-        if (descendantKey && updates.has(descendantKey)) {
-          blockedAbsentKeys.add(descendantKey)
-        }
-      }
-    } else if (inDottedKeyMultilineValue) {
-      // Advance past continuation lines so new keys are not spliced inside a multiline value.
-      lastDottedKeyIndex = index
-    }
-    state = updateTomlLineScanState(state, line)
-    if (isTomlStructuralLine(state)) {
-      inDottedKeyMultilineValue = false
-    }
-  }
-  if (tableBodyActive) {
-    tableBodyEndIndex = lines.length
-  }
-
-  return {
-    bareKeyIndexes,
-    dottedKeyIndexes,
-    hasBareTable: tableSeen,
-    hasDottedKey,
-    blocksNewTable,
-    blockedAbsentKeys,
-    bareBodyInsertIndex: computeBareBodyInsertIndex(lines, tableBodyHeaderIndex, tableBodyEndIndex),
-    lastDottedKeyIndex
-  }
-}
-
-// Insert before the next header: bare keys after a subtable header would belong to that subtable.
-function computeBareBodyInsertIndex(
-  lines: string[],
-  headerIndex: number,
-  endIndex: number
-): number {
-  if (headerIndex === -1) {
-    return -1
-  }
-  let insertAt = endIndex
-  while (insertAt > headerIndex + 1 && (lines[insertAt - 1] ?? '').trim() === '') {
-    insertAt -= 1
-  }
-  return insertAt
-}
-
-function appendNewTable(
+function insertMissingTableSettings(
   lines: string[],
   table: string,
-  keyRenders: string[],
+  assignments: string[],
+  placement: ReturnType<typeof findTablePlacement>,
   usesCrlf: boolean
 ): void {
-  let appendAt = lines.length
-  while (appendAt > 0 && (lines[appendAt - 1] ?? '').trim() === '') {
-    appendAt -= 1
+  const insert = (index: number, added: string[]) =>
+    lines.splice(index, 0, ...added.map((line) => withCrLine(line, usesCrlf)))
+  if (placement.headerIndex !== -1) {
+    // Insert before the next header: bare keys after a subtable header would belong to that subtable.
+    const bodyStart = placement.headerIndex + 1
+    insert(indexAfterContent(lines, placement.bodyEndIndex, bodyStart), assignments)
+  } else if (placement.lastDottedKeyIndex !== -1) {
+    const dotted = assignments.map((assignment) => `${table}.${assignment}`)
+    insert(placement.lastDottedKeyIndex + 1, dotted)
+  } else if (!placement.blocksNewTable) {
+    const appendAt = indexAfterContent(lines, lines.length)
+    const block = [`[${table}]`, ...assignments]
+    insert(appendAt, appendAt > 0 ? ['', ...block] : block)
   }
-  const block = appendAt > 0 ? ['', `[${table}]`, ...keyRenders] : [`[${table}]`, ...keyRenders]
-  lines.splice(appendAt, 0, ...block.map((line) => withCrLine(line, usesCrlf)))
+}
+
+/** The line after the last one with text before `end`, so blank lines stay below what is inserted. */
+function indexAfterContent(lines: string[], end: number, start = 0): number {
+  let index = end
+  while (index > start && (lines[index - 1] ?? '').trim() === '') {
+    index -= 1
+  }
+  return index
 }
