@@ -6,7 +6,9 @@ import { openPluginPage } from '../pages/plugin-pages'
 import { pluginPanelUnavailableReason } from './plugin-contribution-action-availability'
 
 /** Leaves Settings for the workspace it came from and reveals the panel there. */
-export function openPluginPanelFromSettings(panel: Pick<PluginHostPanel, 'tabKey' | 'placement'>): void {
+export function openPluginPanelFromSettings(
+  panel: Pick<PluginHostPanel, 'tabKey' | 'placement'>
+): void {
   if (panel.placement === 'page') {
     openPluginPage(panel.tabKey)
     return

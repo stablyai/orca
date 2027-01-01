@@ -139,8 +139,7 @@ export function useRightSidebarActivityItems({
   )
   const pluginPanels = usePluginPanels()
   const visiblePluginPanels = useMemo(
-    () =>
-      pluginSystemEnabled ? pluginPanels.filter((panel) => panel.placement !== 'page') : [],
+    () => (pluginSystemEnabled ? pluginPanels.filter((panel) => panel.placement !== 'page') : []),
     [pluginPanels, pluginSystemEnabled]
   )
   const installedPlugins = usePluginPanelsStore((s) => s.plugins)

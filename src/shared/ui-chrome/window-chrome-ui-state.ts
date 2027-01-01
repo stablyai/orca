@@ -218,7 +218,8 @@ export function overlayWindowChromeUIState(
  * last-sent snapshot must go through this, or a later per-window write resends everything to every window.
  */
 export function withoutPluginPageIds<T extends Partial<PersistedUIState>>(ui: T): T {
-  const others = (ids: string[] = []): string[] => ids.filter((id) => !isPluginPageArrangementId(id))
+  const others = (ids: string[] = []): string[] =>
+    ids.filter((id) => !isPluginPageArrangementId(id))
   return {
     ...ui,
     activityBarOrder: others(ui.activityBarOrder),

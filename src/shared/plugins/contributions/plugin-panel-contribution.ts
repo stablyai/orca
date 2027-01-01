@@ -106,7 +106,7 @@ export const PLUGIN_PANEL_UI_KINDS = ['html', 'components'] as const
 /** What happens to a panel page while it is hidden; an enum so a later mode is additive. */
 export const PLUGIN_PANEL_WHEN_HIDDEN = ['close', 'keep'] as const
 /** Where a panel opens: a right-sidebar tab, or a full-width page with its own navigation icon. */
-export const PLUGIN_PANEL_PLACEMENTS = ['sidebar', 'page'] as const
+const PLUGIN_PANEL_PLACEMENTS = ['sidebar', 'page'] as const
 /** First release that reads panel `placement`. */
 export const PLUGIN_PANEL_PLACEMENT_SINCE = '1.4.330'
 const COMPONENTS_PANEL_ENTRY = /\.(?:m?js|tsx?|mts|jsx)$/i

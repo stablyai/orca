@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react'
 import { pluginPageArrangementId } from '#shared/plugins/frames/plugin-tab-key'
 import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
-import { navigateFromRail } from '@/components/app-rail/app-rail-navigation'
+import { pluginPanelAccessibleTitle } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
+import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { appStoreActions } from '@/store/actions'
@@ -12,7 +13,11 @@ import {
   usePluginPanelsStore,
   type ActivePluginPanel
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  selectOpenPluginPage,
+  type WorktreeNavHistoryPluginPageEntry
+} from '@/store/slices/ui/workspace-navigation-history'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   arrangePluginPages,
   type PluginPageLayout,
@@ -49,6 +54,16 @@ export function usePluginPages(): { shown: ActivePluginPanel[]; hidden: ActivePl
   }, [enabled, hiddenIds, order, plugins])
 }
 
+export const pluginPageName = (page: ActivePluginPanel): string =>
+  pluginPanelAccessibleTitle(page.pluginName.trim() || page.pluginKey, page.title)
+
+export function useOpenPluginPage(): WorktreeNavHistoryPluginPageEntry | null {
+  return useAppStoreFields(
+    ['activeView', 'worktreeNavHistory', 'worktreeNavHistoryIndex'],
+    selectOpenPluginPage
+  )
+}
+
 /** Opens a page in the main window; Settings runs its own discard check first. */
 export function openPluginPage(tabKey: string): void {
   if (!isMainWindow()) {
@@ -61,8 +76,9 @@ export function openPluginPage(tabKey: string): void {
   if (!page) {
     return
   }
-  navigateFromRail(() => {
-    if (useAppStore.getState().activeView === 'settings') {
+  const onSettings = (): boolean => useAppStore.getState().activeView === 'settings'
+  void leaveSettingsThen(onSettings, () => {
+    if (onSettings()) {
       useAppStore.getState().closeSettingsPage()
     }
     const { title, pluginKey, pluginName } = page

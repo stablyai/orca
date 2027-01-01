@@ -53,8 +53,7 @@ import {
   shownRailDestinationsFromKey,
   type AppRailDestinationId
 } from './app-rail-destinations'
-import { selectOpenPluginPage } from '@/store/slices/ui/workspace-navigation-history'
-import { PluginPageIcon, PluginPageRailIcon } from '@/components/plugins/pages/PluginPageIcons'
+import { PluginPageIcon } from '@/components/plugins/pages/PluginPageIcons'
 import { PluginPageMoreRow, movePluginPageByKey } from '@/components/plugins/pages/PluginPageMenu'
 import {
   pluginPageLayout,
@@ -64,8 +63,10 @@ import { startPluginPageDrag } from '@/components/plugins/pages/plugin-page-drag
 import {
   openPluginPage,
   setPluginPageHidden,
+  useOpenPluginPage,
   usePluginPages
 } from '@/components/plugins/pages/plugin-pages'
+import { PluginPageRailIcon } from './PluginPageRailIcon'
 import { getTitlebarSidebarToggle } from './titlebar-sidebar-toggle-ref'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
@@ -90,7 +91,7 @@ export function AppRail({
   const autoHide = useAppStore(selectAppRailAutoHide)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const railDestination = useAppStore(selectCurrentRailDestination)
-  const openPageKey = useAppStore((state) => selectOpenPluginPage(state)?.tabKey ?? null)
+  const openPageKey = useOpenPluginPage()?.tabKey ?? null
   const { shown: pluginPages, hidden: hiddenPages } = usePluginPages()
   const listRegionPresent = useWorkspaceListRegionPresent()
   const setupProgress = useSetupGuideProgressSnapshot()

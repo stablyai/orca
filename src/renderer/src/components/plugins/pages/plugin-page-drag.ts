@@ -34,7 +34,8 @@ export function startPluginPageDrag(
   )
   const boxes = icons.map((element) => element.getBoundingClientRect())
   const moreBox = more?.getBoundingClientRect()
-  const [first, last] = [boxes[0], boxes[boxes.length - 1]]
+  const [first] = boxes
+  const last = boxes.at(-1) ?? first
   const [startX, startY] = [event.clientX, event.clientY]
   const inside = (box: DOMRect, x: number, y: number): boolean =>
     x >= box.left && x <= box.right && y >= box.top && y <= box.bottom

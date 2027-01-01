@@ -231,9 +231,7 @@ export function selectOpenPluginPage(
   state: Pick<AppState, 'activeView' | 'worktreeNavHistory' | 'worktreeNavHistoryIndex'>
 ): WorktreeNavHistoryPluginPageEntry | null {
   const entry = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
-  return state.activeView === 'plugins' &&
-    typeof entry === 'object' &&
-    entry.kind === 'plugin-page'
+  return state.activeView === 'plugins' && typeof entry === 'object' && entry.kind === 'plugin-page'
     ? entry
     : null
 }
