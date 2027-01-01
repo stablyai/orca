@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { parseOrcaSessionAddress } from '../../agent-session/identity/orca-session-address'
+import { parseBotAddress } from '../../bot-roster'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   OptionalBoolean,
@@ -6,6 +8,8 @@ import {
   OptionalString,
   requiredString
 } from '../rpc-param-primitives'
+
+export const ORCHESTRATION_SEND_HANDOVER_TYPE = 'handover' as const
 
 type DispatchMutationMessageType = 'worker_done' | 'heartbeat' | 'escalation' | 'decision_gate'
 
@@ -45,6 +49,58 @@ export function sendInterruptArgumentError(params: {
   }
   if (!params.to?.startsWith('dispatch:') || params.to.length <= 'dispatch:'.length) {
     return '--interrupt requires --to dispatch:<id>.'
+  }
+  return undefined
+}
+
+export function sendHandoverArgumentError(params: {
+  to?: string
+  chat?: string
+  files?: readonly string[]
+  on?: string
+  onClient?: string
+  forQuestion?: string
+  interrupt?: boolean
+  delivery?: string
+  threadId?: string
+  run?: string
+  payload?: string
+}): string | undefined {
+  if (params.on !== undefined || params.onClient !== undefined) {
+    return '--type handover moves work between chats of one bot on this computer, not --on or --on-client peer mail.'
+  }
+  if (params.interrupt) {
+    return '--interrupt cannot be used with --type handover.'
+  }
+  if (params.delivery === 'immediate') {
+    return '--delivery immediate cannot be used with --type handover.'
+  }
+  if (params.forQuestion !== undefined) {
+    return '--for cannot be used with --type handover.'
+  }
+  if (params.threadId !== undefined) {
+    return '--thread-id cannot be used with --type handover (handovers are one-way and create no reply thread).'
+  }
+  if (params.run !== undefined) {
+    return '--run cannot be used with --type handover.'
+  }
+  if (params.payload !== undefined) {
+    return '--payload cannot be used with --type handover.'
+  }
+  if (params.files?.length) {
+    return '--file is not supported with --type handover; attach files on the item with `orca bot item comment <n> --file <path>` or name full paths in --body.'
+  }
+  const to = params.to?.trim()
+  if (!to) {
+    return '--type handover requires --to bot:<name> (optionally with --chat <id|new>) or --to orca_session_id:<chat_id>.'
+  }
+  const isBot = parseBotAddress(to) !== null
+  const isSession = parseOrcaSessionAddress(to) !== null
+  if (!isBot && !isSession) {
+    return '--type handover targets another chat of the same bot: pass --to bot:<name> [--chat <id|new>] or --to orca_session_id:<chat_id>.'
+  }
+  if (params.chat !== undefined && !isBot) {
+    return "--chat names one of a bot's chats, so send it with --to bot:<name>."
   }
   return undefined
 }

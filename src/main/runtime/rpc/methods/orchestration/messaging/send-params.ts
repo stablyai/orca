@@ -10,15 +10,19 @@ import { MESSAGE_TYPES } from '../../../../orchestration/db/orchestration-record
 import {
   getLifecycleGroupRecipientError,
   isDispatchMutationMessageType,
+  ORCHESTRATION_SEND_HANDOVER_TYPE,
   SEND_FOR_QUESTION_EMPTY_ERROR,
+  sendHandoverArgumentError,
   sendInterruptArgumentError,
   WORKER_DONE_BLANK_BODY_ERROR
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
 import { storedSenderName } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
 
+const SEND_MESSAGE_TYPES = [...MESSAGE_TYPES, ORCHESTRATION_SEND_HANDOVER_TYPE] as const
+
 const SEND_MESSAGE_TYPE_ERROR = [
-  `Invalid --type. Expected one of: ${MESSAGE_TYPES.join(', ')}.`,
+  `Invalid --type. Expected one of: ${SEND_MESSAGE_TYPES.join(', ')}.`,
   'To answer a worker question, use the same Orca CLI executable with orchestration reply --id <msg_id> --body <text>.'
 ].join(' ')
 
@@ -31,7 +35,7 @@ export const SendParams = lazyZodSchema(() =>
       // Kept as '' until the worker_done check below runs, then normalized to undefined.
       body: OptionalPlainString,
       type: z
-        .enum(MESSAGE_TYPES, {
+        .enum(SEND_MESSAGE_TYPES, {
           error: SEND_MESSAGE_TYPE_ERROR
         })
         .optional(),
@@ -124,6 +128,12 @@ export const SendParams = lazyZodSchema(() =>
           message: WORKER_DONE_BLANK_BODY_ERROR,
           path: ['body']
         })
+      }
+      if (params.type === ORCHESTRATION_SEND_HANDOVER_TYPE) {
+        const message = sendHandoverArgumentError(params)
+        if (message) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['type'] })
+        }
       }
     })
     // Both names of a background-task wake are stored as Orca's one sender.

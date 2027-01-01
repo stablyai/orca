@@ -18,18 +18,19 @@ import { isTerminalSendRefusedBeforeWake } from '../../methods/terminal/terminal
 import { markEffectFreeRefusal } from '../../responses/effect-free-refusal'
 import {
   attachMutationReceipt,
-  CHECKPOINT_RESUMED_METHODS,
   EFFECT_FREE_WORKER_DONE_CHECKPOINT,
   getPendingWorkerStartRecovery,
   hashCanonical,
+  hasReplayObservationMetadata,
+  isCheckpointResumedMutation,
   isResumablePendingWorkerDone,
   markReplayedPromptIncarnationReplaced,
-  readMutationReplayNudge,
   readPromptBasePayloadHash,
   readPendingCheckpoint,
   readPromptBindingPayloadHash,
   readTerminalPromptBindingHash,
   replayStableCallerParams,
+  shouldDiscardPendingMutationReceipt,
   shouldObserveCompletedMutation,
   stripMutationReplayNudge
 } from './orchestration-mutation-receipt'
@@ -157,7 +158,7 @@ export class OrchestrationMutationExecutor {
       if (
         receipt !== expectedReceipt ||
         method !== 'orchestration.send' ||
-        !readMutationReplayNudge(result)
+        !hasReplayObservationMetadata(result)
       ) {
         db.mutationReceipts.completeMutationReceipt({ ...identity, receipt, expectedReceipt })
       }
@@ -182,11 +183,10 @@ export class OrchestrationMutationExecutor {
         ? beginAtomicWorkerReceipt(db, identity, requireExisting)
         : db.mutationReceipts.beginMutationReceipt(identity, { requireExisting })
     const pending = begun.disposition === 'pending'
+    const checkpointResumed = isCheckpointResumedMutation(method, params)
     // A checkpointed send re-enters under the chat's own operation ID, which the chat dedupes.
     const pendingCheckpoint =
-      pending && CHECKPOINT_RESUMED_METHODS.has(method)
-        ? readPendingCheckpoint(begun.row.receipt)
-        : undefined
+      pending && checkpointResumed ? readPendingCheckpoint(begun.row.receipt) : undefined
     const resumedPendingMutation =
       pending &&
       (RESUMABLE_PENDING_METHODS.has(method) ||
@@ -291,9 +291,14 @@ export class OrchestrationMutationExecutor {
       return complete(result, resumedPendingMutation, recordedResult?.storedReceipt).publicReceipt
     } catch (error) {
       if (
-        !recordedResult &&
-        (!(isPromptMutation || CHECKPOINT_RESUMED_METHODS.has(method)) || !effectPossible) &&
-        !(error instanceof OrchestrationError && error.code === 'operation_unknown')
+        shouldDiscardPendingMutationReceipt({
+          recordedResult: Boolean(recordedResult),
+          isPromptMutation,
+          checkpointResumed,
+          effectPossible,
+          hasPendingCheckpoint: pendingCheckpoint !== undefined,
+          error
+        })
       ) {
         db.mutationReceipts.discardPendingMutationReceipt(callerFingerprint, requestId)
         // A prompt that kept no receipt was refused before any byte could reach its terminal.

@@ -133,10 +133,26 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 - Bots: status never wakes. A bot's `--type status` to another bot or to its
   own other chat goes on an item, and the other bot reads it there. To answer a
   bot waiting on you, use `ORCA orchestration reply --id <message_id>`; to make
-  one act, send `--type question` or `--type handoff`. While that bot waits on
-  your answer to its question or handoff (24 hours, or until its item closes),
-  a status to it is refused: reply to it instead. A reply can follow an earlier
-  acceptance, and each reply wakes the asker.
+  one act, send `--type question` or `--type handoff` (its reply comes back to
+  the sending chat by mail, not rendered in the receiving chat's transcript).
+  While that bot waits on your answer to its question or handoff (24 hours, or
+  until its item closes), a status to it is refused: reply to it instead. A
+  reply can follow an earlier acceptance, and each reply wakes the asker.
+  To move a topic one-way to another chat of the **same bot** so that sibling
+  chat continues visibly with the person for that chat (the owner or that
+  chat's teammate) with no reply loop, send
+  `ORCA orchestration send --to bot:<your name> --chat <id|new> --type handover [--item <n>] --subject '<topic>' --body '<brief>'`
+  (or `--to orca_session_id:<id>` using the bare ID after stripping the
+  `chat:` prefix printed by `ORCA bot chats`). Add `--item <n>` to transfer
+  open item ownership once the target chat confirms accepting the turn. If
+  `queued` or `pending`, ownership stays unchanged, the receipt reports
+  `itemNotTransferred`, and Orca does not automatically retry the transfer:
+  confirm this handover (matching its subject) ran via
+  `ORCA agent read <targetSessionId>` and check `ORCA bot item show <n>` before
+  reassigning separately, or leave ownership unchanged until the receiving chat
+  or an authorized operator confirms receipt; never resend. If delivery succeeded with `itemTransferUncertain`, check
+  `ORCA bot item show <n>` (or retry with the same `--retry-request` ID once
+  available) without resending or blindly reassigning.
 
 Never:
 

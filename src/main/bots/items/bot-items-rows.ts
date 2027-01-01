@@ -227,7 +227,8 @@ export function reassignEventData(
   item: BotItemRecord,
   target: BotItemReassignTarget,
   fromBotName?: string | null,
-  note?: string
+  note?: string,
+  idempotencyKey?: string
 ): Record<string, unknown> {
   const from =
     item.assigneeKind === 'owner'
@@ -237,5 +238,15 @@ export function reassignEventData(
     target.kind === 'owner'
       ? { kind: 'owner' }
       : { kind: 'bot', botId: target.botId, name: target.name }
-  return note ? { from, to, note } : { from, to }
+  return {
+    from,
+    to,
+    ...(note ? { note } : {}),
+    ...(idempotencyKey
+      ? {
+          handoverOperationId: idempotencyKey,
+          ...(target.kind === 'bot' ? { toChatId: target.chatId ?? item.chatId } : {})
+        }
+      : {})
+  }
 }

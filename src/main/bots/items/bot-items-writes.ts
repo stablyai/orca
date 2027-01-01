@@ -159,11 +159,21 @@ export class BotItemsWrites {
     actor: BotItemBotActor | BotItemOwnerActor,
     options: BotItemReassignOptions = {},
     now = Date.now()
-  ): BotItemWriteOutcome & { previousOwnerBotId?: string; retryOwnerBotId?: string } {
+  ): BotItemWriteOutcome & {
+    previousOwnerBotId?: string
+    retryOwnerBotId?: string
+    replayed?: true
+  } {
     assertBotItemText('note', options.note)
     const note = options.note?.trim() || undefined
     return this.transactions.run(() => {
       const item = this.tables.requireItem(uid)
+      const prior = options.idempotencyKey
+        ? this.findCommittedReassign(uid, options.idempotencyKey, target, actor)
+        : null
+      if (prior) {
+        return { uid, ...prior, replayed: true as const }
+      }
       if (actor.kind === 'bot') {
         this.tables.requireOwnerWrite(item, actor)
       } else if (!isOpenBotItemStatus(item.status)) {
@@ -173,6 +183,15 @@ export class BotItemsWrites {
         )
       }
       assertBotItemVersion(item, options.expectedVersion)
+      if (
+        options.expectedChatId !== undefined &&
+        (item.chatId !== options.expectedChatId || item.assigneeKind !== null)
+      ) {
+        throw new BotItemError(
+          'item_changed',
+          `Item ${item.number} moved to another chat or owner since you checked it, so its ownership was not overwritten. Read it with \`orca bot item show ${item.number}\`.`
+        )
+      }
       const bot = target.kind === 'bot' ? target : null
       const nextChat = bot?.chatId ?? item.chatId
       const same = bot
@@ -209,14 +228,76 @@ export class BotItemsWrites {
         const upd = `UPDATE items SET owner_bot_id = ?, chat_id = ?, source = ?, assignee_kind = NULL, reassign_event = NULL WHERE uid = ?`
         const src = JSON.stringify(bot.source ?? item.source)
         this.db.prepare(upd).run(bot.botId, nextChat, src, uid)
-        wake = !(actor.kind === 'bot' && actor.botId === bot.botId && actor.chatId === nextChat)
+        wake =
+          !options.suppressMail &&
+          !(actor.kind === 'bot' && actor.botId === bot.botId && actor.chatId === nextChat)
       }
-      const data = reassignEventData(item, target, options.fromBotName, note)
+      const data = reassignEventData(
+        item,
+        target,
+        options.fromBotName,
+        note,
+        options.idempotencyKey
+      )
       const eventId = this.transactions.appendEvent(uid, 'reassigned', actor, data, wake, now)
       if (wake) {
         this.db.prepare(`UPDATE items SET reassign_event = ? WHERE uid = ?`).run(eventId, uid)
       }
       return { uid, eventId, ...(bot ? { previousOwnerBotId: item.ownerBotId } : {}) }
     })
+  }
+
+  private findCommittedReassign(
+    uid: string,
+    idempotencyKey: string,
+    target: BotItemReassignTarget,
+    actor: BotItemBotActor | BotItemOwnerActor
+  ): { eventId: number; previousOwnerBotId?: string } | null {
+    const row = this.db
+      .prepare(
+        `SELECT id, data FROM item_events
+         WHERE item_uid = ? AND kind = 'reassigned'
+           AND json_extract(data, '$.handoverOperationId') = ?
+         ORDER BY id DESC LIMIT 1`
+      )
+      .get(uid, idempotencyKey)
+    if (!row || typeof row.id !== 'number' || typeof row.data !== 'string') {
+      return null
+    }
+    try {
+      const parsed: unknown = JSON.parse(row.data)
+      if (!parsed || typeof parsed !== 'object') {
+        return null
+      }
+      const to = 'to' in parsed ? parsed.to : null
+      const toChatId =
+        'toChatId' in parsed && typeof parsed.toChatId === 'string' ? parsed.toChatId : null
+      if (
+        target.kind === 'bot' &&
+        (!to ||
+          typeof to !== 'object' ||
+          !('kind' in to) ||
+          to.kind !== 'bot' ||
+          !('botId' in to) ||
+          to.botId !== target.botId ||
+          (target.chatId !== undefined && toChatId !== target.chatId) ||
+          (actor.kind === 'bot' && actor.botId !== target.botId))
+      ) {
+        return null
+      }
+      const from = 'from' in parsed ? parsed.from : null
+      const previousOwnerBotId =
+        from &&
+        typeof from === 'object' &&
+        'kind' in from &&
+        from.kind === 'bot' &&
+        'botId' in from &&
+        typeof from.botId === 'string'
+          ? from.botId
+          : undefined
+      return { eventId: row.id, ...(previousOwnerBotId ? { previousOwnerBotId } : {}) }
+    } catch {
+      return null
+    }
   }
 }

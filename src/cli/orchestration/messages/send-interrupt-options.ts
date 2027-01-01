@@ -1,10 +1,14 @@
 import { formatAgentFieldsText } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
-import type { SendInterruptStatus } from '#shared/rpc-contract/orchestration/orchestration-params'
+import {
+  ORCHESTRATION_SEND_HANDOVER_TYPE,
+  type SendInterruptStatus
+} from '#shared/rpc-contract/orchestration/orchestration-params'
 import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import {
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY
+  ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_SEND_HANDOVER_RUNTIME_CAPABILITY
 } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { getOptionalStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
@@ -21,9 +25,19 @@ function assertImmediateDeliveryCapability(capabilities: readonly unknown[]): vo
   }
 }
 
+function assertHandoverCapability(capabilities: readonly unknown[]): void {
+  if (!capabilities.includes(ORCHESTRATION_SEND_HANDOVER_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'unsupported_capability',
+      "This Orca doesn't support orchestration send --type handover yet."
+    )
+  }
+}
+
 export async function resolveSendDeliveryOptions(
   flags: Map<string, string | boolean>,
-  client: RuntimeClient
+  client: RuntimeClient,
+  type?: string
 ): Promise<{
   interrupt: true | undefined
   delivery: SendDeliveryMode | undefined
@@ -31,6 +45,7 @@ export async function resolveSendDeliveryOptions(
 }> {
   const interrupt = flags.get('interrupt') === true ? true : undefined
   const delivery = getOptionalStringFlag(flags, 'delivery')
+  const handover = type === ORCHESTRATION_SEND_HANDOVER_TYPE
   if (delivery !== undefined && delivery !== 'queue' && delivery !== 'immediate') {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -43,12 +58,15 @@ export async function resolveSendDeliveryOptions(
       '--delivery immediate cannot be combined with --interrupt.'
     )
   }
-  if (!interrupt && delivery !== 'immediate') {
+  if (!interrupt && delivery !== 'immediate' && !handover) {
     return { interrupt: undefined, delivery, runtimeId: undefined }
   }
   const contract = await client.ensureOrchestrationContractCompatible()
   if (delivery === 'immediate') {
     assertImmediateDeliveryCapability(contract.capabilities)
+  }
+  if (handover) {
+    assertHandoverCapability(contract.capabilities)
   }
   return { interrupt, delivery, runtimeId: contract.runtimeId }
 }
@@ -58,15 +76,16 @@ export function buildSendCallOptions(
   interrupt: true | undefined,
   delivery: SendDeliveryMode | undefined,
   interruptRuntimeId: string | undefined,
-  sendParams: Record<string, unknown>
+  sendParams: Record<string, unknown>,
+  handover = false
 ): RuntimeCallOptions | undefined {
   const immediate = delivery === 'immediate'
-  if (!dispatchCapability && !interrupt && !immediate) {
+  if (!dispatchCapability && !interrupt && !immediate && !handover) {
     return undefined
   }
   return {
     ...(dispatchCapability ? { orchestrationCapability: dispatchCapability } : {}),
-    ...(interrupt || immediate
+    ...(interrupt || immediate || handover
       ? {
           ...(interruptRuntimeId ? { preflightRuntimeId: interruptRuntimeId } : {}),
           requestSelection: {
@@ -78,6 +97,10 @@ export function buildSendCallOptions(
                 Array.isArray(status.capabilities)
                   ? status.capabilities
                   : []
+              if (handover) {
+                assertHandoverCapability(caps)
+                return sendParams
+              }
               if (immediate) {
                 assertImmediateDeliveryCapability(caps)
                 return sendParams

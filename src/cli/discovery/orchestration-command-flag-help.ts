@@ -4,10 +4,10 @@ export const ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<strin
   },
   'orchestration send': {
     to: '--to <address>         Recipient: run:<id>, dispatch:<id>, bot:<name>, @group, term_..., or orca_session_id:... (workers default to coordinator)',
-    chat: '--chat <id|new>        With --to bot:<name>, choose a chat (default: Home Chat) or use new with --type handoff or question. For local sends from a group member chat, omit --chat. Orca refuses new there',
-    item: '--item <n>             With --to bot:<name>, target the chat owning item <n> (local group requests stay in the group). With a finished dispatch, start a follow-up for it',
+    chat: '--chat <id|new>        With --to bot:<name>, choose a chat (default: Home Chat) or use new with --type handoff, question, or handover. For local sends from a group member chat, omit --chat. Orca refuses new there',
+    item: '--item <n>             With --to bot:<name>, target the chat owning item <n> (or with --type handover, transfer ownership of open item <n> to the target sibling chat). With a finished dispatch, start a follow-up for it',
     for: '--for <message_id>     With --to dispatch:<id>, link the worker to a question you are directing it to answer',
-    file: '--file <path>          With --to bot:<name> --item <n>, send this file too (repeatable; not with --type status)',
+    file: '--file <path>          With --to bot:<name> --item <n>, send this file too (repeatable; not with --type status or --type handover)',
     on: '--on <server>          Mail a terminal, chat agent or bot:<name> on a paired Orca server (do not use --environment)',
     'on-client': '--on-client <computer> Mail a bot on a paired computer',
     run: '--run <run_id>         Run ID when not inferred from caller or recipient',
@@ -15,7 +15,7 @@ export const ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<strin
     body: '--body <text>          Message body text',
     'body-file':
       '--body-file <path|->   Read message body from a file or stdin (avoids shell quoting)',
-    type: '--type <type>          status (default, except --to bot:<name> without --on or --on-client, which needs an explicit --type handoff, question or status), dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, or question',
+    type: '--type <type>          status (default, except --to bot:<name> without --on or --on-client, which needs an explicit --type handoff, question, status, or same-bot handover), dispatch, worker_done, merge_ready, escalation, handoff, handover, decision_gate, or question',
     priority: '--priority <level>     Message priority: normal, high, or urgent',
     delivery:
       '--delivery <queue|immediate> Default: queue; immediate refuses busy, held, or settled local workers',

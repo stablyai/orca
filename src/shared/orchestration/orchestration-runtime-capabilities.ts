@@ -88,6 +88,9 @@ export const ORCHESTRATION_SEND_INTERRUPT_RUNTIME_CAPABILITY =
 /** `orchestration.send` accepts `--delivery immediate` to refuse busy, held, or settled workers instead of queuing. */
 export const ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY =
   'orchestration.send-delivery-mode.v1' as const
+/** `orchestration.send` accepts `--type handover` for one-way visible same-bot chat handover. */
+export const ORCHESTRATION_SEND_HANDOVER_RUNTIME_CAPABILITY =
+  'orchestration.send-handover.v1' as const
 
 /** Interrupt mail works for any Dispatch and the receipt reports its stop outcome. */
 export const ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY =
@@ -99,6 +102,7 @@ export const ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY =
 
 export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY,
+  ORCHESTRATION_SEND_HANDOVER_RUNTIME_CAPABILITY,
   ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY,
   ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,

@@ -7,7 +7,11 @@ import {
 } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { SendParams } from './send-params'
-import { isDispatchMutationMessageType } from '#shared/rpc-contract/orchestration/orchestration-params'
+import {
+  isDispatchMutationMessageType,
+  ORCHESTRATION_SEND_HANDOVER_TYPE
+} from '#shared/rpc-contract/orchestration/orchestration-params'
+import { deliverBotChatHandover } from './bot-chat-handover'
 import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
 import { resolveMessageRun, type MessageRouting } from '../routing'
 import {
@@ -72,7 +76,7 @@ export const ORCHESTRATION_SEND_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: SendParams,
     replay: replayAcceptedSend,
-    handler: withPeerMailSend(async (params, context) => {
+    handler: withPeerMailSend(async (rawParams, context) => {
       const {
         runtime,
         revalidateLegacyCoordinator,
@@ -82,7 +86,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         orchestrationCompatibilityEvidence
       } = context
       const db = runtime.parts.orchestration.getOrchestrationDb()
-      const from = params.from ?? 'unknown'
+      const from = rawParams.from ?? 'unknown'
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
         authority: orchestrationCompatibilityCallerAuthority,
@@ -95,6 +99,10 @@ export const ORCHESTRATION_SEND_METHODS = [
         paneKey: reporter.paneKey
       })
       const senderPaneKey = sender.paneKey ?? undefined
+      if (rawParams.type === ORCHESTRATION_SEND_HANDOVER_TYPE) {
+        return deliverBotChatHandover(context, rawParams)
+      }
+      let params = { ...rawParams, type: rawParams.type }
       // Why: a session caller was already bound to its own identity at the dispatch entry.
       if (isDispatchMutationMessageType(params.type) && !orchestrationCaller) {
         assertLifecycleCallerIsNotAnotherParty(runtime, {
