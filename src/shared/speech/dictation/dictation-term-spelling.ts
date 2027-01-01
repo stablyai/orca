@@ -5,12 +5,18 @@ import { createNearMissMatcher, type NearMissMatcher } from './dictation-near-mi
 // Symbols that belong to a name ("C#", "C++", "@orca") count as part of a word, so a term never doubles them.
 const WORD_RE = /[\p{L}\p{M}\p{N}#+@$&]+/gu
 // Spaces, or one joiner as in "on-change" or "stt-worker.ts": what may sit between the words of one term.
-const JOINING_GAP_RE = /^(?:\s+|[-_./])$/u
+const JOINING_GAP_RE = /^(?:\s*|[-_./])$/u
 // A term's own leading or trailing joiners, as in ".NET", taken along when the text already has them.
 const EDGE_JOINERS_RE = /^([-_./]*)[\s\S]*?([-_./]*)$/u
 // Scripts written without spaces, where a phrase can only be found inside a longer run of letters.
 const UNSPACED_SCRIPT_RE =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+// The words of a text: WORD_RE's, also cut where one of those scripts touches another, as speech engines write no
+// space there; one term may still span the cut. Marks and length signs (Lm) stay with the letter before them.
+const TEXT_WORD_RE = new RegExp(
+  String.raw`(?:${UNSPACED_SCRIPT_RE.source}[\p{M}\p{Lm}]*)+|${WORD_RE.source}?(?=${UNSPACED_SCRIPT_RE.source})|${WORD_RE.source}`,
+  'gu'
+)
 // Korean particles and copula endings, written onto the noun before them ("수파베이스를", "깃허브에서는").
 const KOREAN_PARTICLES = new Set(
   '은 는 이 가 을 를 의 에 엔 에서 에선 에게 에게서 한테 께 께서 로 으로 로서 으로서 와 과 랑 이랑 하고 도 만 까지 부터 보다 처럼 만큼 마다 밖에 조차 마저 나 이나 라도 이라도 란 이란 요 야 이야 이다 입니다 이에요 예요 이고 인데 라고 이라고 라는 이라는'.split(
@@ -184,7 +190,7 @@ function replaceWordRuns(
   dictionary: Dictionary,
   nearMiss: NearMissMatcher<Spelling> | null
 ): string {
-  const words = [...text.matchAll(WORD_RE)].map((word) => ({
+  const words = [...text.matchAll(TEXT_WORD_RE)].map((word) => ({
     from: word.index,
     to: word.index + word[0].length,
     key: wordKey(word[0])
