@@ -28,8 +28,7 @@ export function untrustedContent(label: string, text: string): string {
  *  Terminal controls and hiding characters go too: a subject can carry an escape sequence. */
 export function inlineUntrusted(text: string, max = 200): string {
   return sliceAtCodeUnitLimit(
-    stripUnsafeDisplayCharacters(terminalSafe(text))
-      .replace(/[[\]\r\n]+/g, ' ')
+    stripUnsafeDisplayCharacters(terminalSafe(text).replace(/[[\]\s]+/g, ' '))
       .replace(/\s+/g, ' ')
       .trim(),
     max

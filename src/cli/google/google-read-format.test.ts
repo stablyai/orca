@@ -112,11 +112,10 @@ it('prints a subject with terminal controls as plain text', () => {
     ref: 'gmail:thread:t1',
     at: NOW,
     from: 'sam@acme.dev',
-    subject: 'Hi \u001b]52;c;aGVsbG8=\u0007 there \u001b[2Kreport\u202egnp.exe',
+    subject: 'Hi \u001b]52;c;aGVsbG8=\u0007 there\n\nline\ttwo \u001b[2Kreport\u202egnp.exe',
     messages: 1,
     unread: false
   }
   const text = formatGmailSearch({ account: 'ada@acme.dev', threads: [thread] }, 'hi')
-  expect(text).toContain('  Hi there reportgnp.exe')
-  expect(text).not.toMatch(/[\u001b\u0007\u202e]/)
+  expect(text.split('\n')).toContain('  Hi there line two reportgnp.exe')
 })
