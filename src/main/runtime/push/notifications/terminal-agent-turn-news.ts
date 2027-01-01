@@ -39,6 +39,7 @@ type TerminalAgentTurnNewsDeps<Prepared> = {
 
 type PendingFinish = {
   heldTurn?: number
+  switchEndedAt?: number
   /** Waiting out a finish's quiet window. */
   quiet: { cancel: () => void } | null
 }
@@ -160,6 +161,10 @@ export class TerminalAgentTurnNews<Prepared> {
     if (!row || row.state !== 'working' || !worktreeId) {
       return
     }
+    const switchEndedAt = this.pendingByPane.get(paneKey)?.switchEndedAt
+    if (switchEndedAt !== undefined && (row.turnStartedAt ?? 0) > switchEndedAt) {
+      this.cancelPending(paneKey)
+    }
     const turnCompletedAt = this.leadTurnEndedAt(row)
     if (turnCompletedAt === undefined || this.deps.allClearOnly) {
       if (this.pendingByPane.get(paneKey)?.heldTurn !== undefined) {
@@ -255,6 +260,7 @@ export class TerminalAgentTurnNews<Prepared> {
         row.mainAgent?.limitSwitchRegistered
           ? this.deps.awaitLimitSwitch?.(paneKey, switchRow)
           : null
+      pending.switchEndedAt = decision ? (switchRow.turnEndedAt ?? row.stateStartedAt) : undefined
       void (decision ? decision.then(settle, () => settle(true)) : settle(true))
     }, agentDoneQuietMs(row))
   }

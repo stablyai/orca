@@ -77,6 +77,7 @@ type TerminalAgentPhonePushDeps = {
     executionHostId: ExecutionHostId
   ) => BotWorkspacePlace
   readOrchestration: (paneKey: string) => AgentStatusOrchestrationContext | undefined
+  isPanePlaced?: (row: AgentStatusIpcPayload) => boolean
   readTerminalTitle: (paneKey: string) => string | null
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   translate?: (key: string, fallback: string) => string
@@ -240,7 +241,10 @@ export class TerminalAgentPhonePush {
             workspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID
           ) ?? null,
         readOrchestration
-      )
+      ) ||
+      (row?.state === 'done' &&
+        row.mainAgent?.limitSwitchRegistered &&
+        this.deps.isPanePlaced?.(row) === false)
     ) {
       return
     }

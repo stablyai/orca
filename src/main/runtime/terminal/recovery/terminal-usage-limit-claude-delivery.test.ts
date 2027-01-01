@@ -1,3 +1,5 @@
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { TerminalAgentPhonePush } from '../../push/notifications/terminal-agent-phone-push'
 import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { TerminalAgentTurnNews } from '../../push/notifications/terminal-agent-turn-news'
 import { isLimitSwitchContinued, terminalRowTurnEndedAt } from './terminal-outcome-tracking'
@@ -35,7 +37,8 @@ describe('Claude terminal limit delivery', () => {
     step: (
       trigger: TerminalUsageLimit,
       news: TerminalAgentTurnNews<null>,
-      alerts: number[]
+      alerts: number[],
+      setCurrent: (row: AgentStatusIpcPayload) => void
     ) => Promise<void>
   ) => {
     vi.useRealTimers()
@@ -65,7 +68,7 @@ describe('Claude terminal limit delivery', () => {
         trigger.observe(movedToDone())
         news.observe(movedToDone())
       }
-      await step(trigger, news, alerts)
+      await step(trigger, news, alerts, (next) => (current = next))
     } finally {
       news.dispose()
     }
@@ -126,6 +129,53 @@ describe('Claude terminal limit delivery', () => {
       )
     }
   )
+
+  it('drops a waiting failure when the replacement title was already working before a new prompt', async () => {
+    const followup = Promise.withResolvers<boolean>()
+    await run(
+      { followup: { deliver: () => followup.promise } },
+      async (trigger, news, alerts, setCurrent) => {
+        const done = movedToDone()
+        news.observe({ ...done, from: 'done', to: 'rest', transition: null })
+        await vi.advanceTimersByTimeAsync(10_000)
+        expect(alerts).toEqual([])
+        news.observe({ ...heldEnd, kind: 'seeded', workspace: done.workspace, fromTitle: true })
+        setCurrent(makeRow({ state: 'working', turnStartedAt: Date.now(), mainAgent: undefined }))
+        news.observe({ ...heldEnd, heldFailure: undefined })
+        followup.resolve(false)
+        await trigger.awaitLimitSwitch(done.paneKey, NOW - 1000)
+        await vi.advanceTimersByTimeAsync(0)
+        expect(alerts).toEqual([])
+      }
+    )
+  })
+
+  it('drops an evicted switch failure when the pane is no longer placed', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ now: NOW })
+    const alerts: string[] = []
+    const row = makeRow()
+    row.mainAgent!.limitSwitchRegistered = true
+    const phone = new TerminalAgentPhonePush({
+      hasWindow: () => false,
+      isWorkspaceMuted: () => false,
+      isPanePlaced: () => false,
+      readHookRow: () => row,
+      readNotificationSettings: () => undefined,
+      readWorkspaceLabels: () => ({}),
+      readOrchestration: () => undefined,
+      readTerminalTitle: () => null,
+      dispatch: (event) => alerts.push(event.title),
+      onClientEvent: () => () => {},
+      onHostStop: () => () => {},
+      setTimer: startUnrefTimeout,
+      now: Date.now
+    })
+    phone.awaitLimitSwitch = () => null
+    phone.observe(movedToDone())
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(alerts).toEqual([])
+  })
 
   it.each(['prompt first', 'limit first', 'replacement before prompt'])(
     'counts a live Claude limit once with %s',

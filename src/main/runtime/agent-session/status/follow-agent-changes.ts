@@ -4,7 +4,6 @@ import {
 } from '../../../bots/core/bot-change-notices'
 import { isOwnerWorkPane } from '../../../bots/team-share/work-person'
 import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
-import { isTerminalPanePlaced } from '../../../pty/pane/terminal-pane-status-lifecycle'
 import * as outcomes from '../../terminal/recovery/terminal-outcome-tracking'
 import { publishTerminalAgentAttention } from '../../client/events/terminal-agent-attention-events'
 import type { RuntimeParts } from '../../parts/runtime-part-list'
@@ -72,12 +71,7 @@ export function followAgentChanges(parts: RuntimeParts): void {
   phoneAlerts.terminalAgentPhonePush.awaitLimitSwitch = (paneKey, row) =>
     parts.usageLimits.terminalUsageLimit
       .awaitLimitSwitch(paneKey, outcomes.terminalRowTurnEndedAt(row))
-      ?.then(
-        (outcome) =>
-          !outcomes.isLimitSwitchContinued(outcome) &&
-          (isTerminalPanePlaced(host.store ?? undefined, row) ??
-            parts.records.getPtyRecordForPaneKey(paneKey) !== null)
-      ) ?? null
+      ?.then((outcome) => !outcomes.isLimitSwitchContinued(outcome)) ?? null
   publishTerminalAgentAttention(agentTransitions, (event) => events.emitClientEvent(event))
 }
 
