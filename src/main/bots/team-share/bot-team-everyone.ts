@@ -56,7 +56,8 @@ export class BotTeamEveryone {
     clearInterval(this.timer)
   }
 
-  /** The row as last known; with `refresh`, after a read of the team. Null when there is no team. */
+  /** The row as last known; with `refresh`, after a read of the team. Null when there is no team, or it
+   *  is off and the team is not known to have a plan. */
   async view(botId: string, refresh: boolean): Promise<BotTeamEveryoneView | null> {
     const { shareRoles } = this.deps.records
     const teamNow = () => shareRoles.teamOf(botId) ?? this.deps.activeTeam()
@@ -67,7 +68,7 @@ export class BotTeamEveryone {
     const on = shareRoles.teamOf(botId)
     const team = teamNow()
     const read = team && this.lists.known(team)
-    if (!team || (!on && read?.kind === 'not-on-it')) {
+    if (!team || (!on && shareRoles.readable() && read?.kind !== 'team')) {
       return null
     }
     const { orgId, ownerId, teamName } = team

@@ -2177,6 +2177,9 @@
       "permissionOverrideMore_other": "and {{count}} more",
       "permissionOverridesUse": "Use {{mode}}",
       "approveForMe": "approve for me",
+      "agentStatusHooks": {
+        "wslDescription": "Show when agents are working, waiting or done. Turning this off stops Orca’s status hooks on this WSL host; hook entries shared with the Windows bridge stay in place."
+      },
       "codexHistorySharing": {
         "title": "Share Codex history across accounts",
         "description": "Resume chats across Codex accounts, including ~/.codex. Turning this off leaves shared history intact.",
@@ -2678,6 +2681,7 @@
       },
       "noLinearBots": "No bots on Linear yet",
       "githubStatus": {
+        "ipAllowList": "Blocked by IP allow list",
         "checking": "Checking",
         "unknown": "Can’t check",
         "unlinked": "Not linked",
@@ -4321,7 +4325,7 @@
           "5366d13eec": "Workspace deleted, branch kept",
           "2e17f825d4": "Worktree deleted, branch kept",
           "runtimeScopeForbiddenTitle": "This connection has limited (mobile) access",
-          "runtimeScopeForbiddenDescription": "Workspaces are unavailable on a mobile-scope pairing. Reconnect using the browser access link from Settings → Runtime Environments → Share this Orca server.",
+          "runtimeScopeForbiddenDescription": "Workspaces aren't available with mobile access. On the computer running Orca, go to Settings → Remote hosts → This computer and create a link. Use it to reconnect here.",
           "a17f4d2e93": "Could not update this workspace.",
           "preservedBranchCleanupHostAmbiguous": "Multiple preserved branch cleanups are pending for \"{{value0}}\"; specify the host.",
           "metadata": {
@@ -34884,15 +34888,12 @@
     "needs": {
       "access": "{{person}} asked for access",
       "chat": "Your chat with {{name}}",
-      "connector": "{{name}} needs you to sign in again or fix it.",
       "fixConnector": "Open {{name}}",
       "open": "Open",
       "openRun": "Open run",
       "permission": "Permission needed",
       "runSignIn": "Couldn’t run until you sign in.",
       "waiting": "Waiting for you",
-      "signIn": "{{name}} needs you to sign in.",
-      "signInAgain": "{{name}} needs you to sign in again.",
       "actionFor": "{{action}}: {{title}}",
       "worker": "Worker: {{name}}",
       "permissionTool": "Permission · {{tool}}",
@@ -35553,7 +35554,6 @@
     "hover": {
       "asksQuestion": "Waiting for your answer",
       "wantsApproval": "Wants your approval",
-      "signIn": "Needs you to sign in",
       "access": "Asked for access",
       "needsYouHeading_one": "1 thing needs you",
       "needsYouHeading_other": "{{count}} things need you",
