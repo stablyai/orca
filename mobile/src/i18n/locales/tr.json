@@ -8146,7 +8146,9 @@
         "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için gh auth login komutunu çalıştırın ({{host}}).",
         "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}}).",
         "connected": "@{{name}} olarak çalışır.",
-        "stopped": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz."
+        "stopped": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz.",
+        "appTeam": "orca-bots olarak çalışır.",
+        "none": "{{bot}} henüz GitHub’da çalışamıyor ({{host}})."
       },
       "connectAccount": {
         "title": "GitHub hesabı bağlayın",

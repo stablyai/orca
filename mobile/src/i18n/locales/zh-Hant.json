@@ -10286,7 +10286,9 @@
         "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 gh auth login，即可讓它以你的身分工作。",
         "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。",
         "connected": "以 @{{name}} 的身分工作。",
-        "stopped": "@{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 GitHub 中工作。"
+        "stopped": "@{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 GitHub 中工作。",
+        "appTeam": "以 orca-bots 的身分工作。",
+        "none": "{{bot}} 目前還無法在 {{host}} 上使用 GitHub。"
       },
       "connectAccount": {
         "title": "連接 GitHub 帳戶",

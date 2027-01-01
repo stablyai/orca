@@ -34889,7 +34889,10 @@
         "connected": "以 @{{name}} 的身份工作。",
         "stoppedStatus": "登录已失效",
         "stopped": "@{{name}} 的登录已失效。重新连接之前，{{bot}} 不会在 GitHub 中工作。",
-        "stoppedConnect": "@{{name}} 的登录已失效。重新连接之前，{{bot}} 不会在 GitHub 中工作。<action>重新连接</action>"
+        "stoppedConnect": "@{{name}} 的登录已失效。重新连接之前，{{bot}} 不会在 GitHub 中工作。<action>重新连接</action>",
+        "appTeam": "以 orca-bots 的身份工作。",
+        "appConnect": "以 orca-bots 的身份工作。<action>连接账户</action>",
+        "none": "{{bot}} 暂时无法在 {{host}} 上使用 GitHub。"
       },
       "connectAccount": {
         "title": "连接 GitHub 账户",

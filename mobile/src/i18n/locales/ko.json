@@ -8235,7 +8235,9 @@
         "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 gh auth login을 실행하세요.",
         "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다.",
         "connected": "@{{name}} 계정으로 작업합니다.",
-        "stopped": "@{{name}}의 로그인이 더 이상 작동하지 않습니다. 다시 연결할 때까지 {{bot}}은(는) GitHub에서 작업하지 않습니다."
+        "stopped": "@{{name}}의 로그인이 더 이상 작동하지 않습니다. 다시 연결할 때까지 {{bot}}은(는) GitHub에서 작업하지 않습니다.",
+        "appTeam": "orca-bots 계정으로 작업합니다.",
+        "none": "{{bot}}은(는) {{host}}에서 아직 GitHub 작업을 할 수 없습니다."
       },
       "connectAccount": {
         "title": "GitHub 계정 연결",
