@@ -138,6 +138,24 @@ describe('beginStructuredAgentSessionTabClose', () => {
   beforeEach(reset)
   afterEach(reset)
 
+  it('shows a chat moved between the first search and following its host', async () => {
+    const { feed, emit } = stubStatusStream()
+    feed.activate()
+    await Promise.resolve()
+    emit(namingFrame({ a: ['before', 1] }, 'only'))
+    const palette = createPaletteChatNames()
+    const scope = new Set(['local\nbefore', 'local\nafter'])
+    const search = () =>
+      palette.getNames().search('Chat a', ['local'], new Map(), scope, new Set(), 3).chats[0]
+    expect(search()?.workspaceId).toBe('before')
+    const initial = palette.getNames()
+    emit({ type: 'place', sessionId: 'a', workspaceId: 'after', lastUsedAt: 1 })
+    palette.followOnly(['local'])
+    expect(search()?.workspaceId).toBe('after')
+    expect(palette.getNames()).not.toBe(initial)
+    palette.followOnly([])
+  })
+
   it('finds a saved chat by its own title with dotless Turkish ı', async () => {
     const { feed, emit } = stubStatusStream()
     feed.activate()

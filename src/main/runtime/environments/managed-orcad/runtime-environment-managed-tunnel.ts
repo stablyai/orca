@@ -28,7 +28,7 @@ import {
   phoneWakeFor,
   type PhoneWake,
   wslHostPhoneRefusal
-} from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+} from '../../../wsl/host-lifecycle/connecting/wsl-host-phone-reach'
 import type { RelayedClientAudience } from '#shared/remote-runtime/relay/relayed-client-audience'
 import { broadcastSshState } from '../../../ssh/application/ssh-renderer-broadcast'
 import { restoreManagedHostPortForwards } from '../../../ssh/port-forwarding/ssh-managed-port-forward-restore'
