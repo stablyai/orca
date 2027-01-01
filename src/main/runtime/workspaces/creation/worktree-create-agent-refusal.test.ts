@@ -82,7 +82,7 @@ it('refuses a create whose agent the window starts later, and leaves the first t
 
 it('holds a desktop create until a wait-for-setup runner finishes for its later agent', async () => {
   const setupFinished = Promise.withResolvers<{ exitCode: number | null }>()
-  const watching = Promise.withResolvers<void>()
+  const observationStarted = Promise.withResolvers<void>()
   let provisionOptions: { observeSetupCompletion?: boolean; callerProvidesSurface?: boolean } = {}
   let waitedHandle: string | undefined
   const runtime = {
@@ -94,7 +94,7 @@ it('holds a desktop create until a wait-for-setup runner finishes for its later 
         },
         waitForSetupTerminalCompletion: (handle: string) => {
           waitedHandle = handle
-          watching.resolve()
+          observationStarted.resolve()
           return setupFinished.promise
         }
       }
@@ -114,16 +114,18 @@ it('holds a desktop create until a wait-for-setup runner finishes for its later 
     waitForAgentStartup: true,
     envVars: {}
   } as never
+  let settled = false
   const created = startLocalCreateTerminals(create, worktree, {
     defaultTabs: undefined,
     setup
+  }).then((result) => {
+    settled = true
+    return result
   })
 
-  const first = await Promise.race([
-    watching.promise.then(() => 'waiting' as const),
-    created.then(() => 'settled' as const)
-  ])
-  expect(first).toBe('waiting')
+  await observationStarted.promise
+  await Promise.resolve()
+  expect(settled).toBe(false)
   expect(provisionOptions.observeSetupCompletion).toBe(true)
   expect(provisionOptions.callerProvidesSurface).toBe(true)
   expect(waitedHandle).toBe('setup-terminal')
@@ -134,7 +136,7 @@ it('holds a desktop create until a wait-for-setup runner finishes for its later 
 
 it('holds a remote create until a wait-for-setup runner finishes for its later agent', async () => {
   const setupFinished = Promise.withResolvers<{ exitCode: number | null }>()
-  const watching = Promise.withResolvers<void>()
+  const observationStarted = Promise.withResolvers<void>()
   let observeSetupCompletion = false
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies every field and port the later-agent setup branch reads.
   const create = {
@@ -152,19 +154,21 @@ it('holds a remote create until a wait-for-setup runner finishes for its later a
         return { setupSpawned: true, setupTerminalHandle: 'setup-terminal' }
       },
       waitForSetupTerminalCompletion: () => {
-        watching.resolve()
+        observationStarted.resolve()
         return setupFinished.promise
       },
       activate: () => {}
     }
   } as never
   const started = startRuntimeLocalWorktreeTerminals(create)
+  let settled = false
+  void started.then(() => {
+    settled = true
+  })
 
-  const first = await Promise.race([
-    watching.promise.then(() => 'waiting' as const),
-    started.then(() => 'settled' as const)
-  ])
-  expect(first).toBe('waiting')
+  await observationStarted.promise
+  await Promise.resolve()
+  expect(settled).toBe(false)
   expect(observeSetupCompletion).toBe(true)
 
   setupFinished.resolve({ exitCode: 0 })
@@ -267,6 +271,7 @@ it('stops observing setup after the structured wait timeout', async () => {
   vi.useFakeTimers()
   try {
     let signal: AbortSignal | undefined
+    let settled = false
     const waiting = waitForStructuredSetupTerminal(
       {
         waitForSetupTerminalCompletion: (_handle, waitSignal) => {
@@ -276,8 +281,15 @@ it('stops observing setup after the structured wait timeout', async () => {
       },
       'setup-terminal'
     )
+    void waiting.then(() => {
+      settled = true
+    })
 
-    await vi.advanceTimersByTimeAsync(60_000)
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(settled).toBe(false)
+    expect(signal?.aborted).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(1)
     await expect(waiting).resolves.toBeUndefined()
     expect(signal?.aborted).toBe(true)
   } finally {

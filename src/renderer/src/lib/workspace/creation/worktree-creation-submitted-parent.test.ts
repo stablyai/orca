@@ -22,7 +22,7 @@ afterEach(() => {
 
 async function createOptionsForRoute(
   agentLaunchRoute: 'structured-native-chat' | 'terminal-tui'
-): Promise<CreateWorktreeCall['options']> {
+): Promise<NonNullable<CreateWorktreeCall['options']>> {
   const createWorktree = vi.fn(async (_call: CreateWorktreeCall): Promise<never> => {
     throw new Error('stop after capturing create options')
   })
@@ -47,19 +47,25 @@ async function createOptionsForRoute(
     'creation-1',
     useAppStore.getState().pendingWorktreeCreations['creation-1'].request
   )
-  return createWorktree.mock.calls[0]?.[0].options
+  expect(createWorktree).toHaveBeenCalledTimes(1)
+  const call = createWorktree.mock.calls[0]?.[0]
+  expect(call?.options).toBeDefined()
+  if (!call?.options) {
+    throw new Error('create options were not captured')
+  }
+  return call.options
 }
 
 it('marks an explicit structured chat as the agent started after worktree creation', async () => {
   const options = await createOptionsForRoute('structured-native-chat')
 
-  expect(options?.agentStartedLater).toBe('codex')
+  expect(options.agentStartedLater).toBe('codex')
 })
 
 it('does not mark a terminal TUI agent as started after worktree creation', async () => {
   const options = await createOptionsForRoute('terminal-tui')
 
-  expect(options?.agentStartedLater).toBeUndefined()
+  expect(options.agentStartedLater).toBeUndefined()
 })
 
 it('forwards a later-started agent through the local worktree create payload', () => {
