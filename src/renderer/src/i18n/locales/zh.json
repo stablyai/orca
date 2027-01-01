@@ -194,6 +194,7 @@
         "editTooltip": "编辑",
         "removeAria": "移除 {{name}}",
         "removeTooltip": "移除",
+        "removeDescription": "Orca 会删除 {{host}} 上此智能体的命令、环境变量和其他设置。此操作无法撤销。",
         "probeFailed": "无法连接到 ACP 智能体",
         "probeTitle": "连接检查",
         "probing": "正在测试…",
@@ -242,9 +243,9 @@
         "hostTarget": "主机",
         "launchCommand": "命令",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "通过随附的 .sha256 文件验证",
+        "checksumSidecar": "通过 .sha256 文件或 GitHub 发布版本验证",
         "pinnedPackage": "软件包",
-        "checksumSidecarNotice": "此发布者未在官方 ACP 目录中直接列出 SHA-256。Orca 会在添加前查找随附的 .sha256 文件，如果发布者未提供，则取消添加。",
+        "checksumSidecarNotice": "此发布者未在官方 ACP 目录中直接列出 SHA-256。Orca 会在添加前查找 .sha256 文件或 GitHub 发布版本的校验和，如果两者都未提供，则取消添加。",
         "managedPackageTrustNotice": "将在 {{host}} 上安装隔离的托管 {{runner}} 软件包，版本固定为 v{{version}}。请只添加你信任的发布者的软件包。",
         "envHint": "启动时传递的 KEY=value 键值对（可选）。如果智能体使用自己的登录方式，请留空。",
         "adding": "正在添加…",
@@ -2791,6 +2792,9 @@
     "waitForSettings": "继续等待设置搜索结果",
     "waitAgain": "继续等待",
     "taskSearchLoading": "正在搜索任务…",
+    "taskAndChatSearchLoading": "正在搜索任务和聊天…",
+    "chatSearchLoading": "正在搜索聊天…",
+    "messageSearchSlow": "正在搜索消息…",
     "taskSearchFailed": "部分任务源无法搜索",
     "taskSearchRetry": "重试",
     "goToWebsite": "前往 {{value0}}",
@@ -14449,6 +14453,8 @@
         "PluginContributionActionPanel": {
           "open": "打开面板",
           "openName": "打开面板：{{value0}}",
+          "openPage": "打开页面",
+          "openPageName": "打开页面：{{value0}}",
           "needsWorkspace": "需要打开工作区"
         },
         "PluginContributionActionLanguage": {
@@ -15102,6 +15108,9 @@
           "updating": "正在更新 {{host}} 上的 Orca…",
           "starting": "正在启动 {{host}} 上的 Orca…",
           "notServing": "Orca 无法确认其在 {{host}} 上的服务器是否正在响应",
+          "programMissing": "Orca 服务器未在 {{host}} 上运行，因为其文件缺失或无法读取。连接即可重新安装。",
+          "hostDiskFull": "Orca 服务器未在 {{host}} 上运行，因为该主机的磁盘已满。请释放空间，然后重新连接。",
+          "hostNoWrite": "Orca 服务器未在 {{host}} 上运行，因为 Orca 无法写入该主机上的 Orca 文件夹。请授予您的账户写入权限。如果服务器没有自动启动，请重新连接。",
           "hostNewer": "运行的 Orca 服务器比此应用新，它会保留该版本",
           "failureDetails": "详情",
           "cause": {
@@ -15589,13 +15598,14 @@
           "typeIconTheme": "文件图标主题",
           "typeSyntax": "语法高亮",
           "typeInstructions": "智能体指令",
-          "typePanel": "侧边栏面板",
+          "typePanel": "面板",
           "typeWorker": "后台代码",
           "adds": "为 Orca 添加",
           "replaces": "替换你为 {{value0}} 设置的快捷键",
           "changeShortcuts": "在“快捷键”中更改",
           "command": "命令",
           "panel": "侧边栏面板",
+          "page": "整页",
           "recipe": "机器配方",
           "access": "可访问",
           "accessLoading": "正在读取插件…",
@@ -22316,6 +22326,7 @@
         "startNoAnswerStep": "请检查它是否负载过重，然后重新发送你的消息。",
         "startNoAnswerHint": "如果是 Linux，可能是其用户服务 (systemd) 没有响应。",
         "startServiceRestarted": "此聊天启动时，Orca 的后台服务重启了。",
+        "startModelProviderMissing": "{{agent}} 找不到此聊天的模型提供商。请将其重新添加到 config.toml，或开始新的聊天。",
         "startServerLog": "更多信息请查看该计算机上 Orca 数据文件夹中的服务器日志 logs/orcad.trace.ndjson。",
         "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
         "codexSystemHomeMissing": "启动此聊天时，找不到 “Codex CLI 登录”的文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
@@ -27443,6 +27454,7 @@
     },
     "loadingActivity": "正在加载活动…",
     "loadingBots": "正在加载 bots…",
+    "loadingThreads": "正在加载对话…",
     "startupWorktreeRefresh": {
       "loading": "正在发现工作区…"
     },
@@ -29138,8 +29150,19 @@
       "switch": "切换",
       "usageOnly": "仅用量",
       "openBrowser": "打开浏览器",
-      "approveAccess": "授权后，Orca 会自动添加此账户。",
-      "googleCode": "输入 Google 提供的代码"
+      "approveAccess": "授权后，Orca 会自动添加此账户。"
+    },
+    "googleSignIn": {
+      "title": "登录 Antigravity",
+      "openDetail": "使用 Google 登录，然后粘贴 Google 提供的授权码",
+      "continue": "使用 Google 继续",
+      "opening": "正在打开 Google…",
+      "pasteTitle": "粘贴授权码",
+      "pasteDetail": "登录后，Google 会显示授权码",
+      "verifyDetail": "Antigravity 正在检查你的授权码",
+      "openAgain": "重新打开 Google",
+      "failedTitle": "登录未完成",
+      "retry": "重试"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -33756,6 +33779,7 @@
       "homeTitle": "主聊天"
     },
     "google": {
+      "cleanupUnconfirmed": "已删除机器人。主机上可能仍保留部分 Google 设置数据。",
       "turnOn": {
         "title": "要为 {{name}} 开启 Google 吗？",
         "confirm": "开启"
@@ -36655,6 +36679,13 @@
       "wordsGo": "{{name}} 的“{{words}}”将被移除",
       "today": "当前内容",
       "declines": "{{name}} 的愿望将被拒绝"
+    },
+    "chatShare": {
+      "sharedWithEveryone": "已共享给所有拥有 {{name}} 的人",
+      "everyone": "所有拥有 {{name}} 的人",
+      "note": "他们可以阅读全部内容并在其中发言。",
+      "share": "共享聊天",
+      "failed": "无法更改此聊天的共享对象"
     }
   },
   "speechModelUpdate": {
@@ -37220,6 +37251,12 @@
       "workerOwed": "仍有编排在等待此聊天",
       "home": "托管智能体的主聊天无法删除"
     }
+  },
+  "pluginPages": {
+    "toolbar": "插件页面",
+    "more": "更多插件页面",
+    "moveOutOfMore": "移出“更多”",
+    "description": "{{name}} 插件页面"
   },
   "activityBar": {
     "moveUp": "上移",
@@ -38200,6 +38237,13 @@
     "queued": "已加入队列",
     "readyForReview": "标记为可评审",
     "resolveComments": "解决评论",
-    "resolveConflicts": "解决冲突"
+    "resolveConflicts": "解决冲突",
+    "copyLink": "复制链接",
+    "copyLinkFailed": "无法复制链接",
+    "editTitle": "编辑标题",
+    "linkCopied": "链接已复制",
+    "notLinked": "此 {{review}} 未关联到此工作区",
+    "openedAt": "创建于 {{date}}",
+    "refreshing": "正在刷新…"
   }
 }

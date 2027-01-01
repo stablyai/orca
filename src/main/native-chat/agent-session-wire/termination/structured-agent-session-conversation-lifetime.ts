@@ -207,6 +207,7 @@ export function createStructuredAgentSessionConversationLifetime(
     reconcileStaleChildWork: (id) => deps().adapter.reconcileStaleChildWork?.(id) ?? false,
     drainProviderEvidence: (sessionId) =>
       drainStructuredAgentSessionProviderEvidence(host.context().runtimeState, sessionId),
+    tellTurnEnd: host.tellTurnEnd,
     // Host eviction is reportable interruption, not personal cancellation.
     stopAgent: (sessionId, evictedBy, onlyIf) =>
       stopAgent(sessionId, { cause: 'evict', evictedBy, resting: true, onlyIf }),

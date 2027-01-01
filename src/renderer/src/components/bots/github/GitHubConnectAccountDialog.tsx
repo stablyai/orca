@@ -15,7 +15,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { botGitHubConnectCalls } from '@/lib/bot-connector-host-calls'
-import { refreshBotGitHub } from '@/lib/bot-github-state'
+import { refreshBotGitHub } from '@/lib/bots/connectors/bot-github-state'
 import type { Bot } from '#shared/bot-types'
 import { GITHUB_CODE_PAGE } from '#shared/bots/connectors/bot-github-connect'
 import {

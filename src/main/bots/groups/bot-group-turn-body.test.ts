@@ -13,9 +13,9 @@ import {
   BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH,
   BOT_GROUP_ANNOUNCEMENT_PROMPT_LABEL
 } from '#shared/bots/groups/bot-group-announcement'
+import { botGroupTurnWords, isBotGroupTurnText } from '#shared/bots/groups/bot-group-turn-words'
 import { ownerChatLines } from '../soul-memory/bot-memory-tidy-up'
 import { botGroupTurnBody } from './bot-group-turn-body'
-import { botGroupTurnWords, isBotGroupTurnText } from './bot-group-turn-words'
 
 const RUN: AutomationRunMessage = {
   runId: 'run-1',
@@ -136,6 +136,25 @@ describe("a room turn on an event's or an item's words never reads as the owner'
       memorySource: 'GitHub acme/app, carol',
       triggeredBy: { source: 'github', actor: 'carol' }
     })
+  })
+
+  it('can tell the text of an automation run from the room history after it', () => {
+    const [block] = turnOn(runPost, runPost).blocks
+    expect(block?.type === 'text' && botGroupTurnWords(block.text)).toBe(EVENT_TEXT)
+  })
+
+  it('can tell an announced automation run from its room history', () => {
+    const body = botGroupTurnBody({
+      message: runPost,
+      original: runPost,
+      botName: 'Forge',
+      roomName: 'Release',
+      announcement: 'Keep changes focused.',
+      peerNames: ['Scout'],
+      context: 'Scout: @Forge take this one'
+    })
+    const [block] = body.blocks
+    expect(block?.type === 'text' && botGroupTurnWords(block.text)).toBe(EVENT_TEXT)
   })
 })
 

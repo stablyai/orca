@@ -4,7 +4,7 @@ import {
   selectWslBridgeOfflineRepoDistro,
   selectWslBridgeOfflineWorkspaceDistro,
   wslBridgeOfflineMappedDistro
-} from '@/components/wsl-move/wsl-bridge-offline'
+} from '@/components/wsl-move/distro-offline/wsl-bridge-offline'
 import { readWslMappedDriveShare } from '@/components/wsl-move/wsl-mapped-drive-share-store'
 import {
   getRepoExecutionHostId,

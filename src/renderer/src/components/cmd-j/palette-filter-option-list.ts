@@ -11,11 +11,11 @@ export const FILTER_OPTION_ROW_HEIGHT = 32
 export const FILTER_OPTION_LIST_MAX_HEIGHT = 280
 
 /** Collapse large selected groups so unselected options remain discoverable; chips still remove individual selections. */
-export const FILTER_OPTION_MAX_PINNED_SELECTED = 12
+const FILTER_OPTION_MAX_PINNED_SELECTED = 12
 
 export type FilterOptionRankMode = 'registry' | 'popularity'
 
-export type RankedPaletteFilterOptions = {
+type RankedPaletteFilterOptions = {
   /** Selected (when not collapsed) then unselected — full list; UI virtualizes. */
   ordered: readonly PaletteFilterOption[]
   selectedCount: number

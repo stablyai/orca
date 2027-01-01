@@ -2226,6 +2226,7 @@
       "pairingTemporarilyUnavailable": "Kopplung vorübergehend nicht verfügbar",
       "unlockHint": "Telefon entsperren, dann zum erneuten Versuch tippen",
       "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} aktiv",
+      "tapToConnect": "Verbinden",
       "tapToPairAgain": "Zum erneuten Koppeln tippen",
       "serverTooLarge": "{{name}}: zu viele Arbeitsbereiche zum Auflisten"
     },
@@ -4694,6 +4695,7 @@
       "startNoAnswerStep": "Prüfe, ob er überlastet ist, und sende deine Nachricht dann erneut.",
       "startNoAnswerHint": "Unter Linux antwortet möglicherweise sein Benutzerdienst (systemd) nicht.",
       "startServiceRestarted": "Der Hintergrunddienst von Orca wurde neu gestartet, während dieser Chat startete.",
+      "startModelProviderMissing": "{{agent}} kann den Modell-Provider dieses Chats nicht finden. Füge ihn wieder zu config.toml hinzu oder starte einen neuen Chat.",
       "startServerLog": "Mehr steht im Serverprotokoll logs/orcad.trace.ndjson im Datenordner von Orca auf diesem Computer.",
       "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
       "codexSystemHomeMissing": "Der Ordner der Codex-CLI-Anmeldung fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
@@ -10402,6 +10404,7 @@
       "turnOnShort": "Aktivieren"
     },
     "google": {
+      "cleanupUnconfirmed": "Bot gelöscht. Einige Angaben zur Google-Einrichtung sind möglicherweise noch auf dem Host gespeichert.",
       "isOn": "Google ist für {{name}} aktiviert",
       "continuesInChat": "Die Google-Einrichtung geht im Chat von {{name}} weiter.",
       "file": {
@@ -10498,6 +10501,7 @@
     },
     "list": {
       "updateOrcaOn": "Orca auf {{host}} aktualisieren",
+      "openInFeed": "Zum Verbinden {{host}} im Feed öffnen.",
       "cantReach": "{{host}} ist nicht erreichbar. Seine Bots erscheinen, sobald der Host wieder erreichbar ist.",
       "waitingFor": "Warten auf {{host}}…",
       "notConnected": "{{host}} ist nicht verbunden. Auf dem Computer prüfen.",

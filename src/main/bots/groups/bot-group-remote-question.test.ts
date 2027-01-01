@@ -5,6 +5,7 @@ import {
   type BotGroupRemoteMember
 } from '#shared/bots/groups/bot-group'
 import { botGroupAnnouncementPrompt } from '#shared/bots/groups/bot-group-announcement'
+import { botGroupTurnWords } from '#shared/bots/groups/bot-group-turn-words'
 import { remoteAsksFor, remoteHandOffAsk } from './bot-group-remote-question'
 
 const MEMBER = {
@@ -72,6 +73,9 @@ it('puts the announcement outside quoted history and leaves the body unchanged w
   expect(announcedBody).toBe(`${prompt}\n\n${plainBody}`)
   expect(announcedBody.slice(0, quotedStart)).toContain(prompt)
   expect(announcedBody.slice(quotedStart, quotedEnd)).not.toContain(JSON.stringify(announcement))
+  expect(botGroupTurnWords(announcedBody)).toBe(
+    'Original human instruction (room message post-1):\nDo it.'
+  )
 })
 
 async function handOffBody(announcement?: string): Promise<string> {
@@ -101,5 +105,8 @@ it('puts the announcement before a remote hand-off and leaves its body unchanged
   expect(announcedBody).toBe(`${prompt}\n\n${plainBody}`)
   expect(announcedBody.indexOf(prompt)).toBeLessThan(
     announcedBody.indexOf('You are answering in the shared group')
+  )
+  expect(botGroupTurnWords(announcedBody)).toBe(
+    'Forge mentioned you with @Scout in its reply, asking you to take a turn.\n\nOriginal human instruction (room message post-1):\nDo it.'
   )
 })

@@ -49,7 +49,7 @@ export function isStaleRuntimeGenerationError(error: unknown): boolean {
   return error instanceof Error && error.message === STALE_RUNTIME_GENERATION_ERROR
 }
 
-export const detectedWorktreeRefreshLeaseRegistry = createDetectedWorktreeRefreshLeaseRegistry({
+const detectedWorktreeRefreshLeaseRegistry = createDetectedWorktreeRefreshLeaseRegistry({
   startProviderRequest: startDetectedWorktreeProviderRequest,
   cancelProviderRequest: async (request) => {
     await window.api.worktrees.cancelListDetected?.({
@@ -58,7 +58,7 @@ export const detectedWorktreeRefreshLeaseRegistry = createDetectedWorktreeRefres
   }
 })
 
-export function acquireDetectedWorktreeRefreshLeaseForRepo(
+function acquireDetectedWorktreeRefreshLeaseForRepo(
   repoId: string,
   options: DetectedWorktreeRefreshOptions
 ): DetectedWorktreeRefreshLease {
@@ -91,7 +91,7 @@ export function acquireDetectedWorktreeRefreshLeaseForRepo(
   )
 }
 
-export function qualifiedProviderResultIsAdmitted(
+function qualifiedProviderResultIsAdmitted(
   result: HostQualifiedDetectedWorktreeResult,
   providerRequestId: ProviderRequestId,
   repoId: string,
@@ -130,7 +130,7 @@ export function qualifiedProviderResultIsAdmitted(
   )
 }
 
-export function normalizeNotAdmittedProviderResult(
+function normalizeNotAdmittedProviderResult(
   result: HostQualifiedDetectedWorktreeResult,
   providerRequestId: ProviderRequestId,
   executionHostId: ExecutionHostId

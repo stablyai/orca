@@ -143,8 +143,8 @@
         "captionBuiltIn": "Orca に組み込み済み",
         "captionRegistry": "公式 ACP レジストリ",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": ".sha256 サイドカーファイルで検証済み",
-        "checksumSidecarNotice": "この発行元はレジストリに SHA-256 を直接記載していません。Orca は追加前に別途公開された .sha256 ファイルを確認し、見つからなければ追加を中止します。",
+        "checksumSidecar": ".sha256 ファイルまたは GitHub リリースで検証済み",
+        "checksumSidecarNotice": "この発行元はレジストリに SHA-256 を直接記載していません。Orca は追加前に .sha256 ファイルまたは GitHub リリースのチェックサムを確認し、どちらも公開されていなければ追加を中止します。",
         "chipAll": "すべて",
         "chipBuiltIn": "組み込み",
         "customHeading": "カスタム Agent を追加",
@@ -193,6 +193,7 @@
         "envHelp": "1 行に 1 組の KEY=value を指定します。Agent のプロセスに渡されます。",
         "envLabel": "環境変数（任意）",
         "envPlaceholder": "MISTRAL_API_KEY=...\nLOG_LEVEL=info",
+        "removeDescription": "{{host}} 上にあるこの Agent のコマンド、環境変数、その他の設定を Orca が削除します。この操作は元に戻せません。",
         "errorCommand": "起動する実行ファイル名またはパスを入力してください。",
         "errorEnv": "環境変数の行が無効です: {{line}}。KEY=value 形式で入力してください。",
         "errorIconUrl": "アイコンには https:// で始まる有効な URL を指定してください。",
@@ -2791,6 +2792,9 @@
     "waitForSettings": "設定の検索をもう一度待つ",
     "waitAgain": "もう一度待つ",
     "taskSearchLoading": "タスクを検索しています…",
+    "taskAndChatSearchLoading": "タスクとチャットを検索しています…",
+    "chatSearchLoading": "チャットを検索しています…",
+    "messageSearchSlow": "メッセージを検索しています…",
     "taskSearchFailed": "一部のタスクソースを検索できませんでした",
     "taskSearchRetry": "再試行",
     "websiteBadge": "Web サイト",
@@ -14447,6 +14451,8 @@
         "PluginContributionActionPanel": {
           "open": "パネルを開く",
           "openName": "パネルを開く: {{value0}}",
+          "openPage": "ページを開く",
+          "openPageName": "ページを開く: {{value0}}",
           "needsWorkspace": "ワークスペースを開く必要があります"
         },
         "PluginContributionActionLanguage": {
@@ -15113,6 +15119,9 @@
           "updating": "{{host}} 上の Orca を更新中…",
           "starting": "{{host}} 上の Orca を起動中…",
           "notServing": "Orca は {{host}} 上のサーバーが応答していることを確認できませんでした。",
+          "programMissing": "{{host}} 上の Orca サーバーのファイルが見つからないか読み取れないため、サーバーは実行されていません。接続すると再インストールされます。",
+          "hostDiskFull": "{{host}} のディスクがいっぱいのため、Orca サーバーは実行されていません。空き容量を増やしてから、もう一度接続してください。",
+          "hostNoWrite": "{{host}} にある Orca のフォルダーに書き込めないため、Orca サーバーは実行されていません。お使いのアカウントに書き込み権限を付与してください。サーバーが自動的に起動しない場合は、もう一度接続してください。",
           "hostNewer": "このアプリより新しい Orca サーバーを実行しています。そのバージョンが維持されます。",
           "failureDetails": "詳細",
           "cause": {
@@ -15582,13 +15591,14 @@
           "typeIconTheme": "ファイルアイコンのテーマ",
           "typeSyntax": "シンタックスハイライト",
           "typeInstructions": "Agent 向けの指示",
-          "typePanel": "サイドバーパネル",
+          "typePanel": "パネル",
           "typeWorker": "バックグラウンドコード",
           "adds": "Orca に追加されるもの",
           "replaces": "{{value0}} のショートカットを置き換えます",
           "changeShortcuts": "ショートカットで変更",
           "command": "コマンド",
           "panel": "サイドバーパネル",
+          "page": "フルページ",
           "recipe": "マシンレシピ",
           "access": "アクセスできる範囲",
           "accessLoading": "プラグインを読み込み中…",
@@ -22433,6 +22443,7 @@
         "startNoAnswerStep": "過負荷になっていないか確認してから、メッセージをもう一度送信してください。",
         "startNoAnswerHint": "Linux の場合は、ユーザーサービス（systemd）が応答していない可能性があります。",
         "startServiceRestarted": "このチャットの起動中に Orca のバックグラウンドサービスが再起動しました。",
+        "startModelProviderMissing": "{{agent}} はこのチャットのモデルプロバイダーを見つけられません。config.toml に追加し直すか、新しいチャットを開始してください。",
         "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
         "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピュータで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
@@ -27426,6 +27437,7 @@
     },
     "loadingActivity": "アクティビティを読み込み中…",
     "loadingBots": "Bots を読み込み中…",
+    "loadingThreads": "スレッドを読み込み中…",
     "startupWorktreeRefresh": {
       "loading": "ワークスペースを読み込み中…"
     },
@@ -29119,8 +29131,19 @@
       "switch": "切り替え",
       "usageOnly": "使用量のみ",
       "openBrowser": "ブラウザを開く",
-      "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。",
-      "googleCode": "Google のコードを入力"
+      "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。"
+    },
+    "googleSignIn": {
+      "title": "Antigravity にサインイン",
+      "openDetail": "Google でサインインし、表示されたコードを貼り付けてください。",
+      "continue": "Google で続行",
+      "opening": "Google を開いています…",
+      "pasteTitle": "コードを貼り付け",
+      "pasteDetail": "サインインすると、Google の画面に表示されます。",
+      "verifyDetail": "Antigravity がコードを確認しています。",
+      "openAgain": "Google をもう一度開く",
+      "failedTitle": "サインインが完了しませんでした",
+      "retry": "再試行"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -35621,6 +35644,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "ボットを削除しました。Google の設定情報の一部がホストに残っている可能性があります。",
       "turnOn": {
         "title": "{{name}} の Google をオンにしますか？",
         "confirm": "オンにする"
@@ -36796,6 +36820,13 @@
       "wordsGo": "{{name}} の「{{words}}」はなくなります。",
       "today": "現在の行",
       "declines": "{{name}} の要望は拒否されます。"
+    },
+    "chatShare": {
+      "sharedWithEveryone": "{{name}} を使える全員と共有中",
+      "everyone": "{{name}} を使える全員",
+      "note": "共有相手はすべてを読み、書き込めます。",
+      "share": "チャットを共有",
+      "failed": "このチャットの共有相手を変更できませんでした"
     }
   },
   "speechModelUpdate": {
@@ -37192,6 +37223,12 @@
       "workerOwed": "オーケストレーションがまだこのチャットを待っています",
       "home": "管理対象の Agent のホームチャットは削除できません"
     }
+  },
+  "pluginPages": {
+    "toolbar": "プラグインページ",
+    "more": "その他のプラグインページ",
+    "moveOutOfMore": "「その他」から出す",
+    "description": "{{name}} のプラグインページ"
   },
   "activityBar": {
     "moveUp": "上へ移動",
@@ -38168,6 +38205,13 @@
     "queued": "キュー待ち",
     "readyForReview": "レビュー可能にする",
     "resolveComments": "コメントを解決",
-    "resolveConflicts": "競合を解決"
+    "resolveConflicts": "競合を解決",
+    "copyLink": "リンクをコピー",
+    "copyLinkFailed": "リンクをコピーできませんでした",
+    "editTitle": "タイトルを編集",
+    "linkCopied": "リンクをコピーしました",
+    "notLinked": "この {{review}} はこのワークスペースにリンクされていません。",
+    "openedAt": "{{date}} にオープン",
+    "refreshing": "更新中…"
   }
 }

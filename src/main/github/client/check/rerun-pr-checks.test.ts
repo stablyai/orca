@@ -4,7 +4,8 @@ import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-
 import { execFileCaptureToTermination } from '../../../git/command-runner/process-capture/exec-file-capture'
 import { acquire, hasSpareSlot, release } from '../../execution/github-operation-slots'
 import { resolveRerunCheckTarget } from '#shared/github/checks/rerun-check-target'
-import type { GitHubRerunPRCheckInput } from '#shared/github/checks/check-types'
+import type { GitHubRerunPRCheckInput, PRCheckDetail } from '#shared/github/checks/check-types'
+import { getPRChecks } from './get-pr-checks'
 import { getPRCheckDetails } from './get-pr-check-details'
 import { rerunPRCheck, rerunPRChecks } from './rerun-pr-checks'
 
@@ -19,10 +20,7 @@ vi.mock('../../repositories/github-api-repository', async (original) => ({
     ghOptions: {}
   })
 }))
-vi.mock('./get-pr-checks', () => ({
-  getPRChecks: async () =>
-    [101, 102, 103].map((workflowRunId) => ({ workflowRunId, conclusion: 'failure', url: null }))
-}))
+vi.mock('./get-pr-checks', { spy: true })
 
 it.each([
   { status: 'completed', count: 121, truncate: true },
@@ -97,6 +95,15 @@ it('keeps the first annotations and the jobs when a later page outlasts its time
 })
 
 async function rerunWithRefusals(refusals: Record<number, string>) {
+  vi.mocked(getPRChecks).mockResolvedValueOnce(
+    [101, 102, 103].map((workflowRunId) => ({
+      name: 'build',
+      status: 'completed',
+      conclusion: 'failure',
+      workflowRunId,
+      url: null
+    }))
+  )
   const asked: number[] = []
   vi.mocked(ghExecFileAsync).mockImplementation(async (args) => {
     const runId = Number(/runs\/(\d+)\/rerun-failed-jobs$/.exec(args[3])?.[1])
@@ -108,6 +115,121 @@ async function rerunWithRefusals(refusals: Record<number, string>) {
   })
   return { result: await rerunPRChecks('/repo', 7, { failedOnly: true }), asked }
 }
+
+const run = 'https://github.com/acme/widgets/actions/runs/101'
+const headA = 'a'.repeat(40)
+const headB = 'b'.repeat(40)
+const rerunFailed = 'repos/acme/widgets/actions/runs/101/rerun-failed-jobs'
+
+async function rerunWithHeads(
+  heads: { headSha: string; expectedHeadSha?: string } = { headSha: headA, expectedHeadSha: headA }
+) {
+  const gh = vi.mocked(ghExecFileAsync).mockClear()
+  const result = await rerunPRChecks('/repo', 7, { failedOnly: true, ...heads })
+  const posts = gh.mock.calls.flatMap(([args]) => (args.includes('POST') ? [args[3]] : []))
+  return { result, posts }
+}
+
+function mockFailedCheckAt(headSha: string) {
+  const pageInfo = { hasNextPage: false, endCursor: null }
+  const nodes = [
+    { __typename: 'StatusContext', context: 'build', state: 'FAILURE', targetUrl: run }
+  ]
+  const commit = {
+    oid: headSha,
+    statusCheckRollup: { contexts: { nodes, pageInfo } },
+    checkSuites: { nodes: [], pageInfo }
+  }
+  const pullRequest = { number: 7, headRefOid: headSha, commits: { nodes: [{ commit }] } }
+  vi.mocked(ghExecFileAsync).mockResolvedValue({
+    stdout: JSON.stringify({ data: { repository: { pullRequest } } }),
+    stderr: ''
+  })
+}
+
+it('finds no failed checks to rerun when the PR moved from A to B', async () => {
+  mockFailedCheckAt(headB)
+  expect(await rerunWithHeads()).toEqual({
+    result: {
+      ok: false,
+      errorCode: 'github.noFailedChecks',
+      error: 'No failed GitHub Actions checks to rerun.'
+    },
+    posts: []
+  })
+})
+
+it('compares the displayed commit with the REST read of the newer PR head', async () => {
+  const failedRun = { id: 202, status: 'completed', conclusion: 'failure', html_url: run }
+  vi.mocked(ghExecFileAsync).mockImplementation(async (args) => {
+    if (args.includes('POST')) {
+      return { stdout: '', stderr: '' }
+    }
+    if (!args[1].startsWith(`repos/acme/widgets/commits/${headB}/`)) {
+      throw new Error('GraphQL unavailable')
+    }
+    const check_runs = args[1].includes('/check-runs') ? [failedRun] : []
+    const body = { total_count: check_runs.length, check_runs, statuses: [], check_suites: [] }
+    return { stdout: `HTTP/2.0 200 OK\r\n\r\n${JSON.stringify(body)}`, stderr: '' }
+  })
+  expect(await rerunWithHeads({ headSha: headB, expectedHeadSha: headA })).toMatchObject({
+    result: { ok: false, errorCode: 'github.noFailedChecks' },
+    posts: []
+  })
+  expect(await rerunWithHeads({ headSha: headB, expectedHeadSha: headB })).toEqual({
+    result: { ok: true, count: 1 },
+    posts: [rerunFailed]
+  })
+})
+
+it('reruns for an older phone that sends only its worktree HEAD', async () => {
+  mockFailedCheckAt(headB)
+  expect(await rerunWithHeads({ headSha: headA })).toEqual({
+    result: { ok: true, count: 1 },
+    posts: [rerunFailed]
+  })
+})
+
+it('reruns the failed workflow when the displayed and observed heads match', async () => {
+  mockFailedCheckAt(headA)
+  expect(await rerunWithHeads()).toEqual({ result: { ok: true, count: 1 }, posts: [rerunFailed] })
+})
+
+it('reruns failures without an observed head from the gh pr checks fallback', async () => {
+  vi.mocked(ghExecFileAsync).mockImplementation(async (args) => {
+    if (args.includes('POST')) {
+      return { stdout: '', stderr: '' }
+    }
+    if (args[0] === 'pr' && args[1] === 'checks') {
+      return {
+        stdout: JSON.stringify([{ name: 'build', state: 'FAILURE', link: run }]),
+        stderr: ''
+      }
+    }
+    throw new Error('GitHub API unavailable')
+  })
+  expect(await rerunWithHeads()).toEqual({ result: { ok: true, count: 1 }, posts: [rerunFailed] })
+})
+
+it('skips only known mismatches before collecting workflow and check run IDs', async () => {
+  const failed: PRCheckDetail = {
+    name: 'build',
+    status: 'completed',
+    conclusion: 'failure',
+    url: null
+  }
+  vi.mocked(getPRChecks).mockResolvedValueOnce([
+    { ...failed, observedHeadSha: headB, workflowRunId: 100 },
+    { ...failed, observedHeadSha: headB, checkRunId: 200 },
+    { ...failed, observedHeadSha: headA.toUpperCase(), url: run },
+    { ...failed, checkRunId: 201 }
+  ])
+  vi.mocked(ghExecFileAsync).mockResolvedValue({ stdout: '', stderr: '' })
+  expect(await rerunWithHeads()).toEqual({
+    result: { ok: true, count: 2 },
+    posts: [rerunFailed, 'repos/acme/widgets/check-runs/201/rerequest']
+  })
+})
 
 it('asks for every failed run after GitHub refuses one, but stops when every run would fail', async () => {
   const running = 'This workflow is already running (HTTP 403)'
@@ -140,7 +262,6 @@ it('asks for every failed run after GitHub refuses one, but stops when every run
   }
 })
 
-const run = 'https://github.com/acme/widgets/actions/runs/101'
 const job = `${run}/job/202`
 const readJob = 'GET repos/acme/widgets/actions/jobs/202'
 const rerunJob = 'POST repos/acme/widgets/actions/jobs/202/rerun'
