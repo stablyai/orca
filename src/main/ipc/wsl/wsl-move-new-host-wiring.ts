@@ -33,6 +33,7 @@ import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-ins
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
+  isWslMoveWindowInputBack,
   isWslMoveWindowWriteHeld,
   lockWslMoveWindows,
   reloadWslMoveWindowsNow,
@@ -213,7 +214,13 @@ export function releaseWslMovesForNewHostNow(
       ) {
         throw new Error('window_not_saved')
       }
-      return flushWslMoveWindows()
+      const flushed = flushWslMoveWindows()
+      if (flushed) {
+        await flushed
+        if (isWslMoveWindowInputBack()) {
+          throw new Error('window_not_saved')
+        }
+      }
     },
     unlockWindow: unlockWslMoveWindows,
     reloadWindow: reloadWslMoveWindowsNow
