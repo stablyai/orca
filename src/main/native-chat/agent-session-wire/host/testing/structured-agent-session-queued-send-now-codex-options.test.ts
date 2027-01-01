@@ -144,6 +144,8 @@ it('steers a card with another model into the running turn, free to open its own
   const [input] = current.dispatch.mock.calls[dispatched]!
   expect(input.executionOptions).toMatchObject({ model: 'gpt-6.3-astra' })
   expect(input).not.toHaveProperty('liveTurnId')
+  expect(input).toMatchObject({ sentNow: true })
+  expect(current.dispatch.mock.calls[0]![0]).not.toHaveProperty('sentNow')
 })
 
 it('never steers a card into a turn running on another approval mode than the chat', async () => {
