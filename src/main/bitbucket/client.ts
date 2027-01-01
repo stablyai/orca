@@ -121,15 +121,38 @@ function allStateFilter(): string {
   return `(${ALL_PULL_REQUEST_STATES.map((state) => `state = "${state}"`).join(' OR ')})`
 }
 
+function parseBitbucketFullName(fullName: string): BitbucketRepoRef | null {
+  const parts = fullName.split('/').map((part) => part.trim())
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    return null
+  }
+  return { workspace: parts[0], repoSlug: parts[1] }
+}
+
+/** Fork PR commit statuses live on the source repository, not the destination repository. */
+function resolveBuildStatusRepo(
+  destinationRepo: BitbucketRepoRef,
+  raw: RawBitbucketPullRequest
+): BitbucketRepoRef | null {
+  if (raw.source?.repository === null) {
+    return null
+  }
+  const sourceFullName = raw.source?.repository?.full_name?.trim()
+  if (!sourceFullName) {
+    return destinationRepo
+  }
+  return parseBitbucketFullName(sourceFullName)
+}
+
 async function getBuildStatus(
-  repo: BitbucketRepoRef,
+  repo: BitbucketRepoRef | null,
   headSha: string | undefined,
   sourceBranch: string | undefined
 ): Promise<{
   status: CheckStatus
   checksSummary?: ProviderCheckSummary
 }> {
-  if (!headSha) {
+  if (!repo || !headSha) {
     return { status: 'neutral' }
   }
   const path = `/repositories/${encodedRepoPath(repo)}/commit/${encodeURIComponent(headSha)}/statuses`
@@ -168,7 +191,12 @@ async function normalizePullRequest(
   raw: RawBitbucketPullRequest
 ): Promise<BitbucketPullRequestInfo | null> {
   const headSha = raw.source?.commit?.hash?.trim()
-  const { status, checksSummary } = await getBuildStatus(repo, headSha, raw.source?.branch?.name)
+  const statusRepo = resolveBuildStatusRepo(repo, raw)
+  const { status, checksSummary } = await getBuildStatus(
+    statusRepo,
+    headSha,
+    raw.source?.branch?.name
+  )
   return mapBitbucketPullRequest(raw, status, checksSummary)
 }
 
