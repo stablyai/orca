@@ -95,7 +95,7 @@ export async function runAsWslUserAct<T>(
             }
             options.onSettled?.(settled, succeeded ? since : undefined)
             if (!options.skipLaunchSignal && !scope.signaledLaunch.has(key)) {
-              signalWslDistroLaunched(settled)
+              signalWslDistroLaunched(settled, true)
             }
           }
         }

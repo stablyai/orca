@@ -1,14 +1,8 @@
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import {
-  deleteStructuredAgentLaunchRecord,
-  readStructuredAgentLaunchRecord
-} from './structured-agent-session-launch-persistence'
+import { readStructuredAgentLaunchRecord } from './structured-agent-session-launch-persistence'
 import { hasStructuredAgentSessionLaunchCancellationTombstone } from './structured-agent-session-launch-registry'
-import {
-  getStructuredLaunchStateBySessionId,
-  notifyStructuredLaunchListeners
-} from './structured-agent-session-launch-state-store'
+import { getStructuredLaunchStateBySessionId } from './structured-agent-session-launch-state-store'
 import { forgetUnlistedCreatedChat } from './pane/structured-agent-session-unlisted-created-chats'
 
 function confirmStructuredLaunchFirstMessagePublication(
@@ -18,7 +12,7 @@ function confirmStructuredLaunchFirstMessagePublication(
   // Store teardown imports publication bookkeeping; recovery may read the store after it exists.
   void import('./structured-agent-session-launch-publication-confirmation')
     .then((confirmation) =>
-      confirmation.confirmStructuredLaunchFirstMessagePublication(worktreeId, sessionId)
+      confirmation.confirmStructuredLaunchFirstMessagePublication(worktreeId, sessionId, true)
     )
     .catch((error: unknown) => {
       console.warn('[native-chat] confirming a published opening message failed', error)
@@ -40,13 +34,10 @@ function markStructuredAgentSessionLaunchPublished(
     if (persisted.explicitLaunchOptions && persisted.createMessageSupport !== true) {
       return false
     }
-    if (persisted.firstMessage) {
+    if (persisted.lifecycle !== 'failed') {
       confirmStructuredLaunchFirstMessagePublication(worktreeId, sessionId)
-      return false
     }
-    deleteStructuredAgentLaunchRecord(sessionId)
-    notifyStructuredLaunchListeners(sessionId)
-    return true
+    return false
   }
   if (
     state.intent.worktreeId !== worktreeId ||
@@ -66,15 +57,11 @@ function markStructuredAgentSessionLaunchPublished(
   if (state.intent.explicitLaunchOptions && state.intent.createMessageSupport !== true) {
     return false
   }
-  if (state.intent.params.firstMessage) {
+  // Main lists the window's own tab before any chat exists, so only the chat's history settles this.
+  if (state.callers.outcome !== 'failed') {
     confirmStructuredLaunchFirstMessagePublication(worktreeId, sessionId)
-    return false
   }
-  state.callers.outcome = 'published'
-  deleteStructuredAgentLaunchRecord(sessionId)
-  state.callers.onSettled()
-  notifyStructuredLaunchListeners(sessionId)
-  return true
+  return false
 }
 
 /** Settles every launch a host's publication shows, from whichever mirror carried it. */

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import { observeTerminalWorkerExit } from '../../workers/lifecycle/worker-exit-observation'
+import { setWorkerStopTurnProven } from './worker-stop-turn-proof'
 
 let db: OrchestrationDb
 beforeEach(() => {
@@ -139,4 +140,37 @@ describe('observeTerminalWorkerExit', () => {
       )
     }
   )
+})
+
+describe('beginWorkerStop from stop_unknown', () => {
+  it('retries from stop_unknown, preserves unproven-turn stage, and keeps settled stops settled', () => {
+    const { dispatchId } = readyWorkerOnLastAttempt()
+    db.workerStops.beginWorkerStop(dispatchId, 'epoch_1')
+    db.workerStops.markWorkerStopUnknown(dispatchId, 'daemon silent')
+
+    // A second stop moves back to stopping and can fall back to stop_unknown again.
+    expect(db.workerStops.beginWorkerStop(dispatchId, 'epoch_1')).toMatchObject({
+      disposition: 'stopping',
+      worker: { state: 'stopping', stage: 'stop_requested' }
+    })
+    db.workerStops.markWorkerStopUnknown(dispatchId, 'still silent')
+
+    // A third stop settles to stopped; a later stop sees already_settled.
+    expect(db.workerStops.beginWorkerStop(dispatchId, 'epoch_1').disposition).toBe('stopping')
+    db.workerStops.settleWorkerStop(dispatchId)
+    expect(db.workerStops.beginWorkerStop(dispatchId, 'epoch_1')).toMatchObject({
+      disposition: 'already_settled',
+      worker: { state: 'stopped' }
+    })
+
+    // Retrying an unproven-turn worker keeps its unproven-turn stage intact.
+    const unproven = readyWorkerOnLastAttempt().dispatchId
+    db.workerStops.beginWorkerStop(unproven, 'epoch_1')
+    setWorkerStopTurnProven(db, unproven, false)
+    db.workerStops.markWorkerStopUnknown(unproven, 'turn unproven')
+    expect(db.workerStops.beginWorkerStop(unproven, 'epoch_1')).toMatchObject({
+      disposition: 'stopping',
+      worker: { state: 'stopping', stage: 'agent_turn_unproven' }
+    })
+  })
 })

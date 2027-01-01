@@ -176,8 +176,8 @@ export type AgentSessionJournalReads = {
     signal?: AbortSignal
   ): Promise<readonly JournalHistoryPrompt[]>
   submission(clientMessageId: string): Promise<AgentJournalSubmission | undefined>
-  /** `family`: when no send has that id, the current send a queued card of that id was handed over
-   *  as (its admission family). */
+  /** `family`: the current send a queued card of that id was handed over as (its admission family),
+   *  else the send of that id. */
   submissionBody(
     clientMessageId: string,
     options?: { family?: true }

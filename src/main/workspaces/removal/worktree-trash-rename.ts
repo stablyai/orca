@@ -6,7 +6,9 @@ import {
   differentCheckoutAtPathError,
   PARTIAL_WORKTREE_REMOVAL_WARNING
 } from '#shared/worktree/removal/removal'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { errorMessage } from '#shared/errors/error-message'
+import { startSpan } from '../../observability/tracer'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { getPathOps } from './worktree-removal-home-guard'
 import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
@@ -140,18 +142,23 @@ export async function renameDirectoryToWorktreeTrash(
       }
     } catch (error) {
       // A replacement slipped in right before rename; move it back or out of `.orca-trash-*` so sweep can never delete it.
-      const restored = await rename(hostTrash, hostSource).then(
-        () => true,
-        () => false
-      )
-      if (!restored) {
+      const restoreError = await rename(hostTrash, hostSource).then(() => null, errnoCodeOrUnknown)
+      if (restoreError !== null) {
         const pathOps = getPathOps(worktreePath)
         const normalized = pathOps.resolve(worktreePath)
+        const rescuedSuffix = `${WORKTREE_TRASH_ROLLBACK_MARKER}${randomUUID()}`
         const rescuedPath = pathOps.join(
           pathOps.dirname(normalized),
-          `${pathOps.basename(normalized)}${WORKTREE_TRASH_ROLLBACK_MARKER}${randomUUID()}`
+          `${pathOps.basename(normalized)}${rescuedSuffix}`
         )
-        await rename(hostTrash, toHostRemovalPath(rescuedPath)).catch(() => {})
+        const rescued = await rename(hostTrash, toHostRemovalPath(rescuedPath)).then(
+          () => true,
+          () => false
+        )
+        // Without the folder's own name, which is the person's.
+        startSpan('worktree.trash.restore', {
+          attributes: { keptAs: rescued ? rescuedSuffix : pathOps.basename(trashPath) }
+        }).fail(restoreError)
       }
       throw error
     }

@@ -32,12 +32,18 @@ function isFoldableWorkspace(row: Worktree, view: WorktreeRowView): boolean {
   )
 }
 
+// Why: a collapsed parent no longer lists its children, so their recent activity must still count.
+function subtreeActivityAt(row: Worktree, view: WorktreeRowView): number | null {
+  const at = workspaceActivityAt(row)
+  return at === null ? null : Math.max(at, view.hiddenActivityAt ?? at)
+}
+
 /** Not open on the desktop, nothing running, nothing unread, not pinned, and quiet for two days. Bots never fold. */
 function isInactiveWorkspace(row: Worktree, view: WorktreeRowView, now: number): boolean {
   if (!isFoldableWorkspace(row, view)) {
     return false
   }
-  const at = workspaceActivityAt(row)
+  const at = subtreeActivityAt(row, view)
   return at !== null && now - at > INACTIVE_AFTER_MS
 }
 
@@ -72,7 +78,7 @@ export function inactiveFoldThresholds(
           foldable = false
           break
         }
-        const at = workspaceActivityAt(item.row)
+        const at = subtreeActivityAt(item.row, item.view)
         if (at === null) {
           foldable = false
           break

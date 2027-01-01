@@ -1,4 +1,5 @@
 import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
+import { decodeMarkdownEntity } from '../text/html-entities'
 import { createMarkdownFenceTracker, forEachMarkdownLine } from './markdown-fence-scanner'
 
 export type MarkdownCarouselImage = {
@@ -17,42 +18,12 @@ const OPTIONAL_LINE_SPACE_PATTERN = /[ \t]*(?:\r\n?|\n)?[ \t]*/y
 const MARKDOWN_ESCAPE_OR_ENTITY_PATTERN =
   /\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])|&(?:#([0-9]{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z][A-Za-z0-9]{1,31}));/g
 
+// Keep the old tilde and whitespace aliases, since destinations are trimmed after decoding.
 const NAMED_CHARACTER_REFERENCES: Readonly<Record<string, string>> = {
-  amp: '&',
-  AMP: '&',
-  lt: '<',
-  LT: '<',
-  gt: '>',
-  GT: '>',
-  quot: '"',
-  QUOT: '"',
-  apos: "'",
   nbsp: '\u00A0',
-  colon: ':',
-  semi: ';',
-  sol: '/',
-  bsol: '\\',
-  num: '#',
-  percnt: '%',
-  lpar: '(',
-  rpar: ')',
-  lsqb: '[',
-  rsqb: ']',
-  comma: ',',
-  period: '.',
-  plus: '+',
-  equals: '=',
-  quest: '?',
-  excl: '!',
-  commat: '@',
   tilde: '~',
-  grave: '`',
   Tab: '\t',
-  NewLine: '\n',
-  copy: '\u00A9',
-  mdash: '\u2014',
-  ndash: '\u2013',
-  hellip: '\u2026'
+  NewLine: '\n'
 }
 
 export function isMarkdownCarouselLanguage(language?: string | null): boolean {
@@ -82,7 +53,7 @@ function unescapeMarkdownString(value: string): string {
       }
       return named && Object.hasOwn(NAMED_CHARACTER_REFERENCES, named)
         ? NAMED_CHARACTER_REFERENCES[named]!
-        : match
+        : decodeMarkdownEntity(match).trim() || match
     }
   )
 }

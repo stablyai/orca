@@ -114,8 +114,9 @@ function Scene({
         bot={BOT}
         hostName="Jinwoo’s MacBook Pro"
         owner={OWNER}
+        everyone={null}
         people={people}
-        othersListed={people.length > 0}
+        beyondTeam={false}
         query={query}
         onQueryChange={setQuery}
         suggestions={teamShareSuggestions(query, [])}

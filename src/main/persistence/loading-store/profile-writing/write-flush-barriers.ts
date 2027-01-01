@@ -132,12 +132,14 @@ export class WriteFlushBarrierOperations {
     }
   }
 
-  flushPendingAsync(): Promise<void> {
+  flushPendingAsync({
+    trackedOnly
+  }: Pick<PendingProfileStateFlushOptions, 'trackedOnly'> = {}): Promise<void> {
     if (this.runtime.admission.isClosed) {
       return Promise.resolve()
     }
     // Best-effort callers must not livelock while the live app keeps mutating state.
-    return this.flushCurrentState({ drainToStableGeneration: false }).catch(() => {})
+    return this.flushCurrentState({ drainToStableGeneration: false, trackedOnly }).catch(() => {})
   }
 
   flushPendingOrThrowAsync(options: PendingProfileStateFlushOptions = {}): Promise<void> {

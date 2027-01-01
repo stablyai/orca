@@ -23,7 +23,7 @@ export type TerminalConfigMapping = Pick<
   'diff' | 'unsupportedKeys' | 'terminalThemes'
 >
 
-export type TerminalConfigMappingContext = {
+type TerminalConfigMappingContext = {
   currentSettings: GlobalSettings
   /** Directory of a file the user picked, for resolving theme files beside it. */
   pickedConfigDir?: string

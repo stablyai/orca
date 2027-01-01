@@ -1,5 +1,6 @@
 // What every `bots.items.*` write shares: the item a number names, its links as typed refs, and the
 // item it answers with.
+import { join } from 'node:path'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
@@ -16,6 +17,8 @@ import {
   terminalWorkerTargetOfRef
 } from '../../../../../../shared/bots/items/bot-item-terminal-ref'
 import { botNotFound } from '../../../../../bots/requests/bot-request-policy'
+import { botHomeSpellings } from '../../../../../bots/workspaces/bot-home'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import type {
   BotItemLinkInput,
@@ -45,6 +48,8 @@ export type BotItemWriteResult = {
   advice?: BotItemWriteOutcome['advice']
   /** Whether Orca posts the question in the Slack thread, or the assistant asks it there. */
   slackQuestion?: string
+  /** Another bot's item whose chat is stopped at a usage limit: until when it waits. */
+  waits?: string
   /** A sentence for the owner, once per person. */
   intro?: string
 }
@@ -191,6 +196,36 @@ export function parseItemLink(ref: string): BotItemLinkInput {
     throw new BotItemError('invalid_argument', 'An empty link.')
   }
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
+}
+
+/** A file in the folder of the item's bot, by its path there: one form, from whichever folder it was linked. */
+export async function itemLinkInBotFolder(
+  link: BotItemLinkInput,
+  bot: Pick<Bot, 'folder'> | undefined
+): Promise<BotItemLinkInput> {
+  if (link.kind !== 'file' || !bot?.folder) {
+    return link
+  }
+  const homes = await botHomeSpellings(bot)
+  const path = homes.map((root) => relativePathInsideRoot(root, link.ref)).find(Boolean)
+  return path
+    ? { ...link, ref: path, legacyPaths: [link.ref, ...homes.map((root) => join(root, path))] }
+    : link
+}
+
+/** What `item list --link` looks for. `fullPath` is the typed file as its caller's folder has it, so
+ *  the item matches however its link was stored. */
+export async function searchedItemLink(
+  ref: string,
+  fullPath: string | undefined,
+  bot: Pick<Bot, 'folder'> | undefined
+): Promise<BotItemLinkInput> {
+  const typed = parseItemLink(ref)
+  if (typed.kind !== 'file' || !fullPath) {
+    return itemLinkInBotFolder(typed, bot)
+  }
+  const link = await itemLinkInBotFolder({ kind: 'file', ref: fullPath }, bot)
+  return { ...link, legacyPaths: [...(link.legacyPaths ?? []), typed.ref] }
 }
 
 /** Like `parseItemLink`, but refuses terminal handles and agent session IDs. Explicit `file:` refs

@@ -4,6 +4,10 @@ import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
 } from '../../connectors/external-conversation-link'
+import { createMarkdownFenceTracker } from '../../markdown/markdown-fence-scanner'
+import { stripInlineMarkdown } from '../../markdown/markdown-plain-inline'
+import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
+import { withoutPendingNativeChatVisualDirectiveTail } from '../../native-chat/visuals/native-chat-visual-directive'
 import { fenceQuotedText } from '../../quoted-text-fence'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import type {
@@ -26,6 +30,9 @@ export type AutomationResultNote = {
   /** `sentHere`: no run, but the bot's post from outside this chat (see `makeSentPostNote`). */
   outcome: 'finished' | 'couldNotFinish' | 'sentHere'
   result: string
+  /** `result` with the directives of the pages the run wrote, read from `sessionId`'s folder; absent
+   *  without one. Clients that predate it, and the agent, keep to `result`. */
+  resultWithPages?: string
   at: number
   /** The person's message (client message id) the agent read this with; absent until then. */
   readWith?: string
@@ -55,6 +62,15 @@ function clip(text: string, max: number): string {
   return text.length > max ? `${sliceAtCodeUnitLimit(text, max - 1).trimEnd()}…` : text
 }
 
+/** A directive at the cut goes whole: cut, or with the "…" on its line, it would show as raw text. */
+function clipPages(text: string): string {
+  return text.length > AUTOMATION_RESULT_NOTE_MAX_CHARS
+    ? `${withoutPendingNativeChatVisualDirectiveTail(
+        sliceAtCodeUnitLimit(text, AUTOMATION_RESULT_NOTE_MAX_CHARS - 1)
+      )}…`
+    : text
+}
+
 export function automationResultNoteClientMessageId(runId: string): string {
   return `automation-result:${runId}`
 }
@@ -74,14 +90,31 @@ export function automationResultFirstLine(note: Pick<AutomationResultNote, 'resu
   )
 }
 
-/** A sent post on its one row. */
-export const sentPostLine = (note: Pick<AutomationResultNote, 'result' | 'botName'>): string =>
-  `${note.botName}: ${automationResultFirstLine(note)}`
+// A quoted block's fence too, which the fence tracker reads as prose.
+const RULE_OR_FENCE = /^[\s>]*(?:(?:[-*_]\s*){3,}|`{3,}[^`]*|~{3,}.*)$/
+
+/** A sent post on its one row, as plain words: its first line outside code, else its first line of code. */
+export function sentPostLine(note: Pick<AutomationResultNote, 'result' | 'botName'>): string {
+  const prose: string[] = []
+  const code: string[] = []
+  const fences = createMarkdownFenceTracker()
+  for (const line of note.result.split('\n')) {
+    if (!fences.consume(line.trim())) {
+      ;(fences.insideFence ? code : prose).push(line)
+    }
+  }
+  const line =
+    firstMarkdownPlainLine(prose.join('\n'), {
+      skipLine: RULE_OR_FENCE,
+      inline: stripInlineMarkdown
+    }) || code.find((text) => text.trim() !== '')?.trim()
+  return line ? `${note.botName}: ${line}` : note.botName
+}
 
 /** The line a client that predates the note paints in its place. */
 export function automationResultNoteText(note: AutomationResultNote): string {
   if (note.outcome === 'sentHere') {
-    return `${note.automationName} · ${sentPostLine(note)}`
+    return `${note.automationName} · ${note.botName}: ${automationResultFirstLine(note)}`
   }
   const line = automationResultFirstLine(note)
   return `${note.automationName} ${automationResultVerb(note)}${line ? `: ${line}` : ''}`
@@ -90,7 +123,12 @@ export function automationResultNoteText(note: AutomationResultNote): string {
 export function makeAutomationResultNote(
   note: Omit<AutomationResultNote, 'result' | 'readWith'> & { result: string }
 ): AutomationResultNote {
-  return { ...note, result: clip(note.result.trim(), AUTOMATION_RESULT_NOTE_MAX_CHARS) }
+  const { resultWithPages, ...rest } = note
+  return {
+    ...rest,
+    result: clip(note.result.trim(), AUTOMATION_RESULT_NOTE_MAX_CHARS),
+    ...(resultWithPages ? { resultWithPages: clipPages(resultWithPages.trim()) } : {})
+  }
 }
 
 /** What a bot posted into this chat's conversation from outside this chat. It takes the result
@@ -146,6 +184,7 @@ export function readAutomationResultNote(value: unknown): AutomationResultNote |
       note.outcome !== 'couldNotFinish' &&
       note.outcome !== 'sentHere') ||
     typeof note.at !== 'number' ||
+    (note.resultWithPages !== undefined && typeof note.resultWithPages !== 'string') ||
     (note.sessionId !== undefined && typeof note.sessionId !== 'string') ||
     (note.readWith !== undefined && typeof note.readWith !== 'string')
   ) {
@@ -160,6 +199,7 @@ export function readAutomationResultNote(value: unknown): AutomationResultNote |
     trigger: note.trigger,
     outcome: note.outcome,
     result: String(note.result),
+    ...(typeof note.resultWithPages === 'string' ? { resultWithPages: note.resultWithPages } : {}),
     at: note.at,
     ...(typeof note.readWith === 'string' ? { readWith: note.readWith } : {}),
     ...(note.untold === true ? { untold: true } : {})

@@ -20,9 +20,11 @@ import {
 } from 'react-native'
 import { ChevronLeft, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useNavRail } from '../../layout/nav-rail'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useLargeSystemText } from '../../theme/use-large-system-text'
+import { usePageSurface } from '../bottom-drawer/use-page-surface'
 import { useDrawerPageBack } from '../bottom-drawer/bottom-drawer-modal-host-scope'
 import {
   NAV_BAR_BUTTON_SIZE,
@@ -30,6 +32,8 @@ import {
   NavBarButtonGroup,
   NavBarButtonOnSheetContext
 } from './NavBarButton'
+import { RailSheetHeader, SheetHeaderInRailContext } from './RailSheetHeader'
+import { SheetBarGround } from './SheetBarGround'
 import {
   HeaderAction,
   sheetHeaderActionStylesSheet,
@@ -39,7 +43,7 @@ import { SheetPageBarContext, useSheetPageTop } from './sheet-page-scroll'
 
 const SIDE_WIDTH = 84
 
-type SheetHeaderProps = {
+export type SheetHeaderProps = {
   /** Text, or Text-compatible nodes such as a fork's marked name. */
   title: ReactNode
   /** What a screen reader hears for a title that is not plain text. */
@@ -76,23 +80,24 @@ function oneButton(node: ReactNode): boolean {
 }
 
 // The one sheet header: a centred title, with a text action or a round button on either side.
-export function SheetHeader({
-  title,
-  titleLeading,
-  titleAccessibilityLabel,
-  subtitle,
-  subtitleAccessibilityLabel,
-  subtitleLeading,
-  onTitlePress,
-  leading,
-  onBack,
-  leadingButton,
-  trailing,
-  onClose,
-  trailingButtons,
-  titleAboveActions,
-  belowTitle
-}: SheetHeaderProps) {
+export function SheetHeader(props: SheetHeaderProps) {
+  const {
+    title,
+    titleLeading,
+    titleAccessibilityLabel,
+    subtitle,
+    subtitleAccessibilityLabel,
+    subtitleLeading,
+    onTitlePress,
+    leading,
+    onBack,
+    leadingButton,
+    trailing,
+    onClose,
+    trailingButtons,
+    titleAboveActions,
+    belowTitle
+  } = props
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   useSheetPageTop(typeof title === 'string' ? title : (titleAccessibilityLabel ?? ''))
@@ -101,6 +106,9 @@ export function SheetHeader({
   useDrawerPageBack(back ? () => !back.disabled && back.onPress() : null)
   const hasTextAction = [leading, trailing].some((action) => action && !action.symbol)
   const largeText = useLargeSystemText()
+  const ground = usePageSurface()
+  const wholePage = useContext(SheetHeaderInRailContext)
+  const inRail = useNavRail() && wholePage
   const { crowded, ruler } = useCrowdedActions({
     title,
     leading,
@@ -118,17 +126,27 @@ export function SheetHeader({
     (trailingButtons === undefined || oneButton(trailingButtons))
   const side = [styles.side, narrow && styles.sideNarrow, hasTextAction && styles.textSide]
   const center = [styles.center, !hasTextAction && styles.centerFill]
+  const frame = bar && [
+    styles.bar,
+    !bar.onGlass && styles.barSolid,
+    PINNED,
+    { marginHorizontal: -bar.inset, paddingHorizontal: bar.inset }
+  ]
+  const divider = bar ? (
+    <Animated.View pointerEvents="none" style={[styles.divider, { opacity: bar.dividerOpacity }]} />
+  ) : null
+  if (inRail) {
+    return (
+      <View style={[frame, bar && { backgroundColor: ground }]}>
+        <RailSheetHeader {...props} />
+        {divider}
+      </View>
+    )
+  }
   return (
     <NavBarButtonOnSheetContext value>
-      <View
-        style={
-          bar && [
-            styles.bar,
-            PINNED,
-            { marginHorizontal: -bar.inset, paddingHorizontal: bar.inset }
-          ]
-        }
-      >
+      <View style={frame}>
+        {bar?.onGlass ? <SheetBarGround /> : null}
         {stacked ? (
           <View style={styles.heading}>
             <Text
@@ -235,12 +253,7 @@ export function SheetHeader({
           </View>
         </View>
         {titleAboveActions && !stacked ? belowTitle : null}
-        {bar ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.divider, { opacity: bar.dividerOpacity }]}
-          />
-        ) : null}
+        {divider}
       </View>
     </NavBarButtonOnSheetContext>
   )
@@ -329,7 +342,8 @@ const PINNED: StyleProp<ViewStyle> = Platform.select({
 })
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  bar: { zIndex: 1, backgroundColor: colors.sheetSurface },
+  bar: { zIndex: 1 },
+  barSolid: { backgroundColor: colors.sheetSurface },
   divider: {
     position: 'absolute',
     left: 0,

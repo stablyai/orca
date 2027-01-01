@@ -47,8 +47,8 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle
   },
+  branchStateWords: { flex: 1, minWidth: 0 },
   branchStateText: {
-    flex: 1,
     color: colors.textSecondary,
     fontSize: typography.metaSize,
     lineHeight: 18

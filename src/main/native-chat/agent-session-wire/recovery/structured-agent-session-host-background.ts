@@ -131,12 +131,10 @@ export function start(
     },
     ...usageLimitContinueHostCalls(host, context.now, context.deps),
     publish: delivery.publishStatus,
-    accountSwitch: createAccountSwitchController(
-      context,
-      host,
-      readLoaded,
-      delivery.reobserveTurnEnd
-    ),
+    accountSwitch: createAccountSwitchController(context, host, readLoaded, (id) => {
+      limit?.switchSettled(id)
+      return delivery.reobserveTurnEnd(id)
+    }),
     agentBusy: (id, filter) => {
       const child = context.sessions.get(id)?.child
       return (

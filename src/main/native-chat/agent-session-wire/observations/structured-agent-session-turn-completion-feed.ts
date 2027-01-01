@@ -2,6 +2,7 @@
 // Completion and prompt events are live-only; late subscribers receive no replay.
 
 import { chatAwaitsPerson, chatTurnRunning } from './chat-turn-running'
+import { structuredAgentSessionAwaitsAnswer } from '#shared/agent-session/view/structured-agent-session-async-questions'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { AgentChildWorkLivenessCandidate } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
@@ -104,10 +105,17 @@ export class StructuredAgentSessionTurnCompletionFeed {
     id: string
   ): Promise<StructuredAgentSessionStatusState | 'overtaken' | null> {
     const state = this.deps.sessions.has(id) ? await this.deps.readStatusState(id) : null
+    if (state) {
+      const open = state.summary.openAsyncQuestion
+      const skippedThrough = open && this.deps.readAsyncQuestionsSkippedThrough?.(id)
+      return open && !structuredAgentSessionAwaitsAnswer(open, skippedThrough)
+        ? { ...state, summary: { ...state.summary, openAsyncQuestion: undefined } }
+        : state
+    }
     const session = this.deps.sessions.get(id)
     // A closed journal's chat closes or reopens, which is told on its own.
-    if (state || !session || session.journal.isClosed) {
-      return state
+    if (!session || session.journal.isClosed) {
+      return null
     }
     this.deps.reobserve(id)
     return 'overtaken'

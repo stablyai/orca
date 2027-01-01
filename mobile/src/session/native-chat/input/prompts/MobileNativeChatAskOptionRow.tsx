@@ -125,7 +125,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     columnGap: spacing.xsm,
     rowGap: spacing.xxs
   },
-  title: { flexShrink: 1 },
+  title: { flexShrink: 1, minWidth: 0 },
   badge: {
     ...type.badge,
     overflow: 'hidden',
