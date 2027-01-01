@@ -14,7 +14,7 @@ export function setSharedBotAnswerTranslator(translate: typeof TranslateMain): v
 }
 export const translateMain: typeof TranslateMain = (key, english, values) =>
   translator?.(key, english, values) ??
-  english.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name] ?? ''))
+  english.replace(/\{\{(\w+)\}\}/g, (said, name: string) => String(values?.[name] ?? said))
 
 export const sharedBotFailure = (
   id: string,
