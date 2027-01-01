@@ -29,6 +29,21 @@ export function privateAccountLogin(vault: AntigravityAccountVault) {
   return { accountId, email, subject, authMethod }
 }
 
+export async function chatSignInAccountId(
+  store: AntigravityAccountStore,
+  intent?: string,
+  accountId?: string
+): Promise<string | undefined> {
+  if (accountId || intent === 'changeAccount') {
+    return accountId
+  }
+  const vault = await store.read()
+  const row = vault.accounts.find((account) => account.id === vault.selectedAccountId)
+  return row && (row.profileOwnerMismatch || (row.signedOutAt ?? -1) >= row.updatedAt)
+    ? row.id
+    : undefined
+}
+
 export async function selectPrivateAccount(
   store: AntigravityAccountStore,
   id: string | null,

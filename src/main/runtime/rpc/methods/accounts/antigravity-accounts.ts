@@ -244,17 +244,21 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityChatSignInStartParams,
     handler: async (
-      { intent, signInAgain },
+      { intent, signInAgain, accountId },
       ctx
     ): Promise<RpcResultByMethod['accounts.antigravityChatSignInStart']> => {
       const owner = signInOwner(ctx)
       // Adding an account replaces agy's login, so the one it has is saved first, without an email
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
-      const host = agySignInHost(ctx.runtime, intent)
+      const accounts = await getAntigravityAccountService({ runtime: 'host' })
+      const profile = await accounts.signInProfile(intent, accountId)
+      if (accountId && !profile) {
+        throw new Error('Antigravity account was not found.')
+      }
+      const host = agySignInHost(ctx.runtime, intent, profile)
       if (host.profile || intent !== 'changeAccount') {
         return chatSignIn.startAntigravityChatSignIn(host, owner, intent, signInAgain)
       }
-      const accounts = await getAntigravityAccountService({ runtime: 'host' })
       let held = await accounts.listAccounts()
       const cur = held.currentAccount
       const expired = Boolean(cur && antigravityLoginIsDead(cur))
