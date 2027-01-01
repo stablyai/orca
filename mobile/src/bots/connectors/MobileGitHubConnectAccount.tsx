@@ -56,7 +56,7 @@ export function MobileGitHubConnectAccount({
   bot,
   banner,
   onClose,
-  onConnected,
+  onDone,
   refresh,
   onUnreachable
 }: {
@@ -65,7 +65,7 @@ export function MobileGitHubConnectAccount({
   /** Says that the computer is out of reach. */
   banner: ReactNode
   onClose: () => void
-  onConnected: () => void
+  onDone: () => void
   /** Reads the bot's page again: the computer may have saved the account. */
   refresh: () => Promise<void>
   /** Says so, in passing. */
@@ -93,12 +93,12 @@ export function MobileGitHubConnectAccount({
     void next.start()
     return () => next.stop()
   }, [client, bot.id])
-  const isConnected = view.kind === 'connected'
+  const isDone = view.kind === 'done'
   useEffect(() => {
-    if (isConnected) {
-      onConnected()
+    if (isDone) {
+      onDone()
     }
-  }, [isConnected, onConnected])
+  }, [isDone, onDone])
   const again = () => void run?.start()
   return (
     <>
@@ -147,7 +147,7 @@ export function MobileGitHubConnectAccount({
           </SettingsNote>
           <DeviceCodeSteps key={view.userCode} url={GITHUB_CODE_PAGE} userCode={view.userCode} />
         </>
-      ) : view.kind === 'starting' || view.kind === 'connected' ? (
+      ) : view.kind === 'starting' || view.kind === 'done' ? (
         <MobileStateView
           loading
           onRetry={null}

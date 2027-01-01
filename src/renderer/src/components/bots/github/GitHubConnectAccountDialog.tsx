@@ -47,17 +47,17 @@ export function GitHubConnectAccountDialog({
 
 function useConnectRun(
   { id, hostId }: ConnectBot,
-  onConnected: () => void
+  onDone: () => void
 ): { view: BotGitHubConnectView; run: BotGitHubConnectRun | null } {
   const [view, setView] = useState<BotGitHubConnectView>({ kind: 'starting' })
   const [run, setRun] = useState<BotGitHubConnectRun | null>(null)
-  const connected = React.useEffectEvent(onConnected)
+  const done = React.useEffectEvent(onDone)
   useEffect(() => {
     const next = new BotGitHubConnectRun(
       botGitHubConnectCalls(hostId, id),
       (shown) => {
-        if (shown.kind === 'connected') {
-          connected()
+        if (shown.kind === 'done') {
+          done()
         } else {
           setView(shown)
         }

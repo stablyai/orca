@@ -29,7 +29,8 @@ export type BotGitHubConnectView =
   | { kind: 'code'; userCode: string }
   /** `unsent`: the yes never left, and can be said again. */
   | { kind: 'signed-in'; login: string; using: boolean; unsent?: true }
-  | { kind: 'connected' }
+  /** The person said yes: the bot's page shows what came of it, also where the answer was lost. */
+  | { kind: 'done' }
   | { kind: 'ended'; reason: EndReason }
 
 export class BotGitHubConnectRun {
@@ -76,21 +77,18 @@ export class BotGitHubConnectRun {
     this.show({ kind: 'signed-in', login, using: true })
     const answer = await this.calls
       .use(connectId)
-      .catch((error: unknown): BotGitHubConnectUsed | null =>
-        error instanceof BotRequestUnsent ? null : { connected: false }
-      )
-    if (!answer) {
+      .catch((error: unknown) => (error instanceof BotRequestUnsent ? 'unsent' : 'lost'))
+    if (answer === 'unsent') {
       if (round === this.round) {
         this.connectId = connectId
         this.show({ kind: 'signed-in', login, using: false, unsent: true })
       }
       return
     }
-    // Without an answer only the bot's page can say, so that is read again.
     this.mayHaveChanged()
-    const { connected, reason = 'unclear' } = answer
     if (round === this.round) {
-      this.show(connected ? { kind: 'connected' } : { kind: 'ended', reason })
+      const isDone = answer === 'lost' || answer.connected
+      this.show(isDone ? { kind: 'done' } : { kind: 'ended', reason: answer.reason ?? 'unclear' })
     }
   }
 

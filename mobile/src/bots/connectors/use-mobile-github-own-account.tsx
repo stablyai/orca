@@ -49,7 +49,7 @@ export function useMobileGitHubOwnAccount({
           bot={bot}
           banner={banner}
           onClose={close}
-          onConnected={connected}
+          onDone={connected}
           refresh={refresh}
           onUnreachable={onUnreachable}
         />
