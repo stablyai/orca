@@ -10,12 +10,7 @@ import {
 } from '#shared/terminal-themes/terminal-theme-defaults'
 import { getAvailableTerminalThemeOptions } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
-import {
-  SettingsSegmentedControl,
-  SettingsSwitchRow
-} from '../../form-controls/SettingsFormControls'
 import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
@@ -24,12 +19,14 @@ import {
   useServerSettingValue,
   useSettingsHostLabel
 } from '../../host-scope/use-host-setting'
-import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { searchKeywords } from '../../search/settings-search-keywords'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
-import { TerminalSettingsPreview } from '../appearance/TerminalSettingsPreview'
-import { ThemePicker } from './TerminalThemePicker'
-import { TERMINAL_THEME_MODE_SETTING_ID } from './terminal-theme-search'
+import {
+  FoldingThemeControls,
+  MatchDarkModeSetting,
+  TerminalThemeModeSetting,
+  TerminalThemePickerSetting,
+  TerminalThemePreview
+} from './TerminalThemeControls'
 
 type HostTerminalThemeSettings = Pick<
   HostOwnedSettings,
@@ -141,19 +138,6 @@ export function ServerTerminalThemeSection({
           { host: hostLabel }
         )
 
-  const pickerTitle = isLightTarget
-    ? t('auto.components.settings.TerminalThemeSections.3d91303d0d', 'Light theme')
-    : t('auto.components.settings.TerminalThemeSections.44a006ab99', 'Dark theme')
-  const pickerDescription = isLightTarget
-    ? t(
-        'auto.components.settings.TerminalThemeSections.d56af60e6f',
-        'Choose the theme used when Orca is in light mode.'
-      )
-    : t(
-        'auto.components.settings.TerminalThemeSections.7add204bd5',
-        'Choose the terminal theme used in dark mode.'
-      )
-
   const effectivePreviewThemeName = values
     ? isLightTarget && values.terminalUseSeparateLightTheme
       ? values.terminalThemeLight || DEFAULT_TERMINAL_THEME_LIGHT
@@ -197,171 +181,53 @@ export function ServerTerminalThemeSection({
         </div>
       ) : null}
 
-      <SearchableSetting
-        id={TERMINAL_THEME_MODE_SETTING_ID}
-        title={t('auto.components.settings.TerminalThemeSections.2318e07c68', 'Theme mode')}
-        keywords={searchKeywords(
-          [
-            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
-            ['auto.components.settings.terminal.search.0ce176909a', 'theme'],
-            ['auto.components.settings.terminal.search.f785374072', 'dark'],
-            ['auto.components.settings.terminal.search.411229c636', 'light']
-          ],
-          t
-        )}
-        forceVisible
-      >
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">
-            {t('auto.components.settings.TerminalThemeSections.2318e07c68', 'Theme mode')}
-          </p>
-          <SettingsSegmentedControl
-            value={target}
-            onChange={setTarget}
-            ariaLabel={t(
-              'auto.components.settings.TerminalThemeSections.target_aria',
-              'Terminal theme mode'
-            )}
-            equalWidth
-            options={[
-              {
-                value: 'dark',
-                label: t('auto.components.settings.TerminalThemeSections.target_dark', 'Dark')
-              },
-              {
-                value: 'light',
-                label: t('auto.components.settings.TerminalThemeSections.target_light', 'Light')
-              }
-            ]}
-          />
-        </div>
-      </SearchableSetting>
+      <TerminalThemeModeSetting target={target} onTargetChange={setTarget} />
 
       {isLightTarget ? (
-        <SearchableSetting
-          title={t(
-            'auto.components.settings.TerminalThemeSections.match_dark_mode',
-            'Match dark mode'
+        <MatchDarkModeSetting
+          // Theme-only copy: the host's setting does not reach desktop pane dividers.
+          description={t(
+            'auto.components.settings.TerminalThemeSections.match_dark_mode_theme_description',
+            'Share the dark terminal theme in light mode.'
           )}
-          keywords={searchKeywords(
-            [
-              ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
-              ['auto.components.settings.terminal.search.da864e6cec', 'light mode'],
-              ['auto.components.settings.terminal.search.0ce176909a', 'theme'],
-              [
-                'auto.components.settings.terminal.search.match_dark_mode_title',
-                'Match dark mode',
-                { aliases: ['match dark'] }
-              ]
-            ],
-            t
-          )}
-          forceVisible
-        >
-          <SettingsSwitchRow
-            label={t(
-              'auto.components.settings.TerminalThemeSections.match_dark_mode',
-              'Match dark mode'
-            )}
-            // Theme-only copy: the host's setting does not reach desktop pane dividers.
-            description={t(
-              'auto.components.settings.TerminalThemeSections.match_dark_mode_theme_description',
-              'Share the dark terminal theme in light mode.'
-            )}
-            checked={matchDarkMode}
-            disabled={!ready}
-            onChange={() => {
-              if (!values) {
-                return
-              }
-              const nextSeparate = !values.terminalUseSeparateLightTheme
-              void update(
-                { terminalUseSeparateLightTheme: nextSeparate },
-                { ...values, terminalUseSeparateLightTheme: nextSeparate }
-              )
-            }}
-          />
-        </SearchableSetting>
+          checked={matchDarkMode}
+          disabled={!ready}
+          onChange={() => {
+            if (!values) {
+              return
+            }
+            const nextSeparate = !values.terminalUseSeparateLightTheme
+            void update(
+              { terminalUseSeparateLightTheme: nextSeparate },
+              { ...values, terminalUseSeparateLightTheme: nextSeparate }
+            )
+          }}
+        />
       ) : null}
 
-      <div
-        className={cn(
-          'grid overflow-hidden transition-[grid-template-rows] duration-200 ease-out',
-          showThemePicker ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
-        )}
-        aria-hidden={!showThemePicker}
-        inert={!showThemePicker}
-      >
-        <div
-          className={cn(
-            'min-h-0 transition-[opacity,transform] duration-150 ease-out',
-            showThemePicker
-              ? 'translate-y-0 opacity-100'
-              : 'pointer-events-none -translate-y-1 opacity-0'
-          )}
-        >
-          <SearchableSetting
-            title={pickerTitle}
-            description={pickerDescription}
-            keywords={searchKeywords(
-              [
-                ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
-                ['auto.components.settings.terminal.search.0ce176909a', 'theme'],
-                ['auto.components.settings.terminal.search.f785374072', 'dark'],
-                ['auto.components.settings.terminal.search.411229c636', 'light'],
-                ['auto.components.settings.terminal.search.7718d70356', 'preview']
-              ],
-              t
-            )}
-            forceVisible
-          >
-            <ThemePicker
-              label={pickerTitle}
-              description={pickerDescription}
-              selectedTheme={selectedTheme}
-              themeOptions={themeOptions}
-              disabled={!ready}
-              onSelectTheme={(theme) => {
-                if (!values) {
-                  return
-                }
-                const key = isLightTarget ? 'terminalThemeLight' : 'terminalThemeDark'
-                void update({ [key]: theme }, { ...values, [key]: theme })
-              }}
-            />
-          </SearchableSetting>
-        </div>
-      </div>
+      <FoldingThemeControls open={showThemePicker}>
+        <TerminalThemePickerSetting
+          target={target}
+          selectedTheme={selectedTheme}
+          themeOptions={themeOptions}
+          disabled={!ready}
+          onSelectTheme={(theme) => {
+            if (!values) {
+              return
+            }
+            const key = isLightTarget ? 'terminalThemeLight' : 'terminalThemeDark'
+            void update({ [key]: theme }, { ...values, [key]: theme })
+          }}
+        />
+      </FoldingThemeControls>
 
       {previewSettings ? (
         <div className="border-t border-border py-4">
-          <TerminalSettingsPreview
-            title={
-              isLightTarget
-                ? t(
-                    'auto.components.settings.TerminalThemeSections.2a11e028ff',
-                    'Light mode preview'
-                  )
-                : t(
-                    'auto.components.settings.TerminalThemeSections.3ebb499929',
-                    'Dark mode preview'
-                  )
-            }
-            description={
-              isLightTarget
-                ? t(
-                    'auto.components.settings.TerminalThemeSections.light_preview_description',
-                    'Shows the effective light terminal appearance.'
-                  )
-                : t(
-                    'auto.components.settings.TerminalThemeSections.dark_preview_description',
-                    'Shows the effective dark terminal appearance.'
-                  )
-            }
+          <TerminalThemePreview
+            target={target}
             settings={previewSettings}
             systemPrefersDark={systemPrefersDark}
             previewFontFamily={previewFontFamily}
-            modeOverride={target}
           />
         </div>
       ) : null}
