@@ -1,4 +1,5 @@
 import type { AgentHookSource } from './transport/agent-hook-relay'
+import { statusHarnessOf } from '../agent-status/contracts/agent-status-types'
 import { isSameAgentProcess } from '../agent-status/process/agent-process-presence'
 import {
   readAntigravityLiveModel,
@@ -327,9 +328,9 @@ export function retainHookRootContext(
   const modelSource =
     incoming.payload.agentType === 'codex'
       ? previousRoot
-      : incoming.payload.agentType === 'claude' &&
+      : statusHarnessOf(incoming.payload) === 'claude' &&
           sameTerminalOwner &&
-          previous?.payload.agentType === 'claude'
+          previous?.payload.agentType === incoming.payload.agentType
         ? previous
         : undefined
   const model = incoming.payload.model ? undefined : modelSource?.payload.model
