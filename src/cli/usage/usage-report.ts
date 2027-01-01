@@ -44,18 +44,19 @@ export function buildUsageReport(
   const providers: UsageReportEntry[] = []
   for (const key of PROVIDER_KEYS) {
     const limits = state[key]
+    let active: UsageReportEntry | null
     // Skip providers that were never set up, as the status bar does.
     if (isProviderConfigured(limits)) {
       const accountId = activeAccountId(limits)
       const selected = key === 'antigravity' ? antigravityActiveSelected(state, accountId) : null
-      providers.push(toReportEntry(limits, { accountId, active: true, selected }, now))
+      active = toReportEntry(limits, { accountId, active: true, selected }, now)
     } else {
-      const pending = pendingActiveEntry(key, state, saved)
-      if (pending) {
-        providers.push(pending)
-      }
+      active = pendingActiveEntry(key, state, saved)
     }
-    providers.push(...inactiveEntries(key, state, saved, now))
+    if (active) {
+      providers.push(active)
+    }
+    providers.push(...inactiveEntries(key, state, saved, now, active?.accountId ?? null))
   }
   return { generatedAt: new Date(now).toISOString(), providers }
 }

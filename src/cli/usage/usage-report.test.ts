@@ -80,6 +80,14 @@ describe('buildUsageReport', () => {
     expect(report.providers[0]).toMatchObject({ stale: true, error: 'Network error' })
   })
 
+  it('marks a cached Copilot reading as stale when its refresh failed', () => {
+    const report = buildUsageReport(
+      state({ copilot: limits('copilot', { error: 'GitHub CLI could not refresh' }) }),
+      NOW
+    )
+    expect(report.providers[0]).toMatchObject({ status: 'ok', stale: true })
+  })
+
   it('reports a provider without a reading as having no windows, not as stale', () => {
     const report = buildUsageReport(
       state({

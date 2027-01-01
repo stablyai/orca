@@ -209,6 +209,31 @@ describe('usage report accounts', () => {
     }
   })
 
+  it('lists the active Codex account once when a WSL target names no distro', () => {
+    const report = buildUsageReport(
+      state({
+        codexTarget: { runtime: 'wsl', wslDistro: null },
+        codex: limits('codex', {
+          usageMetadata: {
+            readingAccount: { accountId: 'saved-1', runtime: 'wsl', wslDistro: null }
+          }
+        }),
+        // For that target the host leaves no account out of this list.
+        inactiveCodexAccounts: ['saved-1', 'saved-2'].map((accountId) => ({
+          accountId,
+          rateLimits: limits('codex'),
+          updatedAt: NOW,
+          isFetching: false
+        }))
+      }),
+      NOW
+    )
+    expect(report.providers.map((entry) => [entry.accountId, entry.active])).toEqual([
+      ['saved-1', true],
+      ['saved-2', false]
+    ])
+  })
+
   it('hides the cached roster reading while the live Antigravity account is unconfirmed', () => {
     // During a switch the roster can still mark the outgoing account active with its old reading.
     const report = buildUsageReport(

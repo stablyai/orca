@@ -56,6 +56,10 @@ function noReadingText(entry: UsageReportEntry): string {
   if (entry.status === 'fetching') {
     return 'Reading usage now.'
   }
+  // Some providers report only a balance, so a good reading can have no windows.
+  if (entry.status === 'ok' && !entry.error) {
+    return 'No percentage usage windows.'
+  }
   return `No usage reading${entry.error ? `: ${entry.error}` : '.'}`
 }
 

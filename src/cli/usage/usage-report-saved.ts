@@ -127,16 +127,20 @@ export function inactiveEntries(
   key: UsageProviderKey,
   state: RateLimitState,
   saved: SavedAccounts,
-  now: number
+  now: number,
+  activeId: string | null
 ): UsageReportEntry[] {
   if (key === 'claude' || key === 'codex') {
     const accounts = key === 'claude' ? state.inactiveClaudeAccounts : state.inactiveCodexAccounts
-    const read = accounts.map((account) => {
-      const entryAccount = { accountId: account.accountId, active: false, selected: null }
-      return account.rateLimits
-        ? toReportEntry(account.rateLimits, entryAccount, now)
-        : unreadEntry(key, entryAccount, { fetching: account.isFetching, error: null })
-    })
+    // The host lists every Codex account when a WSL target names no distro, the active one too.
+    const read = accounts
+      .filter((account) => account.accountId !== activeId)
+      .map((account) => {
+        const entryAccount = { accountId: account.accountId, active: false, selected: null }
+        return account.rateLimits
+          ? toReportEntry(account.rateLimits, entryAccount, now)
+          : unreadEntry(key, entryAccount, { fetching: account.isFetching, error: null })
+      })
     return [...read, ...unlistedEntries(key, state, saved, accounts)]
   }
   if (key !== 'antigravity') {

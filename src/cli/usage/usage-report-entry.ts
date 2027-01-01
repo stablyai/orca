@@ -84,6 +84,11 @@ export function toReportEntry(
   now: number
 ): UsageReportEntry {
   const windows = toReportWindows(limits, now)
+  // Copilot keeps `ok` and adds an error when it falls back to a cached reading.
+  const refreshFailed =
+    limits.status === 'error' ||
+    limits.status === 'unavailable' ||
+    (limits.status === 'ok' && limits.error !== null)
   return {
     provider: limits.provider,
     name: getProviderDisplayName(limits.provider),
@@ -91,7 +96,7 @@ export function toReportEntry(
     active: account.active,
     selected: account.selected,
     status: limits.status,
-    stale: windows.length > 0 && (limits.status === 'error' || limits.status === 'unavailable'),
+    stale: windows.length > 0 && refreshFailed,
     updatedAt: toIso(limits.updatedAt),
     error: limits.error,
     windows
