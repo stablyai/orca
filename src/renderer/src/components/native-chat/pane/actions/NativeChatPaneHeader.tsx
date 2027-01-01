@@ -107,13 +107,13 @@ export function NativeChatPaneHeader({
   const documentDark = useDocumentDarkTheme()
   const light = colorScheme ? colorScheme === 'light' : !documentDark
   const viewerHome = useViewerHome(bot, worktreeId)
+  const bannerBot = hostedChat && homeRule ? bot : null
   // Whose Home this chat is: the Home slot is the viewer's own, or the person's whose workspace this is.
-  const homeOf =
-    hostedChat && homeRule && bot
-      ? nativeChat.sessionId === viewerHome
-        ? 'viewer'
-        : botHomeOfSession(bot, nativeChat.sessionId)
-      : null
+  const homeOf = bannerBot
+    ? nativeChat.sessionId === viewerHome
+      ? 'viewer'
+      : botHomeOfSession(bannerBot, nativeChat.sessionId)
+    : null
   const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   const viewedPerson = useViewedTeammateName(homeOf === 'owner' ? worktreeId : '')
   const homePerson =
@@ -135,12 +135,13 @@ export function NativeChatPaneHeader({
       ref={headerRef}
       className="pane-title-bar z-20"
       data-chromeless=""
+      data-bot-side-chat={bannerBot && homeOf === null ? '' : undefined}
       data-active-pane={focused ? '' : undefined}
       data-pane-title-surface={light ? 'light' : 'dark'}
       style={HEADER_STYLE}
     >
-      {homeOf !== null && bot ? (
-        <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
+      {bannerBot ? (
+        <BotHomeBanner bot={bannerBot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
       <PaneHeaderButtons
         surface="chat"

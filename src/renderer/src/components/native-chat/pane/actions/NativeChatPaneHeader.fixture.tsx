@@ -147,7 +147,7 @@ function botChatScene(
     side = false,
     older = false,
     name = bot.name,
-    expect = side || older ? 'not rendered' : 'shown'
+    expect = older ? 'not rendered' : 'shown'
   }: BotChatSceneOptions = {}
 ) {
   const ruled = hostId === 'local' || !older
@@ -304,5 +304,6 @@ export const pairedHomeOlderServer = botChatScene(PAIRED_HOST, 720, { older: tru
 
 export const localSideChat = botChatScene('local', 720, { side: true })
 export const pairedSideChat = botChatScene(PAIRED_HOST, 720, { side: true })
+export const pairedSideChatOlderServer = botChatScene(PAIRED_HOST, 720, { side: true, older: true })
 
 export const localSideChatNarrow = botChatScene('local', 300, { side: true, name: LONG_NAME })

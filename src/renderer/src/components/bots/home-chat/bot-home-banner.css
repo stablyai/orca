@@ -23,6 +23,16 @@
   pointer-events: auto;
 }
 
+/* Side chats have extra close and move controls. Center in the space they leave. */
+[data-bot-side-chat] > [data-bot-home-banner] {
+  position: relative;
+  left: auto;
+  translate: none;
+  align-self: flex-start;
+  min-width: 0;
+  margin-left: auto;
+}
+
 div[data-bot-home-banner] {
   cursor: default;
 }
