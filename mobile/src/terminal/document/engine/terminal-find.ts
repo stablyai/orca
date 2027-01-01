@@ -32,7 +32,9 @@ export function attachSearchAddon(
       })
     })
     scope.searchAddon = addon
-  } catch {}
+  } catch {
+    // A failed load leaves find off; the terminal itself still works.
+  }
 }
 
 export function findInTerminal(
@@ -80,7 +82,9 @@ function startFromViewport(term: TerminalDocumentTerminal | null) {
   }
   try {
     term.select(0, term.buffer.active.viewportY, 1)
-  } catch {}
+  } catch {
+    // Without the seed selection the search starts from the top, which is still correct.
+  }
 }
 
 export function clearTerminalFind(scope: TerminalDocumentScope, search: number = scope.findSearch) {
