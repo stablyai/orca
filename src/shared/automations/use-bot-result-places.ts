@@ -84,7 +84,9 @@ export function createBotResultPlacesHook({
     /** Words to look for among channels the bot isn't in, or ''. */
     search: string
   }) {
-    const [asked, setAsked] = useState({ opening: 0, saved })
+    const [opened, setOpened] = useState<{ opening: number; saved: string } | null>(null)
+    // Before the first opening, the saved place as it is now: an editor may read a newer one.
+    const asked = opened ?? { opening: 0, saved }
     const list = useAnswer(
       ask,
       { botId, ...asked },
@@ -98,7 +100,7 @@ export function createBotResultPlacesHook({
       canList && listed !== null && query.length > 1
     )
     return {
-      load: () => setAsked(({ opening }) => ({ opening: opening + 1, saved })),
+      load: () => setOpened({ opening: asked.opening + 1, saved }),
       loading: list.waiting,
       failed: list.failed,
       searching: found.waiting,
@@ -161,6 +163,7 @@ export function createBotResultsHook<Source>(
       ...botResultsView({ ...shown, apps, places, query, asksIssue }),
       query,
       setQuery,
+      asksIssue,
       askIssue,
       load: places.load
     }
