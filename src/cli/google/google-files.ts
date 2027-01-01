@@ -54,6 +54,13 @@ function invalid(message: string): never {
   throw new RuntimeClientError('invalid_argument', message)
 }
 
+/** `--download` saves the whole file via a separate RPC, so `--offset` would be silently ignored. */
+export function assertDriveReadFlags(flags: ReadonlyMap<string, string | boolean>): void {
+  if (flags.has('download') && flags.has('offset')) {
+    invalid('--offset only applies when reading text and cannot be combined with --download.')
+  }
+}
+
 async function body(flags: Flags, cwd: string): Promise<string> {
   return (await readTextOrFileFlag(flags, cwd, 'body', true)) ?? ''
 }
@@ -175,6 +182,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
   },
   'drive read': async ({ flags, client, json, cwd }) => {
     refuseOutWithoutDownload(flags)
+    assertDriveReadFlags(flags)
     // `--download <file>`, as gmail and slack read take it; a bare --download after the file works too.
     const download = flags.get('download')
     if (download !== undefined) {
