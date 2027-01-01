@@ -107,7 +107,7 @@ export async function createChatBurst(page, count, offset, prompt) {
       const worktrees = list.result.worktrees
         .filter((worktree) => /\/wt\/wt-\d{4}$/.test(worktree.path))
         .sort((a, b) => (a.path < b.path ? -1 : 1))
-        .slice(skip, skip + total)
+        .slice(skip, skip < 0 && skip + total === 0 ? undefined : skip + total)
       const replies = await Promise.all(
         worktrees.map(async (worktree) => {
           const sessionId = crypto.randomUUID()
@@ -185,6 +185,21 @@ export async function continueAfterRestart(page, burstSessionIds) {
     }
     return { offered: offered.length, outcomes, problems }
   }, burstSessionIds)
+}
+
+/** What makes a refusal count of 0 meaningless: a build without the text it is counted by. */
+export function ownershipRefusalGaps(buildDir) {
+  const mainDir = path.join(buildDir, 'out', 'main')
+  const reported = fs
+    .readdirSync(mainDir, { recursive: true })
+    .some(
+      (name) =>
+        name.endsWith('.js') &&
+        OWNERSHIP_REFUSAL.test(fs.readFileSync(path.join(mainDir, name), 'utf8'))
+    )
+  return reported
+    ? []
+    : ['ownership refusals: the build does not have the message they are counted by']
 }
 
 /** Ownership refusals anywhere the copy logs them: its stderr and the trace logs under user data. */

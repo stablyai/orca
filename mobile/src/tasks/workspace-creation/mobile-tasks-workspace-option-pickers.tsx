@@ -1,60 +1,45 @@
-import { branchRefLabels, branchRefLabel } from '../../../../src/shared/git/refs/branch-ref-label'
+import { branchRefLabels, branchRefLabel } from '#shared/git/refs/branch-ref-label'
 import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
+import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
-import { TextField } from '../../components/composer-input/TextField'
-import { Search, Pencil } from 'lucide-react-native'
+import { View, Text, Pressable } from 'react-native'
+import { Pencil } from 'lucide-react-native'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../task-list/mobile-tasks-options'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 export function renderMobileTasksWorkspaceBaseBranchPicker(model: WorkspaceCreationSheetsModel) {
   const {
     clearWorkspaceBaseBranch,
-    colors,
-    composerInputStyles,
+    form,
     selectWorkspaceBaseBranch,
-    setShowWorkspaceBaseBranchPicker,
-    setWorkspaceBaseBranchQuery,
-    showWorkspaceBaseBranchPicker,
     styles,
     t,
     taskUiReady,
-    workspaceBaseBranch,
-    workspaceBaseBranchError,
-    workspaceBaseBranchLoading,
-    workspaceBaseBranchQuery,
-    workspaceBaseBranchResults,
-    workspaceCreateDraft
+    updateForm
   } = model
-  const labels = branchRefLabels(workspaceBaseBranchResults.map((branch) => branch.refName))
+  const labels = branchRefLabels(form.baseBranchResults.map((branch) => branch.refName))
   return (
     <BottomDrawer
-      visible={taskUiReady && workspaceCreateDraft != null && showWorkspaceBaseBranchPicker}
-      onClose={() => setShowWorkspaceBaseBranchPicker(false)}
+      visible={form.target != null && form.showBaseBranchPicker}
+      onClose={() => updateForm({ showBaseBranchPicker: false })}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
       <View>
-        <View style={styles.sheetHeader}>
-          <Text style={styles.sheetTitle}>
-            {t('tasks.workspaceOptionPickers.baseBranchTitle', 'Start From')}
-          </Text>
-          <Text style={styles.sheetSubtitle}>
-            {t(
-              'tasks.workspaceOptionPickers.baseBranchSubtitle',
-              'Pick an existing branch or ref.'
-            )}
-          </Text>
-        </View>
+        <SheetHeader
+          title={t('tasks.workspaceOptionPickers.baseBranchTitle', 'Start From')}
+          onClose={() => updateForm({ showBaseBranchPicker: false })}
+        />
+        <Text style={styles.sheetNote}>
+          {t('tasks.workspaceOptionPickers.baseBranchSubtitle', 'Pick an existing branch or ref.')}
+        </Text>
         <View style={styles.pickerStack}>
-          <TextField
-            value={workspaceBaseBranchQuery}
-            onChangeText={setWorkspaceBaseBranchQuery}
+          <MobileSearchField
+            value={form.baseBranchQuery}
+            onChangeText={(baseBranchQuery) => updateForm({ baseBranchQuery })}
             placeholder={t('tasks.workspaceOptionPickers.searchBranches', 'Search branches')}
-            leading={<Search size={16} color={colors.textMuted} />}
-            style={composerInputStyles.filledField}
-            autoCapitalize="none"
-            autoCorrect={false}
           />
           <ListGroup>
             <ListRow
@@ -64,12 +49,12 @@ export function renderMobileTasksWorkspaceBaseBranchPicker(model: WorkspaceCreat
                 'tasks.workspaceOptionPickers.defaultBranchSubtitle',
                 "Use this repository's configured base"
               )}
-              selected={workspaceBaseBranch === null}
+              selected={form.baseBranch === null}
               onPress={() => {
                 clearWorkspaceBaseBranch()
               }}
             />
-            {workspaceBaseBranchResults.map((branch) => (
+            {form.baseBranchResults.map((branch) => (
               <ListRow
                 key={`${branch.refName}:${branch.localBranchName}`}
                 title={labels.get(branch.refName) ?? branchRefLabel(branch.refName)}
@@ -80,20 +65,18 @@ export function renderMobileTasksWorkspaceBaseBranchPicker(model: WorkspaceCreat
                       })
                     : undefined
                 }
-                selected={workspaceBaseBranch?.refName === branch.refName}
+                selected={form.baseBranch?.refName === branch.refName}
                 onPress={() => {
                   selectWorkspaceBaseBranch(branch)
                 }}
               />
             ))}
           </ListGroup>
-          {workspaceBaseBranchLoading ? (
-            <View style={styles.drawerLoadingRow}>
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-            </View>
-          ) : workspaceBaseBranchError ? (
-            <Text style={styles.detailError}>{workspaceBaseBranchError}</Text>
-          ) : workspaceBaseBranchQuery.trim() && workspaceBaseBranchResults.length === 0 ? (
+          {form.baseBranchLoading || (!taskUiReady && form.baseBranchQuery.trim()) ? (
+            <WaitSpinner style={styles.drawerLoadingRow} />
+          ) : form.baseBranchError ? (
+            <Text style={styles.detailError}>{form.baseBranchError}</Text>
+          ) : form.baseBranchQuery.trim() && form.baseBranchResults.length === 0 ? (
             <Text style={styles.detailMuted}>
               {t('tasks.workspaceOptionPickers.noBranches', 'No branches match.')}
             </Text>
@@ -107,32 +90,24 @@ export function renderMobileTasksWorkspaceBaseBranchPicker(model: WorkspaceCreat
 export function renderMobileTasksWorkspaceSparsePicker(model: WorkspaceCreationSheetsModel) {
   const {
     colors,
-    setShowWorkspaceSparsePicker,
-    setWorkspaceSparsePresetId,
-    showWorkspaceSparsePicker,
+    form,
     startEditWorkspaceSparsePreset,
     startNewWorkspaceSparsePreset,
     styles,
     t,
-    taskUiReady,
-    workspaceCreateDraft,
-    workspaceSparsePresetId,
-    workspaceSparsePresets,
-    workspaceSparsePresetsLoaded,
-    workspaceSparsePresetsLoading
+    updateForm
   } = model
   return (
     <BottomDrawer
-      visible={taskUiReady && workspaceCreateDraft != null && showWorkspaceSparsePicker}
-      onClose={() => setShowWorkspaceSparsePicker(false)}
+      visible={form.target != null && form.showSparsePicker}
+      onClose={() => updateForm({ showSparsePicker: false })}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
     >
       <View>
-        <View style={styles.sheetHeader}>
-          <Text style={styles.sheetTitle}>
-            {t('tasks.workspaceOptionPickers.sparseCheckoutTitle', 'Sparse Checkout')}
-          </Text>
-        </View>
+        <SheetHeader
+          title={t('tasks.workspaceOptionPickers.sparseCheckoutTitle', 'Sparse Checkout')}
+          onClose={() => updateForm({ showSparsePicker: false })}
+        />
         <ListGroup>
           <ListRow
             key="full"
@@ -141,18 +116,17 @@ export function renderMobileTasksWorkspaceSparsePicker(model: WorkspaceCreationS
               'tasks.workspaceOptionPickers.fullCheckoutSubtitle',
               'Use the whole repository'
             )}
-            selected={workspaceSparsePresetId === null}
+            selected={form.sparsePresetId === null}
             onPress={() => {
-              setWorkspaceSparsePresetId(null)
-              setShowWorkspaceSparsePicker(false)
+              updateForm({ sparsePresetId: null, showSparsePicker: false })
             }}
           />
-          {workspaceSparsePresets.map((preset) => (
+          {form.sparsePresets.map((preset) => (
             <ListRow
               key={preset.id}
               title={preset.name}
               subtitle={preset.directories.join(', ')}
-              selected={workspaceSparsePresetId === preset.id}
+              selected={form.sparsePresetId === preset.id}
               accessory={
                 <Pressable
                   style={({ pressed }) => [styles.iconActionButton, pressed && pressedStyle]}
@@ -170,8 +144,7 @@ export function renderMobileTasksWorkspaceSparsePicker(model: WorkspaceCreationS
                 </Pressable>
               }
               onPress={() => {
-                setWorkspaceSparsePresetId(preset.id)
-                setShowWorkspaceSparsePicker(false)
+                updateForm({ sparsePresetId: preset.id, showSparsePicker: false })
               }}
             />
           ))}
@@ -179,13 +152,14 @@ export function renderMobileTasksWorkspaceSparsePicker(model: WorkspaceCreationS
         <Pressable
           style={({ pressed }) => [
             styles.inlineSaveButton,
-            !workspaceSparsePresetsLoaded || workspaceSparsePresetsLoading
+            !form.sparsePresetsLoaded || form.sparsePresetsLoading
               ? styles.fieldButtonDisabled
               : undefined,
             pressed && pressedStyle
           ]}
-          disabled={!workspaceSparsePresetsLoaded || workspaceSparsePresetsLoading}
+          disabled={!form.sparsePresetsLoaded || form.sparsePresetsLoading}
           onPress={startNewWorkspaceSparsePreset}
+          accessibilityRole="button"
         >
           <Text style={styles.inlineSaveText}>
             {t('tasks.workspaceOptionPickers.newPreset', 'New preset')}

@@ -1,12 +1,9 @@
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot
-} from '../../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
@@ -14,7 +11,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AcknowledgedWorkspaceSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import type { AppState } from '@/store/types'
-import { isEmptyDefaultWorkspaceSession } from '../../../../shared/workspace-session/workspace-session-empty'
+import { isEmptyDefaultWorkspaceSession } from '#shared/workspace-session/workspace-session-empty'
 import {
   applyMovedInSessionRehydration,
   createBoundedTimerPool
@@ -24,11 +21,11 @@ import {
   type MovedInRuntimeWorkspace
 } from '@/runtime/window-ownership/window-ownership-move-in-detection'
 
-export const DEFAULT_REHYDRATION_RETRY_DELAYS_MS: readonly number[] = [100, 300, 900]
+const DEFAULT_REHYDRATION_RETRY_DELAYS_MS: readonly number[] = [100, 300, 900]
 /** Bounds an unsettled `session:get` to match main's 5 s rehydration barrier TTL. */
-export const DEFAULT_REHYDRATION_REQUEST_TIMEOUT_MS = 5_000
+const DEFAULT_REHYDRATION_REQUEST_TIMEOUT_MS = 5_000
 
-export type WindowOwnershipMoveInRehydratorDeps = {
+type WindowOwnershipMoveInRehydratorDeps = {
   readonly store: {
     getState: () => AppState
     setState?: (patch: Partial<AppState>) => void

@@ -2,19 +2,20 @@ import { codeToTokens, isSupportedLanguage } from '@pierre/highlights/core'
 import darkPlus from '@pierre/highlights/themes/dark-plus'
 import lightPlus from '@pierre/highlights/themes/light-plus'
 import type { Element, ElementContent, Root } from 'hast'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { isMarkdownCarouselLanguage } from '../../../../shared/markdown/markdown-carousel'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isMarkdownCarouselLanguage } from '#shared/markdown/markdown-carousel'
 import {
   ensurePierreHighlightsLoaded,
   isPierreHighlightsReady
 } from '../syntax-highlighting/pierre-highlights-loader'
+import { isChromiumAccessibilityActive } from './chromium-accessibility-state'
 
-export type MarkdownCodeSpan = {
+type MarkdownCodeSpan = {
   text: string
   style?: string
 }
 
-export type MarkdownCodeStyleSpec = {
+type MarkdownCodeStyleSpec = {
   readonly id: number
   readonly light: string | undefined
   readonly dark: string | undefined
@@ -39,8 +40,9 @@ const PLAIN_LANGUAGES = new Set(['', 'plain', 'plaintext', 'text', 'txt'])
 const SPAN_CACHE_MAX_ENTRIES = 256
 const SPAN_CACHE_MAX_CODE_LENGTH = 32_768
 // Fallback DOM-span highlighting creates one <span> per token; cap it when CSS.highlights is unavailable.
-const MAX_DOM_SPAN_HIGHLIGHT_LENGTH = 8_192
-const INDEX_CACHE_MAX_ENTRIES = 64
+export const MAX_DOM_SPAN_HIGHLIGHT_LENGTH = 8_192
+// Retain >64 blocks across virtualized large-preview remounts while maxBytes caps total memory.
+const INDEX_CACHE_MAX_ENTRIES = 256
 const INDEX_CACHE_MAX_BYTES = 16 * 1024 * 1024
 const INDEX_CACHE_MAX_CODE_LENGTH = 2 * 1024 * 1024
 const MAX_TOKENIZED_LINE_LENGTH = 20_000
@@ -149,7 +151,6 @@ export function normalizeMarkdownHighlightLanguage(
     PLAIN_LANGUAGES.has(normalized) ||
     // Why: ansi tokens drop escape bytes, so spans cannot be sliced from the source.
     normalized === 'ansi' ||
-    normalized === 'mermaid' ||
     isMarkdownCarouselLanguage(normalized) ||
     !isSupportedLanguage(normalized)
   ) {
@@ -168,9 +169,11 @@ function isWhitespaceOnly(text: string): boolean {
   return true
 }
 
-/** Check whether CSS Custom Highlight API is available for zero-DOM-span code highlighting. */
+/** Check whether CSS Custom Highlight API is available and cheap for zero-DOM-span code highlighting. */
 export function supportsMarkdownCodeCssHighlights(): boolean {
   return (
+    // Blink's accessibility pass is quadratic in highlight ranges per text node on every frame.
+    !isChromiumAccessibilityActive() &&
     typeof CSS !== 'undefined' &&
     'highlights' in CSS &&
     Boolean(CSS.highlights) &&

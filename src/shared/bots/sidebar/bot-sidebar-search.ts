@@ -2,10 +2,12 @@
 // Case- and accent-insensitive substring or word-prefix matching, with no typo tolerance:
 // in a filter that hides everything else, a near-miss reads as a wrong result.
 
+import { foldSearchText } from '../../locale-lowercase-index'
+
 export type BotSearchRange = { start: number; end: number }
 
 /** Text folded for matching, with each folded unit's source span; null spans mean the same offsets. */
-export type FoldedBotSearchText = {
+type FoldedBotSearchText = {
   folded: string
   starts: readonly number[] | null
   ends: readonly number[] | null
@@ -19,6 +21,7 @@ const COMBINING_MARK = /\p{M}/u
 const OPTIONAL_MARKS =
   /(?=[\p{Diacritic}\p{Script=Inherited}\p{Script=Arabic}\p{Script=Hebrew}\u0901\u0902])\p{M}/gu
 const STARTS_KANA = /^[\p{Script=Hiragana}\p{Script=Katakana}]/u
+const HALFWIDTH_KANA_BASE = /[\uff66-\uff9d]/u
 // On kana the voicing marks spell the word: バス is bus, パス is pass.
 const OPTIONAL_KANA_MARKS = new RegExp(String.raw`(?![\u3099\u309a])${OPTIONAL_MARKS.source}`, 'gu')
 // The lookahead skips ranges without marks, only to save time: \p{M} is slow to test on every letter.
@@ -97,9 +100,14 @@ function sourceRange(text: FoldedBotSearchText, start: number, end: number): Bot
   return { start: text.starts[start]!, end: text.ends[end - 1]! }
 }
 
-// A mark NFC could not compose (カ゚) still belongs to its kana, so a match cannot end before it.
+// Voicing marks that remain separate after folding still belong to their kana.
 function endsBeforeKanaMark(folded: string, end: number): boolean {
-  return folded[end] === '\u3099' || folded[end] === '\u309a'
+  const next = folded[end]
+  return (
+    next === '\u3099' ||
+    next === '\u309a' ||
+    ((next === '\uff9e' || next === '\uff9f') && HALFWIDTH_KANA_BASE.test(folded[end - 1] ?? ''))
+  )
 }
 
 function indexOfWhole(folded: string, part: string): number {
@@ -177,15 +185,44 @@ export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearc
   )
 }
 
-function foldWithoutMarks(text: string): string {
+function foldWithoutMarks(text: string, phrase?: string): string {
   if (PLAIN_ASCII.test(text)) {
-    return text.toLowerCase()
+    return phrase ?? text.toLowerCase()
   }
   return text.normalize('NFD').replace(MARKS, '').toLowerCase().replaceAll('ς', 'σ')
 }
 
-/** Texts folded by earlier queries; `words` only for those that passed a query's quick check. */
-export type BotSearchFolds = Map<string, { withoutMarks: string; words?: FoldedWords }>
+type BotSearchFold = { phrase?: string; withoutMarks?: string; words?: FoldedWords }
+
+/** One entry per source text in this tree, independent of the number of queries. */
+export type BotSearchFolds = Map<string, BotSearchFold>
+
+function botSearchFold(text: string, folds: BotSearchFolds): BotSearchFold {
+  let fold = folds.get(text)
+  if (!fold) {
+    fold = {}
+    folds.set(text, fold)
+  }
+  return fold
+}
+
+/** Rank equivalent spellings together before word matches can fill the chat result limit. */
+export function botSearchPhraseMatcher(
+  query: string,
+  folds: BotSearchFolds
+): ((text: string) => boolean) | null {
+  const needle = foldSearchText(query.trim()).normalize('NFC')
+  if (!needle) {
+    return null
+  }
+  return (text) => {
+    const fold = botSearchFold(text, folds)
+    fold.phrase ??= PLAIN_ASCII.test(text)
+      ? text.toLowerCase()
+      : foldSearchText(text).normalize('NFC')
+    return indexOfWhole(fold.phrase, needle) !== -1
+  }
+}
 
 /** Whether `query` matches a text. Finding words is slow, so a text missing one of them skips it. */
 export function botSearchTextMatcher(
@@ -198,11 +235,8 @@ export function botSearchTextMatcher(
   }
   const needed = parsed.tokens.map(({ token }) => foldWithoutMarks(token))
   return (text) => {
-    let fold = folds.get(text)
-    if (!fold) {
-      fold = { withoutMarks: foldWithoutMarks(text) }
-      folds.set(text, fold)
-    }
+    const fold = botSearchFold(text, folds)
+    fold.withoutMarks ??= foldWithoutMarks(text, fold.phrase)
     const { withoutMarks } = fold
     if (!needed.every((word) => withoutMarks.includes(word))) {
       return false
@@ -222,7 +256,7 @@ export function matchBotSearchText(text: string, query: string): BotSearchRange[
 }
 
 /** Sorted, with overlapping or touching ranges joined, for marking. */
-export function mergeBotSearchRanges(ranges: readonly BotSearchRange[]): BotSearchRange[] {
+function mergeBotSearchRanges(ranges: readonly BotSearchRange[]): BotSearchRange[] {
   const sorted = [...ranges].sort((left, right) => left.start - right.start)
   const merged: BotSearchRange[] = []
   for (const range of sorted) {
@@ -248,7 +282,7 @@ export type BotSearchMatch<E> = {
   purpose: { text: string; ranges: BotSearchRange[] } | null
 }
 
-export type BotSidebarSearchResult<E> = {
+type BotSidebarSearchResult<E> = {
   /** Name matches, then purpose-only matches, each in the list's own order. */
   matches: BotSearchMatch<E>[]
   /** Paused bots the list leaves out that match by name. */

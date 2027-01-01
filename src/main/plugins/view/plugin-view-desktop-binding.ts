@@ -1,11 +1,11 @@
 import { app, nativeImage, type BrowserWindow } from 'electron'
-import { posix, win32 } from 'node:path'
-import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
+import type { PluginViewRequestBody } from '#shared/plugins/view/plugin-view-protocol'
+import { pluginHostWindowKey, pluginEditorWindowKey } from './plugin-host-window-key'
+import type { PluginViewDesktopDeps } from './plugin-view-desktop'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../../window/app-window-registry'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { setPluginViewForRpc } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import type { PluginService } from '../plugin-service'
 import {
@@ -15,7 +15,26 @@ import {
 import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 
+export function pluginWindowContents(key: string = MAIN_WINDOW_KEY, reveal = false) {
+  const entry = appWindowByKey(key)
+  if (!entry || entry.trust !== 'full' || isAppWindowRendererCrashed(entry)) {
+    throw new Error('Orca cannot reach the owning window.')
+  }
+  if (reveal && key !== MAIN_WINDOW_KEY) {
+    safelyRevealWindow(entry.window)
+  }
+  return entry.window.webContents
+}
+
 const HOST_ACTION_TIMEOUT_MS = 10_000
+
+export function requestPluginHostAction(key: string, body: PluginViewRequestBody) {
+  return requestPluginViewFromRenderer(
+    pluginWindowContents(key, body.kind === 'open-folder-workspace'),
+    body,
+    HOST_ACTION_TIMEOUT_MS
+  )
+}
 
 /** Guest console lines into plugin logs, and `plugins.open` / `plugins.shot` for the desktop
  *  app; a headless serve leaves open and shot refusing. */
@@ -31,91 +50,52 @@ export function bindPluginDesktopViews(
     setPluginHostRendererRequest(null)
     return
   }
-  const ownership = runtime.windowOwnership
-  function contents(key: string = MAIN_WINDOW_KEY, reveal = false) {
-    const entry = appWindowByKey(key)
-    if (!entry || entry.trust !== 'full' || isAppWindowRendererCrashed(entry)) {
-      throw new Error('Orca cannot reach the owning window.')
-    }
-    if (reveal && key !== MAIN_WINDOW_KEY) {
-      safelyRevealWindow(entry.window)
-    }
-    return entry.window.webContents
-  }
   setPluginHostRendererRequest(async (body) => {
-    let key: string = MAIN_WINDOW_KEY
-    if (ownership.hasNonMainOwners()) {
-      if (body.kind === 'open-folder-workspace') {
-        key = ownership.ownerOf(
-          runtime.resolveWorkspaceIdentity(folderWorkspaceKey(body.folderWorkspaceId))
-        )
-      } else if (body.kind === 'open-file') {
-        const target = runtime.peekPublishedWorkspaceFileTarget({
-          workspaceId: body.worktreeId,
-          relativePath: body.relativePath
-        })
-        if (!target) {
-          throw new Error('Orca cannot resolve the workspace for this file.')
-        }
-        const { worktree, executionHostId } = target
-        const path = worktree.path.includes('\\') && !worktree.path.includes('/') ? win32 : posix
-        const filePath = path.join(worktree.path, ...body.relativePath.split(/[\\/]/))
-        const ws = runtime.resolveWorkspaceIdentity(worktree.id, executionHostId)
-        key = ownership.groups.ownerOfFile(ws, { filePath })
-      }
-    }
-    return requestPluginViewFromRenderer(
-      contents(key, body.kind === 'open-folder-workspace'),
-      body,
-      HOST_ACTION_TIMEOUT_MS
-    )
+    const key = pluginHostWindowKey(runtime, body)
+    return requestPluginHostAction(key, body)
   })
   setPluginViewForRpc(async () => {
-    const [{ createPluginViewDesktop }, { isPluginShotWindowShown }, { listPluginsForClients }] =
-      await Promise.all([
-        import('./plugin-view-desktop'),
-        import('./plugin-shot-policy'),
-        import('../discovery/plugin-client-list')
-      ])
-    return createPluginViewDesktop({
-      editorContents: async (filePath, alias) => {
-        if (!ownership.hasNonMainOwners()) {
-          return contents()
-        }
-        const target = runtime.peekPublishedWorkspaceFileTarget({
-          absolutePath: filePath,
-          executionHostId: 'local',
-          alias
-        })
-        if (target === null) {
-          return contents()
-        }
-        if (target === undefined) {
-          throw new Error('Orca cannot resolve the workspace for this file.')
-        }
-        const ws = runtime.resolveWorkspaceIdentity(target.worktree.id, target.executionHostId)
-        const path =
-          alias && relativePathInsideRoot(target.worktree.path, filePath) === null
-            ? alias
-            : filePath
-        return contents(ownership.groups.ownerOfFile(ws, { filePath: path }), true)
-      },
-      rendererContents: () => {
-        const window = getMainWindow()
-        return window && !window.isDestroyed() ? window.webContents : null
-      },
-      windowShown: () => {
-        const window = getMainWindow()
-        return window !== null && isPluginShotWindowShown(window)
-      },
+    const { listPluginsForClients } = await import('../discovery/plugin-client-list')
+    return loadPluginViewDesktop(getMainWindow, {
+      editorContents: async (filePath, alias) =>
+        pluginWindowContents(pluginEditorWindowKey(runtime, filePath, alias), true),
       source: {
         list: () => listPluginsForClients(service),
         findValidPlugin: (pluginKey) => service.findValidPlugin(pluginKey)
       },
-      logsSince: (pluginKey, cursor) => service.getLogsSince(pluginKey, cursor),
-      guestsOf: livePluginFrameGuests,
-      imageFromBitmap: (bitmap, size) => nativeImage.createFromBitmap(bitmap, size),
-      shotScratchRoot: () => app.getPath('temp')
+      logsSince: (pluginKey, cursor) => service.getLogsSince(pluginKey, cursor)
     })
+  })
+}
+
+export async function loadPluginViewDesktop(
+  getMainWindow: () => BrowserWindow | null,
+  deps: Pick<
+    PluginViewDesktopDeps,
+    'source' | 'editorContents' | 'logsSince' | 'assertActive' | 'bindGuest'
+  >
+) {
+  const [{ createPluginViewDesktop }, { isPluginShotWindowShown }] = await Promise.all([
+    import('./plugin-view-desktop'),
+    import('./plugin-shot-policy')
+  ])
+  return createPluginViewDesktop({
+    ...deps,
+    rendererContents: () => {
+      const window = getMainWindow()
+      return window && !window.isDestroyed() ? window.webContents : null
+    },
+    windowShown: () => {
+      const window = getMainWindow()
+      return window !== null && isPluginShotWindowShown(window)
+    },
+    guestsOf: deps.bindGuest
+      ? (key) =>
+          livePluginFrameGuests(key).filter(
+            (guest) => guest.hostWebContents === getMainWindow()?.webContents
+          )
+      : livePluginFrameGuests,
+    imageFromBitmap: (bitmap, size) => nativeImage.createFromBitmap(bitmap, size),
+    shotScratchRoot: () => app.getPath('temp')
   })
 }

@@ -1,13 +1,14 @@
 // The stand-in host's work record: Orca's own BotWorkRecord over a store file beside the stand-in's
 // state, reading workers and workspaces from that state. The `orca` stand-in records starts and
 // answers `bot work`; the thread runner reads the turn note.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { join } from 'node:path'
 import { BotWorkRecord, type BotTurnAddress } from '../../main/bots/work/bot-work-record'
 import { BotWorkStore } from '../../main/bots/work/bot-work-store'
 import { inProcessBotWork } from '../../main/bots/work/bot-work-ops'
-import type { BotWorkListResult } from '../../shared/bots/work/bot-work-list'
+import type { BotWorkListResult } from '#shared/bots/work/bot-work-list'
 import type { BotWorkWorker } from '../../main/bots/work/bot-work-types'
-import type { OrchestrationSessionWorkerState } from '../../shared/orchestration-session-workers'
+import type { OrchestrationSessionWorkerState } from '#shared/orchestration-session-workers'
 import type { EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 import type { StandInWorker } from './bot-orchestration-eval-workers'
 
@@ -23,7 +24,7 @@ const STATES: Record<StandInWorker['state'], OrchestrationSessionWorkerState> = 
 const STARTED_AT = Date.now() - 60 * 60_000
 
 /** The one conversation a scenario's thread is, when it is a connector's (a Slack thread, an issue). */
-export function evalTurnAddress(state: EvalHostState): BotTurnAddress | null {
+function evalTurnAddress(state: EvalHostState): BotTurnAddress | null {
   const bot = state.bots[0]
   return state.conversation && bot
     ? { botId: bot.id, address: { source: state.conversation.source, externalId: 'eval-thread' } }
@@ -130,7 +131,7 @@ export async function recordEvalWorkerStart(
 }
 
 /** `orca bot work list`, as the runtime's bots.work.list answers it. */
-export async function listEvalWork(
+async function listEvalWork(
   record: BotWorkRecord,
   state: EvalHostState
 ): Promise<BotWorkListResult> {
@@ -150,14 +151,14 @@ export async function serveEvalWork(
       return await listEvalWork(record, state)
     case 'bots.work.forget':
       // The runtime knows the turn's conversation from its handover; the stand-in's is its thread.
-      await record.turnNote(EVAL_SESSION, { origin: 'connector' })
+      await record.turnNote(EVAL_SESSION, { origin: 'connector' }, () => BOT_WORK_CHOICE_DEFAULTS)
       return { forgotten: await record.forget(EVAL_SESSION) }
   }
   return undefined
 }
 
 /** The bot conversation's session, as the record names it. */
-export const EVAL_SESSION = 'eval-session'
+const EVAL_SESSION = 'eval-session'
 
 /** Work the bot started before the run, recorded as its turns would have. */
 export async function seedEvalWork(record: BotWorkRecord, state: EvalHostState): Promise<void> {
@@ -184,7 +185,7 @@ export async function evalTurnMessage(
 ): Promise<string> {
   const words = message
   const note = evalTurnAddress(state)
-    ? await record.turnNote(EVAL_SESSION, { origin: 'connector' })
+    ? await record.turnNote(EVAL_SESSION, { origin: 'connector' }, () => BOT_WORK_CHOICE_DEFAULTS)
     : null
   return note ? `${note}\n\n${words}` : words
 }

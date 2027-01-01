@@ -6,7 +6,7 @@ import type {
   ClaudeFullAccessRefusalReason,
   ClaudeSession
 } from '../claude-structured-session-state'
-import { asPlainRecord } from '../../../../shared/validation/plain-record'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export type ClaudeBypassFacts = Partial<
   Pick<
@@ -66,7 +66,7 @@ export function claudeFullAccessRefusalReason(
 }
 
 /** Nothing has said yet whether Claude allows this Full access launch's bypass. */
-export function claudeBypassUnknown(session: ClaudeBypassFacts): boolean {
+function claudeBypassUnknown(session: ClaudeBypassFacts): boolean {
   return (
     session.launchIntent?.permissionMode === 'bypassPermissions' &&
     session.bypassDisabled === undefined &&

@@ -1,4 +1,5 @@
 // Pre-handoff gate: runs the checks a change's paths need, in parallel, printing failures in full.
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
@@ -11,13 +12,10 @@ import {
   readPassHash,
   writePassHash
 } from './check-changed-pass-cache.mjs'
-import {
-  importerPattern,
-  isUnitTestFile,
-  selectImportingTests
-} from './check-changed-direct-tests.mjs'
+import { isUnitTestFile, selectUnitTests } from './check-changed-direct-tests.mjs'
 import { cmdEscapedLength, runMobileTests } from './check-changed-mobile-tests.mjs'
 import { planChangedChecks } from './check-changed-selection.mjs'
+import { isCodeQualityInput, LINTABLE } from './code-quality-inputs.mjs'
 import {
   BUN_PREFERRED_RATCHETS,
   MAIN_BLOCKING_RATCHET_ENV,
@@ -29,7 +27,6 @@ import { hostLeaseDirectory } from '../../typecheck/project-execution/typecheck-
 import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
 import { isRatchetScript } from '../../static-analysis/ratchet-runner/ratchet-script-name.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
-import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
 
 const OUTPUT_TAIL_LINES = 200
 const HEARTBEAT_MS = 60_000
@@ -42,7 +39,6 @@ const MAX_MOBILE_SHELL_PATH_CHARS = 6_000
 const DEFAULT_VITEST_MAX_WORKERS = '2'
 // One gate keeps about 8 cores busy; more at once only slow each other down.
 const CORES_PER_GATE = 8
-const LINTABLE = /\.[cm]?[jt]sx?$/
 
 function parseArgs(argv) {
   const options = {
@@ -88,7 +84,7 @@ function gitShow(root, spec) {
   return result.status === 0 ? result.stdout : null
 }
 
-function resolveMergeBase(root, requested) {
+export function resolveMergeBase(root, requested) {
   for (const candidate of [requested, process.env.ORCA_CODE_QUALITY_BASE, 'origin/main', 'main']) {
     if (!candidate) {
       continue
@@ -158,69 +154,18 @@ export function chunkMobileTestFiles(files, platform = process.platform) {
     : chunkForCommandLine(files)
 }
 
-// Changed tests plus tests that import a changed module; transitive fan-out stays with CI.
-function selectDirectTests(root, related, mobileOnly) {
-  const direct = new Set(related.filter(isUnitTestFile))
-  const sources = related.filter((file) => !isUnitTestFile(file))
-  if (sources.length === 0) {
-    return { files: [...direct], error: null }
-  }
-  const grep = spawnSync(
-    'git',
-    [
-      'grep',
-      '--no-color',
-      '-l',
-      '-z',
-      '-E',
-      '-e',
-      importerPattern(sources),
-      '--',
-      ...(mobileOnly
-        ? [':(glob)mobile/**/*.test.*']
-        : [
-            '*.test.ts',
-            '*.test.tsx',
-            '*.test.mts',
-            '*.test.cts',
-            '*.test.js',
-            '*.test.mjs',
-            '*.test.cjs',
-            '*.test.jsx'
-          ])
-    ],
-    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-  )
-  // Why: status 1 means no match; anything else is a grep failure, so fall back to the import graph.
-  if (grep.status !== 0 && grep.status !== 1) {
-    return {
-      files: null,
-      error: (grep.stderr || grep.error?.message || `git grep exited ${grep.status}`).trim()
-    }
-  }
-  const candidates = (grep.stdout ?? '')
-    .split('\0')
-    .filter((file) => isUnitTestFile(file))
-    .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
-  for (const file of selectImportingTests(sources, candidates)) {
-    direct.add(file)
-  }
-  return { files: [...direct], error: null }
-}
-
 // Why before importing @orca/process-host: its dist is what this builds, and a cache hit skips both.
 function buildWorkspacePackages(root, env) {
-  const pnpm = resolvePnpmCliInvocation()
-  const result = spawnSync(pnpm.command, [...pnpm.prefixArgs, 'run', 'build:packages'], {
+  const script = 'config/scripts/workspace-package-build/build-workspace-packages.mjs'
+  const result = spawnSync(process.execPath, [script], {
     cwd: root,
     env,
     encoding: 'utf8',
-    shell: pnpm.shell,
     windowsHide: true
   })
   if (result.status !== 0) {
     console.error(tail(`${result.stdout ?? ''}${result.stderr ?? result.error?.message ?? ''}`))
-    throw new Error('pnpm run build:packages failed.')
+    throw new Error('Workspace package build failed.')
   }
 }
 
@@ -257,16 +202,12 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       ]
     })
   }
-  const related = plan.unitTests.related.filter((file) => existsSync(path.join(root, file)))
-  const colocated = plan.unitTests.colocated.filter((file) => existsSync(path.join(root, file)))
-  // The root import graph excludes mobile, so --related still needs mobile's direct importers.
-  const selection = selectDirectTests(root, related, transitive)
+  const { related, colocated, explicit, error } = selectUnitTests(root, plan.unitTests, {
+    transitive
+  })
   const isMobile = (file) => file.startsWith('mobile/')
   const rootRelated = related.filter((file) => !isMobile(file) || !isUnitTestFile(file))
-  const useRelated = (transitive || selection.files === null) && rootRelated.length > 0
-  const explicit = [
-    ...new Set([...(selection.files ?? related.filter(isUnitTestFile)), ...colocated])
-  ].sort()
+  const useRelated = (transitive || error !== null) && rootRelated.length > 0
   const rootFiles = (useRelated ? colocated : explicit).filter((file) => !isMobile(file))
   const mobileFiles = explicit.filter(isMobile).map((file) => file.slice('mobile/'.length))
   if (useRelated || rootFiles.length > 0 || mobileFiles.length > 0) {
@@ -312,14 +253,12 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
         }))
       )
     }
-    if (selection.error) {
+    if (error) {
       groups.push([
         {
           label: 'mobile test selection',
           run: () => {
-            throw new Error(
-              `Could not discover mobile tests importing changed files: ${selection.error}`
-            )
+            throw new Error(`Could not discover mobile tests importing changed files: ${error}`)
           }
         }
       ])
@@ -329,7 +268,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       groups
     })
   }
-  if (plan.staticAnalysis) {
+  if (plan.staticAnalysis && files.some(isCodeQualityInput)) {
     tasks.push({
       name: 'changed-code quality',
       steps: [
@@ -339,6 +278,8 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
         ])
       ]
     })
+  }
+  if (plan.staticAnalysis) {
     tasks.push({
       name: 'CI jobs of moved files',
       steps: [
@@ -410,7 +351,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
               ...oxlintTargets(check, files, existing)
             ])
           : {
-              ...step(useBun ? bun() : node, check.args),
+              ...step(useBun ? bun(check.fallback) : node, check.args),
               extraEnv: MAIN_BLOCKING_RATCHETS.has(scriptName(check))
                 ? { ...treeEnv, ...MAIN_BLOCKING_RATCHET_ENV }
                 : treeEnv
@@ -468,18 +409,28 @@ async function acquireGateTurn() {
     return null
   }
   const slots = Math.max(1, Math.floor(availableParallelism() / CORES_PER_GATE))
-  const notice = setInterval(() => {
-    console.log(`Waiting for another check:changed to finish (${slots} run at once on this host)…`)
-  }, 15_000)
-  try {
-    return await acquireHostTypecheckLease({
-      heapGib: 1,
-      budgetGib: slots,
-      leaseDir: hostLeaseDirectory('check-changed')
-    })
-  } finally {
-    clearInterval(notice)
+  const startedAt = performance.now()
+  let lastPosition
+  let nextNotice = startedAt + 15_000
+  const turn = await acquireHostTypecheckLease({
+    heapGib: 1,
+    budgetGib: slots,
+    leaseDir: hostLeaseDirectory('check-changed'),
+    onWait(position, total) {
+      if ((position && position !== lastPosition) || performance.now() >= nextNotice) {
+        const place = position ? ` position ${position} of ${total}` : ''
+        console.log(
+          `check:changed queue${place}, waiting ${seconds(startedAt)} (host limit ${slots})`
+        )
+        lastPosition = position
+        nextNotice = performance.now() + 15_000
+      }
+    }
+  })
+  if (lastPosition !== undefined) {
+    console.log(`check:changed waited ${seconds(startedAt)} in the queue.`)
   }
+  return turn
 }
 
 async function runPool(tasks, concurrency, run) {
@@ -495,37 +446,8 @@ async function runPool(tasks, concurrency, run) {
   return results
 }
 
-export async function main(root, argv) {
-  const startedAt = performance.now()
-  const options = parseArgs(argv)
-  const { ref, mergeBase } = resolveMergeBase(root, options.base)
-  const changed = collectChangedFiles(root, mergeBase)
-  if (changed.length === 0) {
-    console.log(`check:changed: no changes against ${ref}.`)
-    return 0
-  }
-  if (
-    !options.force &&
-    !options.related &&
-    readPassHash(root) === computePassHash(root, mergeBase, changed)
-  ) {
-    console.log('Nothing changed since last passing run.')
-    return 0
-  }
-
-  const turn = await acquireGateTurn()
-  try {
-    return await runChecks(root, { options, ref, mergeBase, startedAt })
-  } finally {
-    turn?.release()
-  }
-}
-
-async function runChecks(root, { options, ref, mergeBase, startedAt }) {
-  // Read after the wait: the tree may have changed in the queue.
-  const files = collectChangedFiles(root, mergeBase)
-  const hash = computePassHash(root, mergeBase, files)
-  const plan = planChangedChecks(files, {
+export function planForFiles(root, files, readVersions) {
+  return planChangedChecks(files, {
     scriptsDir: path.join(root, 'config', 'scripts'),
     listDirectory: (directory) => {
       try {
@@ -534,14 +456,96 @@ async function runChecks(root, { options, ref, mergeBase, startedAt }) {
         return []
       }
     },
-    // Working-tree and merge-base text; null where the file is absent on that side.
-    readVersions: (file) => [
-      existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile()
-        ? readFileSync(path.join(root, file), 'utf8')
-        : null,
-      gitShow(root, `${mergeBase}:${file}`)
-    ]
+    readVersions
   })
+}
+
+function pendingChanges(root, { options, ref, mergeBase }) {
+  const files = collectChangedFiles(root, mergeBase)
+  if (files.length === 0) {
+    console.log(`check:changed: no changes against ${ref}.`)
+    return null
+  }
+  const previous = !options.force && !options.related && readPassHash(root)
+  // A large file list triggers whole-tree formatting. Hash possible immediate runs before planning.
+  const metadataOnly = fitsCommandLine(files) && !files.some((file) => LINTABLE.test(file))
+  const hash = previous || metadataOnly ? computePassHash(root, mergeBase, files) : null
+  if (previous && previous === hash) {
+    console.log('Nothing changed since last passing run.')
+    return null
+  }
+  return { files, hash, metadataOnly }
+}
+
+function inputsStillMatch(root, mergeBase, hash) {
+  return computePassHash(root, mergeBase, collectChangedFiles(root, mergeBase)) === hash
+}
+
+function planChecks(root, mergeBase, files) {
+  // Working-tree and merge-base text; null where the file is absent on that side.
+  return planForFiles(root, files, (file) => [
+    existsSync(path.join(root, file)) && statSync(path.join(root, file)).isFile()
+      ? readFileSync(path.join(root, file), 'utf8')
+      : null,
+    gitShow(root, `${mergeBase}:${file}`)
+  ])
+}
+
+// Formatting and diff checks need no build slot.
+async function metadataPlan(root, { options, mergeBase }, files) {
+  const plan = planChecks(root, mergeBase, files)
+  const { checks, typecheckProjects, unitTests } = plan
+  if (checks.length || typecheckProjects.length || unitTests.colocated.length) {
+    return null
+  }
+  if (!unitTests.related.length) {
+    return plan
+  }
+  // A workflow or JSON file may have direct importers. Discovery errors need the normal fallback.
+  if (options.related) {
+    return null
+  }
+  const { explicit, error } = selectUnitTests(root, unitTests)
+  if (error !== null || explicit.length) {
+    return null
+  }
+  const { workspacePackagesCurrent } =
+    await import('../../workspace-package-build/build-workspace-packages.mjs')
+  if (!workspacePackagesCurrent(root)) {
+    return null
+  }
+  return { ...plan, unitTests: { related: [], colocated: [] } }
+}
+
+export async function main(root, argv) {
+  const startedAt = performance.now()
+  const options = parseArgs(argv)
+  const context = { options, startedAt, ...resolveMergeBase(root, options.base) }
+  const initial = pendingChanges(root, context)
+  if (!initial) {
+    return 0
+  }
+  const plan = initial.metadataOnly ? await metadataPlan(root, context, initial.files) : null
+  if (plan && inputsStillMatch(root, context.mergeBase, initial.hash)) {
+    const status = await runChecks(root, context, initial, plan)
+    if (status !== null) {
+      return status
+    }
+  }
+  const turn = await acquireGateTurn()
+  try {
+    // Edits, reverts or a passing run in this checkout can all arrive during the wait.
+    const current = turn || initial.metadataOnly ? pendingChanges(root, context) : initial
+    return current ? await runChecks(root, context, current) : 0
+  } finally {
+    turn?.release()
+  }
+}
+
+async function runChecks(root, { options, ref, mergeBase, startedAt }, change, preparedPlan) {
+  const { files } = change
+  const hash = change.hash ?? computePassHash(root, mergeBase, files)
+  const plan = preparedPlan ?? planChecks(root, mergeBase, files)
   const env = {
     ...process.env,
     ORCA_BACKGROUND_LAUNCH: '1',
@@ -565,7 +569,12 @@ async function runChecks(root, { options, ref, mergeBase, startedAt }) {
   const { resolvePinnedBunExecutable } =
     await import('../../tool-invocation/pinned-bun-executable.mjs')
   let resolvedBun
-  const bun = () => (resolvedBun ??= resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun')
+  const bun = (fallback) => {
+    if (resolvedBun === undefined) {
+      resolvedBun = resolvePinnedBunExecutable(root, runProcessSync)
+    }
+    return resolvedBun ?? (fallback === 'node' ? process.execPath : 'bun')
+  }
   const ratchetCount = plan.checks.filter((check) => isRatchetScript(scriptName(check))).length
   const tasks = buildTasks(root, plan, {
     treeEnv: await ratchetTreeEnv(root, ratchetCount),
@@ -610,6 +619,11 @@ async function runChecks(root, { options, ref, mergeBase, startedAt }) {
       `\n✗ ${failed.length} of ${results.length} check(s) failed in ${seconds(startedAt)}: ${failed.map((result) => result.task.name).join(', ')}`
     )
     return 1
+  }
+  // An edit during file-only checks can add tests or a build. Replan under the normal queue.
+  if (preparedPlan && !inputsStillMatch(root, mergeBase, hash)) {
+    console.log('Files changed during preflight. Checking the updated diff.')
+    return null
   }
   writePassHash(root, hash)
   console.log(`✓ ${results.length} check(s) passed in ${seconds(startedAt)}.`)

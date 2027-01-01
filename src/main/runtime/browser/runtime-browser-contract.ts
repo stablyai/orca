@@ -30,6 +30,19 @@ import type { ClientHostedBrowserRowPublisher } from './client-pages/client-host
 import type { ServeBrowserTabs } from './headless/serve-browser-tabs'
 import type { RuntimeBrowserHostBindings } from './installation/runtime-browser-host-bindings'
 
+export type BrowserRowBridge = Pick<
+  AgentBrowserBridge,
+  | 'tabList'
+  | 'tabWorktreeIds'
+  | 'getRegisteredTabs'
+  | 'isListedServerPopupPage'
+  | 'hasListedServerPopupPages'
+  | 'closePopupPage'
+  | 'getPageNavigationState'
+  | 'getRemoteTabFaviconUrl'
+  | 'getPageRowFields'
+>
+
 /** Browser pages, their rows, and the hosts that run them. */
 export type RuntimeBrowser = {
   readonly heldPageStarts: HeldPageStarts
@@ -42,7 +55,7 @@ export type RuntimeBrowser = {
   readonly clientBrowserPageSaves: ClientHostedBrowserPageSaves
   readonly headlessBrowserTabRows: HeadlessBrowserTabRows
   readonly headlessBrowserTabs: HeadlessBrowserTabReconciliation
-  readonly agentBrowserBridge: AgentBrowserBridge | null
+  readonly agentBrowserBridge: BrowserRowBridge | null
   readonly offscreenBrowserBackend: BrowserBackend | null
   readonly readBrowserTabLiveRow: (
     browserTabId: string,
@@ -100,34 +113,3 @@ export type RuntimeBrowserDeps = {
   >
   workspaceCreation: Late<WorkspaceCreations, 'forgetWorktreeCreate'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_BROWSER_API = [
-  'browserRpcRouting',
-  'createOwnListBrowserTab',
-  'describeClientHostedBrowserPage',
-  'emulatorPortsWatchedBy',
-  'ensureAgentBrowserBridge',
-  'flushBrowserMetadataChanges',
-  'getAgentBrowserBridge',
-  'getBrowserRemoteViewerPages',
-  'getEmulatorBridge',
-  'getOffscreenBrowserBackend',
-  'listClientHostedBrowserRows',
-  'notifyBrowserPageList',
-  'notifyBrowserProfilesChanged',
-  'rehydrateClientHostedBrowserPages',
-  'releaseRemovedWorktreeHostSessions',
-  'republishClientHostedBrowserRows',
-  'retireRuntimeOwnedBrowserSessionTab',
-  'serveBrowserPageNavigated',
-  'serveBrowserTabs',
-  'setAgentBrowserBridge',
-  'setAgentBrowserBridgeLoader',
-  'setBrowserTabLiveRowReader',
-  'setEmulatorBridge',
-  'setEmulatorBridgeLoader',
-  'setOffscreenBrowserBackend',
-  'showServerPagePopupToClient',
-  'windowBrowserPageChanged'
-] as const

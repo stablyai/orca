@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { LayoutRectangle } from 'react-native'
 
 /** Where a row sits in the queue's scroll content: rows stack in order, so it starts below those before it. */
-export function queuedRowFrame(
+function queuedRowFrame(
   messageIds: readonly string[],
   heights: ReadonlyMap<string, number>,
   targetId: string | null
@@ -27,7 +27,7 @@ export function queuedRowFrame(
 }
 
 /** How long a requested row waits for its own fresh height before the list settles on the heights it has. */
-export const QUEUED_ROW_SHOW_SETTLE_MS = 300
+const QUEUED_ROW_SHOW_SETTLE_MS = 300
 
 type ShowRow = (row: LayoutRectangle) => void
 

@@ -4,7 +4,7 @@ import {
   ARTIFACT_MAX_REQUEST_BYTES,
   artifactContentByteLength,
   artifactWriteRequestByteLength
-} from '../../shared/artifacts/artifacts'
+} from '#shared/artifacts/artifacts'
 import type { ArtifactWriteBody } from './artifact-cloud-request'
 import type { ArtifactShareScope } from './artifact-share-record-store'
 

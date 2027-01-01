@@ -1,24 +1,19 @@
 // A webhook automation's setup card in its chat: its link to copy, the key and a sample call a tap away. Drawn in place of the saved row, so the URL is never folded away.
 import { useContext, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
-import {
-  webhookAdapterName,
-  webhookStatusFact
-} from '../../../../../../src/shared/bots/connectors/webhook-card-view'
-import type { WebhookAdapterId } from '../../../../../../src/shared/connector-webhook-contract'
+import { webhookAdapterName, webhookStatusFact } from '#shared/bots/connectors/webhook-card-view'
+import type { WebhookAdapterId } from '#shared/connector-webhook-contract'
 import { webhookSample, WEBHOOK_WRITE } from '../../../../bots/webhooks/mobile-webhook-operations'
 import {
   webhookErrorMessage,
+  webhookIsGone,
   webhookReplyErrorCode,
   type WebhookErrorCode
 } from '../../../../bots/webhooks/mobile-webhook-copy'
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { copyPhoneWebhookUrl } from '../../../../bots/webhooks/mobile-webhook-url-copy'
-import {
-  BOT_CATALOG_CHANGE_KINDS,
-  BOT_CHANGE_KINDS
-} from '../../../../../../src/shared/bots/core/bot-change-scope'
+import { BOT_CATALOG_CHANGE_KINDS, BOT_CHANGE_KINDS } from '#shared/bots/core/bot-change-scope'
 import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
@@ -44,6 +39,8 @@ type Hook = {
 
 // Hooks whose URL was copied here this session, so Copied survives the row scrolling away.
 const copiedHooks = new Set<string>()
+
+const holdTimerReads = (): Promise<void> => new Promise(() => {})
 
 export function MobileWebhookSetupCard({
   hookId,
@@ -93,17 +90,13 @@ export function MobileWebhookSetupCard({
     let replied = false
     let gone = false
     let asked = 0
-    const read = (): void => {
+    const read = () => {
       // Only the newest answer counts.
       const ticket = ++asked
-      void webhookCardRead
+      return webhookCardRead
         .request(client, { hookId })
         .then((reply) => {
-          // The host sends this error as the message of a runtime_error.
-          gone =
-            !reply.ok &&
-            (reply.error.code === 'webhook_not_found' ||
-              reply.error.message === 'webhook_not_found')
+          gone = !reply.ok && webhookIsGone(webhookReplyErrorCode(reply.error))
           return webhookCardRead.interpret(reply)
         })
         .then(
@@ -127,6 +120,7 @@ export function MobileWebhookSetupCard({
             if (current && ticket === asked) {
               setReadFailed(true)
             }
+            return gone ? holdTimerReads() : undefined
           }
         )
     }
@@ -209,7 +203,7 @@ export function MobileWebhookSetupCard({
         .then((reply) =>
           reply.ok
             ? { text: t('bots.webhooks.sample.sent', 'Sample call sent'), failed: false }
-            : refusalNote(webhookReplyErrorCode(reply.error.code))
+            : refusalNote(webhookReplyErrorCode(reply.error))
         )
     )
   }

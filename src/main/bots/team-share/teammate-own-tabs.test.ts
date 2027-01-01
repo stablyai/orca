@@ -70,6 +70,47 @@ describe('teammate own tabs', () => {
   // one list, shared. Through the real dispatcher, runtime, chat host and record store.
   afterEach(settleTeammateRig)
 
+  it('keeps concurrent first messages in separate bot chats while a retry retains its own chat', async () => {
+    const r = await rig()
+    const start = async (device: string, newChatId?: string) => {
+      const result = await r.call(
+        device,
+        'bots.session.start',
+        { botId: TEAMMATE.botId, newChatId },
+        device === 'owner-phone' ? 'mobile' : 'runtime'
+      )
+      return z.object({ sessionId: z.string() }).parse(result).sessionId
+    }
+    const empty = await start('owner-desk')
+    const [phone, desk] = await Promise.all([
+      start('owner-phone', 'alpha'),
+      start('owner-desk', 'beta')
+    ])
+    expect(new Set([empty, phone, desk]).size).toBe(3)
+    expect(await start('owner-desk')).toBe(empty)
+    expect(await start('owner-phone', 'alpha')).toBe(phone)
+    expect(await start('mate-desk', 'alpha')).not.toBe(phone)
+
+    // Deleting the reserved chat must let the owner's retry start a fresh live chat.
+    expect(await r.call('owner-desk', 'agentSession.delete', { sessionId: phone })).toMatchObject({
+      outcome: 'deleted'
+    })
+    const replaced = await start('owner-phone', 'alpha')
+    expect(replaced).not.toBe(phone)
+    expect(r.host.deps.store.deletedChats.hasSession(replaced)).toBe(false)
+    expect(r.host.deps.store.getConversation(replaced)).not.toBeNull()
+    expect(await start('owner-phone', 'alpha')).toBe(replaced)
+
+    // Using the reserved chat on desktop must also give the owner's retry a separate chat.
+    await r.host.deps.store.updateRecord(desk, {
+      kind: 'last-turn',
+      lastTurn: { state: 'open', at: 1, prompt: 'desktop turn' }
+    })
+    const afterDesktopUse = await start('owner-desk', 'beta')
+    expect(afterDesktopUse).not.toBe(desk)
+    expect(await start('owner-desk', 'beta')).toBe(afterDesktopUse)
+  })
+
   it('leaves the owner’s Home list byte-identical through a teammate’s reveal, create, close and a restore', async () => {
     const r = await rig()
     await r.reveal('owner-desk', O)
@@ -250,7 +291,7 @@ describe('teammate own surfaces', () => {
 
     // It returns after a host restart still showing the page, as the host before the restart made it.
     const replies = r.stream('mate-desk', 'browser.clientHost.attach', {
-      authorityRuntimeId: r.runtime.getRuntimeId(),
+      authorityRuntimeId: r.runtime.parts.host.getRuntimeId(),
       browserHostClientId: 'mate-desk-host',
       hostCapabilities: [
         BROWSER_HOST_WEBVIEW_CAPABILITY,
@@ -336,7 +377,7 @@ describe('teammate own surfaces', () => {
     placedBy = 'host-before-restart'
   ) {
     return r.stream('mate-desk', 'browser.clientHost.attach', {
-      authorityRuntimeId: r.runtime.getRuntimeId(),
+      authorityRuntimeId: r.runtime.parts.host.getRuntimeId(),
       browserHostClientId: 'mate-desk-host',
       hostCapabilities: [
         BROWSER_HOST_WEBVIEW_CAPABILITY,
@@ -407,7 +448,7 @@ describe('teammate own surfaces', () => {
       await chatTabCommandsSettled()
       const fresh = await rig({ opened: await physicalReload(r) })
       if (rehydrated) {
-        fresh.runtime.rehydrateClientHostedBrowserPages()
+        fresh.runtime.parts.browser.rehydrateClientHostedBrowserPages()
       }
       const K = personWorkspaceKey({
         folderWorkspaceId: fresh.workspace.slice('folder:'.length),
@@ -539,7 +580,7 @@ describe('teammate terminal restart adoption', () => {
     const started: string[] = []
     startTerminalsOnTheHost(r)
     const controller = r.runtime.parts.ptyHost.ptyController!
-    r.runtime.setPtyController({
+    r.runtime.parts.ptyHost.setPtyController({
       ...controller,
       spawn: async (args) => {
         const spawned = await controller.spawn!(args)

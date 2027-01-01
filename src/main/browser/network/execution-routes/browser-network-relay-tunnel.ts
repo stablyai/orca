@@ -12,7 +12,7 @@ import {
 import { BrowserNetworkDeferredSocket } from './browser-network-deferred-socket'
 import type { BrowserNetworkRelayChild } from './browser-network-relay-launch'
 
-export type BrowserNetworkRelayTunnel = {
+type BrowserNetworkRelayTunnel = {
   open(target: BrowserNetworkTunnelOpen): Promise<BrowserNetworkTunnelDuplex>
   /** A deferred socket for `open`, failing loudly once the relay is gone. */
   connect(target: BrowserNetworkTunnelOpen): BrowserNetworkDeferredSocket

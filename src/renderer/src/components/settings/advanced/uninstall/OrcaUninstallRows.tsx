@@ -7,8 +7,8 @@ import type {
   OrcaUninstallPlan,
   OrcaUninstallSimpleEntry,
   OrcaUninstallStep
-} from '../../../../../../shared/uninstall/orca-uninstall-types'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/uninstall/orca-uninstall-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'

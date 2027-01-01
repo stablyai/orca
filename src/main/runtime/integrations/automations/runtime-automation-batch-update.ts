@@ -1,5 +1,6 @@
-import type { AutomationUpdateInput } from '../../../../shared/automations/automation-definition'
-import { botAutomationSetup } from '../../../../shared/bots/settings/bot-agent-setup'
+import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { botAutomationSetup } from '#shared/bots/settings/bot-agent-setup'
 import { assertHostBotsEnabled } from '../../../bots/access/bot-team-policy'
 import type {
   AutomationBatchUpdate,
@@ -114,6 +115,16 @@ export async function updateRuntimeAutomations(
           patch.workspaceId = botAutomationTarget(bot).workspaceId
         }
       } else {
+        if (!isTuiAgent(updates.agentId)) {
+          slots.push({
+            kind: 'error',
+            result: {
+              id,
+              error: new Error('Custom ACP agents are currently supported only on bot automations.')
+            }
+          })
+          continue
+        }
         patch.agentId = updates.agentId
       }
     }

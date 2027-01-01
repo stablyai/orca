@@ -1,11 +1,8 @@
 import type {
   BundledSkillObserved,
   BundledSkillPlan
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
-import type {
-  DiscoveredSkill,
-  SkillDiscoverySource
-} from '../../../../../shared/skills/discovery/skills'
+} from '#shared/skills/bundled/bundled-skill-plan'
+import type { DiscoveredSkill, SkillDiscoverySource } from '#shared/skills/discovery/skills'
 
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'

@@ -2,8 +2,8 @@ import {
   ORCHESTRATION_FLEET_PAGE_MAX,
   projectOrchestrationFleet,
   type FleetDurableWorker
-} from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { resolveFleetWorkerOutcome } from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { resolveFleetWorkerOutcome } from '#shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
 import {
   liveWorkerTerminalAutoReleaseAt,
   type WorkerTerminalListState
@@ -133,12 +133,12 @@ export async function projectWorkerListFleet(
     signal?: AbortSignal
   }
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const now = Date.now()
   const statuses = await confirmRestingAgents(
     runtime,
     rows,
-    runtime.getOrchestrationFleetAgentStatusSnapshot(),
+    runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot(),
     now
   )
   await ensureSessionWorkerRecords(runtime, rows)

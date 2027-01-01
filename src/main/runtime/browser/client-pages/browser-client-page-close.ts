@@ -127,7 +127,7 @@ export async function resolveClientPageToClose(
   return tab ? pages.getPage(tab.browserPageId) : undefined
 }
 
-export async function closeRegisteredBrowserClientPage(
+async function closeRegisteredBrowserClientPage(
   host: BrowserClientPageCloseHost,
   params: PageCloseParams
 ): Promise<{ closed: true } | null> {

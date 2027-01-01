@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -12,18 +12,18 @@ import { StructuredAgentSessionLaunchContinuationOnce } from '../../../agent-ses
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createRestTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
 import { agentSessionRecordFixture } from '../../../../native-chat/testing/agent-session-record-test-fixture'
-import { agentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { SELF_WAKE_FALLBACK_MS } from './chat-worker-background-wake'
-import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { BACKGROUND_WAKE_SENDER } from '#shared/orchestration/mailbox/background-wake-sender'
 import { observeWorker } from './worker-presence-report'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import {
   chatPaneKey,
   structuredAgentSessionTabId
-} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-session/view/structured-agent-session-projection'
 
 const PANE = 'tab_worker:11111111-1111-4111-8111-111111111111'
 const HANDLE = 'term_worker'
@@ -403,6 +403,7 @@ describe('a worker waiting on its own background task', () => {
               reportRestingPane: async () => {}
             }),
             reportUnconfirmedStart: async () => {},
+            observeAgentExit: () => {},
             notifyOffersChanged: () => {}
           }).reportOnce()
         const successor = '33333333-3333-4333-8333-333333333333'

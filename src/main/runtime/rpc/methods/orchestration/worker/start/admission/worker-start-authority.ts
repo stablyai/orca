@@ -5,7 +5,7 @@ import { selectExistingWorkerStartRun } from './worker-start-run-authority'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { OrchestrationEntryCaller } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import type {
   DispatchContextRow,
   RunRow,
@@ -14,7 +14,7 @@ import type {
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { resolveDispatchCreator } from '../../../runs/dispatch-creator'
 import { createBoundRun } from '../../../runs/runs'
-import { ROOT_DISPATCH_DEPTH } from '../../../../../../../../shared/orchestration/workers/nested-worker-depth'
+import { ROOT_DISPATCH_DEPTH } from '#shared/orchestration/workers/nested-worker-depth'
 import { readCustodyCohort } from '../../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import { createHelperStartScope } from './helper-start-scope'
 import { requireOrchestrationAdmission } from '../../../../../../orchestration/addressing/orchestration-admission'
@@ -35,7 +35,7 @@ export function resolveWorkerStartRun(
     taskReferences: readonly string[]
   }
 ): { bindRun: () => WorkerStartRunBinding; helperCreator?: DispatchContextRow } {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const coordinator = args.coordinator
   const coordinated = coordinator ? db.runs.getCurrentRunForCoordinator(coordinator) : undefined
   let dispatchCreator: ReturnType<typeof resolveDispatchCreator> | undefined
@@ -146,7 +146,7 @@ export function qualifyLiveWorkerFollowUp(
   runId: string,
   followUp: Parameters<ReturnType<typeof createWorkerFollowUpQualification>>[1]
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   return requireOrchestrationAdmission(
     createWorkerFollowUpQualification({
       coordinated: () =>
@@ -159,7 +159,7 @@ export function qualifyLiveWorkerFollowUp(
       cohort: (incarnation, host) => readCustodyCohort(db, incarnation, host),
       caller: () =>
         liveDispatchCreatorEvaluation(db, resolveDispatchCreator(runtime, from, session)),
-      maxDepth: () => runtime.getNestedWorkerMaxDepth()
+      maxDepth: () => runtime.parts.orchestration.getNestedWorkerMaxDepth()
     })(runId, followUp)
   )
 }

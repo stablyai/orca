@@ -99,7 +99,7 @@ export async function sweepAcpTextTaskHomes(
   )
 }
 
-export type AcpTextTaskLaunch = {
+type AcpTextTaskLaunch = {
   /** The prepared launch; null when the task's home declines to run it. */
   prepare(
     invocation: AcpLaunchInvocationDeps,

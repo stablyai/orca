@@ -6,6 +6,8 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
+  type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type { OtherWindowTabOverview } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -23,21 +25,39 @@ import type {
   LayoutTab,
   WorkspaceLayout
 } from '../../../shared/workspace-layout/workspace-layout-model'
+import { shownFileExecutionHostId } from '#shared/workspace-layout/editor-tabs/workspace-layout-tab-host'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { fileBaseName } from '../files/file-paths'
 
 export type WorkspaceTabOverviewEntry = Omit<OtherWindowTabOverview, 'windowKey'>
 
+function shownFileLocation(
+  tab: LayoutTab,
+  workspace: WorkspaceLayout,
+  workspaceKey: string,
+  hostId: ExecutionHostId
+): { filePath?: string; fileHostId?: ExecutionHostId } {
+  const file = editorTabFile(workspace, tab.entityId)
+  // A diff tab has no file record, only a view.
+  const viewFile = workspace.editorViews?.[tab.id]?.file
+  const filePath = file?.filePath ?? viewFile?.filePath
+  const shownFile = viewFile ?? file
+  const fileHostId = shownFile && shownFileExecutionHostId(shownFile, workspaceKey, hostId)
+  return { ...(filePath ? { filePath } : {}), ...(fileHostId ? { fileHostId } : {}) }
+}
+
 function resolveTabTitle(
   tab: LayoutTab,
   workspace: WorkspaceLayout,
   workspaceKey: string,
-  partition: LoadedWorkspaceLayoutRead
+  partition: LoadedWorkspaceLayoutRead,
+  hostId: ExecutionHostId
 ): {
   title: string
   secondaryText?: string
   filePath?: string
+  fileHostId?: ExecutionHostId
   url?: string
   faviconUrl?: string | null
   pageId?: string
@@ -84,13 +104,14 @@ function resolveTabTitle(
   return {
     title,
     ...(file?.relativePath ? { secondaryText: file.relativePath } : {}),
-    ...(file?.filePath ? { filePath: file.filePath } : {})
+    ...shownFileLocation(tab, workspace, workspaceKey, hostId)
   }
 }
 
 export type WorkspaceTabOverviewOptions = {
   readonly reportedEditorFilesForGroup?: (
-    groupId: string
+    groupId: string,
+    shownAs?: WorkspaceIdentity
   ) => Readonly<Record<string, ReportedEditorFile>> | undefined
 }
 
@@ -146,7 +167,7 @@ export function buildWorkspaceTabOverview(
       if (!tab) {
         continue
       }
-      const details = resolveTabTitle(tab, workspace, workspaceKey, partition)
+      const details = resolveTabTitle(tab, workspace, workspaceKey, partition, hostId)
       const isDirty = resolveTabDirty(tab, workspace, workspaceKey, partition, reportedEditorFiles)
       const focusedAt = lastFocused?.[tab.id]
       out.push({
@@ -169,11 +190,15 @@ export function buildWorkspaceTabOverview(
 
 const EMPTY_GROUP_MAP: ReadonlyMap<string, string> = new Map()
 
-/** Tabs of split workspaces and other windows' bot claims that live outside `askingWindowKey`. */
+/**
+ * Tabs of split workspaces and other windows' bot claims that live outside `askingWindowKey`.
+ * `alsoIn` adds workspaces another window shows whole, which the tab switcher does not list.
+ */
 export function listOtherWindowTabsOf(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
-  askingWindowKey: string
+  askingWindowKey: string,
+  alsoIn: readonly WindowWorkspaceRef[] = []
 ): OtherWindowTabOverview[] {
   const botWindowKeys = new Set<string>()
   for (const [windowKey, claims] of state.claimsByWindow) {
@@ -181,10 +206,15 @@ export function listOtherWindowTabsOf(
       botWindowKeys.add(windowKey)
     }
   }
-  if (state.appliedGroups.size === 0 && botWindowKeys.size === 0) {
-    return []
-  }
   const workspaces = new Set<WorkspaceIdentity>(state.appliedGroups.keys())
+  const named = new Set(
+    alsoIn.map(({ hostId, workspaceKey }) => workspaceIdentityOf(hostId, workspaceKey))
+  )
+  for (const ws of named) {
+    if ((state.applied.get(ws) ?? MAIN_WINDOW_KEY) !== askingWindowKey) {
+      workspaces.add(ws)
+    }
+  }
   if (botWindowKeys.size > 0) {
     for (const [ws, owner] of state.applied) {
       if (botWindowKeys.has(owner) && state.claimByWorkspace.get(ws)?.startsWith('bot:')) {
@@ -199,17 +229,21 @@ export function listOtherWindowTabsOf(
     const workspaceKey = getWorktreeIdFromHostIdentity(ws)
     const readReported = ports.layout.reportedEditorFiles
     const getWindowId = ports.windows.getWindowId
-    const entries = ports.layout.readWorkspaceTabOverview?.(
-      ws,
-      readReported && getWindowId
+    const entries = ports.layout.readWorkspaceTabOverview?.(ws, {
+      isNamed: named.has(ws),
+      ...(readReported && getWindowId
         ? {
-            reportedEditorFilesForGroup: (groupId) => {
-              const windowId = getWindowId(claimedGroups.get(groupId) ?? wsOwner)
+            reportedEditorFilesForGroup: (groupId, shownAs = ws) => {
+              const windowId = getWindowId(
+                state.appliedGroups.get(shownAs)?.get(groupId) ??
+                  state.applied.get(shownAs) ??
+                  MAIN_WINDOW_KEY
+              )
               return windowId !== null ? readReported(workspaceKey, windowId) : undefined
             }
           }
-        : undefined
-    )
+        : {})
+    })
     if (entries) {
       for (const entry of entries) {
         const ownerWindowKey = claimedGroups.get(entry.groupId) ?? wsOwner

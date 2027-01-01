@@ -8,7 +8,8 @@ import { forgetGiteaHeadFilterSupport } from './pull-request-head-filter'
 import { _resetGiteaPullRequestScanCache } from './pull-request-scan-cache'
 import type * as RepositoryRef from './repository-ref'
 
-const { repo } = vi.hoisted(() => ({
+const { repo, getReviewBranchSource } = vi.hoisted(() => ({
+  getReviewBranchSource: vi.fn(),
   repo: {
     host: 'gitea.example',
     owner: 'team',
@@ -19,11 +20,7 @@ const { repo } = vi.hoisted(() => ({
   }
 }))
 
-vi.mock('../github/client/lookup/tracked-upstream-branch', () => ({
-  getReviewBranchSource: async () => ({
-    urls: ['https://gitea.example/team/repo.git', 'https://gitea.example/me/repo.git']
-  })
-}))
+vi.mock('../github/client/lookup/tracked-upstream-branch', () => ({ getReviewBranchSource }))
 vi.mock('./repository-ref', async (importOriginal) => ({
   ...(await importOriginal<typeof RepositoryRef>()),
   getGiteaRepoRef: async () => repo
@@ -84,7 +81,12 @@ const lookup = async (branch: string) =>
     ?.number ?? null
 
 beforeEach(() => {
+  // With a token set, the read does not start this machine's login shell, which would outlive the file.
+  vi.stubEnv('ORCA_GITEA_TOKEN', 'fixture-token')
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', repo.apiBaseUrl)
+  getReviewBranchSource.mockResolvedValue({
+    urls: ['https://gitea.example/team/repo.git', 'https://gitea.example/me/repo.git']
+  })
 })
 
 afterEach(() => {
@@ -115,6 +117,34 @@ it.each<Server>([
 
   const branches = ['shared', 'from-my-fork', 'done', 'reused', 'unpublished']
   expect(await Promise.all(branches.map(lookup))).toEqual([null, 85, 80, 3, null])
+})
+
+const lookupBeforeCreation = () =>
+  getGiteaPullRequestForBranchOrThrow('/repo', 'from-my-fork', null, null, {
+    creationBaseBranch: 'main'
+  })
+
+it('finds the existing fork PR before creation when Gitea filters only base branches', async () => {
+  serve(
+    [
+      review(90, 'from-my-fork', 'open', 'stranger/repo'),
+      review(85, 'from-my-fork', 'open', 'me/repo')
+    ],
+    { version: '29.0.0+dev-661-gf2968818eb', headFilter: 'base-only' }
+  )
+
+  await expect(lookupBeforeCreation()).resolves.toMatchObject({ number: 85 })
+})
+
+it("ignores a stranger's fork before creation when the push target is unknown or base-only", async () => {
+  const stranger = review(90, 'from-my-fork', 'open', 'stranger/repo')
+  serve([stranger], { version: '29.0.0+dev-661-gf2968818eb', headFilter: 'base-only' })
+
+  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
+  await expect(lookupBeforeCreation()).resolves.toBeNull()
+
+  getReviewBranchSource.mockResolvedValue({ urls: ['https://gitea.example/team/repo.git'] })
+  await expect(lookupBeforeCreation()).resolves.toBeNull()
 })
 
 it('does not keep an empty answer that was read before the PR was created', async () => {

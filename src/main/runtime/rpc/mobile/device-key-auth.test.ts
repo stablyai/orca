@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   encodeDeviceProofMessage,
   type DeviceProofPurpose
-} from '../../../../shared/remote-runtime/pairing/device-key-proof'
+} from '#shared/remote-runtime/pairing/device-key-proof'
 import { DeviceRegistry } from '../server/pairing/device-registry'
 import { isSupersededMobileTokenRow } from '../server/pairing/device-entry'
 import { AccountPhoneSessions } from '../server/pairing/account-phone-sessions'
@@ -16,10 +16,10 @@ import { PairedDeviceRemoval } from '../server/pairing/paired-device-removal'
 import { DEVICE_REGISTRY_FILENAME } from '../server/pairing/mobile-pairing-files'
 import { BotShareDeviceStore } from '../server/pairing/bot-share-device-store'
 import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { SimulatedMobileE2EEV2Peer } from '../../mobile-cloud-relay/testing/simulated-mobile-e2ee-v2-peer'
 import { registerSocketDeviceKey } from '../server/runtime-rpc-device-key-registration'
-import { generateKeyPair } from '../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
+import { generateKeyPair } from '#shared/remote-runtime/e2ee/node/e2ee-crypto'
 import {
   MobileSocketWiring,
   type AuthenticatedMobileSocket,

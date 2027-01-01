@@ -44,7 +44,7 @@ export type ProfileStateDocumentPart = {
   payload: string
 }
 
-export type ProfileStateDocumentSplitPart = ProfileStateDocumentPart & {
+type ProfileStateDocumentSplitPart = ProfileStateDocumentPart & {
   readonly path: readonly string[]
 }
 
@@ -75,17 +75,6 @@ export function splitProfileStateDomainPathParts(
   }
   visit(value, [], depth)
   return parts
-}
-
-/** Depth-first parts whose concatenation reproduces JSON.stringify(value) exactly. */
-export function splitProfileStateDomainValue(
-  value: unknown,
-  depth: number
-): ProfileStateDocumentPart[] {
-  return splitProfileStateDomainPathParts(value, depth).map(({ key, payload }) => ({
-    key,
-    payload
-  }))
 }
 
 /** A stored part with its key already parsed into the object path it sits at. */

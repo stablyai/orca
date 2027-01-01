@@ -4,7 +4,8 @@ import { toast } from 'sonner'
 import { MessageSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
+import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
 import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
 import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
 import {
@@ -13,8 +14,8 @@ import {
 } from '@/components/editor/document-images/useLocalImageSrc'
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keybindingMatchesInput } from '../../../../../../../shared/keybindings/matching-input'
-import type { PanZoomSize } from '../../../../../../../shared/document-preview/pan-zoom-view'
+import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
+import type { PanZoomSize } from '#shared/document-preview/pan-zoom-view'
 import { NATIVE_CHAT_NOTES_MAX_SOURCE_PIXELS } from '../../notes/native-chat-notes-reasons'
 import type { NativeChatFileLinkContext } from '../../../links/actions/native-chat-file-link-context'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from '../native-chat-image-copy'
@@ -345,12 +346,12 @@ export function NativeChatImageGalleryDialog({
                 />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4} className="min-[601px]:hidden">
+            <ImagePreviewTooltipContent side="bottom" sideOffset={4} className="min-[601px]:hidden">
               <span className="flex items-center gap-2">
                 {annotateLabel}
                 <ShortcutKeyCombo size="compact" keys={['C']} />
               </span>
-            </TooltipContent>
+            </ImagePreviewTooltipContent>
           </Tooltip>
         ) : null
       }

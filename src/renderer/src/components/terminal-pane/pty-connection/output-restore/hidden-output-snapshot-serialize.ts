@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { isHostAnsweredSnapshotRetryCause } from '@/runtime/hosted-terminals/snapshots/remote-terminal-snapshot-outcome'
 import { readE2eHiddenSnapshotOverride } from '../instrumentation/e2e-terminal-pty-harness'
 import type { PtyBufferSnapshot } from '../../pty-transport/pty-transport-types'
@@ -47,6 +47,9 @@ export function bindSerializeHiddenOutputSnapshot(
     }
     if (session.canUseMainBufferSnapshot(ptyId)) {
       const snapshot = await window.api.pty.getMainBufferSnapshot(ptyId, opts)
+      if (snapshot?.hostCopyLate) {
+        return { kind: 'retry-worthy', source: 'local' }
+      }
       return snapshot ? { kind: 'snapshot', snapshot } : { kind: 'unavailable' }
     }
     if (

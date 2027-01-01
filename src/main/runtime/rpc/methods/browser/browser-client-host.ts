@@ -52,7 +52,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       if (!clientCapabilities?.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY)) {
         throw new Error('browser_client_host_capability_required')
       }
-      if (params.authorityRuntimeId !== runtime.getRuntimeId()) {
+      if (params.authorityRuntimeId !== runtime.parts.host.getRuntimeId()) {
         throw new BrowserError(
           BROWSER_CLIENT_HOST_AUTHORITY_MISMATCH_CODE,
           BROWSER_CLIENT_HOST_AUTHORITY_MISMATCH_CODE
@@ -79,7 +79,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           fileChannelProtocolVersion: params.fileChannelProtocolVersion,
           teammate: callerScope?.kind === 'bot-share'
         },
-        () => runtime.hostedPageLists.pagesReconciled(pairedDeviceId)
+        () => runtime.parts.tabs.hostedPageLists.pagesReconciled(pairedDeviceId)
       )
       let releaseCommandDelivery = (): void => {}
       let resolveDisconnected = (): void => {}
@@ -106,7 +106,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
         ? AbortSignal.any([signal, initializationLifetime.signal])
         : initializationLifetime.signal
       try {
-        runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
+        runtime.parts.events.subscriptions.register(subscriptionId, cleanup, connectionId)
         signal?.addEventListener('abort', cleanup, { once: true })
         if (signal?.aborted) {
           cleanup()
@@ -132,7 +132,10 @@ export const BROWSER_CLIENT_HOST_METHODS = [
             ? { fileChannelProtocolVersion: handle.lease.fileChannelProtocolVersion }
             : {})
         })
-        if (params.pageCommandProtocolVersion) {
+        const ledger = params.pageCommandProtocolVersion
+          ? registry.requireCommandResultLedger(handle.lease)
+          : undefined
+        if (ledger) {
           releaseCommandDelivery = registry.attachCommandDelivery(
             {
               authorityEpoch: handle.lease.authorityEpoch,
@@ -143,14 +146,17 @@ export const BROWSER_CLIENT_HOST_METHODS = [
             emit
           )
         }
+        const isClosing = (id: string, generation: number) =>
+          ledger?.hasOutstandingPageClose(id, generation) ?? false
         // Adopt surviving client guests before recovery, which only reconciles records the runtime already knows.
         const adoption = await adoptRuntimeBrowserClientPagesFromInventory({
+          isClosing,
           lease: handle.lease,
           authority: registry,
           pages,
-          notifyPageList: (page) => runtime.notifyBrowserPageList(page),
+          notifyPageList: (page) => runtime.parts.browser.notifyBrowserPageList(page),
           resolveExecutionHostKey: (workspaceId) =>
-            runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
+            runtime.parts.browser.browserRpcRouting.executionHostKeyOf(workspaceId),
           signal: initializationSignal
         })
         const modern = handle.lease.hostCapabilities?.includes(
@@ -167,16 +173,17 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           authority: registry,
           pages,
           pagePlacementsAtAttach,
-          notifyPageList: (page) => runtime.notifyBrowserPageList(page),
+          isClosing,
+          notifyPageList: (page) => runtime.parts.browser.notifyBrowserPageList(page),
           releaseUnrecoverablePage: (page) =>
             releaseRuntimeBrowserClientPageRecord(
               pages,
               page.browserPageId,
               page.placement,
-              (...row) => runtime.retireRuntimeOwnedBrowserSessionTab(...row)
+              (...row) => runtime.parts.browser.retireRuntimeOwnedBrowserSessionTab(...row)
             ),
           resolveExecutionHostKey: (workspaceId) =>
-            runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
+            runtime.parts.browser.browserRpcRouting.executionHostKeyOf(workspaceId),
           adoptedPageIds: new Set(adoption.adoptedPageIds),
           claimedPageIds: new Set(adoption.claimedPageIds),
           signal: initializationSignal
@@ -292,7 +299,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       }
       const accepted = pages.updatePageMetadata(params.browserPageId, placement, params)
       if (accepted) {
-        runtime.notifyBrowserPageList(page, 'metadata')
+        runtime.parts.browser.notifyBrowserPageList(page, 'metadata')
       }
       return { accepted }
     }

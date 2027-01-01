@@ -1,8 +1,7 @@
 // Add a tool from the phone: pasting a server URL or start command is the whole job, and the host
 // reads it as the desktop's Add a tool does (bots.tools.add with its source).
 import { useState, type ReactNode } from 'react'
-import { botToolNameFrom, freeBotToolName } from '../../../../src/shared/bot-tools'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { botToolNameFrom, freeBotToolName } from '#shared/bot-tools'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { TextField } from '../../components/composer-input/TextField'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -10,9 +9,11 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { toolChangeErrorText } from '../core/bot-failure-message'
 import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { botToolAdd, type PhoneOwnTool } from './bot-tool-operations'
 import type { ToolsBot } from './bot-tool-words'
+import { useToolAddSend } from './use-tool-add-send'
 
 export function MobileBotAddToolPage(props: {
   client: RpcClient | null
@@ -31,6 +32,7 @@ export function MobileBotAddToolPage(props: {
   const [source, setSource] = useState(props.preset?.source ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const sendAdd = useToolAddSend()
   useBackClaim(() => {
     if (!saving) {
       props.onCancel()
@@ -48,16 +50,17 @@ export function MobileBotAddToolPage(props: {
     }
     setSaving(true)
     setError(null)
-    void botToolAdd
-      .request(
-        props.client,
-        { botId: props.bot.id, source: typed, name },
+    void sendAdd(props.client, botToolAdd.operation.method, typed, (host, writeId) =>
+      botToolAdd.request(
+        host,
+        { botId: props.bot.id, source: typed, name, ...writeId },
         { failWhenDisconnected: true }
       )
+    )
       .then((response) => props.onAdded(botToolAdd.interpret(response).tool))
       .catch((caught: unknown) => {
         setSaving(false)
-        setError(errorMessage(caught))
+        setError(toolChangeErrorText(caught))
       })
   }
   return (
@@ -65,9 +68,15 @@ export function MobileBotAddToolPage(props: {
       <SheetHeader
         title={t('bots.tools.add', 'Add a tool')}
         subtitle={`${botAgentLabel(props.bot.agent)} · ${props.hostName}`}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel, disabled: saving }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onCancel,
+          disabled: saving
+        }}
         trailing={{
           label: t('bots.tools.addButton', 'Add'),
+          symbol: 'check',
           onPress: add,
           disabled: !typed || !props.online,
           busy: saving

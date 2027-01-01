@@ -7,7 +7,7 @@ type SubscriptionEvent =
   | { type: 'error'; code: string; message: string }
   | { type: 'close' }
 
-export const SESSION_TABS_DELTA_OUT_OF_SYNC_ERROR = 'session_tabs_delta_out_of_sync'
+const SESSION_TABS_DELTA_OUT_OF_SYNC_ERROR = 'session_tabs_delta_out_of_sync'
 
 /** Decode deltas before consumers so windows and layout recording see legacy-compatible full frames. */
 export function decodeSessionTabsDeltaEvents(

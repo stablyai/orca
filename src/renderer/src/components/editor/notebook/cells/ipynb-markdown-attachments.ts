@@ -1,6 +1,6 @@
-import { buildImageDataUri } from '../../../../../../shared/file-preview/image-data-uri'
-import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
-import { decodeURIComponentOrOriginal } from '../../../../../../shared/text/lenient-uri-decoding'
+import { buildImageDataUri } from '#shared/file-preview/image-data-uri'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 const ATTACHMENT_PREFIX = 'attachment:'
 

@@ -18,7 +18,8 @@ import { botGroupPeerLine } from '#shared/bots/groups/bot-group-peer-line'
 import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
 import {
   readBotGroupTranscript,
-  reduceBotGroupTranscript
+  reduceBotGroupTranscript,
+  type BotGroupTranscript
 } from '#shared/bots/groups/bot-group-transcript'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -133,15 +134,14 @@ function room(threadId?: string) {
     db.close()
     rmSync(directory, { recursive: true, force: true })
   })
+  const dbs = { getOrchestrationDb: () => db, getExistingOrchestrationDbForReceipts: () => db }
+  const records = { assertEnabled: () => {}, enabled: () => true, list: () => BOTS }
+  const window = { windowOwnership: { isFrozenForQuit: () => false } }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling and room reads use only these runtime ports.
   const runtime = {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDbForReceipts: () => db,
-    bots: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS },
-    notifyBotGroupsChanged: () => {}
+    parts: { bots: { notifyBotGroupsChanged: () => {}, records }, orchestration: dbs, window }
   } as unknown as OrcaRuntimeService
   const members = BOTS.map(({ id }) => ({ botId: id, sessionId: session(id) }))
-  const elsewhere = BOTS.map(({ id }) => ({ botId: id, sessionId: `${session(id)}-main` }))
   const group: BotGroup = {
     id: 'room',
     name: 'Cafe',
@@ -150,7 +150,7 @@ function room(threadId?: string) {
     folder: '/work/cafe',
     folderWorkspaceId: 'folder:cafe',
     createdAt: 0,
-    members: threadId ? elsewhere : members,
+    members: threadId ? members.map((m) => ({ ...m, sessionId: `${m.sessionId}-main` })) : members,
     ...(threadId ? { threads: [{ id: threadId, createdAt: 0, members }] } : {}),
     replyMode: { kind: 'all' }
   }
@@ -229,7 +229,7 @@ function room(threadId?: string) {
         at(),
         at().store.room('room', threadId),
         threadId,
-        at().runtime.bots.list(),
+        at().runtime.parts.bots.records.list(),
         [bot]
       )
       const lines: { text: string }[] = JSON.parse([...contexts.values()][0]!)
@@ -774,14 +774,13 @@ function placedRoom() {
       db.prepare(`INSERT INTO ${table} VALUES (${slots.join()})`).run(...Object.values(row))
     }
   }
+  const read = (kept: BotGroupTranscript | null) =>
+    readBotGroupTranscript(async (query) => cafe.groups.read({ groupId: 'room', ...query }), kept)
   const rows = async () => {
-    const page = await readBotGroupTranscript(
-      async (query) => cafe.groups.read({ groupId: 'room', ...query }),
-      null
-    )
+    const page = await read(null)
     return botGroupRoomTimeline(page.messages, page.replies).map(({ id }) => id)
   }
-  return { cafe, rows, shown }
+  return { cafe, read, rows, shown }
 }
 
 it('shows rows of the release before in their order, and what ends since below them', async () => {
@@ -797,6 +796,14 @@ it('shows rows of the release before in their order, and what ends since below t
   expect(await rows()).toEqual([...before, late, read])
   await resumeBotGroupReplies(cafe.restart(), () => true)
   expect(await rows()).toEqual([...before, late, read])
+})
+
+it('reads every answer again for a phone that kept only the newest post', async () => {
+  const { shown, read } = placedRoom()
+  const page = await read(null)
+  const kept = { ...page, messages: page.messages.slice(-1), replies: [] }
+  const next = reduceBotGroupTranscript(kept, { kind: 'recent', page: await read(kept) })!
+  expect(botGroupRoomTimeline(next.messages, next.replies).map(({ id }) => id)).toEqual(shown)
 })
 
 it('moves work that still runs below the answer that led to it, not what had ended', async () => {

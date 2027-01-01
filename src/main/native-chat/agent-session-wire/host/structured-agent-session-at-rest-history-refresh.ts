@@ -64,7 +64,7 @@ export function buildAtRestAuthorityCheck(
 }
 
 export type RefreshOpenAtRestHistoryContext = {
-  tasks?: StructuredAgentSessionTaskQueue
+  tasks?: Pick<StructuredAgentSessionTaskQueue, 'retireIfIdle'>
   clientDelivery?: { childWorkOpen: (id: string) => boolean }
   deps: Pick<
     StructuredAgentSessionConversationOpenDeps,
@@ -155,7 +155,8 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
     runtimeState: NonNullable<RefreshOpenAtRestHistoryContext['runtimeState']> & {
       startFlights: { has: (id: string) => boolean }
     }
-  }
+  },
+  onShown: (sessionId: string) => void
 ) {
   const scheduler = createStructuredAgentSessionAtRestHistoryScheduler({
     logger: () => context().deps.logger,
@@ -201,6 +202,7 @@ export function scheduleOpenStructuredAgentSessionAtRestHistory(
       activeViewers.set(sessionId, tokens)
     }
     tokens.add(token)
+    onShown(sessionId)
     request(sessionId)
   }
   const release = (sessionId: string, token: symbol): void => {

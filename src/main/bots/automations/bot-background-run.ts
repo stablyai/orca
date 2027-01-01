@@ -12,13 +12,13 @@ import type { Delivery } from '../../external-conversations/external-conversatio
 import type { BotRunSend, BotTurnEnd, BotTurnWatch } from '../runs/bot-run-turn-watch'
 
 /** How long a stopped run's turn gets to end before its Stop is asked again. */
-export const BACKGROUND_RUN_STOP_GRACE_MS = 10 * 1000
+const BACKGROUND_RUN_STOP_GRACE_MS = 10 * 1000
 const BACKGROUND_RUN_STOP_LIMIT_MS = 3 * BACKGROUND_RUN_STOP_GRACE_MS
 
 export type BackgroundRunStop = (sessionId: string, signal?: AbortSignal) => Promise<Delivery>
 
 /** Time the host lost during a run past this means it slept (or was stalled) in the run. */
-export const BACKGROUND_RUN_SLEPT_MS = 10 * 1000
+const BACKGROUND_RUN_SLEPT_MS = 10 * 1000
 
 /** The awake-time limit looks again at least this often, so time asleep never counts toward it. */
 const AWAKE_LIMIT_CHECK_MS = 30 * 1000
@@ -315,7 +315,7 @@ export function turnFailed(ended: BotTurnEnd | 'timed_out'): boolean {
 }
 
 /** Stop has a bounded wait. The runners retain session ownership if the host still reports work. */
-export async function stopUntilIdle(
+async function stopUntilIdle(
   host: {
     stopTurn: BackgroundRunStop
     turnRunning: (sessionId: string) => boolean
@@ -335,6 +335,7 @@ export async function stopUntilIdle(
       if (
         'outcome' in end ||
         end.unavailable === 'removed' ||
+        end.unavailable === 'stopped' ||
         end.unavailable === 'edited' ||
         end.unavailable === 'shared'
       ) {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { requireGitOwnerTarget } from './worktree-git-owner-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   installWindowVisibilityInterval,
   isWindowVisible
@@ -11,8 +11,8 @@ import { readSourceControlBranchCompare, type ReviewCompareBase } from './read-b
 import { useWslRefusalRecovery } from './use-refresh-on-host-contact'
 import { useAppStore } from '@/store/index'
 import { createLoadingBranchCompareSummary } from '@/store/slices/editor/git/branch-compare-state'
-import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
-import { shouldClearBranchCompareForMissingBase } from '../../../../../../shared/source-control/decisions/source-control-base-ref-resolution'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import { shouldClearBranchCompareForMissingBase } from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import { slowTaskRequiredIdleMs } from '../../../../lib/source-control/refresh/coalesced-poll-runner'
 import { useBranchCompareRefreshTriggers } from './use-branch-compare-refresh-triggers'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -46,6 +46,7 @@ export function useSourceControlBranchCompare({
   activeWorktreeId,
   worktreePath,
   compareBaseRef,
+  defaultBaseRefPending,
   reviewCompareBase,
   isFolder,
   branchName,
@@ -57,6 +58,7 @@ export function useSourceControlBranchCompare({
   activeWorktreeId: string | null
   worktreePath: string | null
   compareBaseRef: string | null
+  defaultBaseRefPending: boolean
   reviewCompareBase: ReviewCompareBase | null
   isFolder: boolean
   branchName: string
@@ -300,9 +302,10 @@ export function useSourceControlBranchCompare({
   ])
 
   useEffect(() => {
-    // Wait for loaded upstream status before clearing a missing base to avoid flicker.
+    // Reopening the panel can leave upstream status ready while the default is still loading.
     if (
       !activeWorktreeId ||
+      defaultBaseRefPending ||
       !shouldClearBranchCompareForMissingBase({
         isFolder,
         compareBaseRef,
@@ -312,7 +315,7 @@ export function useSourceControlBranchCompare({
       return
     }
     useAppStore.getState().clearGitBranchCompare(activeWorktreeId)
-  }, [activeWorktreeId, compareBaseRef, isFolder, remoteStatus])
+  }, [activeWorktreeId, compareBaseRef, defaultBaseRefPending, isFolder, remoteStatus])
 
   return { refreshBranchCompare, refreshBranchCompareRef }
 }

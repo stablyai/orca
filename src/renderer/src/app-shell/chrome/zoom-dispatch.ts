@@ -1,4 +1,4 @@
-import type { UIZoomDirection } from '../../../../shared/app-lifecycle/windows/ui-zoom-level'
+import type { UIZoomDirection } from '#shared/app-lifecycle/windows/ui-zoom-level'
 
 type TerminalZoomListener = (direction: UIZoomDirection) => void
 

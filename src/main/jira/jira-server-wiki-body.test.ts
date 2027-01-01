@@ -1,10 +1,13 @@
 import { expect, it, vi } from 'vitest'
 
-const { jiraRequest } = vi.hoisted(() => ({ jiraRequest: vi.fn() }))
-vi.mock('./client', () => ({
-  getClients: async () => [
+const { jiraRequest, getClients } = vi.hoisted(() => ({
+  jiraRequest: vi.fn(),
+  getClients: vi.fn(async () => [
     { site: { id: 's', authType: 'server', siteUrl: 'https://jira.example.com/jira' } }
-  ],
+  ])
+}))
+vi.mock('./client', () => ({
+  getClients,
   clearToken: vi.fn(),
   isAuthError: () => false
 }))
@@ -16,6 +19,7 @@ vi.mock('./jira-agile-fields', () => ({
 
 import { getIssueComments } from './jira-issue-comments'
 import { getIssue } from './jira-issue-read'
+import { searchIssues } from './jira-issue-search'
 
 // Bodies as a Jira Data Center site returns them: the stored wiki markup and the HTML it renders.
 const WIKI = `h3. Steps
@@ -132,4 +136,91 @@ it.each([
     renderedFields: { description: html }
   })
   expect((await getIssue('A-1'))?.description).toBe(description)
+})
+
+it('follows a capped Jira Server search page through the last issue', async () => {
+  const issues = Array.from({ length: 73 }, (_, i) => ({ key: `A-${i + 1}` }))
+  jiraRequest.mockImplementation(async (_client, _path, { body }) => {
+    const { startAt, maxResults } = JSON.parse(body)
+    if (startAt === 50 && maxResults === 50) {
+      return { startAt: 50, maxResults: 50, total: 73, issues: issues.slice(50) }
+    }
+    return { startAt: 0, maxResults: 50, total: 73, issues: issues.slice(0, 50) }
+  })
+
+  const keys = (await searchIssues('project = A', 100)).map((issue) => issue.key)
+  expect(keys).toHaveLength(73)
+  expect(keys.slice(49, 51)).toEqual(['A-50', 'A-51'])
+  expect(keys.at(-1)).toBe('A-73')
+})
+
+it('follows a short Jira Cloud search page up to the requested issue limit', async () => {
+  getClients.mockResolvedValueOnce([
+    { site: { id: 'cloud', authType: 'cloud', siteUrl: 'https://team.atlassian.net' } }
+  ])
+  jiraRequest.mockImplementation(async (_client, _path, { body }) => {
+    const { nextPageToken, maxResults } = JSON.parse(body)
+    if (nextPageToken === 'more' && maxResults === 1) {
+      return { issues: [{ key: 'A-2' }], nextPageToken: 'later' }
+    }
+    return { issues: [{ key: 'A-1' }], nextPageToken: 'more' }
+  })
+  expect((await searchIssues('project = A', 2)).map((issue) => issue.url)).toEqual([
+    'https://team.atlassian.net/browse/A-1',
+    'https://team.atlassian.net/browse/A-2'
+  ])
+})
+
+it('keeps the Jira Cloud issues already found when a later page fails, unless the read is strict', async () => {
+  getClients.mockResolvedValue([
+    { site: { id: 'cloud', authType: 'cloud', siteUrl: 'https://team.atlassian.net' } }
+  ])
+  jiraRequest.mockImplementation(async (_client, _path, { body }) => {
+    if (JSON.parse(body).nextPageToken) {
+      throw new Error('Too many requests')
+    }
+    return { issues: [{ key: 'A-1' }], nextPageToken: 'more' }
+  })
+  expect((await searchIssues('project = A', 2)).map((issue) => issue.url)).toEqual([
+    'https://team.atlassian.net/browse/A-1'
+  ])
+  await expect(searchIssues('project = A', 2, 'cloud', undefined, true)).rejects.toThrow(
+    'Too many requests'
+  )
+})
+
+it('keeps the first Jira Cloud page of every site when a later page never answers', async () => {
+  vi.useFakeTimers()
+  try {
+    getClients.mockResolvedValue(
+      ['a', 'b'].map((id) => ({
+        site: { id, authType: 'cloud', siteUrl: `https://${id}.atlassian.net` }
+      }))
+    )
+    jiraRequest.mockImplementation((client, _path, { body, signal }) => {
+      if (client.site.id === 'b') {
+        return Promise.resolve({ issues: [{ key: 'B-1' }], isLast: true })
+      }
+      if (!JSON.parse(body).nextPageToken) {
+        return Promise.resolve({ issues: [{ key: 'A-1' }], nextPageToken: 'more' })
+      }
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason))
+      })
+    })
+
+    const search = searchIssues('project = A', 5, 'all')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect((await search).map((issue) => issue.key).sort()).toEqual(['A-1', 'B-1'])
+
+    const caller = new AbortController()
+    const cancelled = expect(
+      searchIssues('project = A', 5, 'all', caller.signal)
+    ).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.advanceTimersByTimeAsync(0)
+    caller.abort()
+    await cancelled
+  } finally {
+    vi.useRealTimers()
+  }
 })

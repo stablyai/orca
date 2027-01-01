@@ -1,12 +1,12 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
-import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
-import type { LinearIssue } from '../../../../src/shared/linear/issue-types'
-import { resolveComposerManualBranchNameChange } from '../../../../src/shared/new-workspace/composer-branch-selection'
-import { resolveGitHubWorkItemIdentity } from '../../../../src/shared/new-workspace/github-work-item-identity'
-import { getForkPushWarning } from '../../../../src/shared/new-workspace/fork-push-warning'
+import { useCallback, useEffect, useMemo } from 'react'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import { resolveComposerManualBranchNameChange } from '#shared/new-workspace/composer-branch-selection'
+import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
+import { getForkPushWarning } from '#shared/new-workspace/fork-push-warning'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
 import {
   buildGitHubLinkedWorkItem,
   buildGitLabLinkedWorkItem,
@@ -25,47 +25,64 @@ import {
   type ComposerHostedBase
 } from './composer-source-base-resolve'
 import type {
-  ComposerBaseState,
   MobileComposerCreateSelection,
   SmartNameSelection
 } from './mobile-composer-source-types'
-import type { WorkspaceSourceLinkedItem as MobileLinkedWorkItem } from '../../../../src/shared/new-workspace/workspace-source'
-import { useMobileComposerName } from './use-mobile-composer-name'
-import { getBaseResolveError, useForkPushWarning } from './composer-source-copy'
+import {
+  getWorkspaceSourceName,
+  type WorkspaceSourceLinkedItem as MobileLinkedWorkItem
+} from '#shared/new-workspace/workspace-source'
+import type { JiraIssueKeyCasing } from '#shared/ui-chrome/ui-chrome-types'
+import { getBaseResolveError } from './composer-source-copy'
+import { useComposerSourceState, type ComposerSourceState } from './use-composer-source-state'
 
-export type UseMobileComposerSourceArgs = {
+type UseMobileComposerSourceArgs = {
+  initial?: ComposerSourceState | null
   client: RpcClient | null
   selectedRepoId: string | null
   worktreeBranches?: readonly string[]
+  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
   onError?: (message: string) => void
 }
 
 export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
-  const { client, selectedRepoId, worktreeBranches = [], onError } = args
-  const [linkedWorkItem, setLinkedWorkItem] = useState<MobileLinkedWorkItem | null>(null)
-  const [base, setBase] = useState<ComposerBaseState>({})
-  const [reuseEligibleBranch, setReuseEligibleBranch] = useState<string | null>(null)
-  const [reuseSelectedBranch, setReuseSelectedBranch] = useState(false)
-  const [forkPushWarning, setForkPushWarning] = useForkPushWarning()
-  const [resolvingBase, setResolvingBase] = useState(false)
-  const [branchCreateIntent, setBranchCreateIntent] = useState(false)
-
-  const branchSelectionRef = useRef<{ refName: string; localBranchName: string } | null>(null)
-  const resolveTokenRef = useRef(0)
-
-  const { name, setName, setNameState, lastAutoNameRef, applyAutoName, isNameAutoManaged } =
-    useMobileComposerName(linkedWorkItem)
-
-  const clearBaseAndBranch = useCallback((nextBase: ComposerBaseState = {}) => {
-    branchSelectionRef.current = null
-    setBranchCreateIntent(false)
-    setBase(nextBase)
-    setReuseEligibleBranch(null)
-    setReuseSelectedBranch(false)
-    setForkPushWarning(null)
-    // Superseding the token retires the old finally, so clear resolvingBase here to avoid a stuck spinner.
-    setResolvingBase(false)
-  }, [])
+  const {
+    initial,
+    client,
+    selectedRepoId,
+    worktreeBranches = [],
+    jiraIssueKeyCasing,
+    onError
+  } = args
+  const {
+    linkedWorkItem,
+    setLinkedWorkItem,
+    base,
+    setBase,
+    reuseEligibleBranch,
+    setReuseEligibleBranch,
+    reuseSelectedBranch,
+    setReuseSelectedBranch,
+    forkPushWarning,
+    setForkPushWarning,
+    resolvingBase,
+    setResolvingBase,
+    branchCreateIntent,
+    setBranchCreateIntent,
+    branchSelectionRef,
+    resolveTokenRef,
+    name,
+    setName,
+    setNameState,
+    lastAutoNameRef,
+    applyAutoName,
+    isNameAutoManaged,
+    clearBaseAndBranch,
+    movable,
+    isEmpty,
+    snapshot,
+    restore
+  } = useComposerSourceState(initial)
 
   const runBaseResolve = useCallback(
     (token: number, resolve: Promise<ComposerHostedBase>) => {
@@ -153,6 +170,7 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
         item,
         provider: 'gitlab',
         linked: buildGitLabLinkedWorkItem({
+          projectRef: item.projectRef,
           type: item.type,
           number: item.number,
           title: item.title,
@@ -203,11 +221,18 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
     (issue: JiraIssue) =>
       selectIdentifiedIssue({
         linked: buildJiraLinkedWorkItem(issue),
-        suggested: resolveJiraAutoName(issue),
+        suggested: resolveJiraAutoName(issue, jiraIssueKeyCasing),
         identifier: issue.key
       }),
-    [selectIdentifiedIssue]
+    [jiraIssueKeyCasing, selectIdentifiedIssue]
   )
+
+  // The setting can load, or change with the project's server, after the pick. A cleared name stays clear.
+  useEffect(() => {
+    if (jiraIssueKeyCasing && linkedWorkItem?.jiraIdentifier && name.trim()) {
+      applyAutoName(getWorkspaceSourceName(linkedWorkItem, { jiraIssueKeyCasing }).seedName, name)
+    }
+  }, [jiraIssueKeyCasing])
 
   const handleSmartBranchSelect = useCallback(
     (refName: string, localBranchName: string) => {
@@ -294,6 +319,10 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
   return {
     name,
     setName,
+    movable,
+    isEmpty,
+    snapshot,
+    restore,
     linkedWorkItem,
     branchNameOverride: base.branchNameOverride,
     handleBranchNameOverrideChange,

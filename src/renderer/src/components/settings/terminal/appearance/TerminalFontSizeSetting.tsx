@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
@@ -95,6 +95,13 @@ export function TerminalFontSizeSetting({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   commitDraft()
+                }
+                if (e.key === 'Escape') {
+                  if (draft !== null && draft !== String(fontSize)) {
+                    // Settings closes on an Escape nothing has handled.
+                    e.preventDefault()
+                  }
+                  setDraft(null)
                 }
               }}
               className="number-input-clean w-14 text-center tabular-nums"

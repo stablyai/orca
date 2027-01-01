@@ -1,5 +1,5 @@
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultSearchNamedSession } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSearchNamedSession } from '#shared/ai-vault/search/ai-vault-search-title-match'
 import type { TranscriptMessageRole } from '../../ai-vault/transcripts/session-transcript-consumers'
 
 // Bound planning cost for long queries, including single-token pastes.
@@ -65,6 +65,7 @@ export type SessionSearchHit = {
   title: string
   cwd: string | null
   branch: string | null
+  createdAt: string | null
   updatedAt: string | null
   subagentSource?: 'codex' | 'orca'
   messageCount: number

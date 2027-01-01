@@ -1,3 +1,4 @@
+import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { createAgentSessionCreateOperation } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-create-operation'
 import { createAgentSessionTerminalOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-terminal-options'
@@ -10,10 +11,10 @@ import type { RemoteRuntimePtyRecoveryState } from '../recovery/remote-runtime-p
 import type { IpcPtyTransportOptions, PtyTransport } from '../../pty-transport-types'
 import { CreateReplay } from './create-replay'
 import type { AskedLaunch, HostAnswers, LaunchInputs } from './create-requests'
-import type { CreatedSession } from './created-session'
+import type { StartedSession } from './first-prompt'
 import { PaneLaunch, type LaunchTools } from './pane-launch'
 
-type Create = (isCurrent: () => boolean) => Promise<CreatedSession | null>
+type Create = (isCurrent: () => boolean) => Promise<StartedSession | null>
 
 /** Starts the pane's terminal on the host, once: whatever is lost on the way, the pane asks again for that same one. */
 export class TerminalCreation {
@@ -79,16 +80,17 @@ export class TerminalCreation {
    * one asked for, and only the same request finds it again.
    */
   // Why not `async`: the caller must hear of the terminal in the very promise step in which the create ends.
-  start(launch: PaneLaunch, isCurrent: () => boolean): Promise<CreatedSession | null> {
+  start(launch: PaneLaunch, isCurrent: () => boolean): Promise<StartedSession | null> {
     if (this.firstCreate) {
       return this.firstCreate(isCurrent)
     }
-    const createFirst = (create: Create): Promise<CreatedSession | null> => {
+    const createFirst = (create: Create): Promise<StartedSession | null> => {
       this.firstCreate = create
       return create(isCurrent)
     }
-    const { launchAgent, resumeProviderSession } = launch.asked
-    if (!launchAgent) {
+    const { launchAgent, launchConfig, resumeProviderSession } = launch.asked
+    // The host's own launch names no custom agent, so it would start plain Claude on another login.
+    if (!launchAgent || customAgentIdOfLaunch(launchConfig)) {
       return createFirst(launch.inShell)
     }
     if (this.replay.mustReplayAgentSession) {
@@ -109,7 +111,7 @@ export class TerminalCreation {
     this.replay.cancelWait()
   }
 
-  /** For a create the host put off. It never ran, so the next open sends its own. */
+  /** For a create the host put off or never received. It never ran, so the next open sends its own. */
   forgetReplay(): void {
     this.firstCreate = undefined
   }

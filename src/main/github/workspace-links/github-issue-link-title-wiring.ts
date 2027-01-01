@@ -1,14 +1,15 @@
-import { parseGitHubIssueOrPRLink } from '../../../shared/github/repositories/links'
-import { githubRepoIdentityKey } from '../../../shared/github/repositories/repository-identity-key'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { workspaceMetadataSetRow } from '../../../shared/worktree/metadata/workspace-metadata-set'
-import type { WorkspaceAttachment } from '../../../shared/worktree/types'
-import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import type { Repo } from '#shared/repository/repo-types'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { workspaceMetadataSetRow } from '#shared/worktree/metadata/workspace-metadata-set'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { getLocalProjectGhExecOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeEventsPart } from '../../runtime/events/runtime-events-part'
+import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import { installGitHubIssueLinkTitleFill } from './github-issue-link-title-fill'
 
 function sameIssueUrl(left: string, right: string): boolean {
@@ -53,8 +54,10 @@ async function readGitHubIssueLinkTitle(
 export function wireGitHubIssueLinkTitleFill(
   store: Store,
   runtime: {
-    invalidateResolvedWorktreeCache: () => void
-    parts: { events: Pick<RuntimeEventsPart, 'publishWorkspaceMetadataSet'> }
+    parts: {
+      catalog: Pick<WorkspaceLookupsPart, 'invalidateResolvedWorktreeCache'>
+      events: Pick<RuntimeEventsPart, 'publishWorkspaceMetadataSet'>
+    }
   }
 ): () => void {
   return installGitHubIssueLinkTitleFill({
@@ -73,7 +76,7 @@ export function wireGitHubIssueLinkTitleFill(
     },
     publish: ({ worktreeId, hostId, meta }) => {
       // Resolved rows embed metadata; refresh them so the next listing read agrees.
-      runtime.invalidateResolvedWorktreeCache()
+      runtime.parts.catalog.invalidateResolvedWorktreeCache()
       // Same turn as the title write, so a listing either read it or carries an older seq.
       const { epoch, seq } = store.parts.scheduling.advanceWorkspaceMetadataCursor()
       runtime.parts.events.publishWorkspaceMetadataSet({

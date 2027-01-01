@@ -3,10 +3,8 @@ import type { RelayAssignmentStore } from './assignment/assignment-store.js'
 import { combineRegionalRehomeSafety } from './assignment/regional-rehome/regional-rehome-safety.js'
 import type { CellReserveMode } from './cell/reservations/cell-reserve-mode.js'
 import type { HostSessionRegistry } from './connections/host-session-registry.js'
-import type {
-  RegionalRehomeSafetySnapshot,
-  RelayObservability
-} from './observability/relay-observability.js'
+import type { RegionalRehomeSafetySnapshot } from './observability/relay-runtime-observer.js'
+import type { RelayObservability } from './observability/relay-observability.js'
 
 type RelayAppOperations = Parameters<typeof createRelayApp>[1]
 

@@ -1,11 +1,11 @@
 import { posix } from 'node:path'
-import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { runProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { lstat, stat, realpath } from 'node:fs/promises'
 import { readCheckoutMetadata } from '../../filesystem/checkout-marker-file'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
 import {
   buildWslMarkerLastScript,
   wslCheckoutMetadataRead,
@@ -15,7 +15,7 @@ import {
 import {
   differentCheckoutAtPathError,
   unregisteredFolderRefusal
-} from '../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { removeHostTree, removeUnregisteredHostCheckout } from '../../filesystem/host-tree-removal'
 import {
   guestUncPath,
@@ -27,7 +27,11 @@ import { describeWslProcessFailure } from '../../wsl/execution/wsl-process-failu
 import type { WorktreeProofAccess } from './worktree-orphan-gitdir-proof'
 import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
 
-export type LocalWorktreeFilesystemOptions = { wslDistro?: string; recognizeAnnexLink?: boolean }
+export type LocalWorktreeFilesystemOptions = {
+  wslDistro?: string
+  recognizeAnnexLink?: boolean
+  checkoutRootId?: string
+}
 
 export type CheckoutMarkerState =
   | { kind: 'absent' }
@@ -288,7 +292,10 @@ export async function removeLocalWorktreePath(
   const distro = resolveTargetWslDistro(targetPath, options)
   if (!distro) {
     await (markerLast
-      ? removeUnregisteredHostCheckout(targetPath, signal, markerOptions)
+      ? removeUnregisteredHostCheckout(targetPath, signal, {
+          ...markerOptions,
+          checkoutRootId: markerOptions.forbidAnyMarker ? options.checkoutRootId : undefined
+        })
       : removeHostTree(targetPath, { signal, identifyBlockingProcesses: true }))
     return
   }

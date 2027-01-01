@@ -1,9 +1,9 @@
 import { normalizeMobileSessionTabSelection } from '../../session-tabs/layout/mobile-session-tab-selection'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   dropClosedSurfacesOfListedTabs,
   dropRetirementProofsForLiveSurfaces
-} from '../../../../shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
 import { userEmptiedTabList } from '../../session-tabs/terminal-retirement/closed-terminal-tab-records'
 import { orderMobileSessionTabsByGroups } from './mobile-session-tab-merge'
 import { createRuntimeMobileTerminalSurfaceTitles } from './runtime-mobile-terminal-surface-title'

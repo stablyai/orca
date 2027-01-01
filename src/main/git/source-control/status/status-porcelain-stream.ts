@@ -1,8 +1,9 @@
 import { stat } from 'node:fs/promises'
 import * as path from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
-import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { LEGACY_GIT_STATUS_LIMIT } from '#shared/git/status/git-status-limit'
+import { StatusPorcelainParser } from '#shared/git/status/git-status-porcelain-parser'
+import { isIncompleteChildOutput } from '#shared/process-streams/bounded-child-output-drain'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
@@ -216,6 +217,10 @@ async function collectStatusPorcelain(
         receivedBytes += Buffer.byteLength(chunk)
         const stop = parser.update(chunk, limit)
         if (!stop && receivedBytes - parser.skippedBytes > DEFAULT_GIT_MAX_BUFFER) {
+          // Long escaped paths can fill the byte budget before the new row cap.
+          if (limit > 0 && parser.statusLength > LEGACY_GIT_STATUS_LIMIT) {
+            return true
+          }
           throw new Error('git stdout exceeded maxBuffer.')
         }
         return stop

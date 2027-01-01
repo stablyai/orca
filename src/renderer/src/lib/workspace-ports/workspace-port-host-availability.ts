@@ -1,4 +1,4 @@
-import type { WorkspacePortScanResult } from '../../../../shared/workspace/ports/workspace-ports'
+import type { WorkspacePortScanResult } from '#shared/workspace/ports/workspace-ports'
 
 /** Distinguish unknown scan keys from local so leaked projection keys cannot become local-host failures. */
 export type WorkspacePortHostRef =
@@ -6,7 +6,7 @@ export type WorkspacePortHostRef =
   | { kind: 'environment'; environmentId: string }
   | { kind: 'unknown' }
 
-export type UnavailableWorkspacePortHost = {
+type UnavailableWorkspacePortHost = {
   scanKey: string
   host: WorkspacePortHostRef
   /** Platform the failed scan last ran on; drives the local host's label. */

@@ -1,5 +1,5 @@
-import type { RefreshCurrentOrcaProfileAuthResult } from '../../../shared/orca-profiles/orca-profiles'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { RefreshCurrentOrcaProfileAuthResult } from '#shared/orca-profiles/orca-profiles'
+import { errorMessage } from '#shared/errors/error-message'
 import { getOrcaCloudAuthConfig, isOrcaCloudDevAuthEnabled } from './profile-cloud-auth-config'
 import { getOrcaProfileAuthStatusFromProfile } from './profile-cloud-auth-status'
 import {

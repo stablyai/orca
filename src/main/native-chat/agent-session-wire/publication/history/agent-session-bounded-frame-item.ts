@@ -1,9 +1,15 @@
+import {
+  dshTodoInput,
+  isDshTaskItem
+} from '#shared/agent-session/journal/agent-session-journal-task-list'
 import type {
   AgentJournalRenderItem,
   AgentJournalStatusItem,
   AgentJournalToolCallItem
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
+import { isRasterImagePath } from '#shared/file-preview/file-preview-kind'
 import { BOT_SENT_FILES_FRAME_KIND } from '#shared/bots/connectors/bot-sent-files'
 import { BOT_CREATE_OFFER_DESTINATION_FRAME_KIND } from '../../../../../shared/bots/create/bot-proposal'
 import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '../../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
@@ -28,7 +34,10 @@ import {
   type HistoryItemForm,
   oversizedHistoryItem
 } from './agent-session-history-page-bounds'
-import { shortenedAgentJournalItem } from './agent-session-item-wire-form'
+import {
+  savedImagesForShortenedInput,
+  shortenedAgentJournalItem
+} from './agent-session-item-wire-form'
 import { jsonBytes } from './json-string-shortening'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
@@ -38,9 +47,9 @@ export const BOUNDED_FRAME_ROW_BYTES = BOUNDED_FRAME_CONTENT_BUDGET_BYTES / 8
 export const MAX_PRESERVED_EDIT_INPUT_BYTES = BOUNDED_FRAME_ROW_BYTES / 2
 
 /** Mobile settled tool output head; tapping "Show full output" hydrates via agentSession.item. */
-export const MOBILE_SETTLED_TOOL_OUTPUT_HEAD_BYTES = 256
-export const MOBILE_DIAGNOSTIC_PROVIDER_FRAME_HEAD_BYTES = 512
-export const MOBILE_TOOL_INPUT_STRING_BYTES = 512
+const MOBILE_SETTLED_TOOL_OUTPUT_HEAD_BYTES = 256
+const MOBILE_DIAGNOSTIC_PROVIDER_FRAME_HEAD_BYTES = 512
+const MOBILE_TOOL_INPUT_STRING_BYTES = 512
 
 const ELLIPSIS = '…'
 const ELLIPSIS_BYTES = Buffer.byteLength(ELLIPSIS, 'utf8')
@@ -80,6 +89,20 @@ function isPreservedInputKey(key: string): boolean {
 
 function compactInputValue(value: unknown, key: string, depth = 0): unknown {
   if (typeof value === 'string') {
+    if (depth === 1 && (key === 'target_file' || key === 'target_directory')) {
+      // Reserve half the row for other fields.
+      const oversized = exceedsUtf8Bytes(value, MAX_PRESERVED_EDIT_INPUT_BYTES)
+      if (key === 'target_directory') {
+        return oversized ? undefined : value
+      }
+      // Older phones read images by suffix. An empty target also blocks fallback to a different file.
+      return oversized ||
+        (exceedsUtf8Bytes(value, MOBILE_TOOL_INPUT_STRING_BYTES) &&
+          isRuntimePathAbsolute(value) &&
+          isRasterImagePath(value))
+        ? ''
+        : value
+    }
     return key && isPreservedInputKey(key) ? value : capInputString(value)
   }
   if (typeof value !== 'object' || value === null) {
@@ -180,7 +203,10 @@ function withBoundedFrameHead(
   }
 }
 
-function compactMobileItem(item: AgentJournalRenderItem): AgentJournalRenderItem {
+function compactMobileItem(
+  item: AgentJournalRenderItem,
+  planInput?: unknown
+): AgentJournalRenderItem {
   const { body } = item
   if (body.kind === 'tool-call' && body.state !== 'running') {
     const output =
@@ -193,13 +219,18 @@ function compactMobileItem(item: AgentJournalRenderItem): AgentJournalRenderItem
             truncated: true
           }
         : body.output
-    const input = compactToolInput(body)
+    const input = planInput ?? compactToolInput(body)
     if (output === body.output && input === body.input) {
       return item
     }
     return {
       ...item,
-      body: { ...body, ...(output ? { output } : {}), input },
+      body: {
+        ...body,
+        ...(output ? { output } : {}),
+        input,
+        ...savedImagesForShortenedInput(body, input)
+      },
       shortened: true as const
     }
   }
@@ -242,6 +273,36 @@ function oversizedFrameItem(item: AgentJournalRenderItem): AgentJournalRenderIte
   }
 }
 
+function compactOversizedTaskPlan(
+  item: AgentJournalRenderItem,
+  plan: Record<string, unknown>
+): AgentJournalRenderItem {
+  const input = compactInputValue(plan, '')
+  return compactMobileItem(
+    input === plan || item.body.kind !== 'tool-call'
+      ? item
+      : { ...item, body: { ...item.body, taskInputShortened: true } },
+    input
+  )
+}
+
+// Compact labels known not to fit before passing a repaired row through the desktop fitter.
+export function compactRecoveredDshPlan(
+  item: AgentJournalRenderItem,
+  plan: Record<string, unknown>
+): AgentJournalRenderItem {
+  let length = 0
+  if (Array.isArray(plan.todos)) {
+    for (const task of plan.todos) {
+      length += task.content.length
+      if (length > BOUNDED_FRAME_ROW_BYTES) {
+        return compactOversizedTaskPlan(item, plan)
+      }
+    }
+  }
+  return item
+}
+
 // Revision objects are immutable, so readers/subscribers may reuse the bounded form.
 const bounded = new WeakMap<AgentJournalRenderItem, HistoryItemForm>()
 
@@ -249,8 +310,30 @@ export function boundedFrameItem(formed: HistoryItemForm): HistoryItemForm {
   const { item, bytes } = formed
   let result = bounded.get(item)
   if (result === undefined) {
-    const compacted = compactMobileItem(item)
-    const compactedBytes = compacted === item ? bytes : jsonBytes(compacted)
+    const input =
+      item.body.kind === 'tool-call' &&
+      item.body.state !== 'running' &&
+      isDshTaskItem(item.itemId, item.body.name)
+        ? item.body.input
+        : undefined
+    const plan = input === undefined ? null : dshTodoInput(input)
+    let compacted = compactMobileItem(item, plan ? input : undefined)
+    // A clipping ellipsis must not turn a blank DSH label into a valid task.
+    if (
+      input !== undefined &&
+      !plan &&
+      compacted.body.kind === 'tool-call' &&
+      compacted.body.input !== input &&
+      dshTodoInput(compacted.body.input)
+    ) {
+      compacted = compactMobileItem(item, input)
+    }
+    let compactedBytes = compacted === item ? bytes : jsonBytes(compacted)
+    // Cap oversized task labels before trying to fit the whole row.
+    if (plan && compactedBytes > BOUNDED_FRAME_ROW_BYTES && item.body.kind === 'tool-call') {
+      compacted = compactOversizedTaskPlan(item, plan)
+      compactedBytes = jsonBytes(compacted)
+    }
     const fitted =
       shortenedAgentJournalItem(compacted, BOUNDED_FRAME_ROW_BYTES, compactedBytes) ??
       oversizedFrameItem(compacted)

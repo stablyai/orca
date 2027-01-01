@@ -1,11 +1,16 @@
+import {
+  needsDshResultPairing,
+  reconcileDshTaskFailures
+} from '#shared/agent-session/journal/agent-session-journal-dsh-results'
+import {
+  journalTaskCall,
+  journalTaskList
+} from '#shared/agent-session/journal/agent-session-journal-task-list'
 import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import {
-  nativeChatTaskListTool,
-  normalizeNativeChatTaskList
-} from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { nativeChatTaskListTool } from '#shared/native-chat/input/task-lists/native-chat-task-list'
 import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
 import type { JournalContinuationBoundary, JournalContinuedPayload } from './journal-reads'
 import {
@@ -13,11 +18,13 @@ import {
   readLatestDeliveredPrompt
 } from './history/journal-sql-history-existence'
 import {
+  clipDshSnapshots,
   CONTINUED_ROW_BYTES,
   EXPORT_BOUNDED_PAYLOAD,
   fitOversizedItemToBudget,
   ITEM_CLIPPED_SQL
 } from './journal-sql-continuation-payload'
+import { hydrateJournalItemOwner } from './items/journal-item-owner-column'
 import { hasJournalStoredOutput } from './output/journal-stored-output'
 import {
   EXPORT_STORED_BLOB,
@@ -37,7 +44,7 @@ type Candidate = {
   bytes: number
   clipped: boolean
   role?: Role
-  taskListFrame?: true
+  taskList: boolean
   ordinal: number
 }
 
@@ -72,7 +79,7 @@ const EARLIER_MESSAGES = `SELECT item_id, (SELECT octet_length(payload_json) FRO
     WHERE hidden=0 AND ${ASSISTANT_PROSE} AND ${FENCED_ROWS} AND sequence<=?
     ${NEWEST_FIRST} LIMIT ${EARLIER_MESSAGE_ROWS})
 ) AS earlier ${NEWEST_FIRST}`
-const HANDOFF_COLUMNS = `item_id, sequence, ordinal, kind, message_role, item_owner_json,
+const HANDOFF_COLUMNS = `${POSITION}, kind, message_role, item_owner_json,
   CASE WHEN prompt=1 AND EXISTS (
     SELECT 1 FROM journal_delivered_prompts AS prompt
     WHERE prompt.session_id=items.session_id AND prompt.epoch=items.epoch AND prompt.item_id=items.item_id
@@ -96,16 +103,14 @@ export function readHandoffContinuation(
   boundary: JournalContinuationBoundary
 ): { items: AgentJournalRenderItem[]; continued: JournalContinuedPayload[]; truncated: boolean } {
   const prefix = [target.sessionId, target.epoch] as const
-  const bounds = [
-    ...prefix,
-    clear,
-    boundary.beforeFence,
-    agentJournalSubmissionKey(boundary.excludeSubmission)
-  ] as const
+  const excluded = agentJournalSubmissionKey(boundary.excludeSubmission)
+  const bounds = [...prefix, clear, boundary.beforeFence, excluded] as const
   const budget = boundary.maxReplyBytes ?? Number.MAX_SAFE_INTEGER
   const scanLimit = boundary.maxScanRows ?? 256
   const hydrated = new Map<string, Candidate | null>()
 
+  const clipDsh = clipDshSnapshots(db, prefix)
+  let needsPairing = false
   const hydrate = (row: SqliteRow): Candidate | null => {
     const id = String(row.item_id)
     const json = typeof row.payload_json === 'string' ? row.payload_json : null
@@ -116,13 +121,16 @@ export function readHandoffContinuation(
       return null
     }
     const jsonSize = json === null ? 0 : Buffer.byteLength(json)
-    const clipped = excerptLargeHandoffProse(parsed, jsonSize)
+    const clipped = clipDsh(parsed, row.clipped === 1) || excerptLargeHandoffProse(parsed, jsonSize)
+    needsPairing ||= needsDshResultPairing(parsed)
     const stored = json !== null && hasJournalStoredOutput(parsed)
     const { item, taken } = stored
       ? resolveStoredContinuationItem(db, prefix, json, parsed, row)
       : resolveInlineContinuationItem(db, prefix, parsed, row)
     const bytes =
       json !== null && !clipped && !stored && item === parsed && !taken ? jsonSize : jsonBytes(item)
+    // Identify snapshots before fitting the input to the handoff budget. Grok merges by id.
+    const call = item.body.kind === 'tool-call' && item.body.state !== 'failed' ? item.body : null
     const candidate: Candidate = {
       item,
       taken,
@@ -132,7 +140,9 @@ export function readHandoffContinuation(
         row.priority_role === 'user' || row.priority_role === 'assistant'
           ? row.priority_role
           : undefined,
-      ...(row.task_list_frame === 1 ? { taskListFrame: true as const } : {}),
+      taskList:
+        row.task_list_frame === 1 ||
+        (call !== null && nativeChatTaskListTool(journalTaskCall(item.itemId, call).name) !== null),
       ordinal: Number(row.ordinal)
     }
     hydrated.set(id, candidate)
@@ -143,7 +153,7 @@ export function readHandoffContinuation(
   const latest = new Map<Role, Candidate | null>()
   let remaining = budget - 1
   let scanned = 0
-  let oldestScanned = Number.MAX_SAFE_INTEGER
+  let oldestScanned: SqliteRow | undefined
   let truncated = scanLimit <= 0
   let droppedTaskListAt: number | null = null
   if (!truncated) {
@@ -154,7 +164,7 @@ export function readHandoffContinuation(
       .iterate(budget, ...bounds, scanLimit)
     for (const row of rows) {
       scanned++
-      oldestScanned = Number(row.sequence)
+      oldestScanned = row
       if (
         (row.kind === 'status' && row.task_list_frame !== 1) ||
         row.message_role === 'reasoning'
@@ -204,6 +214,10 @@ export function readHandoffContinuation(
     truncated ||= scanned >= scanLimit
   }
 
+  if (needsPairing && reconcileTailTasks(tail) > remaining) {
+    truncated = true
+  }
+
   let byId: ReturnType<Database.Database['prepare']> | undefined
   const hydrateById = (id: unknown): Candidate | null => {
     if (typeof id !== 'string') {
@@ -240,9 +254,10 @@ export function readHandoffContinuation(
     const earlier: Candidate[] = []
     let room = EARLIER_MESSAGES_BYTES
     let readRoom = EARLIER_MESSAGES_READ_BYTES
+    const end = Number(oldestScanned?.sequence ?? Number.MAX_SAFE_INTEGER)
     for (const { item_id: id, stored_bytes: storedBytes } of db
       .prepare(EARLIER_MESSAGES)
-      .iterate(...prefix, ...bounds, oldestScanned, ...bounds, oldestScanned)) {
+      .iterate(...prefix, ...bounds, end, ...bounds, end)) {
       if (known.has(String(id)) || Number(storedBytes) > readRoom) {
         continue
       }
@@ -261,15 +276,110 @@ export function readHandoffContinuation(
     return earlier
   }
 
+  const recoverExchange = (selected: Map<string, Candidate>, spare: number): void => {
+    if (!oldestScanned || spare <= 0) {
+      return
+    }
+    const edge = {
+      item: {
+        sequence: Number(oldestScanned.sequence),
+        sequenceIndex: Number(oldestScanned.sequence_index)
+      },
+      ordinal: Number(oldestScanned.ordinal)
+    }
+    // The scan can end on the confirmation itself or on the proposal just before it.
+    const oldest = tail.at(-1)
+    const reply =
+      oldest?.role === 'assistant' && oldest.item.itemId === oldestScanned.item_id
+        ? tail.at(-2)
+        : undefined
+    let anchor: Candidate | undefined
+    for (const row of selected.values()) {
+      if (
+        row.role === 'user' &&
+        (comparePosition(row, edge) <= 0 || row.item.itemId === reply?.item.itemId) &&
+        (!anchor || comparePosition(row, anchor) > 0)
+      ) {
+        anchor = row
+      }
+    }
+    if (!anchor) {
+      return
+    }
+    // Seek the immediate predecessor before checking eligibility. Never scan past a mismatch.
+    const inline = 'octet_length(payload_json)+coalesce(octet_length(item_owner_json),0)+1<=?'
+    const previous = db.prepare(`SELECT ${POSITION}, revision, kind, ${ASSISTANT_PROSE} AS prose,
+      owner_fence, CASE WHEN ${inline} THEN payload_json END AS payload_json,
+      CASE WHEN ${inline} THEN item_owner_json END AS item_owner_json
+      FROM journal_items INDEXED BY journal_items_root_position
+      WHERE session_id=? AND epoch=? AND hidden=0 AND root=1
+        AND (sequence,sequence_index,ordinal)<(?,?,?) ${NEWEST_FIRST} LIMIT 1`)
+    let room = Math.min(spare, OLDER_MESSAGE_BYTES)
+    const prior = (next: Candidate, prose: boolean): Candidate | undefined => {
+      const { sequence, sequenceIndex = 0 } = next.item
+      const row = previous.get(room, room, ...prefix, sequence, sequenceIndex, next.ordinal)
+      if (
+        !row ||
+        Number(row.sequence) <= clear ||
+        Number(row.owner_fence) >= boundary.beforeFence ||
+        row.item_id === excluded ||
+        (prose ? row.prose !== 1 : row.kind !== 'tool-call')
+      ) {
+        return
+      }
+      const kept = selected.get(String(row.item_id))
+      if (kept) {
+        return kept.item.revision === row.revision ? kept : undefined
+      }
+      if (typeof row.payload_json !== 'string') {
+        return
+      }
+      const parsed: AgentJournalRenderItem = JSON.parse(row.payload_json)
+      const item = hydrateJournalItemOwner(parsed, row.item_owner_json)
+      if (item.revision !== row.revision || item.itemId !== row.item_id) {
+        return
+      }
+      const bytes = jsonBytes(item) + 1
+      room -= bytes
+      if (room >= 0) {
+        const ordinal = Number(row.ordinal)
+        return { item, bytes, ordinal, clipped: false, taken: null, taskList: false }
+      }
+      return undefined
+    }
+    const proposal = prior(anchor, true)
+    if (proposal?.item.body.kind === 'message' && !proposal.taken) {
+      const tool = prior(proposal, false)
+      const call = tool?.item.body
+      if (
+        tool &&
+        call?.kind === 'tool-call' &&
+        call.state === 'completed' &&
+        call.output &&
+        !call.output.truncated &&
+        !tool.taken &&
+        !hasJournalStoredOutput(tool.item) &&
+        !nativeChatTaskListTool(journalTaskCall(tool.item.itemId, call).name)
+      ) {
+        selected.set(proposal.item.itemId, proposal)
+        selected.set(tool.item.itemId, tool)
+      }
+    }
+  }
+
   const select = (): Candidate[] => {
     const pinned = [newest('user'), newest('assistant'), earliest()] as const
-    return selectHandoffTail(
+    const { selected, spare } = selectHandoffTail(
       tail,
       ...pinned,
       boundary.fillEarlierMessages ? earlierThan([...tail, ...pinned]) : [],
       budget,
       droppedTaskListAt
     )
+    if (boundary.fillEarlierMessages) {
+      recoverExchange(selected, spare)
+    }
+    return [...selected.values()].sort(comparePosition)
   }
   const selected = truncated ? select() : tail.toReversed()
   return {
@@ -281,14 +391,25 @@ export function readHandoffContinuation(
   }
 }
 
-function isTaskListCandidate(candidate: Candidate): boolean {
-  const { body } = candidate.item
-  return (
-    candidate.taskListFrame === true ||
-    (body.kind === 'tool-call' &&
-      body.state !== 'failed' &&
-      nativeChatTaskListTool(body.name) !== null)
-  )
+// Pair older imports before fitting the tail can separate an error from its call.
+function reconcileTailTasks(tail: Candidate[]): number {
+  let delta = 0
+  const items = tail.toReversed().map(({ item }) => item)
+  reconcileDshTaskFailures(items)
+  for (const [index, item] of items.entries()) {
+    const candidate = tail[tail.length - 1 - index]!
+    if (candidate.item === item) {
+      continue
+    }
+    const bytes = jsonBytes(item) + 1
+    delta += bytes - candidate.bytes
+    candidate.item = item
+    candidate.bytes = bytes
+    if (item.body.kind === 'tool-call' && item.body.state === 'failed') {
+      candidate.taskList = false
+    }
+  }
+  return delta
 }
 
 /** The candidate within `allowance`, its message trimmed when it is larger. */
@@ -308,6 +429,17 @@ function shortenToolCandidate(candidate: Candidate, allowance: number): Candidat
     : candidate
 }
 
+function comparePosition(
+  a: Candidate,
+  b: { item: { sequence: number; sequenceIndex?: number }; ordinal: number }
+): number {
+  return (
+    a.item.sequence - b.item.sequence ||
+    (a.item.sequenceIndex ?? 0) - (b.item.sequenceIndex ?? 0) ||
+    a.ordinal - b.ordinal
+  )
+}
+
 function selectHandoffTail(
   tail: Candidate[],
   user: Candidate | null,
@@ -316,7 +448,7 @@ function selectHandoffTail(
   earlier: Candidate[],
   budget: number,
   droppedTaskListAt: number | null
-): Candidate[] {
+): { selected: Map<string, Candidate>; spare: number } {
   const selected = new Map<string, Candidate>()
   let remaining = budget - 1
   const add = (candidate: Candidate | null, allowance: number, trim = false): void => {
@@ -362,14 +494,14 @@ function selectHandoffTail(
       taskListDropped = true
     }
     const row = tail[index]!
-    if (taskListDropped && isTaskListCandidate(row)) {
+    if (taskListDropped && row.taskList) {
       continue
     }
     const before = selected.size
     reserved -= reservedFor.get(row) ?? 0
     const { kind } = row.item.body
     const shown = shownTools > 0 && (kind === 'tool-call' || kind === 'diff')
-    if (row.role || isTaskListCandidate(row)) {
+    if (row.role || row.taskList) {
       add(row, remaining)
     } else if (shown) {
       const room = Math.max(remaining - reserved, Math.floor(remaining / 2))
@@ -380,11 +512,12 @@ function selectHandoffTail(
     shownTools -= Number(shown)
     const dropped = selected.size === before && !selected.has(row.item.itemId)
     if (
-      isTaskListCandidate(row) &&
+      row.taskList &&
       (dropped ||
         (row.clipped &&
           row.item.body.kind === 'tool-call' &&
-          normalizeNativeChatTaskList(row.item.body.name, row.item.body.input) === null))
+          (row.item.body.input === null ||
+            journalTaskList(row.item.itemId, row.item.body) === null)))
     ) {
       taskListDropped = true
     }
@@ -392,10 +525,5 @@ function selectHandoffTail(
   for (const message of earlier) {
     add(message, remaining)
   }
-  return [...selected.values()].sort(
-    (a, b) =>
-      a.item.sequence - b.item.sequence ||
-      (a.item.sequenceIndex ?? 0) - (b.item.sequenceIndex ?? 0) ||
-      a.ordinal - b.ordinal
-  )
+  return { selected, spare: remaining }
 }

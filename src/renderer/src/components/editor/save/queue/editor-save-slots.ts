@@ -1,6 +1,6 @@
 import type { EditorDiscardGeneration } from '../flush/editor-discard-epoch'
 import type { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
-import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import type { EditorSaveResult, EditorSaveTrigger } from './editor-save-disk-precondition'
 
 export type EditorSaveAcquisition =
@@ -18,6 +18,8 @@ export type EditorSaveRequest = {
   trigger: EditorSaveTrigger
   /** Dirty when asked: finding the tab clean later means its edits were saved or dropped. */
   requestedDirty: boolean
+  /** Whether the captured tab targeted a remote runtime environment (avoids scanning on failure). */
+  requestedRemote: boolean
   /** Preserve the saving view's kind if a different view takes over. */
   requestedFromCodeView: boolean
   /** The record the request was queued under; `discardGeneration` fences its pending work. */
@@ -37,7 +39,8 @@ const TRIGGER_RANK: Record<EditorSaveTrigger, number> = {
   user: 2,
   restart: 2,
   convert: 3,
-  overwrite: 4
+  overwrite: 4,
+  'overwrite-convert': 5
 }
 
 const ignore = (): void => undefined

@@ -57,32 +57,22 @@ export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd,
         '--all uses --worktree and cannot be combined with --terminal or --tab'
       )
     }
-    try {
-      const result = await client.call('terminal.closeAll', {
-        worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-      })
-      const failure = terminalCloseAllFailure(result.result)
-      if (failure) {
-        reportCliError(failure, json)
-        process.exitCode = 1
-        return
-      }
-      printResult(
-        result,
-        json,
-        (value) =>
-          `Closed ${value.closed} terminal tabs and stopped ${value.stopped} terminal processes.`
-      )
+    const result = await client.call('terminal.closeAll', {
+      worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+    })
+    const failure = terminalCloseAllFailure(result.result)
+    if (failure) {
+      reportCliError(failure, json)
+      process.exitCode = 1
       return
-    } catch (error) {
-      if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
-        throw new RuntimeClientError(
-          'incompatible_runtime',
-          'This Orca host does not support closing every terminal in a workspace yet. Update Orca on the host and try again.'
-        )
-      }
-      throw error
     }
+    printResult(
+      result,
+      json,
+      (value) =>
+        `Closed ${value.closed} terminal tabs and stopped ${value.stopped} terminal processes.`
+    )
+    return
   }
   if (flags.has('worktree')) {
     throw new RuntimeClientError(

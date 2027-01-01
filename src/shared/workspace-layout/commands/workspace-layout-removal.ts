@@ -11,7 +11,7 @@ import type {
 
 type TerminalTabLocation = { workspaceKey: string; tab: LayoutTerminalTab }
 
-export function findTerminalTab(
+function findTerminalTab(
   model: WorkspaceLayoutModel,
   terminalTabId: string
 ): TerminalTabLocation | null {
@@ -87,11 +87,12 @@ export function withWorkspace(
 export function retireTerminalPane(
   model: WorkspaceLayoutModel,
   location: TerminalTabLocation,
-  leafId: string
+  leafId: string,
+  equalize = false
 ): WorkspaceLayoutModel {
   const { workspaceKey, tab } = location
   const workspace = model.workspaces[workspaceKey]!
-  const root = removeLayoutLeaf(tab.panes.root, leafId)
+  const root = removeLayoutLeaf(tab.panes.root, leafId, equalize)
   let nextWorkspace: WorkspaceLayout
   if (!root) {
     nextWorkspace = removeTabFromWorkspace(workspace, tab.id)

@@ -3,10 +3,10 @@ import { BROWSER_ANNOTATE_SURFACE_ATTRIBUTE } from '@/components/browser-pane/an
 import { canNavigateWorktreeHistory } from '@/app-shell/chrome/titlebar-worktree-history-controls'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
 
-export type MouseHistoryDirection = 'back' | 'forward'
+type MouseHistoryDirection = 'back' | 'forward'
 
 const BROWSER_PAGE_SURFACE_SELECTOR = [
   'webview',
@@ -16,7 +16,7 @@ const BROWSER_PAGE_SURFACE_SELECTOR = [
   `[${BROWSER_ANNOTATE_SURFACE_ATTRIBUTE}]`
 ].join(', ')
 
-export function mouseHistoryDirectionForButton(button: number): MouseHistoryDirection | null {
+function mouseHistoryDirectionForButton(button: number): MouseHistoryDirection | null {
   return button === 3 ? 'back' : button === 4 ? 'forward' : null
 }
 
@@ -107,7 +107,7 @@ export function useMouseHistoryButtons(): void {
       installMouseHistoryButtons(window, (direction) => {
         const store = useAppStore.getState()
         if (
-          selectWorktreeCreationSurfaceShown(store) ||
+          selectPendingCreationShown(store) ||
           !canNavigateWorktreeHistory(store) ||
           isModalBackdropShown()
         ) {

@@ -94,7 +94,7 @@ function ConstrainedPane({
   return (
     <div
       data-native-chat-root="true"
-      className="native-chat-appearance flex flex-col overflow-hidden bg-chat-pane"
+      className="native-chat-appearance flex flex-col overflow-hidden bg-chat-pane [container-type:size]"
       style={{ ...nativeChatAppearanceStyle({}), width, height }}
     >
       <NativeChatDockTranscript>

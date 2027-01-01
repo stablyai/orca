@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
@@ -28,7 +28,7 @@ function Pane(): React.JSX.Element | null {
         <BotsSettingsPane
           settings={settings}
           updateSettings={updateSettings}
-          updateCleanupSettings={updateSettings}
+          updateSettingsOrThrow={updateSettings}
           cleanupHostScope={LOCAL_SETTINGS_HOST_SCOPE}
         />
       </SettingsSection>

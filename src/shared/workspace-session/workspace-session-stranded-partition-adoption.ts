@@ -235,7 +235,7 @@ export function workspacesTheHostSupersedes(
   return superseded
 }
 
-export type StrandedPartitionAdoptionOptions = {
+type StrandedPartitionAdoptionOptions = {
   /** Session keys the read found claimed by more than one partition. */
   contestedSessionKeys?: ReadonlySet<string>
   /** Catalog-proven foreign rows cannot even gap-fill: that would route stale rows into the real owner’s partition on save. Leave their source rows intact. */
@@ -244,7 +244,7 @@ export type StrandedPartitionAdoptionOptions = {
   ownedSessionKeys?: ReadonlySet<string>
 }
 
-export type StrandedPartitionAdoption = {
+type StrandedPartitionAdoption = {
   session: WorkspaceSessionState
   /** Bare workspace ids whose rows this partition owns outright, so the write returns them here. */
   adoptedWorkspaceIds: ReadonlySet<string>

@@ -3,8 +3,9 @@ import type { Dirent } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { openDirectory } from '#shared/open-directory'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
-export type SkillBundleFileIdentity = {
+type SkillBundleFileIdentity = {
   path: string
   size: number
   executable: boolean
@@ -104,10 +105,6 @@ function sha256(bytes: Buffer): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-function compareCodeUnits(left: string, right: string): number {
-  return left === right ? 0 : left < right ? -1 : 1
-}
-
 function normalizedText(bytes: Buffer): Buffer {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   return Buffer.from(text.replace(/\r\n/g, '\n').replace(/\r/g, '\n'), 'utf8')
@@ -141,7 +138,7 @@ export function describeObservedSkillFile(
   }
 }
 
-export function skillPackageDigest(files: readonly SkillBundleFileIdentity[]): string {
+function skillPackageDigest(files: readonly SkillBundleFileIdentity[]): string {
   return sha256(
     Buffer.from(
       JSON.stringify(

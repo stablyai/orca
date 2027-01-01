@@ -1,10 +1,10 @@
-import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 
 export type RuntimeAccountsStreamSnapshot = {
   snapshot: AccountsSnapshot
-  generations: readonly [number, number]
+  generations: readonly [number, number, number]
   usageRevision: number
 }
 

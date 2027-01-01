@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { botToolInputError, type BotToolDetails } from '../../../src/shared/bot-tools'
+import { botToolInputError, type BotToolDetails } from '#shared/bot-tools'
 import type { PhoneMcpServer } from './mcp-server-operations'
 import {
   buildRecoveredSecretConfig,

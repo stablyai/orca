@@ -1,23 +1,23 @@
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { isQuietBotResult } from '../../../../../../shared/bot-quiet-result'
-import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import { nativeChatReplyMayEndQuiet } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import type { Translate } from '@/i18n/use-translate'
 import {
   noteRevisedInPlace,
   positionsRevisedFrom
-} from '../../../../../../shared/agent-session/view/revised-in-place-lists'
+} from '#shared/agent-session/view/revised-in-place-lists'
 import {
   noteStreamedTextStage,
   stageBesideStreamedText
-} from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   buildNativeChatTranscript,
   type NativeChatMessageSlot,
   type NativeChatTranscriptSlot
 } from './native-chat-transcript-slots'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
-import { nativeChatWorkRunMember } from '../../../../../../shared/native-chat/transcript/folding/native-chat-work-run'
+import { nativeChatWorkRunMember } from '#shared/native-chat/transcript/folding/native-chat-work-run'
 import { NATIVE_CHAT_ACTIVITY_ROW_GAP_PX } from './native-chat-activity-row-joins'
 import { NATIVE_CHAT_TURN_BAR_JOIN_PULL_PX } from './native-chat-turn-bar-joins'
 import {
@@ -75,8 +75,12 @@ function withStreamedRunMember(
   if (at === undefined || members[at] !== before || before.state !== current.state) {
     return null
   }
-  if (isHead && nativeChatWorkRunMember(before, slot.receipt !== undefined, false) === 'lead') {
-    return null
+  if (isHead) {
+    const member = nativeChatWorkRunMember(before, slot.receipt !== undefined, false)
+    // Null: words that head only their kept failed call.
+    if (member === 'lead' || member === null) {
+      return null
+    }
   }
   const workRun = members.slice()
   workRun[at] = current
@@ -101,7 +105,8 @@ function drawnFacts(message: NativeChatMessage): string {
     // A bot's answer that is only the quiet marker takes no slot.
     isQuietBotResult(content.markdown),
     // Nor does a reply still held back.
-    nativeChatReplyMayEndQuiet(message),
+    nativeChatReplyMayEndQuiet(message, true),
+    nativeChatReplyMayEndQuiet(message, false),
     content.tools.length,
     content.subagentGroups.length,
     content.backgroundTasks.length
@@ -158,7 +163,7 @@ function streamedSlotHeight(
  * window rebuilds no transcript structure. Null when a streamed row would draw differently (its
  * first words, an image, a run's lead) or is drawn inside a note cluster, which needs a full build.
  */
-export function withStreamedRows(
+function withStreamedRows(
   slots: NativeChatTranscriptSlot[],
   built: readonly NativeChatMessage[],
   rows: readonly NativeChatMessage[],

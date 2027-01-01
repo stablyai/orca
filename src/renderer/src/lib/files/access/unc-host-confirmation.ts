@@ -1,11 +1,8 @@
 import {
   parseUncHostNotAllowedError,
   UncHostAccessCancelledError
-} from '../../../../../shared/file-access/local-file-access'
-import {
-  normalizeUncHostKey,
-  type UncHostConfirmDecision
-} from '../../../../../shared/file-access/unc-host'
+} from '#shared/file-access/local-file-access'
+import { normalizeUncHostKey, type UncHostConfirmDecision } from '#shared/file-access/unc-host'
 
 const inFlightConfirmations = new Map<string, Promise<UncHostConfirmDecision>>()
 const cancelledBackgroundUncHosts = new Set<string>()

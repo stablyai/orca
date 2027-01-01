@@ -5,6 +5,7 @@ import {
 } from '../system-transport/system-ssh-args'
 import { buildConnectConfig } from './ssh-connect-config'
 import {
+  hasUnreadableIdentityFile,
   withSkippedIdentityFileDetail,
   type SkippedIdentityFiles
 } from '../authentication/ssh-auth-resolution'
@@ -13,7 +14,14 @@ import {
   type Ssh2CredentialFallbackHost
 } from '../authentication/ssh2-credential-fallback'
 import type { SshSignIn } from '../authentication/ssh-sign-in'
-import { isGssapiOnlyDenial } from './reconnect/ssh-reconnect-error-classification'
+import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
+import { createSshCredentialDeclinedError } from '../authentication/ssh-credential-decline'
+import {
+  isAgentFallbackError,
+  isAuthError,
+  isGssapiOnlyDenial,
+  isMissingPassphraseError
+} from './reconnect/ssh-reconnect-error-classification'
 import { resolveWithSshG } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import {
@@ -37,7 +45,9 @@ type SshDialHost = {
     | 'cachedPassword'
     | 'cachePassphrase'
     | 'cachePassword'
+    | 'markCachedPasswordRefused'
     | 'isChallengeCancelled'
+    | 'isLastQuestionDeclined'
     | 'requestCredential'
   >
   ssh2: Pick<
@@ -127,6 +137,15 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
       { config, resolved, effectiveProxy, skippedIdentityFiles, gssapiProbeError },
       credentialFallbackHost(host, connectGeneration)
     ).catch((finalErr: unknown) => {
+      if (
+        signIn.isLastQuestionDeclined &&
+        finalErr instanceof Error &&
+        !isHostKeyVerificationError(finalErr) &&
+        (isAgentFallbackError(finalErr) || isMissingPassphraseError(finalErr)) &&
+        !(isAuthError(finalErr) && hasUnreadableIdentityFile(skippedIdentityFiles))
+      ) {
+        throw createSshCredentialDeclinedError(target.id, target.label)
+      }
       throw withSkippedIdentityFileDetail(finalErr, skippedIdentityFiles)
     })
   }
@@ -144,7 +163,9 @@ function credentialFallbackHost(
     cachedPassword: () => signIn.cachedPassword,
     setCachedPassphrase: (value) => signIn.cachePassphrase(value),
     setCachedPassword: (value) => signIn.cachePassword(value),
+    markCachedPasswordRefused: () => signIn.markCachedPasswordRefused(),
     isKeyboardInteractiveCancelled: () => signIn.isChallengeCancelled,
+    isLastQuestionDeclined: () => signIn.isLastQuestionDeclined,
     isCurrentAttempt,
     connect: (config) => ssh2.connect(config, connectGeneration),
     respawnProxy: (config, proxy) => ssh2.respawnProxy(config, proxy, connectGeneration),

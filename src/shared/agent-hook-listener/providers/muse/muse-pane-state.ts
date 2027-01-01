@@ -3,7 +3,7 @@ import type { MuseSessionLogState } from './muse-session-log'
 
 export type MuseApproval = { toolName?: string; toolInput?: unknown }
 
-export type MuseRunningChild = {
+type MuseRunningChild = {
   lastHookAt: number
   /** Same meaning as the main agent's `pendingApproval`: only a Notification makes it visible. */
   approval?: MuseApproval

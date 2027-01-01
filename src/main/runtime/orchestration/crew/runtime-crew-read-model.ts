@@ -2,11 +2,11 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   parseOrcaSessionAddress
-} from '../../../../shared/agent-session/identity/orca-session-address'
-import type { OrchestrationWorkerApprovalsFrame } from '../../../../shared/orchestration/orchestration-crew'
+} from '#shared/agent-session/identity/orca-session-address'
+import type { OrchestrationWorkerApprovalsFrame } from '#shared/orchestration/orchestration-crew'
 import { getPublishedHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
 import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { CrewChanges } from './crew-changes'
