@@ -12,7 +12,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { CATALOG_READ_TIMEOUTS } from '@/store/projects/project-host-routing'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
-export type BotHostProjectCatalog = {
+type BotHostProjectCatalog = {
   readonly status: 'loading' | 'ready' | 'unavailable'
   readonly projects: readonly Project[]
 }
