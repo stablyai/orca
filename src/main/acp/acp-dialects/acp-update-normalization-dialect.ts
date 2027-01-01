@@ -6,6 +6,7 @@ import type {
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import { readAcpSessionEvent } from '../protocol/acp-session-events'
+import { fencedCode } from '#shared/markdown/fenced-code'
 
 /** How an agent's updates and permission options are read before they become rows. */
 export type AcpUpdateNormalization = {
@@ -48,11 +49,20 @@ function withMessageResourceText(update: SessionUpdate): SessionUpdate {
     update.sessionUpdate === 'agent_message_chunk' ||
     update.sessionUpdate === 'agent_thought_chunk'
   ) {
-    const text = resourceText(update.content, markdownLink)
-    const paragraph = update.content.type === 'resource' ? '\n\n' : ''
-    return text === undefined
-      ? update
-      : { ...update, content: { type: 'text', text: `${paragraph}${text}${paragraph}` } }
+    const { content } = update
+    const text = resourceText(content, markdownLink)
+    if (text === undefined) {
+      return update
+    }
+    if (content.type !== 'resource') {
+      return { ...update, content: { type: 'text', text } }
+    }
+    // Fenced, so an embedded file keeps its layout and can't swallow the reply after it.
+    const shown =
+      'text' in content.resource
+        ? fencedCode(text, /\.(\w+)$/.exec(content.resource.uri)?.[1])
+        : text
+    return { ...update, content: { type: 'text', text: `\n\n${shown}\n\n` } }
   }
   return update
 }

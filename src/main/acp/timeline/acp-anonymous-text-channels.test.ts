@@ -213,7 +213,7 @@ describe('ACP anonymous text channel transitions', () => {
     expect(messages).toEqual([
       {
         role: 'assistant',
-        text: 'See! [&#95;&#95;a&#91;1&#93;&#126;&#126;&#36;.md](<file:///my%20a&#38;lt;.md>)\n\nNotes\n\n'
+        text: 'See! [&#95;&#95;a&#91;1&#93;&#126;&#126;&#36;.md](<file:///my%20a&#38;lt;.md>)\n\n```txt\nNotes\n```\n\n'
       }
     ])
     expect(items.map(({ body }) => body)).toContainEqual(
