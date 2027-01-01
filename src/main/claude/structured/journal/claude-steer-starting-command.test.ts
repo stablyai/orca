@@ -125,15 +125,16 @@ it('keeps messages queued in order until every begun command is reported, and le
   await chat.rig.send('second').result
   await chat.rig.send('mail', undefined, { from: MAIL }).result
   await eventually(() => expect(chat.got()).toEqual(['mail']))
-  chat.echo(1)
   chat.report('one')
   await chat.stillWaiting(2)
 
   chat.report('two')
+  // Claude has still not read the mail.
   await eventually(() => expect(chat.got()).toEqual(['mail', 'first']))
+  expect(chat.claude.moved).toEqual(['one', 'two'])
+  chat.echo(1)
   chat.echo(2)
   await eventually(() => expect(chat.got()).toEqual(['mail', 'first', 'second']))
-  expect(chat.claude.moved.slice(0, 2)).toEqual(['one', 'two'])
 })
 
 it.each([
