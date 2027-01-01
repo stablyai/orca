@@ -38,36 +38,6 @@ import type { EditorFileTabProps } from './editor-file-tab-props'
 import { appStoreActions } from '@/store/actions'
 import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 
-function scheduleEditorFileTabRenameFocus(
-  fileId: string,
-  worktreeId: string,
-  tabRootRef: React.RefObject<HTMLDivElement | null>,
-  frameRef: React.MutableRefObject<number | null>
-): void {
-  if (frameRef.current !== null) {
-    cancelAnimationFrame(frameRef.current)
-  }
-  frameRef.current = requestAnimationFrame(() => {
-    frameRef.current = null
-    const active = document.activeElement
-    const target = tabRootRef.current
-    const state = useAppStore.getState()
-    const activeTab = state.getActiveTab(worktreeId)
-    if (
-      (active !== null && active !== document.body) ||
-      !target?.isConnected ||
-      target.getClientRects().length === 0 ||
-      state.activeWorktreeId !== worktreeId ||
-      activeTab?.contentType !== 'editor' ||
-      activeTab.entityId !== fileId ||
-      document.querySelector('[data-tab-rename-input="true"]')
-    ) {
-      return
-    }
-    focusFrontPane(worktreeId)
-  })
-}
-
 export default function EditorFileTab({
   file,
   isActive,
@@ -134,29 +104,29 @@ export default function EditorFileTab({
   const [isRenaming, setIsRenaming] = useState(false)
   const renameInputRef = useRef<HTMLInputElement>(null)
   const renameFocusFrameRef = useRef<number | null>(null)
-  const restoreFocusFrameRef = useRef<number | null>(null)
-  const tabRootRef = useRef<HTMLDivElement>(null)
+  const restoreFocusFrameRef = useRef(0)
   const skipMenuFocusRestoreRef = useRef(false)
   // Escape unmounts the input and triggers focusout; suppress that trailing blur so cancel cannot commit.
   const renameCancelledRef = useRef(false)
   // Rename only concrete editable files; virtual/diff/conflict views and agent-owned read-only artifacts cannot safely move.
   const canRename = file.mode === 'edit' && !file.diffSource && !file.conflict && !file.readOnly
-  const cancelPendingRestore = useCallback(() => {
-    if (restoreFocusFrameRef.current !== null) {
-      cancelAnimationFrame(restoreFocusFrameRef.current)
-      restoreFocusFrameRef.current = null
-    }
-  }, [])
-  const restoreEditorFocus = useCallback(() => {
-    scheduleEditorFileTabRenameFocus(file.id, file.worktreeId, tabRootRef, restoreFocusFrameRef)
-  }, [file.id, file.worktreeId])
-  useEffect(() => cancelPendingRestore, [cancelPendingRestore])
+  const restoreEditorFocus = (): void => {
+    const { activeWorktreeId } = useAppStore.getState()
+    cancelAnimationFrame(restoreFocusFrameRef.current)
+    // The focused rename input must unmount before focus counts as unclaimed.
+    restoreFocusFrameRef.current = requestAnimationFrame(() => {
+      if (useAppStore.getState().activeWorktreeId === activeWorktreeId) {
+        focusFrontPane(dragData.worktreeId)
+      }
+    })
+  }
+  useEffect(() => () => cancelAnimationFrame(restoreFocusFrameRef.current), [])
 
   const openRenameInput = (): void => {
     if (!canRename) {
       return
     }
-    cancelPendingRestore()
+    cancelAnimationFrame(restoreFocusFrameRef.current)
     renameCancelledRef.current = false
     setIsRenaming(true)
   }
@@ -186,7 +156,7 @@ export default function EditorFileTab({
       worktreePath,
       // Why: a file opened outside every project may be renamed to any path, wherever it lives.
       documentScoped: editorTabDocumentFolderAccess(useAppStore.getState(), file) !== undefined
-    }).finally(restoreEditorFocus)
+    })
   }
 
   const setRenameInputElement = useCallback(
@@ -217,6 +187,7 @@ export default function EditorFileTab({
     },
     [file.filePath]
   )
+
   const tabStatusColor = tabStatus ? STATUS_COLORS[tabStatus] : undefined
   const tabStatusStyle = tabStatusColor
     ? { color: `var(--tab-status-ink, ${tabStatusColor})` }
@@ -257,10 +228,7 @@ export default function EditorFileTab({
 
   const tabRoot = (
     <div
-      ref={(node) => {
-        tabRootRef.current = node
-        setNodeRef(node)
-      }}
+      ref={setNodeRef}
       data-tab-id={file.tabId ?? file.id}
       data-active={isActive ? 'true' : 'false'}
       data-closes-on-middle-click={middleClickCloses}
