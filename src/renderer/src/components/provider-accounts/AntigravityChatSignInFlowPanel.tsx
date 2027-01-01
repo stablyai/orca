@@ -1,7 +1,6 @@
 import { useId, useState } from 'react'
 import { X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { LoadingSpinner } from '../ui/LoadingSpinner'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
@@ -64,6 +63,8 @@ export function AntigravityChatSignInFlowPanel({
   )
 }
 
+const GOOGLE_CODE = /^4\/[\w-]{20,}$/
+
 /** agy reads its sign-in back from what Google shows: the code, or the address of that page. */
 export function PastedCodeForm({
   signIn,
@@ -83,10 +84,62 @@ export function PastedCodeForm({
   const inputId = useId()
   const answer = pasted.trim()
   const busy = verifying || signIn.pending || !signIn.url
+  const refused =
+    refusal === null ? null : (
+      <p role="alert" className="text-xs text-destructive">
+        {refusal}
+      </p>
+    )
+  const codeInput = (
+    <Input
+      id={inputId}
+      type="text"
+      autoFocus={autoFocus}
+      autoComplete="off"
+      spellCheck={false}
+      maxLength={16_384}
+      surface={inDialog ? 'background' : 'default'}
+      className={inDialog ? 'h-11' : 'h-8 min-w-0'}
+      placeholder={inDialog ? '4/0…' : t('accounts.antigravity.chatPasteCode', 'Paste the code')}
+      aria-label={t(
+        'accounts.antigravity.chatPasteCodeLabel',
+        "The code Google shows after you sign in, or that page's address"
+      )}
+      aria-invalid={refusal !== null}
+      value={pasted}
+      disabled={busy}
+      onKeyDown={(event) => {
+        // A dialog closes, and cancels, on its own Escape.
+        if (event.key === 'Escape' && !inDialog) {
+          event.preventDefault()
+          event.stopPropagation()
+          if (!signIn.pending) {
+            signIn.cancel()
+          }
+        }
+      }}
+      onPaste={(event) => {
+        const code = event.clipboardData.getData('text').trim()
+        // Nothing is left to check in a whole Google code, so it needs no second step.
+        const { selectionStart, selectionEnd, value } = event.currentTarget
+        const replacesAll = selectionStart === 0 && selectionEnd === value.length
+        if (!busy && replacesAll && GOOGLE_CODE.test(code)) {
+          event.preventDefault()
+          setPasted(code)
+          setRefusal(null)
+          signIn.send(code, setRefusal)
+        }
+      }}
+      onChange={(event) => {
+        setPasted(event.target.value)
+        setRefusal(null)
+      }}
+    />
+  )
   return (
     <form
       noValidate
-      className={inDialog ? 'space-y-2.5' : 'space-y-1.5'}
+      className="space-y-1.5"
       onSubmit={(event) => {
         event.preventDefault()
         if (answer && !busy) {
@@ -94,44 +147,23 @@ export function PastedCodeForm({
         }
       }}
     >
-      <div className={cn('flex items-center gap-2', inDialog && 'flex-wrap')}>
-        <Input
-          id={inputId}
-          type="text"
-          autoFocus={autoFocus}
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={16_384}
-          surface={inDialog ? 'background' : 'default'}
-          className={inDialog ? 'h-10 min-w-0 grow-99 basis-44' : 'h-8 min-w-0'}
-          placeholder={t('accounts.antigravity.chatPasteCode', 'Paste the code')}
-          aria-label={t(
-            'accounts.antigravity.chatPasteCodeLabel',
-            "The code Google shows after you sign in, or that page's address"
-          )}
-          aria-invalid={refusal !== null}
-          value={pasted}
-          disabled={busy}
-          onKeyDown={(event) => {
-            // A dialog closes, and cancels, on its own Escape.
-            if (event.key === 'Escape' && !inDialog) {
-              event.preventDefault()
-              event.stopPropagation()
-              if (!signIn.pending) {
-                signIn.cancel()
-              }
-            }
-          }}
-          onChange={(event) => {
-            setPasted(event.target.value)
-            setRefusal(null)
-          }}
-        />
+      <div className={inDialog ? undefined : 'flex items-center gap-2'}>
+        {inDialog ? (
+          // Opens above Continue, which takes the place of the button that led here.
+          <div className="grid grid-rows-[1fr] transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none starting:grid-rows-[0fr] starting:opacity-0">
+            <div className="min-h-0 space-y-2 overflow-clip pb-3 [overflow-clip-margin:6px]">
+              {codeInput}
+              {refused}
+            </div>
+          </div>
+        ) : (
+          codeInput
+        )}
         <Button
           type="submit"
           size={inDialog ? 'lg' : 'sm'}
-          variant={inDialog ? 'default' : 'outline-strong'}
-          className={inDialog ? 'grow basis-28' : 'min-w-20'}
+          variant={inDialog ? 'composer-primary' : 'outline-strong'}
+          className={inDialog ? 'h-11 w-full' : 'min-w-20'}
           disabled={busy || !answer}
         >
           {verifying || (signIn.pending && signIn.url) ? (
@@ -141,11 +173,7 @@ export function PastedCodeForm({
           )}
         </Button>
       </div>
-      {refusal !== null ? (
-        <p role="alert" className="text-xs text-destructive">
-          {refusal}
-        </p>
-      ) : null}
+      {inDialog ? null : refused}
     </form>
   )
 }

@@ -120,6 +120,58 @@ export function useAntigravityChatSignIn(
   )
 }
 
+function resolveVerificationTarget(
+  flow: AntigravityChatSignInState | null
+): AntigravityVerificationTarget | null {
+  if (flow?.phase !== 'failed' || !flow.verificationRequired) {
+    return null
+  }
+  return flow.verificationUrl
+    ? {
+        kind: 'verify',
+        href: flow.verificationUrl,
+        host: GOOGLE_VERIFICATION_CHALLENGE_HOST
+      }
+    : {
+        kind: 'help',
+        href: GOOGLE_ACCOUNT_VERIFICATION_HELP,
+        host: GOOGLE_ACCOUNT_VERIFICATION_HELP_HOST
+      }
+}
+
+type SignInAttempt =
+  | { starting: AbortController }
+  | { flowId: string }
+  | { rejected: AntigravityChatSignInView }
+  | null
+
+function getAttemptStatus(
+  attempt: SignInAttempt,
+  snapshot: AntigravityChatSignInView
+): { starting: boolean; accepted: string | null; awaiting: boolean; startedHere: boolean } {
+  const { flow, awaitingFlowId } = snapshot
+  if (attempt === null) {
+    return { starting: false, accepted: null, awaiting: false, startedHere: false }
+  }
+  if ('starting' in attempt) {
+    return { starting: true, accepted: null, awaiting: false, startedHere: true }
+  }
+  if ('rejected' in attempt) {
+    return {
+      starting: false,
+      accepted: null,
+      awaiting: false,
+      startedHere: attempt.rejected === snapshot
+    }
+  }
+  const accepted = attempt.flowId
+  const awaiting = accepted === awaitingFlowId
+  const startedHere =
+    awaiting ||
+    (flow?.flowId === accepted && flow.phase !== 'signedIn' && flow.phase !== 'cancelled')
+  return { starting: false, accepted, awaiting, startedHere }
+}
+
 /** Share host auth across Settings layouts; auth stays unknown until a chat or sign-in asks the host. */
 export type AntigravityChatSignInControls = ReturnType<typeof useAntigravityChatSignInControls>
 
@@ -136,12 +188,7 @@ export function useAntigravityChatSignInControls(props: {
   const snapshot = useAntigravityChatSignIn(owner)
   const { status, flow, auth, openFailed, ...view } = snapshot
   const [pending, setPending] = useState(false)
-  const [attempt, setAttempt] = useState<
-    | { starting: AbortController }
-    | { flowId: string }
-    | { rejected: AntigravityChatSignInView }
-    | null
-  >(null)
+  const [attempt, setAttempt] = useState<SignInAttempt>(null)
   const act = (request: () => Promise<void>): void => {
     setPending(true)
     void request().finally(() => setPending(false))
@@ -165,17 +212,7 @@ export function useAntigravityChatSignInControls(props: {
       }
     })
   }
-  const starting = attempt !== null && 'starting' in attempt
-  const accepted = attempt && 'flowId' in attempt ? attempt.flowId : null
-  const awaiting = accepted !== null && accepted === view.awaitingFlowId
-  const startedHere =
-    starting ||
-    awaiting ||
-    (accepted !== null &&
-      flow?.flowId === accepted &&
-      flow.phase !== 'signedIn' &&
-      flow.phase !== 'cancelled') ||
-    (attempt !== null && 'rejected' in attempt && attempt.rejected === snapshot)
+  const { starting, accepted, awaiting, startedHere } = getAttemptStatus(attempt, snapshot)
   const cancel = (): void => act(() => cancelAntigravityChatSignIn(owner))
   const dismissError = (): void => clearAntigravityChatSignInError(owner)
   const copy = useClipboardTextCopyFeedback(flow?.url ?? '')
@@ -192,20 +229,7 @@ export function useAntigravityChatSignInControls(props: {
   const action = signInAction(flow, auth, error)
   const intent = action === 'retry' ? view.retryIntent : action
   const line = status === 'known' ? chatSignInLine(flow, auth, openFailed, t) : null
-  const verification: AntigravityVerificationTarget | null =
-    flow?.phase === 'failed' && flow.verificationRequired
-      ? flow.verificationUrl
-        ? {
-            kind: 'verify',
-            href: flow.verificationUrl,
-            host: GOOGLE_VERIFICATION_CHALLENGE_HOST
-          }
-        : {
-            kind: 'help',
-            href: GOOGLE_ACCOUNT_VERIFICATION_HELP,
-            host: GOOGLE_ACCOUNT_VERIFICATION_HELP_HOST
-          }
-      : null
+  const verification = resolveVerificationTarget(flow)
   return {
     flow,
     known: status === 'known',

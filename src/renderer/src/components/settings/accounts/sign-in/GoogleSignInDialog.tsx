@@ -4,22 +4,30 @@ import googleLogo from '@/assets/connector-brands/google.svg'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { PastedCodeForm } from '../../../provider-accounts/AntigravityChatSignInFlowPanel'
-import { AntigravityChatAuthMethodItems } from '../../../provider-accounts/AntigravityChatAuthMethodItems'
-import type { AntigravityOtherChatAuthMethod } from '../../../provider-accounts/use-antigravity-chat-auth'
-import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
-import { Button } from '../../../ui/button'
+import { PastedCodeForm } from '@/components/provider-accounts/AntigravityChatSignInFlowPanel'
+import { AntigravityChatAuthMethodItems } from '@/components/provider-accounts/AntigravityChatAuthMethodItems'
+import type { AntigravityOtherChatAuthMethod } from '@/components/provider-accounts/use-antigravity-chat-auth'
+import type { AntigravityChatSignInControls } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
+import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle
-} from '../../../ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../../ui/dropdown-menu'
-import { ignoreHeldKey } from '../../../ui/held-key-guard'
-import { LoadingSpinner } from '../../../ui/LoadingSpinner'
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { ignoreHeldKey } from '@/components/ui/held-key-guard'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+
+/** The words of a new step fade in over its first frames. */
+const STEP_FADE = 'block animate-in fade-in-0 duration-200 motion-reduce:animate-none'
 
 export type GoogleSignInChoice = {
   blocked?: string
@@ -65,8 +73,7 @@ export function GoogleSignInDialog({
       }}
     >
       <DialogContent
-        size="confirm"
-        className="gap-6 p-6 [&>[data-slot=dialog-close]]:top-6.5 [&>[data-slot=dialog-close]]:right-6"
+        size="sign-in"
         showCloseButton
         initialFocus={choice ? undefined : 'dialog'}
         // It has no trigger of its own for the focus to return to.
@@ -85,19 +92,19 @@ export function GoogleSignInDialog({
           <SignInSteps signIn={signIn} choice={choice} otherWays={otherWays} />
         ) : (
           <>
-            <Header>
+            <Header title={t('accounts.googleSignIn.failedTitle', "Sign-in didn't finish")}>
               <span role="alert">{failure}</span>
             </Header>
             <div className="space-y-4">
               <Button
                 autoFocus
                 size="lg"
-                className="w-full"
+                className="h-11 w-full"
                 onClick={() => signIn.startForAccount({ retry: true })}
               >
                 {t('accounts.googleSignIn.retry', 'Try again')}
               </Button>
-              {otherWays && <div className="-mx-1.5 -mb-1.5">{otherWays}</div>}
+              {otherWays && <div className="flex justify-center">{otherWays}</div>}
             </div>
           </>
         )}
@@ -106,13 +113,22 @@ export function GoogleSignInDialog({
   )
 }
 
-function Header({ children }: { children: React.ReactNode }): React.JSX.Element {
-  const t = useTranslate()
+function Header({
+  title,
+  children
+}: {
+  title: string
+  children: React.ReactNode
+}): React.JSX.Element {
   return (
-    <DialogHeader className="gap-2">
-      <DialogTitle className="flex items-center gap-2">
-        <AgentIcon agent="antigravity" size={16} />
-        {t('accounts.googleSignIn.title', 'Sign in to Antigravity')}
+    <DialogHeader>
+      <span className="mb-3 flex size-12 items-center justify-center rounded-xl border border-border bg-background shadow-xs dark:bg-secondary">
+        <AgentIcon agent="antigravity" size={26} />
+      </span>
+      <DialogTitle>
+        <span key={title} className={STEP_FADE}>
+          {title}
+        </span>
       </DialogTitle>
       <DialogDescription>{children}</DialogDescription>
     </DialogHeader>
@@ -136,7 +152,7 @@ function OtherWays({
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      <DropdownMenuContent align="center">
         <AntigravityChatAuthMethodItems methods={methods} onPick={onPick} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -159,6 +175,7 @@ function SignInSteps({
   const verifying = !choice && signIn.flow?.phase === 'verifying'
   const pasting = !choice && (verifying || leftForGoogle || (url !== null && signIn.browserOpened))
   const ready = choice ? !choice.blocked : !!url
+  const opening = !choice && !url
   const openGoogle = (): void => {
     if (url) {
       setLeftForGoogle(true)
@@ -167,51 +184,63 @@ function SignInSteps({
   }
   return (
     <>
-      <Header>
-        <span role="status">
-          {verifying
+      <Header
+        title={
+          verifying
             ? t('accounts.antigravity.chatVerifying', 'Finishing sign-in…')
             : pasting
-              ? t(
-                  'accounts.googleSignIn.pasteDetail',
-                  'After you sign in, Google shows a code. Paste it here.'
-                )
-              : t(
-                  'accounts.googleSignIn.openDetail',
-                  'Google will show you a code. Paste it here to finish.'
-                )}
+              ? t('accounts.googleSignIn.pasteTitle', 'Paste your code')
+              : t('accounts.googleSignIn.title', 'Sign in to Antigravity')
+        }
+      >
+        <span role="status">
+          <span key={verifying ? 'verifying' : pasting ? 'paste' : 'open'} className={STEP_FADE}>
+            {verifying
+              ? t('accounts.googleSignIn.verifyDetail', 'Antigravity is checking your code.')
+              : pasting
+                ? t('accounts.googleSignIn.pasteDetail', "Google shows it once you're signed in.")
+                : t(
+                    'accounts.googleSignIn.openDetail',
+                    'Sign in with Google, then paste the code it gives you.'
+                  )}
+          </span>
         </span>
       </Header>
-      <div ref={body} className="space-y-4">
+      <div ref={body}>
         {pasting ? (
           <PastedCodeForm signIn={signIn} verifying={verifying} inDialog />
         ) : (
-          // Keyed so it takes the focus once it can be pressed.
           <Button
+            // Keyed so it takes the focus once it can be pressed.
             key={ready ? 'ready' : 'starting'}
             autoFocus={!choice && ready}
             onKeyDown={choice ? ignoreHeldKey(undefined) : undefined}
             size="lg"
-            className="w-full"
+            variant="composer-primary"
+            className="h-11 w-full"
             disabled={!ready}
             onClick={choice?.start ?? openGoogle}
           >
-            {choice || url ? (
-              <img src={googleLogo} alt="" className="size-4" />
-            ) : (
-              <LoadingSpinner />
-            )}
-            {t('accounts.googleSignIn.continue', 'Continue with Google')}
+            {opening ? <LoadingSpinner /> : <img src={googleLogo} alt="" className="size-4" />}
+            {opening
+              ? t('accounts.googleSignIn.opening', 'Opening Google…')
+              : t('accounts.googleSignIn.continue', 'Continue with Google')}
           </Button>
         )}
         {choice?.blocked && (
-          <p role="status" className="text-xs text-muted-foreground">
+          <p role="status" className="mt-3 text-center text-xs text-muted-foreground">
             {choice.blocked}
           </p>
         )}
-        {(!choice || otherWays) && (
-          <div className="-mx-1.5 -mb-1.5 flex flex-wrap items-center gap-2">
-            {!choice && (
+        {(pasting || url || otherWays) && (
+          <div
+            className={cn(
+              'mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1',
+              // Keeps its room, so the dialog holds still while the code is checked.
+              verifying && 'invisible'
+            )}
+          >
+            {(pasting || url) && (
               <CopyTextButton
                 showLabel
                 variant="ghost-muted"
@@ -225,12 +254,13 @@ function SignInSteps({
                 }}
               />
             )}
-            {pasting && (
+            {pasting ? (
               <Button size="xs" variant="ghost-muted" disabled={!url} onClick={openGoogle}>
                 {t('accounts.googleSignIn.openAgain', 'Open Google again')}
               </Button>
+            ) : (
+              otherWays
             )}
-            {otherWays}
           </div>
         )}
       </div>

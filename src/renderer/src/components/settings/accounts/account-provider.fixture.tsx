@@ -1,7 +1,7 @@
 import { Settings } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SignInAgainButton } from './account-problem'
 import { AccountProvider, ProviderDirectory } from './account-provider'

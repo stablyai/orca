@@ -54,6 +54,12 @@ type Local = {
   /** The flow this client started while shown, whose link it handles once. */
   opens: string | null
   starts: number
+  /** In-flight Start tickets waiting for the host to reply. */
+  inFlightStarts: Set<number>
+  /** Flows from aborted Starts held until concurrent Starts settle. */
+  abandonedFlows: Map<string, { runtimeId: string | undefined; ticket: number }>
+  /** Latest non-aborted Start accepted by the host. */
+  claimedFlow: { flowId: string; runtimeId: string | undefined; ticket: number } | null
   /** Settled sign-in and catalog-refresh counters per host. */
   versions: AntigravityAuthVersions
   notes: Notes
@@ -103,6 +109,9 @@ function localFor(owner: RuntimeClientTarget): Local {
       observers: 0,
       opens: null,
       starts: 0,
+      inFlightStarts: new Set(),
+      abandonedFlows: new Map(),
+      claimedFlow: null,
       versions: initialAntigravityAuthVersions(),
       notes: NO_NOTES,
       retrySignInAgain: false
@@ -156,6 +165,9 @@ onRuntimeEnvironmentsRetired((ids) => {
     const local = locals.get(id)
     if (local) {
       local.starts += 1
+      local.inFlightStarts.clear()
+      local.abandonedFlows.clear()
+      local.claimedFlow = null
       local.opens = null
       local.versions.lastSettled = null
       local.retrySignInAgain = false
@@ -163,6 +175,112 @@ onRuntimeEnvironmentsRetired((ids) => {
     }
   }
 })
+
+function observedStartedFlowId(
+  attempt: {
+    intent: AntigravityChatSignInIntent
+    hadBaseline: boolean
+    previousFlow: string | null | undefined
+    previousRuntime: string | undefined
+    previousRevision: number | undefined
+  },
+  current: HostStatus | null
+): string | null {
+  const flow = current?.flow
+  if (!current || !flow?.flowId || !antigravityChatSignInRunning(flow)) {
+    return null
+  }
+  if (flow.intent !== attempt.intent) {
+    return null
+  }
+  if (
+    attempt.previousRuntime !== undefined &&
+    current.runtimeId !== undefined &&
+    current.runtimeId !== attempt.previousRuntime
+  ) {
+    return null
+  }
+  const stale =
+    attempt.previousRevision !== undefined &&
+    current.runtimeId === attempt.previousRuntime &&
+    current.revision <= attempt.previousRevision
+  if (stale || (attempt.hadBaseline && flow.flowId === attempt.previousFlow)) {
+    return null
+  }
+  return flow.flowId
+}
+
+function supersededByClaim(local: Local, runtimeId: string | undefined, ticket: number): boolean {
+  const claimed = local.claimedFlow
+  return (
+    claimed !== null &&
+    claimed.ticket > ticket &&
+    (claimed.runtimeId === undefined || runtimeId === undefined || claimed.runtimeId === runtimeId)
+  )
+}
+
+function recordAbandonedFlow(
+  local: Local,
+  flowId: string,
+  runtimeId: string | undefined,
+  ticket: number
+): void {
+  if (supersededByClaim(local, runtimeId, ticket)) {
+    return
+  }
+  const existing = local.abandonedFlows.get(flowId)
+  if (!existing || existing.ticket < ticket) {
+    local.abandonedFlows.set(flowId, { runtimeId, ticket })
+  }
+}
+
+async function flushAbandonedFlows(local: Local): Promise<void> {
+  if (local.inFlightStarts.size > 0 || local.abandonedFlows.size === 0) {
+    return
+  }
+  const pending = [...local.abandonedFlows.entries()]
+  local.abandonedFlows.clear()
+  const current = observed(local.owner)
+  for (const [flowId, { runtimeId, ticket }] of pending) {
+    if (
+      supersededByClaim(local, runtimeId, ticket) ||
+      (runtimeId !== undefined &&
+        current?.runtimeId !== undefined &&
+        current.runtimeId !== runtimeId)
+    ) {
+      continue
+    }
+    await cancelAntigravityChatSignIn(local.owner, flowId)
+  }
+}
+
+function recordAcceptedStart(
+  local: Local,
+  attempt: {
+    intent: AntigravityChatSignInIntent
+    hadBaseline: boolean
+    previousFlow: string | null | undefined
+    previousRuntime: string | undefined
+    previousRevision: number | undefined
+  },
+  flowId: string,
+  runtimeId: string,
+  status: AntigravityChatSignInStatus | undefined,
+  current: HostStatus | null,
+  repeat: boolean,
+  openBrowser: boolean
+): void {
+  local.retrySignInAgain = flowId === attempt.previousFlow ? local.retrySignInAgain : repeat
+  local.opens = openBrowser && local.observers > 0 ? flowId : null
+  note(local, {
+    attempt: {
+      ...attempt,
+      previousRuntime: attempt.previousRuntime ?? current?.runtimeId,
+      accepted: { flowId, runtimeId },
+      ...(status ? { receipt: { ...status, runtimeId } } : {})
+    }
+  })
+}
 
 /** Starts a sign-in on the host, or rejoins this client's running one; the host's status shows it. */
 export async function startAntigravityChatSignIn(
@@ -178,6 +296,7 @@ export async function startAntigravityChatSignIn(
   const local = localFor(owner)
   const repeat = options.signInAgain ?? (options.retry === true && local.retrySignInAgain)
   const ticket = ++local.starts
+  local.inFlightStarts.add(ticket)
   const baseline = stateFor(owner)
   const attempt = {
     intent,
@@ -195,46 +314,74 @@ export async function startAntigravityChatSignIn(
       intent,
       ...(repeat && owner.kind === 'local' ? { signInAgain: true } : {})
     })
-    if (ticket === local.starts) {
-      const current = observed(owner)
-      if (
-        current?.runtimeId !== undefined &&
-        current.runtimeId !== attempt.previousRuntime &&
-        current.runtimeId !== _meta.runtimeId
-      ) {
+    if (!local.inFlightStarts.has(ticket)) {
+      return null
+    }
+    const current = observed(owner)
+    const displaced =
+      current?.runtimeId !== undefined &&
+      current.runtimeId !== attempt.previousRuntime &&
+      current.runtimeId !== _meta.runtimeId
+    if (displaced) {
+      if (ticket === local.starts) {
         note(local, { attempt: null })
-        return null
       }
-      local.retrySignInAgain =
-        result.flowId === attempt.previousFlow ? local.retrySignInAgain : repeat
-      local.opens =
-        options.openBrowser !== false && !options.signal?.aborted && local.observers > 0
-          ? result.flowId
-          : null
-      note(local, {
-        attempt: {
-          ...attempt,
-          previousRuntime: attempt.previousRuntime ?? current?.runtimeId,
-          accepted: { flowId: result.flowId, runtimeId: _meta.runtimeId },
-          ...(result.status ? { receipt: { ...result.status, runtimeId: _meta.runtimeId } } : {})
-        }
-      })
-      if (options.signal?.aborted) {
-        // The dialog closed before Start returned its id. Never cancel a newer flow.
-        await cancelAntigravityChatSignIn(owner, result.flowId)
-        return null
+      return null
+    }
+    if (options.signal?.aborted) {
+      if (ticket === local.starts) {
+        recordAcceptedStart(
+          local,
+          attempt,
+          result.flowId,
+          _meta.runtimeId,
+          result.status,
+          current,
+          repeat,
+          false
+        )
       }
+      // Wait for any concurrent Start so a rejoined flow stays active and a rejected one does not.
+      recordAbandonedFlow(local, result.flowId, _meta.runtimeId, ticket)
+      return null
+    }
+    if (ticket === local.starts) {
+      local.claimedFlow = { flowId: result.flowId, runtimeId: _meta.runtimeId, ticket }
+      recordAcceptedStart(
+        local,
+        attempt,
+        result.flowId,
+        _meta.runtimeId,
+        result.status,
+        current,
+        repeat,
+        options.openBrowser !== false
+      )
       openStartedLinks()
       return result.flowId
     }
   } catch (cause) {
-    if (ticket === local.starts) {
-      const patch = startRejectionNotesPatch(local.notes, observed(owner), intent, message(cause))
-      if (options.signal?.aborted) {
+    if (!local.inFlightStarts.has(ticket)) {
+      return null
+    }
+    const current = observed(owner)
+    if (options.signal?.aborted) {
+      const matchedFlowId = observedStartedFlowId(attempt, current)
+      if (matchedFlowId) {
+        recordAbandonedFlow(local, matchedFlowId, current?.runtimeId, ticket)
+      }
+      if (ticket === local.starts) {
         note(local, { attempt: null })
-      } else if (patch) {
+      }
+    } else if (ticket === local.starts) {
+      const patch = startRejectionNotesPatch(local.notes, current, intent, message(cause))
+      if (patch) {
         note(local, patch)
       }
+    }
+  } finally {
+    if (local.inFlightStarts.delete(ticket)) {
+      await flushAbandonedFlows(local)
     }
   }
   return null

@@ -1,8 +1,8 @@
-import { AntigravityVerificationCallout } from '../../../provider-accounts/AntigravityVerificationCallout'
-import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
-import type { AntigravityOtherChatAuthMethod } from '../../../provider-accounts/use-antigravity-chat-auth'
+import { AntigravityVerificationCallout } from '@/components/provider-accounts/AntigravityVerificationCallout'
+import type { AntigravityChatSignInControls } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
+import type { AntigravityOtherChatAuthMethod } from '@/components/provider-accounts/use-antigravity-chat-auth'
 import { useOnLaterChange } from '@/runtime/provider-accounts/sign-in/use-on-later-change'
-import { AntigravityChatSignInFlowPanel } from '../../../provider-accounts/AntigravityChatSignInFlowPanel'
+import { AntigravityChatSignInFlowPanel } from '@/components/provider-accounts/AntigravityChatSignInFlowPanel'
 import { useTranslate } from '@/i18n/use-translate'
 import { GoogleSignInDialog, type GoogleSignInChoice } from '../sign-in/GoogleSignInDialog'
 

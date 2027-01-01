@@ -29046,10 +29046,14 @@
     },
     "googleSignIn": {
       "title": "Sign in to Antigravity",
-      "openDetail": "Google will show you a code. Paste it here to finish.",
+      "openDetail": "Sign in with Google, then paste the code it gives you.",
       "continue": "Continue with Google",
-      "pasteDetail": "After you sign in, Google shows a code. Paste it here.",
+      "opening": "Opening Google…",
+      "pasteTitle": "Paste your code",
+      "pasteDetail": "Google shows it once you're signed in.",
+      "verifyDetail": "Antigravity is checking your code.",
       "openAgain": "Open Google again",
+      "failedTitle": "Sign-in didn't finish",
       "retry": "Try again"
     },
     "automaticSwitchReason": {

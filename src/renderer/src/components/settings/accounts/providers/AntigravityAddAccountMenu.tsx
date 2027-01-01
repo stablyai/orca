@@ -1,12 +1,12 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { DropdownMenuSeparator } from '../../../ui/dropdown-menu'
-import { MenuItemBlockedReason } from '../../../ui/menu-item-blocked-reason'
+import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import {
   AntigravityChatAuthMenuItem,
   AntigravityChatAuthMethodItems,
   antigravityChatAuthMethodHint
-} from '../../../provider-accounts/AntigravityChatAuthMethodItems'
-import type { AntigravityOtherChatAuthMethod } from '../../../provider-accounts/use-antigravity-chat-auth'
+} from '@/components/provider-accounts/AntigravityChatAuthMethodItems'
+import type { AntigravityOtherChatAuthMethod } from '@/components/provider-accounts/use-antigravity-chat-auth'
 import { AddAccountDropdown } from '../add-account-dropdown'
 
 /** + opens the Google sign-in, which offers the other methods too. It is a menu only where that
