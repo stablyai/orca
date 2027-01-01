@@ -1,3 +1,4 @@
+import { toggleWorkspacePaneExpansion } from '@/components/tab-group/expanded-tab-group'
 import { useCallback } from 'react'
 import { useAppStore } from '../../../../store/index'
 import { EMPTY_LAYOUT } from '../empty-terminal-layout'
@@ -17,7 +18,7 @@ export function useTerminalPaneLayoutBindings({
   TerminalPaneGroups,
   'tabSurface' | 'paneHost' | 'expansion' | 'storeActions' | 'persistence'
 >) {
-  const { tabId } = tabSurface
+  const { tabId, worktreeId, isolatedPaneKey, showSplitButton } = tabSurface
   const { containerRef, managerRef, paneTransportsRef } = paneHost
   const {
     expandedPaneIdRef,
@@ -155,7 +156,7 @@ export function useTerminalPaneLayoutBindings({
     refreshPaneSizes,
     syncExpandedLayout,
     restructureWhileUnzoomed,
-    toggleExpandPane
+    toggleExpandPane: toggleLeaf
   } = useExpandCollapseActions({
     expandedPaneIdRef,
     expandedStyleSnapshotRef,
@@ -167,6 +168,22 @@ export function useTerminalPaneLayoutBindings({
     tabId,
     persistLayoutSnapshot
   })
+
+  const toggleExpandPane = useCallback(
+    (paneId: number, options?: { focus?: boolean }) => {
+      toggleLeaf(paneId, options)
+      // A user expanding a terminal leaf should fill the workspace, even inside a split group.
+      if (
+        expandedPaneIdRef.current === paneId &&
+        options?.focus !== false &&
+        !isolatedPaneKey &&
+        showSplitButton
+      ) {
+        toggleWorkspacePaneExpansion(worktreeId, tabId, { terminalLeaf: true })
+      }
+    },
+    [toggleLeaf, expandedPaneIdRef, isolatedPaneKey, showSplitButton, worktreeId, tabId]
+  )
 
   return {
     ptyBindings: {

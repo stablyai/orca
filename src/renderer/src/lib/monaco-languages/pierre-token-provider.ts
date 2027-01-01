@@ -1,5 +1,6 @@
 import type * as Monaco from 'monaco-editor'
 import type { Lang, LiveTokenizer, Theme } from '@pierre/highlights/core'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import { ensurePierreHighlightsLoaded } from '../syntax-highlighting/pierre-highlights-loader'
 import { defaultPierreScopeMapper } from './pierre-scope-map'
 
@@ -9,6 +10,7 @@ export { defaultPierreScopeMapper }
 export const MAX_TOKENIZED_LINE_LENGTH = 20_000
 // Cap live WASM instances across open models; evicted sessions rehydrate lazily from their lines.
 const MAX_ACTIVE_TOKENIZERS = 16
+const IDLE_TOKENIZER_TTL_MS = 60_000
 
 export const MINIMAL_THEME: Theme = { name: 'monaco', appearance: 'dark', style: {} }
 
@@ -45,11 +47,20 @@ export function loadPierreRuntime(): Promise<PierreRuntime> {
 type ActiveTokenizerEntry = {
   sessionRef: WeakRef<PierreLineSession>
   tokenizer: LiveTokenizer
+  lastUsedAt: number
 }
 
 let nextSessionId = 0
-// Weakly reference sessions so GC can reclaim disposed models and release their WASM tokenizers via finalization or capacity sweep.
+// Weakly reference sessions so GC can reclaim disposed models and release their WASM tokenizers via finalization, capacity sweep, or idle TTL.
 const activeTokenizers = new Map<number, ActiveTokenizerEntry>()
+let idleSweepTimer: ReturnType<typeof setTimeout> | undefined
+
+function clearIdleSweepTimer(): void {
+  if (idleSweepTimer !== undefined) {
+    clearTimeout(idleSweepTimer)
+    idleSweepTimer = undefined
+  }
+}
 
 function disposeActiveTokenizer(sessionId: number): void {
   const entry = activeTokenizers.get(sessionId)
@@ -59,15 +70,48 @@ function disposeActiveTokenizer(sessionId: number): void {
   activeTokenizers.delete(sessionId)
   tokenizerFinalizer.unregister(entry)
   entry.tokenizer.dispose()
+  if (activeTokenizers.size === 0) {
+    clearIdleSweepTimer()
+  }
 }
 
 const tokenizerFinalizer = new FinalizationRegistry<number>(disposeActiveTokenizer)
 
+function sweepIdleTokenizers(): void {
+  idleSweepTimer = undefined
+  const now = Date.now()
+  let nextDelayMs: number | undefined
+  for (const [id, entry] of activeTokenizers) {
+    const ageMs = now - entry.lastUsedAt
+    if (ageMs >= IDLE_TOKENIZER_TTL_MS) {
+      disposeActiveTokenizer(id)
+    } else {
+      nextDelayMs = Math.max(1_000, IDLE_TOKENIZER_TTL_MS - ageMs)
+      break
+    }
+  }
+  if (nextDelayMs !== undefined) {
+    idleSweepTimer = setTimeout(sweepIdleTokenizers, nextDelayMs)
+    unrefTimer(idleSweepTimer)
+  }
+}
+
+function scheduleIdleTokenizerSweep(): void {
+  if (idleSweepTimer !== undefined || activeTokenizers.size === 0) {
+    return
+  }
+  idleSweepTimer = setTimeout(sweepIdleTokenizers, IDLE_TOKENIZER_TTL_MS)
+  unrefTimer(idleSweepTimer)
+}
+
 function acquireTokenizer(runtime: PierreRuntime, session: PierreLineSession): LiveTokenizer {
+  const now = Date.now()
   const existing = activeTokenizers.get(session.id)
   if (existing) {
+    existing.lastUsedAt = now
     activeTokenizers.delete(session.id)
     activeTokenizers.set(session.id, existing)
+    scheduleIdleTokenizerSweep()
     return existing.tokenizer
   }
   if (activeTokenizers.size >= MAX_ACTIVE_TOKENIZERS) {
@@ -89,9 +133,14 @@ function acquireTokenizer(runtime: PierreRuntime, session: PierreLineSession): L
     code: session.lines.map((line) => line.text).join('\n'),
     tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
   })
-  const entry: ActiveTokenizerEntry = { sessionRef: new WeakRef(session), tokenizer }
+  const entry: ActiveTokenizerEntry = {
+    sessionRef: new WeakRef(session),
+    tokenizer,
+    lastUsedAt: now
+  }
   activeTokenizers.set(session.id, entry)
   tokenizerFinalizer.register(session, session.id, entry)
+  scheduleIdleTokenizerSweep()
   return tokenizer
 }
 

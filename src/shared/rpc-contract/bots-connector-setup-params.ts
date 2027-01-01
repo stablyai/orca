@@ -7,6 +7,7 @@ import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX
 } from '../connector-bot-slack-contract'
 import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github-contract'
+import { GITHUB_REPOSITORY_PATTERN } from '../bots/connectors/bot-github-sign-in'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { TeamsId } from '../connector-bot-teams-contract'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
@@ -105,6 +106,14 @@ export const BotGitHubUsers = lazyZodSchema(() => z.object({ query: Query }))
 const GitHubUserId = lazyZodSchema(() => z.string().regex(GITHUB_ID_PATTERN).optional())
 export const BotGitHubDefaultBot = lazyZodSchema(() =>
   z.object({ botId: Id.nullable(), userId: GitHubUserId })
+)
+/** What the calling bot's git and gh work with. Its run's token names the bot; without one the caller
+ *  is a worker's chat. `repository`: null for a command that names none. */
+export const BotGitHubSignInParams = lazyZodSchema(() =>
+  z.object({
+    botToken: z.string().min(1).optional(),
+    repository: z.string().regex(GITHUB_REPOSITORY_PATTERN).nullable()
+  })
 )
 export const BotGitHubUnlink = lazyZodSchema(() => z.object({ userId: GitHubUserId }))
 

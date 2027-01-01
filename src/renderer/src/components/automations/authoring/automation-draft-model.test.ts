@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import { botTargetPatch } from './automation-bot-save'
-import { buildDraftPrecheck } from './automation-draft-model'
+import { buildDraftPrecheck, draftEdits } from './automation-draft-model'
 
 const draftAtOpen: AutomationDraft = {
   name: 'Nightly checks',
@@ -24,6 +24,45 @@ const draftAtOpen: AutomationDraft = {
   missedRunGraceMinutes: '720',
   scheduleWarning: null
 }
+
+describe('draftEdits', () => {
+  it('ignores schedule fields the current preset does not use', () => {
+    const retainedCustom = {
+      ...draftAtOpen,
+      name: 'Updated checks',
+      customSchedule: '0 9 * * 1-5'
+    }
+    const result = draftEdits(retainedCustom, draftAtOpen)
+
+    expect(result.edited('name')).toBe(true)
+    expect(result.scheduleEdited).toBe(false)
+    expect(draftEdits({ ...draftAtOpen, dayOfWeek: '5' }, draftAtOpen).scheduleEdited).toBe(false)
+  })
+
+  it('counts confirming the preset shown for an unsupported saved schedule', () => {
+    const unsupported: AutomationDraft = { ...draftAtOpen, scheduleWarning: 'Unsupported' }
+    const confirmed: AutomationDraft = {
+      ...unsupported,
+      customSchedule: '0 9 * * 1-5',
+      scheduleWarning: null
+    }
+    expect(draftEdits(confirmed, unsupported).scheduleEdited).toBe(true)
+  })
+
+  it('ignores the time parts a custom or hourly schedule does not use', () => {
+    const custom: AutomationDraft = {
+      ...draftAtOpen,
+      preset: 'custom',
+      customSchedule: '0 9 * * *'
+    }
+    expect(draftEdits({ ...custom, time: '11:00' }, custom).scheduleEdited).toBe(false)
+    expect(draftEdits(custom, draftAtOpen).scheduleEdited).toBe(true)
+
+    const hourly: AutomationDraft = { ...draftAtOpen, preset: 'hourly', time: '09:15' }
+    expect(draftEdits({ ...hourly, time: '14:15' }, hourly).scheduleEdited).toBe(false)
+    expect(draftEdits({ ...hourly, time: '09:45' }, hourly).scheduleEdited).toBe(true)
+  })
+})
 
 describe('buildDraftPrecheck', () => {
   it('preserves a concurrently updated precheck command when only the timeout changed', () => {

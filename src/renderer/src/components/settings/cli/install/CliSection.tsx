@@ -150,6 +150,9 @@ export function CliSection({
   }, [refreshStatus])
 
   const pathStatusUnknown = currentPlatform === 'win32' && status?.pathConfigured === null
+  // A registration of the user's own stays removable and repairable.
+  const packagedCommandPath =
+    status?.state === 'not_installed' ? status.packagedCommandPath : undefined
   const isEnabled = status?.state === 'installed' && !pathStatusUnknown
   const isSupported = status?.supported ?? false
   const isBrowserManaged = status?.unsupportedReason === 'launch_mode_unavailable'
@@ -189,10 +192,14 @@ export function CliSection({
                   : showDiagnostics
                     ? formatCliUserFacingDetail(status?.detail) ||
                       getInstallDescription(currentPlatform, t)
-                    : t(
-                        'settings.general.cli.description',
-                        'Orca’s own terminals already have it.'
-                      )}
+                    : packagedCommandPath
+                      ? t('auto.lib.cli.detail.registeredAt', 'Registered at {{path}}.', {
+                          path: packagedCommandPath
+                        })
+                      : t(
+                          'settings.general.cli.description',
+                          'Orca’s own terminals already have it.'
+                        )}
               </p>
               {statusRegion}
             </div>
@@ -221,8 +228,14 @@ export function CliSection({
               {!isBrowserManaged ? (
                 <Switch
                   aria-label={shellCommandLabel}
-                  checked={isEnabled}
-                  disabled={loading || !isSupported || pathStatusUnknown || busyAction !== null}
+                  checked={isEnabled || Boolean(packagedCommandPath)}
+                  disabled={
+                    loading ||
+                    !isSupported ||
+                    pathStatusUnknown ||
+                    Boolean(packagedCommandPath) ||
+                    busyAction !== null
+                  }
                   onCheckedChange={() => setDialogOpen(true)}
                   className="disabled:opacity-60"
                 />
@@ -253,12 +266,6 @@ export function CliSection({
                 'auto.components.settings.CliSection.7f2747f7dd',
                 'is not currently visible on PATH for this shell.'
               )}
-            </p>
-          ) : null}
-
-          {!loading && !isSupported && !isBrowserManaged && status?.detail ? (
-            <p className="text-xs text-muted-foreground">
-              {formatCliUserFacingDetail(status.detail)}
             </p>
           ) : null}
 

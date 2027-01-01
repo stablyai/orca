@@ -163,19 +163,29 @@ export function buildEcmascriptIndexCandidates(directory: string): string[] {
 /** Expands a normalized worktree-relative base path into ordered TS/JS candidate file paths. */
 export function buildEcmascriptCandidatesForBase(
   resolvedBase: string,
-  preferTypeScriptSource = false
+  importerPath = ''
 ): string[] {
   const suffixMatch = /\.(mjs|cjs|jsx|js)$/i.exec(resolvedBase)
   if (suffixMatch) {
     const ext = suffixMatch[0].toLowerCase()
     const stem = resolvedBase.slice(0, -ext.length)
     const { sources, fallback } = ES_SUFFIX_SUBSTITUTIONS[ext]
-    const sourcePaths = sources.map((suffix) => stem + suffix)
-    const literal = suffixMatch[0] === ext ? [resolvedBase] : [resolvedBase, stem + ext]
-    // For foo.d.mjs, foo.d.mts is a declaration for foo.mjs, not its source.
-    const sourceFirst = preferTypeScriptSource && !/\.d\.[mc]js$/i.test(resolvedBase)
-    const result = sourceFirst ? [...sourcePaths, ...literal] : [...literal, ...sourcePaths]
-    return result.concat(fallback.map((suffix) => stem + suffix))
+    const preferSource = /\.(?:tsx?|[mc]ts)$/i.test(importerPath)
+    const preferred: string[] = []
+    const remaining = suffixMatch[0] === ext ? [resolvedBase] : [resolvedBase, stem + ext]
+    for (const suffix of sources) {
+      const candidate = stem + suffix
+      // For entry.d.js, entry.d.ts is a declaration for entry.js but entry.d.tsx can be its source.
+      if (preferSource && !/\.d\.[mc]?ts$/i.test(candidate)) {
+        preferred.push(candidate)
+      } else {
+        remaining.push(candidate)
+      }
+    }
+    return preferred.concat(
+      remaining,
+      fallback.map((suffix) => stem + suffix)
+    )
   }
 
   const lastSegment = resolvedBase.slice(resolvedBase.lastIndexOf('/') + 1)
@@ -222,10 +232,7 @@ export function buildRelativeImportCandidates(
   }
 
   if (family === 'ecmascript') {
-    return buildEcmascriptCandidatesForBase(
-      resolvedBase,
-      /\.(?:tsx?|[mc]ts)$/i.test(normalizedCurrent)
-    )
+    return buildEcmascriptCandidatesForBase(resolvedBase, normalizedCurrent)
   }
 
   const lastSegment = resolvedBase.slice(resolvedBase.lastIndexOf('/') + 1)
