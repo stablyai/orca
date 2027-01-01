@@ -57,3 +57,5 @@ export function thenOwn(from, sha) { FROM = from; TO = 'main'; get(from); const 
 export const ownRuns = () => have === 'main'
 /** `from` as published and installed; `over()` runs the installer that this run built over it, as the updater does */
 export function thenInstaller(from, sha, own) { FROM = from; TO = '1.4.329'; get(from); const h = q.ps(`(Get-FileHash '${file(from)}').Hash`).trim().toLowerCase(); if (h !== sha) throw new Error('SETUP: other file ' + h); if (!existsSync(own)) throw new Error('SETUP: no installer of its own'); copyFileSync(own, file(TO)); install(from, false); return () => { install(TO, true); return now } }
+/** one of the files in the temp folder, installed fresh or over the version before, as the updater does it */
+export const installAs = (v, update) => { install(v, update); return now }
