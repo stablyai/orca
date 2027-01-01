@@ -4,9 +4,11 @@ import {
   isSubagentGroupBlock,
   isToolCallBlock,
   isToolResultBlock,
+  type NativeChatBackgroundTaskBlock,
   type NativeChatBlock,
   type NativeChatMessage
 } from '../native-chat-types'
+import { withoutBackgroundTaskRows } from '../input/task-lists/native-chat-background-task-row'
 import { isAskWrittenInProse } from '../input/questions/native-chat-ask-row'
 import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/harness-injected-user-turns'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
@@ -116,6 +118,21 @@ export function nativeChatTurnsMayJoin(head: string | undefined, row: string | u
   return head === row || head === undefined || row === undefined
 }
 
+/** A finished command whose task is the agent's own call under the same id, not one that call launched. */
+function finishedOwnCall(message: NativeChatMessage): NativeChatBackgroundTaskBlock | undefined {
+  const tasks = message.blocks.filter(isBackgroundTaskBlock)
+  const task = tasks.length === 1 ? tasks[0] : undefined
+  return task &&
+    task.taskId &&
+    task.parentToolUseId === task.taskId &&
+    task.kind === 'command' &&
+    task.state === 'done' &&
+    task.outputFile === undefined &&
+    withoutBackgroundTaskRows(message.blocks).length === 0
+    ? task
+    : undefined
+}
+
 /** Fold consecutive tool-only messages into their preceding assistant turn. */
 export function foldToolMessages(
   messages: readonly NativeChatMessage[],
@@ -179,6 +196,25 @@ export function foldToolMessages(
       }
       output[index]!.blocks.push(...message.blocks)
       recordFoldedPosition(output[index]!, message)
+      continue
+    }
+    // The agent's call and this task are one command, split when it outran its step: the step takes its end.
+    const ended = kind === 'pass' ? finishedOwnCall(message) : undefined
+    const owner = ended && mutableAssistantIndex >= 0 ? output[mutableAssistantIndex] : undefined
+    if (
+      ended &&
+      owner &&
+      nativeChatTurnsMayJoin(owner.turnItemId, message.turnItemId) &&
+      owner.blocks.some((block) => isToolCallBlock(block) && block.callId === ended.taskId) &&
+      !owner.blocks.some((block) => isToolResultBlock(block) && block.callId === ended.taskId)
+    ) {
+      if (clonedAssistantIndex !== mutableAssistantIndex) {
+        output[mutableAssistantIndex] = { ...owner, blocks: [...owner.blocks] }
+        clonedAssistantIndex = mutableAssistantIndex
+      }
+      const target = output[mutableAssistantIndex]!
+      target.blocks.push({ type: 'tool-result', callId: ended.taskId, output: ended.summary ?? '' })
+      recordFoldedPosition(target, message)
       continue
     }
     output.push(message)
