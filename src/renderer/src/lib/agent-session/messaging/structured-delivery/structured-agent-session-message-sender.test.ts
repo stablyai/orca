@@ -21,6 +21,7 @@ import {
 } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-runtime'
 import { returnStructuredAgentSessionSendIfLost } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-lost-send-return'
 import { registerStructuredAgentSessionLostSendReturn } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-dispatch'
+import type * as StructuredMessageHandBack from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
 import {
   reserveStructuredAgentSessionSend,
   resetStructuredAgentSessionSendsForTests,
@@ -41,6 +42,12 @@ import { deleteQueuedMessageCard } from '@/components/native-chat/queue/structur
 import { structuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import { connectedRuntimeStatus } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { useAppStore } from '@/store/index'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 describe('structured agent session message sender', () => {
@@ -286,14 +293,15 @@ describe('structured agent session message sender', () => {
     setContact(true, 0)
     const lostIds: string[] = []
     const asked: string[] = []
-    let answering = false
+    let answering: 'down' | 'busy' | 'settled' = 'down'
     mocks.call.mockImplementation(async (_target, method, params) => {
       if (method === 'agentSession.sendRecorded' && params.closeIfAbsent) {
         asked.push(params.clientMessageId)
-        if (answering) {
-          return lostIds.includes(params.clientMessageId)
-            ? { recorded: false, neverAdmitted: true }
-            : { recorded: false }
+        if (answering !== 'down') {
+          if (lostIds.includes(params.clientMessageId)) {
+            return { recorded: false, neverAdmitted: true }
+          }
+          return answering === 'busy' ? { recorded: false } : { recorded: true }
         }
       }
       throw new Error('Remote Orca runtime closed the connection')
@@ -311,10 +319,23 @@ describe('structured agent session message sender', () => {
     expect(mocks.handBack).not.toHaveBeenCalled()
 
     asked.length = 0
-    answering = true
+    answering = 'busy'
     setContact(true, 1)
     await vi.advanceTimersByTimeAsync(0)
-    expect(asked).toEqual([first.clientMessageId, unproven.clientMessageId, second.clientMessageId])
+    // recorded: false without neverAdmitted keeps the check open and preserves order for later ids.
+    expect(asked).toEqual([first.clientMessageId, unproven.clientMessageId])
+    expect(mocks.handBack.mock.calls.map((call) => call[1])).toEqual([first.clientMessageId])
+
+    answering = 'settled'
+    setContact(false, 1)
+    setContact(true, 2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(asked).toEqual([
+      first.clientMessageId,
+      unproven.clientMessageId,
+      unproven.clientMessageId,
+      second.clientMessageId
+    ])
     expect(mocks.handBack.mock.calls.map((call) => call[1])).toEqual([
       first.clientMessageId,
       second.clientMessageId
@@ -322,11 +343,167 @@ describe('structured agent session message sender', () => {
     expect(phases()).toEqual(['unproven:unconfirmed', 'kept:unconfirmed'])
     expect(getStructuredAgentSessionSendNotice(SESSION)).toContain('Your message was not sent.')
 
-    setContact(false, 1)
-    setContact(true, 2)
+    setContact(false, 2)
+    setContact(true, 3)
     await vi.advanceTimersByTimeAsync(0)
-    expect(asked).toHaveLength(3)
+    expect(asked).toHaveLength(4)
     expect(sendCalls()).toBe(4)
+  })
+
+  it('returns a lost local backend send once across two backend losses during the check, and leaves normal mode unchanged', async () => {
+    registerStructuredAgentSessionLostSendReturn(returnStructuredAgentSessionSendIfLost)
+    const backendUnavailable = () =>
+      Object.assign(new Error('Orca backend is unavailable'), { code: 'backend_unavailable' })
+    const readyListeners = new Set<(incarnation: string) => void>()
+    const originalWindow = globalThis.window
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        api: {
+          orcaAway: {
+            readSince: async () => null,
+            onSinceChanged: () => () => {},
+            retry: async () => {}
+          },
+          agentStatus: {
+            onBackendReady: (cb: (incarnation: string) => void) => {
+              readyListeners.add(cb)
+              return () => readyListeners.delete(cb)
+            }
+          }
+        }
+      }
+    })
+    try {
+      let checkCalls = 0
+      mocks.call.mockImplementation(async (_target, method) => {
+        if (method === 'agentSession.sendRecorded') {
+          checkCalls += 1
+          if (checkCalls <= 2) {
+            throw backendUnavailable()
+          }
+          return { recorded: false, neverAdmitted: true }
+        }
+        throw backendUnavailable()
+      })
+
+      const lost = send('lost in backend crash')
+      expect(await lost.outcome).toBe('unconfirmed')
+      await flush()
+      expect(checkCalls).toBe(1)
+      expect(mocks.handBack).not.toHaveBeenCalled()
+      expect(
+        structuredAgentSessionDeliveryNotices({
+          pending: getStructuredAgentSessionPendingSends(SESSION),
+          submissions: [],
+          agentName: 'Claude',
+          startFailures: []
+        }).get(agentJournalSubmissionKey(lost.clientMessageId))
+      ).toMatchObject({ sending: true, waiting: true, text: 'Sending…' })
+
+      // Second backend loss during the check keeps waiting without returning or dropping the check.
+      for (const listener of Array.from(readyListeners)) {
+        listener('inc-2')
+      }
+      await flush()
+      expect(checkCalls).toBe(2)
+      expect(mocks.handBack).not.toHaveBeenCalled()
+
+      // Third backend answers neverAdmitted: returns once, detaches listeners.
+      for (const listener of Array.from(readyListeners)) {
+        listener('inc-3')
+      }
+      await flush()
+      expect(checkCalls).toBe(3)
+      expect(mocks.handBack).toHaveBeenCalledTimes(1)
+      expect(mocks.handBack.mock.calls[0]?.[1]).toBe(lost.clientMessageId)
+      expect(mocks.handBack.mock.calls[0]?.[5]).toMatchObject({ independent: true })
+      expect(readyListeners.size).toBe(0)
+
+      // Normal mode (no window.api.orcaAway): no sendRecorded check and no waiting line.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub removes backend-only orcaAway API.
+      delete (globalThis.window as unknown as { api: { orcaAway?: unknown } }).api.orcaAway
+      const normal = send('normal mode unconfirmed')
+      expect(await normal.outcome).toBe('unconfirmed')
+      await flush()
+      expect(checkCalls).toBe(3)
+      expect(
+        structuredAgentSessionDeliveryNotices({
+          pending: getStructuredAgentSessionPendingSends(SESSION),
+          submissions: [],
+          agentName: 'Claude',
+          startFailures: []
+        }).size
+      ).toBe(0)
+    } finally {
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow })
+    }
+  })
+
+  it('returns two equal local backend sends as two in order behind newer typing', async () => {
+    registerStructuredAgentSessionLostSendReturn(returnStructuredAgentSessionSendIfLost)
+    const { handBackStructuredAgentSessionMessage: realHandBack } = await vi.importActual<
+      typeof StructuredMessageHandBack
+    >('./structured-agent-session-message-hand-back')
+    mocks.handBack.mockImplementation((...args) =>
+      realHandBack(...(args as Parameters<typeof realHandBack>))
+    )
+    clearNativeChatComposerDraftsForTests()
+    const readyListeners = new Set<(incarnation: string) => void>()
+    const originalWindow = globalThis.window
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        api: {
+          orcaAway: {
+            readSince: async () => null,
+            onSinceChanged: () => () => {},
+            retry: async () => {}
+          },
+          agentStatus: {
+            onBackendReady: (cb: (incarnation: string) => void) => {
+              readyListeners.add(cb)
+              return () => readyListeners.delete(cb)
+            }
+          }
+        }
+      }
+    })
+    const backendUnavailable = () =>
+      Object.assign(new Error('Orca backend is unavailable'), { code: 'backend_unavailable' })
+    let backendUp = false
+    mocks.call.mockImplementation(async (_target, method) => {
+      if (method === 'agentSession.sendRecorded' && backendUp) {
+        return { recorded: false, neverAdmitted: true }
+      }
+      throw backendUnavailable()
+    })
+    try {
+      const first = send('same words')
+      const second = send('same words')
+      expect(await first.outcome).toBe('unconfirmed')
+      await flush()
+      // Follower waits for the first message's lost-send check instead of overtaking it.
+      expect(sendCalls()).toBe(1)
+
+      const scope = structuredAgentSessionDraftScopeKey(SESSION)
+      updateNativeChatComposerDraft(scope, { text: 'typed meanwhile', images: [] }, 'immediate')
+
+      backendUp = true
+      for (const listener of Array.from(readyListeners)) {
+        listener('inc-2')
+      }
+      expect(await second.outcome).toBe('returned')
+      await flush()
+      expect(sendCalls()).toBe(1)
+      expect(readNativeChatComposerDraft(scope).text).toBe(
+        'typed meanwhile\n\nsame words\n\nsame words'
+      )
+    } finally {
+      mocks.handBack.mockImplementation(() => true)
+      clearNativeChatComposerDraftsForTests()
+      Object.defineProperty(globalThis, 'window', { configurable: true, value: originalWindow })
+    }
   })
 
   it('gives back a message that never went out by the deadline, without sending it', async () => {

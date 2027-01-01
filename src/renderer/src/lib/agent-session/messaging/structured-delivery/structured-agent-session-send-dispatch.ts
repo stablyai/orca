@@ -16,11 +16,19 @@ import {
   type StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
 
+import {
+  createStructuredAgentSessionChainSignal,
+  type StructuredAgentSessionChainSignal
+} from './structured-agent-session-upload-queue'
+
+export type LostSendCheckResolution = 'recorded' | 'returned' | 'settled'
+
 type ReturnSendIfLost = (
   sessionId: string,
   clientMessageId: string,
-  target: RuntimeClientTarget
-) => void
+  target: RuntimeClientTarget,
+  onSettled?: (result: LostSendCheckResolution) => void
+) => boolean | void
 
 let returnSendIfLost: ReturnSendIfLost | undefined
 
@@ -68,17 +76,28 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
   }
 }
 
+export type DispatchedStructuredAgentSessionSend = StructuredAgentSessionSent & {
+  chain: StructuredAgentSessionChainSignal
+}
+
 export function dispatchStructuredAgentSessionSend(
   entry: StructuredAgentSessionPendingSend,
   target: RuntimeClientTarget
-): StructuredAgentSessionSent {
+): DispatchedStructuredAgentSessionSend {
   const sent = beginSend(entry, target)
+  const chain = createStructuredAgentSessionChainSignal()
   void sent.outcome.then((outcome) => {
     // A caller that keeps the text has already heard 'unconfirmed', so a return would only drop it from the chat.
     if (outcome === 'unconfirmed' && !entry.callerKeepsText) {
-      returnSendIfLost?.(entry.sessionId, entry.clientMessageId, target)
+      const started = returnSendIfLost?.(entry.sessionId, entry.clientMessageId, target, (result) =>
+        chain.resolve(result === 'returned' ? 'return-followers' : 'continue')
+      )
+      if (started) {
+        return
+      }
     }
+    chain.resolve('continue')
   })
   void attempt(entry)
-  return sent
+  return { ...sent, chain }
 }

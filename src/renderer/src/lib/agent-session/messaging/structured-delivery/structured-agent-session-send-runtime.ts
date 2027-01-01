@@ -156,7 +156,8 @@ export function finish(
 
 function returnToComposer(
   entry: StructuredAgentSessionPendingSend,
-  expiredUploadIds?: ReadonlySet<string>
+  expiredUploadIds?: ReadonlySet<string>,
+  independent?: boolean
 ): boolean {
   try {
     return handBackStructuredAgentSessionMessage(
@@ -168,7 +169,7 @@ function returnToComposer(
       {
         replyCustody: entry.replyCustody?.(),
         // Each unissued chat send has its own slot, even when the words match.
-        independent: entry.returnOnPageHide === true && !entry.issued
+        independent: independent ?? (entry.returnOnPageHide === true && !entry.issued)
       }
     )
   } catch (error) {
@@ -180,13 +181,14 @@ function returnToComposer(
 export function handBack(
   entry: StructuredAgentSessionPendingSend,
   notice: readonly AgentSessionWriteNoticePart[] | null,
-  expiredUploadIds?: ReadonlySet<string>
+  expiredUploadIds?: ReadonlySet<string>,
+  options?: { independent?: boolean }
 ): void {
   try {
     if (entry.callerKeepsText) {
       return
     }
-    const saved = returnToComposer(entry, expiredUploadIds)
+    const saved = returnToComposer(entry, expiredUploadIds, options?.independent)
     if (!saved && entry.returnOnPageHide && !entry.issued) {
       retryDraftJournal = true
     }
