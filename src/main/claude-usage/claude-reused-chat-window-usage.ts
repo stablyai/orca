@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
 import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
 import { readClaudeTranscriptTail } from '../claude/transcripts/claude-transcript-tail'
+import { isFinishedTurn } from '../claude/transcripts/claude-conversation-fork-boundary'
 import { isClaudeTranscriptRootPrompt } from '../claude/transcripts/claude-transcript-root-prompt'
 import {
   claudeTranscriptAssistantIdentities,
@@ -26,7 +27,7 @@ import { aggregateClaudeUsage } from './usage-aggregation'
 import { attributeClaudeUsageTurns } from './worktree-attribution'
 import type { ClaudeUsageSession } from './types'
 
-/** Pick the exact reply on this prompt's transcript chain; another reply in the interval is no evidence. */
+/** The finished turn this prompt opened, proven by its exact reply; another reply in the interval is no evidence. */
 async function readRootTurn(
   transcript: string,
   turn: AutomationClaudeChatTurn
@@ -35,6 +36,7 @@ async function readRootTurn(
     filePath: transcript,
     leafUuid: turn.promptUuid,
     requireLinearSession: turn.sessionId,
+    includeParallelCalls: true,
     strictSuffix: true,
     check: () => {}
   })
@@ -45,7 +47,7 @@ async function readRootTurn(
   tail.rows.forEach(ids.observe)
   const nextPrompt = tail.rows.findIndex(isClaudeTranscriptRootPrompt)
   const rows = nextPrompt === -1 ? tail.rows : tail.rows.slice(0, nextPrompt)
-  const reply = rows.findIndex((row) => {
+  const replied = rows.some((row) => {
     if (row.sessionId !== turn.sessionId || row.isSidechain === true) {
       return false
     }
@@ -62,7 +64,14 @@ async function readRootTurn(
       at <= turn.completedAt
     )
   })
-  return reply === -1 ? null : rows.slice(0, reply + 1)
+  // Claude can go on after its last text, and every usage row needs a time within the turn.
+  return replied &&
+    isFinishedTurn(rows) &&
+    rows.every(
+      (row) => row.type !== 'assistant' || Date.parse(String(row.timestamp)) <= turn.completedAt
+    )
+    ? rows
+    : null
 }
 
 async function readChildren(
@@ -98,7 +107,7 @@ async function readChildren(
       continue
     }
     if (
-      !file.checkpoint ||
+      file.committedLineCount !== file.processedFile.lineCount ||
       !file.turns.length ||
       file.turns.some(({ timestamp }) => {
         const at = Date.parse(timestamp)

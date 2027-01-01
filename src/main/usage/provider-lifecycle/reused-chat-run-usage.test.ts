@@ -137,7 +137,7 @@ function transcriptFixture(session: number) {
       { retryDelaysMs: [], now: () => at(5) }
     )
   }
-  return { sessionId, profile, project, path, prompt, answer, submit }
+  return { sessionId, project, path, line, common, prompt, answer, submit }
 }
 
 it('counts the queued Claude turn from its account transcript when the prior run is in the same chat', async () => {
@@ -172,4 +172,72 @@ it('leaves Claude usage unavailable until the automation reply is logged, even w
   expect(await f.submit(23, 24)).toMatchObject({ status: 'unavailable', totalTokens: null })
   await appendFile(f.path, f.answer(24, 23, 4, 1200, 200))
   expect(await f.submit(23, 24)).toMatchObject({ status: 'known', totalTokens: 1400 })
+})
+
+it('counts a turn’s side-by-side calls, short agent log and replies after its last text, once all are logged', async () => {
+  vi.stubEnv('ORCA_USER_DATA_PATH', home.path)
+  const f = transcriptFixture(3)
+  const assistant = (
+    id: number,
+    parent: number,
+    minute: number,
+    message: { id: string; content: object[]; stop_reason: string; usage: object },
+    apiBlockIndex = 0
+  ) =>
+    f.line({
+      ...f.common(id, parent, minute),
+      type: 'assistant',
+      apiBlockIndex,
+      message: { role: 'assistant', model: 'claude-opus-4-5', ...message }
+    })
+  const calls = { id: 'msg-32', stop_reason: 'tool_use', usage: { input_tokens: 100 } }
+  const call = (id: string, name: string) => [{ type: 'tool_use', id, name, input: {} }]
+  const result = (id: number, parent: number, toolUseId: string, toolUseResult?: object) =>
+    f.line({
+      ...f.common(id, parent, 3),
+      type: 'user',
+      toolUseResult,
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: toolUseId, content: 'ok' }]
+      }
+    })
+  const agents = join(f.project, f.sessionId, 'subagents')
+  await mkdir(agents, { recursive: true })
+  const agentLog = join(agents, 'agent-a1.jsonl')
+  await writeFile(agentLog, f.answer(41, 40, 3, 30, 0))
+  const through = (lastText: string) =>
+    f.prompt(31, null, 3) +
+    assistant(32, 31, 3, {
+      ...calls,
+      content: [{ type: 'text', text: 'Checking' }]
+    }) +
+    assistant(33, 32, 3, { ...calls, content: call('agent', 'Agent') }, 1) +
+    assistant(34, 33, 3, { ...calls, content: call('read', 'Read') }, 2) +
+    result(35, 33, 'agent', { status: 'completed', agentId: 'a1' }) +
+    f.line({ ...f.common(36, 35, 3), type: 'attachment', attachment: { type: 'hook_success' } }) +
+    result(37, 34, 'read') +
+    lastText
+  const thinking = (time: number) =>
+    assistant(38, 37, time, {
+      id: 'msg-38',
+      content: [{ type: 'thinking', thinking: 'Nothing to add' }],
+      stop_reason: 'end_turn',
+      usage: { input_tokens: 200 }
+    })
+  const unavailable = { status: 'unavailable', totalTokens: null }
+
+  await writeFile(f.path, through(''))
+  expect(await f.submit(31, 32)).toMatchObject(unavailable)
+  await writeFile(f.path, through(thinking(4)))
+  expect(await f.submit(31, 32)).toMatchObject({ status: 'known', totalTokens: 330 })
+
+  await appendFile(agentLog, '{"type":"assistant"')
+  expect(await f.submit(31, 32)).toMatchObject(unavailable)
+  await writeFile(agentLog, f.answer(41, 40, 3, 30, 0))
+  await writeFile(
+    f.path,
+    through(thinking(4)).replaceAll('T10:03:00.000Z","cwd"', 'T99:03:00.000Z","cwd"')
+  )
+  expect(await f.submit(31, 32)).toMatchObject(unavailable)
 })
