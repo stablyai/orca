@@ -1,5 +1,5 @@
 import { unfoldBotFolder } from '../folders/bot-folder-storage'
-import { hydrateBotPins, isBotPin } from './ordering/bot-pins'
+import { hydrateBotPins, isBotPin, isSidebarBotHidden } from './ordering/bot-pins'
 import { useAppStore } from '@/store'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
@@ -154,6 +154,7 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry, sidebarKey: str
     !botsFolded(state) &&
     !selectSidebarShowingAgents(state) &&
     selectBotsListed(state) &&
+    !(entry.kind === 'bot' && isSidebarBotHidden(sidebarKey)) &&
     !(entry.kind === 'bot' && entry.paused && hidesPaused) &&
     !(
       entry.kind === 'bot' &&

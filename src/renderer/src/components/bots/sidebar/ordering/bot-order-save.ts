@@ -39,8 +39,12 @@ function saveRanks(ranked: readonly [BotSidebarSelectionEntry, number][]): Promi
   return [...writes, ...[...groupOrders].map((group) => reorderBotGroups(...group))]
 }
 
-/** The rows as saved now, with only `moved` put beside its new neighbor. */
-function replayMove(now: readonly string[], shown: readonly string[], moved: string): string[] {
+/** Replay a visible drop in a complete order, keeping rows the window didn't show. */
+export function replayBotMove(
+  now: readonly string[],
+  shown: readonly string[],
+  moved: string
+): string[] {
   const rest = now.filter((id) => id !== moved)
   const at = shown.indexOf(moved)
   const next = rest.indexOf(shown[at + 1] ?? '')
@@ -73,7 +77,7 @@ export async function saveBotOrder(
     const now = rows.flatMap(({ id }) => (here.has(id) ? [id] : []))
     const order =
       moved && now.includes(moved)
-        ? replayMove(
+        ? replayBotMove(
             now,
             shown.filter((id) => byId.has(id)),
             moved
