@@ -191,7 +191,9 @@ async function restoreAfterPublishError(attempt: CredentialSwitchAttempt): Promi
       await chmod(files.held, priorMode).catch(() => {})
     }
     await restoreHeldAtomic(files.held, paths, path, readRaw, parseCredential, isCompromised)
-  } catch {}
+  } catch {
+    // The publish error is the one to report; the held file stays for recovery.
+  }
 }
 
 /** Puts the new credential on the empty live path, or the held one back when that fails. */
