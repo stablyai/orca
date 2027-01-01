@@ -118,7 +118,7 @@ class SkewedRelay {
       runtimeRpc: {
         getE2EEKeypair: () => ({ ...this.keys, publicKeyB64: '' }),
         getMobileSocketWiring: () => ({}),
-        getRelayRevokeOutbox: () => ({ pendingFor: () => [] }),
+        getRelayRevokeOutbox: () => ({ pendingFor: () => [], dropLeftovers: () => {} }),
         getDeviceRegistry: () => ({ listDevices: () => [] }),
         getBotShareDevices: () => null
       } as unknown as OrcaRuntimeRpcServer,

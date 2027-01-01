@@ -10,6 +10,7 @@ import {
 } from '#shared/bot-types'
 import type { BotWorkChoices, BotWorkChoicesEdit } from '#shared/bots/settings/bot-work-choices'
 import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
+import { unlistedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { useBotWorkChoiceRows } from './MobileBotWorkChoiceRows'
 import { mobilePermissionModeCopy } from './mobile-permission-mode-copy'
 import { botStartingPermission } from '#shared/bots/access/bot-access-reach'
@@ -136,6 +137,7 @@ export function MobileBotSettingsRoot(props: {
   const t = useMobileTranslation()
   const { bot } = props
   const agent = botAgentLabel(bot.agent)
+  const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
   const state = bot.paused
     ? t('bots.settings.paused', 'Paused')
     : t('bots.settings.active', 'Active')
@@ -187,7 +189,7 @@ export function MobileBotSettingsRoot(props: {
         <Section title={t('bots.settings.agent', 'Agent')}>
           <DrillRow
             label={t('bots.settings.agentAndModel', 'Agent and model')}
-            value={`${agent} · ${bot.launch?.model ?? t('bots.settings.chatDefault', 'your chat default')}`}
+            value={`${agent} · ${model || t('bots.settings.chatDefault', 'your chat default')}`}
             detail
             onPress={() => props.open('agent')}
           />
