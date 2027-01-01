@@ -1,21 +1,31 @@
-import { useMemo } from 'react'
 import { botTarget } from '@/lib/bot-hosts'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import type { Bot } from '#shared/bot-types'
+import type { BotActivityRead } from '#shared/bots/work/bot-activity-schema'
 import {
   automationRunDot,
-  type BotActivity,
+  BOT_ACTIVITY_COMPLETED_LIMIT,
   type BotSessionActivityRow
 } from '#shared/bots/work/bot-activity-model'
+import {
+  BOT_DAILY_WINDOW_MS,
+  botActivityEndedAt,
+  botDailyRows,
+  botDailyTotals,
+  type BotDailyTotals
+} from '#shared/bots/work/bot-daily-activity'
+import { sessionWorkerNeverStarted } from '#shared/orchestration-session-workers'
 import { openBotAutomation } from '../automations/bot-automation-open'
 import { openBotSession } from '../chats/bot-session-open'
-import { ActivitySection } from './ActivitySection'
+import { BotPanelSection } from '../panel/BotPanelSection'
+import { ActivityRowButton } from './ActivityRowButton'
 import { WorkerActivityRow } from './WorkerActivityRow'
 import { botActivityRowTitle } from './bot-activity-row-title'
 import { botWorkerRowOpener } from './bot-worker-open'
 
-const DAY_MS = 24 * 60 * 60 * 1000
 const RECENT_ROWS = 3
 
 function DailyActivityRow({
@@ -27,30 +37,53 @@ function DailyActivityRow({
   row: BotSessionActivityRow
   now: number
 }): React.JSX.Element {
-  const target = botTarget(bot)
-  const onOpen =
-    row.kind === 'worker'
-      ? botWorkerRowOpener(row, target)
-      : row.kind === 'run'
+  const t = useTranslate()
+  const locale = useIntlLocale()
+  const dot = row.dot ?? (row.kind === 'run' ? automationRunDot(row.status) : 'done')
+  const meta = (
+    <>
+      {formatUiRelativeTime(Math.min(0, botActivityEndedAt(row) - now), locale)}
+      <span className="sr-only">{`, ${agentStateLabel(dot, t)}`}</span>
+    </>
+  )
+  // Only a recorded worker has details to hover; the rest would open an empty card.
+  if (row.kind !== 'worker' || !row.worker) {
+    const onOpen =
+      row.kind === 'run'
         ? () => openBotAutomation(bot.hostId, row.automationId, row.runId)
-        : () => openBotSession(bot, row.sessionId)
-  const summary = row.kind === 'worker' ? (row.worker?.summary ?? undefined) : undefined
+        : row.kind === 'thread'
+          ? () => openBotSession(bot, row.sessionId)
+          : botWorkerRowOpener(row, botTarget(bot))
+    return (
+      <div className="flex w-full min-w-0 rounded-sm hover:bg-accent">
+        <ActivityRowButton
+          icon={<AgentStateDot state={dot} />}
+          title={botActivityRowTitle(row)}
+          meta={meta}
+          nested={{ settled: true }}
+          disabled={!onOpen}
+          onClick={onOpen ?? undefined}
+        />
+      </div>
+    )
+  }
+  const target = botTarget(bot)
+  const onOpen = sessionWorkerNeverStarted(row.worker) ? null : botWorkerRowOpener(row, target)
+  const summary = row.worker.summary ?? undefined
   return (
     <WorkerActivityRow
-      dispatchId={
-        row.kind === 'worker' ? row.dispatchId : row.kind === 'run' ? row.runId : row.sessionId
-      }
+      dispatchId={row.dispatchId}
       title={botActivityRowTitle(row)}
-      dot={row.dot ?? (row.kind === 'run' ? automationRunDot(row.status) : 'done')}
+      dot={dot}
       running={false}
       coordinator={bot.name}
-      workspaceId={row.kind === 'worker' ? row.workspaceId : null}
-      worker={row.kind === 'worker' ? row.worker : null}
+      workspaceId={row.workspaceId}
+      worker={row.worker}
       canStop={false}
       target={target}
       summary={summary}
       nested={{ settled: true }}
-      meta={formatUiRelativeTime(row.at - now)}
+      meta={meta}
       detail={
         summary ? (
           <span className="block truncate text-2xs text-muted-foreground">{summary}</span>
@@ -61,36 +94,69 @@ function DailyActivityRow({
   )
 }
 
+/** An older host sends no totals: a full list that fits the window can only give a floor. */
+function listedTotals(completed: readonly BotSessionActivityRow[], now: number): BotDailyTotals {
+  const cut =
+    completed.length >= BOT_ACTIVITY_COMPLETED_LIMIT &&
+    completed.every((row) => botActivityEndedAt(row) >= now - BOT_DAILY_WINDOW_MS)
+  return { ...botDailyTotals(botDailyRows(completed, now)), ...(cut ? { partial: true } : {}) }
+}
+
+function DailyCounts({
+  running,
+  totals
+}: {
+  running: number
+  totals: BotDailyTotals
+}): React.JSX.Element {
+  const t = useTranslate()
+  const plus = totals.partial ? '+' : ''
+  // A cut count of zero is unknown, not zero.
+  const known = (count: number) => !totals.partial || count > 0
+  const counts = [
+    t('bots.activity.dailyRunning', '{{count}} running', {
+      count: running,
+      defaultValue_one: '{{count}} running'
+    }),
+    known(totals.done)
+      ? t('bots.activity.dailyDone', '{{count}}{{plus}} completed', {
+          count: totals.done,
+          plus,
+          defaultValue_one: '{{count}}{{plus}} completed'
+        })
+      : null,
+    known(totals.failed)
+      ? t('bots.activity.dailyFailed', '{{count}}{{plus}} failed', {
+          count: totals.failed,
+          plus,
+          defaultValue_one: '{{count}}{{plus}} failed'
+        })
+      : null
+  ]
+  return (
+    <p className="px-2 pb-1 text-2xs text-muted-foreground">{counts.filter(Boolean).join(' · ')}</p>
+  )
+}
+
 export function BotDailyActivitySection({
   bot,
   activity,
   now
 }: {
   bot: Bot
-  activity: BotActivity
+  activity: BotActivityRead
   now: number
 }): React.JSX.Element {
   const t = useTranslate()
-  const recent = useMemo(
-    () => activity.completed.filter((row) => row.at > 0 && row.at >= now - DAY_MS),
-    [activity.completed, now]
-  )
+  // The totals are as of the host's read, so the list's window ends there too.
+  const readAt = activity.readAt ?? now
+  const recent = botDailyRows(activity.completed, readAt)
   const running = activity.workers.length + activity.inProgress.length
-  const failed = recent.filter(
-    (row) => row.dot === 'failed' || (row.kind === 'run' && row.status === 'dispatch_failed')
-  ).length
-  const counts = [
-    running > 0 ? t('bots.activity.dailyRunning', '{{value0}} running', { value0: running }) : null,
-    recent.length > 0
-      ? t('bots.activity.dailyFinished', '{{value0}} finished', { value0: recent.length })
-      : null,
-    failed > 0 ? t('bots.activity.dailyFailed', '{{value0}} failed', { value0: failed }) : null
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const totals = activity.daily ?? listedTotals(activity.completed, readAt)
+  const anything = running + totals.done + totals.failed + recent.length > 0
   return (
-    <ActivitySection title={t('bots.activity.last24Hours', 'Last 24 hours')}>
-      {counts ? <p className="px-2 pb-1 text-2xs text-muted-foreground">{counts}</p> : null}
+    <BotPanelSection title={t('bots.activity.last24Hours', 'Last 24 hours')}>
+      {anything ? <DailyCounts running={running} totals={totals} /> : null}
       {recent.length === 0 ? (
         <p className="px-2 pb-1 text-2xs text-muted-foreground">
           {t('bots.activity.dailyEmpty', 'Nothing finished in the last 24 hours.')}
@@ -100,6 +166,6 @@ export function BotDailyActivitySection({
           .slice(0, RECENT_ROWS)
           .map((row) => <DailyActivityRow key={row.key} bot={bot} row={row} now={now} />)
       )}
-    </ActivitySection>
+    </BotPanelSection>
   )
 }

@@ -244,7 +244,8 @@ export async function readBotActivity(
     automations,
     runs,
     automationChats,
-    sessionStatus: (sessionId) => activityStatus(rowByPaneKey.get(chatPaneKey(sessionId)))
+    sessionStatus: (sessionId) => activityStatus(rowByPaneKey.get(chatPaneKey(sessionId))),
+    now: readAt
   })
   const upNext = host.upNext?.(bot)
   return { ...activity, readAt, ...(upNext ? { upNext } : {}) }

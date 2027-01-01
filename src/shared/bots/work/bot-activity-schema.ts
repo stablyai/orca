@@ -145,6 +145,19 @@ const upNextSchema = lazyZodSchema(() =>
   })
 )
 
+const dailyCountsSchema = lazyZodSchema(() =>
+  z.looseObject({ done: z.number(), failed: z.number() })
+)
+
+const dailySchema = lazyZodSchema(() =>
+  z.looseObject({
+    done: z.number(),
+    failed: z.number(),
+    partial: salvagedOptional('partial', z.boolean()),
+    byAutomation: salvagedOptional('byAutomation', z.record(z.string(), dailyCountsSchema))
+  })
+)
+
 const automationRowSchema = lazyZodSchema(() =>
   z.looseObject({
     key: z.string(),
@@ -166,7 +179,8 @@ export const BotActivityViewSchema = lazyZodSchema(() =>
     automations: salvagingArray(automationRowSchema),
     waits: salvagingArray(automationRowSchema),
     readAt: salvagedOptional('readAt', z.number()),
-    upNext: salvagedOptional('upNext', upNextSchema)
+    upNext: salvagedOptional('upNext', upNextSchema),
+    daily: salvagedOptional('daily', dailySchema)
   })
 )
 

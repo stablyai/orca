@@ -2,6 +2,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { withoutHiddenAutomations } from './bot-automation-delete-hides'
+import type { BotRunRow } from '#shared/bots/work/bot-activity-model'
 import {
   clearRuntimeCompatibilityCache,
   markRuntimeEnvironmentCompatible
@@ -346,4 +348,34 @@ describe('reconciling a resolved pairing refusal', () => {
       view.close()
     }
   )
+})
+
+it('drops a deleted automation’s runs from the day’s list and totals, even runs cut from it', () => {
+  const run = (automationId: string): BotRunRow => ({
+    kind: 'run',
+    key: `run:${automationId}`,
+    automationId,
+    automationName: automationId,
+    runId: automationId,
+    status: 'completed',
+    sessionId: null,
+    dot: 'done',
+    at: 1
+  })
+  const shown = withoutHiddenAutomations(
+    {
+      automations: [],
+      completed: [run('gone'), run('kept')],
+      inProgress: [run('gone')],
+      daily: {
+        done: 25,
+        failed: 2,
+        byAutomation: { gone: { done: 22, failed: 1 }, kept: { done: 1, failed: 0 } }
+      }
+    },
+    new Set(['gone'])
+  )
+  expect(shown.completed).toEqual([run('kept')])
+  expect(shown.inProgress).toEqual([])
+  expect(shown.daily).toMatchObject({ done: 3, failed: 1 })
 })

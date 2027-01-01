@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { Automation } from '../../../shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 import { chatPaneKey as structuredAgentSessionStatusPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../core/bot.test-fixture'
@@ -78,5 +80,88 @@ describe('a teammate’s Activity on the shared bot', () => {
     expect(alices.automations).toEqual([])
     expect(alices.waits).toEqual([])
     expect(alices.upNext).toBeUndefined()
+  })
+})
+
+const HOUR = 3_600_000
+const NOW = Date.UTC(2026, 5, 15, 12)
+
+/** A settled worker of the owner's chat, started and ended this many hours ago. */
+function settled(id: string, startedAgo: number, settledAgo: number): OrchestrationSessionWorker {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Activity reads only these fields of a worker.
+  return {
+    dispatchId: id,
+    title: id,
+    state: 'completed',
+    worktreeId: null,
+    paneKey: null,
+    startedAt: NOW - startedAgo * HOUR,
+    settledAt: NOW - settledAgo * HOUR
+  } as unknown as OrchestrationSessionWorker
+}
+
+describe('a bot’s last 24 hours', () => {
+  it('counts and orders work by when it ended, before the Completed list is cut', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    const workers = [
+      // Started before the window, ended inside it: the newest result of all.
+      settled('long', 25, 0.5),
+      ...Array.from({ length: 22 }, (_, index) => settled(`w${index}`, 3, 2)),
+      settled('old', 40, 30)
+    ]
+    const run = (id: string, status: AutomationRun['status']): AutomationRun =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Activity reads only these fields of a run.
+      ({
+        id,
+        automationId: 'auto-1',
+        status,
+        createdAt: NOW - HOUR
+      }) as unknown as AutomationRun
+    const activity = await readBotActivity(
+      {
+        ...ownersHost,
+        statusRows: () => [],
+        automationChats: undefined,
+        automationRuns: () =>
+          new Map([
+            ['auto-1', [run('skipped', 'skipped_precheck'), run('broke', 'dispatch_failed')]]
+          ]),
+        recordedWorkers: async () =>
+          workers.map((worker) => ({
+            worker,
+            creatorSessionId: chats.owner,
+            creatorPaneKey: null
+          }))
+      },
+      bot.id
+    )
+    expect(activity.completed[0]?.key).toBe('worker:long')
+    expect(activity.daily).toMatchObject({
+      partial: true,
+      done: 23,
+      failed: 1,
+      byAutomation: { 'auto-1': { done: 0, failed: 1 } }
+    })
+    vi.useRealTimers()
+  })
+})
+
+describe('a frequent automation’s last 24 hours', () => {
+  it('marks the counts as a floor when its full run history fits inside the window', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+    // The host keeps 100 runs per automation, so older ones from today are already gone.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Activity reads only these fields of a run.
+    const runs = Array.from({ length: 100 }, (_, index) => ({
+      id: `r${index}`,
+      automationId: 'auto-1',
+      status: 'completed',
+      createdAt: NOW - index * 60_000
+    })) as unknown as AutomationRun[]
+    const activity = await readBotActivity(
+      { ...ownersHost, statusRows: () => [], automationRuns: () => new Map([['auto-1', runs]]) },
+      bot.id
+    )
+    expect(activity.daily).toMatchObject({ done: 100, partial: true })
+    vi.useRealTimers()
   })
 })

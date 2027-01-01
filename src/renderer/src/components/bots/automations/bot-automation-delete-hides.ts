@@ -1,6 +1,10 @@
 // Automations deleted from the bot panel stay hidden until the host's next read stops listing them:
 // only under the incarnation that deleted them, and for at most a while.
-import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-model'
+import type {
+  BotActivity,
+  BotSessionActivityRow
+} from '../../../../../shared/bots/work/bot-activity-model'
+import type { BotDailyTotals } from '#shared/bots/work/bot-daily-activity'
 import { botReadAuthorityKey, type BotReadAuthority } from '../hosts/bot-read-authority'
 
 /** How long a deleted automation stays hidden while its host still lists it. */
@@ -60,18 +64,43 @@ export function nextAutomationHideExpiry(hides: readonly BotAutomationHide[]): n
   )
 }
 
-/** The Activity without its hidden automations; the same object when none is hidden. */
-export function withoutHiddenAutomations<A extends Pick<BotActivity, 'automations'>>(
+type HidableActivity = Pick<BotActivity, 'automations'> &
+  Partial<Pick<BotActivity, 'completed' | 'inProgress' | 'daily'>>
+
+/** The Activity without its hidden automations and their runs; the same object when none is hidden. */
+export function withoutHiddenAutomations<A extends HidableActivity>(
   activity: A,
   hidden: ReadonlySet<string>
 ): A {
-  if (hidden.size === 0 || !activity.automations.some((row) => hidden.has(row.automation.id))) {
+  const shown = (row: BotSessionActivityRow) => row.kind !== 'run' || !hidden.has(row.automationId)
+  const { automations, completed, inProgress, daily } = activity
+  if (
+    hidden.size === 0 ||
+    (!automations.some((row) => hidden.has(row.automation.id)) &&
+      (completed?.every(shown) ?? true) &&
+      (inProgress?.every(shown) ?? true) &&
+      !Object.keys(daily?.byAutomation ?? {}).some((id) => hidden.has(id)))
+  ) {
     return activity
   }
   return {
     ...activity,
-    automations: activity.automations.filter((row) => !hidden.has(row.automation.id))
+    automations: automations.filter((row) => !hidden.has(row.automation.id)),
+    ...(completed ? { completed: completed.filter(shown) } : {}),
+    ...(inProgress ? { inProgress: inProgress.filter(shown) } : {}),
+    ...(daily ? { daily: withoutHiddenCounts(daily, hidden) } : {})
   }
+}
+
+function withoutHiddenCounts(daily: BotDailyTotals, hidden: ReadonlySet<string>): BotDailyTotals {
+  let { done, failed } = daily
+  for (const [id, counts] of Object.entries(daily.byAutomation ?? {})) {
+    if (hidden.has(id)) {
+      done -= counts.done
+      failed -= counts.failed
+    }
+  }
+  return { ...daily, done, failed }
 }
 
 /** The Automations card keys (`botUpcomingRows`) of the hidden automations. */

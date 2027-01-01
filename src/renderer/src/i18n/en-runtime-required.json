@@ -1775,6 +1775,14 @@
       "notOwner": "This request is for another Orca account. Sign in as the bot’s owner to review it.",
       "reviewButton": "Review…"
     },
+    "activity": {
+      "dailyDone_one": "{{count}}{{plus}} completed",
+      "dailyDone_other": "{{count}}{{plus}} completed",
+      "dailyFailed_one": "{{count}}{{plus}} failed",
+      "dailyFailed_other": "{{count}}{{plus}} failed",
+      "dailyRunning_one": "{{count}} running",
+      "dailyRunning_other": "{{count}} running"
+    },
     "apps": {
       "composioLine": {
         "airtable": "Bases, tables and records",

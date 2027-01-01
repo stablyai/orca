@@ -140,25 +140,82 @@ const BUSY: BotActivity = {
   waits: [mergeWait],
   upNext: UP_NEXT
 }
+const HOUR = 3_600_000
+const settledWorker = (
+  id: string,
+  title: string,
+  state: 'completed' | 'failed',
+  startedAgo: number,
+  settledAgo: number,
+  summary: string | null = null
+): BotSessionActivityRow => ({
+  ...worker(id, title, state === 'completed' ? 'done' : 'failed'),
+  at: now - startedAgo,
+  worker: {
+    ...summaryWorker.worker!,
+    dispatchId: id,
+    title,
+    state,
+    summary,
+    startedAt: now - startedAgo,
+    settledAt: now - settledAgo
+  }
+})
+const dailyRun = (
+  id: string,
+  status: 'skipped_precheck' | 'dispatch_failed',
+  ago: number
+): BotSessionActivityRow => ({
+  kind: 'run',
+  key: `run:${id}`,
+  automationId: 'a-digest',
+  automationName: 'Morning standup digest',
+  runId: id,
+  status,
+  sessionId: null,
+  dot: status === 'dispatch_failed' ? 'failed' : 'idle',
+  at: now - ago
+})
+const DAILY_ROWS: BotSessionActivityRow[] = [
+  dailyRun('r-skipped', 'skipped_precheck', 5 * 60_000),
+  settledWorker(
+    'd-long',
+    'Migrate the search index',
+    'completed',
+    25 * HOUR,
+    HOUR,
+    'Moved 40k documents and verified the counts.'
+  ),
+  settledWorker('d-never', 'Export the launch metrics', 'failed', 2 * HOUR, 2 * HOUR),
+  dailyRun('r-failed', 'dispatch_failed', 3 * HOUR),
+  ...Array.from({ length: 21 }, (_, index) =>
+    settledWorker(
+      `d-done${index}`,
+      `Check nightly report ${index + 1}`,
+      'completed',
+      5 * HOUR,
+      4 * HOUR
+    )
+  )
+]
 const DAILY: BotActivity = {
   ...BUSY,
+  completed: DAILY_ROWS,
+  daily: { done: 22, failed: 2 }
+}
+/** An older host: no totals, and a Completed list full to its limit. */
+const DAILY_OLD_HOST: BotActivity = {
+  ...BUSY,
+  completed: DAILY_ROWS.slice(3, 23)
+}
+const DAILY_EMPTY: BotActivity = {
+  ...BUSY,
+  workers: [],
+  inProgress: [],
   completed: [
-    summaryWorker,
-    { ...worker('d10', 'Export the launch metrics', 'failed'), at: now - 60 * 60_000 },
-    {
-      kind: 'run',
-      key: 'run:r-failed',
-      automationId: 'a-digest',
-      automationName: 'Morning standup digest',
-      runId: 'r-failed',
-      status: 'dispatch_failed',
-      sessionId: null,
-      dot: null,
-      at: now - 3 * 3_600_000
-    },
-    ...RECENT.slice(1),
-    { ...worker('d-old', 'Archive last month’s notes', 'done'), at: now - 25 * 3_600_000 }
-  ]
+    settledWorker('d-old', 'Archive last month’s notes', 'completed', 27 * HOUR, 26 * HOUR)
+  ],
+  daily: { done: 0, failed: 0 }
 }
 const NEEDS_YOU: BotActivity = {
   workers: [
@@ -225,6 +282,20 @@ export const dailySummaryWide = defineFixture({
   width: 440,
   store: botPanelPage(true, 'working'),
   setup: stubBotPanel(DAILY),
+  render: () => <BotPanelFrame />
+})
+
+export const dailySummaryOldHost = defineFixture({
+  width: 360,
+  store: botPanelPage(true, 'working'),
+  setup: stubBotPanel(DAILY_OLD_HOST),
+  render: () => <BotPanelFrame />
+})
+
+export const dailySummaryEmpty = defineFixture({
+  width: 360,
+  store: botPanelPage(true, null),
+  setup: stubBotPanel(DAILY_EMPTY),
   render: () => <BotPanelFrame />
 })
 
