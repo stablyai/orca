@@ -5,7 +5,8 @@ import {
   mayHideCharacters,
   mergeHiddenCharacterRemovals,
   stripHiddenPromptCharacters,
-  type HiddenCharacterRemoval
+  type HiddenCharacterRemoval,
+  type textAround
 } from '../../../../../../shared/text/prompt-hidden-characters'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
@@ -23,9 +24,14 @@ export function reportNativeChatHiddenCharacters(
   }
 }
 
-/** Text added to a draft from outside, without hidden characters; that draft's composer says what went. */
-export function stripNativeChatAddedText(scopeKey: string | undefined, raw: string): string {
-  const { text, removed } = stripHiddenPromptCharacters(raw)
+/** Text added to a draft from outside, without hidden characters; that draft's composer says what went.
+ *  `around` is the draft on either side when the text goes in between. */
+export function stripNativeChatAddedText(
+  scopeKey: string | undefined,
+  raw: string,
+  around?: ReturnType<typeof textAround>
+): string {
+  const { text, removed } = stripHiddenPromptCharacters(raw, around)
   reportNativeChatHiddenCharacters(scopeKey, removed)
   return text
 }

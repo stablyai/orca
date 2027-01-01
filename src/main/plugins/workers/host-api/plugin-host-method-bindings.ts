@@ -15,6 +15,7 @@ import {
 } from './plugin-workspace-projection'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginDataArea } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginChatInput } from '#shared/plugins/view/plugin-view-protocol'
 import {
   PLUGIN_PANEL_BRIDGE_HANDLERS,
   type PluginPanelBridgeServices
@@ -72,6 +73,12 @@ export type PluginDesktopFrameServices = {
     input: { suggestedName?: string; mimeType?: string; data: string | ArrayBuffer | Uint8Array },
     scope: PluginHostCallScope
   ): Promise<boolean>
+  /** Adds to the message box of the chat in front in the calling window; never sends it. */
+  insertChatInput(
+    pluginId: string,
+    input: PluginChatInput,
+    scope: PluginHostCallScope
+  ): Promise<'text' | 'skill'>
 }
 
 type MaybePromise<T> = T | Promise<T>
@@ -283,6 +290,12 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
     const saved = await requireDesktop(services).saveFile(pluginId, params, scope)
     return { status: saved ? ('saved' as const) : ('cancelled' as const) }
   }),
+  'chat.insertInput': bind(
+    api['chat.insertInput'],
+    async (input, { pluginId, services, scope }) => ({
+      inserted: await requireDesktop(services).insertChatInput(pluginId, input, scope)
+    })
+  ),
   ...PLUGIN_PANEL_BRIDGE_HANDLERS,
   ...PLUGIN_STATUS_BAR_HANDLERS,
   ...PLUGIN_WORKSPACE_ACTION_HANDLERS,

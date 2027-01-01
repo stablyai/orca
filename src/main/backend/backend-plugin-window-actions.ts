@@ -46,7 +46,7 @@ export async function createPluginWindowActions(
     scope.signal?.throwIfAborted()
     const failure = z
       .object({
-        code: z.enum(['rate_limited', 'unavailable', 'consent_required']),
+        code: z.enum(['rate_limited', 'unavailable', 'consent_required', 'action_failed']),
         message: z.string(),
         retryAfterMs: z.number().optional()
       })
@@ -100,6 +100,13 @@ export async function createPluginWindowActions(
       return z
         .boolean()
         .parse(await ask({ kind: 'save', pluginKey, caller: caller(scope), input }, scope))
+    },
+    async insertChatInput(pluginKey, input, scope) {
+      const reply = await ask(
+        { kind: 'insert-chat-input', pluginKey, caller: caller(scope), input },
+        scope
+      )
+      return z.enum(['text', 'skill']).parse(reply)
     }
   }
   const bindHostViews: PluginStartupHost['bindHostViews'] = (

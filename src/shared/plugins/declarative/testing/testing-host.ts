@@ -59,6 +59,9 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
   'notifications.show': { delivered: true },
   'shell.openExternal': { opened: true },
   'files.saveAs': { status: 'saved' },
+  'chat.insertInput': (params: { skill?: string }) => ({
+    inserted: params.skill === undefined ? 'text' : 'skill'
+  }),
   'agents.list': { agents: [] },
   'project.list': { projects: [], truncated: false },
   // Echoes the request, as a host that changed the copy does.
@@ -120,8 +123,8 @@ export function createMockHost(
   const results = new Map<string, unknown>(Object.entries(options.results ?? {}))
   const data = createMockPluginData(options)
   const surfaceMethods: Record<Surface, readonly PluginHostMethodName[]> = {
-    panel: pluginFrameMethodsFor('panel', true),
     // The plugin under test is a development plugin, which may call proposed methods.
+    panel: pluginFrameMethodsFor('panel', true),
     worker: pluginHostMethodsFor('worker', true)
   }
   const calls: MockHostCall[] = []

@@ -1,7 +1,10 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import type {
+  NativeChatPickerItem,
+  NativeChatPickerSkill
+} from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
 import {
   isNativeChatCommandPosition,
@@ -22,6 +25,11 @@ function readLiveDraft(
 ): [string, number] {
   const input = textareaRef.current
   return input ? [input.value, input.selectionStart ?? input.value.length] : [draft, caret]
+}
+
+/** A skill's token starts a word, so it takes a space after one. */
+export function skillTokenLead(text: string, at: number): '' | ' ' {
+  return at > 0 && !/\s/u.test(text[at - 1]) ? ' ' : ''
 }
 
 function commitCompletion(args: {
@@ -72,6 +80,8 @@ export function useNativeChatPickerCompletion(args: {
 }): {
   completeItem: (item: NativeChatPickerItem) => void
   completeMention: (path: string, token?: Parameters<typeof applyMention>[4], from?: number) => void
+  /** Puts `token` at the caret in place of any selection, as if typed; with `item`, as its pill. */
+  insertSkillToken: (token: string, item?: NativeChatPickerSkill) => void
 } {
   const {
     agent,
@@ -91,20 +101,17 @@ export function useNativeChatPickerCompletion(args: {
     clearDismissed
   } = args
 
-  const completeItem = useCallback(
-    (item: NativeChatPickerItem) => {
-      if (
-        disabledRef.current ||
-        autocomplete.mode !== 'slash' ||
-        (item.kind === 'skill' && item.unavailableReason)
-      ) {
-        return
-      }
-      const [text, at] = readLiveDraft(textareaRef, draft, caret)
-      const result = applyPickerSuggestion(text, at, item)
+  const commitPick = useCallback(
+    (item: NativeChatPickerItem, result: ReturnType<typeof applyPickerSuggestion>, lead = '') => {
       const from = result.caret - result.insertedToken.length - 1
       if (item.kind === 'skill' && textareaRef.current?.insertSkill) {
-        textareaRef.current.insertSkill(from, result.replacedEnd, result.insertedToken, item.path)
+        textareaRef.current.insertSkill(
+          from - lead.length,
+          result.replacedEnd,
+          result.insertedToken,
+          item.path,
+          lead
+        )
       }
       commitCompletion({
         textareaRef,
@@ -126,21 +133,72 @@ export function useNativeChatPickerCompletion(args: {
         skillOriginRef.current = null
         onSkillOriginChange?.(null)
       }
-      emitNativeChatPickerItemAccepted({ agent, itemKind: item.kind })
     },
     [
-      agent,
-      autocomplete,
+      clearDismissed,
+      isComposing,
+      onSkillOriginChange,
+      setActiveSuggestion,
+      setCaret,
+      setDraft,
+      skillOriginRef,
+      textareaRef
+    ]
+  )
+
+  const completeItem = useCallback(
+    (item: NativeChatPickerItem) => {
+      if (
+        disabledRef.current ||
+        autocomplete.mode !== 'slash' ||
+        (item.kind === 'skill' && item.unavailableReason)
+      ) {
+        return
+      }
+      const [text, at] = readLiveDraft(textareaRef, draft, caret)
+      commitPick(item, applyPickerSuggestion(text, at, item))
+      emitNativeChatPickerItemAccepted({ agent, itemKind: item.kind })
+    },
+    [agent, autocomplete, caret, commitPick, disabledRef, draft, textareaRef]
+  )
+
+  const insertSkillToken = useCallback(
+    (token: string, item?: NativeChatPickerSkill) => {
+      const [text, at] = readLiveDraft(textareaRef, draft, caret)
+      const end = textareaRef.current?.selectionEnd ?? at
+      const lead = skillTokenLead(text, at)
+      const before = `${text.slice(0, at)}${lead}${token}`
+      if (item) {
+        const replacedEnd = end + (text[end] === ' ' ? 1 : 0)
+        const next = `${before} ${text.slice(replacedEnd)}`
+        commitPick(
+          item,
+          { draft: next, caret: before.length + 1, insertedToken: token, replacedEnd },
+          lead
+        )
+        return
+      }
+      const after = text.slice(end)
+      commitCompletion({
+        textareaRef,
+        isComposing,
+        setDraft,
+        setCaret,
+        setActiveSuggestion,
+        clearDismissed,
+        // The caret stays on the name, which opens the menu on it.
+        result: { draft: `${before}${/^\S/u.test(after) ? ' ' : ''}${after}`, caret: before.length }
+      })
+    },
+    [
       caret,
       clearDismissed,
-      disabledRef,
+      commitPick,
       draft,
       isComposing,
       setActiveSuggestion,
       setCaret,
       setDraft,
-      skillOriginRef,
-      onSkillOriginChange,
       textareaRef
     ]
   )
@@ -182,5 +240,5 @@ export function useNativeChatPickerCompletion(args: {
     ]
   )
 
-  return { completeItem, completeMention }
+  return { completeItem, completeMention, insertSkillToken }
 }

@@ -201,6 +201,10 @@ function summarizeParams(method: string, params: unknown): string {
       const title = typeof record.title === 'string' ? record.title : ''
       return `titleChars=${title.length}`
     }
+    case 'chat.insertInput':
+      return record.skill === undefined
+        ? `textChars=${textLength(record.text)}`
+        : `skillChars=${textLength(record.skill)}`
     case 'storage.set':
     case 'storage.delete':
     case 'secrets.set':

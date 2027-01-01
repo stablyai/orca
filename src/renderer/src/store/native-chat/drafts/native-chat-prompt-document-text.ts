@@ -38,6 +38,9 @@ export function promptLeafString(
   if (type === BOT_MENTION_NODE) {
     return botMentionText(attrs)
   }
+  if (type === SKILL_NODE) {
+    return `${String(attrs?.token ?? '')}${String(attrs?.suffix ?? '')}`
+  }
   return type === 'hardBreak' ? '\n' : (text ?? String(attrs?.token ?? ''))
 }
 

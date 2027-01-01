@@ -96,6 +96,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',
         PLUGIN_CAPABILITY_DESCRIPTIONS['history:read']
       )
+    case 'chat:input':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.chatInput',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['chat:input']
+      )
     default:
       return fallback
   }

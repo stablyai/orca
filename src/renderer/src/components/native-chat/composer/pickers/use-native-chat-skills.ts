@@ -28,15 +28,23 @@ const DISCOVERY_TIMEOUT_MS = 10_000
 // Exceed WSL’s sequential metadata (5s) and walk (10s) budgets so host timeouts win over the local backstop.
 const DISCOVERY_BACKSTOP_TIMEOUT_MS = 18_000
 
-type NativeChatSkillDiscovery = {
+export type NativeChatSkillDiscovery = {
   status: 'idle' | 'loading' | 'ready' | 'error'
   skills: DiscoveredSkill[]
   error: Error | null
   errorKind?: 'unavailable' | 'timeout' | 'host' | 'unknown'
   retry: () => void
+  /** The last read for this chat's folder, whether or not the menu is open; undefined before it. */
+  lastRead: () => NativeChatSkillsRead | undefined
 }
 
-type StoredDiscoveryState = Omit<NativeChatSkillDiscovery, 'retry'> & {
+export type NativeChatSkillsRead = {
+  skills: DiscoveredSkill[]
+  /** The home folder of the machine they are on, when its scan says. */
+  home?: string
+}
+
+type StoredDiscoveryState = Omit<NativeChatSkillDiscovery, 'retry' | 'lastRead'> & {
   contextKey: string | null
 }
 
@@ -83,6 +91,11 @@ export function useNativeChatSkills(
   const inputs = useAppStore(
     useShallow(enabled ? selectNativeChatSkillStateInputs : selectNoSkillStateInputs)
   )
+  const launchContext = useMemo(
+    () =>
+      launchHostId || launchRepoId ? { hostId: launchHostId, repoId: launchRepoId } : undefined,
+    [launchHostId, launchRepoId]
+  )
   const resolvedContext = useMemo(
     () =>
       inputs
@@ -90,12 +103,10 @@ export function useNativeChatSkills(
             inputs,
             terminalTabId,
             launchWorktreeId,
-            launchHostId || launchRepoId
-              ? { hostId: launchHostId, repoId: launchRepoId }
-              : undefined
+            launchContext
           )
         : null,
-    [inputs, terminalTabId, launchWorktreeId, launchHostId, launchRepoId]
+    [inputs, terminalTabId, launchWorktreeId, launchContext]
   )
   const contextKey = resolvedContext?.key ?? null
   const executionHostKind = resolvedContext?.executionHostKind ?? null
@@ -245,16 +256,49 @@ export function useNativeChatSkills(
     setErrorState(null)
     setRetryGeneration((generation) => generation + 1)
   }, [paneDiscoveryCache])
+  const lastRead = useCallback((): NativeChatSkillsRead | undefined => {
+    const context = resolveNativeChatSkillDiscoveryContext(
+      selectNativeChatSkillStateInputs(useAppStore.getState()),
+      terminalTabId,
+      launchWorktreeId,
+      launchContext
+    )
+    // None while the chat's folder is still awaited, which is no read.
+    const result = context ? paneDiscoveryCache.get(context.key) : undefined
+    return result
+      ? { skills: nativeChatSkillsForAgent(agent, result), home: scannedHome(result) }
+      : undefined
+  }, [agent, launchContext, launchWorktreeId, paneDiscoveryCache, terminalTabId])
   return useMemo(
     () => ({
       status: effectiveState.status,
       skills: visibleSkills,
       error: effectiveState.error,
       ...(effectiveState.errorKind ? { errorKind: effectiveState.errorKind } : {}),
-      retry
+      retry,
+      lastRead
     }),
-    [effectiveState.error, effectiveState.errorKind, effectiveState.status, retry, visibleSkills]
+    [
+      effectiveState.error,
+      effectiveState.errorKind,
+      effectiveState.status,
+      lastRead,
+      retry,
+      visibleSkills
+    ]
   )
+}
+
+// Every scan lists it, there or not, and no setting moves it.
+const HOME_SKILLS = /[\\/]\.agents[\\/]skills$/
+
+function scannedHome({ sources }: SkillDiscoveryResult): string | undefined {
+  return sources
+    .find(
+      ({ sourceKind, owner, path }) =>
+        sourceKind === 'home' && owner === null && HOME_SKILLS.test(path)
+    )
+    ?.path.replace(HOME_SKILLS, '')
 }
 
 function getOrStartDiscovery(

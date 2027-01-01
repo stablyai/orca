@@ -31,8 +31,6 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { NativeChatLaunchHostContext, NativeChatRoomContext } from '../../native-chat-room-context'
 import { groupMentionSeparators } from '#shared/native-chat/input/composer/dom/group-mention-separators'
 import {
-  pastePromptContent,
-  promptMentionContent,
   promptLeafText,
   promptText,
   promptTextPosition,
@@ -53,6 +51,7 @@ import { discardRemovedImageReferences, ImageOrderStep } from './native-chat-ima
 import { reorderNativeChatImages } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { mountedEditorView } from './native-chat-mounted-editor-view'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
+import { useNativeChatPasteText } from './use-native-chat-paste-text'
 
 import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import { useNativeChatComposerMarkdown } from './markdown/use-native-chat-composer-markdown'
@@ -98,6 +97,7 @@ function NativePromptEditor({
   positionTarget,
   imageRow = NO_IMAGES,
   inputRef,
+  pastedSkills,
   isComposing = NOT_COMPOSING,
   initialValue,
   disabled,
@@ -172,7 +172,7 @@ function NativePromptEditor({
         )
       },
       // Clipboard input is read as plain text, as a draft is: a bot's token in it becomes its pill.
-      handlePaste: (view, event) => {
+      handlePaste: (_view, event) => {
         if (event.defaultPrevented) {
           return true
         }
@@ -184,16 +184,7 @@ function NativePromptEditor({
         if (isNativeChatComposerEditorDisposed(editor)) {
           return false
         }
-        const content = editor.schema.nodeFromJSON(
-          promptMentionContent(
-            stripNativeChatAddedText(scopeKey, toLfPastedText(text)),
-            readMentionHost()
-          )
-        )
-        if (!content) {
-          return false
-        }
-        pastePromptContent(view, content)
+        pasteText(stripNativeChatAddedText(scopeKey, toLfPastedText(text)))
         return true
       },
       transformPasted: addedSlice.transformPasted,
@@ -258,6 +249,8 @@ function NativePromptEditor({
       }
     }
   })
+
+  const pasteText = useNativeChatPasteText(editor, scopeKey, pastedSkills, readMentionHost)
 
   const applyPosition = useCallback(
     (previousRange?: { from: number; to: number }) => {
@@ -341,10 +334,11 @@ function NativePromptEditor({
             adopted,
             applyPosition,
             textPositions,
-            readMentionHost
+            readMentionHost,
+            pasteText
           })
         : null,
-    [editor, scopeKey, applyPosition, textPositions, readMentionHost]
+    [editor, scopeKey, applyPosition, textPositions, readMentionHost, pasteText]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
   const languagePicker = useNativeChatComposerMarkdown(editor)

@@ -115,6 +115,8 @@ declare module 'orca' {
     "events.subscribe": { params: { event: "workspace.created" | "workspace.removed" | "agent.status.changed" | "workspace.changed" | "editor.typography.changed" }; result: { ok: true } }
     /** The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. */
     "editor.readTypography": { params: Record<string, never> | undefined; result: { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean } }
+    /** Inserts at the caret in the front chat and focuses the message box. Pass either `text` (1–4096 characters) or `skill` (1–256 characters, no whitespace, slash or leading `$`). Never sends or returns the draft. A unique match inserts the native pill (`inserted: 'skill'`). An ambiguous or slow lookup types the name with the picker open (`inserted: 'text'`). A missing skill or blocked input returns `action_failed`. No front chat or a change of draft returns `unavailable`. Requires a fresh click or key press in a desktop panel or editor. */
+    "chat.insertInput": { params: { text: string } | { skill: string }; result: { inserted: "text" | "skill" } }
   }
   /** Workspace and agent events `on(event)` delivers, with the read capability of their domain. */
   export type PluginEvents = {

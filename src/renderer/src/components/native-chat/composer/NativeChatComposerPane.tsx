@@ -423,6 +423,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         <NativeChatComposerRoomProvider mentions={mentions} uploadCtx={up.uploadCtx}>
           <NativeChatComposerField
             {...{ draftScopeKey, textareaRef, sideChat, draft, disabled, hasPty, canSend }}
+            pastedSkills={picker.pastedSkills}
             positionTarget={editSession ? undefined : terminalTabId}
             placeholderHint={unavailableHint}
             idleHint={afterStop ? undefined : mentions.hint}

@@ -34,6 +34,7 @@ import {
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
 import { pluginPanelNotShownReason } from './plugin-view-shown'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
+import { insertPluginChatInput } from './plugin-view-chat-input'
 import { showWorkspaceForFile } from './plugin-view-editor-workspace'
 import { captureOpenEditor } from './plugin-view-editor-capture'
 import {
@@ -266,6 +267,8 @@ export async function handlePluginViewRequest(
         return openFolderWorkspace(request)
       case 'open-wsl-host-workspace':
         return openWslHostWorkspace(request)
+      case 'insert-chat-input':
+        return await insertPluginChatInput(request)
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)

@@ -51,6 +51,7 @@ type CreateNativeChatPromptInputArgs = {
   applyPosition: (previousRange?: { from: number; to: number }) => void
   readMentionHost: () => string | null | undefined
   textPositions: TextPositions
+  pasteText: (text: string) => void
 }
 
 export function createNativeChatPromptInput({
@@ -59,7 +60,8 @@ export function createNativeChatPromptInput({
   adopted,
   applyPosition,
   readMentionHost,
-  textPositions
+  textPositions,
+  pasteText
 }: CreateNativeChatPromptInputArgs): NativeChatComposerInput {
   const whenLive =
     <Args extends unknown[]>(fn: (...args: Args) => void) =>
@@ -160,13 +162,13 @@ export function createNativeChatPromptInput({
         ? () => {}
         : textPositions.track(editor.state.doc, offset, changed),
     insertAgentReferences: whenLive((references) => insertAgentReferences(editor, references)),
-    // Pastes and dictation come through here; each undoes on its own.
     insertText: whenLive((text) =>
       pastePromptContent(
         editor.view,
         editor.schema.nodeFromJSON(promptMentionContent(text, readMentionHost()))
       )
     ),
+    insertPastedText: whenLive(pasteText),
     clearValueAndResetUndoHistory: whenLive(() => {
       input.value = ''
       resetUndoHistory()
@@ -263,13 +265,14 @@ export function createNativeChatPromptInput({
     }),
     applyTextEdit: (edit) =>
       isNativeChatComposerEditorDisposed(editor) ? false : applyPromptTextChanges(editor, edit),
-    insertSkill: whenLive((from, to, token, path) => {
+    insertSkill: whenLive((from, to, token, path, lead) => {
       const { doc } = editor.state
       const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
       editor.view.dispatch(closeHistory(editor.state.tr))
       editor
         .chain()
         .insertContentAt(range, [
+          ...(lead ? [{ type: 'text', text: lead }] : []),
           { type: 'nativeChatSkill', attrs: { token, path: path ?? '' } },
           { type: 'text', text: ' ' }
         ])

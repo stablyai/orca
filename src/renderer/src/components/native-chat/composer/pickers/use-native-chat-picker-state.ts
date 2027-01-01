@@ -3,7 +3,7 @@ import type {
   applyNativeChatMention as applyMention,
   NativeChatComposerInput
 } from '../editor/native-chat-composer-input'
-import { useNativeChatPickerCompletion } from './use-native-chat-picker-completion'
+import { skillTokenLead, useNativeChatPickerCompletion } from './use-native-chat-picker-completion'
 import {
   useCallback,
   useEffect,
@@ -11,33 +11,46 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type Dispatch,
   type RefObject,
   type SetStateAction
 } from 'react'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 
 import {
   deriveComposerAutocomplete,
   editReplacesTriggerToken,
   isSkillPickerTriggered,
   type ComposerAutocomplete
-} from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
+} from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type {
   NativeChatSendClassification,
   NativeChatSessionSkill,
   SlashCommandSuggestion
-} from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import { nativeChatPickerCommands } from '../../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
+} from '#shared/native-chat/input/commands/native-chat-slash-commands'
+import type {
+  NativeChatPickerItem,
+  NativeChatPickerSkill
+} from '#shared/native-chat/input/composer/native-chat-picker-items'
+import { nativeChatPickerCommands } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
 import { setNativeChatComposerDraftSkillOrigin } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   isLiveNativeChatSkillOrigin,
   resolveNativeChatSkillOrigin
 } from './native-chat-picked-skill-origin'
 import { useNativeChatSkills } from './use-native-chat-skills'
+import {
+  useNativeChatSkillInsertion,
+  useNativeChatSkillListWait
+} from './use-native-chat-skill-insertion'
+import {
+  useNativeChatPastedSkills,
+  type NativeChatPastedSkills
+} from './use-native-chat-pasted-skills'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { useNativeChatSendClassification } from './use-native-chat-send-classification'
 import { useNativeChatPickerDismissal } from './use-native-chat-picker-dismissal'
 
@@ -52,6 +65,10 @@ export type NativeChatPickerState = {
   /** The draft still leads with the skill the user picked from the menu. */
   isPickedSkill: (draft: string) => boolean
   completeItem: (item: NativeChatPickerItem) => void
+  /** `NativeChatComposerHandle.insertSkill`. */
+  insertSkill: NonNullable<NativeChatComposerHandle['insertSkill']>
+  /** Turns the skills a paste names into their pills. */
+  pastedSkills: NativeChatPastedSkills
   /** `token` replaces the file-reference form, e.g. a room's `@Name`; with `from`, it replaces
    *  `from` to the caret wherever the menu is (a bot's chats filter on text with spaces). */
   completeMention: (path: string, token?: Parameters<typeof applyMention>[4], from?: number) => void
@@ -120,7 +137,9 @@ export function useNativeChatPickerState(args: {
   useLayoutEffect(() => {
     disabledRef.current = disabled
   }, [disabled])
-  const skillPickerTriggered = !disabled && isSkillPickerTriggered(draft.slice(0, caret), profile)
+  const [skillAsks, setSkillAsks] = useState(0)
+  const skillPickerTriggered =
+    !disabled && (skillAsks > 0 || isSkillPickerTriggered(draft.slice(0, caret), profile))
   const discovery = useNativeChatSkills(
     agent,
     terminalTabId,
@@ -197,7 +216,7 @@ export function useNativeChatPickerState(args: {
     }
   }, [agent, autocomplete, dismissalContext, onPickerOpened])
 
-  const menuOpen = autocomplete.mode === 'slash'
+  const menuOpen = autocomplete.mode === 'slash' || skillAsks > 0
   useEffect(() => {
     onPickerDemand?.(menuOpen)
     return () => onPickerDemand?.(false)
@@ -212,7 +231,7 @@ export function useNativeChatPickerState(args: {
     [draftScopeKey, persistSkillOrigin]
   )
 
-  const { completeItem, completeMention } = useNativeChatPickerCompletion({
+  const { completeItem, completeMention, insertSkillToken } = useNativeChatPickerCompletion({
     agent,
     terminalTabId,
     draft,
@@ -228,6 +247,87 @@ export function useNativeChatPickerState(args: {
     setCaret,
     setActiveSuggestion,
     clearDismissed
+  })
+
+  const placeSkill = useCallback(
+    (name: string, lastTry: boolean): 'skill' | 'text' | null => {
+      const input = textareaRef.current
+      if (!input || input.disabled || isComposing()) {
+        return null
+      }
+      const at = input.selectionStart ?? input.value.length
+      const prefix = profile?.skillNamePrefix ?? ''
+      const invoked = name.startsWith(prefix) ? name : `${prefix}${name}`
+      const token = `${profile?.skillPrefix ?? '/'}${invoked}`
+      const typed = `${input.value.slice(0, at)}${skillTokenLead(input.value, at)}${token}`
+      // What the menu would list had the user typed the name there, so both agree on what exists.
+      const menu = deriveComposerAutocomplete(
+        typed,
+        typed.length,
+        pickerCommands,
+        discovery.skills,
+        profile,
+        discovery,
+        null,
+        sessionSkills,
+        acceptsCommandText,
+        mentionNameMatches
+      )
+      if (menu.mode !== 'slash') {
+        return null
+      }
+      const named = menu.items.filter(
+        (item): item is NativeChatPickerSkill =>
+          item.kind === 'skill' && item.name === invoked && !item.unavailableReason
+      )
+      if (named.length === 1) {
+        insertSkillToken(named[0].token, named[0])
+        return 'skill'
+      }
+      if (named.length === 0) {
+        // Claude reports a skill as a plain command until its first turn; a disk scan may not find it.
+        const unsorted = pickerCommands.some((row) => row.kindUnspecified && row.name === invoked)
+        const scanned = discovery.status === 'ready' || discovery.status === 'error'
+        // An empty list is `ready` while the agent is still being asked for its skills.
+        const listed = menu.skillStatus === 'ready' && !skillsChecking
+        if (unsorted ? !lastTry && !scanned : !lastTry || listed) {
+          return null
+        }
+      }
+      insertSkillToken(token)
+      return 'text'
+    },
+    [
+      acceptsCommandText,
+      discovery,
+      insertSkillToken,
+      isComposing,
+      mentionNameMatches,
+      pickerCommands,
+      profile,
+      sessionSkills,
+      skillsChecking,
+      textareaRef
+    ]
+  )
+
+  const waitForList = useNativeChatSkillListWait(placeSkill, setSkillAsks)
+  const insertSkill = useNativeChatSkillInsertion(placeSkill, waitForList)
+  const pastedSkills = useNativeChatPastedSkills({
+    agent,
+    profile,
+    agentCommands,
+    sessionSkills,
+    acceptsCommandText,
+    discovery,
+    skillsChecking,
+    isComposing,
+    textareaRef,
+    setSkillOrigin: (origin) => {
+      skillOriginRef.current = origin
+      onSkillOriginChange(origin)
+    },
+    waitForList
   })
 
   const handleDraftOrCaretChange = useCallback(
@@ -308,6 +408,8 @@ export function useNativeChatPickerState(args: {
     clearSkillOrigin,
     isPickedSkill,
     completeItem,
+    insertSkill,
+    pastedSkills,
     completeMention,
     dismiss,
     handleDraftOrCaretChange

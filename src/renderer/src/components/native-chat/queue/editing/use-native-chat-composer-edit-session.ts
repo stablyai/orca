@@ -45,7 +45,8 @@ export function useNativeChatComposerEditSession({
   sendHeld,
   submission,
   peekSendClassification,
-  completeItem
+  completeItem,
+  insertSkill
 }: {
   editSession: NativeChatComposerProps['editSession']
   root: RefObject<HTMLDivElement | null>
@@ -71,6 +72,7 @@ export function useNativeChatComposerEditSession({
   }
   peekSendClassification: (draft: string) => NativeChatSendClassification
   completeItem: (item: NativeChatPickerItem) => void
+  insertSkill: NonNullable<NativeChatComposerHandle['insertSkill']>
 }) {
   const sessionCommands = structuredTransport?.sessionCommands
   const hostSetsGoals = structuredTransport?.threadGoal !== undefined
@@ -182,8 +184,11 @@ export function useNativeChatComposerEditSession({
         : 'command'
     }
   )
+  const insertListedSkill = useLatestHandler(insertSkill)
   // The pane's own handle object, so its identity changes only when that handle does.
-  useImperativeHandle(ref, () => Object.assign(handle.current!, { submit, notesBlocked }))
+  useImperativeHandle(ref, () =>
+    Object.assign(handle.current!, { submit, notesBlocked, insertSkill: insertListedSkill })
+  )
   const chooseEditItem = useCallback(
     (item: Parameters<typeof completeItem>[0]) => {
       if (item.kind === 'command' && refuseEditCommand(`/${item.name}`)) {

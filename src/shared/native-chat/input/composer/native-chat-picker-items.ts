@@ -50,6 +50,8 @@ export type NativeChatPickerItem =
       unavailableReason?: string
     }
 
+export type NativeChatPickerSkill = Extract<NativeChatPickerItem, { kind: 'skill' }>
+
 export type ScannedPickerSkill = DiscoveredSkill & { displayName?: string }
 
 export type NativeChatSkillDiscoverySnapshot = {

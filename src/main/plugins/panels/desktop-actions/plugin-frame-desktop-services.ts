@@ -14,6 +14,7 @@ import { fullAppWindows, isFullTrustWindowSender } from '../../../window/app-win
 import { memoizeSuccessfulLoad } from '../../../../shared/concurrency/memoize-successful-load'
 import {
   PLUGIN_OPEN_HTTP_LINK_CHANNEL,
+  PLUGIN_VIEW_NO_CHAT_INPUT_CODE,
   type PluginOpenHttpLinkRequest
 } from '../../../../shared/plugins/view/plugin-view-protocol'
 
@@ -23,6 +24,11 @@ const DESKTOP_FRAME_RATE_LIMIT = {
   perMs: 10_000,
   maxBytes: Number.MAX_SAFE_INTEGER
 }
+/** The same backstop for clicks that open nothing. */
+const CHAT_INPUT_RATE_LIMIT = { ...DESKTOP_FRAME_RATE_LIMIT, maxMessages: 20 }
+const CHAT_INPUT_TIMEOUT_MS = 5_000
+/** Why shorter: an insert at the last moment still has to be answered before the timeout. */
+const CHAT_INPUT_ANSWER_MS = 4_000
 
 // Every main window that hosts plugin frames; a call is honoured only from one of them.
 const hostWindows = new Set<BrowserWindow>()
@@ -74,13 +80,17 @@ export function confirmationWindow(
   return windows.find((window) => window.isFocused()) ?? windows.find(canConfirmInWindow) ?? null
 }
 
-async function admit(window: BrowserWindow, pluginId: string): Promise<void> {
-  const key = `${window.id}\0${pluginId}`
+async function admit(
+  window: BrowserWindow,
+  pluginId: string,
+  limit = DESKTOP_FRAME_RATE_LIMIT
+): Promise<void> {
+  const key = `${window.id}\0${pluginId}${limit === DESKTOP_FRAME_RATE_LIMIT ? '' : '\0chat'}`
   let budget = budgets.get(key)
   if (!budget) {
     const { createPanelMessageBudget } =
       await import('../../../../shared/plugins/frames/plugin-panel-message-budget')
-    budget = createPanelMessageBudget(DESKTOP_FRAME_RATE_LIMIT)
+    budget = createPanelMessageBudget(limit)
     budgets.set(key, budget)
   }
   const now = Date.now()
@@ -284,6 +294,28 @@ export function installPluginDesktopFrameServices(
         await markPluginSavedFileAsDownloaded(result.filePath)
       }
       return true
+    },
+    async insertChatInput(pluginId, input, scope) {
+      const { requestPluginViewFromRenderer } =
+        await import('../../view/plugin-view-renderer-relay')
+      const window = callingWindow(scope)
+      await admit(window, pluginId, CHAT_INPUT_RATE_LIMIT)
+      scope.assertActive()
+      const reply = await requestPluginViewFromRenderer(
+        window.webContents,
+        { kind: 'insert-chat-input', answerBy: Date.now() + CHAT_INPUT_ANSWER_MS, ...input },
+        CHAT_INPUT_TIMEOUT_MS
+      )
+      if (!reply.ok) {
+        throw new PluginHostCallError(
+          reply.code === PLUGIN_VIEW_NO_CHAT_INPUT_CODE ? 'unavailable' : 'action_failed',
+          reply.message
+        )
+      }
+      if (!reply.inserted) {
+        throw new PluginHostCallError('action_failed', 'The chat did not confirm the insertion.')
+      }
+      return reply.inserted
     }
   }
   if (!backend) {

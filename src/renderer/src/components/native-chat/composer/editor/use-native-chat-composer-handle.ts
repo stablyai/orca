@@ -9,6 +9,8 @@ import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
 import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
+import { textAround } from '#shared/text/prompt-hidden-characters'
+import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {
@@ -51,6 +53,21 @@ export function useNativeChatComposerHandle(
       }
     },
     [appendPlainText, attachmentScopeKey]
+  )
+
+  const insertAddedText = useCallback(
+    (text: string): boolean => {
+      const input = textareaRef.current
+      const start = input?.selectionStart ?? input?.value.length ?? 0
+      const added = stripNativeChatAddedText(
+        attachmentScopeKey,
+        toLfPastedText(text),
+        input ? textAround(input.value, start, input.selectionEnd ?? start) : undefined
+      )
+      // Nothing left must not delete what is selected.
+      return added !== '' && insertTypedText(added)
+    },
+    [insertTypedText, attachmentScopeKey, textareaRef]
   )
 
   const focus = useCallback(
@@ -104,6 +121,7 @@ export function useNativeChatComposerHandle(
       insertTypedText,
       replaceText,
       insertPastedText: insertPastedTextOrFile,
+      insertAddedText,
       acceptsText,
       appendText,
       handlePasteEvent,
@@ -119,6 +137,7 @@ export function useNativeChatComposerHandle(
       insertTypedText,
       replaceText,
       insertPastedTextOrFile,
+      insertAddedText,
       acceptsText,
       appendText,
       handlePasteEvent,
