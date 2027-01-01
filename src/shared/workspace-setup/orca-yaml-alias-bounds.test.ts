@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { Document } from 'yaml'
-import { parseOrcaYaml } from './orca-yaml'
+import { parseOrcaYaml, parseOrcaYamlFile } from './orca-yaml'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -52,4 +52,9 @@ defaultTabs:
   - <<: *defaults
 `)
   ).toMatchObject({ defaultTabs: [{ command: 'second' }] })
+})
+
+it('treats a file that names the archive script twice as unreadable', () => {
+  const twice = 'scripts:\n  archive: ./keep.sh\n  archive: ./delete.sh\n'
+  expect(parseOrcaYamlFile(twice)).toBeUndefined()
 })

@@ -20,11 +20,12 @@ import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeDeleteState } from './worktree-delete-state-types'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
-export type AdmittedWorktreeRemoval = Pick<
+type AdmittedWorktreeRemoval = Pick<
   Extract<HostQualifiedRemovalStart, { ok: true }>,
   'removalRoute' | 'hostId' | 'removalGenerationGuard' | 'sameIdSurvivingHostId'
 > & {
   worktreeId: string
+  shownCheckoutId: Parameters<WorktreeSlice['removeWorktree']>[0]['checkoutId']
   requiredExecutionHostId: Parameters<WorktreeSlice['removeWorktree']>[0]['executionHostId']
   options: Parameters<WorktreeSlice['removeWorktree']>[2]
   policy: ReturnType<typeof resolveWorktreeRemovalPreference>
@@ -112,6 +113,7 @@ export function createRemoveWorktree(
     try {
       const result = await completeRemoval({
         worktreeId,
+        shownCheckoutId: removalTarget.checkoutId,
         requiredExecutionHostId,
         options,
         policy,
@@ -173,6 +175,7 @@ export function createRemoveWorktree(
             error,
             canForceDelete: forceDeleteReason !== null,
             forceDeleteReason,
+            ...(removalTarget.checkoutId ? { checkoutId: removalTarget.checkoutId } : {}),
             ...(canWaiveArchiveHook ? { canWaiveArchiveHook: true } : {}),
             ...(wslOfflineDistro ? { wslOfflineDistro } : {}),
             ...(locked ? { lockReason: getLockedWorktreeRemovalReason(error) } : {})

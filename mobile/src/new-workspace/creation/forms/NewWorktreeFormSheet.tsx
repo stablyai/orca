@@ -12,7 +12,7 @@ import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { AddProjectChoices, type AddProjectWay } from '../../../project-admission/AddProjectChoices'
-import { AddProjectView, addProjectViewBusy } from '../../../project-admission/AddProjectView'
+import { AddProjectView, addProjectViewHeld } from '../../../project-admission/AddProjectView'
 import type { AddProjectFlow } from '../../../project-admission/use-add-project-flow'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import type { WorkspaceSshGate } from '../workspace-ssh-gate'
@@ -72,7 +72,7 @@ export function NewWorktreeFormSheet(props: {
         !props.menuOpen &&
         !frame?.machine?.open &&
         props.interactive &&
-        !(props.addFlow && addProjectViewBusy(props.addFlow))
+        !(props.addFlow && addProjectViewHeld(props.addFlow))
       }
     >
       {props.addFlow ? (
