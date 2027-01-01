@@ -128,6 +128,7 @@ export async function launchCreatedWorktreeInWindow(args: {
   }
 
   let structuredLaunchAccepted = structuredLaunch
+  let structuredLaunchFailed = false
   if (agentLaunchRoute === 'structured-native-chat' && agent) {
     let structuredSession: WorktreeCreationStructuredSessionResult | null = null
     try {
@@ -150,6 +151,7 @@ export async function launchCreatedWorktreeInWindow(args: {
           message: error instanceof Error ? error.message : undefined
         }
       }
+      structuredLaunchFailed = true
     }
     if (structuredSession) {
       structuredLaunchAccepted = structuredSession.accepted
@@ -182,7 +184,7 @@ export async function launchCreatedWorktreeInWindow(args: {
     focusOnCompletion: shouldActivateOnCompletion,
     ...(crossWindowHandoff ? { skipRemovePending: true } : {})
   })
-  return { ok: true, completed: true }
+  return { ok: true, completed: !structuredLaunchFailed }
 }
 
 /** Reconstruct the WorktreeCreationRequest shape from a cross-window payload and run the same launch flow. */
