@@ -107,7 +107,7 @@ async function readExternalSourceSnapshot(input: {
 
 /** What the start that owns a copy must do with one it never gets to use. */
 export type CodexForkCleanup = {
-  /** Called as the fork is sent. `discard` waits for the reply and deletes the copy, once. */
+  /** Called as the fork is sent. `discard` waits a while for the reply, then deletes the copy, once. */
   onForkSent?: (discard: () => Promise<void>) => void
   /** The unused copy could not be deleted, so it stays in the user's Codex history. */
   onForkLeft?: (forkThreadId: string, error: unknown) => void
@@ -124,11 +124,8 @@ async function deleteUnusedFork(
   threadId: string,
   onForkLeft: CodexForkCleanup['onForkLeft']
 ): Promise<void> {
-  const options = { timeoutMs: EXTERNAL_LOCK_FORK_CLEANUP_TIMEOUT_MS }
-  // Deleting also unloads it, so a failed unsubscribe alone leaves nothing behind.
-  await connection.request('thread/unsubscribe', { threadId }, options).catch(() => undefined)
   await connection
-    .request('thread/delete', { threadId }, options)
+    .request('thread/delete', { threadId }, { timeoutMs: EXTERNAL_LOCK_FORK_CLEANUP_TIMEOUT_MS })
     .catch((error: unknown) => onForkLeft?.(threadId, error))
 }
 
@@ -200,23 +197,20 @@ export async function tryForkIdleExternallyLockedCodexThread(
     },
     { timeoutMs }
   )
-  let discarding: Promise<void> | undefined
-  const discard = (): Promise<void> =>
-    (discarding ??= sent.then(
-      async (reply) => {
-        const id = readForkThreadId(reply, sourceThreadId)
-        if (id) {
-          await deleteUnusedFork(connection, id, input.onForkLeft)
-        }
-      },
-      () => undefined
-    ))
-  input.onForkSent?.(() =>
-    Promise.race([
-      discard(),
-      setTimeout(EXTERNAL_LOCK_FORK_CLEANUP_TIMEOUT_MS, undefined, { ref: false })
+  const discardOnce = async (): Promise<void> => {
+    // The reply and the deletion each get the full wait.
+    const reply = await Promise.race([
+      sent.catch(() => null),
+      setTimeout(EXTERNAL_LOCK_FORK_CLEANUP_TIMEOUT_MS, null, { ref: false })
     ])
-  )
+    const id = readForkThreadId(reply, sourceThreadId)
+    if (id) {
+      await deleteUnusedFork(connection, id, input.onForkLeft)
+    }
+  }
+  let discarding: Promise<void> | undefined
+  const discard = (): Promise<void> => (discarding ??= discardOnce())
+  input.onForkSent?.(discard)
   let forked: unknown
   try {
     forked = await sent

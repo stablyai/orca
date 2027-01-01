@@ -403,9 +403,6 @@ describe('external active writer lock recovery via thread/fork', () => {
           null
         )
       ).rejects.toMatchObject({ reason: 'conversationOpenElsewhere' })
-      expect(server.calls.filter((c) => c.method === 'thread/unsubscribe')).toMatchObject([
-        { params: { threadId: FORK_ID } }
-      ])
       expect(server.calls.filter((c) => c.method === 'thread/delete')).toMatchObject([
         { params: { threadId: FORK_ID } }
       ])
