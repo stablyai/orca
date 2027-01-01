@@ -10136,6 +10136,12 @@
             "title": "Mantener los worktrees fijados en sus listas",
             "description": "Muestra los worktrees fijados en Todos, Proyecto, Estado y PR además de Fijados."
           },
+          "rightSidebarStatePerWorkspace": {
+            "title": "Barra lateral derecha por espacio de trabajo",
+            "description": "Recordar el estado abierto, la pestaña y el ancho de la barra lateral derecha de cada espacio de trabajo.",
+            "sameEverywhere": "Igual en todas partes",
+            "rememberPerWorkspace": "Recordar por espacio de trabajo"
+          },
           "e0f9902e18": "Mostrar botón de Tareas",
           "7e958ee950": "Mostrar archivos ignorados por Git",
           "173edfb768": "Zoom de la interfaz",
@@ -12228,6 +12234,14 @@
               "status": "estado",
               "pr": "pr",
               "duplicate": "duplicado"
+            },
+            "rightSidebarStatePerWorkspace": {
+              "title": "Barra lateral derecha por espacio de trabajo",
+              "description": "Recordar el estado abierto, la pestaña y el ancho de la barra lateral derecha de cada espacio de trabajo.",
+              "right": "derecha",
+              "panel": "panel",
+              "remember": "recordar",
+              "layout": "diseño"
             },
             "e7d1b0f3a5": "Muestra el uso semanal de créditos de Grok desde OAuth de Grok CLI.",
             "d6c0a9e2f4": "grok",

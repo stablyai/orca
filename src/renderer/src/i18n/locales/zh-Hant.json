@@ -11259,6 +11259,12 @@
             "title": "在原清單中保留已固定的工作樹",
             "description": "除了「已固定」，也在「全部」、「專案」、「狀態」與「PR」中顯示已固定的工作樹。"
           },
+          "rightSidebarStatePerWorkspace": {
+            "title": "右側邊欄依工作區記憶",
+            "description": "記住每個工作區右側邊欄的開啟狀態、分頁與寬度。",
+            "sameEverywhere": "所有工作區相同",
+            "rememberPerWorkspace": "依工作區記憶"
+          },
           "e0f9902e18": "顯示任務按鈕",
           "7e958ee950": "顯示 Git 忽略的檔案",
           "173edfb768": "使用者介面縮放",
@@ -13398,6 +13404,14 @@
               "status": "狀態",
               "pr": "PR",
               "duplicate": "複製"
+            },
+            "rightSidebarStatePerWorkspace": {
+              "title": "右側邊欄依工作區記憶",
+              "description": "記住每個工作區右側邊欄的開啟狀態、分頁與寬度。",
+              "right": "右側",
+              "panel": "面板",
+              "remember": "記憶",
+              "layout": "版面配置"
             },
             "e7d1b0f3a5": "顯示透過 Grok CLI OAuth 取得的 Grok 每週額度用量。",
             "d6c0a9e2f4": "grok",

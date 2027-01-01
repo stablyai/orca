@@ -5,6 +5,7 @@ import type {
   RightSidebarExplorerView
 } from '#shared/ui-chrome/ui-chrome-types'
 import { escapeRegex } from '#shared/text/regex-escaping'
+import type { RightSidebarWorkspaceState } from '#shared/ui-chrome/right-sidebar-workspace-state'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
@@ -17,6 +18,11 @@ export type RightSidebarState = {
   /** In memory, set only on a bot page: the workspace choice its panel stands in for, which is what persists. */
   rightSidebarOpenBeforeBots: boolean | null
   rightSidebarWidth: number
+  /** What each workspace last showed in the right sidebar, keyed by active worktree id. */
+  rightSidebarStateByWorktree: Record<string, RightSidebarWorkspaceState>
+  /** Remember the right sidebar per workspace instead of one state shared by every workspace. Off by default. */
+  rightSidebarStatePerWorkspace: boolean
+  setRightSidebarStatePerWorkspace: (enabled: boolean) => void
   rightSidebarTab: ActiveRightSidebarTab
   /** In memory, set only on a bot page: the workspace tab its panel stands in for, which is what persists. */
   rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
@@ -63,6 +69,9 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
     rightSidebarOpen: false,
     rightSidebarOpenBeforeBots: null,
     rightSidebarWidth: 280,
+    rightSidebarStateByWorktree: {},
+    rightSidebarStatePerWorkspace: false,
+    setRightSidebarStatePerWorkspace: (enabled) => set({ rightSidebarStatePerWorkspace: enabled }),
     rightSidebarTab: 'explorer',
     rightSidebarTabBeforeBots: null,
     rightSidebarExplorerView: 'files',

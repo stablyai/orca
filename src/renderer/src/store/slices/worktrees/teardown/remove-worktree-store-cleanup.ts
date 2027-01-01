@@ -153,6 +153,7 @@ export function applyRemoveWorktreeSuccessState(
       showDotfilesByWorktree: omitByWorktree(s.showDotfilesByWorktree),
       gitGraphFiltersByWorktree: omitByWorktree(s.gitGraphFiltersByWorktree ?? {}),
       notificationsMutedByWorktree: omitByWorktree(s.notificationsMutedByWorktree),
+      rightSidebarStateByWorktree: omitByWorktree(s.rightSidebarStateByWorktree),
       expandedDirs: omitByWorktree(s.expandedDirs),
       gitStatusHugeByWorktree: omitByWorktree(s.gitStatusHugeByWorktree),
       gitStatusReadErrorByWorktree: omitByWorktree(s.gitStatusReadErrorByWorktree),

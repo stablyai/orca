@@ -36,6 +36,7 @@ import {
   getWorkspaceCardLayoutEntry
 } from './appearance-sidebar-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
+import { getRightSidebarStateEntry } from './appearance-right-sidebar-search'
 import {
   getPluginIconThemeSearchEntry,
   getThemeSlotSearchEntries
@@ -157,6 +158,7 @@ export function AppearancePane({
     },
     ...getStatusBarEntries(),
     ...getSidebarEntries(),
+    getRightSidebarStateEntry(),
     ...getLayoutEntries(),
     ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : []),
     ...(leftSidebarAppearanceEntry ? [leftSidebarAppearanceEntry] : []),

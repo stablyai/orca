@@ -15,6 +15,7 @@ import {
   STATUS_BAR_USAGE_PROVIDERS
 } from '../status-bar/status-bar-usage-format'
 import { isTopLevelView } from '../ui-chrome/top-level-view'
+import { parseRightSidebarTab } from '../ui-chrome/window-chrome-ui-state'
 import { isFiniteNumber } from '../validation/finite-number'
 import { isNonEmptyString as isNE } from '../validation/non-empty-string'
 import * as G from '../validation/settings-object-guards'
@@ -214,7 +215,8 @@ const ATOMS: Record<string, UiCheck> = {
   op: (v) => isFiniteNumber(v) && v >= 0 && v <= 1,
   tp: oneOf(0, 1, 2),
   hs: (v) => v === 'all' || isHost(v),
-  dg: (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v)
+  dg: (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v),
+  rs: (v) => parseRightSidebarTab(v) !== undefined
 }
 const parseTok = (tok: string): UiCheck =>
   tok.endsWith('?')
@@ -302,6 +304,8 @@ export const SHARED_UI_OVERRIDES: Partial<Record<keyof PersistedUIState, UiCheck
   ),
   customPets: customPetsCheck,
   customSidekicks: customPetsCheck,
+  rightSidebarStatePerWorkspace: isBool,
+  rightSidebarStateByWorktree: rec(isNE, sfb('open:b tab:rs? width:p?')),
   groupBy: withSalvage(oneOf('none', 'workspace-status', 'repo', 'pr-status'), (v) =>
     v === 'flat'
       ? { value: 'none', repaired: true }

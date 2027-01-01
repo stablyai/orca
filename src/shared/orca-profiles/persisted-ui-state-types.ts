@@ -42,6 +42,7 @@ import type { PersistedAutomationHostFilter } from '../automations/ownership/aut
 import type { PendingRuntimeRepoRemoval } from '../remote-runtime/host-catalog/pending-runtime-repo-removal'
 import type { BotFolderMirror } from '../bots/folders/bot-folder-mirror'
 import type { BotSidebarView } from '../bots/sidebar/bot-sidebar-view'
+import type { RightSidebarWorkspaceState } from '../ui-chrome/right-sidebar-workspace-state'
 
 export type PersistedUIState = {
   gitGraphFiltersByWorktree?: Record<string, GitHistoryRefs>
@@ -59,6 +60,10 @@ export type PersistedUIState = {
   rightSidebarTab: RightSidebarTab
   rightSidebarExplorerView: RightSidebarExplorerView
   rightSidebarWidth: number
+  /** The right sidebar each workspace last showed, keyed by active worktree id. Absent means none saved. */
+  rightSidebarStateByWorktree?: Record<string, RightSidebarWorkspaceState>
+  /** Remember the right sidebar per workspace instead of one state shared by every workspace. Absent means off. */
+  rightSidebarStatePerWorkspace?: boolean
   /** Right sidebar activity-bar edge. Missing on older profiles, which stay at the top. */
   activityBarPosition?: ActivityBarPosition
   activityBarOrder?: string[]

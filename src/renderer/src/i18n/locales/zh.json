@@ -9907,6 +9907,12 @@
             "title": "在原列表中保留已置顶的工作树",
             "description": "在“全部”“项目”“状态”和“PR”中也显示“置顶”的工作树。"
           },
+          "rightSidebarStatePerWorkspace": {
+            "title": "右侧边栏按工作区记忆",
+            "description": "记住每个工作区右侧边栏的打开状态、标签页和宽度。",
+            "sameEverywhere": "所有工作区相同",
+            "rememberPerWorkspace": "按工作区记忆"
+          },
           "e0f9902e18": "显示任务按钮",
           "7e958ee950": "显示 Git 忽略的文件",
           "173edfb768": "用户界面缩放",
@@ -11997,6 +12003,14 @@
               "status": "状态",
               "pr": "PR",
               "duplicate": "重复"
+            },
+            "rightSidebarStatePerWorkspace": {
+              "title": "右侧边栏按工作区记忆",
+              "description": "记住每个工作区右侧边栏的打开状态、标签页和宽度。",
+              "right": "右侧",
+              "panel": "面板",
+              "remember": "记忆",
+              "layout": "布局"
             },
             "e7d1b0f3a5": "显示来自 Grok CLI OAuth 的 Grok 每周额度使用情况",
             "d6c0a9e2f4": "grok",

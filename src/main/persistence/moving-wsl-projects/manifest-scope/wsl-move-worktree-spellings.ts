@@ -229,7 +229,8 @@ function savedWorktreeIds(state: PersistedState, repoIds: ReadonlySet<string>): 
     ...Object.keys(state.workspaceLineageByChildKey),
     ...Object.keys(state.crossStoreLineageByChildKey ?? {}),
     ...Object.values(state.mobileClientTabSelectionsByDeviceId ?? {}).flatMap(Object.keys),
-    ...Object.keys(state.ui.showDotfilesByWorktree ?? {})
+    ...Object.keys(state.ui.showDotfilesByWorktree ?? {}),
+    ...Object.keys(state.ui.rightSidebarStateByWorktree ?? {})
   ]
   const ids = new Set<string>()
   for (const key of keys) {

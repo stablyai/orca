@@ -11265,6 +11265,12 @@
             "title": "Sabitlenmiş worktree'leri listelerinde tut",
             "description": "Sabitlenmiş worktree'leri Sabitlenenler'in yanı sıra Tümü, Proje, Durum ve PR listelerinde de gösterin."
           },
+          "rightSidebarStatePerWorkspace": {
+            "title": "Çalışma alanı başına sağ kenar çubuğu",
+            "description": "Her çalışma alanının sağ kenar çubuğu açık durumunu, sekmesini ve genişliğini hatırla.",
+            "sameEverywhere": "Her yerde aynı",
+            "rememberPerWorkspace": "Çalışma alanı başına hatırla"
+          },
           "e0f9902e18": "Görevler düğmesini göster",
           "7e958ee950": "Git Tarafından Yok Sayılan Dosyaları Göster",
           "173edfb768": "Arayüz Yakınlaştırma",
@@ -13404,6 +13410,14 @@
               "status": "durum",
               "pr": "pr",
               "duplicate": "yinelenen"
+            },
+            "rightSidebarStatePerWorkspace": {
+              "title": "Çalışma alanı başına sağ kenar çubuğu",
+              "description": "Her çalışma alanının sağ kenar çubuğu açık durumunu, sekmesini ve genişliğini hatırla.",
+              "right": "sağ",
+              "panel": "panel",
+              "remember": "hatırla",
+              "layout": "düzen"
             },
             "e7d1b0f3a5": "Grok CLI OAuth'tan haftalık kredi kullanımını gösterin.",
             "d6c0a9e2f4": "grok",

@@ -13,6 +13,7 @@ import { getSidebarEntries } from './appearance-sidebar-search'
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
 import { AppearanceFileExplorerSettings } from './AppearanceFileExplorerSettings'
 import { AppearanceSidebarAdvancedSettings } from './AppearanceSidebarAdvancedSettings'
+import { AppearanceRightSidebarStateSetting } from './AppearanceRightSidebarStateSetting'
 import { AppearanceStatusBarSetting } from './AppearanceStatusBarSetting'
 import { WorktreeCardStyleSetting } from './WorktreeCardStyleSetting'
 
@@ -113,6 +114,8 @@ export function AppearanceWindowSidebarSection({
           forceVisible={forceVisiblePrimary}
         />
       ) : null}
+
+      <AppearanceRightSidebarStateSetting forceVisible={forceVisiblePrimary} />
 
       <AppearanceStatusBarSetting forceVisible={forceVisiblePrimary} />
 

@@ -36,6 +36,7 @@ import {
   normalizeSortBy
 } from './ui-selection-normalization'
 import { stripMainOwnedTelemetryMarkerFromUI } from './ui-interaction-merge'
+import { normalizeRightSidebarStateByWorktree } from '../../../shared/ui-chrome/right-sidebar-workspace-state'
 
 export function getPersistedUI(
   state: PersistedState,
@@ -53,6 +54,10 @@ export function getPersistedUI(
       state.ui?.rightSidebarExplorerView,
       state.ui?.rightSidebarTab
     ),
+    rightSidebarStateByWorktree: normalizeRightSidebarStateByWorktree(
+      state.ui?.rightSidebarStateByWorktree
+    ),
+    rightSidebarStatePerWorkspace: state.ui?.rightSidebarStatePerWorkspace === true,
     worktreeCardProperties: normalizeWorktreeCardProperties(state.ui?.worktreeCardProperties),
     showAgentModels: state.ui?.showAgentModels === true,
     agentActivityDisplayMode: normalizeAgentActivityDisplayMode(state.ui?.agentActivityDisplayMode),

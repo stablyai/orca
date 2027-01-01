@@ -8208,6 +8208,14 @@
               "pr": "pr",
               "duplicate": "duplicado"
             },
+            "rightSidebarStatePerWorkspace": {
+              "title": "Barra lateral direita por espaço de trabalho",
+              "description": "Lembrar o estado aberto, a aba e a largura da barra lateral direita de cada espaço de trabalho.",
+              "right": "direita",
+              "panel": "painel",
+              "remember": "lembrar",
+              "layout": "layout"
+            },
             "e7d1b0f3a5": "Mostra o uso semanal de créditos do Grok via OAuth da Grok CLI.",
             "d6c0a9e2f4": "grok",
             "c5b9f8d1e3": "xai",
@@ -9434,6 +9442,12 @@
           "showPinnedWorktreesInGroups": {
             "title": "Manter worktrees fixadas nas listas",
             "description": "Mostre worktrees fixadas em Todos, Projeto, Status e PR, além de Fixados."
+          },
+          "rightSidebarStatePerWorkspace": {
+            "title": "Barra lateral direita por espaço de trabalho",
+            "description": "Lembrar o estado aberto, a aba e a largura da barra lateral direita de cada espaço de trabalho.",
+            "sameEverywhere": "Igual em todos",
+            "rememberPerWorkspace": "Lembrar por espaço de trabalho"
           },
           "e0f9902e18": "Mostrar botão Tarefas",
           "7e958ee950": "Mostrar Arquivos Ignorados pelo Git",

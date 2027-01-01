@@ -106,7 +106,8 @@ function worktreeKeyedRecords(state: WorktreeIdentityMigrationState): Record<str
     ui?.explorerDisplayRootByWorktree,
     ui?.gitGraphFiltersByWorktree,
     ui?.showDotfilesByWorktree,
-    ui?.notificationsMutedByWorktree
+    ui?.notificationsMutedByWorktree,
+    ui?.rightSidebarStateByWorktree
   ]
   return records.filter((record) => record !== undefined)
 }

@@ -51,6 +51,7 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
   'showDotfilesByWorktree',
   'gitGraphFiltersByWorktree',
   'notificationsMutedByWorktree',
+  'rightSidebarStateByWorktree',
   'expandedDirs',
   'defaultTerminalTabsAppliedByWorktreeId',
   'recentlyClosedTabKindsByWorktree',

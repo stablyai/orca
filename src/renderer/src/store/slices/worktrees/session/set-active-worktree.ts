@@ -4,6 +4,7 @@ import { projectSnapshot } from '@/store/chunked-snapshot'
 import { cancelActiveWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { projectWorktreeTabModelReconciliation } from '../../tabs/tabs-reconciliation'
+import { switchRightSidebarWorkspaceState } from '../../right-sidebar/right-sidebar-workspace-memory'
 import { moveFocusToRendererBeforeFocusedWebviewHidden } from '@/lib/browser/guest/webview-registry'
 import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import {
@@ -220,6 +221,8 @@ export function createSetActiveWorktree(
         s.activeTabTypeByWorktree[worktreeId] === activeTabType
           ? s.activeTabTypeByWorktree
           : { ...s.activeTabTypeByWorktree, [worktreeId]: activeTabType }
+      // Opt-in: remember each workspace's right sidebar panel across switches; empty unless enabled.
+      const rightSidebarSwitch = switchRightSidebarWorkspaceState(s, worktreeId)
       const hasStateChange =
         s.activeWorktreeId !== worktreeId ||
         s.activeWorkspaceKey !== nextActiveWorkspaceKey ||
@@ -231,6 +234,7 @@ export function createSetActiveWorktree(
         s.activeBrowserTabId !== activeBrowserTabId ||
         s.activeTabType !== activeTabType ||
         s.rightSidebarExplorerView !== restoredRightSidebarExplorerView ||
+        Object.keys(rightSidebarSwitch).length > 0 ||
         s.activeTabId !== activeTabId ||
         nextActiveTabTypeByWorktree !== s.activeTabTypeByWorktree ||
         nextEverActivated !== s.everActivatedWorktreeIds ||
@@ -259,6 +263,7 @@ export function createSetActiveWorktree(
         activeTabType,
         activeTabTypeByWorktree: nextActiveTabTypeByWorktree,
         rightSidebarExplorerView: restoredRightSidebarExplorerView,
+        ...rightSidebarSwitch,
         activeTabId,
         everActivatedWorktreeIds: nextEverActivated,
         ...tabsByWorktreeUpdate
