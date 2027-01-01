@@ -1,7 +1,7 @@
 import type { File as FsFile } from 'expo-file-system'
 import type { MobileMediaStat } from '../../files/media/mobile-file-media-download'
 
-export type CachedHandoff = {
+type CachedHandoff = {
   clientId: number
   clientGeneration: number | undefined
   key: string

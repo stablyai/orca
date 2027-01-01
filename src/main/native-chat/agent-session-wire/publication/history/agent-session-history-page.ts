@@ -1,15 +1,15 @@
-import type { SqlAgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
-import type { AgentJournalSnapshot } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { SqlAgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionHistoryRequest,
   AgentSessionHistoryResult,
   AgentSessionHistoryPage
-} from '../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type { HistoryReader } from './agent-session-history-page-bounds'
 import { heldQueuedImageHistoryPolicy } from './agent-session-queued-image-reader'
 import { CLIENT_HISTORY_READER } from './agent-session-item-wire-form'
-import type { JournalDomainHistoryWork } from '../../../agent-session-journal/journal-domain-history-page'
-import type { JournalSqlWorkResult } from '../../../agent-session-journal/journal-work-read'
+import type { JournalDomainHistoryWork } from '../../../agent-session-journal/history/journal-domain-history-page'
+import type { JournalSqlWorkResult } from '../../../agent-session-journal/current-work/journal-work-read'
 
 export type AgentSessionHistoryScope = 'every-agent' | 'own-agent'
 

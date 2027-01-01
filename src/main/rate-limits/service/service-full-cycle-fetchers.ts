@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto'
 import type {
   ProviderRateLimits,
   UsageReadingAccount
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import type { ActiveClaudeOutcomeHooks } from './service-inactive-claude-fetch'
+import type { ActiveClaudeOutcomeHooks } from './service-inactive-claude-coordination'
 import type { OpenCodeGoApiKeyResolution } from '../providers/opencode-go/opencode-go-api-key-source'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { settleSiblingProviderFetch } from './service-sibling-provider-result'
@@ -95,7 +95,7 @@ export type StartFullCycleProviderFetchesArgs = {
   cycleSignal: AbortSignal
   providerSignals: Record<GatedUsageProvider, AbortSignal>
   claudeFetchSignal: AbortSignal
-  networkProxySettings: NetworkProxySettings | undefined
+  networkProxySettings: ClaudeUsageProxySettings | undefined
   claudeDisabled: boolean
   claudeFetchGated: boolean
   claudeAuthPreparation: ClaudeRuntimeAuthPreparation | undefined
@@ -108,9 +108,7 @@ export type StartFullCycleProviderFetchesArgs = {
   codexReadingAccount: UsageReadingAccount | undefined
   missingWslCodexHome: ProviderRateLimits | null
   opencodeSkipped: boolean
-  openCodeGoApiKey: string
-  openCodeGoCookie: string
-  openCodeGoWorkspaceIdOverride: string
+  openCodeGoConfig: OpenCodeGoResolvedConfig
   onOpenCodeGoApiKeyResolved: (resolution: OpenCodeGoApiKeyResolution) => void
   kimiDisabled: boolean
   fetchKimi: (signal: AbortSignal) => Promise<ProviderRateLimits>
@@ -235,7 +233,6 @@ export function startFullCycleProviderFetches(
                   networkProxySettings: args.networkProxySettings,
                   explicit: args.explicit === true,
                   requestedAt: args.requestedAt,
-                  previousReading: previousState.claude,
                   ...args.bindClaudeOutcome?.(),
                   signal: args.claudeFetchSignal
                 })
@@ -265,11 +262,12 @@ export function startFullCycleProviderFetches(
             opencodeSignal.aborted
               ? providerDisabledUsageSnapshot('opencode-go')
               : fetchOpenCodeGoUsage({
-                  settingsApiKey: args.openCodeGoApiKey,
+                  settingsApiKey: args.openCodeGoConfig.apiKey,
+                  isAgentEnabled: args.openCodeGoConfig.isAgentEnabled,
                   onApiKeyResolved: args.onOpenCodeGoApiKeyResolved,
-                  cookie: args.openCodeGoCookie,
+                  cookie: args.openCodeGoConfig.sessionCookie,
                   force: args.force,
-                  workspaceIdOverride: args.openCodeGoWorkspaceIdOverride || undefined,
+                  workspaceIdOverride: args.openCodeGoConfig.workspaceIdOverride || undefined,
                   networkProxySettings: args.networkProxySettings,
                   signal: opencodeSignal
                 })

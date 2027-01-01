@@ -1,4 +1,4 @@
-import * as Antigravity from '../../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
+import * as Antigravity from '#shared/agent-accounts/antigravity/antigravity-launch-messages'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 /** A failure's Details in the user's language when they are a sentence Orca's host wrote. */

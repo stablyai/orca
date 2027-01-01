@@ -1,5 +1,5 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import type { ClaudeAccountRecipe } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { ClaudeCliFlagCheck } from '../../cli-capabilities/claude-cli-flag-support'
 import type { claudeBotSessionOptions } from './claude-bot-session-options'
@@ -11,6 +11,7 @@ export type ClaudeStructuredSdkOptions = Pick<
   | 'systemPrompt'
   | 'settingSources'
   | 'supportedDialogKinds'
+  | 'perTaskStopAffordance'
   | 'additionalDirectories'
   | 'plugins'
   | 'model'
@@ -26,6 +27,9 @@ export type ClaudeStructuredSdkOptions = Pick<
     ReturnType<typeof claudeBotSessionOptions>
   >
 
+/** Options a launch's `beforeSpawn` replaces, once the child's final cwd and env are known. */
+export type ClaudeSpawnOverride = Pick<ClaudeStructuredSdkOptions, 'settingSources'>
+
 export type ClaudeStructuredLaunch = {
   /** Always Orca's resolved user CLI: the SDK's bundled binaries are excluded from the install. */
   pathToClaudeCodeExecutable: string
@@ -38,7 +42,7 @@ export type ClaudeStructuredLaunch = {
   env?: Record<string, string>
   envToDelete?: readonly string[]
   /** Runs with the final cwd and env just before a new agent spawns; never on reattach. */
-  beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
+  beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<ClaudeSpawnOverride | void>
   claudeConfigDir: string
   accountRecipe?: ClaudeAccountRecipe
   providerSessionId: string

@@ -3,24 +3,24 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   evaluateWorkspaceCleanup,
   WORKSPACE_CLEANUP_RULE_GRACE_MS
-} from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
-import { composeWorktreeId } from '../../../shared/worktree/id'
-import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { WorkspaceBotOwner } from '../../../shared/worktree/types'
-import type { BotItemsRemote } from '../../bots/bot-items-ops'
-import { BotItemsHost, type BotItemsHostDeps } from '../../bots/bot-items-runtime'
-import { BotItemsStore } from '../../bots/bot-items-store'
+} from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
+import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
+import { BotItemsHost, type BotItemsHostDeps } from '../../bots/items/bot-items-runtime'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
 import { peekWorktreeMetaForHost } from '../../persistence/loading-store/worktree-metadata/worktree-identity-metadata'
 import { mergeWorktreeMetaForWrite } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -32,8 +32,8 @@ import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
   isPotentialBotSummary
-} from './workspace-cleanup-bot-holds'
-import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-holds'
+import { readBotOrchestrationSnapshot } from './scan/workspace-cleanup-bot-orchestration'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 
 const [DAY, NOW, INST] = [86_400_000, 1_800_000_000_000, 'inst-local']
@@ -198,6 +198,7 @@ type PassOpts = {
 async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassOpts = {}) {
   const now = a.now ?? NOW
   const store = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [wt.repo],
     getBots: () => [],
     getWorktreeMeta: (id) => (id === wt.id ? a.meta : undefined),
@@ -211,14 +212,24 @@ async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassO
   const hostPRCache = backfill ? { record: () => {}, backfill } : undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies cleanup host methods.
   const runtime = {
-    readStoreInstallationId: async () => a.instId ?? INST,
-    getWorktreePs: async () => ({
-      truncated: false,
-      worktrees: [mkSummary(wt.id, wt.wtPath, branch, a.summaryExtra)]
-    }),
-    getExistingOrchestrationDb: () => a.db ?? null,
-    ...(a.botItems ? { botItems: a.botItems } : {}),
-    ...(hostPRCache ? { hostPRCache } : {})
+    parts: {
+      events: { clientEvents: { on: () => () => {} } },
+      bots: { botItems: a.botItems },
+      host: {
+        readStoreInstallationId: async () => a.instId ?? INST
+      },
+      orchestration: { getExistingOrchestrationDb: () => a.db ?? null },
+      commands: {
+        hostPRCache,
+        listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
+      },
+      overview: {
+        getWorktreePs: async () => ({
+          truncated: false,
+          worktrees: [mkSummary(wt.id, wt.wtPath, branch, a.summaryExtra)]
+        })
+      }
+    }
   } as unknown as OrcaRuntimeService
   const [ws] = await collectWorkspaceCleanupWorkspaces({
     store,

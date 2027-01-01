@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { isDisconnectedRuntimeHostState } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStateView, useAppViewExternalStore } from '../../../retained-views/app-state-view'
 import { runtimeHostStatusEntry } from './runtime-status-subscriptions'
 import {
@@ -40,6 +40,20 @@ export function useRuntimeHostDisconnected(environmentId: string | null) {
       isDisconnectedRuntimeHostState(
         runtimeStatusSubscriptions.getConnectionSnapshot(environmentId)
       ),
+    [environmentId]
+  )
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+}
+
+/** Whether the host's full connection state is `connected`; checking, reconnecting and unavailable are not. */
+export function useRuntimeHostConfirmedConnected(environmentId: string | null) {
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      runtimeStatusSubscriptions.subscribeConnection(environmentId, listener),
+    [environmentId]
+  )
+  const getSnapshot = useCallback(
+    () => runtimeStatusSubscriptions.getConnectionSnapshot(environmentId) === 'connected',
     [environmentId]
   )
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
@@ -90,6 +104,22 @@ export function useRuntimeHostStatusViewSelector<T>(
     [store, id, select]
   )
   return useAppViewExternalStore(subscribe, read, read)
+}
+
+/** A stable value from every host's status, for a retained-view surface. */
+export function useRuntimeStatusesViewSelector<T>(
+  select: (statuses: ReturnType<typeof readStatuses>) => T
+): T {
+  const store = useAppStateView()
+  const read = useCallback(() => select(readRuntimeStatusesForView(store)), [store, select])
+  return useAppViewExternalStore(runtimeStatusSubscriptions.subscribeStatuses, read, read)
+}
+
+const everyStatus = (statuses: ReturnType<typeof readStatuses>) => statuses
+
+/** Every host's status, for a retained-view surface. */
+export function useRuntimeStatusesView(): ReturnType<typeof readStatuses> {
+  return useRuntimeStatusesViewSelector(everyStatus)
 }
 
 export function usePairedRuntimeParkingEnvironmentIds() {

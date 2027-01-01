@@ -1,7 +1,7 @@
 // The commit of a tab or group move: quiesce the moved tabs, then claims, holders and the layout write in one task.
 
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WindowClaimMutationResult } from '#shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
@@ -10,17 +10,17 @@ import {
   type WindowOwnershipView,
   type WindowWorkspaceRef,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
-import { landingCommand } from '../../../shared/window-ownership/window-group-layout-moves'
-import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
-import { EDITOR_KINDS } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-workspace-move'
-import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
+} from '#shared/window-ownership/window-claims'
+import { ownerOfGroup } from '#shared/window-ownership/window-group-claims'
+import { landingCommand } from '#shared/window-ownership/window-group-layout-moves'
+import type { TransferReason } from '#shared/window-ownership/window-ownership-contracts'
+import { EDITOR_KINDS } from '#shared/workspace-layout/editor-tabs/workspace-layout-group-files'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type {
   LayoutApplyReply,
   LayoutCommandResult
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import { commitOwnershipTransferSync } from './window-ownership-commit'
 import { ownershipLevelsOf, pruneMissingGroupClaims } from './window-group-ownership'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
@@ -31,6 +31,7 @@ export {
   finishHeld,
   quiesceTabs,
   reportQuiesceTabsFailure,
+  reportTabsMoveFailure,
   type GroupTransferContext,
   type HeldInput,
   type QuiesceTabsFailure
@@ -42,7 +43,7 @@ export type GroupLayoutCommand = Exclude<WindowLayoutCommand, { type: 'renameTab
 export type Committed = { ok: true } | { ok: false; code: 'commit_failed' | 'target_failed' }
 
 export type CommitExtra = {
-  /** The sender's share when a client's command runs as a transfer (S6/S7). */
+  /** The sender's share when a client's command runs as a transfer. */
   readonly visibility?: LayoutClientVisibility
   /** Read inside the commit, after `mutate` ran. */
   readonly targetView?: () =>
@@ -131,7 +132,7 @@ export function activeGroupOf(
 
 /**
  * The commit run inside a layout write (or alone when nothing in the layout moves): re-applies `mutate`
- * to the live claims, prunes claims on groups the write removed (S5), and re-resolves this workspace's
+ * to the live claims, prunes claims on groups the write removed, and re-resolves this workspace's
  * holders against the written layout. Never throws: a throw inside a layout write freezes saving.
  */
 function commitGroups(
@@ -276,7 +277,7 @@ export function groupClaim(
   }
 }
 
-/** The window a user's move ends in shows the tab, or the one it already had on the same file (S10). */
+/** The window a user's move ends in shows the tab, or the one it already had on the same file. */
 export function showInFront(
   ctx: GroupTransferContext,
   ref: WindowWorkspaceRef,

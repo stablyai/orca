@@ -6,7 +6,7 @@ import type { AcpStructuredConnection } from '../../process/acp-structured-conne
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 
-export type AcpUnpooledLoginChildren = { sessions: { size: number } }
+type AcpUnpooledLoginChildren = { sessions: { size: number } }
 
 type TrackedUnpooledLogin = {
   connection: AcpStructuredConnection
@@ -19,7 +19,7 @@ type TrackedUnpooledLogin = {
 const trackersByChildren = new WeakMap<AcpUnpooledLoginChildren, AcpUnpooledLoginTracker>()
 const disposedChildren = new WeakSet<AcpUnpooledLoginChildren>()
 
-export class AcpUnpooledLoginTracker {
+class AcpUnpooledLoginTracker {
   private readonly tracked = new Map<string, TrackedUnpooledLogin>()
   private readonly unsubscribe: () => void
 

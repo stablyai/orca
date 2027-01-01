@@ -1,6 +1,6 @@
-import type { SetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
+import type { SetupConfig } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 
-export type WorkspaceSetupKindCopy = {
+type WorkspaceSetupKindCopy = {
   configLabel: string
   runLabel: string
   askLabel: string

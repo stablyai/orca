@@ -1,23 +1,21 @@
 import React, { useEffect, useId, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '@/store/index'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   normalizeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
-import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import type { WorkspaceWindowClaim } from '#shared/window-ownership/window-claims'
+import type { WindowMoveDestinationsResult } from '#shared/window-ownership/window-ownership-contracts'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { describeRendererWindowClaim } from '@/lib/workspace/ownership/describe-window-claim'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { getWindowMoveDestinations } from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
+import { orderHoldListOf } from '../../worktree-list/listing/use-order-hold'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import {
   WORKTREE_CONTEXT_MENU_SCOPE_ATTR,
@@ -102,8 +100,11 @@ export default function WorktreeContextMenuView({
     setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
     setOpenEvent(event.nativeEvent)
     setContextWorktrees(nextWorktrees)
-    const bounds = event.currentTarget.getBoundingClientRect()
-    setMenuPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+    setMenuPoint({
+      x: event.clientX,
+      y: event.clientY,
+      orderHoldList: orderHoldListOf(event.currentTarget)
+    })
 
     if (nextWorktrees.length > 1 || worktree.isArchived) {
       setOpenedWorkspaceClaim(null)

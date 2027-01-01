@@ -1,12 +1,22 @@
-import { isHostAttachTimeout } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
+import { RelayDirectorHttpError } from '#shared/remote-runtime/relay/client/relay-director-resolve'
+import { RelayOuterError } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
+import { isHostAttachTimeout } from '#shared/remote-runtime/relay/client/relay-host-offline-streak'
 import { RelayConnectivityHandoff } from './relay-connectivity-handoff'
 import { isRelayGoingAway } from './relay-credential-eligibility'
+
+function isSpareRefusal(error: Error | null | undefined): boolean {
+  return (
+    error instanceof RelayDirectorHttpError ||
+    (error instanceof RelayOuterError && error.code >= 4000)
+  )
+}
 
 export class RelayRecoveryFailureCount {
   private count = 0
   private attachTimeoutRedialSpent = false
   private goingAwayRedialSpent = false
   private spareFailures = 0
+  private spareRefused = false
   private reporter: ((count: number) => void) | null = null
   /** The connectivity handoffs this streak was counted across (STA-20052). */
   readonly handoffs = new RelayConnectivityHandoff()
@@ -15,12 +25,20 @@ export class RelayRecoveryFailureCount {
 
   constructor(private readonly stableConnectionMs: number) {}
 
-  /** The failed spare-dial streak, kept apart from the live session's; any relay connection ends it. */
-  noteSpareFailure(): number {
+  noteSpareFailure(error: Error | null, earlier?: Error): number {
+    // A live socket answering does not mean the director or cell will admit a new one.
+    this.spareRefused ||= isSpareRefusal(error) || isSpareRefusal(earlier)
     return ++this.spareFailures
   }
 
+  resetTransportFailures(): void {
+    if (!this.spareRefused) {
+      this.resetSpareFailures()
+    }
+  }
+
   resetSpareFailures(): void {
+    this.spareRefused = false
     this.spareFailures = 0
   }
 
@@ -73,10 +91,17 @@ export class RelayRecoveryFailureCount {
   }
 
   recordAfterConnection(connectedAt: number | null, now: number): number {
+    const stable = connectedAt != null && now - connectedAt >= this.stableConnectionMs
     this.staleDial = this.handoffs.takeStaleDial()
-    return this.staleDial
-      ? this.count
-      : this.record(connectedAt != null && now - connectedAt >= this.stableConnectionMs)
+    if (!this.staleDial) {
+      return this.record(stable)
+    }
+    // A stale dial counts nothing, but a stable session it ended still outlived the old streak.
+    if (stable) {
+      this.attachTimeoutRedialSpent = this.goingAwayRedialSpent = false
+      this.update(0)
+    }
+    return this.count
   }
 
   // A restarted streak redials now, which covers every handoff reported before it.

@@ -17,8 +17,8 @@ import {
   canonicalizeLinearIssueAttributeFilter,
   emptyLinearIssueAttributeFilter,
   type LinearIssueAttributeFilter
-} from '../../../../../../shared/linear/issue-attribute-filter'
-import type { LinearTeam } from '../../../../../../shared/linear/workspace-types'
+} from '#shared/linear/issue-attribute-filter'
+import type { LinearTeam } from '#shared/linear/workspace-types'
 import {
   clearLinearIssueAttributeFacet,
   countLinearIssueAttributeFilters,
@@ -36,7 +36,7 @@ import {
   recordLinearMetadataTruncation,
   resolveLinearIssueAttributeFilterTeamIds,
   type LinearMetadataTruncationRecord
-} from './linear-issue-attribute-filter-team-ids'
+} from '@/lib/work-items/linear/linear-issue-attribute-filter-team-ids'
 
 type Props = {
   enabled: boolean

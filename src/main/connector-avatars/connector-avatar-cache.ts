@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isConnectorAvatarUrl } from '../../shared/connector-message-asker'
+import { isConnectorAvatarUrl } from '#shared/connector-message-asker'
 import {
   fetchRemoteRepoIcon,
   type RepoIconFetch
 } from '../runtime/sidebar-inputs/repo-icons/repo-icon-remote-fetch'
 
-export type ConnectorAvatarImage = { data: Buffer; mimeType: string }
+type ConnectorAvatarImage = { data: Buffer; mimeType: string }
 
 // The image types an avatar may be, told by their bytes rather than the server's header.
 function imageMimeType(data: Buffer): string | null {

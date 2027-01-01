@@ -10,8 +10,6 @@ import {
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record'
 import {
-  createLocalOrcadHostTransport,
-  getRemoteHostPlatform,
   readOrcadActivationRecordStrict,
   readRemoteOrcadBuildHash,
   recoverInterruptedOrcadActivation,
@@ -32,8 +30,13 @@ import {
   supervisedOrcadRecoveryOptions,
   supervisedOrcadSlotOptions
 } from './serve-orcad-recovery-options'
+import {
+  isGoingBack,
+  reportAbandonedOrcadActivationIntent,
+  reportInterruptedOrcadUpdate
+} from './serve-orcad-pending-intent'
 
-export type SupervisedOrcadBoot =
+type SupervisedOrcadBoot =
   | {
       kind: 'base'
       reason:
@@ -77,6 +80,19 @@ async function recoverInterruptedActivation(
 ): Promise<SupervisedOrcadBootBlocked | null> {
   const recovery = await recoverInterruptedOrcadActivation({
     ...supervisedOrcadRecoveryOptions(options),
+    onActivationUndone: async ({ candidateAppVersion, recordBefore }) => {
+      const restored =
+        (!baseOutranksActiveSlot(base, recordBefore) && recordBefore.activeAppVersion) ||
+        base.appVersion
+      if (candidateAppVersion && !isGoingBack(candidateAppVersion, restored)) {
+        // A failed report must not keep the restored server down.
+        await reportInterruptedOrcadUpdate(
+          options.userDataPath,
+          candidateAppVersion,
+          `Update to ${candidateAppVersion} failed and was rolled back to ${restored}: the server was stopped during the cutover.`
+        ).catch(() => undefined)
+      }
+    },
     fallbackIncumbent: async (recordBefore) => {
       if (recordBefore.active && !baseOutranksActiveSlot(base, recordBefore)) {
         return null
@@ -210,6 +226,7 @@ export async function selectSupervisedOrcadBoot(
       diagnostic: `The server's activation state could not be read, so nothing was started and no slot was chosen: ${errorMessage(error)} The record, slots and snapshots were left unchanged; repair or remove the record to recover.`
     }
   }
+  await reportAbandonedOrcadActivationIntent(options.userDataPath).catch(() => undefined)
   if (!record.active) {
     return { kind: 'base', reason: 'no-active-slot' }
   }
@@ -245,22 +262,4 @@ export async function selectSupervisedOrcadBoot(
     )
   }
   return { kind: 'active', slot, ...(paired?.kind === 'bun' ? { supervisor: paired.node } : {}) }
-}
-
-/** Updates are supervised on Linux x64/arm64 only; everything else boots as it always has. */
-export function selectThisSupervisedOrcadBoot(
-  appRoot: string,
-  userDataPath: string,
-  log: (line: string) => void = (line) => process.stderr.write(`${line}\n`)
-): Promise<SupervisedOrcadBoot> {
-  if (process.platform !== 'linux' || (process.arch !== 'x64' && process.arch !== 'arm64')) {
-    return Promise.resolve({ kind: 'base', reason: 'not-node-tarball' })
-  }
-  return selectSupervisedOrcadBoot({
-    appRoot,
-    userDataPath,
-    conn: createLocalOrcadHostTransport(),
-    host: getRemoteHostPlatform(`linux-${process.arch}`),
-    log
-  })
 }

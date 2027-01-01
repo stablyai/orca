@@ -1,4 +1,5 @@
 import type { JiraIssue } from './jira-types'
+import { parseJiraIssueUrl } from './jira-issue-url'
 import {
   buildJiraIssueKeysJql,
   buildJiraTextMatchJql,
@@ -22,7 +23,7 @@ export type JiraInputSearchResult = {
 }
 
 /** Jira's reason when it rejected the request as malformed (HTTP 400); null for other failures. */
-export function getJiraBadRequestReason(error: unknown): string | null {
+function getJiraBadRequestReason(error: unknown): string | null {
   const status = error instanceof Error ? parseJiraStatusError(error.message) : null
   return status?.code === 400 ? status.details : null
 }
@@ -34,21 +35,17 @@ export async function searchJiraIssuesByKeyOrText(
   search: (jql: string) => Promise<JiraIssue[]>,
   projectKeys?: readonly string[]
 ): Promise<JiraIssue[]> {
-  const textJql = buildJiraTextMatchJql(input)
-  let keys = listJiraIssueKeyCandidates(input, projectKeys)
+  const issues = await searchJiraIssueKeys(listJiraIssueKeyCandidates(input, projectKeys), search)
+  return includeJiraTextMatches(input, search, issues)
+}
+
+export async function searchJiraIssueKeys(
+  keys: string[],
+  search: (jql: string) => Promise<JiraIssue[]>
+): Promise<JiraIssue[]> {
   for (let lookup = 0; lookup < MAX_KEY_LOOKUPS && keys.length > 0; lookup += 1) {
     try {
-      const issues = await search(buildJiraIssueKeysJql(keys))
-      if (issues.length === 0) {
-        break
-      }
-      if (!isBareJiraIssueNumber(input)) {
-        return issues
-      }
-      // A bare number may also be text the user wants, such as an error code; a failure keeps the key matches.
-      const textIssues = await search(textJql).catch(() => [])
-      const found = new Set(issues.map((issue) => issue.url))
-      return [...issues, ...textIssues.filter((issue) => !found.has(issue.url))]
+      return await search(buildJiraIssueKeysJql(keys))
     } catch (error) {
       // Key-shaped text such as utf-8 can yield a 400; it doesn't rule out a text match.
       const reason = getJiraBadRequestReason(error)
@@ -62,6 +59,23 @@ export async function searchJiraIssuesByKeyOrText(
       }
       keys = remaining
     }
+  }
+  return []
+}
+
+export async function includeJiraTextMatches(
+  input: string,
+  search: (jql: string) => Promise<JiraIssue[]>,
+  issues: JiraIssue[]
+): Promise<JiraIssue[]> {
+  const textJql = buildJiraTextMatchJql(input)
+  if (issues.length) {
+    if (!isBareJiraIssueNumber(input)) {
+      return issues
+    }
+    const textIssues = await search(textJql).catch(() => [])
+    const found = new Set(issues.map((issue) => issue.url))
+    return [...issues, ...textIssues.filter((issue) => !found.has(issue.url))]
   }
   // Why: the runtime RPC rejects empty JQL.
   return textJql ? search(textJql) : []
@@ -77,6 +91,16 @@ export async function searchJiraIssuesByInput(
   const trimmed = query.trim()
   if (mode === 'jql') {
     return { issues: await search(trimmed), jqlRejection: null }
+  }
+  const link = parseJiraIssueUrl(trimmed)
+  if (link) {
+    const found = await searchJiraIssueKeys([link.issueKey], search)
+    // Another connected site can have the same key.
+    const issues = found.filter((issue) => {
+      const own = parseJiraIssueUrl(issue.url)
+      return own?.origin === link.origin && own.sitePath === link.sitePath
+    })
+    return { issues: await includeJiraTextMatches(trimmed, search, issues), jqlRejection: null }
   }
   if (!mayBeJql(trimmed)) {
     return {

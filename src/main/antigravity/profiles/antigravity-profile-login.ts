@@ -1,3 +1,4 @@
+import { defaultAgyUnifiedLogin } from '../credentials/native-credential-slot'
 import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -6,13 +7,13 @@ import { isDeepStrictEqual } from 'node:util'
 import type { AntigravityAccountSummary } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { profileCredential, publishProfileCredential } from './antigravity-profile-credential'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
-import { scrubAgyOrcaHomeEnvironment } from '../antigravity-agy-orca-home-environment'
-import { antigravityUserHome } from '../antigravity-chat-user-skills'
-import type { AgyLoginFailureInfo as Failure } from '../antigravity-sign-in-failure'
+import { scrubAgyOrcaHomeEnvironment } from '../orca-home/antigravity-agy-orca-home-environment'
+import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
+import type { AgyLoginFailureInfo as Failure } from '../login/antigravity-sign-in-failure'
 import {
   resolveAntigravityLoginEmail,
   type AntigravityCredentialIdentity as Verified
-} from '../native-credential-codec'
+} from '../credentials/native-credential-codec'
 import { probeAgyIsolationCapability } from './agy-isolation-capability'
 import * as paths from './antigravity-profile-paths'
 import { seedAntigravityProfile } from './antigravity-profile-setup'
@@ -99,6 +100,8 @@ export function runProfileLogin(
       env.GEMINI_HOME = dir
       if (!capability.supportsUnified || wasUnified === false) {
         env.AGY_UNIFIED_LOGIN = 'false'
+      } else {
+        defaultAgyUnifiedLogin(env)
       }
       await assertReserved()
       signal.throwIfAborted()

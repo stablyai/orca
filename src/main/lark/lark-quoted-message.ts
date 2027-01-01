@@ -1,14 +1,10 @@
-// Resolves a top-level Feishu/Lark reply's quoted parent into fenced context and admitted attachments.
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+// Resolves a top-level Feishu/Lark reply's quoted parent into fenced context and attachments.
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { formatInboundPromptWithAttachments } from '../external-conversations/connector-inbound-attachments'
 import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { isOwnLarkMessage } from './lark-action-context'
 import type { LarkBridgeDeps } from './lark-bridge-types'
-import {
-  canIncludeLarkMessageAttachments,
-  hasLarkMessageAttachments,
-  prepareLarkInboundMessage
-} from './lark-attachments'
+import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import {
   expandLarkMergeForward,
   readLarkFetchedMessage,
@@ -21,8 +17,6 @@ import { larkTopicHasChat } from './lark-topic-turn'
 
 const QUOTED_PARENT_TIMEOUT_MS = 5_000
 const UNREADABLE_NOTE = "Couldn't read the quoted message."
-const SKIPPED_ATTACHMENTS_NOTE =
-  'Skipped attachments from the quoted message (only attachments from allowed senders are included).'
 
 async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: string) {
   const { client, routed } = input
@@ -38,7 +32,7 @@ async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: 
   }
 
   const parent = items.find((m) => m.messageId === parentId) ?? items[0]
-  if (!parent || parent.deleted || (parent.chatId && parent.chatId !== routed.event.chatId)) {
+  if (!parent || parent.deleted || parent.chatId !== routed.event.chatId) {
     return { note: UNREADABLE_NOTE, attachments: [] }
   }
 
@@ -53,19 +47,7 @@ async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: 
   const extraContext: ConnectorContextItem[] = [
     { kind: 'quoted', ...(senderName ? { name: senderName } : {}), ...access, text }
   ]
-  if (
-    attachments.length > 0 &&
-    !canIncludeLarkMessageAttachments(parent, {
-      bot: routed.bot,
-      appId: routed.app.appId,
-      ownerOpenId: routed.app.ownerOpenId,
-      chatId: routed.event.chatId,
-      isGroup: routed.isGroup,
-      requesterOpenId: routed.event.senderOpenId
-    })
-  ) {
-    return { extraContext, note: SKIPPED_ATTACHMENTS_NOTE, attachments: [] }
-  }
+  // Whoever wrote it: the person asking was admitted before this and chose this message.
   return { extraContext, attachments }
 }
 
@@ -77,7 +59,8 @@ export async function prepareLarkDispatchInput(
   if (event.msgType === 'merge_forward') {
     return expandLarkMergeForward(input)
   }
-  let parentId = event.threadId || routed.existingThreadId ? undefined : event.parentId
+  // Every follow-up in a group's stream quotes, so it always says which message is meant.
+  let parentId = event.threadId ? undefined : event.parentId
   // A topic in a direct message sits under a message of the main chat, which the topic's new chat hasn't seen.
   if (event.threadId && !routed.isGroup) {
     const topicId = larkConversationExternalId(event.appId, event.threadId)

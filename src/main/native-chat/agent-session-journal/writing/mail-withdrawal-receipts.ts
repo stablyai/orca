@@ -1,20 +1,20 @@
 import { randomUUID } from 'node:crypto'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionDomainFingerprint,
   structuredAgentSessionPayloadFingerprint
-} from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import type { JournalMailAttempt } from '../journal-mail-observation'
+} from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import type { JournalMailAttempt } from '../submissions/journal-mail-observation'
 import { commandReceiptSchema } from './command-receipt-schema'
 import { insertCommandReceiptIfAbsent } from './command-receipt-table'
 
 const METHOD = 'agentSession.queuedMessageDelete'
 const SYSTEM_CALLER = 'trusted-local:orchestration:mail-withdrawal:'
 
-export function mailWithdrawalCaller(attempt: JournalMailAttempt, epoch: string): string {
+function mailWithdrawalCaller(attempt: JournalMailAttempt, epoch: string): string {
   return (
     SYSTEM_CALLER +
     structuredAgentSessionDomainFingerprint({

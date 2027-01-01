@@ -1,5 +1,8 @@
-import { wasPushDismissed } from '../dismissal/push-dismissal-watermarks'
-import { botAccessRequestIdOfNotice } from '../../../../src/shared/bots/bot-access-request'
+import {
+  redactedPushNotificationId,
+  wasPushDismissed
+} from '../dismissal/push-dismissal-watermarks'
+import { botAccessRequestIdOfNotice } from '#shared/bots/access/bot-access-request'
 import { dismissPresentedPushNotification } from '../dismissal/push-tray-dismissal'
 import { shouldSuppressNotificationWhileViewing } from '../delivery-policy/notification-viewing-policy'
 import { loadPushNotificationsEnabled } from '../../storage/preferences'
@@ -13,7 +16,7 @@ import {
   loadNotificationDeliveryPreferences,
   type NotificationDeliveryPreferences
 } from '../delivery-policy/notification-delivery-preferences'
-import { allowsMobilePushAlertKind } from '../../../../src/shared/notifications/mobile-push-alert'
+import { allowsMobilePushAlertKind } from '#shared/notifications/mobile-push-alert'
 
 const RECENT_FOREGROUND_PUSH_CAP = 512
 const recentForegroundPushes = new Set<string>()
@@ -31,7 +34,7 @@ function claimForegroundPush(payload: OrcaPushPayload): boolean {
   const key = JSON.stringify([
     payload.hostFingerprint,
     payload.notificationEpoch,
-    payload.notificationId ?? null,
+    payload.notificationId ? redactedPushNotificationId(payload.notificationId) : null,
     seq
   ])
   if (recentForegroundPushes.has(key)) {
@@ -58,15 +61,6 @@ export async function foregroundNotificationBehavior(notification: {
   }
 }): Promise<NotificationBehavior> {
   const { request } = notification
-  // The gateway's icon-count update carries no text and nothing to present.
-  if (isRemotePushTrigger(request.trigger) && !request.content.title && !request.content.body) {
-    return {
-      shouldShowBanner: false,
-      shouldShowList: false,
-      shouldPlaySound: false,
-      shouldSetBadge: foregroundBadgeBehavior()
-    }
-  }
   const data = readNativeNotificationData(request)
   const payload = readOrcaPushPayload(data)
   const preferences = await loadNotificationDeliveryPreferences()
@@ -83,19 +77,18 @@ export async function foregroundNotificationBehavior(notification: {
   }
 }
 
-export async function canPresentForegroundPush(payload: OrcaPushPayload): Promise<boolean> {
+export async function canPresentForegroundPush(
+  payload: OrcaPushPayload,
+  onlyHost = false
+): Promise<boolean> {
   const preferences = await loadNotificationDeliveryPreferences()
-  return !(await shouldSuppressForegroundPush(payload, preferences))
-}
-
-async function resolvePushHostId(payload: OrcaPushPayload): Promise<string | null> {
-  const hosts = await loadHostCatalog().catch(() => [])
-  return resolveHostIdForFingerprint(payload.hostFingerprint, hosts)
+  return !(await shouldSuppressForegroundPush(payload, preferences, onlyHost))
 }
 
 async function shouldSuppressForegroundPush(
   payload: OrcaPushPayload | null,
-  preferences: NotificationDeliveryPreferences
+  preferences: NotificationDeliveryPreferences,
+  onlyHost = false
 ): Promise<boolean> {
   if (!payload) {
     return false
@@ -114,7 +107,11 @@ async function shouldSuppressForegroundPush(
   if (!allowsMobilePushAlertKind(preferences, payload.source, payload.agentState)) {
     return true
   }
-  const hostId = await resolvePushHostId(payload)
+  const hosts = await loadHostCatalog().catch(() => [])
+  if (onlyHost && hosts.length !== 1) {
+    return true
+  }
+  const hostId = resolveHostIdForFingerprint(payload.hostFingerprint, hosts)
   // Suppress removed-host pushes: stale gateway registrations cannot route a useful tap and the phone can no longer disable them per host.
   if (!hostId) {
     return true

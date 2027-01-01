@@ -1,13 +1,13 @@
 /**
- * R38: the moved projects a replaced distro's host could not re-take, as the record keeps them.
+ * The moved projects a replaced distro's host could not re-take, as the record keeps them.
  * The user's Remove (no folder) and Add on host (folder there) outlive a later Move's recompute.
  */
 import type {
   WslMoveNewDistroProject,
   WslMoveOrchestratorRecord
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
-export const wslMoveNewDistroProjectKey = (project: Pick<WslMoveNewDistroProject, 'kind' | 'id'>) =>
+const wslMoveNewDistroProjectKey = (project: Pick<WslMoveNewDistroProject, 'kind' | 'id'>) =>
   `${project.kind}:${project.id}`
 
 /** The projects a Move left, in place of those named before; the user's removals and adds stay. */

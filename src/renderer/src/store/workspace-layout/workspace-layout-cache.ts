@@ -1,10 +1,10 @@
-// Read-only runtime layout copy (design 3.3); the owner switch derives store slices from it.
+// Read-only runtime layout copy; the owner switch derives store slices from it.
 
-import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
-import { sameJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { applyWorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutChangeFrame } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { applyWorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
 export type WorkspaceLayoutCache = Readonly<Record<string, PublishedWorkspaceLayout>>
 
@@ -177,7 +177,7 @@ export class MutableWorkspaceLayoutCache {
   }
 }
 
-/** Pure reference writer (design 3.3 applyFromRuntime); kept for full-recompute checks. */
+/** Applies one frame without side effects; tests compare the store's own writer with it. */
 export function applyLayoutFrame(
   cache: WorkspaceLayoutCache,
   frame: WorkspaceLayoutChangeFrame

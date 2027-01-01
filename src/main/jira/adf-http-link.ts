@@ -1,6 +1,6 @@
 export type HttpLinkSpan = { start: number; end: number; url: string }
 
-export const httpCharacterReader = { read: (value: string, index: number): string => value[index] }
+const httpCharacterReader = { read: (value: string, index: number): string => value[index] }
 const TRAILING = /^[!"&'),.:;<>?\]}*_~]$/
 
 function normalize(value: string, start: number, end: number): HttpLinkSpan | null {

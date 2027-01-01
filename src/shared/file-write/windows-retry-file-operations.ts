@@ -1,5 +1,5 @@
 import { copyFileSync, renameSync, rmSync } from 'node:fs'
-import { copyFile, rename } from 'node:fs/promises'
+import { copyFile, readFile, rename } from 'node:fs/promises'
 import { setTimeout } from 'node:timers/promises'
 
 // Windows AV/CLI file handles transiently cause EPERM/EACCES/EBUSY during replacement. Bound retries (~750ms by default) cover typical scans without hiding persistent permission errors (#1507).
@@ -60,6 +60,23 @@ export async function renameFileWithWindowsRetryAsync(
         throw error
       }
       await setTimeout(attempt * 50, undefined, { signal })
+    }
+  }
+}
+
+export function readTextFileWithWindowsRetryAsync(path: string): Promise<string> {
+  return retryWindowsFileOperationAsync(() => readFile(path, 'utf8'))
+}
+
+export async function retryWindowsFileOperationAsync<T>(operation: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await operation()
+    } catch (error) {
+      if (!shouldRetryFileOperation(error, attempt)) {
+        throw error
+      }
+      await setTimeout(attempt * 50)
     }
   }
 }

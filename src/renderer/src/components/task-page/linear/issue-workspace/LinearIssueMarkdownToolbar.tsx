@@ -15,6 +15,7 @@ import {
   Strikethrough
 } from 'lucide-react'
 
+import { getRichMarkdownSelectedLinkAttributes } from '@/components/editor/rich-markdown/links/rich-markdown-selected-link-actions'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { LinearIssueLinkPopover } from './LinearIssueLinkPopover'
 import { cn } from '@/lib/class-names'
@@ -85,7 +86,7 @@ function readActiveFormats(editor: Editor | null): Record<ActiveFormat, boolean>
     orderedList: editor?.isActive('orderedList') ?? false,
     taskList: editor?.isActive('taskList') ?? false,
     blockquote: editor?.isActive('blockquote') ?? false,
-    link: editor?.isActive('link') ?? false
+    link: editor !== null && getRichMarkdownSelectedLinkAttributes(editor) !== undefined
   }
 }
 
@@ -241,7 +242,7 @@ export function LinearIssueMarkdownToolbar({
             disabled={disabled}
             onClick={() =>
               runCommand((nextEditor) => {
-                if (nextEditor.isActive('link')) {
+                if (getRichMarkdownSelectedLinkAttributes(nextEditor)) {
                   nextEditor.chain().focus().extendMarkRange('link').unsetLink().run()
                 } else {
                   openLinkInput()

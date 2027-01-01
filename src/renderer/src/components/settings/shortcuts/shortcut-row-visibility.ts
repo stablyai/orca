@@ -1,10 +1,10 @@
-import { getEffectiveKeybindingsForDefinition } from '../../../../../shared/keybindings/effective'
-import { getKeybindingResetBindings } from '../../../../../shared/keybindings/profile-defaults'
+import { getEffectiveKeybindingsForDefinition } from '#shared/keybindings/effective'
+import { getKeybindingResetBindings } from '#shared/keybindings/profile-defaults'
 import type {
   KeybindingActionId,
   KeybindingOverrides,
   TerminalShortcutPolicy
-} from '../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import { sameBindings } from './keybinding-override-edits'
 import type { ShortcutGroup } from './shortcut-groups'
 import { getShortcutTerminalStatus } from './shortcut-terminal-status'
@@ -76,7 +76,7 @@ export function buildShortcutRowVisibility(
           warnings: options.conflictByAction.get(item.id) ?? [],
           terminalStatus: getShortcutTerminalStatus(
             item,
-            options.terminalShortcutPolicy,
+            options,
             effective.length > 0 && !clearOnly,
             t
           )

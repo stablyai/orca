@@ -2,6 +2,7 @@ import { isRelativeSpecifier, toModuleStartTarget } from './import-candidate-pat
 import { findLocalSymbolImport } from './import-path-resolver'
 import { resolveGrammarForFile, type TreeSitterGrammarId } from './language-grammar-registry'
 import { readModuleExports } from './navigation-worker-client'
+import { withLineContent } from './parsed-source-lines'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
@@ -10,7 +11,7 @@ const MAX_TOTAL_VISITED_FILES = 16
 
 type ModuleTarget = { filePath: string; relativePath: string }
 
-export type ResolveBarrelReexportParams = {
+type ResolveBarrelReexportParams = {
   startFilePath: string
   startRelativePath: string
   startContent: string
@@ -47,16 +48,20 @@ export async function resolveThroughBarrelReexports(
     if (params.signal?.aborted) {
       return []
     }
-    const { links, localExport, sites, exportedSites } = await readModuleExports(
-      grammarId,
-      currentContent,
-      symbolName
-    )
+    const {
+      links,
+      localExport,
+      sites,
+      exportedSites,
+      defaultExportLine = []
+    } = await readModuleExports(grammarId, currentContent, symbolName)
     if (params.signal?.aborted) {
       return []
     }
+    const toTargets = (found: SymbolDefinitionSite[]): SymbolDefinitionTarget[] =>
+      withLineContent(found, currentContent).map((site) => ({ ...currentTarget, ...site }))
     if (exportedSites.length > 0) {
-      return exportedSites.map((site) => ({ ...currentTarget, ...site }))
+      return toTargets(exportedSites)
     }
     const explicitLinks = links.filter((link) => !link.isWildcard)
     // `import { Order } from './impl'; export { Order }` re-exports the imported binding locally.
@@ -72,10 +77,10 @@ export async function resolveThroughBarrelReexports(
         })
       }
     }
-    let fallback: SymbolDefinitionSite[] = []
+    let fallback: SymbolDefinitionSite[] = defaultExportLine
     if (explicitLinks.length === 0) {
       if (localExport || (!requireExport && links.length === 0)) {
-        return sites.map((site) => ({ ...currentTarget, ...site }))
+        return toTargets(sites.length > 0 ? sites : fallback)
       }
       fallback = requireExport ? [] : sites
     }
@@ -101,6 +106,10 @@ export async function resolveThroughBarrelReexports(
       }
       visitedMaxHops.set(visitKey, nextHops)
       if (link.isNamespace) {
+        // A module has no signature, so hover keeps the export line.
+        if (params.passive && fallback.length > 0) {
+          break
+        }
         return [toModuleStartTarget(nextTarget)]
       }
       totalReads += 1
@@ -120,7 +129,7 @@ export async function resolveThroughBarrelReexports(
         return deeper
       }
     }
-    return params.signal?.aborted ? [] : fallback.map((site) => ({ ...currentTarget, ...site }))
+    return params.signal?.aborted ? [] : toTargets(fallback)
   }
 
   return walk(

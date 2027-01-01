@@ -1,5 +1,5 @@
+import type { HourCycle } from '../../i18n/system-hour-cycle'
 import {
-  parseCronExpression,
   parseSchedule,
   tryParseAutomationRrule,
   type ParsedCron
@@ -12,7 +12,7 @@ export type AutomationCronScheduleClassification =
   | { kind: 'daily'; hour: number; minute: number; label: string }
   | { kind: 'weekdays'; hour: number; minute: number; label: string }
   | { kind: 'weekly'; hour: number; minute: number; dayOfWeek: number; label: string }
-  | { kind: 'custom'; label: string }
+  | { kind: 'custom'; expression: string; label: string }
   | { kind: 'invalid'; label: string }
 
 /** Locale-free schedule shape: the renderer localizes it, the CLI renders it in English. */
@@ -21,8 +21,8 @@ export type AutomationScheduleDescriptor =
   | { kind: 'daily'; hour: number; minute: number }
   | { kind: 'weekdays'; hour: number; minute: number }
   | { kind: 'weekly'; hour: number; minute: number; dayOfWeek: number }
-  // `expression` carries a scheduler-valid RRULE no preset sentence can name (#24985).
-  | { kind: 'custom'; expression?: string }
+  // `expression` carries a scheduler-valid cron or RRULE no preset sentence can name (#24985).
+  | { kind: 'custom'; expression: string }
   | { kind: 'invalid' }
 
 // Why: shared labels feed the CLI, which must stay English regardless of OS or UI locale.
@@ -37,19 +37,29 @@ const EN_DAY_NAMES = [
 ] as const
 
 /** Clock-time portion of a schedule label; numeric shape follows the OS region by convention. */
-export function formatAutomationScheduleTime(hour: number, minute: number): string {
-  return formatTime(hour, minute)
+export function formatAutomationScheduleTime(
+  hour: number,
+  minute: number,
+  hourCycle?: HourCycle
+): string {
+  return formatTime(hour, minute, hourCycle)
 }
 
-let timeFormat: Intl.DateTimeFormat | null = null
+const timeFormats = new Map<string, Intl.DateTimeFormat>()
 
 // Why: a UTC instant has no DST gap, so a time skipped today (2:30 on spring-forward day) keeps its saved label.
-function formatTime(hour: number, minute: number): string {
-  timeFormat ??= new Intl.DateTimeFormat(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: 'UTC'
-  })
+function formatTime(hour: number, minute: number, hourCycle?: HourCycle): string {
+  const key = hourCycle ?? 'locale'
+  let timeFormat = timeFormats.get(key)
+  if (!timeFormat) {
+    timeFormat = new Intl.DateTimeFormat(undefined, {
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: 'UTC',
+      hourCycle
+    })
+    timeFormats.set(key, timeFormat)
+  }
   return timeFormat.format(Date.UTC(2000, 0, 1, hour, minute))
 }
 
@@ -95,7 +105,10 @@ function formatParsedRruleSchedule(
   return `${EN_DAY_NAMES[schedule.dayOfWeek]}s at ${time}`
 }
 
-function classifyParsedCronSchedule(rule: ParsedCron): AutomationCronScheduleClassification {
+function classifyParsedCronSchedule(
+  rule: ParsedCron,
+  source: string
+): AutomationCronScheduleClassification {
   if (!cronHasPossibleOccurrence(rule, Date.now())) {
     return { kind: 'invalid', label: 'Invalid schedule' }
   }
@@ -137,17 +150,8 @@ function classifyParsedCronSchedule(rule: ParsedCron): AutomationCronScheduleCla
       }
     }
   }
-  return { kind: 'custom', label: 'Custom schedule' }
-}
-
-export function classifyAutomationCronSchedule(
-  schedule: string
-): AutomationCronScheduleClassification {
-  try {
-    return classifyParsedCronSchedule(parseCronExpression(schedule.trim()))
-  } catch {
-    return { kind: 'invalid', label: 'Invalid schedule' }
-  }
+  const expression = escapeTerminalControlCharacters(source, true)
+  return { kind: 'custom', expression, label: expression }
 }
 
 export function formatAutomationSchedule(scheduleExpression: string): string {
@@ -155,7 +159,7 @@ export function formatAutomationSchedule(scheduleExpression: string): string {
     const trimmed = scheduleExpression.trim()
     const schedule = parseSchedule(trimmed)
     if (schedule.kind === 'cron') {
-      return classifyParsedCronSchedule(schedule).label
+      return classifyParsedCronSchedule(schedule, trimmed).label
     }
     const rrule = tryParseAutomationRrule(trimmed)
     if (rrule === null) {
@@ -182,7 +186,7 @@ export function describeAutomationSchedule(
     const trimmed = scheduleExpression.trim()
     const schedule = parseSchedule(trimmed)
     if (schedule.kind === 'cron') {
-      return toScheduleDescriptor(classifyParsedCronSchedule(schedule))
+      return toScheduleDescriptor(classifyParsedCronSchedule(schedule, trimmed))
     }
     const rrule = tryParseAutomationRrule(trimmed)
     if (rrule === null) {

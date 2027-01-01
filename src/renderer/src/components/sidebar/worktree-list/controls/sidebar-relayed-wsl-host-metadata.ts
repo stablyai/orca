@@ -1,6 +1,6 @@
 // A paired machine's own WSL host in the sidebar's host menu: only that machine updates or starts
 // it, so its line says where, not just that it is unreachable.
-import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { Translate } from '@/i18n/use-translate'
 import type { SidebarHostOption } from './sidebar-host-options'
 

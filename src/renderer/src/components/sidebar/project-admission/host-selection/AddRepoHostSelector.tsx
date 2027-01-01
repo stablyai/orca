@@ -17,12 +17,10 @@ import {
   sidebarHostDisplayLabel,
   shouldShowHostScopeControls
 } from '../../worktree-list/controls/sidebar-host-options'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { canConnectAddRepoHost, canSelectAddRepoHost } from './add-repo-host-availability'
 import { getAddRepoHostStatusDetail } from './add-repo-host-status-detail'
-
-export { getAddRepoHostStatusDetail }
 
 type AddRepoHostSelectorProps = {
   hosts: SidebarHostOption[]

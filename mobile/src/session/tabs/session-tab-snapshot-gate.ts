@@ -2,14 +2,15 @@ import { useCallback, useEffect, useRef } from 'react'
 import {
   hostSnapshotAffirmsAgentSessions,
   hostSnapshotAffirmsWorktreeContents
-} from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
-import { SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+} from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { SessionTabsResult } from './mobile-session-tabs'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 
 export type AppliedSnapshotMarker = { epoch: string | null; version: number }
 
 // Reject only older versions in the same epoch; equal versions must reprocess tombstone expiry, and a new publisher resets the floor.
-export function acceptSessionSnapshot(
+function acceptSessionSnapshot(
   incoming: { publicationEpoch?: string; snapshotVersion: number },
   marker: AppliedSnapshotMarker,
   hostSettlesPlaceholders: boolean
@@ -32,8 +33,9 @@ export function acceptSessionSnapshot(
 
 // Capabilities can arrive after connect; read them at apply time so the stable gate never rebuilds the tab stream.
 export function useSessionSnapshotGate(): (
-  incoming: { publicationEpoch?: string; snapshotVersion: number },
-  marker: AppliedSnapshotMarker
+  incoming: SessionTabsResult,
+  marker: AppliedSnapshotMarker,
+  recovering: boolean
 ) => boolean {
   const settles = useRouteCapability(SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY)
   const settlesRef = useRef(settles)
@@ -41,7 +43,8 @@ export function useSessionSnapshotGate(): (
     settlesRef.current = settles
   }, [settles])
   return useCallback(
-    (incoming, marker) => acceptSessionSnapshot(incoming, marker, settlesRef.current),
+    (incoming, marker, recovering) =>
+      acceptSessionSnapshot(incoming, marker, recovering || settlesRef.current),
     []
   )
 }

@@ -1,3 +1,4 @@
+import { recordRelayHistory } from '../../../observability/relay-history'
 import type { RelayControlRequestTimeout } from './relay-control-requests'
 import { RELAY_RENEWAL_JITTER_RATIO } from '../session-lifecycle/relay-renewal-jitter'
 import {
@@ -38,7 +39,7 @@ const STALL_SILENCE_MIN_MS = 30_000
 
 type TeardownReason = 'probe-unanswered' | 'silence-limit'
 
-export type RelayControlLivenessOptions = {
+type RelayControlLivenessOptions = {
   cellUrl: string
   ping: () => void
   send?: (frame: string) => void
@@ -294,6 +295,7 @@ export class RelayControlLiveness {
   // Name teardown causes locally: origin sees only 1006, hiding fleet-wide false-positive probes.
   private tearDown(reason: TeardownReason): void {
     this.stop()
+    recordRelayHistory('control-torn-down', reason)
     console.warn(`[relay] control torn down cell=${this.options.cellUrl} reason=${reason}`)
     this.options.terminate()
   }

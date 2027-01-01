@@ -1,6 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import PendingNativeChatCreation from './PendingNativeChatCreation'
 
 const CREATION_ID = 'fixture-creation'
@@ -50,4 +50,10 @@ export const runtimeHostSettingUp = frame('codex', { indeterminate: true })
 export const openingChat = frame('claude', {
   chatInputHandedOff: true,
   chatHandedOffAt: Date.now() - 1_000
+})
+
+export const setupDecisionRequired = frame('claude', {
+  status: 'error',
+  error: 'Setup decision required for this repository',
+  heldChatMessage: 'Fix the login redirect'
 })

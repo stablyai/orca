@@ -6,7 +6,7 @@ import { webhookKeyReveal } from '../../session/native-chat/transcript/bot-cards
 import { webhookReplyErrorCode, type WebhookErrorCode } from './mobile-webhook-copy'
 import { WEBHOOK_WRITE } from './mobile-webhook-operations'
 
-export type PhoneWebhookUrlCopy =
+type PhoneWebhookUrlCopy =
   | { kind: 'copied' }
   /** The host refused; `code` words it. */
   | { kind: 'refused'; code: WebhookErrorCode }
@@ -26,7 +26,7 @@ export async function copyPhoneWebhookUrl(
     return { kind: 'dropped' }
   }
   if (!reply.ok) {
-    return { kind: 'refused', code: webhookReplyErrorCode(reply.error.code) }
+    return { kind: 'refused', code: webhookReplyErrorCode(reply.error) }
   }
   const key = webhookKeyReveal.interpret(reply)
   const text = what === 'url' ? key.url : key.key

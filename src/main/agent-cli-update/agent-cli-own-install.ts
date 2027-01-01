@@ -1,14 +1,14 @@
 // The user's own agent CLI on this host, as a new chat finds it; never Orca's copy.
 
-import { access, readFile, realpath } from 'node:fs/promises'
+import { access, realpath } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, delimiter, isAbsolute, join, win32 } from 'node:path'
-import { parseWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { packagedCommandFile } from '../../shared/shell/command-resolution/packaged-command-file'
 import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import { installedManagedAgentCommand } from '../managed-agent-cli/managed-agent-cli-registry'
@@ -17,7 +17,7 @@ import {
   type LaunchEnvironmentSettings
 } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../agent-acp/acp-launch-registry'
 import { readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { agentCliPackageManager, type AgentCliPackageManager } from './agent-cli-package-manager'
 import { systemPackageFor } from './agent-cli-system-package'
@@ -53,6 +53,8 @@ export type OwnAgentCli = {
   realPath: string
   /** The npm or bun that owns it, when its own link leads to it. */
   packageManager?: AgentCliPackageManager
+  /** On Windows, the npm prefix that holds both its shim and its package; PATH's npm may use another. */
+  windowsNpmPrefix?: string
   env: Record<string, string>
   /** The command name the user types. */
   command: string
@@ -67,21 +69,12 @@ export type OwnAgentCli = {
 // A WSL host can't run a Windows-drive copy, so it isn't the user's own install there.
 const WINDOWS_DRIVE_MOUNT = /^\/mnt\/[a-z]\//i
 
-// A package manager's .cmd shim names the file it runs; a hand-written wrapper is the installed file itself.
-async function packagedFile(
-  program: string,
-  knownRealPath?: string | null
-): Promise<string | null> {
-  const realPath =
-    knownRealPath !== undefined ? knownRealPath : await realpath(program).catch(() => null)
-  if (!realPath || !/\.cmd$/i.test(realPath)) {
-    return realPath
+function windowsNpmPrefixOf(shim: string | null, realPath: string): string | undefined {
+  if (!shim || !/\.cmd$/i.test(shim)) {
+    return undefined
   }
-  const shim = parseWindowsCmdShim(await readFile(realPath, 'utf8').catch(() => ''))
-  if (!shim) {
-    return realPath
-  }
-  return win32.resolve(win32.dirname(realPath), shim.kind === 'node' ? shim.script : shim.target)
+  const folder = win32.dirname(shim)
+  return /^node_modules\\/i.test(win32.relative(folder, realPath)) ? folder : undefined
 }
 
 async function installedFile(
@@ -92,9 +85,41 @@ async function installedFile(
 ): Promise<string | null> {
   if (programRealPath && isMiseShim(program, programRealPath, env)) {
     const target = await miseShimTarget(program, await findMise(), env)
-    return target ? packagedFile(target) : programRealPath
+    return target ? packagedCommandFile(target) : programRealPath
   }
-  return packagedFile(program, programRealPath)
+  return packagedCommandFile(program, programRealPath)
+}
+
+/** Whose copy a running agent is: the user's own, Orca's, or not proven either way. */
+export type AgentCliOwner = 'own' | 'orca' | 'unknown'
+
+/** Orca's own copies live in its data folder and update without asking. */
+async function isOrcaAgentCopy(realPath: string): Promise<boolean> {
+  const root = join(getProfileUserDataPath(), 'agent-runtimes')
+  const realRoot = await realpath(root).catch(() => root)
+  return isPathInsideOrEqual(root, realPath) || isPathInsideOrEqual(realRoot, realPath)
+}
+
+/** Whose copy the program a chat just started is; call it only for a process this launch spawned. */
+export async function launchedAgentCliOwner(launch: {
+  command: string
+  prefixArgs?: readonly string[]
+  /** A Command setting may name a wrapper, which has no update of its own. */
+  custom?: boolean
+}): Promise<AgentCliOwner> {
+  const { command } = launch
+  if (launch.custom || launch.prefixArgs?.length || !isAbsolute(command)) {
+    return 'unknown'
+  }
+  const file = await packagedCommandFile(command)
+  if (!file) {
+    return 'unknown'
+  }
+  if (await isOrcaAgentCopy(file)) {
+    return 'orca'
+  }
+  // A version manager's shim can run another copy in this folder than the one Orca updates.
+  return VERSION_MANAGER_BIN.test(command) || SHIM_LAUNCHER.test(file) ? 'unknown' : 'own'
 }
 
 export async function findOwnAgentCli(
@@ -143,13 +168,9 @@ export async function findOwnAgentCli(
           }))
   const volta = await voltaShim(agent, program, programRealPath ?? '', env)
   const realPath =
-    (volta && (await packagedFile(volta.target))) ??
+    (volta && (await packagedCommandFile(volta.target))) ??
     (await installedFile(program, programRealPath, findMise, env))
-  // Orca's own copies live in its data folder and update without asking.
-  if (
-    !realPath ||
-    isPathInsideOrEqual(join(getProfileUserDataPath(), 'agent-runtimes'), realPath)
-  ) {
+  if (!realPath || (await isOrcaAgentCopy(realPath))) {
     return null
   }
   const unwritableDirectory = await unwritableInstallDirectory(realPath)
@@ -169,10 +190,12 @@ export async function findOwnAgentCli(
             ''
         )) ?? (await systemPackageOf(realPath))))
   const packageManager = await agentCliPackageManager(program, realPath, env)
+  const windowsNpmPrefix = windowsNpmPrefixOf(programRealPath, realPath)
   return {
     program,
     realPath,
     ...(packageManager ? { packageManager } : {}),
+    ...(windowsNpmPrefix ? { windowsNpmPrefix } : {}),
     env,
     command,
     version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },
@@ -188,6 +211,7 @@ async function systemPackageOf(realPath: string): Promise<ManagedPackage | null>
 
 // A shim its manager has no version for resolves to that manager's own binary.
 const SHIM_LAUNCHER = /\/(?:mise|volta-shim)$/
+const VERSION_MANAGER_BIN = /[\\/](?:shims|\.?volta[\\/]bin)[\\/]/i
 
 const managedElsewhere = (realPath: string): boolean =>
   /\/(?:Cellar|Caskroom)\//.test(realPath) || SHIM_LAUNCHER.test(realPath)
@@ -195,7 +219,15 @@ const managedElsewhere = (realPath: string): boolean =>
 // Native Claude Code on macOS may run from a signed App Management-protected .app;
 // `claude update` adds a sibling bundle and repoints the version link.
 const CLAUDE_MACOS_NATIVE_BUNDLE =
-  /^(.*\/claude\/versions)\/bundles\/[^/]+\/claude\.app\/Contents\/MacOS\/claude$/
+  /^(.*\/claude\/versions)\/bundles\/([^/]+)\/claude\.app\/Contents\/MacOS\/claude$/
+
+export function claudeMacBundleVersion(realPath: string): string | undefined {
+  const bundle = process.platform === 'darwin' && CLAUDE_MACOS_NATIVE_BUNDLE.exec(realPath)
+  if (!bundle || bundle[1] !== join(homedir(), '.local/share/claude/versions')) {
+    return undefined
+  }
+  return /^(\d+\.\d+\.\d+)@[\w.-]+$/.exec(bundle[2])?.[1]
+}
 
 function installDirectoriesToCheck(realPath: string, platform: NodeJS.Platform): readonly string[] {
   const claudeVersions =

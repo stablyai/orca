@@ -1,3 +1,5 @@
+import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { BACKEND_OUTCOME_UNKNOWN_MESSAGE } from '#shared/backend/backend-document-ipc'
 import { translate } from '../../i18n/i18n'
 import type { Translate } from '../../i18n/use-translate'
 import {
@@ -6,15 +8,21 @@ import {
   OPENCODE_MODEL_TRANSPORT_REFUSAL,
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
-} from '../../../../shared/agent-launch/choices/opencode-model-refusals'
-import { wslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/agent-launch/choices/opencode-model-refusals'
+import {
+  ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR,
+  ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR
+} from '#shared/worktree/removal/archive-hook-removal-gate'
+import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '#shared/worktree/removal/removal'
+import { wslBridgeOfflineRefusalText } from './wsl-bridge-offline-refusal-text'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 // Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
 const IPC_INVOKE_PREFIX =
-  /Error invoking remote method '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
+  /Error invoking remote method '[^']*':\s*(?:((?:[A-Za-z_$][\w$]*)?Error)(?::\s*|\s*$))?/
 const IPC_INVOKE_REJECTION = /^Error invoking remote method '[^']*': /
 const IPC_HANDLER_PREFIX =
-  /Error occurred in handler for '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
+  /Error occurred in handler for '[^']*':\s*(?:((?:[A-Za-z_$][\w$]*)?Error)(?::\s*|\s*$))?/
 // Remove unwrapped main-process class names so they cannot push actionable text off the toast’s first line (#19334).
 const ERROR_CLASS_PREFIX = /^(?:[A-Za-z_$][\w$]*)?Error:\s*/
 const FOLDER_MISSING_REFUSAL = /^Folder does not exist: (.+)\. Choose an existing folder\.$/s
@@ -27,6 +35,46 @@ export function isIpcInvokeRejection(message: string): boolean {
   return IPC_INVOKE_REJECTION.test(message)
 }
 
+export function localizeWorktreeRemovalWarning(error: string, t: Translate = translate): string {
+  if (!error.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)) {
+    return error
+  }
+  const warning = t(
+    'auto.components.sidebar.delete.worktree.toast.partialRemoval',
+    'Orca moved this checkout aside and may already have deleted some files.'
+  )
+  return warning + error.slice(PARTIAL_WORKTREE_REMOVAL_WARNING.length)
+}
+
+export const outcomeUnknownText = (t: Translate = translate): string =>
+  t(
+    'components.toastFallbacks.orcaRestartedMayBeDone',
+    'Orca restarted before it could confirm this. It may have been done.'
+  )
+
+/** Toast words: a title saying it failed would contradict a lost answer, so that sentence is the title. */
+export function failureToastText(
+  mayBeDone: boolean,
+  title: string,
+  description: string | undefined,
+  subject?: string
+): [title: string, words: { description?: string }] {
+  return mayBeDone ? [outcomeUnknownText(), { description: subject }] : [title, { description }]
+}
+
+/** For calls that run no Git hook, where only Orca itself can have written the whole sentence. */
+export const uncodedFailureToastText = (
+  title: string,
+  description: string | undefined,
+  subject?: string
+): [title: string, words: { description?: string }] =>
+  failureToastText(
+    description !== undefined && unwrapIpcErrorMessage(description) === outcomeUnknownText(),
+    title,
+    description,
+    subject
+  )
+
 export function unwrapIpcErrorMessage(
   message: string,
   t: Translate = translate
@@ -35,6 +83,9 @@ export function unwrapIpcErrorMessage(
   const detail = message.replace(IPC_INVOKE_PREFIX, '').replace(IPC_HANDLER_PREFIX, '').trim()
   // Strip class names only from unwrapped main errors; preserve local TypeError identity.
   const unwrapped = wrapped ? detail.replace(ERROR_CLASS_PREFIX, '').trim() : detail
+  if (unwrapped === BACKEND_OUTCOME_UNKNOWN_MESSAGE) {
+    return outcomeUnknownText(t)
+  }
   switch (unwrapped) {
     case OPENCODE_MODEL_VERSION_REFUSAL:
       return t('agentLaunch.opencode.updateRequired', OPENCODE_MODEL_VERSION_REFUSAL)
@@ -109,27 +160,29 @@ export function unwrapIpcErrorMessage(
           { path: inaccessible[1] }
         )
       }
+      if (unwrapped.startsWith(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR)) {
+        const changed = t(
+          'worktree.archiveTrust.changedKept',
+          "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
+        )
+        // The host can append branches that nested deletions kept.
+        return changed + unwrapped.slice(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR.length)
+      }
+      if (unwrapped.startsWith(ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR)) {
+        const unreadable = t(
+          'worktree.archiveTrust.unreadableKept',
+          "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script."
+        )
+        return unreadable + unwrapped.slice(ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR.length)
+      }
       // Main's offline-bridge refusal is English text (the IPC contract); show the locale's copy.
       const offline = wslBridgeOfflineRefusal(unwrapped)
-      if (offline?.driveProject) {
-        return t(
-          'wslMove.offline.driveProjectRefusal',
-          'This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.',
-          { distro: offline.distro }
-        )
-      }
-      if (offline?.drive) {
-        return t(
-          'wslMove.offline.driveRefusal',
-          'Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.',
-          { distro: offline.distro }
-        )
-      }
       if (offline) {
-        return t(
-          'wslMove.offline.refusal',
-          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.',
-          { distro: offline.distro }
+        const { distro, drive, driveProject } = offline
+        return wslBridgeOfflineRefusalText(
+          driveProject ? 'driveProject' : drive ? 'drive' : 'project',
+          { distro, command: wslSetVersion2Command(distro) },
+          t
         )
       }
       return unwrapped || undefined
@@ -142,6 +195,19 @@ export function compactIpcErrorMessage(message: string, t?: Translate): string |
 }
 export function readIpcErrorDetail(error: unknown): string | undefined {
   return error instanceof Error ? unwrapIpcErrorMessage(error.message) : undefined
+}
+
+export function readIpcErrorDetailOrName(error: unknown): string {
+  if (!(error instanceof Error) && typeof error !== 'string') {
+    return String(error)
+  }
+  const message = typeof error === 'string' ? error : error.message
+  return (
+    unwrapIpcErrorMessage(message) ??
+    IPC_HANDLER_PREFIX.exec(message)?.[1] ??
+    IPC_INVOKE_PREFIX.exec(message)?.[1] ??
+    (typeof error === 'string' ? error : error.name)
+  )
 }
 
 export function readIpcErrorMessage(error: unknown): string | undefined {

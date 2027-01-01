@@ -2,7 +2,7 @@ import { FilePenLine, Hand, ShieldAlert, ShieldCheck, type LucideIcon } from 'lu
 import {
   AGENT_CHAT_PERMISSION_MODE_ICON_NAMES,
   isAgentChatPermissionMode
-} from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { MobilePalette } from '../../../../theme/mobile-theme'
 
 export function permissionChoiceColor(

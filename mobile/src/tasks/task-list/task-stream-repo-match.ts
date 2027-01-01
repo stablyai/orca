@@ -2,16 +2,13 @@ import {
   githubHostFromIdentityKey,
   githubRepoIdentityKey,
   repoUpstreamIdentityKey
-} from '../../../../src/shared/github/repositories/repository-identity-key'
-import { resolveGitHubWorkItemTarget } from '../../../../src/shared/github/work-items/work-item-target'
+} from '#shared/github/repositories/repository-identity-key'
+import { resolveGitHubWorkItemTarget } from '#shared/github/work-items/work-item-target'
 import {
   getGitRemoteProviderIdentity,
   getProjectProviderIdentity
-} from '../../../../src/shared/project/host-setup/project-host-setup-projection'
-import {
-  getTaskRepoProjectKey,
-  type TaskRepo
-} from '../../../../src/shared/work-items/task-repo-selection'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import { getTaskRepoProjectKey, type TaskRepo } from '#shared/work-items/task-repo-selection'
 import type {
   GitHubRepoSources,
   GitHubWorkItem,

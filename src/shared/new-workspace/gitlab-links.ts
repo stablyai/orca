@@ -1,10 +1,12 @@
+import { soleLinkField } from '../text/link-in-text'
+import { openItemUrl } from '../text/open-item-url'
 import { isPositiveSafeInteger } from '../validation/positive-safe-integer'
-import { isWorkItemLinkQueryTooLarge } from './work-item-link-query-bounds'
 
 // Use /-/ as the GitLab signal across self-hosted instances and nested groups. Both /issues and modern /work_items name issues;
 // /merge_requests names MRs, regardless of host.
 const GL_ITEM_PATH_RE = /\/(?:issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
-const GL_ITEM_PATH_FULL_RE = /^\/(.+)\/-\/(issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
+// A project path has no `:` or `%`; one there means other pasted text comes before the GitLab link.
+const GL_ITEM_PATH_FULL_RE = /^\/([^:%]+)\/-\/(issues|work_items|merge_requests)\/(\d+)(?:\/.*)?$/i
 
 /** GitLab also serves an issue at /-/issues/incident/<iid>; rewrite it to the /-/issues/<iid> route. */
 export function toGitLabIssueRoutePath(pathname: string): string {
@@ -16,12 +18,6 @@ export type ProjectSlug = {
   host: string
   /** Full GitLab project path including any nested groups. */
   path: string
-}
-
-export type GitLabLinkQuery = {
-  query: string
-  directNumber: number | null
-  tooLarge?: boolean
 }
 
 /** Accept bare, #issue, !MR numbers or any-host GitLab issue/work_items/merge_requests URLs. */
@@ -39,7 +35,7 @@ export function parseGitLabIssueOrMRNumber(input: string): number | null {
 
   let url: URL
   try {
-    url = new URL(trimmed)
+    url = openItemUrl(new URL(soleLinkField(trimmed)))
   } catch {
     return null
   }
@@ -68,7 +64,7 @@ export function parseGitLabIssueOrMRLink(input: string): {
 
   let url: URL
   try {
-    url = new URL(trimmed)
+    url = openItemUrl(new URL(soleLinkField(trimmed)))
   } catch {
     return null
   }
@@ -90,35 +86,8 @@ export function parseGitLabIssueOrMRLink(input: string): {
   }
 
   return {
-    slug: { host: url.host, path },
+    slug: { host: url.host === 'www.gitlab.com' ? 'gitlab.com' : url.host, path },
     type: match[2].toLowerCase() === 'merge_requests' ? 'mr' : 'issue',
     number
-  }
-}
-
-/** Resolve issue/MR numbers or GitLab URLs into search query and direct-number lookup. */
-export function normalizeGitLabLinkQuery(raw: string): GitLabLinkQuery {
-  if (isWorkItemLinkQueryTooLarge(raw)) {
-    return { query: '', directNumber: null, tooLarge: true }
-  }
-  const trimmed = raw.trim()
-  if (!trimmed) {
-    return { query: '', directNumber: null }
-  }
-
-  const direct = parseGitLabIssueOrMRNumber(trimmed)
-  if (direct !== null && !trimmed.startsWith('http')) {
-    return { query: trimmed, directNumber: direct }
-  }
-
-  const link = parseGitLabIssueOrMRLink(trimmed)
-  if (!link) {
-    return { query: trimmed, directNumber: null }
-  }
-
-  // Like GitHub, allow upstream numbers with differing fork/project slugs.
-  return {
-    query: trimmed,
-    directNumber: link.number
   }
 }

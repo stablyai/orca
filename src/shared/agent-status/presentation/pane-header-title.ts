@@ -15,9 +15,11 @@ import {
 } from './agent-row-primary-text'
 import {
   deriveGeneratedTabTitle,
+  firstNumberedItemText,
   GENERATED_TAB_TITLE_MAX_LENGTH,
   GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT,
-  LEADING_CLAUSE_PUNCT_RE
+  LEADING_CLAUSE_PUNCT_RE,
+  NOT_AFTER_ABBREVIATION_SOURCE
 } from './agent-tab-title'
 import { formatAgentTypeLabel } from './agent-type-label'
 import {
@@ -28,7 +30,7 @@ import {
   stripLeadingShellSpinner
 } from './plain-shell-title'
 
-export type PaneHeaderTitleSource =
+type PaneHeaderTitleSource =
   | 'rename'
   | 'orchestration'
   | 'conversation'
@@ -44,7 +46,7 @@ export type PaneHeaderTitleResult = {
   source: PaneHeaderTitleSource
 }
 
-export type PaneHeaderTitleStatus = Pick<
+type PaneHeaderTitleStatus = Pick<
   AgentStatusEntry,
   'agentType' | 'prompt' | 'orchestration' | 'terminalTitle'
 > & {
@@ -52,7 +54,7 @@ export type PaneHeaderTitleStatus = Pick<
 }
 
 /** Per-pane inputs only; never reads tab-wide customTitle, generatedTitle, quickCommandLabel, or title. */
-export type PaneHeaderTitleSources = {
+type PaneHeaderTitleSources = {
   userTitle?: string | null
   /** Live OSC title for this pane; null explicitly suppresses fallback to agentStatus.terminalTitle. */
   oscTitle?: string | null
@@ -71,8 +73,10 @@ export type PaneHeaderTitleSources = {
 
 const FALLBACK_TITLE = 'Terminal'
 const WINDOWS_SHELL_EXT_RE = /\.(?:exe|cmd|bat|ps1)$/i
-const PROMPT_CLAUSE_SPLIT_RE =
-  /(?:[.!?;](?:\s|$)|[\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029])/u
+const PROMPT_CLAUSE_SPLIT_RE = new RegExp(
+  String.raw`(?:${NOT_AFTER_ABBREVIATION_SOURCE}\.|[!?;])(?:\s|$)|[\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]`,
+  'u'
+)
 
 function extractShellDisplayName(value: string): string {
   const unquoted = value.trim().replace(/^["']|["']$/g, '')
@@ -90,7 +94,7 @@ function promptFirstClauseTitle(prompt: string): string | null {
   if (!label) {
     return null
   }
-  const firstClause = label
+  const firstClause = firstNumberedItemText(label)
     .replace(LEADING_CLAUSE_PUNCT_RE, '')
     .split(PROMPT_CLAUSE_SPLIT_RE)[0]
     ?.trim()

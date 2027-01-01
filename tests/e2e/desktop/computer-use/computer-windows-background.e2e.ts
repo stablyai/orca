@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import type { ComputerActionResult } from '../../../../src/shared/computer/computer-use-runtime-types'
+import type { ComputerActionResult } from '#shared/computer/computer-use-runtime-types'
 import './computer-driver'
 import { ensureOrcaRuntimeLaunched, runOrcaCli, stopOrcaRuntime } from './computer-cli-driver'
 import { elementIndex, runPatternAction } from './windows-fixture-actions'
@@ -65,7 +65,7 @@ describe.skipIf(!isWindows || !e2eOptIn || process.env.CI !== 'true')(
           '--action',
           'ScrollToVisible'
         ],
-        (state) => state.listOffset <= 150 && 150 < state.listOffset + state.listViewport,
+        (state) => state.listOffset <= 150 && state.listOffset + state.listViewport > 150,
         'item 150 in the list viewport'
       )
       expect(activated).toBe(false)

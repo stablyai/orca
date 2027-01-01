@@ -26,7 +26,7 @@ export function ensureBoundTerminalSlice(
   return ensureBoundTerminalSliceWithRunner(slice, boundScope, managerEnv, run)
 }
 
-export { ensureBoundTerminalSliceAsync, type TerminalScopeAsyncRunner, type TerminalScopeRunner }
+export { ensureBoundTerminalSliceAsync, type TerminalScopeAsyncRunner }
 import {
   enforcedTerminalMemoryLimits,
   requestedTerminalMemoryLimits,
@@ -37,9 +37,16 @@ import {
 import type {
   PtyProcessCeilingOffReason,
   PtyProcessCeilingState
-} from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+} from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 
-export const PTY_PROCESS_CEILING_ENV = 'ORCA_TERMINAL_PROCESS_CEILING'
+/** Keeps the rest of a scope running after the kernel OOM-kills one process; older systemd rejects it. */
+export const OOM_CONTINUE_PROPERTY = 'OOMPolicy=continue'
+const STOP_TIMEOUT_PROPERTY = 'TimeoutStopSec=5s'
+export const PROVIDER_SCOPE_ARGS = [
+  `--property=${OOM_CONTINUE_PROPERTY}`,
+  `--property=${STOP_TIMEOUT_PROPERTY}`
+]
+const PTY_PROCESS_CEILING_ENV = 'ORCA_TERMINAL_PROCESS_CEILING'
 /** Reserve tasks for shell hooks and a build step before accepting an opt-in ceiling. */
 const MIN_CEILING = 64
 const MAX_CEILING = 0xffff_ffff
@@ -65,7 +72,7 @@ export type TerminalScopeRuntime = {
   properties: string[]
 }
 
-export type TerminalScopeResolution = {
+type TerminalScopeResolution = {
   ceiling: PtyProcessCeilingState
   /** Log why scopes are off; timedOut distinguishes a slow manager from an explicit refusal. */
   scopes: { on: TerminalScopeRuntime } | { off: PtyProcessCeilingOffReason; timedOut?: true }
@@ -73,7 +80,7 @@ export type TerminalScopeResolution = {
   memory?: TerminalMemoryLimitsReport
 }
 
-export function parsePtyProcessCeiling(
+function parsePtyProcessCeiling(
   raw: string | undefined
 ): { kind: 'off' } | { kind: 'limit'; limit: number } | { kind: 'invalid' } {
   if (raw === undefined || raw.trim() === '' || raw.trim() === '0') {
@@ -96,7 +103,7 @@ export function terminalSliceName(launchId: string): string {
   return `orca_ptys_${launchId}.slice`
 }
 
-export function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
+function findSystemFirstExecutable(name: string, path: string | undefined): string | null {
   for (const dir of [...SYSTEM_BIN_DIRS, ...(path ?? '').split(delimiter)].filter(isAbsolute)) {
     try {
       accessSync(join(dir, name), constants.X_OK)
@@ -124,7 +131,7 @@ export async function findSystemFirstExecutableAsync(
  * systemd 258+ enables `$VAR`/`${VAR}` expansion in `--scope` argv by default, which corrupts
  * provider prompts and shell arguments; systemd < 254 rejects `--expand-environment=no`.
  */
-export function probeNoExpandEnvironment(
+function probeNoExpandEnvironment(
   systemdRun: string,
   run: TerminalScopeRunner = defaultTerminalScopeRunner,
   env: NodeJS.ProcessEnv = process.env
@@ -247,8 +254,8 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
     }
     let probeTimedOut = false
     // Probe properties directly: unsupported scope properties fail the entire terminal launch.
-    const base = ['TimeoutStopSec=5s', ...(limit !== null ? [`TasksMax=${limit}`] : [])]
-    const tiers = [['OOMPolicy=continue', ...base], base]
+    const base = [STOP_TIMEOUT_PROPERTY, ...(limit !== null ? [`TasksMax=${limit}`] : [])]
+    const tiers = [[OOM_CONTINUE_PROPERTY, ...base], base]
     // Retry without memory properties so their rejection does not disable terminal isolation.
     const candidates =
       memoryRequest.properties.length > 0

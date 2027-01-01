@@ -2,7 +2,7 @@ import type { XtermBypassEvent } from '../keyboard/xterm-bypass-policy'
 import { TERMINAL_IME_CANDIDATE_GUARD_POST_COMPOSITION_MS } from './terminal-ime-composition-tracker'
 
 // Track overlapping candidate selectors per key so one keydown cannot overwrite another’s pending release.
-export type TerminalImePendingCandidateKeyReleases = Map<string, number>
+type TerminalImePendingCandidateKeyReleases = Map<string, number>
 
 // Sogou/fcitx candidate keys can arrive as plain events; keep them from xterm encoding and browser insertion (#7543).
 const TERMINAL_IME_CANDIDATE_SELECTION_KEYS = new Set([

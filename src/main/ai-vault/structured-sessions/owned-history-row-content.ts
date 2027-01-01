@@ -1,7 +1,7 @@
 import {
   isAiVaultSessionResumableContent,
   type AiVaultSession
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** A head row whose store History cannot read shows its chat's last turn, so it is not listed as empty. */

@@ -2,11 +2,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
-import type { SleepingAgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-resume'
-import type { WindowViewRecord } from '../../shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { Store } from '../persistence/loading-store/store'
 import type { WrittenWorkspaceScope } from '../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { applyCommandToSession } from '../persistence/terminal-topology/pane-admission/terminal-pane-admission'
@@ -91,14 +91,14 @@ export function stagedSessionForMain(
     quitRecords.length > 0
       ? withQuitSleepRecords(hostId, session, quitRecords)
       : { session, workspaces: new Set<string>() }
-  const { session: nextSession, touched } = windowViewSaveForMainWithTouched(
-    quitApplied.session,
-    state,
+  const { session: nextSession, touched } = windowViewSaveForMainWithTouched({
+    stored: quitApplied.session,
+    save: state,
     hostId,
-    view,
-    reconnectFactsFor,
-    store
-  )
+    record: view,
+    reconnectFacts: reconnectFactsFor,
+    cacheOwner: store
+  })
   const unchanged =
     quitRecords.length === 0 &&
     touched !== null &&

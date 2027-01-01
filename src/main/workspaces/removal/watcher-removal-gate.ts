@@ -2,11 +2,11 @@ import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   TERMINAL_REMOVAL_IN_PROGRESS_MESSAGE,
   WATCHER_REMOVAL_IN_PROGRESS_MESSAGE
-} from '../../../shared/worktree/removal/removal-fence-error'
+} from '#shared/worktree/removal/removal-fence-error'
 
 // Identity tokens let timed-out removals abandon exact installs without late completions releasing newer fences.
 type WatcherInstallToken = symbol
@@ -47,7 +47,7 @@ export class TerminalRemovalInProgressError extends Error {
 
 const states = new Map<string, WatcherRemovalGateState>()
 
-export type RemovalSensitiveInstall = (() => void) & { isCurrent(): boolean }
+type RemovalSensitiveInstall = (() => void) & { isCurrent(): boolean }
 
 export function beginWatcherInstall(
   rootPath: string,

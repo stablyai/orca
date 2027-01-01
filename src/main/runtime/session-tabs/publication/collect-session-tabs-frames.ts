@@ -1,12 +1,12 @@
-import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 const FRAME_SLICE_BUDGET_MS = 8
 /** Bound synchronous re-projection inside `withSyncTail` so bulk mutations catch up in sliced passes instead of blocking the event loop. */
-export const MAX_SYNC_TAIL_REPROJECTS = 16
+const MAX_SYNC_TAIL_REPROJECTS = 16
 const MAX_SLICED_REDO_PASSES = 3
 
 export type CachedSessionTabsFrame = {

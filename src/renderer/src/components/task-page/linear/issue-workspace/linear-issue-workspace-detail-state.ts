@@ -1,6 +1,5 @@
 import { useAppStore } from '@/store'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
-import '@/store/slices/linear/linear-issue-read'
 import { observeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { useLinearIssuePublication } from '@/lib/work-items/linear/useLinearIssuePublication'
 import { translate } from '@/i18n/i18n'
@@ -8,19 +7,18 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { linearIssueComments } from '@/runtime/linear/runtime-linear-issue-client'
 import type { RowLessSource as RuntimeLinearSettings } from '@/runtime/hosts/selection/default-creation-host'
-import '@/components/task-page/linear/item-drawer/LinearItemDrawer'
 import { initLinearIssueEditState } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import type {
   LinearEditState,
   LinearLocalComment
 } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
-import type { LinearComment, LinearIssue } from '../../../../../../shared/linear/issue-types'
+import type { LinearComment, LinearIssue } from '#shared/linear/issue-types'
 
-export function mergeLinearIssueComments(
+function mergeLinearIssueComments(
   fetched: LinearComment[],
   optimistic: LinearComment[]
 ): LinearComment[] {
@@ -31,7 +29,7 @@ export function mergeLinearIssueComments(
   return [...fetched, ...optimistic.filter((comment) => !fetchedIds.has(comment.id))]
 }
 
-export type LinearIssueWorkspaceDetailState = {
+type LinearIssueWorkspaceDetailState = {
   displayed: LinearIssue
   issueLoading: boolean
   comments: LinearComment[]

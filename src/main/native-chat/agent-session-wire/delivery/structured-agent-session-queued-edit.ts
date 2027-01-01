@@ -1,13 +1,13 @@
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type {
   AgentSessionQueuedMessageEditHoldParams,
   AgentSessionQueuedMessageEditHoldResult,
   AgentSessionQueuedMessageUpdateResult
-} from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { queuedMessageEditableText } from '../../../../shared/native-chat/input/queued-messages/queued-message-edit'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { queuedMessageEditableText } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   queuedMessageUpdateDecision,
   type QueuedMessageUpdate
@@ -17,6 +17,7 @@ import { agentSessionAttachmentExpiredRefusal } from '../operations/structured-a
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import type { MutationPlan } from '../operations/structured-agent-session-mutation-plans'
+import { noteRewordedDelivery } from './reworded-deliveries'
 import { mutateQueued } from './structured-agent-session-queued-mutations'
 import { queuedMessagesPublishedBytesRefusal } from './structured-agent-session-queued-published-bytes'
 // Save compares body fingerprints without changing card identity/order; edit leases block automatic delivery.
@@ -63,7 +64,12 @@ export function updateQueuedStructuredAgentMessage(
         return { ok: false, refusal }
       }
       try {
-        return { ok: true, value: await queued.update(update) }
+        const value = await queued.update(update)
+        // Still in this chat's queue, so before the message can start a turn.
+        if (value.status === 'updated') {
+          noteRewordedDelivery(ctx.sessionId, decision.previous)
+        }
+        return { ok: true, value }
       } catch (error) {
         if (isAgentSessionAttachmentExpiredError(error)) {
           return agentSessionAttachmentExpiredRefusal(error)

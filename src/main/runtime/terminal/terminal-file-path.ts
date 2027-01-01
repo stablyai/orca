@@ -1,17 +1,18 @@
 import {
+  isPosixAbsolutePath,
   isRuntimePathAbsolute,
   isWindowsAbsolutePathLike,
   resolveRuntimePath
-} from '../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   isPosixPathRoot,
   normalizeAbsolutePath,
   normalizeWindowsHostMsysCwd,
   parseWindowsDriveRelativePath,
   resolveWindowsDriveRelativePath
-} from '../../../shared/file-links/file-link-path-normalization'
+} from '#shared/file-links/file-link-path-normalization'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 
 export function resolveTerminalAbsolutePath(args: {
   base: string
@@ -35,11 +36,16 @@ export function resolveTerminalAbsolutePath(args: {
       return resolveWindowsDriveRelativePath(driveRelative, normalizedBase)
     }
   }
-  const absolutePath = isRuntimePathAbsolute(expanded)
-    ? expanded
-    : resolveRuntimePath(args.base, expanded)
+  const resolvedPath = normalizeLeadingSlashDrivePath(
+    isRuntimePathAbsolute(expanded) ? expanded : resolveRuntimePath(args.base, expanded),
+    args.worktreePath
+  )
+  // Why: only Windows hosts have UNC paths; on a POSIX host `//w/a.md` is `/w/a.md`.
+  const absolutePath = isPosixAbsolutePath(args.worktreePath)
+    ? resolvedPath.replace(/^\/{2,}/, '/')
+    : resolvedPath
   if (args.connectionId) {
-    return normalizeLeadingSlashDrivePath(absolutePath, args.worktreePath)
+    return absolutePath
   }
   const wsl = parseWslPath(args.worktreePath)
   if (wsl && absolutePath.startsWith('/') && !absolutePath.startsWith('//')) {
@@ -48,7 +54,7 @@ export function resolveTerminalAbsolutePath(args: {
   return absolutePath
 }
 
-export function normalizeTerminalFileUriAuthorityPath(
+function normalizeTerminalFileUriAuthorityPath(
   pathText: string,
   connectionId?: string,
   terminalFileUriHostname?: string | null,
@@ -72,7 +78,7 @@ export function normalizeTerminalFileUriAuthorityPath(
   return pathText
 }
 
-export function isLoopbackFileUriHostname(hostname: string): boolean {
+function isLoopbackFileUriHostname(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1'
 }
 

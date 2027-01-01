@@ -3,7 +3,7 @@ import type { ApnsCredentials } from '../../config.js'
 
 // Apple rejects a provider token older than an hour and throttles reissue
 // under about 20 minutes, so 50 minutes is the safe rotation point.
-export const APNS_TOKEN_ROTATION_MS = 50 * 60 * 1000
+const APNS_TOKEN_ROTATION_MS = 50 * 60 * 1000
 
 function base64UrlJson(value: Record<string, unknown>): string {
   return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url')
@@ -23,7 +23,9 @@ export class ApnsAuthenticationToken {
 
   value(): string {
     const nowMs = this.now()
-    if (this.cached && nowMs - this.cached.issuedAtMs < this.rotationMs) return this.cached.token
+    if (this.cached && nowMs - this.cached.issuedAtMs < this.rotationMs) {
+      return this.cached.token
+    }
     const header = base64UrlJson({ alg: 'ES256', kid: this.credentials.keyId })
     const payload = base64UrlJson({
       iss: this.credentials.teamId,

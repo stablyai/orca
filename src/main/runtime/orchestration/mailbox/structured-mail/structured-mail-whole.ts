@@ -1,10 +1,11 @@
-import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { MessageRow } from '../../db/orchestration-records'
 import {
   orchestrationMailNotice,
   readAgentMessageSource
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import { chatMailPayloadForms } from '../formatting/chat-mail-payload'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 
 type Notice = NonNullable<ReturnType<typeof orchestrationMailNotice>>
@@ -75,13 +76,12 @@ export function structuredMailWasDeliveredWhole(
   let end = 0
   const equal = (
     range: readonly [number, number] | undefined,
-    value: string | null,
-    required = false
+    values: readonly (string | null)[]
   ) => {
-    if (!required && !value) {
-      return range === undefined
+    if (range === undefined) {
+      return values.some((value) => !value)
     }
-    if (!range || !Array.isArray(range) || range.length !== 2) {
+    if (!Array.isArray(range) || range.length !== 2) {
       return false
     }
     const [start, stop] = range
@@ -95,11 +95,11 @@ export function structuredMailWasDeliveredWhole(
       return false
     }
     end = stop
-    return block.text.slice(start, stop) === value
+    return values.includes(block.text.slice(start, stop))
   }
   return (
-    equal(content.subject, message.subject, true) &&
-    equal(content.body, message.body) &&
-    equal(content.payload, message.payload)
+    equal(content.subject, [message.subject]) &&
+    equal(content.body, [message.body]) &&
+    equal(content.payload, chatMailPayloadForms(message))
   )
 }

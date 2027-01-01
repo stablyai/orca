@@ -6,6 +6,9 @@ const ANCHOR_WORDS = [5, 4, 3]
 // Transcripts aren't in the UI language; word breaks only need to be language-neutral.
 const segmenter = new Intl.Segmenter('und', { granularity: 'word' })
 
+// Leftover punctuation of the repeated words, up to a sign, currency mark or decimal point that starts a new number.
+const OVERLAP_PUNCTUATION = /^(?:(?!(?<=\s)[-\u2212+]?\p{Sc}?[-\u2212+]?\.?\p{N})[^\p{L}\p{N}])+/u
+
 /** Words compared case- and punctuation-blind, each with where it ends in the original text. */
 function readWords(text: string): Word[] {
   const words: Word[] = []
@@ -51,10 +54,7 @@ export function trimLandedOverlap(
     if (best !== null) {
       const cut = retriedWords[best - 1].end
       return {
-        text: retried
-          .slice(cut)
-          .replace(/^[^\p{L}\p{N}]+/u, '')
-          .trim(),
+        text: retried.slice(cut).replace(OVERLAP_PUNCTUATION, '').trim(),
         matched: true
       }
     }

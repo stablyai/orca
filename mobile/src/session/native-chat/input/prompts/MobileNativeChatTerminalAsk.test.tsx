@@ -1,6 +1,6 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 
 const getImageSize = vi.hoisted(() => vi.fn())
 
@@ -26,8 +26,12 @@ vi.mock('lucide-react-native', () => ({
 vi.mock('../../../../components/mermaid/MermaidDiagram', () => ({
   MermaidDiagram: 'MermaidDiagram'
 }))
-// Remote images fade in on Reanimated, which this renderer can't load.
+// Remote images and the copy icon move on Reanimated, which this renderer can't load.
 vi.mock('../../../../components/motion/ImageFadeIn', () => ({ ImageFadeIn: () => null }))
+vi.mock('../../../../components/motion/ControlSwap', () => ({ ControlSwap: () => null }))
+vi.mock('../../../../files/media/presentation/MobileImageViewer', () => ({
+  MobileImageViewer: 'MobileImageViewer'
+}))
 vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn() }))
 vi.mock('expo-haptics', () => ({ impactAsync: vi.fn(), ImpactFeedbackStyle: { Light: 'light' } }))
 
@@ -67,6 +71,10 @@ describe('MobileNativeChatTerminalAsk', () => {
         {
           question: [
             'Check ![pixel](https://tracker.example/p.png) and <img src="https://tracker.example/h.png" alt="html-pixel" />',
+            '',
+            '| Screenshot |',
+            '| --- |',
+            '| ![table-pixel](https://tracker.example/table.png) |',
             '',
             '```carousel',
             '![slide](https://tracker.example/s.png)',

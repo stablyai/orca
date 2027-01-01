@@ -1,8 +1,8 @@
 import {
   agentSessionRunPlacement,
   type AgentSessionRunPlacement
-} from '../../shared/agent-session/lifecycle/agent-session-run-placement'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { ProviderRelayRunRecord } from './provider-relay-run-liveness'
 
 type Records = {
@@ -23,7 +23,7 @@ export function providerRelayRecordsInstalled(): boolean {
   return records !== null
 }
 
-export type ProviderRelayPlacedRun = {
+type ProviderRelayPlacedRun = {
   record: AgentSessionRecord
   placement: Extract<AgentSessionRunPlacement, { kind: 'relayed' }>
 }
@@ -44,6 +44,13 @@ export function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRu
     return null
   }
   return placement
+}
+
+/** Names the current placement's run; its runtime is recovery state that settling the run clears. */
+export function currentPlacementKey(record: ProviderRelayRunRecord): string {
+  return JSON.stringify(currentPlacement(record), (key, value: unknown) =>
+    key === 'runtime' ? undefined : value
+  )
 }
 
 export type ProviderRelayPlacementLogFields = {

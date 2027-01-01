@@ -2,10 +2,10 @@ import type { Translate } from '@/i18n/use-translate'
 import type { SlashCommandDescriptionCopy } from './native-chat-slash-command-descriptions'
 
 /** [command or skill name, catalog key suffix, exact English the agent or SKILL.md reports]. */
-export type DescriptionCatalogEntry = readonly [name: string, keySuffix: string, english: string]
+type DescriptionCatalogEntry = readonly [name: string, keySuffix: string, english: string]
 
 // Live ACP `available_commands` text (OMP v17, OpenCode); en.json pins each English below.
-export const LIVE_SLASH_COMMAND_ENTRIES: readonly DescriptionCatalogEntry[] = [
+const LIVE_SLASH_COMMAND_ENTRIES: readonly DescriptionCatalogEntry[] = [
   ['model', 'ompModel', 'Show current model selection'],
   ['fast', 'ompFast', 'Toggle fast mode'],
   ['prewalk', 'ompPrewalk', 'Prewalk at the next action'],
@@ -45,7 +45,7 @@ export const LIVE_SLASH_COMMAND_ENTRIES: readonly DescriptionCatalogEntry[] = [
 ]
 
 // Frontmatter descriptions of the skills Orca bundles (bundled-skill-sources.ts).
-export const BUNDLED_SKILL_ENTRIES: readonly DescriptionCatalogEntry[] = [
+const BUNDLED_SKILL_ENTRIES: readonly DescriptionCatalogEntry[] = [
   [
     'jira-tickets',
     'orcaJiraTickets',

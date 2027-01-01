@@ -1,4 +1,4 @@
-const ASCII_PUNCTUATION_ESCAPE = /\\([!-/:-@[-`{-~])/g
+export const ASCII_PUNCTUATION_ESCAPE = /\\([!-/:-@[-`{-~])/g
 
 function hasBalancedParentheses(text: string): boolean {
   let depth = 0
@@ -15,7 +15,8 @@ function hasBalancedParentheses(text: string): boolean {
 export function encodeMarkdownLinkDestination(href: string): string {
   const escaped = href
     .replace(/[ \t]/g, encodeURIComponent)
-    .replace(/\\(?=[!-/:-@[-`{-~])/g, '\\\\')
+    // A final backslash would escape the closing `)`, so it is doubled like one before punctuation.
+    .replace(/\\(?=[!-/:-@[-`{-~]|$)/g, '\\\\')
   return hasBalancedParentheses(href) ? escaped : escaped.replace(/[()]/g, '\\$&')
 }
 
