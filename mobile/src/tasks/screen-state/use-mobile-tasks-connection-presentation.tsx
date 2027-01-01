@@ -135,9 +135,12 @@ function nextGithubListSyncState(
 
 export function useMobileTasksConnectionPresentation(
   model: TaskWorkspacesModel,
-  board: Pick<ProjectBoard, 'appliedGithubProjectSearch' | 'githubProjectSearch'>
+  board: Pick<
+    ProjectBoard,
+    'appliedGithubProjectSearch' | 'githubProjectSearch' | 'githubProjectTable'
+  >
 ) {
-  const { appliedGithubProjectSearch, githubProjectSearch } = board
+  const { appliedGithubProjectSearch, githubProjectSearch, githubProjectTable } = board
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -286,26 +289,26 @@ export function useMobileTasksConnectionPresentation(
     tasksView === 'board'
       ? model.loading || (connState === 'connected' && !model.taskListSettled && !error)
       : githubListPending ||
-        (connState === 'connected' && !model.taskListSettled && !model.error) ||
+        (connState === 'connected' &&
+          // The list settled before a drop says nothing of the one still to be read after it.
+          (!model.taskListSettled || !model.taskStateHydrated) &&
+          !model.error) ||
         (connState === 'connected' && !model.streamsSettled)
   const loading = tasksView === 'board' ? pendingRead : listed === 0 && pendingRead
   const revalidating =
     model.revalidating ||
     (tasksView !== 'board' && listed > 0 && (githubListPending || model.streamsReading))
   // Before Tasks is ready (connecting, offline, or waiting on its first read), the last list stays up, read-only.
-  // A failed first read on a live connection shows its error and Retry instead.
   const showsKeptRows =
     !model.tasksSupported &&
     !model.tasksUnsupported &&
-    !isGithubProjectSearch &&
-    !(connState === 'connected' && error) &&
-    listed > 0
+    (isGithubProjectSearch ? githubProjectTable !== null : listed > 0)
   // Repos on another server can still read GitHub without the computer's own `gh`.
   const githubReadFailed =
     tasksView === 'board'
       ? model.provider === 'github' && model.error !== ''
       : model.listsGitHub
-        ? model.error !== '' && model.githubPages.length === 0
+        ? model.error !== '' && model.githubListFailed
         : model.githubStreamFailed
   const githubNeedsSetup = model.githubMissing && githubReadFailed
   const { verdict: headerVerdict, waiting: waitingForHost } = useHostScreenConnection(

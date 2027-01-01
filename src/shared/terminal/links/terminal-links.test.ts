@@ -1,11 +1,13 @@
+import { Terminal } from '@xterm/headless'
 import { describe, expect, it } from 'vitest'
+import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
 import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
 import {
   extractTerminalFileLinks,
   isPathInsideWorktree,
   toWorktreeRelativePath
 } from './terminal-links'
-import { readingsAt } from './terminal-file-link-readings.test-support'
+import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
   it('keeps the whole Node stack frame location across punctuation in a folder name', () => {
@@ -13,10 +15,39 @@ describe('terminal path helpers', () => {
     expect(readingsAt(text, text.indexOf('&'))).toEqual([
       { pathText: '/work/R&D/start.cjs', line: 2, column: 9 }
     ])
+    const callback = '    at /shop/Online Store/routes/[id]/price.cjs:3:27'.padEnd(80)
+    expect(readingsAt(callback, callback.indexOf('price.cjs'))).toContainEqual({
+      pathText: '/shop/Online Store/routes/[id]/price.cjs',
+      line: 3,
+      column: 27
+    })
+    const marked = '    at / work/Some[link](foo.cjs)/a.cjs:3:27'
+    expect(readingsAt(marked, marked.indexOf('['))).toContainEqual({
+      pathText: '/ work/Some[link](foo.cjs)/a.cjs',
+      line: 3,
+      column: 27
+    })
+    const windows = '    at async D:\\R&D\\price.cjs:3:27'
+    expect(readingsAt(windows, windows.indexOf('&'), true)).toEqual([
+      { pathText: 'D:\\R&D\\price.cjs', line: 3, column: 27 }
+    ])
     const literal = '    at run (/work/R&D/a?b.cjs:2:9)'
     expect(readingsAt(literal, literal.indexOf('?'))).toEqual([
       { pathText: '/work/R&D/a?b.cjs', line: 2, column: 9 }
     ])
+  })
+
+  it('keeps the path before the line and column of a compiler diagnostic', () => {
+    const text = "src/R&D/cost.c:3:18: error: expected expression before ';' token"
+    expect(readingsAt(text, text.indexOf('&'))).toEqual([
+      { pathText: 'src/R&D/cost.c', line: 3, column: 18 }
+    ])
+    const literal = 'src/R?&D/cost.c:3:18: warning: missing return'
+    expect(readingsAt(literal, literal.indexOf('?'))).toEqual([
+      { pathText: 'src/R?&D/cost.c', line: 3, column: 18 }
+    ])
+    const shell = 'src/run.sh&build/test.c:3:18'
+    expect(readingsAt(shell, shell.indexOf('&'))).toEqual([])
   })
 
   it('links a spaced Markdown file destination after an image label and keeps later offsets', () => {
@@ -50,6 +81,14 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('reads the line in a Python syntax error printed on one line', () => {
+    const text = 'Sorry: IndentationError: unexpected indent (app.py, line 2)'
+    expect(readingsAt(text, text.indexOf('app.py'))).toEqual([
+      { pathText: 'app.py', line: 2, column: null }
+    ])
+    expect(extractTerminalFileLinks('see (notes.txt, line 2)')).toMatchObject([{ line: null }])
+  })
+
   it('opens a pip requirement error at the line before the path', () => {
     expect(extractTerminalFileLinks('    ^ (from line 3 of requirements.txt)')).toMatchObject([
       { pathText: 'requirements.txt', line: 3, column: null }
@@ -63,6 +102,16 @@ describe('terminal path helpers', () => {
     expect(
       extractTerminalFileLinks('fatal: bad config line 4 in file src/foo.ts(9):')
     ).toMatchObject([{ pathText: 'src/foo.ts', line: 9, column: null }])
+  })
+
+  it.each([
+    ['Parse error near line 2 of query.sql: no such table: missing', 'query.sql', 2],
+    ['Runtime error near line 3 of ./query.sql: integer overflow', './query.sql', 3],
+    ['Error near line 3 of query.sql: integer overflow', 'query.sql', 3],
+    ['awk: syntax error at source line 3 source file src/report.awk', 'src/report.awk', 3],
+    ['awk: syntax error at source line 3 in function foo source file ./f.awk', './f.awk', 3]
+  ])('reads the line SQLite and macOS awk print before the path in %s', (text, pathText, line) => {
+    expect(extractTerminalFileLinks(text)).toMatchObject([{ pathText, line, column: null }])
   })
 
   it('links a relative folder with a trailing separator, but no root, dots or folder with a line', () => {
@@ -79,6 +128,53 @@ describe('terminal path helpers', () => {
     ])
     expect(extractTerminalFileLinks('File \\"C:\\\\x\\\\a.py\\", line 12')).toMatchObject([
       { line: 12 }
+    ])
+  })
+
+  it('offers a relative folder with spaces whole, but guesses nothing in a list of paths', () => {
+    const paths = (text: string) => allReadings(text).map(({ pathText }) => pathText)
+    expect(paths('temp/My Folder/')).toEqual(['temp/My', 'Folder/', 'temp/My Folder/'])
+    expect(paths('see: docs\\My Old Notes\\.')).toContain('docs\\My Old Notes\\')
+    expect(paths('temp/My Folder/. a.md')).toEqual(
+      expect.arrayContaining(['temp/My Folder/', 'temp/My Folder/. a.md'])
+    )
+    for (const list of [
+      'src/ lib/ dist/',
+      'bin/a lib/b/ c/',
+      'src/*.a lib/',
+      'bin/a@ lib/',
+      'bin/a -o out/',
+      'a/b */',
+      'temp/My Folder/..'
+    ]) {
+      expect(paths(list).filter((path) => path.includes(' '))).toEqual([])
+    }
+    expect(readingsAt('temp/My Folder/ line 12', 8)).toContainEqual({
+      pathText: 'temp/My Folder/',
+      line: null,
+      column: null
+    })
+  })
+
+  it('keeps a spaced file name before the line and optional column in grep output', () => {
+    const text = 'docs/Release Notes.txt:3:Quickstart now works offline.'
+    expect(readingsAt(text, text.indexOf('Notes'))).toContainEqual({
+      pathText: 'docs/Release Notes.txt',
+      line: 3,
+      column: null
+    })
+    expect(readingsAt('Release Notes.txt:3:7:First start', 0)).toEqual([
+      { pathText: 'Release Notes.txt', line: 3, column: 7 }
+    ])
+  })
+
+  it('offers a grep context line of a file in the current directory next to the whole word', () => {
+    expect(readingsAt('app.ts-1-const port = 3000', 0)).toEqual([
+      { pathText: 'app.ts-1-const', line: null, column: null },
+      { pathText: 'app.ts', line: 1, column: null }
+    ])
+    expect(extractTerminalFileLinks('app.ts-1-const port = 3000')).toMatchObject([
+      { pathText: 'app.ts-1-const' }
     ])
   })
 
@@ -264,6 +360,26 @@ describe('terminal path helpers', () => {
   })
 
   it.each([
+    [
+      '我更新了 package.json、tsconfig.json 和 README.md。',
+      ['package.json', 'tsconfig.json', 'README.md']
+    ],
+    ['修改（.env）：见「設定.md」，或“config.yaml”', ['.env', '設定.md', 'config.yaml']],
+    ['└─a.ts', ['a.ts']],
+    ['notes.md:12:3个文件，共5', ['notes.md']],
+    ['报告（终稿）.md', []],
+    ['docker-entrypoint.s…', []]
+  ])('ends a bare file name at prose punctuation: %s', (lineText, expected) => {
+    expect(extractTerminalFileLinks(lineText).map((link) => link.pathText)).toEqual(expected)
+  })
+
+  it('reads no column from a grep match that starts with a number before prose punctuation', () => {
+    expect(extractTerminalFileLinks('notes.md:12:3个文件，共5')).toMatchObject([
+      { pathText: 'notes.md', line: 12, column: null }
+    ])
+  })
+
+  it.each([
     ['src/a.cpp(12): error C2065: undeclared identifier', 3, 'src/a.cpp', 12, null],
     ['C:\\src\\Program.cs(12,25): error CS0103: no such name', 4, 'C:\\src\\Program.cs', 12, 25],
     ['src/a.cs(7): warning CS0168: unused', 3, 'src/a.cs', 7, null],
@@ -298,12 +414,65 @@ describe('terminal path helpers', () => {
     ['/home/u/src/Program.cs(12,5,12,9): error CS0103', 3, '/home/u/src/Program.cs', 12, 5],
     ['see math.ts(12,5,12,9) for details', 5, 'math.ts', null, null],
     ['see a.js (12:x)', 5, 'a.js', null, null],
-    ['  at file:///home/u/a.mjs?mtime=17:7:31', 5, '/home/u/a.mjs', 7, 31]
+    ['  at file:///home/u/a.mjs?mtime=17:7:31', 5, '/home/u/a.mjs', 7, 31],
+    ['    at read (file:///home/u/a.mjs#test:2:9)', 18, '/home/u/a.mjs', 2, 9],
+    ['    at file:///home/u/a.mjs?v=1#test:4:1', 8, '/home/u/a.mjs', 4, 1]
   ])(
     'reads the line and column MSVC, dotnet, VB, Bicep, Nim, FreePascal, GHC, Rollup and Node print after %s',
     (lineText, column, pathText, line, lineColumn) => {
       const readings = readingsAt(lineText, column).filter((link) => link.pathText === pathText)
       expect(readings).toEqual([{ pathText, line, column: lineColumn }])
+    }
+  )
+
+  it.each([
+    [
+      'SyntaxError: /home/u/app/src/a.js: /home/u/app/package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      40,
+      '/home/u/app/package.json',
+      8,
+      1
+    ],
+    [
+      "Failed to load '/home/u/app/pyproject.toml': Invalid statement (at line 9, column 1)",
+      20,
+      '/home/u/app/pyproject.toml',
+      9,
+      1
+    ],
+    [
+      'package.json: Failed to json decode (Expecting value: line 8 column 1 (char 122))',
+      3,
+      'package.json',
+      8,
+      1
+    ],
+    [
+      'Invalid TOML file /home/u/app/pyproject.toml: Empty key at line 9 col 0',
+      20,
+      '/home/u/app/pyproject.toml',
+      9,
+      1
+    ],
+    [
+      'SyntaxError: /home/u/app/src/a.js: /home/u/app/package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      20,
+      '/home/u/app/src/a.js',
+      null,
+      null
+    ],
+    [
+      'SyntaxError: /home/u/app/src/a.js: package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      20,
+      '/home/u/app/src/a.js',
+      null,
+      null
+    ],
+    ['see docs/a.md: the table (line 3, column 2)', 8, 'docs/a.md', null, null]
+  ])(
+    'reads the location a JSON or TOML parser prints for the file it names in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }
   )
 
@@ -366,5 +535,72 @@ describe('terminal path helpers', () => {
         allowedUncHost: 'fileserver'
       })
     ).not.toBeNull()
+  })
+
+  it.each([
+    [
+      'Node frame',
+      '    at read (\x1b]8;;file:///C:/work/a.mjs#L4C1\x07file:///C:/work/a.mjs#test:2:9\x1b]8;;\x07)'
+    ],
+    [
+      'grep match',
+      '\x1b]8;;file:///C:/work/alt.txt#L2C7\x07C:/work/docs/Release Notes.txt:3:8\x1b]8;;\x07:status'
+    ],
+    [
+      'plain compiler location',
+      '\x1b]8;;file:///C:/work/alt.c#L2C7\x07C:/work/src/long/path/RD/cost.c:3:18\x1b]8;;\x07: error: bad input'
+    ],
+    [
+      'compiler location',
+      '\x1b]8;;file:///C:/work/alt.c#L2C7\x07C:/work/src/long/path/R&D/cost.c:3:18\x1b]8;;\x07: error: bad input'
+    ]
+  ])('leaves a wrapped %s inside an OSC 8 link to the hyperlink target', async (_, frame) => {
+    const terminal = new Terminal({ cols: 24, rows: 3, allowProposedApi: true })
+    await new Promise<void>((resolve) => terminal.write(frame, resolve))
+    const readings = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 7, y: 2 },
+      terminal.cols,
+      true
+    )
+    terminal.dispose()
+    expect(readings).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+  })
+
+  it.each([
+    [['see src/components/Butt', `${' '.repeat(11)}on.tsx:2`, '     3  src/a.ts:4'], 2],
+    [['→src/components/Butt', `${' '.repeat(11)}on.tsx:1`, '23', '4 errors'], 123],
+    // xterm itself wrapped before `6  error`.
+    [[`src/components/Button.tsx:${'0'.repeat(20)}126  error`], 126]
+  ])('reads the line number of the path hard-wrapped as %j', async (rows, line) => {
+    const terminal = new Terminal({ cols: 24, rows: 3, allowProposedApi: true })
+    await new Promise<void>((resolve) => terminal.write(rows.join('\r\n'), resolve))
+    const { links } = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 2, y: 2 },
+      terminal.cols
+    )
+    expect(links[0]).toMatchObject({ pathText: 'src/components/Button.tsx', line, column: null })
+    terminal.dispose()
+  })
+})
+
+describe('paths across full-width marks', () => {
+  it.each([
+    ['「/tmp/【共有】資料/a.md」を確認', '/tmp/【共有】資料/a.md'],
+    ['docs/一覧（最新）.md:12を確認', 'docs/一覧（最新）.md'],
+    ['/tmp/a【b　c d】.md', '/tmp/a【b　c d】.md']
+  ])('offers the whole path in %s', (lineText, whole) => {
+    expect(allReadings(lineText).map((reading) => reading.pathText)).toContain(whole)
+  })
+
+  it.each([
+    ['（/tmp/a.txt）を確認：/tmp/b.txt', ['/tmp/a.txt', '/tmp/b.txt']],
+    ['(/tmp/a【b】.md)【note】', ['/tmp/a', '/tmp/a【b】', '/tmp/a【b】.md']],
+    ['/tmp/a【b　c) d】.md', ['/tmp/a']],
+    ['/tmp/a　deploy@host:docs/a.ts', ['/tmp/a']],
+    ['src/a.ts　src/b.ts', ['src/a.ts', 'src/b.ts']]
+  ])('never crosses an unmatched bracket or a remote target in %s', (lineText, paths) => {
+    expect(allReadings(lineText).map((reading) => reading.pathText)).toEqual(paths)
   })
 })

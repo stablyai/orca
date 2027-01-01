@@ -44,6 +44,7 @@ export function useProjectTargetActions(
     workspaceHostScope
   } = groups.composerTargetStore
   const {
+    selectedProjectGroup,
     setProjectError,
     setSelectedProjectGroupId,
     setSelectedProjectHostSetupOverrideHostId,
@@ -166,6 +167,11 @@ export function useProjectTargetActions(
           )
           return
         }
+        // As for a repo: choosing it again keeps the linked item and the start point.
+        if (nextProjectGroup === selectedProjectGroup) {
+          setProjectError(null)
+          return
+        }
         applyProjectGroupSelection(nextProjectGroup, repos, projectGroups)
         return
       }
@@ -237,6 +243,7 @@ export function useProjectTargetActions(
       projectOptions,
       projects,
       repos,
+      selectedProjectGroup,
       selectedWorkspaceTarget,
       userSelectedHostRef,
       workspaceHostScope,

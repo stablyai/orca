@@ -208,6 +208,7 @@ export function MobileSourceControlPanel({
     prState: prController.prSidebarState,
     reviewsSupported: isHostedRepo && prBranch !== null,
     rereadPr: prController.rereadPRSlices,
+    prBranch,
     headSha: prHeadSha,
     showWorkflowErrors: activeTab !== 'changes',
     onMerge: openMergeSheet
@@ -384,6 +385,7 @@ export function MobileSourceControlPanel({
       {ready ? (
         <MobileSourceControlNextStepBar
           view={nextStep.view}
+          branch={prBranch}
           notice={nextStep.notice ?? prTab.unlinkError}
           agentNotice={nextStep.agentNotice}
           mergeConfirm={nextStep.mergeConfirm}

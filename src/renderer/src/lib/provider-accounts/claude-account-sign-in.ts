@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { uncodedFailureToastText } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import {
   getClaudeAccountErrorDescription,
@@ -18,11 +19,13 @@ export async function signInToClaudeAccount(accountId: string): Promise<boolean>
   } catch (error) {
     if (!isClaudeAccountCancellation(error)) {
       toast.error(
-        translate(
-          'auto.components.settings.AccountsPane.2743cdc0af',
-          'Claude account update failed.'
-        ),
-        { description: getClaudeAccountErrorDescription(error) }
+        ...uncodedFailureToastText(
+          translate(
+            'auto.components.settings.AccountsPane.2743cdc0af',
+            'Claude account update failed.'
+          ),
+          getClaudeAccountErrorDescription(error)
+        )
       )
     }
     return false

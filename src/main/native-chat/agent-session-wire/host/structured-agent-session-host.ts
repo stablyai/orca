@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { ChatMoveCut } from '#shared/native-chat/chat-move-reason'
 import * as usageLimit from '../recovery/structured-agent-session-host-background'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
@@ -8,6 +9,7 @@ import { StructuredConversationCommandController as CommandController } from '..
 
 import { createStartupRecovery } from '../recovery/structured-agent-session-restart-reconcile'
 import { StructuredAgentSessionTaskQueue } from './structured-agent-session-task-queue'
+import { refreshHistoryBeforeSend } from './structured-agent-session-send-history-refresh'
 import { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import { structuredAgentSessionEntryDelegates } from '../acquisition/structured-agent-session-entry-delegates'
 import { claimStructuredAgentSessionAgent as claimAgent } from '../startup/structured-agent-session-agent-start'
@@ -45,7 +47,11 @@ export class StructuredAgentSessionHost {
   }
 
   moveAccount = (input: AccountMove) => moveAccount(this, this.collaborators(), input)
-  private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
+  private readonly conversationCommands = new CommandController(
+    () => this.mutationContext(),
+    this,
+    (sessionId) => refreshHistoryBeforeSend(this.contexts.readsContext(), sessionId)
+  )
   private readonly sessions = createStructuredAgentSessionPublicationWiring({
     client: () => this.clientDelivery,
     delivery: () => this.conversationDelivery,
@@ -248,6 +254,28 @@ export class StructuredAgentSessionHost {
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */
   releaseIdleSession = (...a: [string, boolean?, string?]) => this.lifetime.idleSweep.release(...a)
+
+  /** Ends the agents running in a local folder, also one that waits for its workers. Chats and queues
+   *  stay as they are: the next message starts an agent again. */
+  endAgentsIn = async (workspaceId: string): Promise<void> => {
+    const ends = this.loadedSessionIds().map((id) =>
+      this.serialize(id, async () => {
+        const location = this.deps.store.getConversation(id)?.location
+        if (
+          location?.workspaceId === workspaceId &&
+          location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+          this.sessions.get(id)?.child
+        ) {
+          await this.lifetime.stopAgent(id, {
+            cause: 'evict',
+            evictedBy: 'bot-folder-move',
+            resting: true
+          })
+        }
+      })
+    )
+    await Promise.allSettled(ends)
+  }
 
   /** Stop hidden children too, using one bounded host snapshot. */
   sleepWorkspace = createStructuredAgentSessionWorkspaceSleeper(() => this.collaborators())

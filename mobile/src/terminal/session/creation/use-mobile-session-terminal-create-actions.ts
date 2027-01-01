@@ -45,6 +45,7 @@ import { showPendingTerminal } from './pending-terminal-tab'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { TERMINAL_HIDDEN } from '#shared/terminal/input/terminal-question'
 import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
@@ -104,6 +105,13 @@ async function launchCustomChatInWorkspace(
     scope.feedback.showToast(structured.message, 1800)
   }
   return 'reported-failure'
+}
+
+function notifyCreatedTerminalTab(
+  options: MobileSessionTerminalCreateOptions | undefined,
+  tab: MobileSessionTab
+): void {
+  options?.onTerminalTab?.(tab.id, tab.type === 'terminal' ? tab.terminal : undefined)
 }
 
 export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
@@ -279,6 +287,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       if (forkMessage) {
         reportFork(forkMessage)
       }
+      notifyCreatedTerminalTab(options, created)
       if (sourceFork || options?.terminalView) {
         scope.nativeChat.nativeChatController.setTabView(created.id, 'terminal')
       }
@@ -295,15 +304,16 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       if (typeof createdHandle === 'string') {
         if (options?.initialPrompt?.trim()) {
           void client
-            .sendRequest(
-              'terminal.send',
-              buildTerminalSendParams({
+            .sendRequest('terminal.send', {
+              ...buildTerminalSendParams({
                 terminal: createdHandle,
                 text: options.typedPrompt ?? options.initialPrompt,
                 enter: options.enter !== false,
                 deviceToken: deviceTokenRef.current
-              })
-            )
+              }),
+              interactivePromptSeen: null,
+              screenQuestionSeen: TERMINAL_HIDDEN
+            })
             .then((sendResponse) => {
               if (!sendResponse.ok) {
                 throw new Error(sendResponse.error.message || terminalCreateCopy.sendNotesFailed())
@@ -357,8 +367,14 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         return sourceOutcome('created')
       }
       if (made[0]) {
-        if (made.length === 1 && tabSwitchSeqRef.current === switchSeq) {
-          scope.selection.switchSessionTabRef.current?.(made[0])
+        if (!isCurrent()) {
+          return sourceOutcome('accepted')
+        }
+        if (made.length === 1) {
+          notifyCreatedTerminalTab(options, made[0])
+          if (tabSwitchSeqRef.current === switchSeq) {
+            scope.selection.switchSessionTabRef.current?.(made[0])
+          }
         }
         return sourceOutcome('created')
       }

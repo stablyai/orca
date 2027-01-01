@@ -177,7 +177,7 @@ export function FeatureWallTourSurface({
           tile_id: defaultTile.id,
           source
         })
-        // Preserve legacy analytics until dashboards migrate to feature_selected.
+        // Preserve legacy analytics until dashboards read feature_wall_feature_selected.
         track('feature_wall_tile_focused', { tile_id: defaultTile.id })
       }
     }

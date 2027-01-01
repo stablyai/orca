@@ -13,6 +13,12 @@ export type MarkdownDocState =
       stale?: boolean
       saving?: boolean
       saveError?: string
+      /** What saves sent when the connection took their answer: the file may hold one of them already. */
+      lostSaves?: readonly string[]
+      /** The editor's text that `content` saved in the file's own spelling; both open alike. */
+      savedFrom?: string
+      /** The computer's file changed under these edits, so only Overwrite can save them. */
+      conflict?: true
       /** Changes only on phone edits and saves, not host metadata updates. */
       localRevision?: number
       readOnlyReason?: string
@@ -22,7 +28,7 @@ export type MarkdownDocState =
   | { status: 'error'; message: string }
 
 export type FileDocState =
-  | { status: 'ready'; kind: 'media'; media: MobileFileMedia }
+  | { status: 'ready'; kind: 'media'; media: MobileFileMedia; refreshSeq?: number }
   | { status: 'loading' }
   | { status: 'ready'; kind: 'file'; content: string; truncated: boolean; byteLength: number }
   | { status: 'ready'; kind: 'diff'; lines: MobileDiffLine[]; truncated: boolean }
@@ -37,6 +43,10 @@ export type DirtyMarkdownDraft = {
   tabId: string
   title: string
   content: string
+  /** Its save is on the way already. */
+  saving?: boolean
+  /** Words kept from before a relaunch, in no open document yet: the version they were typed on. */
+  keptOnVersion?: string
 }
 
 /** Notes with unsaved words that something would throw away; `proceed` does it once they are saved or given up. */

@@ -32,6 +32,7 @@ export type StructuredAgentSessionEvictedBy =
   | 'managed-agent-stop'
   | 'chat-delete'
   | 'workspace-removal'
+  | 'bot-folder-move'
   | 'bot-chat-replaced'
   | 'bot-chat-finished'
   | 'bot-chat-close-requested'
