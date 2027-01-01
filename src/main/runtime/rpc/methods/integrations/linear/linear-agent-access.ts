@@ -60,7 +60,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     handler: (params, context) =>
       underLinearOwnName(
         context,
-        params,
+        () => params,
         (own) => searchUnderOwnName(own, params),
         () =>
           context.runtime.linearSearchForAgents({
@@ -79,7 +79,7 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     handler: (params, context) =>
       underLinearOwnName(
         context,
-        namedIn(params),
+        () => namedIn(params, context.runtime),
         (own) => issueUnderOwnName(own, params, context.runtime),
         () => context.runtime.linearIssueContext(params)
       )
@@ -91,8 +91,11 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: LinearWorkspaceRead,
     handler: (params, context) =>
-      underLinearOwnName(context, params, teamsUnderOwnName, () =>
-        context.runtime.linearTeamListForAgents(params)
+      underLinearOwnName(
+        context,
+        () => params,
+        teamsUnderOwnName,
+        () => context.runtime.linearTeamListForAgents(params)
       )
   }),
   defineMethod({

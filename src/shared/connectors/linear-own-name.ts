@@ -4,11 +4,9 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type LinearOwnNameWork =
   | { op: 'issue'; issue: string; comments?: true }
-  | { op: 'search'; query?: string; team?: string; limit: number }
+  | { op: 'search'; query?: string; team?: string; limit: number; after?: string }
   | { op: 'teams' }
 
-/** As many issues as one search answers. */
-export const LINEAR_OWN_NAME_SEARCH_MAX = 50
 /** As many comments as an issue is read with, the newest. */
 export const LINEAR_OWN_NAME_COMMENTS_MAX = 100
 
@@ -48,7 +46,8 @@ export const LinearOwnNameIssue = lazyZodSchema(() =>
   })
 )
 export const LinearOwnNameIssues = lazyZodSchema(() =>
-  z.object({ issues: z.array(Issue), more: z.boolean() })
+  // `next`: the `after` of the page that follows.
+  z.object({ issues: z.array(Issue), more: z.boolean(), next: z.string().optional() })
 )
 export const LinearOwnNameTeams = lazyZodSchema(() => z.object({ teams: z.array(Team) }))
 

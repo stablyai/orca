@@ -55,7 +55,7 @@ const { underLinearOwnName } = await import('./bot-linear-own-name')
 const harness = createOrchestrationRpcHarness()
 const ACME = { workspaceId: 'org-1', workspaceName: 'Acme' }
 let mail: ReturnType<typeof setupBotMail>
-let features: Set<string>
+let features: Set<string> | null
 let onTeam: boolean
 const asked = vi.fn()
 
@@ -70,7 +70,12 @@ beforeEach(() => {
   Object.assign(mail.bots[0], { linearWorkspaces: [ACME] })
   const { bots } = mail.runtime.parts
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the calls below read only these of the cloud.
-  const cloud = { cloudFeatures: () => features, status: () => 'ok', call: asked } as never
+  const cloud = {
+    cloudFeatures: () => features,
+    isIdle: () => false,
+    status: () => 'ok',
+    call: asked
+  } as never
   vi.spyOn(bots, 'getConnectorCloud').mockReturnValue(cloud)
   vi.spyOn(bots.records.shareRoles, 'onTeam').mockImplementation(() => onTeam)
 })
@@ -91,13 +96,13 @@ const signIn = () =>
   )
 
 /** What a command run in `chat` uses, and whom the cloud hears it is for. */
-async function usedBy(chat: string): Promise<unknown> {
+async function usedBy(chat: string, signal?: AbortSignal): Promise<unknown> {
   const used = await runWithActiveRpcCaller(
     { kind: 'local-cli' },
     () =>
       underLinearOwnName<unknown>(
-        { runtime: mail.runtime },
-        {},
+        { runtime: mail.runtime, signal },
+        () => ({}),
         (own) => own.ask({ op: 'teams' }, z.object({ teams: z.array(z.string()) })),
         async () => "the computer's Linear"
       ),
@@ -175,10 +180,10 @@ it('refuses a chat Orca cannot verify, and changes nothing while it is off', asy
   onTeam = true
   host.unverified = true
   await expect(usedBy(RANGER_CHAT)).rejects.toThrow('unverified')
-  features.clear()
+  features = new Set()
   expect(await usedBy(RANGER_CHAT)).toBe("the computer's Linear")
   // Switched off in between: the cloud says so itself.
-  features.add('bots.ownName')
+  features = new Set(['bots.ownName'])
   host.unverified = false
   turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
   asked.mockImplementation(async () => {
@@ -186,4 +191,17 @@ it('refuses a chat Orca cannot verify, and changes nothing while it is off', asy
     return { ok: false, status: 404, error: 'bot_own_name_off' }
   })
   expect(await usedBy(RANGER_CHAT)).toBe("the computer's Linear")
+})
+
+it("waits for the cloud's first answer before a team's bot would use its owner's Linear", async () => {
+  await signIn()
+  turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
+  features = null
+  expect(await usedBy(RANGER_CHAT)).toBe("the computer's Linear")
+  onTeam = true
+  await expect(usedBy(RANGER_CHAT, AbortSignal.abort())).rejects.toThrow("hasn't answered")
+  setTimeout(() => {
+    features = new Set(['bots.ownName'])
+  }, 300)
+  expect(await usedBy(RANGER_CHAT)).toMatchObject({ workspaceId: 'org-1' })
 })

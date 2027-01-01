@@ -16,10 +16,10 @@ import type {
   LinearMcpIssueListRequest,
   LinearMcpIssueListResult
 } from '#shared/linear/mcp-issue-list'
+import { LINEAR_ISSUE_API_PAGE_SIZE_MAX } from '#shared/linear/issue-read-limits'
 import { linearPriorityLabel } from '#shared/linear/priority-label'
 import {
   LINEAR_OWN_NAME_COMMENTS_MAX,
-  LINEAR_OWN_NAME_SEARCH_MAX,
   LinearOwnNameIssue,
   LinearOwnNameIssues,
   LinearOwnNameTeams
@@ -36,6 +36,11 @@ import {
   linearIssueReference
 } from '../../../../../linear/issues/context/read-issue-context'
 import { assertResolvedIssueMatchesOrganization } from '../../../../../linear/issues/context/workspace-selector-resolution'
+import {
+  encodeIssueListCursor,
+  resolveIssueListCursor
+} from '../../../../../linear/issues/mcp-issue-list-cursor'
+import { linearUncappedReadDeadline } from '../../../../../linear/requests/linear-read-budget'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 
 type OwnNameIssue = z.infer<typeof LinearOwnNameIssue>['issue']
@@ -128,24 +133,47 @@ export async function searchUnderOwnName(
 
 export async function issueListUnderOwnName(
   own: LinearOwnName,
-  { team, query, limit: asked, ...others }: LinearMcpIssueListRequest
+  request: LinearMcpIssueListRequest
 ): Promise<LinearMcpIssueListResult> {
-  const allowed = { ...others, workspaceId: undefined, orderBy: others.orderBy === 'createdAt' }
-  if (Object.values(allowed).some(Boolean) || others.priority !== undefined) {
+  const { team, query, limit = null, cursor: _cursor, ...others } = request
+  const unknown = { ...others, workspaceId: undefined, orderBy: others.orderBy === 'createdAt' }
+  if (Object.values(unknown).some(Boolean) || others.priority !== undefined) {
     throw notUnderOwnName(own)
   }
-  const limit = Math.min(asked ?? LINEAR_OWN_NAME_SEARCH_MAX, LINEAR_OWN_NAME_SEARCH_MAX)
-  const { issues, more } = await own.ask(
-    { op: 'search', ...(query ? { query } : {}), ...(team ? { team } : {}), limit },
-    LinearOwnNameIssues
-  )
+  const issues: LinearMcpIssueListResult['issues'] = []
+  let after = resolveIssueListCursor(request).linearCursor
+  let hasMore = true
+  const deadline = linearUncappedReadDeadline()
+  // As with a person's sign-in: every match without --limit, as far as the time goes.
+  while (hasMore && (limit === null || issues.length < limit) && Date.now() < deadline) {
+    const first = Math.min((limit ?? Infinity) - issues.length, LINEAR_ISSUE_API_PAGE_SIZE_MAX)
+    const work = { op: 'search' as const, query, team, limit: first, after }
+    const page = await own.ask(work, LinearOwnNameIssues).catch((error: unknown) => {
+      // What was read stays, with the place to go on from.
+      if (issues.length === 0) {
+        throw error
+      }
+      return null
+    })
+    if (!page) {
+      break
+    }
+    issues.push(...page.issues.map((issue) => ({ ...shown(issue), workspace: own.workspace })))
+    hasMore = page.more
+    if (!page.next) {
+      after = undefined
+      break
+    }
+    after = page.next
+  }
   return {
-    issues: issues.map((issue) => ({ ...shown(issue), workspace: own.workspace })),
-    truncated: more,
+    issues,
+    truncated: hasMore,
     meta: {
       limit,
       returned: issues.length,
-      hasMore: more,
+      hasMore,
+      ...(hasMore && after ? { nextCursor: encodeIssueListCursor(own.workspace.id, after) } : {}),
       orderBy: 'updatedAt',
       workspaceId: own.workspace.id,
       partial: false,
