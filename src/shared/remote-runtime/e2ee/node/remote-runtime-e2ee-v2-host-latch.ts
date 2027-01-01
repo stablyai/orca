@@ -14,25 +14,22 @@ const MAX_LATCHED_HOSTS = 512
 const MAX_FILE_BYTES = 64 * 1024
 const MAX_HOST_KEY_LENGTH = 128
 
-let configured: { userDataPath: string | null; store: NodeE2EEV2HostLatchStore } | null = null
+let profilePath: string | null = null
+let store: NodeE2EEV2HostLatchStore | undefined
 
 /** Persist v2-capable hosts in this profile; the desktop app and the CLI share it. */
 export function configureRemoteRuntimeE2EEV2HostLatch(userDataPath: string | null): void {
-  if (configured?.userDataPath === userDataPath) {
-    return
-  }
-  configured = {
-    userDataPath,
-    store: createNodeE2EEV2HostLatchStore(
-      userDataPath ? join(userDataPath, REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME) : null
-    )
+  if (profilePath !== userDataPath) {
+    profilePath = userDataPath
+    store = undefined
   }
 }
 
 /** Unconfigured processes (tests, tools) keep the latch in memory. */
 export function remoteRuntimeE2EEV2HostLatchStore(): NodeE2EEV2HostLatchStore {
-  configured ??= { userDataPath: null, store: createNodeE2EEV2HostLatchStore(null) }
-  return configured.store
+  return (store ??= createNodeE2EEV2HostLatchStore(
+    profilePath ? join(profilePath, REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME) : null
+  ))
 }
 
 /**

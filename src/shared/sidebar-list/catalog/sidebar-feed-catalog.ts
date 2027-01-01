@@ -11,7 +11,7 @@ export type SidebarFeedCatalog = {
 }
 
 /** A repo as a served catalog or a host's repo.list names it, before the builder reads it. */
-export type SidebarCatalogRepo = ProjectSectionRepo &
+type SidebarCatalogRepo = ProjectSectionRepo &
   Partial<Pick<Repo, 'badgeColor' | 'projectGroupId' | 'projectGroupOrder' | 'hiddenAt' | 'kind'>>
 
 function catalogRepo(repo: SidebarCatalogRepo): Repo {

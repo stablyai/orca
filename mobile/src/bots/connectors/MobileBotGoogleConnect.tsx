@@ -9,6 +9,7 @@ import {
   botOtherAskers,
   googleWhoCanAskWarning
 } from '#shared/google/google-who-can-ask-warning'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import { googleSetupAwaitsKey } from '#shared/google/google-setup-run'
 import { googleBotConnectState } from '#shared/google/google-bot-connect-state'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -19,7 +20,6 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import { hostCopyDataCode } from '#shared/host-copy/host-copy-error'
