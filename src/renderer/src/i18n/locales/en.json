@@ -29083,6 +29083,7 @@
       "loadError": "Could not load accounts",
       "openBrowser": "Open browser",
       "approveAccess": "Orca adds the account after you approve access.",
+      "copyLinkDetail": "Open it in another browser.",
       "googleCode": "Enter the code from Google"
     },
     "automaticSwitchReason": {

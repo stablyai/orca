@@ -158,6 +158,7 @@ export function useAddAccount(
     ) : linkSupported ? (
       <AccountSignInRow
         title={title}
+        service={getAgentLabel(provider)}
         url={provider === 'codex' ? (model.codexLoginUrl ?? null) : addition.url}
         onCancel={cancel}
       />

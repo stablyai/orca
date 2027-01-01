@@ -30504,6 +30504,7 @@
       "usageOnly": "Только использование",
       "openBrowser": "Открыть браузер",
       "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ.",
+      "copyLinkDetail": "Откройте ссылку в другом браузере.",
       "googleCode": "Введите код от Google"
     },
     "mistralVibe": {
