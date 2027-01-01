@@ -1,7 +1,7 @@
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { defineFixture } from '@/component-fixtures/component-fixture'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   attachInlineImages,
   captureTerminalInlineImageCell,
@@ -74,7 +74,9 @@ export const unicodeCells = defineFixture({
       await place(81, red, true, 210, 210, 1)
       await place(82, blue, true, 210, 210, 1)
       await place(83, red, true, 210, 210, 1)
-      await write(`\x1b[2;1H\x1b[38;5;81m${glyph}\u0305\u0305\x1b[0m \x1b[38;5;82m${glyph}\u0305\u0305\x1b[0m`)
+      await write(
+        `\x1b[2;1H\x1b[38;5;81m${glyph}\u0305\u0305\x1b[0m \x1b[38;5;82m${glyph}\u0305\u0305\x1b[0m`
+      )
       await waitForFixtureWrite(
         () => write(`\x1b[3;1H\x1b[38;5;83m${glyph}\u0305\u0305\x1b[0m`),
         (resolve) => terminal.onWriteParsed(resolve),
@@ -85,7 +87,8 @@ export const unicodeCells = defineFixture({
       const usageBeforePressure = addon.storageUsage
       addon.storageLimit = 0.5
       const visibleAfterPressure = [readCell(0, 1), readCell(2, 1)]
-      const pressureEvictedImage = usageBeforePressure > 0.5 && addon.storageUsage < usageBeforePressure
+      const pressureEvictedImage =
+        usageBeforePressure > 0.5 && addon.storageUsage < usageBeforePressure
       await write(`\x1b[3;1H\x1b[38;5;83m${glyph}\u0305\u0305\x1b[0m`)
       const erasedPlacement = readCell(0, 2)
 

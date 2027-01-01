@@ -3694,6 +3694,8 @@
       "removeHost": "호스트 제거",
       "removeHostMessage": "\"{{name}}\"을(를) 제거하시겠습니까? 나중에 다시 페어링할 수 있습니다.",
       "deleteFailed": "\"{{name}}\"을(를) 삭제하지 못했습니다",
+      "archiveScriptFailed": "아카이브 스크립트가 실패했습니다.",
+      "archiveScriptUnconfirmed": "아카이브 스크립트가 완료되었는지 확인하지 못했습니다.",
       "sleep": "절전",
       "unpin": "고정 해제",
       "rename": "이름 변경",

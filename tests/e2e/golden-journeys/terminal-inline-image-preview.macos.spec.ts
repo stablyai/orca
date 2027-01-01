@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { expect, type Page } from '@stablyai/playwright-test'
-import { quotePosixShell } from '../../../src/shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { ensureTerminalVisible, waitForSessionReady } from '../desktop/renderer-probes/store'
 import { waitForActivePanePtyId, focusActiveTerminalInput } from '../terminal/input/terminal'
