@@ -1,3 +1,4 @@
+import { AUTH_SCHEME } from '../observability/credential-assignment-redaction'
 import {
   CJK_SECRET_WORD,
   CJK_VALUE_END,
@@ -6,7 +7,7 @@ import {
 } from './crash-report-redaction'
 import { SECRET_KEY } from './secret-patterns'
 
-const REDACTED = /=?\[redacted[a-z-]*\]/
+const REDACTED = /(=?\[redacted[a-z-]*\])/
 
 // Escaped U+3001 U+3002 U+FF01 U+FF0C U+FF1B U+FF1F and the halfwidth U+FF61 U+FF64. No fullwidth colon: a password can follow it.
 const SENTENCE_MARKS = '\u3001\u3002\uff01\uff0c\uff1b\uff1f\uff61\uff64'
@@ -29,9 +30,17 @@ const SECRET_WORD = new RegExp(
   String.raw`${CJK_SECRET_WORD}|api ?(?:\u30ad\u30fc|\ud0a4)|${SECRET_KEY}`,
   'i'
 )
-// The zh, ja or ko word for "is" or "set to" right after a secret word, with its value in any script.
+// The zh, ja or ko word for "is" or "set to".
+const CJK_IS = String.raw`(?:(?:\u5c31|\u6539|[\u8bbe\u8a2d][\u7f6e\u5b9a]?)?[\u662f\u4e3a\u70ba]|[\u6539\u8bbe\u8a2d]\u6210|[\u306f\u304c\uc740\ub294\uc774\uac00])`
+// Such a word right after a secret word, with its value in any script.
 const SECRET_STATEMENT = new RegExp(
-  String.raw`(?:${SECRET_WORD.source})[${CLOSING_BRACKETS}${CLOSING_QUOTES}]?(?:(?:\u5c31|\u6539|[\u8bbe\u8a2d][\u7f6e\u5b9a]?)?[\u662f\u4e3a\u70ba]|[\u6539\u8bbe\u8a2d]\u6210|[\u306f\u304c\uc740\ub294\uc774\uac00]).`,
+  String.raw`(?:${SECRET_WORD.source})[${CLOSING_BRACKETS}${CLOSING_QUOTES}]?${CJK_IS}.`,
+  'i'
+)
+const WRAPPERS = String.raw`[\s"'\x60\\${OPENERS}${CLOSING_BRACKETS}${CLOSING_QUOTES}]*(?:${AUTH_SCHEME}\s+)?`
+// A labeled password that looks like a path with a mark in it. An earlier path may have taken the label.
+const PATH_AS_SECRET = new RegExp(
+  String.raw`(?:${SECRET_WORD.source}|authorization)["'\x60\\${CLOSING_BRACKETS}${CLOSING_QUOTES}]*\s*(?:[:=\uff1a\uff1d]${WRAPPERS}(?:(?!${CJK_VALUE_END})\S)*|${CJK_IS}${WRAPPERS})(?:file:|(?<![a-z0-9])[a-z]:[\\/]|(?<![a-z0-9.])[/~]|[\\%])(?:\S|(?<=[\\/]users[\\/][^\\/\r\n]*) )*?[${SENTENCE_MARKS}${CLOSING_BRACKETS}]`,
   'i'
 )
 // A short number after the ja or ko word for token is a usage count, as in the main rules.
@@ -104,9 +113,12 @@ function gluedProseStart(path: string, next: string): number {
 /** Whether `text` shows nothing that `strict` hides, apart from the kept prose after a path. */
 function showsOnlyProseMore(text: string, strict: string, keptProse: string[]): boolean {
   let strictIndex = 0
-  for (const [index, part] of text.split(REDACTED).entries()) {
+  const parts = text.split(REDACTED)
+  for (let index = 0; index < parts.length; index += 2) {
+    const part = parts[index]
     let proseLength = 0
-    for (const prose of index > 0 ? keptProse : []) {
+    // A secret rule can take a path that is a password. Text after any other placeholder is not prose.
+    for (const prose of parts[index - 1]?.endsWith('[redacted-path]') ? keptProse : []) {
       let length = 0
       while (length < prose.length && prose[length] === part[length]) {
         length++
@@ -130,6 +142,9 @@ function showsOnlyProseMore(text: string, strict: string, keptProse: string[]): 
  */
 export function sanitizeCrashReportNotes(notes: string): string {
   const strict = sanitizeCrashReportString(notes, Infinity)
+  if (PATH_AS_SECRET.test(notes)) {
+    return strict
+  }
   const keptProse = new Set<string>()
   const withProse = sanitizeCrashReportString(notes, Infinity, (path, ...args) => {
     const next = String(args.at(-1)).charAt(Number(args.at(-2)) + path.length)
