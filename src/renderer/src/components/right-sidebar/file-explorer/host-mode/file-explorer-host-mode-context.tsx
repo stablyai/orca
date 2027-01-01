@@ -3,6 +3,8 @@ import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { FileExplorerHostBar } from './FileExplorerHostBar'
 import { FileExplorerHostList } from './FileExplorerHostList'
+import { FileExplorerSearchPane } from '../combined-search/FileExplorerSearchPane'
+import { FileExplorerScopeNotice } from '../panel/FileExplorerScopeNotice'
 import { FileExplorerToolbar } from '../panel/FileExplorerToolbar'
 import { FileExplorerHostQueryRow } from './FileExplorerHostQueryRow'
 import {
@@ -11,10 +13,7 @@ import {
 } from './file-explorer-host-mode-context-value'
 import { useFileExplorerHostMode } from './use-file-explorer-host-mode'
 
-/**
- * Owns Host-mode state below FileExplorerFiles so toggling re-renders only its subscribers;
- * `children` are elements from the parent render, so the tree bails out untouched.
- */
+/** Holds Host-mode state below FileExplorerFiles, so toggling re-renders only its subscribers. */
 export function FileExplorerHostModeProvider({
   activeWorktreeId,
   worktreePath,
@@ -30,7 +29,7 @@ export function FileExplorerHostModeProvider({
   const hostMode = useFileExplorerHostMode({ activeWorktreeId, worktreePath })
   const { active, exit } = hostMode
   useLayoutEffect(() => {
-    // Why: flushed so the search field is uncovered before it is asked to take focus.
+    // Flushed so the search field is uncovered before it is asked to take focus.
     exitHostModeRef.current = active ? () => flushSync(exit) : null
   }, [active, exit, exitHostModeRef])
   return <HostModeContext.Provider value={hostMode}>{children}</HostModeContext.Provider>
@@ -44,7 +43,6 @@ export function FileExplorerHostAwareToolbar(
     <FileExplorerToolbar
       {...props}
       canCollapseAll={props.canCollapseAll && !hostMode.active}
-      // Why: the overlay hides the search; the toggle opens it, which leaves Host mode first.
       searchOpen={props.searchOpen && !hostMode.active}
       hostMode={{
         active: hostMode.active,
@@ -55,44 +53,37 @@ export function FileExplorerHostAwareToolbar(
   )
 }
 
-/** Hides Project-only chrome in Host mode without unmounting it. */
-export function FileExplorerProjectOnly({
-  children
-}: {
-  children: React.ReactNode
-}): React.JSX.Element {
+/** Hidden in Host mode without unmounting. */
+export function FileExplorerHostAwareScopeNotice(
+  props: React.ComponentProps<typeof FileExplorerScopeNotice>
+): React.JSX.Element {
   const { active } = useFileExplorerHostModeContext()
-  return <div className={cn(active ? 'hidden' : 'contents')}>{children}</div>
+  return (
+    <div className={cn(active ? 'hidden' : 'contents')}>
+      <FileExplorerScopeNotice {...props} />
+    </div>
+  )
 }
 
-/**
- * Layers the Host overlay over the search pane and tree. Why: Host mode overlays instead of
- * unmounting so tree caches and listeners survive, and the covered Project UI is inert so it
- * cannot take focus or keystrokes (Tab, focus requests).
- */
-export function FileExplorerHostCover({
-  showDotfiles,
-  children
-}: {
-  showDotfiles: boolean
-  children: React.ReactNode
-}): React.JSX.Element {
+/** Host mode covers the search pane instead of unmounting it, so the tree keeps its caches and scroll. */
+export function FileExplorerHostAwareSearchPane(
+  props: React.ComponentProps<typeof FileExplorerSearchPane>
+): React.JSX.Element {
   const { active } = useFileExplorerHostModeContext()
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <FileExplorerHostOverlay showDotfiles={showDotfiles} />
+      <FileExplorerHostOverlay showDotfiles={props.showDotfiles} />
       <div
         className="flex min-h-0 flex-1 flex-col"
         inert={active}
         aria-hidden={active || undefined}
       >
-        {children}
+        <FileExplorerSearchPane {...props} />
       </div>
     </div>
   )
 }
 
-/** Layered over the search field and tree so entering Host mode never shifts the surrounding layout. */
 function FileExplorerHostOverlay({
   showDotfiles
 }: {

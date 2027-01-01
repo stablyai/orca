@@ -40,11 +40,10 @@ export function FileExplorerHostList({
     () => (listingEntries ? filterHostEntries(listingEntries, deferredQuery, showDotfiles) : []),
     [listingEntries, deferredQuery, showDotfiles]
   )
-  // Why: state, not a ref, so the virtualizer observes the scroller once it attaches.
+  // State, not a ref, so the virtualizer observes the scroller once it attaches.
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const resolvedPath = browser.listing?.resolvedPath ?? null
-  // Why: a new folder or filter starts at the top; reloading the same folder (refresh, a failed
-  // navigation) keeps the user's place.
+  // A new folder or filter starts at the top; reloading the same folder keeps the user's place.
   useLayoutEffect(() => {
     if (scrollElement) {
       scrollElement.scrollTo({ top: 0 })
@@ -78,12 +77,12 @@ export function FileExplorerHostList({
     <div
       className={cn(
         'min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-1 py-1 transition-opacity duration-150 motion-reduce:transition-none',
-        // Why: a slow (SSH) navigation dims the folder still on screen instead of freezing silently.
+        // A slow (SSH) navigation dims the folder still on screen instead of freezing silently.
         browser.showLoading && browser.listing && 'opacity-60'
       )}
       ref={setScrollElement}
       data-file-explorer-host-list=""
-      // Why: tree shortcuts (Delete, rename, paste) act on the hidden tree's selection.
+      // Tree shortcuts (Delete, rename, paste) act on the hidden tree's selection.
       data-ignore-file-explorer-keys="true"
     >
       {browser.canNavigateUp ? (
@@ -97,7 +96,7 @@ export function FileExplorerHostList({
       {browser.error !== null || !browser.listing || entries.length === 0 ? (
         <div className="h-full">{status}</div>
       ) : (
-        // Why: host folders like /usr/lib hold tens of thousands of entries; only the viewport mounts.
+        // Host folders like /usr/lib hold tens of thousands of entries; only the viewport mounts.
         <VirtualizedList
           rows={entries}
           scrollElement={scrollElement}

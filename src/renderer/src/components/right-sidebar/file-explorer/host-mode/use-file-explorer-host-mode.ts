@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys, useAppStoreFields } from '@/store/use-app-store-keys'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   getExecutionHostLabel,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
 } from '#shared/execution-host/execution-host'
 import {
   EXECUTION_HOST_LABEL_FIELDS,
@@ -37,10 +38,7 @@ export type FileExplorerHostMode = {
 type HostVisit = { worktreeId: string; hostKey: string; entry: number }
 
 function getHostKey(source: HostBrowseSource | null): string | null {
-  if (!source) {
-    return null
-  }
-  return source.kind === 'runtime' ? `${source.environmentId}@${source.executionHostId}` : 'local'
+  return source?.kind === 'runtime' ? `runtime:${source.environmentId}` : (source?.kind ?? null)
 }
 
 /** Host mode is a session-only visit to one workspace; leaving the workspace ends it. */
@@ -53,7 +51,6 @@ export function useFileExplorerHostMode({
 }): FileExplorerHostMode {
   const [visit, setVisit] = useState<HostVisit | null>(null)
   const [filterQuery, setFilterQuery] = useState('')
-  // Why: every entry gets a fresh browsing session, so a later visit never reuses an old listing.
   const entryCounterRef = useRef(0)
   const owner = useAppStoreFields(
     workspaceOwnerKeys,
@@ -61,10 +58,7 @@ export function useFileExplorerHostMode({
   )
   const source = useMemo(() => getHostBrowseSource(owner, hasDesktopHostBrowseApi()), [owner])
   const hostKey = getHostKey(source)
-  // Why: a visit belongs to one workspace on one host. Leaving the workspace, losing the host
-  // (e.g. owner briefly unresolved during reconnect) or repointing it to another host ends the
-  // visit, so a listing from another machine is never shown or clicked. Adjusted during render,
-  // not in an effect, so a stale visit never paints.
+  // Ended during render, not in an effect, so a listing from another workspace or machine never paints.
   if (visit && (visit.worktreeId !== activeWorktreeId || visit.hostKey !== hostKey)) {
     setVisit(null)
     setFilterQuery('')
@@ -73,9 +67,7 @@ export function useFileExplorerHostMode({
 
   const hostLabel = useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (s) =>
     source?.kind === 'runtime'
-      ? selectExecutionHostDisplayLabel(s, source.executionHostId, {
-          sshEnvironmentId: source.environmentId
-        })
+      ? selectExecutionHostDisplayLabel(s, toRuntimeExecutionHostId(source.environmentId))
       : getExecutionHostLabel(LOCAL_EXECUTION_HOST_ID)
   )
 
@@ -85,7 +77,7 @@ export function useFileExplorerHostMode({
     worktreeId: activeWorktreeId,
     worktreePath
   })
-  // Why: a filter belongs to the folder it was typed in; refreshing the same folder keeps it.
+  // A filter belongs to the folder it was typed in; refreshing the same folder keeps it.
   const listedPath = browser.listing?.resolvedPath ?? null
   const [filteredPath, setFilteredPath] = useState(listedPath)
   if (filteredPath !== listedPath) {
@@ -105,9 +97,7 @@ export function useFileExplorerHostMode({
     setFilterQuery('')
   }, [])
 
-  // Why: a workspace Contents search (seed or focus request) or a Reveal in Explorer must be
-  // visible, not run behind the Host overlay. Exiting here lands in the same commit the tree
-  // first handles the request in, so the tree is uncovered by then.
+  // A workspace search or Reveal in Explorer must be visible, not run behind the Host overlay.
   useEffect(() => {
     if (!active || !activeWorktreeId) {
       return

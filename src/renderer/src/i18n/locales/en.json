@@ -28977,7 +28977,7 @@
       "combinedSearchExplanation": "Search covers files present on disk."
     },
     "host": {
-      "returnToProject": "Return to workspace root",
+      "returnToProject": "Return to project files",
       "refresh": "Refresh folder",
       "browsing": "Host: {{host}}",
       "parentDirectory": "Parent directory",

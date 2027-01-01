@@ -5,7 +5,6 @@ import { normalizeWorkspaceDocHistoryEntries } from '#shared/workspace-session/w
 import { hasTeammateViewGlobalPatchEntries } from '#shared/workspace-session/strip-teammate-view-session-entries'
 import type { WorkspaceSessionPatch } from '#shared/workspace-session/workspace-session-state-types'
 import type { SessionRelevantField, WorkspaceSessionSnapshot } from './workspace-session'
-import { isHostBrowseFile } from './workspace-session-host-browse-tabs'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
 import {
   ACTIVE_BROWSER_TAB_KEYED_FIELD,
@@ -33,15 +32,10 @@ export function hasRestorableOpenFile(
   }
   // A preview's saved tab brings its file back, with main's first frame.
   if (isMarkdownPreviewFileId(fileId)) {
-    // Why: a Host file's preview tab is session-only, so nothing would bring it back.
-    return !isHostBrowseFile(openFiles, fileId)
+    return true
   }
   return openFiles.some(
-    (file) =>
-      file.mode === 'edit' &&
-      file.hostBrowse !== true &&
-      file.worktreeId === worktreeId &&
-      file.id === fileId
+    (file) => file.mode === 'edit' && file.worktreeId === worktreeId && file.id === fileId
   )
 }
 

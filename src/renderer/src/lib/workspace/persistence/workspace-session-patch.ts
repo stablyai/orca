@@ -13,8 +13,8 @@ import {
   buildPersistedBrowserPagesByWorkspace,
   buildPersistedBrowserTabsByWorktree
 } from './workspace-session-browser-tabs'
+import { withoutHostBrowseTabs } from './workspace-session-host-browse-tabs'
 import { withoutUnsavedBrowserTabs } from './workspace-session-staged-browser-tabs'
-import { hostBrowseFilesChanged } from './workspace-session-host-browse-tabs'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
 import {
   buildPersistedUnifiedTabSessionData,
@@ -59,7 +59,7 @@ export function buildWorkspaceSessionPatch(
   changedFields: Iterable<SessionRelevantField>,
   unifiedTabSessionCache?: UnifiedTabSessionCache
 ): WorkspaceSessionPatch {
-  const snapshot = withoutUnsavedBrowserTabs(fullSnapshot)
+  const snapshot = withoutHostBrowseTabs(withoutUnsavedBrowserTabs(fullSnapshot))
   const changed = new Set(changedFields)
   const patch: WorkspaceSessionPatch = {}
 
@@ -200,14 +200,15 @@ export function buildWorkspaceSessionPatch(
     patch.pairedTerminalTabCloseIntentsByEnvironment =
       snapshot.pairedTerminalTabCloseIntentsByEnvironment
   }
-  // Why: a Host file reopened for editing starts being saved while its tab object stays the same.
-  const hostTabsChanged = hostBrowseFilesChanged(
-    unifiedTabSessionCache?.placementFiles,
-    snapshot.openFiles
-  )
+  // A Host file reopened for editing starts being saved while its tab object stays the same.
+  const lastSavedFiles = unifiedTabSessionCache?.placementFiles
+  const startsSavingFile =
+    changed.has('openFiles') &&
+    !!lastSavedFiles &&
+    snapshot.openFiles.some(({ id }) => !lastSavedFiles.some((saved) => saved.id === id))
   if (
     stagedVisibilityChanged ||
-    hostTabsChanged ||
+    startsSavingFile ||
     hasAnyChangedField(changed, [
       'activeGroupIdByWorktree',
       'groupsByWorktree',

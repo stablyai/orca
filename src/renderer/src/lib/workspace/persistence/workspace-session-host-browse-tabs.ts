@@ -1,48 +1,51 @@
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
-import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { ownWorkspaceEntries } from '../ownership/own-workspace-entries'
+import type { WorkspaceSessionSnapshot } from './workspace-session'
 
-export function isHostBrowseFile(openFiles: readonly OpenFile[], fileId: string): boolean {
-  return openFiles.some((file) => file.id === fileId && file.hostBrowse === true)
-}
+type HostBrowseSnapshotFields = Pick<
+  WorkspaceSessionSnapshot,
+  'activeFileIdByWorktree' | 'groupsByWorktree' | 'openFiles' | 'unifiedTabsByWorktree'
+>
 
-/** Whether a file became, or stopped being, a Host file since the saved tabs were last built. */
-export function hostBrowseFilesChanged(
-  previous: readonly OpenFile[] | undefined | null,
-  next: readonly OpenFile[]
-): boolean {
-  if (!previous || previous === next) {
-    return false
-  }
-  const wasHostBrowse = new Map(previous.map((file) => [file.id, file.hostBrowse === true]))
-  return next.some((file) => (wasHostBrowse.get(file.id) ?? false) !== (file.hostBrowse === true))
-}
-
-/**
- * Why: Host-mode files are not persisted, and hydration keeps editor chrome with no
- * backing file, so their tabs must not be written either.
- */
-export function withoutHostBrowseEditorTabs(
-  openFiles: readonly OpenFile[] | undefined,
-  tabsByWorktree: Record<string, Tab[]>
-): Record<string, Tab[]> {
-  const sessionOnlyEditorIds = new Set(
-    (openFiles ?? []).filter((file) => file.hostBrowse === true).map((file) => file.id)
+/** Explorer Host files are session-only: every session write starts from a snapshot without them and their tabs. */
+export function withoutHostBrowseTabs<T extends HostBrowseSnapshotFields>(snapshot: T): T {
+  const hostFileIds = new Set(
+    snapshot.openFiles.filter((file) => file.hostBrowse === true).map((file) => file.id)
   )
-  if (sessionOnlyEditorIds.size === 0) {
-    return tabsByWorktree
+  if (hostFileIds.size === 0) {
+    return snapshot
   }
-  const result = { ...tabsByWorktree }
-  // Why: Host tabs only open in this window's own workspaces; a teammate's viewed tabs are theirs.
-  for (const [worktreeId, tabs] of ownWorkspaceEntries(tabsByWorktree)) {
-    const kept = tabs.filter(
-      (tab) => !(isEditorTabContentType(tab.contentType) && sessionOnlyEditorIds.has(tab.entityId))
+  // Workspaces without a Host tab keep their live arrays: the saved-tab cache is keyed by them.
+  const unifiedTabsByWorktree = { ...snapshot.unifiedTabsByWorktree }
+  const groupsByWorktree = { ...snapshot.groupsByWorktree }
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(snapshot.unifiedTabsByWorktree)) {
+    const hostTabIds = new Set(
+      tabs
+        .filter((tab) => isEditorTabContentType(tab.contentType) && hostFileIds.has(tab.entityId))
+        .map((tab) => tab.id)
     )
-    // Why: the session cache is keyed by array identity; keep it when nothing was dropped.
-    if (kept.length !== tabs.length) {
-      result[worktreeId] = kept
+    if (hostTabIds.size === 0) {
+      continue
     }
+    const isSaved = (tabId: string): boolean => !hostTabIds.has(tabId)
+    unifiedTabsByWorktree[worktreeId] = tabs.filter((tab) => isSaved(tab.id))
+    // A web save keeps group places it has no tab for, so the Host tabs' places go here.
+    groupsByWorktree[worktreeId] = (groupsByWorktree[worktreeId] ?? []).map((group) => ({
+      ...group,
+      activeTabId: group.activeTabId && isSaved(group.activeTabId) ? group.activeTabId : null,
+      tabOrder: group.tabOrder.filter(isSaved),
+      recentTabIds: group.recentTabIds?.filter(isSaved)
+    }))
   }
-  return result
+  return {
+    ...snapshot,
+    openFiles: snapshot.openFiles.filter((file) => file.hostBrowse !== true),
+    unifiedTabsByWorktree,
+    groupsByWorktree,
+    activeFileIdByWorktree: Object.fromEntries(
+      Object.entries(snapshot.activeFileIdByWorktree).filter(
+        ([, fileId]) => !fileId || !hostFileIds.has(fileId)
+      )
+    )
+  }
 }

@@ -6,6 +6,7 @@ import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type { SessionRelevantField, WorkspaceSessionSnapshot } from './workspace-session'
 import type { WorkspaceSessionFieldEntries } from './workspace-session-acknowledged-entries'
+import { withoutHostBrowseTabs } from './workspace-session-host-browse-tabs'
 import { sanitizeTabs } from './workspace-session-sanitized-tabs'
 import { structuredLaunchSlotSignatures } from '../../agent-session/launch/structured-agent-session-launch-persistence'
 import {
@@ -49,10 +50,11 @@ export type WorkspaceSessionKeyedWrite = {
 }
 
 export function buildWorkspaceSessionKeyedWrite(
-  snapshot: WorkspaceSessionSnapshot,
+  fullSnapshot: WorkspaceSessionSnapshot,
   scopes: ReadonlyMap<SessionRelevantField, SessionFieldChangeScope>,
   unifiedTabSessionCache: UnifiedTabSessionCache
 ): WorkspaceSessionKeyedWrite | null {
+  const snapshot = withoutHostBrowseTabs(fullSnapshot)
   let globalFields: WorkspaceSessionPatch | undefined
   const entries: WorkspaceSessionFieldEntries = {}
   const removals: Record<string, string[]> = {}
@@ -219,7 +221,6 @@ function sameFilePlacements(
           (before.id === file.id &&
             before.worktreeId === file.worktreeId &&
             before.mode === file.mode &&
-            before.hostBrowse === file.hostBrowse &&
             getOpenFileExecutionHostId(before) === getOpenFileExecutionHostId(file))
         )
       }))
@@ -241,34 +242,26 @@ function buildPersistedUnifiedTabSessionEntries(
     return null
   }
   cache.placementFiles = snapshot.openFiles
-  const files = openFileIndex(snapshot.openFiles)
   const sourceTabs: Record<string, Tab[]> = {}
   for (const worktreeId of worktreeIds) {
     const liveTabs = snapshot.unifiedTabsByWorktree[worktreeId]
-    if (!liveTabs || placementTargets.has(worktreeId)) {
-      return null
-    }
-    // Why: Host-mode tabs are session-only; drop them here as the full rebuild does.
-    const kept = liveTabs.filter(
-      (tab) =>
-        !(isEditorTabContentType(tab.contentType) && files.get(tab.entityId)?.hostBrowse === true)
-    )
     if (
-      kept.some((tab) => {
+      !liveTabs ||
+      placementTargets.has(worktreeId) ||
+      liveTabs.some((tab) => {
         if (tab.contentType === 'browser') {
           return true
         }
         if (!isEditorTabContentType(tab.contentType)) {
           return false
         }
-        const file = files.get(tab.entityId)
-        return file !== undefined && file.worktreeId !== worktreeId
+        const owner = openFileIndex(snapshot.openFiles).get(tab.entityId)?.worktreeId
+        return owner !== undefined && owner !== worktreeId
       })
     ) {
       return null
     }
-    // Why: the session cache is keyed by array identity; keep it when nothing was dropped.
-    sourceTabs[worktreeId] = kept.length === liveTabs.length ? liveTabs : kept
+    sourceTabs[worktreeId] = liveTabs
   }
   const slots = structuredLaunchSlotSignatures()
   if (cache.slots !== slots) {

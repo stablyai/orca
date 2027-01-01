@@ -1,7 +1,9 @@
 import { joinPath } from '@/lib/path'
+import type { AppState } from '@/store/types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 import { filterEntries } from '../../../sidebar/host-path-browser/remote-file-browser-entry-actions'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type {
   HostBrowseEntryResolution,
@@ -12,11 +14,9 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { hostAbsentRefusal } from '@/lib/files/open/host-file-refusal'
 import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
-export type HostBrowseSource =
-  | { kind: 'local' }
-  | { kind: 'runtime'; environmentId: string; executionHostId: ExecutionHostId }
+export type HostBrowseSource = { kind: 'local' } | { kind: 'runtime'; environmentId: string }
 
 /** A host's verdict on a clicked entry; `grantId` is the host's single-file read grant. */
 export type HostEntryResolution = HostBrowseEntryResolution & { grantId?: string }
@@ -26,19 +26,17 @@ export function getHostBrowseSource(
   owner: FileExplorerOperationOwner,
   hasDesktopHostBrowse: boolean
 ): HostBrowseSource | null {
-  // Why: SSH workspaces run on the host's runtime; a bare SSH owner has no file provider to open with.
   if (owner.kind === 'runtime') {
-    return {
-      kind: 'runtime',
-      environmentId: owner.environmentId,
-      executionHostId: owner.executionHostId
-    }
+    // A server lists its own disk, not that of an SSH target it reaches for this workspace.
+    return owner.executionHostId === toRuntimeExecutionHostId(owner.environmentId)
+      ? { kind: 'runtime', environmentId: owner.environmentId }
+      : null
   }
   return owner.kind === 'local' && hasDesktopHostBrowse ? { kind: 'local' } : null
 }
 
 export function hasDesktopHostBrowseApi(): boolean {
-  // Why: the web client's window.api answers every missing member with a callable fallback.
+  // The web client's window.api answers every missing member with a callable fallback.
   return (
     !isWebClientLocation() &&
     typeof window.api.fs.browseHostDir === 'function' &&
@@ -98,8 +96,7 @@ export async function resolveHostEntry(
     if (resolved.relativePath !== null) {
       throw new Error(`ENOENT: not found: ${entryPath}`)
     }
-    // Why: hosts without outside-file grants answer "absent" for every path outside their
-    // workspaces, so a symlinked folder there is only provable by listing it.
+    // Hosts without outside-file grants answer "absent" there, so only a listing proves a linked folder.
     if (entry.isSymlink && (await listsAsDirectory(source.environmentId, entryPath))) {
       return { kind: 'directory', realPath: entryPath, workspaceRelativePath: null }
     }
@@ -114,7 +111,6 @@ export async function resolveHostEntry(
     return { kind: 'file', realPath, workspaceRelativePath: target.relativePath }
   }
   if (target?.kind === 'absolute-file') {
-    // Why: the grant is bound to the host's canonical path, so the tab must read that path.
     return {
       kind: 'file',
       realPath: target.absolutePath,
@@ -125,34 +121,36 @@ export async function resolveHostEntry(
   return { kind: 'unsupported', realPath, workspaceRelativePath: null }
 }
 
-export type HostFileOpenPlan =
-  | { kind: 'workspace'; filePath: string; relativePath: string }
-  | { kind: 'external'; filePath: string; grantId?: string }
-
-// Why: ownership follows main's canonical verdict, so a workspace symlink that leaves the
-// workspace stays read-only and one pointing in reuses the tree's tab.
-export function planHostFileOpen({
-  worktreePath,
-  entryPath,
-  workspaceRelativePath,
-  realPath,
-  grantId
-}: {
-  worktreePath: string
-  entryPath: string
-  workspaceRelativePath: string | null
-  realPath?: string
-  grantId?: string
-}): HostFileOpenPlan {
-  return workspaceRelativePath
-    ? {
-        kind: 'workspace',
-        filePath: joinPath(worktreePath, workspaceRelativePath),
-        relativePath: normalizeRelativePath(workspaceRelativePath)
-      }
-    : grantId && realPath
-      ? { kind: 'external', filePath: realPath, grantId }
-      : { kind: 'external', filePath: entryPath }
+/** Outside the workspace (by the host's canonical verdict) a file opens read-only and is never saved with the session. */
+export function hostFileToOpen(
+  source: HostBrowseSource,
+  workspace: { worktreeId: string; worktreePath: string },
+  entryPath: string,
+  { workspaceRelativePath, realPath, grantId }: HostEntryResolution
+): Parameters<AppState['openFile']>[0] {
+  const { worktreeId, worktreePath } = workspace
+  // A grant is bound to the host's canonical path, so the tab must read that path.
+  const filePath = workspaceRelativePath
+    ? joinPath(worktreePath, workspaceRelativePath)
+    : grantId
+      ? realPath
+      : entryPath
+  return {
+    filePath,
+    worktreeId,
+    runtimeEnvironmentId: source.kind === 'runtime' ? source.environmentId : null,
+    language: detectLanguage(filePath),
+    mode: 'edit',
+    ...(workspaceRelativePath
+      ? { relativePath: normalizeRelativePath(workspaceRelativePath, worktreePath) }
+      : {
+          // relativePath === filePath is how the editor recognizes an external file.
+          relativePath: filePath,
+          readOnly: true,
+          hostBrowse: true,
+          ...(grantId ? { terminalArtifactGrantId: grantId } : {})
+        })
+  }
 }
 
 export function filterHostEntries(

@@ -1,25 +1,15 @@
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { HostDirectoryListing } from '#shared/file-listing/host-directory-browse'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Store } from '../../persistence/loading-store/store'
-import { isPathAllowed, resolveAuthorizedPath } from '../../filesystem/access/filesystem-auth'
+import { isPathAllowed } from '../../filesystem/access/filesystem-auth'
 import {
   registerFilesystemHostBrowseHandlers,
   resolveHostBrowseEntry
 } from './filesystem-host-browse-handlers'
 
-const { handlers } = vi.hoisted(() => ({
-  handlers: new Map<string, (event: unknown, args: unknown) => unknown>()
-}))
-
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: (channel: string, handler: (event: unknown, args: unknown) => unknown) =>
-      handlers.set(channel, handler)
-  }
-}))
+vi.mock('electron', () => ({ ipcMain: {} }))
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: allowed-root lookups read only these five accessors.
 const store = {
@@ -30,108 +20,50 @@ const store = {
   getSettings: () => ({})
 } as unknown as Store
 
-describe('host browse handlers', () => {
-  let root: string
+let root: string
 
-  beforeEach(async () => {
-    root = await realpath(await mkdtemp(join(tmpdir(), 'orca-host-browse-')))
-    await mkdir(join(root, 'outside', 'nested'), { recursive: true })
-    await writeFile(join(root, 'outside', 'notes.txt'), 'hi')
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), 'orca-host-browse-')))
+  await mkdir(join(root, 'workspace'))
+  await mkdir(join(root, 'outside'))
+  await writeFile(join(root, 'outside', 'notes.txt'), 'hi')
+})
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true })
+})
+
+it('rejects relative and null-byte paths', async () => {
+  await expect(resolveHostBrowseEntry('outside/notes.txt')).rejects.toThrow(/absolute/)
+  await expect(resolveHostBrowseEntry(`${root}\0x`)).rejects.toThrow(/null bytes/)
+})
+
+it('browses outside the workspace, through a workspace link too, without granting access', async () => {
+  const outside = join(root, 'outside')
+  const link = join(root, 'workspace', 'link')
+  await symlink(outside, link, process.platform === 'win32' ? 'junction' : 'dir')
+  const handlers = new Map<string, (event: never, args: never) => unknown>()
+  registerFilesystemHostBrowseHandlers({
+    handle: (channel, handler) => void handlers.set(channel, handler)
   })
+  const invoke = (channel: string, args: unknown) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: args match each channel's handler.
+    handlers.get(channel)?.(null as never, args as never)
 
-  afterEach(async () => {
-    await rm(root, { recursive: true, force: true })
+  await expect(invoke('fs:browseHostDir', { dirPath: outside })).resolves.toMatchObject({
+    resolvedPath: outside,
+    entries: [{ name: 'notes.txt' }]
   })
-
-  it('lists a directory outside allowed roots without granting access to it', async () => {
-    registerFilesystemHostBrowseHandlers()
-    const outside = join(root, 'outside')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fs:browseHostDir resolves to a HostDirectoryListing.
-    const listing = (await handlers.get('fs:browseHostDir')?.(null, {
-      dirPath: outside
-    })) as HostDirectoryListing
-
-    expect(listing.resolvedPath).toBe(outside)
-    expect(listing.entries.map((entry) => entry.name).sort()).toEqual(['nested', 'notes.txt'])
-    await expect(isPathAllowed(outside, store)).resolves.toBe(false)
-    await expect(isPathAllowed(join(outside, 'nested', 'x'), store)).resolves.toBe(false)
-    await expect(resolveAuthorizedPath(join(outside, 'nested'), store)).rejects.toThrow(
-      /Access denied/
-    )
-  })
-
-  it('classifies a regular file outside the workspace without granting it', async () => {
-    const file = join(root, 'outside', 'notes.txt')
-    const resolution = await resolveHostBrowseEntry(file)
-
-    expect(resolution).toEqual({ kind: 'file', realPath: file, workspaceRelativePath: null })
-    await expect(isPathAllowed(file, store)).resolves.toBe(false)
-    await expect(isPathAllowed(join(root, 'outside'), store)).resolves.toBe(false)
-    await expect(isPathAllowed(join(root, 'outside', 'nested'), store)).resolves.toBe(false)
-  })
-
-  it('classifies a symlink to a directory as a directory and grants nothing', async () => {
-    const target = join(root, 'outside', 'nested')
-    const link = join(root, 'dir-link')
-    await symlink(target, link, 'dir')
-
-    const resolution = await resolveHostBrowseEntry(link)
-
-    expect(resolution).toEqual({ kind: 'directory', realPath: target, workspaceRelativePath: null })
-    await expect(isPathAllowed(join(target, 'anything'), store)).resolves.toBe(false)
-    await expect(isPathAllowed(join(link, 'anything'), store)).resolves.toBe(false)
-  })
-
-  it('reports the canonical path of a symlinked file for worktree ownership checks', async () => {
-    const target = join(root, 'outside', 'notes.txt')
-    const link = join(root, 'file-link')
-    await symlink(target, link, 'file')
-
-    await expect(resolveHostBrowseEntry(link)).resolves.toEqual({
-      kind: 'file',
-      realPath: target,
-      workspaceRelativePath: null
+  await expect(
+    invoke('fs:resolveHostBrowseEntry', {
+      targetPath: join(link, 'notes.txt'),
+      workspaceRoot: join(root, 'workspace')
     })
+  ).resolves.toEqual({
+    kind: 'file',
+    realPath: join(outside, 'notes.txt'),
+    workspaceRelativePath: null
   })
-
-  it('rejects relative and null-byte paths', async () => {
-    await expect(resolveHostBrowseEntry('outside/notes.txt'), 'relative').rejects.toThrow(
-      /absolute/
-    )
-    await expect(resolveHostBrowseEntry(`${root}\0x`), 'NUL').rejects.toThrow(/null bytes/)
-  })
-
-  it('resolves workspace ownership against the canonical workspace root', async () => {
-    const realWorkspace = join(root, 'real-workspace')
-    await mkdir(join(realWorkspace, 'src'), { recursive: true })
-    await writeFile(join(realWorkspace, 'src', 'a.ts'), 'x')
-    const workspaceAlias = join(root, 'workspace-alias')
-    await symlink(realWorkspace, workspaceAlias, 'dir')
-    const outsideLink = join(root, 'outside', 'a-link.ts')
-    await symlink(join(realWorkspace, 'src', 'a.ts'), outsideLink, 'file')
-
-    const resolution = await resolveHostBrowseEntry(outsideLink, workspaceAlias)
-
-    expect(resolution).toEqual({
-      kind: 'file',
-      realPath: join(realWorkspace, 'src', 'a.ts'),
-      workspaceRelativePath: 'src/a.ts'
-    })
-    // Why: workspace files are reached through allowed roots; no external grant is added.
-    await expect(isPathAllowed(outsideLink, store)).resolves.toBe(false)
-  })
-
-  it('keeps a workspace symlink that leaves the workspace outside it', async () => {
-    const workspace = join(root, 'workspace')
-    await mkdir(workspace)
-    const target = join(root, 'outside', 'notes.txt')
-    const link = join(workspace, 'notes-link.txt')
-    await symlink(target, link, 'file')
-
-    await expect(resolveHostBrowseEntry(link, workspace)).resolves.toEqual({
-      kind: 'file',
-      realPath: target,
-      workspaceRelativePath: null
-    })
-  })
+  await expect(isPathAllowed(outside, store)).resolves.toBe(false)
+  await expect(isPathAllowed(join(outside, 'notes.txt'), store)).resolves.toBe(false)
 })

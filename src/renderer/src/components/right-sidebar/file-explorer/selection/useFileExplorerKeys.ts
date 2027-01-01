@@ -52,8 +52,7 @@ export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): b
   )
 }
 
-// Why: Host mode covers the tree but can leave focus on shared chrome (toolbar); tree
-// shortcuts would otherwise act on the hidden tree's selection (Delete trashes it).
+// Focus can stay on the toolbar in Host mode, where Delete would trash the hidden tree's selection.
 function isExplorerTreeCoveredByHostMode(shell: Element | null): boolean {
   return shell?.querySelector('[data-file-explorer-host-overlay]') != null
 }
@@ -196,9 +195,6 @@ export function useFileExplorerKeys(opts: {
       ) {
         return
       }
-      if (isExplorerTreeCoveredByHostMode(opts.containerRef.current)) {
-        return
-      }
 
       // Undo and dotfiles toggle own the whole shell, including Radix’s scrollbar sibling outside the viewport.
       if (!focusInExplorer()) {
@@ -213,6 +209,9 @@ export function useFileExplorerKeys(opts: {
           containerRef: opts.containerRef
         })
       ) {
+        return
+      }
+      if (isExplorerTreeCoveredByHostMode(opts.containerRef.current)) {
         return
       }
       if (tryHandleFileExplorerUndoShortcut({ event: e, platform, keybindings })) {

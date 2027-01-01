@@ -13,7 +13,7 @@ export function FileExplorerHostBar({
 }): React.JSX.Element {
   const t = useTranslate()
   const { browser, hostLabel, exit: onReturnToProject } = hostMode
-  const returnLabel = t('fileExplorer.host.returnToProject', 'Return to workspace root')
+  const returnLabel = t('fileExplorer.host.returnToProject', 'Return to project files')
   const refreshLabel = t('fileExplorer.host.refresh', 'Refresh folder')
   return (
     <div
@@ -64,7 +64,7 @@ export function FileExplorerHostBar({
           navigateUp={browser.navigateUp}
         />
       ) : (
-        // Why: reserve the breadcrumb row so the first listing does not grow the bar again.
+        // Reserve the breadcrumb row so the first listing does not grow the bar again.
         <div className="min-h-[28px]" />
       )}
     </div>

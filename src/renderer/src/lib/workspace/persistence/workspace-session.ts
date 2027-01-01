@@ -3,7 +3,6 @@ import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { isHostBrowseFile } from './workspace-session-host-browse-tabs'
 import { isMarkdownPreviewFileId } from '../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { pruneLocalTerminalScrollbackBuffers } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
 import { normalizeBrowserHistoryEntries } from '../../../../../shared/workspace-session/workspace-session-browser-history'
@@ -18,6 +17,7 @@ import { buildPersistedUnifiedTabSessionData } from './workspace-session-unified
 import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recency'
 import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
 import { buildActiveConnectionIdsAtShutdown } from './workspace-session-reconnect-targets'
+import { withoutHostBrowseTabs } from './workspace-session-host-browse-tabs'
 import { withoutUnsavedBrowserTabs } from './workspace-session-staged-browser-tabs'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
 import { buildBrowserSessionData } from './workspace-session-browser-tabs'
@@ -148,8 +148,7 @@ export function buildEditorSessionData(
   let persistedActiveFileIdByWorktree: Record<string, string> = {}
   let persistedMarkdownFrontmatterVisible: Record<string, boolean> = {}
   if (openFiles.length > 0) {
-    // Why: Host-mode tabs hold a session-only grant; restoring them would read without the file-only check.
-    const editFiles = openFiles.filter((f) => f.mode === 'edit' && f.hostBrowse !== true)
+    const editFiles = openFiles.filter((f) => f.mode === 'edit')
     const editFileIdsByWorktree: Record<string, Set<string>> = {}
     for (const f of editFiles) {
       const arr = byWorktree[f.worktreeId] ?? (byWorktree[f.worktreeId] = [])
@@ -192,7 +191,7 @@ export function buildEditorSessionData(
         fileId &&
         (editFileIdsByWorktree[worktreeId]?.has(fileId) ||
           restorablePrFileIds.has(fileId) ||
-          (isMarkdownPreviewFileId(fileId) && !isHostBrowseFile(openFiles, fileId)))
+          isMarkdownPreviewFileId(fileId))
       ) {
         activeFileEntries.push([worktreeId, fileId])
       }
@@ -286,7 +285,7 @@ export function buildWorkspaceSessionPayload(
   fullSnapshot: WorkspaceSessionSnapshot,
   options?: SavedTitleOptions & { keepsPairedDesktopTabs?: boolean }
 ): WorkspaceSessionState {
-  const snapshot = withoutUnsavedBrowserTabs(fullSnapshot, options)
+  const snapshot = withoutHostBrowseTabs(withoutUnsavedBrowserTabs(fullSnapshot, options))
   const terminalSessionData = buildTerminalSessionData(snapshot)
 
   const payload = {

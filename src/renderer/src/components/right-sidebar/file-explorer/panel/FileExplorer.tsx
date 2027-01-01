@@ -15,7 +15,6 @@ import {
   getExplorerDisplayDepth
 } from '../navigation/file-explorer-display-root'
 import { useExpandedDirectories } from '../navigation/use-expanded-directories'
-import { FileExplorerScopeNotice } from './FileExplorerScopeNotice'
 import { useFileExplorerRootNavigation } from '../navigation/use-file-explorer-root-navigation'
 import { useFileExplorerScopeTransition } from '../navigation/use-file-explorer-scope-transition'
 import { basename } from '@/lib/path'
@@ -28,10 +27,7 @@ import {
 import { FileExplorerBackgroundMenu } from './FileExplorerBackgroundMenu'
 import { FileExplorerFilesTreePane } from '../tree/FileExplorerFilesTreePane'
 import { folderRelativePathToIncludeGlob } from '../content-search/file-search-include-pattern'
-import {
-  FileExplorerSearchPane,
-  type FileExplorerSearchControl
-} from '../combined-search/FileExplorerSearchPane'
+import type { FileExplorerSearchControl } from '../combined-search/FileExplorerSearchPane'
 import { useNameMatchRowActions } from '../combined-search/use-name-match-row-actions'
 import { useCompactFolders } from '../tree/use-compact-folders'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
@@ -48,10 +44,10 @@ import { useFileExplorerVisibleRowProjection } from '../tree/useFileExplorerVisi
 import { useFileExplorerBackgroundMenu } from './use-file-explorer-background-menu'
 import { useFileExplorerTreePaneState } from '../tree/use-file-explorer-tree-pane-state'
 import {
+  FileExplorerHostAwareScopeNotice,
+  FileExplorerHostAwareSearchPane,
   FileExplorerHostAwareToolbar,
-  FileExplorerHostCover,
-  FileExplorerHostModeProvider,
-  FileExplorerProjectOnly
+  FileExplorerHostModeProvider
 } from '../host-mode/file-explorer-host-mode-context'
 import { useWslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
@@ -172,7 +168,6 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
   const refreshSearch = useCallback(() => searchControlRef.current?.refresh(), [])
   const openSearch = useCallback(
     (options?: OpenExplorerSearchOptions) => {
-      // Why: workspace search must open visibly, never behind the Host overlay.
       exitHostModeRef.current?.()
       setSearchOpenState({ worktreeId: activeWorktreeId, open: true })
       searchControlRef.current?.open(options)
@@ -353,70 +348,66 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
           onToggleSearch={toggleSearch}
         />
         {activeWorktree?.isSparse && (
-          <FileExplorerProjectOnly>
-            <FileExplorerScopeNotice
-              rootSelect={
-                rootOptions
-                  ? {
-                      options: rootOptions,
-                      value: rootChoice,
-                      onValueChange: rootNavigation.selectRoot,
-                      disabled:
-                        Boolean(paneState.dragDrop.dragSourcePath) ||
-                        paneState.dragDrop.isNativeDragOver
-                    }
-                  : null
-              }
-              returnRoot={rootNavigation.returnRoot}
-              onSelectRoot={rootNavigation.selectRoot}
-              disabled={
-                Boolean(paneState.dragDrop.dragSourcePath) || paneState.dragDrop.isNativeDragOver
-              }
-              sparse={!!activeWorktree?.isSparse}
-            />
-          </FileExplorerProjectOnly>
-        )}
-        <FileExplorerHostCover showDotfiles={showDotfiles}>
-          <FileExplorerSearchPane
-            // Local worktrees share one owner key, so the draft is owned per worktree here.
-            key={activeWorktreeId ?? ''}
-            controlRef={searchControlRef}
-            activeWorktreeId={activeWorktreeId}
-            worktreePath={worktreePath}
-            displayRootPath={displayRootPath}
-            showDotfiles={showDotfiles}
-            showGitIgnoredFiles={showGitIgnoredFiles}
-            activeRepoSupportsGit={activeRepoSupportsGit}
-            scopeLabel={rootOptions?.find((option) => option.value === rootChoice)?.label}
-            searchOpen={searchOpen}
-            searchRegionId={searchRegionId}
-            onCloseSearch={closeSearch}
-            rowActions={nameRowActions}
-            tree={
-              // Kept mounted under results so clearing the query restores its scroll and caches.
-              <FileExplorerFilesTreePane
-                displayRootPath={displayRootPath}
-                activeRepo={activeRepo}
-                worktreePath={worktreePath}
-                explorerView={treeView}
-                activeFileId={activeFileId}
-                tree={tree}
-                selection={selection}
-                paneState={paneState}
-                rowProjection={rowProjection}
-                ignoredByRelativePath={ignoredByRelativePath}
-                rowExpandedPaths={expanded}
-                visibleRowCount={visibleRowCount}
-                handleExplorerBackgroundContextMenuCapture={
-                  handleExplorerBackgroundContextMenuCapture
-                }
-                handleExplorerBackgroundDoubleClick={handleExplorerBackgroundDoubleClick}
-                wslHostUnavailable={wslHostUnavailable}
-                stoppedWslHost={stoppedWslHost}
-              />
+          <FileExplorerHostAwareScopeNotice
+            rootSelect={
+              rootOptions
+                ? {
+                    options: rootOptions,
+                    value: rootChoice,
+                    onValueChange: rootNavigation.selectRoot,
+                    disabled:
+                      Boolean(paneState.dragDrop.dragSourcePath) ||
+                      paneState.dragDrop.isNativeDragOver
+                  }
+                : null
             }
+            returnRoot={rootNavigation.returnRoot}
+            onSelectRoot={rootNavigation.selectRoot}
+            disabled={
+              Boolean(paneState.dragDrop.dragSourcePath) || paneState.dragDrop.isNativeDragOver
+            }
+            sparse={!!activeWorktree?.isSparse}
           />
-        </FileExplorerHostCover>
+        )}
+        <FileExplorerHostAwareSearchPane
+          // Local worktrees share one owner key, so the draft is owned per worktree here.
+          key={activeWorktreeId ?? ''}
+          controlRef={searchControlRef}
+          activeWorktreeId={activeWorktreeId}
+          worktreePath={worktreePath}
+          displayRootPath={displayRootPath}
+          showDotfiles={showDotfiles}
+          showGitIgnoredFiles={showGitIgnoredFiles}
+          activeRepoSupportsGit={activeRepoSupportsGit}
+          scopeLabel={rootOptions?.find((option) => option.value === rootChoice)?.label}
+          searchOpen={searchOpen}
+          searchRegionId={searchRegionId}
+          onCloseSearch={closeSearch}
+          rowActions={nameRowActions}
+          tree={
+            // Kept mounted under results so clearing the query restores its scroll and caches.
+            <FileExplorerFilesTreePane
+              displayRootPath={displayRootPath}
+              activeRepo={activeRepo}
+              worktreePath={worktreePath}
+              explorerView={treeView}
+              activeFileId={activeFileId}
+              tree={tree}
+              selection={selection}
+              paneState={paneState}
+              rowProjection={rowProjection}
+              ignoredByRelativePath={ignoredByRelativePath}
+              rowExpandedPaths={expanded}
+              visibleRowCount={visibleRowCount}
+              handleExplorerBackgroundContextMenuCapture={
+                handleExplorerBackgroundContextMenuCapture
+              }
+              handleExplorerBackgroundDoubleClick={handleExplorerBackgroundDoubleClick}
+              wslHostUnavailable={wslHostUnavailable}
+              stoppedWslHost={stoppedWslHost}
+            />
+          }
+        />
       </div>
 
       {readOnly ? null : (

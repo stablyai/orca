@@ -16,7 +16,6 @@ import type {
 } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceSessionSnapshot } from './workspace-session'
-import { withoutHostBrowseEditorTabs } from './workspace-session-host-browse-tabs'
 
 export type PersistedUnifiedTabSessionData = Pick<
   WorkspaceSessionState,
@@ -141,7 +140,7 @@ export function buildPersistedUnifiedTabSessionData(
 ): PersistedUnifiedTabSessionData {
   const { sourceTabs, sourceGroups, movedTabs } = editorPlacementsInContentOwners(
     snapshot.openFiles,
-    withoutHostBrowseEditorTabs(snapshot.openFiles, snapshot.unifiedTabsByWorktree),
+    snapshot.unifiedTabsByWorktree,
     snapshot.groupsByWorktree
   )
   const slots = structuredLaunchSlotSignatures()

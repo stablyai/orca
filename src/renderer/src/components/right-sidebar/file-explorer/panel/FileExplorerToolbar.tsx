@@ -98,7 +98,7 @@ export function FileExplorerToolbar({
   )
   const searchLabel = t('auto.components.right.sidebar.SearchQueryRow.queryLabel', 'Search files')
   const hostModeLabel = hostMode.active
-    ? t('fileExplorer.host.returnToProject', 'Return to workspace root')
+    ? t('fileExplorer.host.returnToProject', 'Return to project files')
     : hostMode.available
       ? t('fileExplorer.host.enter', 'Browse host filesystem')
       : t('fileExplorer.host.unavailable', 'Host browsing is not available for this workspace')
