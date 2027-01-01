@@ -23992,7 +23992,7 @@
         "moveContinueUnconfirmed": "Taşımanın ardından bu ajandan devam etmesi istendi ancak devam ettiği doğrulanmadı. Yeni bir mesaj göndermeden önce son yanıtını kontrol edin.",
         "moveContinued": "Ajandan devam etmesi istendi.",
         "moveNotConnected": "Taşımanın ardından bu sohbete yeniden bağlanılamadığı için ajandan devam etmesi istenmedi.",
-        "movedFrom": "Taşındığı yer",
+        "movedFrom": "Şuradan taşındı:",
         "cliUpdatedSendAgain": "{{cli}} güncellendi. Yeniden gönderin.",
         "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın."
       },
