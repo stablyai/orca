@@ -120,7 +120,6 @@ async function callOwnerShow(
         bots: {
           botItems: host,
           records: {
-            departures: { leaving: () => new Set() },
             assertEnabled: () => {},
             list: () => [BOT]
           }
@@ -345,6 +344,7 @@ describe('bots.items.owner.show', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime fake for unary dispatch trace test.
       runtime: {
         parts: {
+          bots: { records: { departures: { leaving: () => new Set() } } },
           host: {
             getRuntimeId: () => 'rt-1'
           },
