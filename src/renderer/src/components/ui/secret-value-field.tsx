@@ -127,6 +127,18 @@ export function SecretValueField({
         )}
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
+        onPaste={(event) => {
+          const { value: shownText, selectionStart, selectionEnd } = event.currentTarget
+          const pasted = event.clipboardData.getData('text')
+          const line = pasted.replace(/^[\r\n]+|[\r\n]+$/g, '')
+          const rest = shownText.slice(0, selectionStart) + shownText.slice(selectionEnd)
+          // A token copied as a whole line stays one line, as in the one-line field.
+          if (line !== pasted && !LINE_BREAK.test(rest + line)) {
+            event.preventDefault()
+            // Unlike setting the value, this keeps the browser's undo.
+            document.execCommand('insertText', false, line)
+          }
+        }}
         onKeyDown={(event) => {
           undoPaste(event)
           if (
