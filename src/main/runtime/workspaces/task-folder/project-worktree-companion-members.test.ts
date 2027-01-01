@@ -410,7 +410,7 @@ describe('cleanupCompanionMembersForWorktree', () => {
 
     // Registered through a link, and unreadable at the moment.
     const alias = `${checkout}-alias`
-    await fs.symlink(worktreesDir, alias)
+    await fs.symlink(worktreesDir, alias, 'junction')
     const registration = path.join(webPath, '.git', 'worktrees', 'helper', 'gitdir')
     const registered = await fs.readFile(registration, 'utf8')
     await fs.writeFile(registration, `${alias}/agents/helper/.git\n`)
@@ -431,7 +431,7 @@ describe('cleanupCompanionMembersForWorktree', () => {
     await fs.rm(gone, { recursive: true })
     const outside = `${checkout}-helper`
     await fs.rename(nested, outside)
-    await fs.symlink(outside, nested)
+    await fs.symlink(outside, nested, 'junction')
     await remove({ force: true })
     await expectRemoved(checkout)
     expect(await fs.readFile(path.join(outside, 'unsaved.txt'), 'utf8')).toBe('only copy')
