@@ -550,6 +550,7 @@ function sentNotes(notes: string): string | undefined {
 it('keeps prose after a path that ends at CJK punctuation, but no file name, profile name or password', () => {
   for (const [notes, expected] of [
     ['打开/Users/ada/app，点击后卡死。', '打开[redacted-path]，点击后卡死。'],
+    ['/Users/ada/app，输入密码后卡死', '[redacted-path]，输入密码后卡死'],
     ['/Users/ada/app、APIキー画面で固まる', '[redacted-path]、APIキー画面で固まる'],
     ['/Users/ada/app、入力トークン：1200で停止', '[redacted-path]、入力トークン：1200で停止'],
     ['/Users/ada/app，암호화 설정 화면에서 멈춤', '[redacted-path]，암호화 설정 화면에서 멈춤'],
@@ -575,6 +576,12 @@ it('keeps prose after a path that ends at CJK punctuation, but no file name, pro
     '/tmp/a\\u002fUsers\\u002f张三，李四',
     '/Users/ada/a.png，password：demo，not-real',
     '/Users/ada/a.png，密码是demo-x1，点击',
+    '/Users/ada/a.png，密码是秘密',
+    '/Users/ada/a.png、パスワードはひみつです',
+    '/Users/ada/a.png，密码」是秘密',
+    '/Users/ada/a.png，密码）demo-x1',
+    '/Users/ada/a.png，密码”，demo-x1',
+    '/Users/ada/a.png，비밀번호는비밀',
     '/Users/ada/a.png、APIキーはdemo-x1です',
     '/Users/ada/a.png，API키는demo-x1',
     '/Users/ada/a.png，암호는demo-x1',

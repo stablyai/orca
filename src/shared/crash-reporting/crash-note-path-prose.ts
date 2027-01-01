@@ -29,6 +29,11 @@ const SECRET_WORD = new RegExp(
   String.raw`${CJK_SECRET_WORD}|api ?(?:\u30ad\u30fc|\ud0a4)|${SECRET_KEY}`,
   'i'
 )
+// The zh, ja or ko word for "is" or "set to" right after a secret word, with its value in any script.
+const SECRET_STATEMENT = new RegExp(
+  String.raw`(?:${SECRET_WORD.source})[${CLOSING_BRACKETS}${CLOSING_QUOTES}]?(?:(?:\u5c31|\u6539|[\u8bbe\u8a2d][\u7f6e\u5b9a]?)?[\u662f\u4e3a\u70ba]|[\u6539\u8bbe\u8a2d]\u6210|[\u306f\u304c\uc740\ub294\uc774\uac00]).`,
+  'i'
+)
 // A short number after the ja or ko word for token is a usage count, as in the main rules.
 const TOKEN_COUNT = new RegExp(
   String.raw`(?<=\u30c8\u30fc\u30af\u30f3|\ud1a0\ud070)[:=\uff1a\uff1d](?:\d{1,3}(?:,\d{3})+|\d{1,5})(?=[\s\u3040-\u9fff\uac00-\ud7a3]|${CJK_VALUE_END}|$)`,
@@ -37,10 +42,15 @@ const TOKEN_COUNT = new RegExp(
 // Or through a later path that an earlier rule already replaced.
 const THROUGH_LAST_EXTENSION = /^.*(?:\.(?:\d*[a-z]|[^\0-\x7f])|\[redacted-path\])/i
 
-/** Also finds a password written without a colon: a secret word with an ASCII letter or digit after it. */
-function mayHoldSecret(prose: string): boolean {
+/** Also finds a password written without a colon: a secret word with an ASCII letter or digit after it, or
+ *  with a word for "is" right after it. A bracket or quote may end `before` right after the secret word. */
+function mayHoldSecret(before: string, prose: string): boolean {
   const throughLastAscii = /^.*[a-z0-9]/i.exec(prose)?.[0] ?? ''
-  return TOKEN_LENGTH_RUN.test(prose) || SECRET_WORD.test(throughLastAscii.slice(0, -1))
+  return (
+    TOKEN_LENGTH_RUN.test(prose) ||
+    SECRET_STATEMENT.test(before + prose) ||
+    (throughLastAscii !== '' && SECRET_WORD.test(before + throughLastAscii.slice(0, -1)))
+  )
 }
 
 /**
@@ -85,7 +95,8 @@ function gluedProseStart(path: string, next: string): number {
   // The word for token stays, so an ASCII letter or digit later on still hides the prose.
   const withoutCounts = (path.slice(proseStart) + next).replace(TOKEN_COUNT, '')
   const prose = withoutCounts.slice(0, withoutCounts.length - next.length)
-  return PATH_WITHOUT_ASSIGNMENT.test(path.slice(0, proseStart) + prose) && !mayHoldSecret(prose)
+  return PATH_WITHOUT_ASSIGNMENT.test(path.slice(0, proseStart) + prose) &&
+    !mayHoldSecret(name.slice(earliest, start), prose)
     ? proseStart
     : -1
 }
