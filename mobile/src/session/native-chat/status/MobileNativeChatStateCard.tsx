@@ -24,6 +24,9 @@ export const MobileNativeChatStateDockContext = createContext<{
   onDismissError?: () => void
 } | null>(null)
 
+/** False while the card above the message box is free for a usage limit, which the chat's row then leaves to it. */
+export const MobileNativeChatStateCardTakenContext = createContext(true)
+
 /** The one card above the message box: a sign, a sentence and what you can do about it. */
 export function MobileNativeChatStateCard({
   icon: Icon,

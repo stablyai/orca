@@ -32,9 +32,9 @@ import {
 } from '../../status/use-mobile-native-chat-usage-limit'
 import {
   MobileNativeChatStateCard,
+  MobileNativeChatStateCardTakenContext,
   MobileNativeChatStateDockContext
 } from '../../status/MobileNativeChatStateCard'
-import { MobileBotPausedContext } from '../../use-mobile-paused-bot'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
 import { failToast } from '../../../../components/feedback/fail-toast'
 import { triggerError } from '../../../../platform/haptics/haptics'
@@ -72,10 +72,10 @@ function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: num
 /** What a usage stop can offer now; `waits` while going on is up to the person and no other state has
  *  the card above the message box, which would leave the limit said nowhere. */
 function useLimitOffer(notice: NativeChatTextBlock | null) {
-  const { usageLimit, openAccounts, openAntigravityAccounts, startFailed } = useContext(
+  const { usageLimit, openAccounts, openAntigravityAccounts } = useContext(
     MobileNativeChatNoticeContext
   )
-  const cardTaken = useContext(MobileBotPausedContext) !== null || startFailed === true
+  const cardTaken = useContext(MobileNativeChatStateCardTakenContext)
   const failure = readWholeAgentSessionFailureFact(notice?.failure)
   const limit = failure?.kind === 'usageLimitReached' ? failure.usageLimit : undefined
   const actions =
@@ -218,7 +218,10 @@ export function MobileNativeChatUsageLimitCard({
   const clockAt = autoOn ? (switchAt ?? shownAt) : shownAt
   const clock = clockAt === undefined ? null : nativeChatUsageLimitClock(clockAt, locale)
   const settable = auto !== null && setAuto !== null && auto.autoContinuePending === null
-  const hasSheet = hasDetails || auto !== null || (continuesItself && switchAccount !== null)
+  // Its row keeps what the card would offer while another state has the card.
+  const continueHere = docked ? null : continueNow
+  const hasSheet =
+    hasDetails || auto !== null || continueHere !== null || (!docked && switchAccount !== null)
   const showSheet = () => {
     setShownSheet(true)
     sheet.show()
@@ -277,9 +280,15 @@ export function MobileNativeChatUsageLimitCard({
           title={title}
           subtitle={refused ?? meta ?? undefined}
         >
-          {auto || switchAccount ? (
+          {continueHere || auto || switchAccount ? (
             <MobileNativeChatSheetGroups>
               <ListGroup>
+                {continueHere ? (
+                  <ListRow
+                    title={t('common.continue', 'Continue')}
+                    onPress={() => sheet.close(continueHere)}
+                  />
+                ) : null}
                 {auto ? (
                   <ListRow
                     title={

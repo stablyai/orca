@@ -8,6 +8,7 @@ import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileNativeChatOfflineQueue as Queue } from '../../composer/delivery/use-mobile-native-chat-offline-sends'
+import type { MobileNativeChatHostOutage } from '../../status/mobile-native-chat-host-outage'
 import { MobileNativeChatQueuedMessages } from './MobileNativeChatQueuedMessages'
 import { MobileNativeChatNoticeContext } from '../../transcript/notices/mobile-native-chat-notice-context'
 
@@ -18,20 +19,20 @@ export function MobileNativeChatOfflineQueue({
   queue,
   agent,
   sessionId,
-  told
+  hostOutage
 }: {
   queue: Queue
   agent?: string | null
   sessionId: string | null
-  /** The card under it says when these send. */
-  told: boolean
+  /** What the card under it says, which can be when these send. */
+  hostOutage?: MobileNativeChatHostOutage | null
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
   const member = isBotGroupMemberSession(sessionId)
   const { ready } = queue
-  const waits = queue.composerLock.offline && !told
+  const waits = queue.composerLock.offline && !hostOutage?.tellsSends
   const cards = useMemo(() => {
     let prior = agent ?? undefined
     let pausedAhead = false

@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { AlertCircle, Clock, CloudOff, Pause } from 'lucide-react-native'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
@@ -12,27 +12,53 @@ import { MobileBotPausedContext } from '../use-mobile-paused-bot'
 import type { MobileNativeChatHostOutage } from './mobile-native-chat-host-outage'
 import {
   MobileNativeChatStateCard,
+  MobileNativeChatStateCardTakenContext,
   MobileNativeChatStateDockContext
 } from './MobileNativeChatStateCard'
+
+type Notices = {
+  lockReason: MobileNativeChatInputLockReason | null
+  waitingText?: string
+  hostOutage: MobileNativeChatHostOutage | null
+  startFailure?: NativeChatMessage | null
+}
+
+/** The outage the card says: one that leaves the message box as it is isn't shown. */
+function shownOutage({ lockReason, hostOutage }: Notices): MobileNativeChatHostOutage | null {
+  return lockReason === 'disconnected' || lockReason === 'unreachable' || hostOutage?.holdsSends
+    ? hostOutage
+    : null
+}
+
+/** Tells the chat's usage limit whether a state that goes before it has the card. */
+export function MobileNativeChatStateCardTurn({
+  children,
+  ...notices
+}: Notices & { children: ReactNode }): React.JSX.Element {
+  const pausedBot = useContext(MobileBotPausedContext)
+  const taken =
+    shownOutage(notices) !== null ||
+    (notices.lockReason === 'waiting' && Boolean(notices.waitingText)) ||
+    pausedBot !== null ||
+    Boolean(notices.startFailure)
+  return (
+    <MobileNativeChatStateCardTakenContext value={taken}>
+      {children}
+    </MobileNativeChatStateCardTakenContext>
+  )
+}
 
 const NO_MESSAGES: readonly NativeChatMessage[] = []
 
 /** The one thing the chat says above its message box, the first that applies. */
 export function MobileNativeChatComposerNotices({
-  lockReason,
-  waitingText,
-  hostOutage,
   messages = NO_MESSAGES,
-  startFailure = null,
   error = null,
   onDismissError,
-  onSendAgain
-}: {
-  lockReason: MobileNativeChatInputLockReason | null
-  waitingText?: string
-  hostOutage: MobileNativeChatHostOutage | null
+  onSendAgain,
+  ...notices
+}: Notices & {
   messages?: readonly NativeChatMessage[]
-  startFailure?: NativeChatMessage | null
   error?: string | null
   onDismissError?: () => void
   /** Sends the draft a failed send handed back. */
@@ -42,11 +68,9 @@ export function MobileNativeChatComposerNotices({
   const fontScale = useNativeChatFontScale()
   const pausedBot = useContext(MobileBotPausedContext)
   const offeredLimit = useMobileNativeChatOfferedLimitRow(messages)
-  const outage =
-    lockReason === 'disconnected' || lockReason === 'unreachable' || hostOutage?.holdsSends
-      ? hostOutage
-      : null
-  const row = startFailure ?? offeredLimit
+  const { lockReason, waitingText } = notices
+  const outage = shownOutage(notices)
+  const row = notices.startFailure ?? offeredLimit
   const card = outage ? (
     <MobileNativeChatStateCard
       icon={outage.icon ?? CloudOff}

@@ -19,8 +19,6 @@ export type MobileNativeChatNoticeView = {
   onRunInTerminal?: (command: string) => void
   /** The usage-limit row the person can act on; null when none can be. */
   usageLimit?: MobileNativeChatUsageLimit | null
-  /** The card above the message box says a failed start. */
-  startFailed?: boolean
   /** Opens the accounts of the host that runs this chat; absent when the phone can't reach them. */
   openAccounts?: () => void
   /** Signs the chat's managed account in again on its host; absent where the phone can't. */
