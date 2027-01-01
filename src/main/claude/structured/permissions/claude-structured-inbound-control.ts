@@ -57,10 +57,12 @@ type ClaudePermissionCallbackDeps = {
 /** Questions and plan approval need the user's answer, not a permission; Full access never answers them. */
 const USER_ANSWERED_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode'])
 
-/** The SDK forwards the CLI's flag for tools whose card is the person's answer, though its type omits it. */
+/** A call auto mode could not check, or a tool whose card is the person's answer (the SDK forwards
+ *  that flag, though its type omits it). */
 function needsUserAnswer(toolName: string, options: Parameters<CanUseTool>[2]): boolean {
   return (
     USER_ANSWERED_TOOLS.has(toolName) ||
+    options.autoModeUnchecked === true ||
     ('requiresUserInteraction' in options && options.requiresUserInteraction === true)
   )
 }

@@ -31,7 +31,8 @@ export function claudePermissionPresentation(
   const matchedRuleContent = presentationText(options.matchedAskRule?.ruleContent)
   // The SDK passes it at runtime without declaring it: one-tap answers must not be offered.
   const personOnly =
-    'requiresUserInteraction' in options && options.requiresUserInteraction === true
+    options.autoModeUnchecked === true ||
+    ('requiresUserInteraction' in options && options.requiresUserInteraction === true)
   return {
     ...(title ? { title } : {}),
     ...(displayName ? { displayName } : {}),
@@ -47,7 +48,8 @@ export function claudePermissionPresentation(
           }
         }
       : {}),
-    ...(personOnly ? { personOnly: true } : {})
+    ...(personOnly ? { personOnly: true } : {}),
+    ...(options.autoModeUnchecked ? { allowsOnceOnly: true } : {})
   }
 }
 
