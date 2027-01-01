@@ -129,6 +129,13 @@ function withinBotBudget(bot: ConnectorBot): ConnectorBot {
   return { ...bot, sharedAppWorkspaces: workspaces }
 }
 
+type ConnectorBotPeople = {
+  /** The team a bot is shared with everyone of; absent when it isn't, or that can't be read. */
+  everyoneOf?: (botId: string) => string | undefined
+  /** Whether somebody is a Member of a shared bot, with or without a team. */
+  someMember?: (botId: string) => boolean
+}
+
 /**
  * The bots on this machine as a hello lists them, cut to the contract's caps so one never voids the hello.
  * A bot on GitHub is there in each of the account's installations but those its owner removed.
@@ -144,10 +151,7 @@ export function connectorBots(
   purposeOf: (botId: string) => string | undefined = () => undefined,
   /** Whether a shared bot's Google works (`ConnectorBotGoogle`); absent, its card names none. */
   googleWorks: (botId: string) => boolean = () => false,
-  /** The team a bot is shared with everyone of; absent when it isn't, or that can't be read. */
-  everyoneOf: (botId: string) => string | undefined = () => undefined,
-  /** Whether somebody is a Member of a shared bot, with or without a team. */
-  someMember: (botId: string) => boolean = () => false
+  { everyoneOf, someMember }: ConnectorBotPeople = {}
 ): ConnectorBot[] {
   const {
     maxHelloBots,
@@ -310,9 +314,13 @@ export function connectorBots(
         ...teamsCompanies(bot)
       ],
       ...sharedWith(bot.shares),
-      ...everyoneField(bot, everyoneOf(bot.id)),
+      ...everyoneField(bot, everyoneOf?.(bot.id)),
       ...purposeField(purposeOf(bot.id)),
-      ...cardField(bot, googleWorks(bot.id), everyoneOf(bot.id) !== undefined || someMember(bot.id))
+      ...cardField(
+        bot,
+        googleWorks(bot.id),
+        everyoneOf?.(bot.id) !== undefined || someMember?.(bot.id) === true
+      )
     }))
     .map(withinBotBudget)
 }

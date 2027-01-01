@@ -177,8 +177,10 @@ export function createConnectorCloud({
           features,
           (botId) => purposes.of(botId),
           (botId) => google.works(botId),
-          (botId) => toldTeamOf(shareRoles, botId),
-          (botId) => isBotLevelsReleased() && shareRoles.someMember(botId)
+          {
+            everyoneOf: (botId) => toldTeamOf(shareRoles, botId),
+            someMember: (botId) => isBotLevelsReleased() && shareRoles.someMember(botId)
+          }
         )
     }
   }
