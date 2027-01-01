@@ -1,7 +1,7 @@
 import { MessageSquare, SquareTerminal } from 'lucide-react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
-import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
+import { chatUnavailableLabel, entrySetupLabel } from '../launch-menu/agent-menu-row-presentation'
 import {
   agentPickerButtonOrder,
   type AgentPickerEntry,

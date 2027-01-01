@@ -7,9 +7,9 @@ import type {
   AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
 import { switchSurface } from './agent-model-own-draft'
-import type { AgentPickerChoice } from './agent-picker-search-rows'
-import type { AgentModelPickerRow } from './AgentModelPickerSection'
-import { AgentModelPickerSetup } from './AgentModelPickerSetup'
+import type { AgentPickerChoice } from '../agent-picker-search-rows'
+import type { AgentModelPickerRow } from '../AgentModelPickerSection'
+import { AgentModelPickerSetup } from '../AgentModelPickerSetup'
 
 /** The row the card is for. */
 export function agentModelCardRow(

@@ -1,9 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { AgentDefaultArgsInput } from './launch-settings/AgentLaunchDefaultsEditor'
-import { AgentPermissionMenu } from './launch-settings/AgentPermissionMenu'
-import { agentModelChoiceChips } from './launch-settings/agent-model-choice-chips'
-import { agentLaunchSetupState } from './agent-launch-setup-state'
+import { AgentDefaultArgsInput } from '../launch-settings/AgentLaunchDefaultsEditor'
+import { AgentPermissionMenu } from '../launch-settings/AgentPermissionMenu'
+import { agentModelChoiceChips } from '../launch-settings/agent-model-choice-chips'
+import { agentLaunchSetupState } from '../agent-launch-setup-state'
 import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import { agentPickerPanelArguments } from '#shared/agent-launch/picker/agent-launch-picker-arguments'
 import {

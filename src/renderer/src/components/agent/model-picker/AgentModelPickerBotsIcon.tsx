@@ -1,4 +1,4 @@
-import type { AgentPickerChoice } from './agent-picker-search-rows'
+import type { AgentPickerChoice } from '../agent-picker-search-rows'
 
 /** The first two bots' faces, as the rail's place for all of them. */
 export function AgentModelPickerBotsIcon({

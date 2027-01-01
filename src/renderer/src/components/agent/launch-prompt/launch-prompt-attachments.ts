@@ -15,7 +15,7 @@ import {
   nativeChatAttachmentOwnerChangedNotice,
   nativeChatLocalAttachmentUnsupportedNotice,
   nativeChatAttachFailedNotice
-} from '../native-chat/attachments/intake/native-chat-attachment-notices'
+} from '../../native-chat/attachments/intake/native-chat-attachment-notices'
 import { basename } from '@/lib/path'
 
 type Input = { text: string; attachments: readonly NativeChatComposerImageAttachment[] }
