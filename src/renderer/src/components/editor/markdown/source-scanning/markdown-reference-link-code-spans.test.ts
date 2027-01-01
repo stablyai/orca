@@ -11,10 +11,11 @@ it('keeps reference-looking inline code literal while expanding adjacent prose r
   )
 })
 
-it('keeps a route parameter in a link destination when the same label is a reference in prose', () => {
-  const source = 'Open [Page](app/users/[id]/page.tsx) and [id] for details.\n\n[id]: /guide/ids\n'
+it('protects a route parameter only inside a matched link destination', () => {
+  const source =
+    'Open [Page](app/users/[id]/page.tsx). Use ](path "[id]") and [id].\n\n[id]: /guide/ids\n'
   expect(encodeRawMarkdownHtmlForRichEditor(source, createRichMarkdownEditorCodec())).toBe(
-    'Open [Page](app/users/[id]/page.tsx) and [id](/guide/ids) for details.\n\n'
+    'Open [Page](app/users/[id]/page.tsx). Use ](path "[id](/guide/ids)") and [id](/guide/ids).\n\n'
   )
 })
 

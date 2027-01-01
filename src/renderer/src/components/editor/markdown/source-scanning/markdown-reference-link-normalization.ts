@@ -245,7 +245,8 @@ function replaceReferenceLinks(
   let index = 0
   const fencedRanges = getMarkdownFenceRanges(markdown)
   const isInsideFence = createMarkdownFenceRangeCursor(fencedRanges)
-  const codeSpans = createMarkdownCodeSpanScanner(markdown)
+  const blockStarts = new Set<number>()
+  const codeSpans = createMarkdownCodeSpanScanner(markdown, blockStarts)
   const findInlineHtmlEnd = createInlineHtmlEndFinder(markdown)
   let tableRowStarts: Set<number> | null = null
   const getTableRowStarts = (): Set<number> =>
@@ -255,12 +256,21 @@ function replaceReferenceLinks(
     ))
   // Backticks and brackets in inline HTML or a link target cannot open code spans or references.
   let literalEnd = 0
+  let openBrackets = 0
 
   while (index < markdown.length) {
     const char = markdown[index]
+    // Link labels cannot cross an inline block or table cell.
+    if (openBrackets && blockStarts.has(index)) {
+      openBrackets = 0
+    }
     const canStartInline = !isInsideFence(index) && index >= literalEnd
-    if (canStartInline && (char === '<' || char === ']') && !isEscaped(markdown, index)) {
+    if (canStartInline && char === '<' && !isEscaped(markdown, index)) {
       literalEnd = findInlineHtmlEnd(index) ?? findLinkTargetEnd(markdown, index) ?? index
+    }
+    if (canStartInline && char === ']' && openBrackets && !isEscaped(markdown, index)) {
+      openBrackets -= 1
+      literalEnd = findLinkTargetEnd(markdown, index) ?? index
     }
     if (canStartInline && char === '`') {
       const spanEnd = codeSpans.findSpanEnd(index) ?? skipMarkdownBacktickRun(markdown, index)
@@ -283,12 +293,6 @@ function replaceReferenceLinks(
 
     const text = markdown.slice(index + 1, closingTextIndex)
     const afterText = markdown[closingTextIndex + 1]
-    if (afterText === '(') {
-      result += markdown[index]
-      index += 1
-      continue
-    }
-
     if (afterText === '[') {
       const closingLabelIndex = findClosingBracket(markdown, closingTextIndex + 2)
       if (closingLabelIndex !== -1) {
@@ -302,7 +306,7 @@ function replaceReferenceLinks(
           continue
         }
       }
-    } else {
+    } else if (afterText !== '(') {
       const label = normalizeReferenceLabel(text)
       const definition = definitions.get(label)
       if (
@@ -316,6 +320,7 @@ function replaceReferenceLinks(
       }
     }
 
+    openBrackets += 1
     result += markdown[index]
     index += 1
   }
