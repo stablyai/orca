@@ -174,14 +174,17 @@ export function SharedBotRowMenuFooter({ bot }: { bot: Bot }): React.JSX.Element
   const t = useTranslate()
   const host = useSharedBotHostOf(bot.hostId)
   return host?.ownerLeft ? (
-    <ContextMenuItem
-      onSelect={() =>
-        void window.api.sharedBotHosts.removeEnded?.({ environmentId: host.environmentId })
-      }
-    >
-      <Trash2 className="size-3.5" />
-      {t('bots.sharedAgents.removeEnded', 'Remove {{bot}}', { bot: bot.name })}
-    </ContextMenuItem>
+    <>
+      <ContextMenuSeparator />
+      <ContextMenuItem
+        onSelect={() =>
+          void window.api.sharedBotHosts.removeEnded?.({ environmentId: host.environmentId })
+        }
+      >
+        <Trash2 className="size-3.5" />
+        {t('bots.sharedAgents.removeEnded', 'Remove {{bot}}', { bot: bot.name })}
+      </ContextMenuItem>
+    </>
   ) : null
 }
 
