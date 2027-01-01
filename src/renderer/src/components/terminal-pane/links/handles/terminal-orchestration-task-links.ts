@@ -15,8 +15,9 @@ export function extractOrchestrationTaskLinks(lineText: string): ParsedOrchestra
   return extractPrefixedTokenLinks(
     lineText,
     ORCHESTRATION_TASK_PREFIX,
-    MAX_ORCHESTRATION_TASK_TOKEN_LENGTH - ORCHESTRATION_TASK_PREFIX.length
-  ).map(({ token, startIndex, endIndex }) => ({ taskId: token, startIndex, endIndex }))
+    MAX_ORCHESTRATION_TASK_TOKEN_LENGTH - ORCHESTRATION_TASK_PREFIX.length,
+    (taskId, startIndex, endIndex) => ({ taskId, startIndex, endIndex })
+  )
 }
 
 export async function focusRuntimeOrchestrationTask(

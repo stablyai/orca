@@ -13,10 +13,7 @@ export function extractTerminalHandleLinks(lineText: string): ParsedTerminalHand
   return extractPrefixedTokenLinks(
     lineText,
     TERMINAL_HANDLE_PREFIX,
-    MAX_TERMINAL_HANDLE_BODY_LENGTH
-  ).map((link) => ({
-    handle: link.token,
-    startIndex: link.startIndex,
-    endIndex: link.endIndex
-  }))
+    MAX_TERMINAL_HANDLE_BODY_LENGTH,
+    (handle, startIndex, endIndex) => ({ handle, startIndex, endIndex })
+  )
 }

@@ -1,16 +1,17 @@
 const TOKEN_CHAR = /[A-Za-z0-9_-]/
 
 /** Finds ids such as `term_…` that stand alone in a line, up to a length. */
-export function extractPrefixedTokenLinks(
+export function extractPrefixedTokenLinks<Link>(
   lineText: string,
   prefix: string,
-  maxBodyLength: number
-): { token: string; startIndex: number; endIndex: number }[] {
+  maxBodyLength: number,
+  toLink: (token: string, startIndex: number, endIndex: number) => Link
+): Link[] {
   if (!lineText.includes(prefix)) {
     return []
   }
 
-  const links: { token: string; startIndex: number; endIndex: number }[] = []
+  const links: Link[] = []
   let searchStart = 0
   while (searchStart < lineText.length) {
     const startIndex = lineText.indexOf(prefix, searchStart)
@@ -33,7 +34,7 @@ export function extractPrefixedTokenLinks(
     ) {
       continue
     }
-    links.push({ token, startIndex, endIndex: tokenEnd })
+    links.push(toLink(token, startIndex, tokenEnd))
   }
   return links
 }

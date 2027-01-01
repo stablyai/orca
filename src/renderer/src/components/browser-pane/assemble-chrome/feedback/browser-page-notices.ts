@@ -4,7 +4,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 type BrowserPageNotices<Notice> = {
   get: (browserPageId: string) => Notice | null
   set: (browserPageId: string, notice: Notice | null) => void
-  pageIds: () => string[]
+  pageIds: () => Iterable<string>
   clear: () => void
   subscribe: (browserPageId: string, listener: () => void) => () => void
 }
@@ -14,7 +14,11 @@ export function createBrowserPageNotices<Notice>(): BrowserPageNotices<Notice> {
   const listenersByPageId = new Map<string, Set<() => void>>()
 
   const notifyPage = (browserPageId: string): void => {
-    for (const listener of listenersByPageId.get(browserPageId) ?? []) {
+    const listeners = listenersByPageId.get(browserPageId)
+    if (!listeners) {
+      return
+    }
+    for (const listener of listeners) {
       listener()
     }
   }
@@ -29,11 +33,16 @@ export function createBrowserPageNotices<Notice>(): BrowserPageNotices<Notice> {
       }
       notifyPage(browserPageId)
     },
-    pageIds: () => [...noticesByPageId.keys()],
+    pageIds: () => noticesByPageId.keys(),
     clear: () => {
+      if (noticesByPageId.size === 0) {
+        return
+      }
       const pageIds = [...noticesByPageId.keys()]
       noticesByPageId.clear()
-      pageIds.forEach(notifyPage)
+      for (const pageId of pageIds) {
+        notifyPage(pageId)
+      }
     },
     subscribe: (browserPageId, listener) => {
       let bucket = listenersByPageId.get(browserPageId)

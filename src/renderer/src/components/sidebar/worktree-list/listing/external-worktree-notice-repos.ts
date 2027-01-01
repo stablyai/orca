@@ -4,14 +4,13 @@ import {
 } from '#shared/execution-host/execution-host'
 import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
 import {
-  getRepoHostIdentity,
-  getRepoHostIdentityForParts
+  getRepoHostIdentityForParts,
+  type HostScopedRepoKey
 } from '#shared/repository/repo-host-identity'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import type { Repo, WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
-import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 
 export type ExternalWorktreeNoticeArgs = {
   repos: readonly Repo[]
@@ -23,10 +22,10 @@ export type ExternalWorktreeNoticeArgs = {
   visibilityDefaultsByHost?: Partial<Record<ExecutionHostId, WorktreeVisibilityDefaults | null>>
 }
 
-/** The listed git projects that may show a notice about worktrees made outside Orca. */
-export function listExternalWorktreeNoticeRepos(
+/** Whether a listed project may show a notice about worktrees made outside Orca. */
+export function createExternalWorktreeNoticeFilter(
   args: ExternalWorktreeNoticeArgs
-): { repo: Repo; repoKey: string; visibilityDefaults: WorktreeVisibilityDefaults | undefined }[] {
+): (repo: Repo, repoKey: HostScopedRepoKey) => boolean {
   const visibleRepoKeys = args.visibleWorktrees
     ? new Set(
         args.visibleWorktrees.map((worktree) =>
@@ -38,22 +37,10 @@ export function listExternalWorktreeNoticeRepos(
       )
     : null
   const filterRepoIds = args.filterRepoIds?.length ? new Set(args.filterRepoIds) : null
-  return args.repos
-    .filter(
-      (repo) =>
-        (!filterRepoIds || filterRepoIds.has(repo.id)) &&
-        (!visibleRepoKeys || visibleRepoKeys.has(getRepoHostIdentity(repo))) &&
-        isGitRepoKind(repo) &&
-        // A hidden project draws nothing in the sidebar, notices included.
-        !isRepoHiddenFromProjects(repo)
-    )
-    .map((repo) => ({
-      repo,
-      repoKey: getRepoHostIdentity(repo),
-      visibilityDefaults: getRepoOwnerWorktreeVisibilityDefaults(
-        repo,
-        args.settings,
-        args.visibilityDefaultsByHost ?? {}
-      )
-    }))
+  return (repo, repoKey) =>
+    (!filterRepoIds || filterRepoIds.has(repo.id)) &&
+    (!visibleRepoKeys || visibleRepoKeys.has(repoKey)) &&
+    isGitRepoKind(repo) &&
+    // A hidden project draws nothing in the sidebar, notices included.
+    !isRepoHiddenFromProjects(repo)
 }

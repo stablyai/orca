@@ -1,8 +1,10 @@
 import { detectedWorktreesForNotice } from './external-worktree-notice-owner'
 import {
-  listExternalWorktreeNoticeRepos,
+  createExternalWorktreeNoticeFilter,
   type ExternalWorktreeNoticeArgs
 } from './external-worktree-notice-repos'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import { getRepoOwnerWorktreeVisibilityDefaults } from '@/store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 import {
   getNewExternalWorktreeInboxWorktrees,
   shouldOfferNewExternalWorktreeInbox
@@ -12,8 +14,18 @@ import type { NewExternalWorktreesInboxCandidate } from '#shared/sidebar-list/ro
 export function buildNewExternalWorktreesInboxCandidates(
   args: ExternalWorktreeNoticeArgs
 ): Map<string, NewExternalWorktreesInboxCandidate> {
+  const mayShowNotice = createExternalWorktreeNoticeFilter(args)
   const candidates = new Map<string, NewExternalWorktreesInboxCandidate>()
-  for (const { repo, repoKey, visibilityDefaults } of listExternalWorktreeNoticeRepos(args)) {
+  for (const repo of args.repos) {
+    const repoKey = getRepoHostIdentity(repo)
+    if (!mayShowNotice(repo, repoKey)) {
+      continue
+    }
+    const visibilityDefaults = getRepoOwnerWorktreeVisibilityDefaults(
+      repo,
+      args.settings,
+      args.visibilityDefaultsByHost ?? {}
+    )
     if (!shouldOfferNewExternalWorktreeInbox(repo, visibilityDefaults)) {
       continue
     }

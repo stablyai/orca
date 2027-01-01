@@ -1,9 +1,11 @@
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { detectedWorktreesForNotice } from './external-worktree-notice-owner'
 import {
-  listExternalWorktreeNoticeRepos,
+  createExternalWorktreeNoticeFilter,
   type ExternalWorktreeNoticeArgs
 } from './external-worktree-notice-repos'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import { getRepoOwnerWorktreeVisibilityDefaults } from '@/store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '#shared/worktree/visibility/external-worktree-inbox'
 import {
@@ -29,15 +31,24 @@ export function getExternalWorktreeNoticeFilterRepoIds(
 export function buildImportedWorktreesCardCandidates(
   args: ExternalWorktreeNoticeArgs & { forceVisibleRepoIds?: ReadonlySet<string> }
 ): Map<string, ImportedWorktreesCardCandidate> {
+  const mayShowNotice = createExternalWorktreeNoticeFilter(args)
   const candidates = new Map<string, ImportedWorktreesCardCandidate>()
-  for (const { repo, repoKey, visibilityDefaults } of listExternalWorktreeNoticeRepos(args)) {
+  for (const repo of args.repos) {
+    const repoKey = getRepoHostIdentity(repo)
+    if (!mayShowNotice(repo, repoKey)) {
+      continue
+    }
     if (typeof repo.externalWorktreeVisibilityPromptDismissedAt === 'number') {
       continue
     }
     const visibility = effectiveExternalWorktreeVisibility(
       repo,
       isLegacyRepoForExternalWorktreeVisibility(repo),
-      visibilityDefaults
+      getRepoOwnerWorktreeVisibilityDefaults(
+        repo,
+        args.settings,
+        args.visibilityDefaultsByHost ?? {}
+      )
     )
     if (visibility !== 'hide' && !args.forceVisibleRepoIds?.has(repoKey)) {
       continue
