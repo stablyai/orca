@@ -1,39 +1,60 @@
-# SCRATCH, never merged: the host lock's own commands on disks that are really full
-name: scratch lock disks
+# SCRATCH, never merged: one winner per host lock, and the lock's own commands on disks that are really full
+name: scratch lock winners
 on: { push: { branches: [nwparker/scratch-lock-disks] } }
 permissions: { contents: read }
 jobs:
   disks:
-    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest, windows-latest] } }
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v6
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, sparse-checkout: lab/lock }
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y -qq busybox dash zsh ksh >/dev/null; mkdir -p /tmp/c /tmp/labd; bad=0; cp lab/lock/linux/* /tmp/c/
           dd if=/dev/zero of=/tmp/e.img bs=1M count=8 status=none; mkfs.ext4 -q -m 0 /tmp/e.img
-          for fs in tmpfs ext4; do for sh in dash bash "busybox sh" ksh; do
+          for fs in tmpfs ext4; do for sh in dash bash "busybox sh" ksh zsh; do
             if [ $fs = tmpfs ]; then sudo mount -t tmpfs -o size=256k,uid=$(id -u) tmpfs /tmp/labd; else sudo mount -o loop /tmp/e.img /tmp/labd; sudo chown $(id -u) /tmp/labd; fi
             echo "== $fs"; bash lab/lock/posix.sh /tmp/labd /tmp/c $sh || bad=1; sudo umount /tmp/labd; done; done; exit $bad
       - if: runner.os == 'macOS'
         run: |
           mkdir -p /tmp/c; hdiutil create -size 4m -fs HFS+ -volname lab -attach /tmp/l.dmg >/dev/null; bad=0; cp lab/lock/darwin/* /tmp/c/
           for sh in "/bin/sh" "/bin/bash" "/bin/zsh" "/bin/dash"; do bash lab/lock/posix.sh /Volumes/lab /tmp/c $sh || bad=1; done; exit $bad
-      - if: runner.os == 'Windows'
-        run: mkdir -p out; cp lab/lock/win32/* out/; powershell.exe -NoProfile -ExecutionPolicy Bypass -File lab/lock/windows.ps1
-  race:
+  rounds:
+    name: ${{ matrix.sys }} ${{ matrix.case }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - { sys: ubuntu, case: fresh }
+          - { sys: ubuntu, case: takeover }
+          - { sys: ubuntu, case: mixed }
+          - { sys: 'debian:12', case: fresh }
+          - { sys: 'debian:12', case: takeover }
+          - { sys: 'alpine:3.22', case: fresh }
+          - { sys: 'alpine:3.22', case: takeover }
+          - { sys: shells, case: extra }
+    env: { SYS: '${{ matrix.sys }}', CASE: '${{ matrix.case }}' }
     steps:
       - uses: actions/checkout@v6
-        with: { persist-credentials: false }
+        with: { persist-credentials: false, sparse-checkout: lab/lock }
       - run: |
-          sudo apt-get install -y -qq busybox dash >/dev/null; . /etc/os-release; echo "$PRETTY_NAME"; mkdir --version | head -1
-          df -T /tmp | tail -1
-          all() { for c in old/bare old/create linux/create; do bash lab/lock/race.sh lab/lock/$c 1500 dash 20; done; }
-          echo "== as it comes"; all
-          d=$(mktemp -d); printf '#!/bin/sh\nexec busybox mkdir "$@"\n' > $d/mkdir; chmod +x $d/mkdir; echo "== busybox mkdir instead"; PATH=$d:$PATH all
-          ls /usr/bin/gnumkdir /usr/lib/cargo/bin/coreutils 2>/dev/null | head; if command -v gnumkdir; then g=$(mktemp -d); ln -s $(command -v gnumkdir) $g/mkdir; echo "== GNU mkdir instead"; PATH=$g:$PATH all; fi
+          set -euo pipefail; mkdir -p ~/disk; df -T ~/disk | tail -1 | grep -qw ext4
+          F=fix=lab/lock/linux
+          if [ "$SYS" = ubuntu ]; then
+            grep -q 'VERSION_ID="26.04"' /etc/os-release; mkdir --version | grep -q uutils
+            SH=sh bash lab/lock/winners.sh ~/disk 5000 $CASE main=lab/lock/main $F
+          elif [ "$SYS" = shells ]; then
+            sudo apt-get install -y -qq busybox dash zsh ksh dosfstools >/dev/null; bad=0; grep -q 'VERSION_ID="26.04"' /etc/os-release
+            for sh in bash ksh zsh "busybox sh"; do for c in fresh takeover; do SH="$sh" bash lab/lock/winners.sh ~/disk 1000 $c $F || bad=1; done; done
+            dd if=/dev/zero of=/tmp/f.img bs=1M count=64 status=none; mkfs.vfat /tmp/f.img >/dev/null; mkdir /tmp/fat; sudo mount -o loop,uid=$(id -u) /tmp/f.img /tmp/fat
+            touch /tmp/fat/a; if ln /tmp/fat/a /tmp/fat/b 2>/dev/null; then echo "VOID: hard links work here"; exit 1; fi; rm -f /tmp/fat/a
+            for c in fresh takeover; do SH=sh bash lab/lock/winners.sh /tmp/fat 1000 $c $F || bad=1; done; exit $bad
+          else
+            docker run --rm -v "$PWD:/lab:ro" -v "$HOME/disk:/disk" -w /lab "$SYS" sh -c "command -v bash >/dev/null || apk add -q bash; mkdir --version 2>&1 | head -1; SH=sh bash lab/lock/winners.sh /disk 5000 $CASE $F"
+          fi
