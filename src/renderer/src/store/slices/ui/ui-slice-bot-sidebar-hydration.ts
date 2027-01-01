@@ -20,6 +20,7 @@ export function hydrateBotSidebarState(
   UISlice,
   | 'hideBotCreatedWorkspaces'
   | 'botSidebarView'
+  | 'syncedBotSidebarView'
   | 'botChatFolds'
   | 'botGroupItemsEverywhere'
   | 'botItemActivityMarks'
@@ -30,9 +31,11 @@ export function hydrateBotSidebarState(
   | 'sidebarProjectsFirst'
   | 'sidebarThreadsPosition'
 > {
+  const botSidebarView = normalizeBotSidebarView(ui.botSidebarView)
   return {
     hideBotCreatedWorkspaces: ui.hideBotCreatedWorkspaces !== false,
-    botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
+    botSidebarView,
+    syncedBotSidebarView: botSidebarView,
     botChatFolds: normalizeBotChatFolds(ui.botChatFolds),
     botGroupItemsEverywhere: normalizeBotGroupItemsEverywhere(ui.botGroupItemsEverywhere),
     botItemActivityMarks: hydrateBotItemActivityMarks(ui.botItemActivityMarks, localMarks),

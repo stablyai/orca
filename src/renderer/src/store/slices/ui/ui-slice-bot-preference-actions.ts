@@ -23,23 +23,14 @@ export function createUiBotPreferenceActions(set: AppStoreSet, get: AppStoreGet)
     },
     botSidebarView: DEFAULT_BOT_SIDEBAR_VIEW,
     sleepingBotsRevealed: false,
-    botSidebarViewWritesInFlight: 0,
+    syncedBotSidebarView: DEFAULT_BOT_SIDEBAR_VIEW,
     setSleepingBotsRevealed: (revealed) => set({ sleepingBotsRevealed: revealed }),
     setBotSidebarView: (patch) => {
       const botSidebarView = { ...get().botSidebarView, ...patch }
       const hidesSleeping =
         patch.hidePausedBots || patch.hideSleepingBots || patch.hideSleepingWorkers
-      set((s) => ({
-        botSidebarView,
-        botSidebarViewWritesInFlight: s.botSidebarViewWritesInFlight + 1,
-        ...(hidesSleeping ? { sleepingBotsRevealed: false } : {})
-      }))
-      window.api.ui
-        .set({ botSidebarView })
-        .catch(console.error)
-        .finally(() =>
-          set((s) => ({ botSidebarViewWritesInFlight: s.botSidebarViewWritesInFlight - 1 }))
-        )
+      set(hidesSleeping ? { botSidebarView, sleepingBotsRevealed: false } : { botSidebarView })
+      window.api.ui.set({ botSidebarView }).catch(console.error)
     },
     botsVisibleHostIds: null,
     setBotsVisibleHostIds: (ids) => {

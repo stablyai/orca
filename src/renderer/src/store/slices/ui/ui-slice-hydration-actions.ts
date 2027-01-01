@@ -245,7 +245,8 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
         if (
           s.sleepingBotsRevealed &&
           (!hydrated.showSleepingWorkspaces ||
-            (s.botSidebarViewWritesInFlight === 0 &&
+            // Both views: a stale sync repeats the last one, and this window's own write is not news.
+            (turnsOnSleepingBotFilter(s.syncedBotSidebarView, hydrated.botSidebarView) &&
               turnsOnSleepingBotFilter(s.botSidebarView, hydrated.botSidebarView)))
         ) {
           Object.assign(hydrated, { sleepingBotsRevealed: false })
