@@ -37,6 +37,11 @@ export type WorkspaceVisibleTabType =
   | 'simulator'
 export type CtrlTabOrderMode = 'mru' | 'sequential'
 
+export type WorkspaceTabSettings = {
+  /** Show a full tab strip on several rows instead of scrolling it sideways. Off by default. */
+  wrapWorkspaceTabs?: boolean
+}
+
 /** What each tab kind is, in one place, so a new kind must state every trait. */
 export const TAB_CONTENT_TRAITS: Record<
   TabContentType,

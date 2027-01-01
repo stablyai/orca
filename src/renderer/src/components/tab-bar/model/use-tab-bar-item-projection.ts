@@ -57,6 +57,7 @@ export function useTabBarItemProjection({
     agentSessionTabs,
     tabBarOrder,
     hoveredTabInsertion,
+    wrapTabs,
     activeTabId,
     activeFileId,
     activeBrowserTabId,
@@ -146,8 +147,8 @@ export function useTabBarItemProjection({
   const activeIndicator =
     hoveredTabInsertion?.groupId === resolvedGroupId ? hoveredTabInsertion : null
   const dropIndicatorByVisibleId = useMemo(
-    () => buildTabDropIndicators(orderedItems, activeIndicator),
-    [activeIndicator, orderedItems]
+    () => buildTabDropIndicators(orderedItems, activeIndicator, wrapTabs),
+    [activeIndicator, orderedItems, wrapTabs]
   )
   const activeVisibleTabId = useMemo(
     () =>

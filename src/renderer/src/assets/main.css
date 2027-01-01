@@ -330,6 +330,7 @@
   --pane-card-gap: 6px;
   --tab-strip-gap: 6px;
   --tab-strip-inset: 6px;
+  --tab-row-gap: 4px;
   --pill-height: 26px;
   --split-tab-strip-height: 36px;
   --strip-unfocused-actions-opacity: 0.6;
@@ -2076,23 +2077,28 @@ body[data-modal-overlay-open]
 
 [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]
-  :is([data-creation-surface] > .pane-card-slot, [data-teammate-split-body]) {
+  :is([data-creation-surface] > .pane-card-slot, [data-split-body-below-bar]) {
   overflow: hidden;
   border-radius: var(--shell-card-radius);
 }
 
 [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header][data-shell-card-right-connected]
-  :is([data-creation-surface] > .pane-card-slot, [data-teammate-split-body]) {
+  :is([data-creation-surface] > .pane-card-slot, [data-split-body-below-bar]) {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
 
-/* When a top banner (e.g. TeammateViewingRow) sits in the 36px header row, the pane overlay starts below the strip. */
+/* When a top bar (TeammateViewingRow, TabGroupTitleBar) sits in the 36px header row, the pane overlay starts below the strip. */
 [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]
   .tab-group-canvas[data-has-top-banner]
-  ~ :is([data-retained-pane-host], * [data-retained-pane-host]) {
+  ~ :is([data-retained-pane-host], * [data-retained-pane-host]),
+/* The extra attribute outranks the top-right corner rule above. */
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  .tab-group-canvas[data-has-top-banner='title-bar']
+  ~ :is([data-retained-pane-host], * [data-retained-pane-host])[data-edge-top] {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
@@ -2182,7 +2188,11 @@ body[data-modal-overlay-open]
 
 [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]
-  :is([data-tab-group-strip-id][data-shell-top-strip], [data-creation-tab-strip]) {
+  :is(
+    [data-tab-group-strip-id][data-shell-top-strip],
+    [data-creation-tab-strip],
+    [data-tab-group-title-bar]
+  ) {
   border-bottom-color: transparent;
   background-color: transparent;
 }
@@ -2386,7 +2396,7 @@ body[data-modal-overlay-open]
 
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-tab-group-strip-id] {
+  :is([data-tab-group-strip-id], [data-tab-group-title-bar]) {
   background-color: var(--tab-active-base);
 }
 
@@ -2396,7 +2406,8 @@ body[data-modal-overlay-open]
   :is(
     [data-tab-group-strip-id][data-shell-top-strip],
     [data-creation-tab-strip],
-    [data-teammate-viewing-row]
+    [data-teammate-viewing-row],
+    [data-tab-group-title-bar]
   ) {
   background-color: var(--shell-frame);
 }
@@ -2409,7 +2420,7 @@ body[data-modal-overlay-open]
 
 [data-shell-card]
   [data-tab-group-strip-id]
-  [data-tab-strip-slot]:not([data-active-tab-dock], [data-agent-driving], :hover):has(
+  [data-tab-strip-slot]:not([data-active-tab-dock], [data-tab-row-end], [data-agent-driving], :hover):has(
     + [data-tab-strip-slot]:not([data-active-tab-dock], [data-agent-driving], :hover)
   )::after,
 /* The pinned Home sits outside the scroller, so its neighbour is the strip's first slot (none while a scroll chevron

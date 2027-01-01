@@ -284,7 +284,11 @@ function resolveStyleElement(root: HTMLElement, target: TitleBarOverlayTarget): 
     return document.querySelector('.titlebar-left') ?? root
   }
   if (target.surface === 'tab-strip') {
-    return findTopRightStripElement(target.topRightGroupId) ?? root
+    return (
+      document.querySelector('[data-tab-group-title-bar]') ??
+      findTopRightStripElement(target.topRightGroupId) ??
+      root
+    )
   }
   return root
 }

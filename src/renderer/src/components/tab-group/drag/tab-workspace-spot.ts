@@ -1,4 +1,5 @@
 import { resolvePaneColumnEdgeZone } from './tab-drop-zone'
+import { compareTabRows, hasWrappedTabRows } from '../../tab-bar/strip/tab-strip-rows'
 import { resolveGroupTabFromVisibleId } from '../workspace-model/tab-group-visible-id'
 import { opensHere } from './workspace-hold-preview'
 import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
@@ -87,7 +88,11 @@ function shownWorkspaceAt(hit: Element | null, from: WindowWorkspaceRef): Hovere
   )
 }
 
-function insertionIn(strip: HTMLElement, x: number, workspace: WindowWorkspaceRef): HoveredTabSpot {
+function insertionIn(
+  strip: HTMLElement,
+  point: { x: number; y: number },
+  workspace: WindowWorkspaceRef
+): HoveredTabSpot {
   const state = useAppStore.getState()
   const groupId = strip.dataset.tabGroupStripId!
   const tabs = (state.unifiedTabsByWorktree[workspace.workspaceKey] ?? []).filter(
@@ -96,23 +101,37 @@ function insertionIn(strip: HTMLElement, x: number, workspace: WindowWorkspaceRe
   const bounds = strip.getBoundingClientRect()
   let after: string | null = null
   let left = bounds.left
-  for (const label of strip.querySelectorAll<HTMLElement>('[data-tab-id]')) {
+  let row: DOMRect | null = null
+  const labels = [...strip.querySelectorAll<HTMLElement>('[data-tab-id]')]
+  const rowOf = hasWrappedTabRows(strip) ? compareTabRows(labels, point.y) : null
+  for (const label of labels) {
     const rect = label.getBoundingClientRect()
     const tab =
       rect.width > 0 ? resolveGroupTabFromVisibleId(tabs, label.dataset.tabId ?? '') : null
+    if (!tab) {
+      continue
+    }
+    const rowOffset = rowOf?.(rect) ?? 0
+    const passed = rowOffset < 0 || (rowOffset === 0 && point.x > rect.left + rect.width / 2)
     // Pinned tabs and a bot's Home stay in front.
-    if (tab && (x > rect.left + rect.width / 2 || tab.isPinned || isBotChatTab(tab, state))) {
+    if (passed || tab.isPinned || isBotChatTab(tab, state)) {
       after = tab.id
       left = rect.right
+      row = rect
+    } else if (rowOf && rowOffset === 0 && row?.top !== rect.top) {
+      // The pointer is before this row's first tab, so mark it there and not at the end of the row above.
+      left = rect.left
+      row = rect
     }
   }
+  const { top, height } = (rowOf && row) || bounds
   return {
     kind: 'insertion',
     rect: {
       left: Math.min(bounds.right - 2, Math.max(bounds.left, left)),
-      top: bounds.top,
+      top,
       width: 2,
-      height: bounds.height
+      height
     },
     spot: { ...workspace, groupId, afterTabId: after }
   }
@@ -177,7 +196,7 @@ export function tabSpotAt(x: number, y: number, from: WindowWorkspaceRef): Hover
   const strip = hit?.closest<HTMLElement>(STRIP)
   if (strip) {
     return hoveredIn(strip.dataset.worktreeId!, undefined, from, (workspace) =>
-      insertionIn(strip, x, workspace)
+      insertionIn(strip, { x, y }, workspace)
     )
   }
   const body = bodyAt(hit, x, y)

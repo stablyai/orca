@@ -24,7 +24,7 @@ export function PinnedHomeTabSlot({
         // No overflow-hidden so the drop marker centered in the gap after Home is never clipped; sr-only keeps "Home" as the accessible name.
         // Thresholds measure the pill (the content box, excluding pl-tab-strip-inset): 54 = 38 avatar tab + 16 for "H…"; 70 = 54 + 16 working/unread mark; 74 = 44 icon tab + 16 + 14 color dot.
         // Home never scrolls, so its pill can claim no-drag directly without leaking past the strip.
-        className="@container/pinned-home group/tab-strip flex h-full min-h-0 min-w-10 shrink grow-0 basis-[calc(116px_+_var(--tab-strip-inset))] items-center pl-tab-strip-inset [&>[data-tab-strip-slot]]:w-full [&>[data-tab-strip-slot]]:max-w-none [&>[data-tab-strip-slot]]:min-w-0 [&_[data-tab-id]]:[-webkit-app-region:no-drag] @max-[54px]/pinned-home:[&_.tab-label]:sr-only @max-[70px]/pinned-home:[&:has([data-tab-activity-mark])_.tab-label]:sr-only @max-[74px]/pinned-home:[&_[data-tab-color-dot]]:hidden"
+        className="@container/pinned-home group/tab-strip flex h-full min-h-0 min-w-10 shrink grow-0 basis-[calc(116px_+_var(--tab-strip-inset))] items-center in-data-wrap-tabs:items-start pl-tab-strip-inset [&>[data-tab-strip-slot]]:w-full [&>[data-tab-strip-slot]]:max-w-none [&>[data-tab-strip-slot]]:min-w-0 [&_[data-tab-id]]:[-webkit-app-region:no-drag] @max-[54px]/pinned-home:[&_.tab-label]:sr-only @max-[70px]/pinned-home:[&:has([data-tab-activity-mark])_.tab-label]:sr-only @max-[74px]/pinned-home:[&_[data-tab-color-dot]]:hidden"
       >
         {children}
       </div>

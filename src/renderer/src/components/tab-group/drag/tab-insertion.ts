@@ -65,7 +65,8 @@ export function resolveTabInsertion(
 
 export function resolveTabIndicatorEdges(
   orderedVisibleTabIds: string[],
-  hoveredTabInsertion: HoveredTabInsertion | null
+  hoveredTabInsertion: HoveredTabInsertion | null,
+  wrapTabs = false
 ): TabIndicatorEdge[] {
   if (!hoveredTabInsertion || orderedVisibleTabIds.length === 0) {
     return []
@@ -84,6 +85,10 @@ export function resolveTabIndicatorEdges(
       orderedVisibleTabIds[insertionIndex - 1] === active)
   ) {
     return []
+  }
+  // The next tab can start another row, so keep the bar on the hovered one.
+  if (wrapTabs) {
+    return [{ visibleTabId: hoveredTabInsertion.visibleTabId, side: hoveredTabInsertion.side }]
   }
   if (insertionIndex < orderedVisibleTabIds.length) {
     return [{ visibleTabId: orderedVisibleTabIds[insertionIndex]!, side: 'left' }]

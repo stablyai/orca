@@ -190,12 +190,14 @@ export function buildOrderedTabItems({
 
 export function buildTabDropIndicators(
   items: readonly TabBarItem[],
-  insertion: HoveredTabInsertion | null
+  insertion: HoveredTabInsertion | null,
+  wrapTabs?: boolean
 ): Map<string, DropIndicator> {
   const indicators = new Map<string, DropIndicator>()
   for (const edge of resolveTabIndicatorEdges(
     items.map((item) => item.id),
-    insertion
+    insertion,
+    wrapTabs
   )) {
     indicators.set(edge.visibleTabId, edge.side)
   }

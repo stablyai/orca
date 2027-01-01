@@ -219,6 +219,7 @@ const PORTABLE_SETTINGS = {
     oneOf('ctrlTabOrderMode')('mru', 'sequential'),
     words(['mru', 'recent'], ['sequential', 'position'])
   ),
+  wrapWorkspaceTabs: setting('tab.wrap', bool),
   confirmClosePinnedTab: setting('confirm.closePinnedTab', bool),
   tabAutoGenerateTitle: setting('tab.autoName', bool),
   openLinksInApp: setting('links.openInOrca', bool),

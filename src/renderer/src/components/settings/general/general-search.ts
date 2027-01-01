@@ -121,6 +121,20 @@ export const getGeneralPreviewTabsSearchEntry = createLocalizedCatalog((): Setti
   ])
 }))
 
+export const getWrapWorkspaceTabsSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  targetSectionId: GENERAL_SETTING_ANCHORS.wrapTabs,
+  title: translate('settings.general.wrapTabs.title', 'Wrap workspace tabs'),
+  description: translate(
+    'settings.general.wrapTabs.description',
+    'Show tabs on up to five rows below an empty title bar instead of scrolling them sideways.'
+  ),
+  keywords: searchKeywords([
+    ['settings.general.search.keywords.tabs', 'tabs'],
+    ['settings.general.wrapTabs.keywordWrap', 'wrap'],
+    ['settings.general.wrapTabs.keywordRows', 'multiple rows']
+  ])
+}))
+
 export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.general.search.b180c1041b', 'Tab order'),
@@ -140,6 +154,7 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.fb84767421', 'switch']
     ])
   },
+  getWrapWorkspaceTabsSearchEntry(),
   getGeneralPreviewTabsSearchEntry()
 ])
 

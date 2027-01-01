@@ -26,6 +26,7 @@ import {
 import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useTabStripScrollMemory } from './strip/tab-strip-scroll-memory'
+import { useTabStripRows } from './strip/tab-strip-rows'
 import type { ClientHostedBrowserRow } from '#shared/browser/client-hosting/client-hosted-browser-rows'
 import { buildTabDropIndicators } from './model/tab-bar-item-model'
 import { findPinnedHomeTabId, stripSortableIdsWithoutPinnedHome } from './model/pinned-home-tab'
@@ -56,7 +57,7 @@ function useTabBarSurfaceRef(
 
 function TabBarInner(props: TabBarProps): React.JSX.Element {
   const t = useTranslate()
-  const { worktreeId, groupId, onPinFile } = props
+  const { worktreeId, groupId, onPinFile, wrapTabs } = props
   const runtime = useTabBarRuntimeModel({ worktreeId, groupId })
   const botGroup = useBotGroupForWorkspace(worktreeId)
   const createMenu = useTabBarCreateMenuShell()
@@ -104,8 +105,8 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () =>
       orderedItems === projectedItems.orderedItems
         ? null
-        : buildTabDropIndicators(orderedItems, projectedItems.hoveredInsertion),
-    [orderedItems, projectedItems.orderedItems, projectedItems.hoveredInsertion]
+        : buildTabDropIndicators(orderedItems, projectedItems.hoveredInsertion, wrapTabs),
+    [orderedItems, projectedItems.orderedItems, projectedItems.hoveredInsertion, wrapTabs]
   )
   const itemProjection = {
     ...projectedItems,
@@ -171,6 +172,13 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     tabStripNavigation.tabStripRef,
     itemProjection.activeVisibleTabId
   )
+  useTabStripRows({
+    enabled: wrapTabs === true,
+    tabStripRef: tabStripNavigation.tabStripRef,
+    tabCount: slotIds.length,
+    subscribeToStripResize: tabStripNavigation.subscribeToStripResize,
+    onRowsChange: props.onTabRowsChange
+  })
   const attachFileDropOwner = useEditorGroupFileDropOwner({ worktreeId, groupId })
   const { clearPendingNewTabMenuFocusOnUnmount } = createMenu
   const surfaceRef = useTabBarSurfaceRef(clearPendingNewTabMenuFocusOnUnmount, attachFileDropOwner)
