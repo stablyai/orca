@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { connect } from 'node:tls'
 import { jwksOf, loadOrCreateKeys } from '../spike/lib'
-import { freePort, groupStop, writeDevVars } from './dev-server'
+import { freePort, groupStop, onStopSignal, writeDevVars } from './dev-server'
 
 const EDGE_PORT = await freePort()
 const FRONT_PORT = 8463
@@ -52,9 +52,7 @@ if (!process.env.G1_LOCAL_DIR) {
     stdio: 'inherit',
     env: { ...process.env, G1_LOCAL_DIR: dir, NODE_EXTRA_CA_CERTS: join(dir, 'cert.pem') }
   })
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.on(signal, () => child.kill(signal))
-  }
+  onStopSignal((signal) => child.kill(signal))
   child.on('exit', (code) => {
     rmSync(dir, { recursive: true, force: true })
     process.exit(code ?? 1)

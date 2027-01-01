@@ -25,7 +25,7 @@ import {
   type Account,
   type Host
 } from './relay-clients'
-import { freePort, groupStop, writeDevVars } from './dev-server'
+import { freePort, groupStop, onStopSignal, writeDevVars } from './dev-server'
 
 const EDGE_PORT = await freePort()
 const PROXY_PORT = 8443
@@ -48,9 +48,7 @@ if (!process.env.INGRESS_E2E_DIR) {
     stdio: 'inherit',
     env: { ...process.env, INGRESS_E2E_DIR: dir, NODE_EXTRA_CA_CERTS: join(dir, 'cert.pem') }
   })
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.on(signal, () => child.kill(signal))
-  }
+  onStopSignal((signal) => child.kill(signal))
   child.on('exit', (code) => {
     rmSync(dir, { recursive: true, force: true })
     process.exit(code ?? 1)

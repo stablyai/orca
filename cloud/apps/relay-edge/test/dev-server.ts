@@ -4,8 +4,23 @@
 import type { ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
+import { constants } from 'node:os'
 
 const DEV_VARS = new URL('../.dev.vars', import.meta.url)
+
+// SIGHUP is a closed terminal. Node cannot pass it on to a child on Windows.
+const STOP_SIGNALS: NodeJS.Signals[] =
+  process.platform === 'win32' ? ['SIGINT', 'SIGTERM'] : ['SIGINT', 'SIGTERM', 'SIGHUP']
+
+// Stays registered: a second signal must not end the suite before its exit hooks are done.
+export function onStopSignal(act: (signal: NodeJS.Signals) => void): void {
+  for (const signal of STOP_SIGNALS) {
+    process.on(signal, () => act(signal))
+  }
+}
+
+const exitOnStopSignal = (): void =>
+  onStopSignal((signal) => process.exit(128 + constants.signals[signal]))
 
 // Returns the undo: the file as it was before, or none. Also undone if the suite stops early.
 export function writeDevVars(lines: string[]): () => void {
@@ -23,8 +38,7 @@ export function writeDevVars(lines: string[]): () => void {
     }
   }
   process.once('exit', undo)
-  process.once('SIGINT', () => process.exit(130))
-  process.once('SIGTERM', () => process.exit(143))
+  exitOnStopSignal()
   writeFileSync(DEV_VARS, lines.join('\n'))
   return undo
 }
@@ -47,8 +61,7 @@ export function groupStop(child: ChildProcess): () => void {
   // Once, and no later than the leader's end: after that the group's id could become another process's.
   child.once('exit', stop)
   process.once('exit', stop)
-  process.once('SIGINT', () => process.exit(130))
-  process.once('SIGTERM', () => process.exit(143))
+  exitOnStopSignal()
   return stop
 }
 
