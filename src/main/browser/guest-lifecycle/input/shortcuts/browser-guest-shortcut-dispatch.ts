@@ -9,7 +9,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { replayableShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import { claimChordForPlugin } from '../../../../plugins/commands/plugin-chord-claims'
-import { canToggleBotRows } from '../../../../keybindings/bot-rows-shortcut'
+import { canToggleBotRows } from './browser-guest-bot-rows-shortcut'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import { matchBrowserPageChord, type BrowserPageChord } from './browser-guest-page-chords'
 import {

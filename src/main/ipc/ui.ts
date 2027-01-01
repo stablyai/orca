@@ -1,7 +1,7 @@
 import { ipcMain, type WebContents } from 'electron'
 import { validateDesktopUiUpdate } from '#shared/desktop-settings/desktop-ui-update-schema'
 import { ownValue } from '#shared/validation/settings-object-guards'
-import { setBotRowsShortcutAvailable } from '../keybindings/bot-rows-shortcut'
+import { setBotRowsShortcutAvailable } from '../browser/guest-lifecycle/input/shortcuts/browser-guest-bot-rows-shortcut'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
   APP_MENU_SELECTION_ACTION_METHODS,
