@@ -256,8 +256,10 @@ export class TelegramPollerManager {
           if (error instanceof TelegramApiError) {
             this.recordApiError(entry.target.telegramBotId, error)
             if (error.kind === 'conflict') {
-              const now = performance.now()
-              conflicts = now - lastConflictAt < CONFLICT_QUIET_MS ? conflicts + 1 : 1
+              // The wall clock also runs during sleep; one set back counts as quiet.
+              const now = Date.now()
+              const sinceLast = now - lastConflictAt
+              conflicts = sinceLast >= 0 && sinceLast < CONFLICT_QUIET_MS ? conflicts + 1 : 1
               lastConflictAt = now
               entry.lastError = 'Another app or computer is polling this Telegram bot.'
               if (conflicts > MAX_CONFLICT_RETRIES) {
