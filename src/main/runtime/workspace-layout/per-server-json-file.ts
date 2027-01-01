@@ -116,6 +116,7 @@ export class PerServerJsonFile<Entry> {
     }
     this.writer.writeSync(() => this.serialize())
     this.dirty = false
+    this.saveFailing = false
   }
 
   assertLoaded(): void {
