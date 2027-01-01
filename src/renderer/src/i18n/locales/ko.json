@@ -30957,6 +30957,7 @@
         "commentFailed": "댓글을 작성하지 못했습니다",
         "projectCreateFailed": "Linear 프로젝트 생성 실패",
         "noApiKey": "저장된 API 키가 없습니다.",
+        "changedWhileTested": "테스트하는 동안 이 Linear 연결이 변경되었습니다.",
         "workspaceAuthExpired": "이 워크스페이스의 Linear 인증이 만료되었습니다.",
         "projectNameRequired": "프로젝트 이름이 필요합니다",
         "projectIdRequired": "프로젝트 ID가 필요합니다",

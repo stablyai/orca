@@ -30855,6 +30855,7 @@
         "commentFailed": "无法创建评论",
         "projectCreateFailed": "Linear 项目创建失败",
         "noApiKey": "未存储 API 密钥",
+        "changedWhileTested": "此 Linear 连接在测试期间已更改",
         "workspaceAuthExpired": "此工作区的 Linear 身份验证已过期",
         "projectNameRequired": "必须填写项目名称",
         "projectIdRequired": "必须提供项目 ID",
