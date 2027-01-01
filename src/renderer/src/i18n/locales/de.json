@@ -5070,6 +5070,7 @@
           "registerForWindowsShell": "{{path}} registrieren, um Orca aus der Eingabeaufforderung oder PowerShell zu verwenden.",
           "devLauncherOnly": "Der Entwicklungsmodus verwendet einen generierten Launcher nur zur Validierung.",
           "differentLauncher": "{{path}} verweist auf einen anderen Launcher.",
+          "failedUpdateCopy": "Orca läuft aus einem temporären Ordner, der von einem fehlgeschlagenen Update zurückgeblieben ist. Installiere Orca neu, um die CLI in anderen Terminals zu verwenden.",
           "launcherMissing": "Der gebündelte CLI-Launcher fehlt in diesem Orca-Build.",
           "noWslDistro": "Es ist keine WSL-Distribution verfügbar.",
           "notOrcaLauncherScript": "{{path}} existiert, ist aber kein Orca-Launcher-Skript.",
@@ -35711,6 +35712,10 @@
       },
       "teammate": "Teammitglied",
       "everyone": {
+        "offTitle": "Zugriff für alle bei {{team}} ausschalten?",
+        "offTitleUnnamed": "Zugriff für alle in deinem Team ausschalten?",
+        "offBody": "Sie verlieren den Zugriff auf {{agent}}. Ihre Arbeitsbereiche auf deinem Computer werden geschlossen, und für sie erstellte Automatisierungen werden pausiert. Ihre Chats bleiben erhalten. Personen, die du einzeln hinzugefügt hast, behalten ihren Zugriff.",
+        "offConfirm": "Ausschalten",
         "title": "Alle im Team",
         "tooMany": "{{team}} hat zu viele Personen. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "paused": "Pausiert, weil Orca gerade nicht prüfen kann, wer zu {{team}} gehört.",
@@ -35863,7 +35868,11 @@
       "viewing": "Ansicht des Arbeitsbereichs von {{name}}",
       "back": "Zurück",
       "backTip": "Zurück (Esc)",
-      "title": "Personen"
+      "title": "Personen",
+      "workspaceFailed": "Der Arbeitsbereich von {{name}} konnte nicht geladen werden. Geh zurück und öffne ihn erneut.",
+      "workspaceLoading": "Arbeitsbereich von {{name}} wird geladen…",
+      "workspaceNoHome": "{{name}} hat noch keinen Home-Chat. Er beginnt, wenn diese Person {{bot}} öffnet.",
+      "workspaceNoTabs": "{{name}} hat keine offenen Tabs."
     },
     "offline": "Offline",
     "telegram": {

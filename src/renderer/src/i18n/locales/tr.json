@@ -5061,6 +5061,7 @@
           "registerForWindowsShell": "Orca’yı Komut İstemi veya PowerShell’den kullanmak için {{path}} kaydedin.",
           "devLauncherOnly": "Geliştirme modu yalnızca doğrulama için oluşturulmuş bir başlatıcı kullanır.",
           "differentLauncher": "{{path}} farklı bir başlatıcıyı gösteriyor.",
+          "failedUpdateCopy": "Orca, başarısız bir güncellemeden kalan geçici bir klasörden çalışıyor. CLI'yi diğer terminallerde kullanmak için Orca'yı yeniden yükleyin.",
           "launcherMissing": "Bu Orca derlemesinde paketlenmiş CLI başlatıcısı eksik.",
           "noWslDistro": "Kullanılabilir WSL dağıtımı yok.",
           "notOrcaLauncherScript": "{{path}} mevcut ancak bir Orca başlatıcı betiği değil.",
@@ -35602,6 +35603,10 @@
       },
       "teammate": "Ekip arkadaşı",
       "everyone": {
+        "offTitle": "{{team}} ekibindeki herkesin erişimi kapatılsın mı?",
+        "offTitleUnnamed": "Ekibinizdeki herkesin erişimi kapatılsın mı?",
+        "offBody": "Ekiptekiler artık {{agent}} ajanına erişemeyecek. Bilgisayarınızdaki çalışma alanları kapanacak ve onlar için oluşturulan otomasyonlar duraklatılacak. Sohbetleri kalacak. Tek tek eklediğiniz kişilerin erişimi sürecek.",
+        "offConfirm": "Kapat",
         "title": "Ekipteki herkes",
         "tooMany": "{{team}} ekibinde çok fazla kişi var. Bir bot en fazla {{max}} kişiyle paylaşılabilir.",
         "paused": "Duraklatıldı, çünkü Orca şu anda {{team}} ekibinde kimlerin olduğunu kontrol edemiyor.",
@@ -35754,7 +35759,11 @@
       "viewing": "{{name}} adlı kişinin çalışma alanı görüntüleniyor",
       "back": "Geri",
       "backTip": "Geri (Esc)",
-      "title": "Kişiler"
+      "title": "Kişiler",
+      "workspaceFailed": "{{name}} adlı kişinin çalışma alanı yüklenemedi. Geri dönüp yeniden açın.",
+      "workspaceLoading": "{{name}} adlı kişinin çalışma alanı yükleniyor…",
+      "workspaceNoHome": "{{name}} adlı kişinin henüz ana sohbeti yok. Bu kişi {{bot}} botunu açtığında başlar.",
+      "workspaceNoTabs": "{{name}} adlı kişinin açık sekmesi yok."
     },
     "offline": "Çevrimdışı",
     "telegram": {
