@@ -105,6 +105,7 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
 
 describe('sidebar live work', () => {
   const liveWork = {
+    others: botOthersWorkScope(undefined),
     isOwn: (entry: BotChatTreeChat) => entry.chatId !== 'other',
     childrenOf: () => []
   }
@@ -154,6 +155,37 @@ describe('sidebar live work', () => {
         steps: 0
       }
     ])
+  })
+
+  it('keeps the active workspace visible once under a folded live tabless Slack chat', () => {
+    const tree = buildBotSidebarTree({
+      ...input,
+      liveWork,
+      chats: [{ ...reply, origin: 'slack' }],
+      workspaces: [{ id: 'a' }],
+      workspaceChats: { a: 'reply' },
+      activeLineId: 'a',
+      foldOf: () => 'folded'
+    })
+    expect(tree.chats[0]).toMatchObject({ open: false, lines: [{ id: 'a' }] })
+    expect(tree.stray).toEqual([{ id: 'a' }])
+  })
+
+  it('shows a standalone worker only after confirming ownership', () => {
+    const worker = { ...lineLess('work'), dispatchId: 'dispatch' }
+    const chats = [listed([worker])]
+    const workers = (others: typeof liveWork.others | null) =>
+      buildBotSidebarTree({ ...input, chats, liveWork: { ...liveWork, others } }).chats[0].workers
+    const teammate = botOthersWorkScope({
+      dispatchIds: ['dispatch'],
+      paneKeys: [],
+      workspaces: [],
+      chatIds: [],
+      automationIds: []
+    })
+    expect(workers(null)).toEqual([])
+    expect(workers(liveWork.others)).toEqual([worker])
+    expect(workers(teammate)).toEqual([])
   })
 
   it('moves live lines back to Home between turns', () => {

@@ -109,7 +109,7 @@ export function BotSidebarChats({
     return buildBotSidebarTree({
       chats,
       listedChats: listed,
-      liveWork: { isOwn, childrenOf },
+      liveWork: { isOwn, others, childrenOf },
       workspaces,
       workspaceChats,
       workspaceChatsByHost: byHost,
@@ -123,6 +123,7 @@ export function BotSidebarChats({
     chats,
     listed,
     isOwn,
+    others,
     childrenOf,
     workspaceChats,
     byHost,

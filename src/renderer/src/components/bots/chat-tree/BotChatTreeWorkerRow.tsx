@@ -165,6 +165,7 @@ export function BotChatTreeWorkerRow({
   worker,
   chat,
   showChat = false,
+  sidebar = false,
   onAfterOpen
 }: {
   bot: Bot
@@ -173,6 +174,7 @@ export function BotChatTreeWorkerRow({
   chat: string
   /** Listed apart from its chat, so a second line names it. */
   showChat?: boolean
+  sidebar?: boolean
   onAfterOpen?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -219,7 +221,7 @@ export function BotChatTreeWorkerRow({
       target={botTarget(bot)}
       agent={worker.agent}
       summary={worker.summary}
-      nested={{ settled: !running }}
+      nested={{ settled: !running, sidebar }}
       icon={
         stop ? (
           <UsageLimitStopMark stop={stop} />

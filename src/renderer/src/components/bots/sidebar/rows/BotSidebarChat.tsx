@@ -138,6 +138,7 @@ export function BotSidebarChat({
               key={worker.key}
               bot={bot}
               worker={worker}
+              sidebar
               chat={title}
               onAfterOpen={onOpen}
             />

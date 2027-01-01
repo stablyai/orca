@@ -10,7 +10,7 @@ type ActivityRowButtonProps = Omit<ComponentPropsWithRef<'button'>, 'title'> & {
   /** Line 2. */
   detail?: ReactNode
   /** Nested under its chat or item: a lighter title, quieter once settled. */
-  nested?: { settled: boolean }
+  nested?: { settled: boolean; sidebar?: boolean }
 }
 
 /** The bot panel's activity row: an icon column, then title (with meta) over line 2. Every row in a list
@@ -31,7 +31,9 @@ export function ActivityRowButton({
       type="button"
       className={cn(
         'flex min-w-0 flex-1 items-start gap-2 px-2 py-1.5 text-left enabled:cursor-pointer aria-disabled:cursor-default focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:hover:bg-transparent',
-        nested && '@max-[240px]:gap-1.5 @max-[240px]:px-1',
+        nested?.sidebar
+          ? 'h-6 items-center gap-1.25 py-0 pr-2.75 pl-2.5'
+          : nested && '@max-[240px]:gap-1.5 @max-[240px]:px-1',
         className
       )}
       {...button}

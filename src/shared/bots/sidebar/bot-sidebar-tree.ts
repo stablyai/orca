@@ -1,6 +1,10 @@
 // A bot's chats in the left list with the workspaces their workers made: one model the desktop sidebar
 // and the phone's host list share. Desktop opts into live tabless chats and standalone workers.
-import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '../../execution-host/execution-host'
+import type { BotOthersWorkScope } from '../sharing/bot-others-work'
 import { botWorkspaceHostKey } from '../workspaces/bot-workspace-chats'
 import { visibleWithOverflow } from '../../list-overflow'
 import {
@@ -62,7 +66,7 @@ export type BotSidebarChatView<T> = {
 type BotSidebarTree<T> = {
   chats: BotSidebarChatView<T>[]
   /** The open workspace when no listed chat has it, or when a folded Home Chat it moved under or a
-   *  folded side chat listed only for its live worker (no tab) hides it, so the sidebar still shows
+   *  folded non-Home chat listed without a tab hides it, so the sidebar still shows
    *  where you are. A worker left out here stays in the Chats tab. */
   stray: T[]
   /** Each workspace's note: handed over, or from a closed chat. */
@@ -94,6 +98,7 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     /** The viewer's own live lines; one whose chat is not listed moves under Home Chat. */
     lineLive?: BotLineLive
     liveWork?: {
+      others: BotOthersWorkScope | null
       isOwn: (chat: BotChatTreeChat) => boolean
       childrenOf: (line: T) => readonly T[]
     }
@@ -147,16 +152,30 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
       }
     }
   }
+  const others = liveWork?.others
+  const agentHost = normalizeExecutionHostId(botHostId) ?? LOCAL_EXECUTION_HOST_ID
+  const ownWorker = (worker: BotChatTreeWorker, scope: BotOthersWorkScope): boolean => {
+    const { paneKey, dispatchId, hostId } = worker
+    const id = worker.worktreeId ?? worker.placedWorktreeId
+    return (
+      (paneKey === undefined || !scope.hasPane(paneKey)) &&
+      (dispatchId === undefined || !scope.hasDispatch(dispatchId)) &&
+      (id === undefined ||
+        !scope.hasWorkspace(id, normalizeExecutionHostId(hostId) ?? undefined, agentHost))
+    )
+  }
   const covered = (worker: BotChatTreeWorker): boolean => {
     const id = worker.worktreeId ?? worker.placedWorktreeId
     const host = botRuntimeHostToViewer(worker.hostId ?? LOCAL_EXECUTION_HOST_ID, botHostId)
     return id !== undefined && drawn.has(botWorkspaceHostKey(host, id))
   }
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
-    const workers = liveWork
+    const workers = others
       ? chat.running.filter(
           (worker) =>
-            (worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker)) && !covered(worker)
+            (worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker)) &&
+            !covered(worker) &&
+            ownWorker(worker, others)
         )
       : []
     const foldable = workspaces.length > 0 || workers.length > 0
@@ -185,7 +204,7 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   const listed = new Set(groups.flatMap((group) => group.workspaces.map((line) => line.id)))
   const homeOpen = chats.some((view) => view.chat.origin === 'home' && view.open)
   const foldedWithoutTab = chats.filter(
-    ({ chat, open }) => chat.origin === 'side' && chat.tab === false && !open
+    ({ chat, open }) => chat.origin !== 'home' && chat.tab === false && !open
   )
   const notes = botSidebarLineNotes(input.chats)
   for (const line of input.workspaces) {
