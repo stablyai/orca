@@ -28,6 +28,7 @@ import {
 } from '#shared/workspace-view/workspace-creator-visibility'
 import {
   mergeNoProjectRows,
+  isListedThreadHome,
   selectListedThreadHomes,
   SHARED_THREAD_HOME_NAME,
   type ListedThreadHomesOptions
@@ -87,6 +88,7 @@ export function useListedThreadHomes(
         | 'activeWorkspaceKey'
         | 'hideWorkspacesFromOtherDevices'
         | 'hidePoppedOutWorkspaces'
+        | 'settings'
       >
     ) => selectListedThreadHomes(state, options),
     [options]
@@ -103,7 +105,8 @@ export function useListedThreadHomes(
         'unifiedTabsByWorktree',
         'activeWorkspaceKey',
         'hideWorkspacesFromOtherDevices',
-        'hidePoppedOutWorkspaces'
+        'hidePoppedOutWorkspaces',
+        'settings'
       ],
       useShallow(selectHomes),
       NONE
@@ -180,17 +183,16 @@ export function useNoProjectRows({
     ]
   )
   const homes = useListedThreadHomes(enabled, filterOptions)
+  const unified = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalUnifiedSidebar === true
+  )
   const listedFolders = useMemo(
     () =>
       enabled
-        ? [
-            ...folderWorkspaces.filter(
-              (folder) => !isThreadHomeRequestOrGroup(folder.projectGroupId)
-            ),
-            ...homes
-          ]
+        ? [...folderWorkspaces.filter((folder) => !isListedThreadHome(unified, folder)), ...homes]
         : folderWorkspaces,
-    [enabled, folderWorkspaces, homes]
+    [enabled, folderWorkspaces, homes, unified]
   )
   const sectionRows = useMemo(
     () =>

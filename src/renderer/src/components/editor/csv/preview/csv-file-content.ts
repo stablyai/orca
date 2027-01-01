@@ -11,7 +11,7 @@ import { CSV_PAGED_PREVIEW_BYTES } from '@/lib/editor/csv/csv-file-limits'
 export type CsvFilePreview = { readArgs: RuntimeFileReadArgs; snapshot: RuntimeFileSnapshot }
 
 // Why ctime: mtime-preserving rewrites (cp -p, rsync -t, tar x) still move it; a false mismatch costs one rebuild.
-function isSameCsvSnapshot(a: RuntimeFileSnapshot, b: RuntimeFileSnapshot): boolean {
+export function isSameFileSnapshot(a: RuntimeFileSnapshot, b: RuntimeFileSnapshot): boolean {
   return a.size === b.size && a.mtime === b.mtime && a.ctime === b.ctime
 }
 
@@ -38,7 +38,7 @@ export function keepShownCsvPreview(
   return preview &&
     loaded.csvPreview &&
     !failedCsvPreviews.has(preview) &&
-    isSameCsvSnapshot(preview.snapshot, loaded.csvPreview.snapshot) &&
+    isSameFileSnapshot(preview.snapshot, loaded.csvPreview.snapshot) &&
     csvReadRouteKey(preview.readArgs) === csvReadRouteKey(loaded.csvPreview.readArgs)
     ? { ...loaded, csvPreview: preview }
     : loaded

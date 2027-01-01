@@ -72,6 +72,7 @@ export class FolderWorkspacePersistenceOperations {
     creatorProvenance?: FolderWorkspace['creatorProvenance']
     createdWithAgent?: FolderWorkspace['createdWithAgent']
     pendingFirstAgentMessageRename?: boolean
+    standaloneTerminal?: true
   }): FolderWorkspace {
     const group = (this.state.projectGroups ?? []).find(
       (entry) => entry.id === input.projectGroupId
@@ -116,11 +117,15 @@ export class FolderWorkspacePersistenceOperations {
       isPinned: false,
       sortOrder: now,
       ...(input.createdWithAgent ? { createdWithAgent: input.createdWithAgent } : {}),
+      ...(input.standaloneTerminal ? { standaloneTerminal: true as const } : {}),
       // A host-allocated thread chooses its agent after workspace creation.
       ...(input.pendingFirstAgentMessageRename === true &&
       (input.createdWithAgent || input.workspaceId)
         ? { pendingFirstAgentMessageRename: true }
-        : {}),
+        : // Kept, so a folder that is really called "Home" is not taken for the old shared one.
+          input.pendingFirstAgentMessageRename === false && input.workspaceId
+          ? { pendingFirstAgentMessageRename: false }
+          : {}),
       // Workspace creation establishes its first Recent stamp.
       lastActivityAt: ORCA_SIDEBAR_INPUTS_IS_MAIN ? now : 0,
       createdAt: now,

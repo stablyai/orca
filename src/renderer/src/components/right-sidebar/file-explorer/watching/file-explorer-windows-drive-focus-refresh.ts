@@ -1,4 +1,4 @@
-// The file tree's catch-up for a WSL host's Windows-drive root, which the host never watches:
+// The file tree's catch-up for a root its host may leave unwatched (a WSL host's Windows drive, a large terminal folder):
 // one refresh per window focus, none while the distro is down, and no poller.
 import { useEffect, type RefObject } from 'react'
 import { useAppStore } from '@/store'
@@ -6,6 +6,7 @@ import {
   isUnwatchedWslHostDrivePath,
   isWslHostDistroDown
 } from '@/lib/workspace/wsl-host-windows-drive-watch'
+import { isStandaloneTerminalWorkspace } from '@/lib/workspace/standalone-terminal-workspace'
 import type {
   FileExplorerTreeRefreshOptions,
   FileExplorerTreeRefreshOutcome
@@ -33,18 +34,22 @@ function bindWindowsDriveFocusRefresh(
 }
 
 export function useWindowsDriveFocusRefresh({
+  activeWorktreeId,
   worktreePath,
   runtimeEnvironmentId,
   refreshTreeRef
 }: {
+  activeWorktreeId: string | null
   worktreePath: string | null
   runtimeEnvironmentId: string | null | undefined
   refreshTreeRef: RefObject<
     (options?: FileExplorerTreeRefreshOptions) => Promise<FileExplorerTreeRefreshOutcome>
   >
 }): void {
-  const active = useAppStore((s) =>
-    isUnwatchedWslHostDrivePath(s, runtimeEnvironmentId, worktreePath)
+  const active = useAppStore(
+    (s) =>
+      isUnwatchedWslHostDrivePath(s, runtimeEnvironmentId, worktreePath) ||
+      isStandaloneTerminalWorkspace(s, activeWorktreeId)
   )
   useEffect(() => {
     if (!active) {

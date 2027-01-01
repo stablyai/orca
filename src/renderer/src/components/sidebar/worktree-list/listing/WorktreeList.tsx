@@ -182,7 +182,7 @@ const WorktreeList = React.memo(function WorktreeList({
     projectWindowScope
   })
   const { sectionRows, listedFolders } = useNoProjectRows({
-    enabled: listsThreadHomes(settings, projectWindowScope),
+    enabled: listsThreadHomes(projectWindowScope),
     rows: markedSectionRows,
     folderWorkspaces: visibleScope.visibleFolderWorkspacesForRows,
     collapsedGroups: effectiveCollapsedGroups,

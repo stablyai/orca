@@ -4,6 +4,7 @@ import {
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
 import { stat as statLocalPath } from 'node:fs/promises'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import type {
   FolderWorkspacePathStatus,
@@ -33,6 +34,10 @@ function getFolderScopeCandidateRepos(args: {
   projectGroups: readonly ProjectGroup[]
   repos: readonly Repo[]
 }): Repo[] {
+  // What lies under a home folder says nothing about the terminal opened there.
+  if (args.projectGroupId && isThreadHomeRequestOrGroup(args.projectGroupId)) {
+    return []
+  }
   const groupIds = args.projectGroupId
     ? getProjectGroupSubtreeIds(args.projectGroups, args.projectGroupId)
     : null

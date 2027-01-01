@@ -35,6 +35,7 @@ import {
   retainLocalWatcherPhysicalFailure,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
+import { noteLocalWatchErrored } from './filesystem-watcher-pause-state'
 import { cancelLocalBatchFlush } from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import {
   waitForLocalWatcherCooldown,
@@ -157,6 +158,12 @@ export async function installLocalWatcher(
       }
       console.warn(`[filesystem-watcher] cannot stat root: ${rootKey}`)
       rememberUnwatchableRoot(rootKey)
+      return 'unavailable'
+    }
+
+    if (!wslPath && !(await watcherLifecycleState.canWatchRoot(rootPath))) {
+      // Why not unwatchable: a folder project added here later is still watched.
+      noteLocalWatchErrored(rootKey, rootPath, cancelToken.listeners)
       return 'unavailable'
     }
 

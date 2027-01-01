@@ -35,6 +35,7 @@ function assertMobileCanChangeFolder({ runtime, clientKind }: RpcContext, id: st
     !workspace ||
     // Older threads share one folder, which a phone can't tell from a thread of its own.
     (isThreadHomeRequestOrGroup(workspace.projectGroupId) &&
+      !workspace.standaloneTerminal &&
       !isThreadFolder(workspace.id, workspace.folderPath))
   ) {
     throw new Error('folder_workspace_not_found')

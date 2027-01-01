@@ -11,6 +11,10 @@ import {
   isWorktreeConnectionResolved
 } from '@/lib/workspace/ownership/connection-context'
 import { useAppStore } from '@/store/index'
+import { isStandaloneTerminalWorkspace } from '@/lib/workspace/standalone-terminal-workspace'
+import { statRuntimeReadTarget } from '@/runtime/files/reads/runtime-file-range-client'
+import { filePreviewForPath } from '#shared/file-preview/file-preview-kind'
+import { isSvgFilePath } from '#shared/file-preview/svg-document'
 import { getRuntimeFileReadScope } from '@/runtime/files/runtime-file-routing'
 import { keepShownCsvPreview, readEditorCsvFileContent } from '../csv/preview/csv-file-content'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -234,9 +238,18 @@ export function useEditorPanelFileContentLoader({
         }
         const readPathKey = `${readScope ?? ''}::${filePath}`
         const key = `${readPathKey}::${JSON.stringify(acquisition?.provenance)}::${access?.kind ?? ''}${allowPagedPreview ? '' : '::editable'}${options?.wakeWslDistro ? '::wake' : ''}${readArgs.notebookLimit ? '::notebook' : ''}`
-        const result = await readEditorPanelFileContent(key, options, () =>
-          readEditorCsvFileContent(readArgs, allowPagedPreview)
-        )
+        const needsSnapshot =
+          filePreviewForPath(filePath)?.kind === 'image' &&
+          !isSvgFilePath(filePath) &&
+          isStandaloneTerminalWorkspace(useAppStore.getState(), worktreeId)
+        const result = await readEditorPanelFileContent(key, options, async () => {
+          // Before the read: a later change must differ from this, not hide in it.
+          const snapshot = needsSnapshot
+            ? await statRuntimeReadTarget(readArgs).catch(() => undefined)
+            : undefined
+          const content = await readEditorCsvFileContent(readArgs, allowPagedPreview)
+          return snapshot ? { ...content, snapshot } : content
+        })
         if (!requestCurrent()) {
           return
         }

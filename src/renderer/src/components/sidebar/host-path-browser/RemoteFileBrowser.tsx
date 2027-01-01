@@ -25,6 +25,8 @@ type RemoteFileBrowserProps = (
   | { runtimeEnvironmentId: string; targetId?: never }
 ) & {
   initialPath?: string
+  /** What the chosen folder is for. */
+  purpose?: 'project' | 'terminal'
   onSelect: (path: string) => void
   onCancel: () => void
 }
@@ -36,6 +38,7 @@ export function RemoteFileBrowser({
   targetId,
   runtimeEnvironmentId,
   initialPath = '~',
+  purpose = 'project',
   onSelect,
   onCancel
 }: RemoteFileBrowserProps): React.JSX.Element {
@@ -280,7 +283,12 @@ export function RemoteFileBrowser({
   const showPreviewLoading = isPreviewActive && preview!.loading
 
   // Disable Select while previewing another path so visible and selected directories cannot disagree.
-  const selectDisabled = loading || !resolvedPath || (isPreviewActive && filter !== '')
+  const selectDisabled =
+    loading ||
+    !resolvedPath ||
+    // Windows lists its drives here; no folder has this path.
+    (pathFlavor === 'win32' && resolvedPath === '/') ||
+    (isPreviewActive && filter !== '')
 
   return (
     <div ref={setBrowserRootRef} className="flex flex-col gap-2 min-w-0 w-full">
@@ -355,15 +363,19 @@ export function RemoteFileBrowser({
         title={fileHint ? undefined : resolvedPath}
       >
         {fileHint
-          ? t(
-              'auto.components.sidebar.RemoteFileBrowser.fileHint',
-              "Files can't be opened as a project"
-            )
-          : t(
-              'auto.components.sidebar.RemoteFileBrowser.971d85cc84',
-              'Opens as a project on this host · {{value0}}',
-              { value0: resolvedPath }
-            )}
+          ? purpose === 'terminal'
+            ? t('standaloneTerminal.fileHint', "A terminal can't start in a file")
+            : t(
+                'auto.components.sidebar.RemoteFileBrowser.fileHint',
+                "Files can't be opened as a project"
+              )
+          : purpose === 'terminal'
+            ? t('standaloneTerminal.startsIn', 'Starts in {{path}}', { path: resolvedPath })
+            : t(
+                'auto.components.sidebar.RemoteFileBrowser.971d85cc84',
+                'Opens as a project on this host · {{value0}}',
+                { value0: resolvedPath }
+              )}
       </p>
       <div className="flex items-center justify-end gap-2">
         <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onCancel}>

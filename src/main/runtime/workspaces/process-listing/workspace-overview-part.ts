@@ -10,7 +10,6 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
 import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { isLegacyThreadHomeFolder, isThreadFolder } from '../../repositories/thread-home'
 import { runtimeHiddenHostIds, withoutHiddenHosts } from '../catalog/runtime-visible-catalog'
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
@@ -71,7 +70,7 @@ function markIdleCompanionCheckouts(
   }
 }
 
-/** Threads without a project use Orca-managed folders, so closed ones would bury real workspaces. */
+/** Closed threads and terminals without a project would bury real workspaces. */
 function dropClosedThreadFolders(
   store: WorkspaceOverviewDeps['host']['store'],
   tabs: WorkspaceOverviewDeps['tabs'],
@@ -92,8 +91,6 @@ function dropClosedThreadFolders(
     }
     const session = store?.getWorkspaceSession('local')
     if (
-      (isThreadFolder(scope.folderWorkspaceId, summary.path) ||
-        isLegacyThreadHomeFolder(summary.path)) &&
       !hasSavedTabs(session, id) &&
       !session?.openFilesByWorktree?.[id]?.length &&
       !tabs.mobileSessionTabsByWorktree.get(id)?.tabs.length

@@ -103,18 +103,23 @@ export function selectorPurpose(flag: string): WorkspaceSelectionPurpose {
 
 export type HostScopedWorktreeSelection = { selector: string; worktreeId: string }
 
-/** Innermost wins; at equal depth the caller's own workspace wins; otherwise every distinct owner. */
+/** Innermost wins; at equal depth the caller's own workspace wins; otherwise every distinct owner.
+ *  A terminal without a project owns cwd only for its own commands. */
 function enclosingWorkspaceOwners(
   catalog: readonly CatalogRow[],
   cwd: string,
   hostId: ExecutionHostId,
   caller?: CallerWorkspace
 ): CatalogRow[] {
-  const candidates = enclosingCandidatesOnHost(catalog, cwd, hostId)
+  const callerIds = callerIdsOf(caller)
+  const candidates = enclosingCandidatesOnHost(
+    catalog.filter((row) => !row.standaloneTerminal || callerIds.includes(row.id)),
+    cwd,
+    hostId
+  )
   const depth = Math.max(-1, ...candidates.map(({ comparisonPath }) => comparisonPath.length))
   const innermost = candidates.filter(({ comparisonPath }) => comparisonPath.length === depth)
   refuseUnresolvedOwner(innermost.map(({ row }) => row))
-  const callerIds = callerIdsOf(caller)
   const own = innermost.find(({ row }) => callerIds.includes(row.id))
   if (own) {
     return [own.row]
@@ -238,15 +243,14 @@ export function selectWorktreeCreateCwdContext(
   catalog: readonly CatalogRow[],
   cwd: string,
   inferRepo: boolean,
-  inferParent = true
+  inferParent = true,
+  caller: CallerWorkspace = getCallerWorkspaceIds()
 ): { parentWorktree?: HostScopedWorktreeSelection; parentAmbiguous?: true; repoId?: string } {
   const hostId = getCallerExecutionHostId()
   const repoId = inferRepo
     ? selectEnclosingRepoOnHost(catalog, cwd, hostId, process.env.ORCA_WORKTREE_ID)
     : undefined
-  const owners = inferParent
-    ? enclosingWorkspaceOwners(catalog, cwd, hostId, getCallerWorkspaceIds())
-    : []
+  const owners = inferParent ? enclosingWorkspaceOwners(catalog, cwd, hostId, caller) : []
   const selections = owners.length ? worktreeSelections(owners.slice(0, 1), catalog) : []
   return {
     repoId,

@@ -19,7 +19,10 @@ import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
 import { WorktreeWindowMenuItems } from './WorktreeWindowMenuItems'
 import { WorktreeBatchWindowMenuItems } from './WorktreeBatchWindowMenuItems'
-import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import {
+  isStandaloneTerminalWorktree,
+  isThreadHomeWorktree
+} from '#shared/folder-workspaces/thread-home-worktree'
 import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
 import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
 import {
@@ -101,8 +104,8 @@ export function WorktreeContextMenuPopup({
   const markerMenu = windowMarker && !isMultiContext
   // Closing its threads takes a "No project" card away, so it is not pinned or filed.
   const isThreadHome = !isMultiContext && isThreadHomeWorktree(worktree)
-  // The folder that older threads share holds several of them, so only a thread of its own is deleted.
-  const deletable = !isThreadHome || threadDeleteCount > 0
+  // The folder that older threads share holds several of them, so only a workspace of its own is deleted.
+  const deletable = !isThreadHome || threadDeleteCount > 0 || isStandaloneTerminalWorktree(worktree)
   useWorktreeContextMenuDeleteShortcut({
     enabled:
       menuOpen &&

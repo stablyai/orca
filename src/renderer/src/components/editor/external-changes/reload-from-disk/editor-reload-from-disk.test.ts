@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
     selfWrite: vi.fn(),
     marks: { count: 0 },
     framesFlushed: true,
+    frameOpen: false,
     flushResults
   }
 })
@@ -71,7 +72,14 @@ vi.mock('../../save/queue/editor-save-rebaseline', () => ({
 }))
 
 vi.mock('@/store/slices/editor/buffers/editor-pending-flush', () => ({
-  flushEditorFrames: async () => mocks.flushResults.shift() ?? mocks.framesFlushed
+  flushEditorFrames: async () => mocks.flushResults.shift() ?? mocks.framesFlushed,
+  hasEditorFrameFlush: () => mocks.frameOpen
+}))
+vi.mock('@/lib/workspace/standalone-terminal-workspace', () => ({
+  isStandaloneTerminalWorkspace: () => true
+}))
+vi.mock('@/runtime/files/reads/runtime-file-range-client', () => ({
+  statRuntimeReadTarget: async () => ({ size: 2, mtime: 2, isDirectory: false })
 }))
 
 const { reloadEditorFileFromDisk } = await import('./editor-reload-from-disk')
@@ -153,6 +161,22 @@ describe('reloadEditorFileFromDisk', () => {
       kind: 'cannot-check-dirty'
     })
     expect(mocks.notify).not.toHaveBeenCalled()
+  })
+
+  it('leaves a changed image alone while a custom editor frame shows it', async () => {
+    open(tab())
+    const image: FileContent = {
+      content: '',
+      isBinary: true,
+      byteSource: { target: { kind: 'local' }, filePath: '/repo/a.md', worktreeId: 'wt' },
+      snapshot: { size: 1, mtime: 1, isDirectory: false }
+    }
+    const reload = () => reloadEditorFileFromDisk('/repo/a.md', image, { background: true })
+    mocks.frameOpen = true
+    expect(await reload()).toEqual({ kind: 'skipped' })
+    expect(mocks.notify).not.toHaveBeenCalled()
+    mocks.frameOpen = false
+    expect(await reload()).toEqual({ kind: 'reloaded' })
   })
 
   it('decides nothing from a clean read that a save overtook', async () => {

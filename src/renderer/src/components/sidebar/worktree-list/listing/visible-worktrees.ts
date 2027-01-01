@@ -211,7 +211,7 @@ function computeUnmountedWorkspaceRows(
         hasFilters,
         hidePoppedOut
       })
-  const homes = listsThreadHomes(state.settings, projectScope)
+  const homes = listsThreadHomes(projectScope)
     ? selectListedThreadHomes(state, {
         hideWorkspacesFromOtherDevices: options.hideWorkspacesFromOtherDevices,
         pairedDeviceIdsByEnvironment: options.pairedDeviceIdsByEnvironment,

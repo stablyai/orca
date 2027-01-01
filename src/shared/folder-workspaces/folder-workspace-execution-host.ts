@@ -8,6 +8,7 @@ import {
   buildProjectGroupChildIndex,
   collectProjectGroupSubtreeIds
 } from '../project/groups/project-groups'
+import { isThreadHomeRequestOrGroup } from './thread-home'
 import { isPathInsideOrEqual } from '../file-access/cross-platform-path'
 import {
   type FolderHostGroupIndex,
@@ -72,6 +73,10 @@ function getFolderScopeCandidateRepos<R extends FolderHostRepo>(
   connectionId: string | null,
   children = buildProjectGroupChildIndex(state.projectGroups)
 ): R[] {
+  // What lies under a home folder says nothing about the terminal opened there.
+  if (isThreadHomeRequestOrGroup(projectGroupId)) {
+    return []
+  }
   const groupIds = collectProjectGroupSubtreeIds(children, projectGroupId)
   // Classify once rather than reading projectGroupId in two filters before the same path predicate.
   const groupRepos: R[] = []

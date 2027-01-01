@@ -36,6 +36,7 @@ import {
   watchFileExplorerInWatcherProcess
 } from './file-watcher-host'
 import { createRootPathRewriter } from '../../../filesystem/watcher-process/watcher-event-root-path-rewrite'
+import { canWatchWorkspaceRoot } from '../../../filesystem/local-watchers/standalone-terminal-root'
 import { findWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 type RuntimeFileWatchHost = Pick<
@@ -87,7 +88,10 @@ export class RuntimeFileWatches {
         }
         // A WSL host's drvfs root: inotify misses edits made from Windows, and the delivery canary
         // (it probes tmpdir) would still read healthy. Clients refresh this tree on window focus.
-        if (await findWslHostWindowsDrivePath(rootPath)) {
+        if (
+          (await findWslHostWindowsDrivePath(rootPath)) ||
+          !(await canWatchWorkspaceRoot(this.host.requireStore(), target.path))
+        ) {
           return { unsubscribe: async () => undefined, rootPaths: [target.path, rootPath] }
         }
         // Clients drop events outside the workspace's own spelling of its path.

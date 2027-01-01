@@ -19,6 +19,8 @@ import { useLauncherIntro } from '../unified-intro/launcher-intro'
 import { UnifiedNewButton } from './UnifiedNewButton'
 import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 import { appStoreActions } from '@/store/actions'
+import { OpenTerminalMenu } from '../standalone-terminal/OpenTerminalMenu'
+import { canOpenStandaloneTerminal } from '../standalone-terminal/open-standalone-terminal'
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen,
@@ -147,22 +149,23 @@ export function SidebarHeaderActions({
   folded?: boolean
 }): React.JSX.Element {
   const hideAddProject = projectScoped || windowScoped || (createInSearchRow && threadListOnly)
-  const openMenusRef = useRef({ options: false, addProject: false })
+  const openMenusRef = useRef({ options: false, addProject: false, openTerminal: false })
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [addProjectOpen, setAddProjectOpen] = useState(false)
+  const [openTerminalOpen, setOpenTerminalOpen] = useState(false)
   const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
   const introducing = useLauncherIntro((state) => state.open)
   const updateMenuOpen = useCallback(
-    (menu: 'options' | 'addProject', open: boolean) => {
+    (menu: 'options' | 'addProject' | 'openTerminal', open: boolean) => {
       openMenusRef.current[menu] = open
       if (menu === 'options') {
         setOptionsOpen(open)
-      } else {
+      } else if (menu === 'addProject') {
         setAddProjectOpen(open)
+      } else {
+        setOpenTerminalOpen(open)
       }
-      onWorkspaceBoardMenuOpenChange(
-        openMenusRef.current.options || openMenusRef.current.addProject
-      )
+      onWorkspaceBoardMenuOpenChange(Object.values(openMenusRef.current).some(Boolean))
     },
     [onWorkspaceBoardMenuOpenChange]
   )
@@ -170,18 +173,22 @@ export function SidebarHeaderActions({
   useEffect(() => {
     const openMenus = openMenusRef.current
     return () => {
-      if (openMenus.options || openMenus.addProject) {
+      if (Object.values(openMenus).some(Boolean)) {
         onWorkspaceBoardMenuOpenChange(false)
       }
     }
   }, [onWorkspaceBoardMenuOpenChange])
 
-  const actionsPinned = optionsOpen || addProjectOpen || keptHintOpen || introducing
+  const actionsPinned =
+    optionsOpen || addProjectOpen || openTerminalOpen || keptHintOpen || introducing
   const reveal = cn(
     SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
     'can-hover:group-has-[:focus-visible]/sidebar-header:opacity-100',
     actionsPinned && 'can-hover:opacity-100'
   )
+  const openTerminalButton = canOpenStandaloneTerminal() ? (
+    <OpenTerminalMenu onOpenChange={(open) => updateMenuOpen('openTerminal', open)} />
+  ) : null
   return (
     <div
       // The unified headings share the Bots heading's spacing, so their icons line up.
@@ -190,12 +197,13 @@ export function SidebarHeaderActions({
       data-sidebar-actions-open={actionsPinned || undefined}
     >
       {createInSearchRow && !inboxShowing && !hideAddProject && !agentsViewActive ? (
-        <div className={cn('flex shrink-0 items-center', reveal)}>
+        <div className={cn('flex shrink-0 items-center gap-1', reveal)}>
           <AddProjectButton
             preserveWorkspaceBoardOpen
             compactIcon
             onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
           />
+          {openTerminalButton}
         </div>
       ) : null}
       <div
@@ -221,11 +229,12 @@ export function SidebarHeaderActions({
       {inboxShowing ? null : (
         <>
           {createInSearchRow || hideAddProject || agentsViewActive ? null : (
-            <div className={cn('flex shrink-0 items-center', reveal)}>
+            <div className={cn('flex shrink-0 items-center gap-0.5', reveal)}>
               <AddProjectButton
                 preserveWorkspaceBoardOpen
                 onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
               />
+              {openTerminalButton}
             </div>
           )}
           {createInSearchRow ? null : (

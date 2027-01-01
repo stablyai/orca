@@ -18,6 +18,7 @@ import {
 } from '../../../../shared/worktree/id'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { isStandaloneTerminalWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import {
   getWorkspaceAttachments,
   matchesLegacyWorkspaceAttachment
@@ -217,6 +218,10 @@ function selectReferenceWorkspace(
     })
     const longest = Math.max(-1, ...scored.map((entry) => entry.depth))
     matches = scored.filter((entry) => entry.depth === longest).map((entry) => entry.row)
+    if (matches.some(isStandaloneTerminalWorktree)) {
+      // Such a folder encloses other workspaces' directories too; the CLI knows whether it is the caller's.
+      throw new Error('selector_ambiguous')
+    }
   } else if (selector.startsWith('identity:')) {
     matches = workspaces.filter((row) => row.identity?.key === selector.slice(9))
   } else if (selector.startsWith('id:')) {

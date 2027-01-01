@@ -17,6 +17,9 @@ import {
   type FolderIdentity,
   type GoneFolder
 } from './gone-folder-identity'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { isStandaloneTerminalWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { FolderSiblingNames } from './gone-folder-sibling-names'
 import { presence } from './folder-presence'
 
@@ -34,9 +37,13 @@ async function provenIdentityOf(path: string): Promise<Identity | null | undefin
 }
 
 /** What Orca still lists: checkouts, folder projects, bots, workspaces and renamed workspaces' earlier paths. */
-function listedPaths(store: RuntimeStore, botsRoot?: string | null): string[] {
+function listedPaths(
+  store: RuntimeStore,
+  botsRoot?: string | null,
+  folderWorkspaces = store.getFolderWorkspaces()
+): string[] {
   const paths = store.getRepos().map((repo) => repo.path)
-  for (const folderWorkspace of store.getFolderWorkspaces()) {
+  for (const folderWorkspace of folderWorkspaces) {
     paths.push(folderWorkspace.folderPath)
   }
   paths.push(...listedBotHomePaths(store, botsRoot))
@@ -57,11 +64,16 @@ function listedPaths(store: RuntimeStore, botsRoot?: string | null): string[] {
   return paths.filter((path) => !isWslBackedPath(path))
 }
 
+function isStandaloneTerminal(folder: FolderWorkspace): boolean {
+  return isStandaloneTerminalWorktree(getFolderWorkspaceWorktree(folder))
+}
+
 /** Changes whenever what Orca lists, or where it nests workspaces, changes: archive and rename both write rows. */
 export function listedCatalogFingerprint(store: RuntimeStore, botsRoot?: string | null): string {
   const { workspaceDir, nestWorkspaces, workspaceDirHistory } = store.getSettings()
   return JSON.stringify([
     listedPaths(store, botsRoot),
+    store.getFolderWorkspaces().map(isStandaloneTerminal),
     store.getRepos().map((repo) => [repo.path, repo.worktreeBasePath]),
     workspaceDir,
     nestWorkspaces,
@@ -70,7 +82,7 @@ export function listedCatalogFingerprint(store: RuntimeStore, botsRoot?: string 
 }
 
 export type ListedFolders = {
-  /** Existing listed folders, by identity. */
+  /** Existing listed folders, by identity, less those of terminals without a project: home holds every workspace. */
   present: Set<Identity>
   /**
    * Every (existing folder, child name) a listed path passes through. A gone folder holding a
@@ -170,6 +182,13 @@ export async function readListedFolders(
     }
     return proven
   }
+  const enclosing = new Set(
+    listedPaths(
+      store,
+      botsRoot,
+      store.getFolderWorkspaces().filter((folder) => !isStandaloneTerminal(folder))
+    )
+  )
   for (const listedPath of new Set(listedPaths(store, botsRoot))) {
     signal?.throwIfAborted()
     const { targets, complete } = await linkTargets(listedPath)
@@ -179,7 +198,7 @@ export async function readListedFolders(
     }
     for (const path of targets) {
       const id = await cachedIdentity(path)
-      if (id) {
+      if (id && enclosing.has(listedPath)) {
         listed.present.add(id)
       }
       // Byte-exact walk up: each existing ancestor claims the name the path continues with.

@@ -7,13 +7,16 @@ import type { RuntimeGroupFolderCreateInput } from '../workspaces/creation/runti
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, rmdir } from 'node:fs/promises'
 import { findEnclosingGitDir } from '../../git/source-control/resolve-git-dir'
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
 import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
 import {
   isPathInsideOrEqual,
+  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
 } from '#shared/file-access/cross-platform-path'
 import { profileStateRoot } from '../../bots/core/profile-state-root'
+import { FolderWorkspaceCreateRefusedError } from '../../project-groups/folder-workspace-create-refusal'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { hasStartupJournalFiles } from '../agent-session/records/persisted-agent-session-database-file'
@@ -53,6 +56,8 @@ export function isThreadHomeGroup(group: ProjectGroup) {
 const allocationFields = new Set([
   'projectGroupId',
   'agentLaunchMode',
+  'name',
+  'folderPath',
   'creatorProvenance',
   'rendererOwnsSetup',
   'signal',
@@ -101,11 +106,31 @@ export async function createThreadWorkspace(
   }
 }
 
+/** Makes a workspace in a folder the user already has, which Orca neither creates nor removes. */
+export async function createWorkspaceWithoutProject(
+  store: RuntimeStore,
+  requestedPath: string,
+  create: Parameters<typeof createThreadWorkspace>[1]
+): Promise<FolderWorkspaceCreateResult> {
+  const folderPath = requestedPath === '~' ? homedir() : requestedPath
+  // A relative path, or on Windows one without a drive, would resolve against this process's own folder.
+  const absolute =
+    process.platform === 'win32' ? isWindowsAbsolutePathLike(folderPath) : isAbsolute(folderPath)
+  if (!absolute) {
+    throw new FolderWorkspaceCreateRefusedError(`folder_workspace_path_missing:${folderPath}`)
+  }
+  return create({
+    workspaceId: randomUUID(),
+    projectGroupId: threadHomeGroup(store).id,
+    folderPath
+  })
+}
+
 export function isThreadFolder(workspaceId: string, folderPath: string) {
   return isThreadWorkspaceId(workspaceId) && folderPath === join(threadFoldersPath(), workspaceId)
 }
 
-export function isLegacyThreadHomeFolder(folderPath: string) {
+function isLegacyThreadHomeFolder(folderPath: string) {
   return (
     normalizeRuntimePathForComparison(folderPath) ===
     normalizeRuntimePathForComparison(join(threadFoldersPath(), 'home'))

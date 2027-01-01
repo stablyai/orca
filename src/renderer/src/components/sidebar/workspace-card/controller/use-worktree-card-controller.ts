@@ -3,7 +3,10 @@ import type { CardThreads } from '../../threads/unified/unified-threads-store'
 import { useCallback, useState } from 'react'
 import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-details'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import {
+  isStandaloneTerminalWorktree,
+  isThreadHomeWorktree
+} from '#shared/folder-workspaces/thread-home-worktree'
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
 import { canShowWorkspaceDeleteQuickAction } from '../../workspace-actions/deletion/workspace-delete-quick-action'
 import { useWorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
@@ -145,7 +148,9 @@ export function useWorktreeCardController(
   // Why: delete is destructive, so it only appears while holding Option/Alt, not in the ordinary hover chrome.
   const showDeleteQuickAction =
     !props.affiliateListMode &&
-    (!isThreadHomeWorktree(worktree) || review.isThread) &&
+    (!isThreadHomeWorktree(worktree) ||
+      review.isThread ||
+      isStandaloneTerminalWorktree(worktree)) &&
     canShowWorkspaceDeleteQuickAction({
       deleteModifierPressed: linked.deleteModifierPressed,
       isDeleting: linked.isDeleting,

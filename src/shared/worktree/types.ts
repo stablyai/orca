@@ -151,6 +151,8 @@ export type Worktree = {
   createdAt?: number
   /** Seed a replacement terminal with the original agent after every visible surface has closed. */
   createdWithAgent?: TuiAgent
+  /** See {@link FolderWorkspace.standaloneTerminal}. */
+  standaloneTerminal?: true
   /** Awaiting a first-agent-message branch/title rename. */
   pendingFirstAgentMessageRename?: boolean
   /** Last auto-rename generation failure for the badge; null/undefined covers unattempted, successful and benign skips. */

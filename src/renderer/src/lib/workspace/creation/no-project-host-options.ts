@@ -34,6 +34,8 @@ type NoProjectHostRules = {
   startsThread: boolean
   /** A browser has no computer of its own to run on. */
   isWebClient: boolean
+  /** Offer Connect on SSH hosts, which gives them the Orca server a thread's folder needs. */
+  connectsSsh?: boolean
 }
 
 export function canHostWithoutProject(hostId: ExecutionHostId, rules: NoProjectHostRules): boolean {
@@ -106,7 +108,9 @@ export function buildNoProjectHostOptions(
         hostId: host.id,
         label: translateHostDisplayLabel(host, t)
       }
-      const needsProject = !canHostWithoutProject(host.id, rules)
+      // A connected SSH host still listed as one runs the old relay, not an Orca server.
+      const awaitsServer = rules.connectsSsh && host.kind === 'ssh' && host.health !== 'available'
+      const needsProject = !awaitsServer && !canHostWithoutProject(host.id, rules)
       const relay = relayedWslHostOf(host.id)
       const checking = relay && isRelayedWslMachineUnverified(relay.pairedEnvironmentId)
       if (!needsProject && !checking && (host.health === 'available' || host.health === 'local')) {

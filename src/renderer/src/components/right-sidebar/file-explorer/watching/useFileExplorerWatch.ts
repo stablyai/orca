@@ -251,6 +251,7 @@ export function useFileExplorerWatch({
   ])
 
   useWindowsDriveFocusRefresh({
+    activeWorktreeId,
     worktreePath,
     runtimeEnvironmentId,
     refreshTreeRef

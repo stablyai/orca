@@ -84,6 +84,8 @@ type ThreadLaunchOptions = {
   /** Where a thread without a project starts; absent follows the workspace in front. */
   projectlessHostId?: ExecutionHostId
   projectlessPairing?: ComposerHostPairing
+  /** A folder the user already has, instead of one of its own; `~` is the host's home folder. */
+  projectlessFolder?: { folderPath: string; name: string }
   launch?: Pick<
     LaunchAgentInNewTabArgs,
     | 'prompt'
@@ -187,7 +189,11 @@ export async function startThread(
     worktreeId = destination.id
   } else {
     const created = await appStoreActions.createFolderWorkspace(
-      { projectGroupId: THREAD_HOME_REQUEST, agentLaunchMode: 'structured' },
+      {
+        projectGroupId: THREAD_HOME_REQUEST,
+        agentLaunchMode: 'structured',
+        ...options.projectlessFolder
+      },
       { runtimeEnvironmentId: host.kind === 'runtime' ? host.environmentId : null }
     )
     if (!created) {
@@ -200,7 +206,7 @@ export async function startThread(
     // Never launch in or delete an older host's shared Home.
     if (
       !created.folderWorkspace.projectGroupId.startsWith(THREAD_HOME_GROUP_PREFIX) ||
-      folderPath.split(/[\\/]/).pop() !== id
+      (!options.projectlessFolder && folderPath.split(/[\\/]/).pop() !== id)
     ) {
       throw new Error(
         translate(
@@ -288,6 +294,8 @@ export async function startThread(
       }
       const { activeGroupIdByWorktree } = useAppStore.getState()
       let opened = false
+      // A slow host's workspace looks empty until it answers, and would be given a second terminal.
+      const release = holdEmptyWorkspaceDefaultSurfaceForLaunch(worktreeId)
       await openNewTerminalTabInWorkspace(
         useAppStore.getState,
         worktreeId,
@@ -298,7 +306,7 @@ export async function startThread(
             opened = true
           }
         }
-      )
+      ).finally(release)
       options.onStarted?.(opened)
       return opened
     }

@@ -27,6 +27,8 @@ export type CancelledInstallWaiters = Map<string, Map<number, CancelledInstallWa
 export const watcherLifecycleState = {
   watchedRoots: new Map<string, WatchedRoot>(),
   unwatchableRoots: new Set<string>(),
+  /** Installed with the IPC handlers, which know what the user listed. */
+  canWatchRoot: async (_rootPath: string): Promise<boolean> => true,
   // One lifetime per WebContents avoids per-root MaxListeners warnings.
   senderLifetimes: new Map<number, { signal: AbortSignal; dispose: () => void }>(),
   pendingTeardowns: new Map<string, ReturnType<typeof setTimeout>>(),
