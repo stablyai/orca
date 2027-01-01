@@ -152,6 +152,58 @@ function* normalizeListGen(
   return out ?? list
 }
 
+/** The walk over what a keyword holds besides `items`; null when it holds no subschemas. */
+function subschemaWalk(
+  key: string,
+  field: unknown,
+  depth: number,
+  ancestors: Set<object>,
+  budget: SliceBudget
+): WalkGen<unknown> | null {
+  if (isPlainSchemaObject(field)) {
+    if (MAP_OF_SCHEMAS_KEYS.has(key) || key === 'dependencies') {
+      return normalizeMapGen(field, key, depth, ancestors, budget)
+    }
+    return SINGLE_SCHEMA_KEYS.has(key)
+      ? normalizeNodeGen(field, depth + 1, ancestors, budget)
+      : null
+  }
+  return ARRAY_OF_SCHEMAS_KEYS.has(key) && Array.isArray(field)
+    ? normalizeListGen(field, depth, ancestors, budget)
+    : null
+}
+
+function itemsWalk(
+  items: unknown,
+  depth: number,
+  ancestors: Set<object>,
+  budget: SliceBudget
+): WalkGen<unknown> | null {
+  if (isPlainSchemaObject(items)) {
+    return normalizeNodeGen(items, depth + 1, ancestors, budget)
+  }
+  return Array.isArray(items) ? normalizeListGen(items, depth, ancestors, budget) : null
+}
+
+function withItemType(items: unknown): unknown {
+  return isPlainSchemaObject(items) && !hasConstraintKey(items)
+    ? { ...items, ...FALLBACK_ITEMS }
+    : items
+}
+
+function fillMissingItems(schema: JsonRecord, items: unknown): void {
+  const prefix = Object.hasOwn(schema, 'prefixItems') ? schema.prefixItems : undefined
+  const derived = fallbackItemsFromTuple(prefix)
+  schema.items = derived.items
+  if (derived.movedSinglePrefix) {
+    delete schema.prefixItems
+  }
+  // `items: false` allows nothing after the prefix.
+  if (items === false) {
+    schema.maxItems = clampMaxItems(schema.maxItems, Array.isArray(prefix) ? prefix.length : 0)
+  }
+}
+
 function* normalizeNodeGen(
   value: unknown,
   depth: number,
@@ -166,9 +218,6 @@ function* normalizeNodeGen(
   try {
     let out: JsonRecord = value
     const ensureCopy = (): JsonRecord => (out === value ? (out = { ...value }) : out)
-    const set = (key: string, next: unknown): void => {
-      ensureCopy()[key] = next
-    }
     let arrayType = false
     let hasItems = false
     let currentItems: unknown
@@ -182,66 +231,38 @@ function* normalizeNodeGen(
       } else if (key === 'items') {
         hasItems = true
         currentItems = field
-      } else if (
-        (MAP_OF_SCHEMAS_KEYS.has(key) || key === 'dependencies') &&
-        isPlainSchemaObject(field)
-      ) {
-        const next = yield* normalizeMapGen(field, key, depth, ancestors, budget)
-        if (next !== field) {
-          set(key, next)
-        }
       } else if (key === 'pattern' && typeof field === 'string') {
         if (!(yield* isRe2CompatibleGen(field, budget))) {
           delete ensureCopy().pattern
         }
-      } else if (SINGLE_SCHEMA_KEYS.has(key) && isPlainSchemaObject(field)) {
-        const next = yield* normalizeNodeGen(field, depth + 1, ancestors, budget)
-        if (next !== field) {
-          set(key, next)
-        }
-      } else if (ARRAY_OF_SCHEMAS_KEYS.has(key) && Array.isArray(field)) {
-        const next = yield* normalizeListGen(field, depth, ancestors, budget)
-        if (next !== field) {
-          set(key, next)
+      } else {
+        const walk = subschemaWalk(key, field, depth, ancestors, budget)
+        if (walk) {
+          const next = yield* walk
+          if (next !== field) {
+            ensureCopy()[key] = next
+          }
         }
       }
     }
-    const normalizedPrefix = Object.hasOwn(out, 'prefixItems') ? out.prefixItems : undefined
-    if (!arrayType) {
-      if (hasItems) {
-        const next = isPlainSchemaObject(currentItems)
-          ? yield* normalizeNodeGen(currentItems, depth + 1, ancestors, budget)
-          : Array.isArray(currentItems)
-            ? yield* normalizeListGen(currentItems, depth, ancestors, budget)
-            : currentItems
-        if (next !== currentItems) {
-          set('items', next)
+    if (arrayType && !isPlainSchemaObject(currentItems)) {
+      if (Array.isArray(currentItems)) {
+        const tuple = yield* normalizeListGen(currentItems, depth, ancestors, budget)
+        const copy = ensureCopy()
+        copy.items = fallbackItemsFromTuple(tuple).items
+        // Read from the input: it can change while the walk pauses.
+        if (Object.hasOwn(value, 'additionalItems') && value.additionalItems === false) {
+          copy.maxItems = clampMaxItems(copy.maxItems, currentItems.length)
         }
+      } else {
+        fillMissingItems(ensureCopy(), currentItems)
       }
-    } else if (isPlainSchemaObject(currentItems)) {
-      const next = yield* normalizeNodeGen(currentItems, depth + 1, ancestors, budget)
-      if (isPlainSchemaObject(next) && !hasConstraintKey(next)) {
-        set('items', { ...next, ...FALLBACK_ITEMS })
-      } else if (next !== currentItems) {
-        set('items', next)
-      }
-    } else if (Array.isArray(currentItems)) {
-      const tuple = yield* normalizeListGen(currentItems, depth, ancestors, budget)
-      set('items', fallbackItemsFromTuple(tuple).items)
-      if (Object.hasOwn(value, 'additionalItems') && value.additionalItems === false) {
-        set('maxItems', clampMaxItems(out.maxItems, currentItems.length))
-      }
-    } else {
-      const derived = fallbackItemsFromTuple(normalizedPrefix)
-      set('items', derived.items)
-      if (derived.movedSinglePrefix) {
-        delete ensureCopy().prefixItems
-      }
-      if (currentItems === false) {
-        set(
-          'maxItems',
-          clampMaxItems(out.maxItems, Array.isArray(normalizedPrefix) ? normalizedPrefix.length : 0)
-        )
+    } else if (hasItems) {
+      const walk = itemsWalk(currentItems, depth, ancestors, budget)
+      const walked = walk ? yield* walk : currentItems
+      const next = arrayType ? withItemType(walked) : walked
+      if (next !== currentItems) {
+        ensureCopy().items = next
       }
     }
     return out
