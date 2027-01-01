@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
+import { acpConfiguredSelection } from './acp-new-session-model'
 import { assertAcpOpenModelList, syncAcpResumeCursor } from './acp-resume-cursor-sync'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredChildren } from '../session/children/acp-structured-child-lifecycle'
@@ -301,4 +302,123 @@ describe('assertAcpOpenModelList', () => {
       ).toThrow(expect.objectContaining({ retry, replayOnce }))
     }
   )
+})
+
+describe('acpConfiguredSelection', () => {
+  const { dialect } = ANTIGRAVITY_LAUNCH_SPEC
+
+  it('matches unique display labels from configOptions-only listings and prefers exact ids', () => {
+    const listed = [
+      { id: 'gemini-4-carbon', label: 'Gemini Carbon', isDefault: false, efforts: [] },
+      { id: 'gemini-pro-orchestrator', label: 'Orchestrator', isDefault: false, efforts: [] }
+    ]
+
+    expect(acpConfiguredSelection(dialect, 'Orchestrator', undefined, listed)).toEqual({
+      model: 'gemini-pro-orchestrator'
+    })
+    expect(acpConfiguredSelection(dialect, 'Orchestrator', [], listed)).toEqual({
+      model: 'gemini-pro-orchestrator'
+    })
+
+    const idAndLabelCollision = [
+      { id: 'gemini-pro-orchestrator', label: 'Other', isDefault: false, efforts: [] },
+      { id: 'other-id', label: 'gemini-pro-orchestrator', isDefault: false, efforts: [] }
+    ]
+    expect(
+      acpConfiguredSelection(dialect, 'gemini-pro-orchestrator', [], idAndLabelCollision)
+    ).toEqual({ model: 'gemini-pro-orchestrator' })
+
+    const duplicateLabels = [
+      { id: 'model-a', label: 'Orchestrator', isDefault: false, efforts: [] },
+      { id: 'model-b', label: 'Orchestrator', isDefault: false, efforts: [] }
+    ]
+    expect(
+      acpConfiguredSelection(dialect, 'Orchestrator', undefined, duplicateLabels)
+    ).toBeUndefined()
+  })
+
+  it('enforces effort constraints on label-matched configOptions entries', () => {
+    const withEfforts = [
+      {
+        id: 'gemini-pro-orchestrator',
+        label: 'Orchestrator',
+        isDefault: false,
+        efforts: [
+          { value: 'low', label: 'Low' },
+          { value: 'high', label: 'High' }
+        ]
+      }
+    ]
+    expect(acpConfiguredSelection(dialect, 'Orchestrator', undefined, withEfforts, 'high')).toEqual(
+      {
+        model: 'gemini-pro-orchestrator'
+      }
+    )
+    expect(
+      acpConfiguredSelection(dialect, 'Orchestrator', undefined, withEfforts, 'max')
+    ).toBeUndefined()
+
+    const emptyEfforts = [
+      { id: 'gemini-pro-orchestrator', label: 'Orchestrator', isDefault: false, efforts: [] }
+    ]
+    expect(
+      acpConfiguredSelection(dialect, 'Orchestrator', undefined, emptyEfforts, 'high')
+    ).toEqual({
+      model: 'gemini-pro-orchestrator'
+    })
+
+    const unknownEfforts = [
+      {
+        id: 'gemini-pro-orchestrator',
+        label: 'Orchestrator',
+        isDefault: false,
+        efforts: [{ value: 'low', label: 'Low' }],
+        effortsKnown: false as const
+      }
+    ]
+    expect(
+      acpConfiguredSelection(dialect, 'Orchestrator', undefined, unknownEfforts, 'max')
+    ).toEqual({
+      model: 'gemini-pro-orchestrator'
+    })
+  })
+
+  it('keeps legacy availableModels name matching and falls back to unique listed labels when absent', () => {
+    const available = [
+      { modelId: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' },
+      { modelId: 'gemini-4-argon-low', name: 'Gemini 4 Argon (Low)' }
+    ]
+    const listed = [
+      {
+        id: 'gemini-4-argon',
+        label: 'Gemini 4 Argon',
+        isDefault: false,
+        efforts: [
+          { value: 'low', label: 'Low' },
+          { value: 'high', label: 'High' }
+        ]
+      },
+      { id: 'gemini-pro-orchestrator', label: 'Orchestrator', isDefault: false, efforts: [] }
+    ]
+
+    expect(acpConfiguredSelection(dialect, 'Gemini 4 Argon (High)', available, listed)).toEqual({
+      model: 'gemini-4-argon',
+      effort: 'high'
+    })
+    expect(acpConfiguredSelection(dialect, 'Orchestrator', available, listed)).toEqual({
+      model: 'gemini-pro-orchestrator'
+    })
+
+    const duplicateAvailable = [
+      { modelId: 'model-a', name: 'Orchestrator' },
+      { modelId: 'model-b', name: 'Orchestrator' }
+    ]
+    const duplicateListed = [
+      { id: 'model-a', label: 'Orchestrator', isDefault: false, efforts: [] },
+      { id: 'model-b', label: 'Orchestrator', isDefault: false, efforts: [] }
+    ]
+    expect(
+      acpConfiguredSelection(dialect, 'Orchestrator', duplicateAvailable, duplicateListed)
+    ).toBeUndefined()
+  })
 })

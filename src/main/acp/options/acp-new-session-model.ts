@@ -210,6 +210,29 @@ export async function restoreReplacementModel(
   return options.concreteModelId() ?? targetModel
 }
 
+function uniqueMatch<T>(items: readonly T[], matches: (item: T) => boolean): T | undefined {
+  let matched: T | undefined
+  for (const item of items) {
+    if (!matches(item)) {
+      continue
+    }
+    if (matched !== undefined) {
+      return undefined
+    }
+    matched = item
+  }
+  return matched
+}
+
+function acceptsEffort(entry: AgentSessionModelOption, effort: string | undefined): boolean {
+  return (
+    effort === undefined ||
+    entry.effortsKnown === false ||
+    entry.efforts.length === 0 ||
+    entry.efforts.some((choice) => choice.value === effort)
+  )
+}
+
 /** The listed model (and level) a configured model name or id runs as, if the session offers it. */
 export function acpConfiguredSelection(
   dialect: AcpDialect,
@@ -218,31 +241,31 @@ export function acpConfiguredSelection(
   listed: readonly AgentSessionModelOption[],
   effort?: string
 ): Readonly<{ model?: string; effort?: string }> | undefined {
-  // Agents that list models only through config options (DSH) name a listed id directly.
-  const modelId =
-    configured && available?.length
-      ? available.find((model) => model.modelId === configured || model.name === configured)
-          ?.modelId
-      : configured
-  if (!modelId) {
+  if (!configured) {
     return undefined
   }
-  const entry = listed.find((model) => model.id === modelId)
-  if (entry) {
-    if (
-      effort !== undefined &&
-      entry.effortsKnown !== false &&
-      entry.efforts.length > 0 &&
-      !entry.efforts.some((choice) => choice.value === effort)
-    ) {
-      return undefined
-    }
-    return { model: modelId }
+  // Legacy `availableModels` can name a per-effort variant whose collapsed family lives in `listed`.
+  const availableMatch = available?.length
+    ? (
+        available.find((model) => model.modelId === configured) ??
+        uniqueMatch(available, (model) => model.name === configured)
+      )?.modelId
+    : undefined
+  const modelId = availableMatch ?? configured
+  const byId = listed.find((model) => model.id === modelId)
+  if (byId) {
+    return acceptsEffort(byId, effort) ? { model: byId.id } : undefined
   }
-  return (
-    dialect.listedSelection?.({ model: modelId, ...(effort ? { effort } : {}) }, listed) ??
-    undefined
+  const dialectSelection = dialect.listedSelection?.(
+    { model: modelId, ...(effort ? { effort } : {}) },
+    listed
   )
+  if (dialectSelection) {
+    return dialectSelection
+  }
+  // ACP `configOptions` listings may pair a model id with the display label saved in settings.
+  const byLabel = uniqueMatch(listed, (model) => model.label === configured)
+  return byLabel && acceptsEffort(byLabel, effort) ? { model: byLabel.id } : undefined
 }
 
 /** A new chat with no model of its own starts on the model the agent's own settings name, which its
