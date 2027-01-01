@@ -123,7 +123,8 @@ export function* localClaudePanes(
         const entry = state.agentStatusByPaneKey.get(paneKey)
         if (
           entry &&
-          (conversationAgentOf(entry.agentType) !== 'claude' || entry.structuredHostOwned)
+          (conversationAgentOf(entry.agentType, entry.harness) !== 'claude' ||
+            entry.structuredHostOwned)
         ) {
           continue
         }
@@ -184,7 +185,7 @@ export async function isClaudeRunning(
     const live = state.agentStatusByPaneKey.get(paneKey)
     if (
       live &&
-      conversationAgentOf(live.agentType) === 'claude' &&
+      conversationAgentOf(live.agentType, live.harness) === 'claude' &&
       live.restoredUnconfirmed !== true
     ) {
       return true

@@ -266,3 +266,93 @@ it('moves a custom agent as itself and never one that was started with its own l
     syncCustomCliProcessConfigs([])
   }
 })
+
+it('recognizes a custom Claude agent by its status harness after its hook preset changes to none', async () => {
+  useAppStore.setState(useAppStore.getInitialState(), true)
+  syncCustomCliProcessConfigs([
+    {
+      id: 'my-claude',
+      name: 'My Claude',
+      command: 'claude',
+      args: ['--verbose'],
+      hookPreset: 'none'
+    }
+  ])
+  try {
+    const harnessKey = makePaneKey('t1', leaf('01'))
+    const noHarnessKey = makePaneKey('t1', leaf('02'))
+    useAppStore.setState({
+      settings: {
+        ...getDefaultSettings('/tmp'),
+        agentStatusHooksEnabled: true,
+        claudeManagedAccounts: managed
+      },
+      tabsByWorktree: {
+        'wt-1': [
+          {
+            id: 't1',
+            worktreeId: 'wt-1',
+            ptyId: 'pty-custom',
+            title: 'Claude',
+            customTitle: null,
+            color: null,
+            sortOrder: 0,
+            createdAt: 0
+          }
+        ]
+      },
+      ptyIdsByTabId: { t1: ['pty-custom', 'pty-no-harness'] },
+      terminalLayoutsByTabId: {
+        t1: {
+          root: { type: 'leaf', leafId: leaf('01') },
+          activeLeafId: leaf('01'),
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [leaf('01')]: 'pty-custom', [leaf('02')]: 'pty-no-harness' }
+        }
+      }
+    })
+    useAppStore
+      .getState()
+      .setAgentStatus(
+        harnessKey,
+        { state: 'done', prompt: '', agentType: 'my-claude', harness: 'claude' },
+        undefined,
+        { updatedAt: 2 },
+        { tabId: 't1', worktreeId: 'wt-1', connectionId: null },
+        { providerSession: sess('s-custom', true) }
+      )
+    useAppStore
+      .getState()
+      .setAgentStatus(
+        noHarnessKey,
+        { state: 'done', prompt: '', agentType: 'my-claude' },
+        undefined,
+        { updatedAt: 2 },
+        { tabId: 't1', worktreeId: 'wt-1', connectionId: null },
+        { providerSession: sess('s-no-harness', true) }
+      )
+    expect(classifyPaneLocalIdleState(useAppStore.getState(), 'claude', harnessKey)).toBe('idle')
+    expect(classifyPaneLocalIdleState(useAppStore.getState(), 'claude', noHarnessKey)).toBe(
+      'uncertain'
+    )
+    const startup = buildPaneAccountRestartStartup('claude', {
+      tabId: 't1',
+      leafId: leaf('01'),
+      worktreeId: 'wt-1',
+      shellOverride: '/bin/zsh'
+    })
+    expect(startup?.command).toBe("claude '--verbose' '--resume' 's-custom'")
+    expect(startup?.env).toMatchObject({ ORCA_CUSTOM_CLI_AGENT_ID: 'my-claude' })
+    const found = await findClaudeSwitchSessions({
+      owner: { kind: 'local' },
+      target: { runtime: 'host' },
+      fromAccountId: 'acct-a',
+      toAccountId: 'acct-b',
+      host
+    })
+    expect(found.onAccount.map(({ ptyId }) => ptyId)).toEqual(['pty-custom'])
+    expect(found.cantMove).toEqual([])
+  } finally {
+    syncCustomCliProcessConfigs([])
+  }
+})
