@@ -137,6 +137,14 @@ export class CliInstallLocation {
 
   private getPathCommandCandidates(defaultCommandPath: string): string[] {
     const commandName = basename(defaultCommandPath)
+    if (this.environment.platform === 'linux') {
+      // Empty PATH components search the current directory. Preserve spaces and symlink/.. segments.
+      const entries = this.environment.processPathEnv?.split(':') ?? []
+      return uniquePathEntries(
+        'linux',
+        entries.map((entry) => `${entry || '.'}/${commandName}`)
+      )
+    }
     const pathCandidates = splitPathEntries(
       this.environment.platform,
       this.environment.processPathEnv ?? ''
