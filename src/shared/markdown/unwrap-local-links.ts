@@ -73,8 +73,9 @@ function shortenedPathLabel(label: string, target: string): string | undefined {
   if (normalizedLabel === normalizedTarget || normalizedLabel === targetPath) {
     return fileNameFromTarget(target)
   }
-  // Why the label's own location: only its folders may go, never a line, column or range it names.
+  // Why the label's own text: only its folders may go, never a location or words after it.
   return /^(?:[a-z]:)?\//.test(normalizedLabel) &&
+    stripQueryAndHash(trimmed) === trimmed &&
     parseFileLinkLocation(normalizedLabel)?.pathText === targetPath
     ? fileNameFromTarget(trimmed)
     : undefined
