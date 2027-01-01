@@ -3,6 +3,7 @@ import {
   containsAgentSpinnerGlyph
 } from '../../../../agent-status/title/agent-title-glyphs'
 import { escapeInputEvent } from '../../../../terminal/input/agent-interrupt-key'
+import { statusHarnessOf } from '../../../../agent-status/contracts/agent-status-types'
 import { isAskUserQuestionTool } from '../../../../agent-status/lifecycle/agent-question-answered-intent'
 import type { AgentHookEventPayload } from '../../../listener-event'
 import type { AgentStatus } from '../../../../agent-status/title/agent-title-core'
@@ -54,6 +55,29 @@ function isLeadWaiting(row: AgentHookEventPayload): boolean {
   )
 }
 
+/** Hooks replace the row mid-turn; the lead's own state clock and session outlive them. */
+function isSameLeadTurn(
+  earlier: AgentHookEventPayload | undefined,
+  row: AgentHookEventPayload
+): boolean {
+  return (
+    earlier === row ||
+    (row.payload.mainAgent?.stateStartedAt !== undefined &&
+      earlier?.payload.mainAgent?.stateStartedAt === row.payload.mainAgent.stateStartedAt &&
+      earlier.providerSession?.id === row.providerSession?.id)
+  )
+}
+
+/** Also tells apart a turn resubmitted with the same text, which keeps the lead's working clock. */
+function isSameHostTurn(earlier: AgentHookEventPayload, row: AgentHookEventPayload): boolean {
+  return (
+    earlier === row ||
+    (row.hostTurn !== undefined &&
+      earlier.hostTurn?.currentTurnKey === row.hostTurn.currentTurnKey &&
+      isSameLeadTurn(earlier, row))
+  )
+}
+
 /** Correlates accepted Escape, and permission dialogs closing into work, with Claude's live activity
  *  (OSC 7501, else title), on the execution host. */
 export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
@@ -74,7 +98,7 @@ export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
     const row = this.readRow(paneKey)
     if (
       !row ||
-      row.payload.agentType !== 'claude' ||
+      statusHarnessOf(row.payload) !== 'claude' ||
       row.providerSessionOnly ||
       row.restoredUnconfirmed ||
       row.isReplay ||
@@ -98,12 +122,7 @@ export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
         escape === 'press' &&
         observed.working &&
         // Activity is reported only on change, so while it says working the current row is that turn's.
-        (observed.programReports === true ||
-          observed.workingRow === row ||
-          (row.payload.mainAgent?.stateStartedAt !== undefined &&
-            observed.workingRow?.payload.mainAgent?.stateStartedAt ===
-              row.payload.mainAgent.stateStartedAt &&
-            observed.workingRow.providerSession?.id === row.providerSession?.id)) &&
+        (observed.programReports === true || isSameLeadTurn(observed.workingRow, row)) &&
         row.payload.state === 'working' &&
         (row.payload.mainAgent
           ? row.payload.mainAgent.state === 'working'
@@ -218,7 +237,12 @@ export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
       return
     }
     // Continued busy output means Escape left the turn running, as when dismissing /usage.
-    if (observed.working || pending.row !== row || now - pending.at > confirmationWindowMs) {
+    if (
+      observed.working ||
+      // Tool and subagent hooks can still land between Escape and idle; only another turn voids it.
+      !isSameHostTurn(pending.row, row) ||
+      now - pending.at > confirmationWindowMs
+    ) {
       observed.pending = undefined
       return
     }

@@ -36,7 +36,11 @@ import { piModelOptionId, readPiRpcModelOptions, type PiRpcRequester } from './r
 import { piRpcModelSchema } from './rpc-model-schema'
 import { piStoredCredentialProviders } from '../../pi-stored-credential-providers'
 
-export type PiSessionlessProbeConnection = PiRpcRequester & { close(): Promise<unknown> }
+export type PiSessionlessProbeConnection = PiRpcRequester & {
+  close(): Promise<unknown>
+  readonly pid?: number | undefined
+  readonly spawned?: Promise<void>
+}
 
 const discoveryStateSchema = lazyZodSchema(() =>
   z.object({

@@ -179,6 +179,7 @@ function useBotAgentPickerEntries({
         defaultSurface: 'chat',
         // A bot's chats take no terminal Arguments, so none may set or hide a choice here.
         arguments: '',
+        ownProviders: true,
         keptSetup: withPermission
           ? {
               permissions,
