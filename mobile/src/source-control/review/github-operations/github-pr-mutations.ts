@@ -37,6 +37,7 @@ export function fetchMergePR(
     method?: GitHubPRMergeMethod
     prRepo?: GitHubPrRepoSlug | null
     expectedHeadSha?: string | null
+    expectedBaseRefName?: string | null
   }
 ): Promise<GitHubPrMutationOutcome> {
   const params: Record<string, unknown> = { prNumber: args.prNumber }
@@ -45,6 +46,9 @@ export function fetchMergePR(
   }
   if (args.expectedHeadSha) {
     params.expectedHeadSha = args.expectedHeadSha
+  }
+  if (args.expectedBaseRefName) {
+    params.expectedBaseRefName = args.expectedBaseRefName
   }
   return settleGithubPrMutation(githubPrMergeRun, () =>
     githubPrMergeRun.request(

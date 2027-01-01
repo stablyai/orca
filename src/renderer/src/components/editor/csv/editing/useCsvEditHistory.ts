@@ -80,15 +80,16 @@ export function useCsvEditHistory({
       return
     }
     store(historyKey, result.history)
+    const restoredSource = result.history.text
     const { selection: edited, rowChange, columnWidths } = result.view
     apply(
-      result.history.text,
+      restoredSource,
       edited && direction === 'redo' ? focusCell(edited, edited.focus.row) : edited
     )
     if (rowChange) {
       onRowsRestore(
         direction === 'undo' ? undoneCsvRowChange(rowChange) : rowChange,
-        result.history.text
+        restoredSource
       )
     }
     if (columnWidths) {
