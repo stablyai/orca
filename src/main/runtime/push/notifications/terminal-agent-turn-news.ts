@@ -209,16 +209,16 @@ export class TerminalAgentTurnNews<Prepared> {
       (!pending.leadTurn || this.matchesLeadTurn(paneKey, pending.leadTurn, row, 'finished'))
     ) {
       const recorded = this.announcedLeadTurnByPane.get(paneKey)
+      const sameRecorded =
+        recorded && this.matchesLeadTurn(paneKey, recorded, row, 'finished') ? recorded : undefined
       this.announcedLeadTurnByPane.set(paneKey, {
         kind: 'finished',
         turnCompletedAt:
           heldEnd.turnCompletedAt ??
           pending.leadTurn?.turnCompletedAt ??
-          (recorded?.kind === 'finished' ? recorded.turnCompletedAt : undefined),
+          sameRecorded?.turnCompletedAt,
         leadEndedAt:
-          heldEnd.leadEndedAt ??
-          pending.leadTurn?.leadEndedAt ??
-          (recorded?.kind === 'finished' ? recorded.leadEndedAt : undefined)
+          heldEnd.leadEndedAt ?? pending.leadTurn?.leadEndedAt ?? sameRecorded?.leadEndedAt
       })
       pending.flush()
       return
