@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { UpdateMr } from '#shared/rpc-contract/source-control/gitlab-params'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { _resetKnownHostsCache } from '../projects/gitlab-known-host-probe'
+import { createGitLabBranchDiscovery } from './branch-review-discovery'
 import { readGitLabReviewAccess } from './merge-request-access'
 import { updateMR } from './merge-request-update'
 
@@ -47,6 +48,45 @@ afterEach(() => {
   }
   vi.restoreAllMocks()
   _resetKnownHostsCache()
+})
+
+const branchReview = {
+  iid: 7,
+  state: 'opened',
+  source_project_id: 17,
+  target_project_id: 23,
+  source_branch: 'feature',
+  updated_at: '2026-01-01T00:00:00Z'
+}
+
+function discoverBranchReview(recent: unknown[], complete: unknown[]) {
+  vi.mocked(glabExecFileAsync)
+    .mockResolvedValueOnce({ stdout: JSON.stringify(recent), stderr: '' })
+    .mockResolvedValueOnce({ stdout: JSON.stringify(complete), stderr: '' })
+  const discover = createGitLabBranchDiscovery({
+    repoPath: '/repo',
+    project: { host: 'gitlab.com', path: 'team/app' },
+    sourceProjectId: 17,
+    localGitOptions: {}
+  })
+  return discover('feature')
+}
+
+const deletedForkPage = Array.from({ length: 10 }, (_, index) => ({
+  ...branchReview,
+  iid: 17 - index,
+  state: 'closed',
+  source_project_id: null,
+  updated_at: new Date(Date.UTC(2026, 0, 11 - index)).toISOString()
+}))
+
+it('finds the open branch MR when deleted forks fill the first page', async () => {
+  await expect(
+    discoverBranchReview(deletedForkPage, [...deletedForkPage, branchReview])
+  ).resolves.toMatchObject({
+    iid: 7,
+    source_project_id: 17
+  })
 })
 
 it('decodes the draft update and requires confirmation before reporting success', async () => {

@@ -9,20 +9,22 @@ import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 
-export type GitLabBranchReview = {
+type GitLabBranchReviewRow = {
   iid: number
   state: string
-  source_project_id: number
+  source_project_id: number | null
   target_project_id: number
   source_branch: string
   updated_at: string
 }
 
+export type GitLabBranchReview = GitLabBranchReviewRow & { source_project_id: number }
+
 class GitLabReviewFilterUnavailableError extends Error {}
 
 function validateReviews(rows: unknown[], branch: string): GitLabBranchReview[] {
   if (
-    !rows.every((row): row is GitLabBranchReview => {
+    !rows.every((row): row is GitLabBranchReviewRow => {
       if (!row || typeof row !== 'object') {
         return false
       }
@@ -32,9 +34,10 @@ function validateReviews(rows: unknown[], branch: string): GitLabBranchReview[] 
         Number.isSafeInteger(row.iid) &&
         row.iid > 0 &&
         'source_project_id' in row &&
-        typeof row.source_project_id === 'number' &&
-        Number.isSafeInteger(row.source_project_id) &&
-        row.source_project_id > 0 &&
+        (row.source_project_id === null ||
+          (typeof row.source_project_id === 'number' &&
+            Number.isSafeInteger(row.source_project_id) &&
+            row.source_project_id > 0)) &&
         'target_project_id' in row &&
         typeof row.target_project_id === 'number' &&
         Number.isSafeInteger(row.target_project_id) &&
@@ -52,7 +55,8 @@ function validateReviews(rows: unknown[], branch: string): GitLabBranchReview[] 
   ) {
     throw new Error('Invalid GitLab branch review list')
   }
-  return rows
+  // GitLab keeps merge requests from deleted forks with an explicit null source.
+  return rows.filter((row): row is GitLabBranchReview => row.source_project_id !== null)
 }
 
 function isActiveGitLabReview(review: GitLabBranchReview): boolean {
@@ -106,8 +110,12 @@ export function createGitLabBranchDiscovery(args: {
       }
       throw error
     }
-    const rows = validateReviews(parseGlabJsonList<unknown>(stdout), branch)
-    if (rows.some((row) => row.source_project_id !== args.sourceProjectId)) {
+    const raw = parseGlabJsonList<unknown>(stdout)
+    const rows = validateReviews(raw, branch)
+    if (
+      rows.length !== raw.length ||
+      rows.some((row) => row.source_project_id !== args.sourceProjectId)
+    ) {
       throw new GitLabReviewFilterUnavailableError()
     }
     if (state !== 'all' && rows.some((row) => row.state !== state)) {
