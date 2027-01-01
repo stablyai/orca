@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 const LINE_BREAK = /\r\n|\r|\n/
 
@@ -45,8 +46,8 @@ export function SecretValueField({
   const beforePasteRef = React.useRef<BeforePaste | null>(null)
   const hasLines = lines && LINE_BREAK.test(value)
   const [editingLines, setEditingLines] = React.useState(false)
-  // Shown lines stay a text area until emptied, so joining two by hand doesn't swap the field.
-  const wantsEditingLines = shown && value !== '' && (hasLines || editingLines)
+  // Kept until the field is left: swapping it while typing would end the browser's undo.
+  const wantsEditingLines = shown && (hasLines || editingLines)
   if (editingLines !== wantsEditingLines) {
     setEditingLines(wantsEditingLines)
   }
@@ -125,16 +126,26 @@ export function SecretValueField({
           'block h-auto max-h-[calc(7lh+0.5rem)] min-h-0 resize-none [field-sizing:content]'
         )}
         value={value}
-        onChange={(event) => {
-          const next = event.target.value
-          if (next === '') {
-            setValue('', 0, 0)
-          } else {
-            onValueChange(next)
+        onChange={(event) => onValueChange(event.target.value)}
+        onKeyDown={(event) => {
+          undoPaste(event)
+          if (
+            event.key === 'Enter' &&
+            !event.shiftKey &&
+            !hasLines &&
+            !isImeCompositionKeyDown(event)
+          ) {
+            event.preventDefault()
+            event.currentTarget.form?.requestSubmit()
           }
         }}
-        onKeyDown={undoPaste}
-        onBlur={forgetPaste}
+        onBlur={(event) => {
+          forgetPaste()
+          // Still the active element when only the window lost the keyboard.
+          if (document.activeElement !== event.currentTarget) {
+            setEditingLines(false)
+          }
+        }}
       />
     )
   }
