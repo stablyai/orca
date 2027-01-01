@@ -95,43 +95,37 @@ export function AntigravitySavedAccountCard({
     : heldOut && signInAgain && unreadReason
       ? { lines: [unreadReason] }
       : null
-  const canRemove = !expired && !active
   const isEditing = rename?.editingId === account.id
   const renaming = rename?.pendingIds.has(account.id) === true
   const signInAgainLabel = t('accounts.antigravity.signInAgain', 'Sign in again')
   const menuSignInAgain = !problem && signInAgain
   const current = active && !drifted && !adc
-  const moreMenu =
-    rename || menuSignInAgain || onTogglePause || canRemove ? (
-      <AccountRowMoreMenu
-        accountLabel={label}
-        t={t}
-        rename={
-          rename
-            ? { disabled: busy, pending: renaming, onRename: () => rename.start(account) }
-            : undefined
-        }
-        signInAgain={
-          menuSignInAgain
-            ? {
-                label: signInAgainLabel,
-                disabled: busy || signInAgain.disabled,
-                onSignInAgain: signInAgain.onClick
-              }
-            : undefined
-        }
-        pause={onTogglePause ? { paused, disabled: busy, onToggle: onTogglePause } : undefined}
-        remove={
-          canRemove
-            ? {
-                label: t('accounts.antigravity.remove', 'Remove'),
-                disabled: busy,
-                onRemove
-              }
-            : undefined
-        }
-      />
-    ) : null
+  const moreMenu = (
+    <AccountRowMoreMenu
+      accountLabel={label}
+      t={t}
+      rename={
+        rename
+          ? { disabled: busy, pending: renaming, onRename: () => rename.start(account) }
+          : undefined
+      }
+      signInAgain={
+        menuSignInAgain
+          ? {
+              label: signInAgainLabel,
+              disabled: busy || signInAgain.disabled,
+              onSignInAgain: signInAgain.onClick
+            }
+          : undefined
+      }
+      pause={onTogglePause ? { paused, disabled: busy, onToggle: onTogglePause } : undefined}
+      remove={{
+        label: t('accounts.antigravity.remove', 'Remove'),
+        disabled: busy,
+        onRemove
+      }}
+    />
+  )
   return (
     <AccountCard
       accountId={account.id}

@@ -4141,7 +4141,6 @@
       "cba0fafda5": "目前的頁面保持開啟狀態。重試清單或切換檢視。",
       "1468601e7b": "工作區清單出現錯誤。",
       "bdc71dddc9": "目前的工作區仍保持開啟。請重新載入清單或切換檢視。",
-      "c1cf0b0e4a": "收合窗格",
       "8504ddf267": "應用程式仍在執行。請重試工作區介面，或透過選單回報當機詳情。",
       "df1d56bf87": "工作區介面遇到錯誤。",
       "9e0b441a91": "切換右側邊欄",
@@ -7410,7 +7409,6 @@
             "inputClosedRestart": "重新啟動"
           },
           "TerminalPane": {
-            "ac112e9036": "刪除標題",
             "f984ab2a30": "刪除窗格標題：{{value0}}",
             "cc5a2dc706": "編輯窗格標題：{{value0}}",
             "7dbbfcbecc": "窗格標題"
@@ -15433,6 +15431,7 @@
           "pathGroup": "手機存取此電腦的方式",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "手機可透過行動網路或任意 Wi‑Fi 連線。僅 Relay 需要登入。",
+          "signedInDescription": "手機可透過行動網路或任意 Wi‑Fi 連線。",
           "relayUnavailable": "此版本不支援 Orca Relay。請使用區域網路。",
           "signIn": "登入以使用 Relay",
           "signInAgain": "重新登入",
@@ -15474,9 +15473,6 @@
           "howToUseDescription": "點選以複製提示詞，供已安裝 Linear 技能的關聯工作樹使用。",
           "manageConnectionHint": "檢視已連線的 Linear 工作區和 API 金鑰，請前往",
           "manageConnectionLink": "整合"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay 目前處於測試階段。"
         },
         "EditorFontFamilySetting": {
           "description": "適用於編輯器、差異檢視與 Markdown 程式碼。留空以使用終端機字型。",
@@ -19382,7 +19378,7 @@
           "65b3f2e8bc": "正在產生…",
           "27735e5f4e": "配對 QR Code",
           "010dddcf27": "複製配對碼",
-          "4c1df4eba7": "無法掃描？",
+          "pasteOnPhone": "在 Orca Mobile 中點一下「貼上配對碼」。",
           "85067b9e06": "重新整理網路介面",
           "dfd2aa9d5d": "網路",
           "3960f5c339": "第 2 步（共 2 步）",
@@ -19412,13 +19408,12 @@
           "noRelayCode": "沒有可用的配對碼",
           "noPairingCode": "沒有可用的配對碼",
           "qrSignInRequired": "登入以建立 Relay 配對碼",
-          "qrRenderFailed": "無法呈現 QR Code — 複製下面的配對碼",
+          "qrRenderFailed": "無法呈現 QR Code。請改為複製配對碼。",
           "qrGeneratePrompt": "產生配對碼以繼續",
           "pairingCodeReady": "配對碼已準備就緒",
           "pairThisMac": "將此 Mac 配對。",
           "pairThisPc": "與這台電腦配對。",
           "pairThisComputer": "配對這台電腦。",
-          "directAddressDisclosure": "本機連線",
           "directAddressHint": "透過 Wi-Fi 或 Tailscale 選擇更快的近距離連線。外出時仍可使用 Relay。",
           "androidHelp": {
             "guide": "安裝指南"
@@ -30408,7 +30403,11 @@
         "hostRestarted": "上傳附件期間主機已重新啟動。",
         "overLimit": "「{{fileName}}」大小為 {{fileSize}}，超過 {{limit}} 的聊天附件大小上限"
       }
-    }
+    },
+    "moveLeft": "將聊天移至左側",
+    "moveRight": "將聊天移至右側",
+    "moveUp": "將聊天移至上方",
+    "moveDown": "將聊天移至下方"
   },
   "quitAndStopAllSessions": {
     "confirm": "停止並結束",
@@ -30444,6 +30443,8 @@
       "tabReopenClosed": "重新開啟已關閉的分頁",
       "tabMoveLeft": "將使用中的分頁左移",
       "tabMoveRight": "將使用中的分頁右移",
+      "tabFocusNextPane": "聚焦下一個窗格（所有類型）",
+      "tabFocusPreviousPane": "聚焦上一個窗格（所有類型）",
       "tabNextSameType": "下一個分頁（同類型）",
       "tabPreviousSameType": "上一個分頁（同類型）",
       "tabNextAllTypes": "下一個分頁（所有類型）",
@@ -30534,7 +30535,9 @@
       "pageSearch": "搜尋此頁面",
       "editorNavigateBack": "往回導覽",
       "editorNavigateForward": "往前導覽",
-      "editorGoToSymbolInWorkspace": "前往工作區中的符號"
+      "editorGoToSymbolInWorkspace": "前往工作區中的符號",
+      "chatMoveEarlier": "將聊天移至上一個窗格之前",
+      "chatMoveLater": "將聊天移至下一個窗格之後"
     },
     "group": {
       "global": "全域",
@@ -32123,7 +32126,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
-      "unshared": "此代理程式已不再分享。"
+      "unshared": "此代理程式已不再分享。",
+      "ownerLeft": "{{owner}} 已不在 {{team}} 團隊中，因此 {{bot}} 已停止分享。",
+      "removeEnded": "移除 {{bot}}"
     },
     "whoCanAsk": {
       "searching": "正在搜尋…",
@@ -33402,6 +33407,7 @@
       "markUnread": "標記為未讀",
       "delete": "刪除 bot",
       "runsOn": "在 {{host}} 上執行",
+      "noLongerShared": "已停止分享",
       "disconnected": "已中斷連線",
       "hostFull": "已達到連線上限",
       "idle": "閒置",
@@ -36477,7 +36483,8 @@
     "member": {
       "askAdmin": "只有管理員可以執行此操作。請聯絡 {{names}}。",
       "adminOnly": "只有管理員可以執行此操作。",
-      "teamPaused": "此代理程式所在的電腦目前無法核對你的團隊。恢復後，你就可以繼續使用它。"
+      "teamPaused": "此代理程式所在的電腦目前無法核對你的團隊。恢復後，你就可以繼續使用它。",
+      "teamOwnerLeft": "{{owner}} 已不在 {{team}} 團隊中，因此你目前無法使用 {{bot}}。"
     },
     "delete": {
       "chats": "這會永久刪除 {{name}} 及其所有聊天。",

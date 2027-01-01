@@ -119,7 +119,8 @@ export async function sendPeerMail(args: {
   const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
   const forgetAsk = recordAsk(id, type, conversation.conversation_id)
-  if (type === 'question') {
+  const keptForAnswer = type === 'question' || type === 'handoff'
+  if (keptForAnswer) {
     // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
     // recorded first, so an answer pulled before delivery returns still settles it.
     recordPeerQuestionOut(db, {
@@ -128,7 +129,8 @@ export async function sendPeerMail(args: {
       environmentId: server.environmentId,
       peerFingerprint: conversation.peer_fingerprint,
       asker: caller.address,
-      threadId: params.threadId
+      threadId: params.threadId,
+      handoff: type === 'handoff'
     })
   }
   try {
@@ -149,11 +151,9 @@ export async function sendPeerMail(args: {
     })
     warnings.push(...held)
   } catch (error) {
-    if (type === 'question') {
-      forgetPeerQuestionOut(db, id)
-    }
-    // A send that may have arrived keeps its record: its answer can still come.
+    // A send that may have arrived keeps its records: its answer can still come.
     if (appliedNothing(error)) {
+      forgetPeerQuestionOut(db, id)
       forgetAsk()
     }
     throw error
