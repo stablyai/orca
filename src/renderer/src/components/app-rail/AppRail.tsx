@@ -137,10 +137,8 @@ export function AppRail({
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
   const fixedExtraSlots =
     (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
-  const partition = partitionAppRail(
-    shownDestinations.length,
-    Math.max(0, capacity - fixedExtraSlots)
-  )
+  const availableSlots = Math.max(0, capacity - fixedExtraSlots)
+  const partition = partitionAppRail(shownDestinations.length, availableSlots)
   const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
   const foldedDestinations = shownDestinations.slice(partition.shownDestinations)
   const destinationActive = (id: AppRailDestinationId): boolean => id === currentDestination
@@ -352,7 +350,7 @@ export function AppRail({
         onKeyDownCapture={handleKeyDown}
         onFocus={handleFocus}
       >
-        <div className="flex flex-col items-center gap-3.5">
+        <div className="flex flex-col items-center gap-2.5">
           <RailItem tooltip={workspacesLabel}>
             <AppRailButton
               itemId="workspaces"
@@ -387,37 +385,39 @@ export function AppRail({
               onClick={() => navigateFromRail(() => activateListRailItem(useAppStore, 'activity'))}
             />
           ) : null}
-          {railDestinations.map((id) => (
-            <RailItem key={id} tooltip={destinationLabel(id)}>
-              <AppRailButton
-                itemId={id}
-                icon={destinationIcon(id, APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH)}
-                label={destinationLabel(id)}
-                active={destinationActive(id)}
-                tabStop={tabStopItem === id}
-                onClick={() => activateRailDestination(id)}
+          <div className="relative flex flex-col items-center gap-2.5 before:pointer-events-none before:absolute before:-top-1.5 before:h-px before:w-5 before:bg-worktree-sidebar-foreground/15">
+            {railDestinations.map((id) => (
+              <RailItem key={id} tooltip={destinationLabel(id)}>
+                <AppRailButton
+                  itemId={id}
+                  icon={destinationIcon(id, APP_RAIL_ICON_SIZE, APP_RAIL_ICON_STROKE_WIDTH)}
+                  label={destinationLabel(id)}
+                  active={destinationActive(id)}
+                  tabStop={tabStopItem === id}
+                  onClick={() => activateRailDestination(id)}
+                />
+              </RailItem>
+            ))}
+            {partition.more ? (
+              <AppRailMoreMenu
+                tabStop={tabStopItem === 'more'}
+                customizeRows={customizeRows}
+                destinations={foldedDestinations.map((id) => ({
+                  id,
+                  label: destinationLabel(id),
+                  icon: destinationIcon(id, 14),
+                  current: destinationActive(id),
+                  // Automations focuses its own title when opened.
+                  ownsFocusOnOpen: id === 'automations',
+                  onSelect: () => activateRailDestination(id)
+                }))}
               />
-            </RailItem>
-          ))}
-          {partition.more ? (
-            <AppRailMoreMenu
-              tabStop={tabStopItem === 'more'}
-              customizeRows={customizeRows}
-              destinations={foldedDestinations.map((id) => ({
-                id,
-                label: destinationLabel(id),
-                icon: destinationIcon(id, 14),
-                current: destinationActive(id),
-                // Automations focuses its own title when opened.
-                ownsFocusOnOpen: id === 'automations',
-                onSelect: () => activateRailDestination(id)
-              }))}
-            />
-          ) : (
-            <AppRailCustomizeMenu rows={customizeRows} tabStop={tabStopItem === 'customize'} />
-          )}
+            ) : (
+              <AppRailCustomizeMenu rows={customizeRows} tabStop={tabStopItem === 'customize'} />
+            )}
+          </div>
         </div>
-        <div className="flex flex-col items-center gap-3.5">
+        <div className="flex flex-col items-center gap-2.5">
           {revealCurrentShown ? (
             <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
           ) : null}
