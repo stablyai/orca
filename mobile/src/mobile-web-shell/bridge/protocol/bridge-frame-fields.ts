@@ -1,4 +1,8 @@
 import { BRIDGE_THREAD_PUT_ASIDE_GRANT } from '../page-lifecycle/bridge-thread-put-aside'
+import {
+  BRIDGE_WINDOW_OPEN_VERB,
+  BRIDGE_WINDOW_SPLIT_GRANT
+} from '../native-capabilities/bridge-window-verb'
 import * as z from 'zod'
 import { BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB } from '../app-page/bridge-app-page-names'
 import { BRIDGE_ALERT_VERB } from '../native-capabilities/bridge-alert-verb'
@@ -101,8 +105,12 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
 export const bridgeShellGrants = (host: {
   readonly onChatDismissZone?: unknown
   readonly readAppFacts?: unknown
+  readonly windowOpen?: unknown
+  readonly windowSplit?: unknown
 }): readonly string[] => [
   ...BRIDGE_SHELL_GRANTS,
   ...(host.onChatDismissZone ? [BRIDGE_CHAT_DISMISS_ZONE_GRANT] : []),
-  ...(host.readAppFacts ? [BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB] : [])
+  ...(host.readAppFacts ? [BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB] : []),
+  ...(host.windowOpen ? [BRIDGE_WINDOW_OPEN_VERB] : []),
+  ...(host.windowSplit ? [BRIDGE_WINDOW_SPLIT_GRANT] : [])
 ]

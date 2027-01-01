@@ -36,11 +36,7 @@ import {
   useWorkspaceOnPairedHost
 } from '../navigation/workspace-execution-host'
 import { firstParam } from '../navigation/route-param-reader'
-import {
-  canOpenAppWindow,
-  canOpenAppWindowSplitScreen,
-  openAppWindow
-} from '../platform/multi-window'
+import { useNativeVerbs } from '../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
 import { mobileSessionWindowRoute } from './mobile-session-window'
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
@@ -129,12 +125,24 @@ export function MobileSessionHeaderMoreMenu({
     expectedPeerFingerprint: firstParam(routeParams.expectedPeerFingerprint) || undefined,
     activeTab: activeSessionTab ?? null
   })
+  const nativeVerbs = useNativeVerbs()
   const openWindow = (sideBySide: boolean) => {
-    if (sessionWindowRoute === null || !openAppWindow(sessionWindowRoute, sideBySide)) {
+    const unavailable = () =>
       controller.feedback.showToast(
         t('session.headerMoreActionsSheet.openWindowUnavailable', "Couldn't open a new window")
       )
+    if (sessionWindowRoute === null || !nativeVerbs.canOpenWindow) {
+      unavailable()
+      return
     }
+    void nativeVerbs
+      .openWindow(sessionWindowRoute, sideBySide)
+      .then((opened) => {
+        if (!opened) {
+          unavailable()
+        }
+      })
+      .catch(unavailable)
   }
   const { activeSessionTabId, sessionTabs } = controller.tabState
   const readHistoryAhead = useAgentHistoryReadAhead(
@@ -247,7 +255,7 @@ export function MobileSessionHeaderMoreMenu({
           }
         ]
       : []),
-    ...(canOpenAppWindow() && sessionWindowRoute !== null
+    ...(nativeVerbs.canOpenWindow && sessionWindowRoute !== null
       ? [
           {
             id: 'openInNewWindow',
@@ -256,7 +264,7 @@ export function MobileSessionHeaderMoreMenu({
             closeBeforePress: true,
             onPress: () => openWindow(false)
           },
-          ...(canOpenAppWindowSplitScreen()
+          ...(nativeVerbs.canOpenWindowSplit
             ? [
                 {
                   id: 'openInSplitScreen',

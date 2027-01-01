@@ -107,6 +107,10 @@ export type BridgeHostOptions = {
   frameOverheadBytes?: number
   /** Makes this an app page: read at every `init`, so a change needs only `publishAppFacts`. */
   readAppFacts?: () => BridgeAppFacts
+  /** Shell can open another native Orca window for the page. */
+  windowOpen?: boolean
+  /** Shell can also place that window beside this one in split screen. */
+  windowSplit?: boolean
   // Default to zero; publishSafeAreaInsets moves system-bar coverage later.
   safeAreaInsets?: BridgeSafeAreaInsets
   // Default to zero; publishKeyboardInset moves native keyboard height later.

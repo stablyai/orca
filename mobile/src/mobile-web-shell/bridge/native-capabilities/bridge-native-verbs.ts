@@ -39,6 +39,11 @@ import {
   directPairingsParamsSchema,
   directPairingsResultSchema
 } from './bridge-direct-pairings-verb'
+import {
+  BRIDGE_WINDOW_OPEN_VERB,
+  windowOpenParamsSchema,
+  windowOpenResultSchema
+} from './bridge-window-verb'
 import { PAGE_STORAGE_MAX_KEY_CHARS } from '../../page-storage/page-storage-keys'
 import {
   isOfficeDocumentMime,
@@ -72,6 +77,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   BRIDGE_STORE_VERB,
   'native.a11y.announce',
   'native.link.open',
+  BRIDGE_WINDOW_OPEN_VERB,
   BRIDGE_SHARED_AGENTS_VERB,
   BRIDGE_DIRECT_PAIRINGS_VERB,
   ...APP_PAGE_VERB_NAMES
@@ -291,6 +297,10 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   [BRIDGE_DIRECT_PAIRINGS_VERB]: {
     params: directPairingsParamsSchema,
     result: directPairingsResultSchema
+  },
+  [BRIDGE_WINDOW_OPEN_VERB]: {
+    params: windowOpenParamsSchema,
+    result: windowOpenResultSchema
   },
   ...APP_PAGE_VERBS
 }
