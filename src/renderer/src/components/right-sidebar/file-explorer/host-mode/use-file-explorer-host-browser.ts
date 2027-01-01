@@ -41,6 +41,19 @@ type HostBrowserSession = {
   pendingPath: string | null
 }
 
+/** Whether every folder from the workspace root down to the listed one is known to be no link. */
+function isPlainWorkspaceFolder(
+  worktreePath: string,
+  { resolvedPath, pathFlavor }: HostDirectoryListing,
+  plainFolders: ReadonlySet<string>
+): boolean {
+  let folder = resolvedPath
+  while (plainFolders.has(folder) && relativePathInsideRoot(worktreePath, folder)) {
+    folder = parentHostBrowsePath(folder, pathFlavor)
+  }
+  return relativePathInsideRoot(worktreePath, folder) === ''
+}
+
 /** One browsing session per Host visit; `visitKey` is null outside Host mode. */
 export function useFileExplorerHostBrowser({
   visitKey: sessionKey,
@@ -58,7 +71,10 @@ export function useFileExplorerHostBrowser({
   // Clicks race over the network: only the latest listing or file open may land.
   const listingGenerationRef = useRef(0)
   const activationGenerationRef = useRef(0)
-  const linkedFoldersRef = useRef(new Set<string>())
+  // Folders entered from a row that was no link; what a server holds below any other may lie outside.
+  const plainFoldersRef = useRef(new Set<string>())
+  // Counts the user's own clicks: opening a file may itself end the visit, which must not drop it.
+  const clickRef = useRef(0)
   const sourceRef = useRef(source)
   const sessionRef = useRef(session)
   useLayoutEffect(() => {
@@ -113,7 +129,7 @@ export function useFileExplorerHostBrowser({
   )
 
   useEffect(() => {
-    linkedFoldersRef.current = new Set()
+    plainFoldersRef.current = new Set()
     if (sessionKey && worktreePath) {
       startListing(sessionKey, worktreePath)
     }
@@ -126,6 +142,7 @@ export function useFileExplorerHostBrowser({
       if (!sessionKey) {
         return
       }
+      clickRef.current++
       setSession((prev) =>
         prev?.key === sessionKey
           ? { ...prev, pendingPath: dirPath }
@@ -169,7 +186,9 @@ export function useFileExplorerHostBrowser({
       const entryPath = joinHostBrowsePath(listing.resolvedPath, entry.name, listing.pathFlavor)
       const openFolder = (): void => {
         if (entry.isSymlink) {
-          linkedFoldersRef.current.add(entryPath)
+          plainFoldersRef.current.delete(entryPath)
+        } else {
+          plainFoldersRef.current.add(entryPath)
         }
         navigate(entryPath)
       }
@@ -180,6 +199,7 @@ export function useFileExplorerHostBrowser({
       dropPendingAnswers()
       setSession((prev) => (prev?.pendingPath ? { ...prev, pendingPath: null } : prev))
       const generation = activationGenerationRef.current
+      const click = ++clickRef.current
       const workspace = { worktreeId, worktreePath }
       void resolveHostEntry(source, entryPath, entry, workspace).then(
         (resolution) => {
@@ -196,24 +216,21 @@ export function useFileExplorerHostBrowser({
             )
             return
           }
-          const throughLink =
+          const mayBeLinked =
             entry.isSymlink ||
-            [...linkedFoldersRef.current].some(
-              (folder) => relativePathInsideRoot(folder, entryPath) !== null
-            )
-          const file = hostFileToOpen(
-            source,
-            workspace,
-            { path: entryPath, throughLink },
-            resolution
+            !isPlainWorkspaceFolder(worktreePath, listing, plainFoldersRef.current)
+          const file = hostFileToOpen(source, workspace, mayBeLinked, resolution)
+          void useAppStore.getState().openFile(
+            file,
+            {
+              preview: true,
+              focusEditor: true,
+              ...(file.hostBrowse ? { forceContentReload: true } : {}),
+              // Only a local open may skip the runtime; a runtime open must keep its owner.
+              suppressActiveRuntimeFallback: source.kind === 'local'
+            },
+            () => click === clickRef.current
           )
-          useAppStore.getState().openFile(file, {
-            preview: true,
-            focusEditor: true,
-            ...(file.hostBrowse ? { forceContentReload: true } : {}),
-            // Only a local open may skip the runtime; a runtime open must keep its owner.
-            suppressActiveRuntimeFallback: source.kind === 'local'
-          })
         },
         (err: unknown) => {
           if (generation !== activationGenerationRef.current) {

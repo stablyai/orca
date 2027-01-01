@@ -281,13 +281,18 @@ export function resolveMarkdownPreviewTarget(
     resolveEditorFileIdForOwner(state, file.filePath, file.worktreeId, runtimeEnvironmentId, [
       'edit'
     ])
+  const source = state.openFiles.find((open) => open.id === sourceFileId)
+  const hostBrowse = file.hostBrowse === true || source?.hostBrowse === true
+  // A source reopened as editable, or the reverse, needs a preview whose id says so.
+  const reused =
+    source && (existingPreview?.hostBrowse === true) !== hostBrowse ? undefined : existingPreview
   return {
     id:
-      existingPreview?.id ??
+      reused?.id ??
       previewFileId({
         ...fileWithSourceAuthority,
         readOnly: file.readOnly ?? explicitSource?.readOnly,
-        hostBrowse: file.hostBrowse ?? explicitSource?.hostBrowse,
+        hostBrowse,
         runtimeEnvironmentId
       }),
     sourceFileId

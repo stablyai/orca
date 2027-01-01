@@ -14,7 +14,7 @@ export function inheritFileReadAuthority(
     externalSshTargetId: file.externalSshTargetId ?? source?.externalSshTargetId,
     terminalArtifactGrantId: file.terminalArtifactGrantId ?? source?.terminalArtifactGrantId,
     readOnly: file.readOnly === true || source?.readOnly === true ? true : undefined,
-    // A Host file's preview is left out of the window's session writes, like its source.
+    // A Host file's preview is no more saved or restored than its source.
     hostBrowse: file.hostBrowse === true || source?.hostBrowse === true ? true : undefined
   }
 }
