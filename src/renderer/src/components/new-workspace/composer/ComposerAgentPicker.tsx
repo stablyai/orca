@@ -205,7 +205,7 @@ export function ComposerAgentPicker({
   return chip ? (
     <div ref={field} className="flex min-w-0">
       {picker}
-      {!contact && quickAgent && isTuiAgent(quickAgent) && onAgentCopyChange ? (
+      {!contact && isTuiAgent(quickAgent) && onAgentCopyChange ? (
         <ComposerAgentCopyChoice
           agent={quickAgent}
           value={agentCopy ?? null}

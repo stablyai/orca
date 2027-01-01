@@ -2,7 +2,6 @@
 import { expect, it } from 'vitest'
 import { launchArgsSetEffort as checkLaunchEffort } from '../../../runtime/agent-session/launch/structured-agent-copy-launch'
 import { resolveStructuredAgentCopyLaunch } from '../../../runtime/agent-session/installation/structured-agent-copy-launch-resolver'
-import { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
   pickAgentSessionOption,
   recordAgentSessionRanOptions
@@ -19,10 +18,8 @@ import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
 import { translateCodexNotification } from '../session-lifecycle/codex-structured-provider-events'
-import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { dispatchCodexTurn, startCodexTurn } from './codex-structured-turn-start'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
-import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 import { CODEX_STRUCTURED_AGENT } from '../launch/codex-structured-agent-definition'
 import { captureStructuredExecutionOptions } from '../../../native-chat/agent-session-wire/options/structured-agent-session-execution-options'
 import { readStructuredAgentSessionOptions } from '../../../native-chat/agent-session-wire/options/structured-agent-session-options-read'
@@ -50,46 +47,13 @@ import {
   structuredAgentSessionShownSnapshot
 } from '#shared/agent-session/options/view/structured-agent-session-option-view'
 
-const MODEL = 'gpt-6.3-astra'
-const LEVELS_TO_XHIGH = ['low', 'medium', 'high', 'xhigh']
-const LEVELS = [...LEVELS_TO_XHIGH, 'max']
-
-async function codexHost(
-  row: Record<string, unknown> | null,
-  saved: Record<string, string>,
-  openedEffort = 'minimal'
-) {
-  const store = new AgentModelCatalogStore()
-  const { models } = await listCodexModelPages(async () => ({
-    data: row ? [{ model: MODEL, ...row }] : [],
-    nextCursor: null
-  }))
-  store.recordSuccess('account', 'codex', { models, origin: 'probe', complete: true }, 'discovery')
-  const sent: { method: string; params?: Record<string, unknown> }[] = []
-  const request: CodexTurnHost['connection']['request'] = async (method, params) => {
-    sent.push({ method, params })
-    return { turn: { id: 'turn' } }
-  }
-  const host = {
-    threadId: 'thread',
-    options: new Map(Object.entries(saved)),
-    reportedOptions: { model: MODEL, effort: openedEffort },
-    appliedTurnOptions: { model: MODEL, effort: openedEffort },
-    appliedTurnInputOptions: { ...saved },
-    catalogAccess: { store, fingerprint: 'account', accountHomePath: '/codex' },
-    dispatchEchoes: createCodexDispatchEchoes(),
-    turnOpenWaits: createCodexTurnOpenWaits(),
-    connection: { request }
-  } satisfies CodexTurnHost
-  return { host, sent }
-}
-
-function row(levels: string[], defaultReasoningEffort?: string) {
-  return {
-    supportedReasoningEfforts: levels.map((reasoningEffort) => ({ reasoningEffort })),
-    defaultReasoningEffort
-  }
-}
+import {
+  codexHost,
+  LEVELS,
+  LEVELS_TO_XHIGH,
+  MODEL,
+  row
+} from './codex-structured-turn-effort.test-fixture'
 
 it.each([
   ['an unsupported effort runs as the model default', row(LEVELS, 'medium'), 'minimal', 'medium'],

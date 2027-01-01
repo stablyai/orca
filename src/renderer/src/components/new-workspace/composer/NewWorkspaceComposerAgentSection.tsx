@@ -74,7 +74,7 @@ export function NewWorkspaceComposerAgentSection({
           defaultTuiAgent={defaultTuiAgent}
           onSetDefaultAgent={onSetDefaultAgent}
         />
-        {quickAgent && isTuiAgent(quickAgent) && onAgentCopyChange ? (
+        {isTuiAgent(quickAgent) && onAgentCopyChange ? (
           <ComposerAgentCopyChoice
             agent={quickAgent}
             value={agentCopy ?? null}
