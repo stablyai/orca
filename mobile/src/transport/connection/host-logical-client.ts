@@ -97,10 +97,10 @@ export function openHostLogicalClient(
   logical.setHeld = (held) => endpointLifecycle.setHeld?.(held)
   logical.notifyDemand = () => endpointLifecycle.demand?.()
   const notifyLogicalForeground = logical.notifyForeground
-  logical.notifyForeground = (reason = 'focus') => {
+  logical.notifyForeground = (reason = 'focus', source) => {
     // Foreground nudges probe/replace; re-entering setForeground would suspend healthy relays.
     endpointLifecycle.nudge(reason)
-    notifyLogicalForeground(reason)
+    notifyLogicalForeground(reason, source)
   }
   return logical
 }

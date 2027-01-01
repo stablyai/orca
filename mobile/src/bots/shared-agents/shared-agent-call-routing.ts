@@ -84,7 +84,7 @@ export function routeSharedAgentCalls(
       client.isShellHostStatusComplete && (() => client.isShellHostStatusComplete?.() === true),
     carriesRpcEnvelope: client.carriesRpcEnvelope && (() => client.carriesRpcEnvelope?.() ?? true),
     onStateChange: (listener) => client.onStateChange(listener),
-    notifyForeground: (reason) => client.notifyForeground(reason),
+    notifyForeground: (...args) => client.notifyForeground(...args),
     probeLivenessNow: client.probeLivenessNow && (() => client.probeLivenessNow?.()),
     close: () => client.close(),
     sendRequest: async (method: string, params?: unknown, options?: SendRequestOptions) => {

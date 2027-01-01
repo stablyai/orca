@@ -46,7 +46,7 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   /** Device id the current physical socket signed in with by key; null for bearer auth. */
   getAuthenticatedDeviceKeyId?: () => string | null
   onStateChange: (listener: (state: ConnectionState) => void) => () => void
-  notifyForeground: (reason?: ForegroundNudgeReason) => void
+  notifyForeground: (reason?: ForegroundNudgeReason, source?: 'manual-retry') => void
   // False while no screen holds this client, so its timed reconnect retries pause.
   setHeld?: (held: boolean) => void
   // A screen opened this host: restart reconnect backoff and dial now if it is down.

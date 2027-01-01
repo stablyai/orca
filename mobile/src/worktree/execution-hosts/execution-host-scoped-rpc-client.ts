@@ -57,7 +57,7 @@ export function routeRpcClientCalls(
     getGeneration: client.getGeneration && (() => client.getGeneration?.() ?? 0),
     carriesRpcEnvelope: client.carriesRpcEnvelope && (() => client.carriesRpcEnvelope?.() ?? true),
     onStateChange: (listener) => client.onStateChange(listener),
-    notifyForeground: (reason) => client.notifyForeground(reason),
+    notifyForeground: (...args) => client.notifyForeground(...args),
     probeLivenessNow: client.probeLivenessNow && (() => client.probeLivenessNow?.()),
     close: () => {}
   }
