@@ -249,7 +249,8 @@ function startDetector(
     } finally {
       muted = false
     }
-    focus.clear()
+    // No field to re-offer logins on: the agent, not the user, picked this login.
+    focus.onFilled(null)
   }
 
   const onFocusIn = (event: Event): void => {
