@@ -9,6 +9,10 @@ import { isUserQuitExitStatus } from '#shared/terminal/shell/user-quit-exit-stat
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readLaunchCommandOutput } from '../../runtime/terminal/wait/launched-agent-exit-watch'
 
+/** A shell's status for a command it could not run or saw killed; finished work can exit 1, and Ctrl-C exits 130. */
+export const provesDeath = (exitCode: number): boolean =>
+  exitCode >= 126 && exitCode <= 159 && exitCode !== 128 && exitCode !== 130
+
 /** How the agent left its run's terminal at a shell prompt: `quit` by a user or with no word. */
 export type RunAgentShellReturn = 'failed' | 'quit'
 
@@ -58,10 +62,8 @@ export async function readRunAgentShellReturn(
   if (exitCode === undefined || isUserQuitExitStatus(exitCode)) {
     return reportsStatus ? 'quit' : null
   }
-  // Finished work can exit 1 too; only the shell's own statuses prove a command it could not run or saw killed.
-  const provesDeath = exitCode >= 126 && exitCode <= 159 && exitCode !== 128
   // No hook tells an agent restarted by hand during this run from the one that died.
-  if (!reportsStatus && (!provesDeath || evidence?.laterCommandFinished)) {
+  if (!reportsStatus && (!provesDeath(exitCode) || evidence?.laterCommandFinished)) {
     return null
   }
   // With no process on record, an agent stopped by Ctrl-Z or under a nested shell looks like a crash.

@@ -410,8 +410,12 @@ it('fails when the terminal dies with a proven signal during idle settling, whil
     ])
   ).toMatchObject({ status: 'completed', error: null })
   expect(await observe({ kind: 'operator_close' })).toMatchObject({ status: 'completed' })
-  // Ctrl-C in the agent, then Ctrl-D in its shell.
+  // A user closing the shell passes on its last command's status.
+  expect(await observe({ kind: 'exited', exitCode: 1 })).toMatchObject({ status: 'completed' })
   expect(await observe({ kind: 'exited', exitCode: 130 })).toMatchObject({ status: 'completed' })
+  expect(await observe({ kind: 'exited', exitCode: 129 })).toMatchObject({
+    status: 'dispatch_failed'
+  })
 })
 
 it.each([
