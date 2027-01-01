@@ -27,7 +27,7 @@ const GRACEFUL_CLOSE_TIMEOUT_MS = 2_000
 const IDLE_TEARDOWN_MS = 30_000
 const MAX_CONSECUTIVE_DEATHS = 3
 
-export type OrcaJournalSqliteWorkerData = { cancelBuffer?: SharedArrayBuffer }
+type OrcaJournalSqliteWorkerData = { cancelBuffer?: SharedArrayBuffer }
 
 const describeTimeout = (ms: number): string => `Orca journal SQLite worker timed out after ${ms}ms`
 
