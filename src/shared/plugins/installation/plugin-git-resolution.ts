@@ -7,5 +7,6 @@ export type PluginGitResolution = {
 
 export type PluginGitSourceResolution =
   | ({ ok: true; url: string } & PluginGitResolution)
-  | { ok: false; reason: 'ref-not-found'; ref: string }
+  /** `folder` is set when a shorter part of `ref` exists, as in a link to `/tree/main/some/folder`. */
+  | { ok: false; reason: 'ref-not-found'; ref: string; folder?: { ref: string; path: string } }
   | { ok: false; reason: 'unreachable'; error: string }

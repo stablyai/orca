@@ -42,6 +42,13 @@ export function pluginGitResolutionErrorMessage(
       "Couldn't connect. Check the URL and your connection."
     )
   }
+  if (resolution.reason === 'ref-not-found' && resolution.folder) {
+    return translate(
+      'auto.components.settings.PluginInstallDialog.gitFolderLink',
+      "This link points to the folder {{folder}} on {{ref}}. Orca can't install from a link to a folder.",
+      { folder: resolution.folder.path, ref: resolution.folder.ref }
+    )
+  }
   return resolution.reason === 'ref-not-found'
     ? translate(
         'auto.components.settings.PluginInstallDialog.gitRefNotFound',

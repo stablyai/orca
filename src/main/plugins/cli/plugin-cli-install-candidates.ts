@@ -118,6 +118,20 @@ export async function gitInstallCandidate(
 ): Promise<PluginCliInstallCandidate | null> {
   const resolution = await resolvePluginGitSource(input)
   if (!resolution.ok) {
+    if (resolution.reason === 'ref-not-found' && resolution.folder) {
+      const { ref, path } = resolution.folder
+      throw new PluginCliError(
+        PLUGIN_NOT_FOUND_CODE,
+        `This link points to the folder ${path} on ${ref}. Orca can't install from a link to a folder.`,
+        {
+          url: input.url,
+          ref: resolution.ref,
+          nextSteps: [
+            'If the repository is a plugin catalog, add it with `orca plugin catalog add <url>`. Otherwise clone it and install the folder.'
+          ]
+        }
+      )
+    }
     if (resolution.reason === 'ref-not-found') {
       throw new PluginCliError(
         PLUGIN_NOT_FOUND_CODE,
