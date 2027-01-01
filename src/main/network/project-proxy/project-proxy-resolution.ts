@@ -1,8 +1,5 @@
 import type { NetworkProxySettings } from '#shared/network/network-proxy'
-import {
-  preferProjectProxy,
-  type ProjectProxySettings
-} from '#shared/network/project-proxy'
+import { preferProjectProxy, type ProjectProxySettings } from '#shared/network/project-proxy'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { getHostProjectProxyStore } from './host-project-proxy-store'
 

@@ -23,6 +23,8 @@ export function scopeHostAccountLaunchEnv(
   return scoped
 }
 
+const EXPLICIT_LAUNCH_ENV_KEYS = Symbol('orca.explicitAgentLaunchEnvKeys')
+
 /** The settings overlay with the host's account overlay for `agent` on top: the configured proxy, as
  * terminals get it, under the agent's own env and account. */
 export function structuredAgentLaunchEnv(
@@ -42,7 +44,24 @@ export function structuredAgentLaunchEnv(
     scopedAccountEnv,
     platform
   )
-  return { ...buildLaunchProxyEnv(settings, explicit, platform), ...explicit }
+  const env = { ...buildLaunchProxyEnv(settings, explicit, platform), ...explicit }
+  // 标记真正来自 agent/账号覆盖层的键；buildLaunchProxyEnv 生成的全局代理默认值不算显式覆盖，
+  // 这样项目代理可以替换全局代理，而用户显式设置的代理变量仍然优先。
+  Object.defineProperty(env, EXPLICIT_LAUNCH_ENV_KEYS, {
+    value: Object.keys(explicit),
+    enumerable: false
+  })
+  return env
+}
+
+/** 返回由 structuredAgentLaunchEnv 标记的显式键；普通对象返回 undefined，调用方按全部键视为显式。 */
+export function explicitAgentLaunchEnvKeys(
+  env: Readonly<Record<string, string>>
+): readonly string[] | undefined {
+  const marked = (env as { [EXPLICIT_LAUNCH_ENV_KEYS]?: readonly string[] })[
+    EXPLICIT_LAUNCH_ENV_KEYS
+  ]
+  return Array.isArray(marked) ? marked : undefined
 }
 
 /** The same overlay for a launch that has no account binding yet. */

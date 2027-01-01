@@ -34,6 +34,7 @@ import {
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { projectProxyToNetworkSettings } from '#shared/network/project-proxy'
 import { getHostProjectProxyStore } from '../network/project-proxy/host-project-proxy-store'
+import { setProjectProxyRefreshForwarder } from '../network/project-proxy/refresh-project-browser-proxies'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
@@ -319,6 +320,9 @@ export async function startDesktopBackendRuntimeHost(args: {
           return projectProxyToNetworkSettings(await getHostProjectProxyStore().get(projectId))
         })
         registerCleanup(() => setProjectProxySettingsSource(null))
+        // Browser profiles live in Electron main; forward the refresh instead of applying it here.
+        setProjectProxyRefreshForwarder(() => notifyHost({ op: 'projectProxyChanged' }))
+        registerCleanup(() => setProjectProxyRefreshForwarder(null))
         // Publishes the saved proxy before telemetry or hooks can emit; main waits for this per backend run.
         httpClient = installBackendHttpClient(
           store,

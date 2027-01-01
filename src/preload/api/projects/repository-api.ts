@@ -34,7 +34,7 @@ import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
 } from '../../../shared/project/secrets/project-secret-types'
-import type { ProjectProxySettings } from '../../../shared/network/project-proxy'
+import type { ProjectProxySettings } from '#shared/network/project-proxy'
 import type {
   MultiRepoStatusSelection,
   MultiRepoWorkspaceStatusSnapshot

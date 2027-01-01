@@ -96,6 +96,8 @@ export type RuntimePtySpawnState = {
       }
     | undefined
   env: Record<string, string> | undefined
+  /** 启动请求显式传入的环境变量，用于区分项目代理与全局代理默认值。 */
+  baseEnv?: Record<string, string>
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
   codexLaunchAccount: CodexPaneAccountRecord | null

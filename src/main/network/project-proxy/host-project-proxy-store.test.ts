@@ -71,20 +71,23 @@ describe('HostProjectProxyStore', () => {
     const store = new HostProjectProxyStore(filePath, fakeCodec)
     await store.set('proj_a', { httpProxyUrl: 'http://a.example.com:8080' })
 
-    await expect(
-      store.set('proj_a', { httpProxyUrl: 'ftp://a.example.com' })
-    ).rejects.toThrow(/Use an http, https, socks, socks4, or socks5 proxy URL/)
+    await expect(store.set('proj_a', { httpProxyUrl: 'ftp://a.example.com' })).rejects.toThrow(
+      /Use an http, https, socks, socks4, or socks5 proxy URL/
+    )
     await expect(store.get('proj_a')).resolves.toEqual({
       httpProxyUrl: 'http://a.example.com:8080',
       httpProxyBypassRules: ''
     })
   })
 
-  it('treats an unreadable file or undecryptable entry as unset', async () => {
+  it('treats a corrupt file as unset', async () => {
     const store = new HostProjectProxyStore(filePath, fakeCodec)
     await fs.writeFile(filePath, 'not json')
     await expect(store.get('proj_a')).resolves.toBeNull()
+  })
 
+  it('surfaces a saved entry that cannot be decrypted instead of reporting unset', async () => {
+    const store = new HostProjectProxyStore(filePath, fakeCodec)
     await fs.writeFile(
       filePath,
       JSON.stringify({
@@ -94,6 +97,16 @@ describe('HostProjectProxyStore', () => {
         }
       })
     )
-    await expect(store.get('proj_a')).resolves.toBeNull()
+    await expect(store.get('proj_a')).rejects.toThrow(/could not be decrypted/)
+  })
+
+  it('propagates read failures instead of replacing saved settings', async () => {
+    const store = new HostProjectProxyStore(filePath, fakeCodec)
+    // 目录路径读取会失败（EISDIR），模拟文件暂时无法读取。
+    await fs.mkdir(filePath)
+    await expect(store.get('proj_a')).rejects.toThrow()
+    await expect(
+      store.set('proj_a', { httpProxyUrl: 'http://a.example.com:8080' })
+    ).rejects.toThrow()
   })
 })

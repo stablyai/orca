@@ -15,6 +15,8 @@ import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { installBackendAwayStatus } from '../backend-desktop/backend-away-status'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
+import { setProjectProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import { createBackendProjectProxySettingsResolver } from '../network/project-proxy/project-proxy-settings-resolver'
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
@@ -146,6 +148,10 @@ export async function initializeBackendOwnedMainProcessReady(
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
+  // Browser profiles materialize in main; resolve per-project proxies through the backend store.
+  setProjectProxySettingsSource(
+    createBackendProjectProxySettingsResolver(backend.callRuntimeControl)
+  )
   powerMonitor.on('shutdown', () => flushBackendOnSessionEnd(backend))
   const disposeAwayStatus = installBackendAwayStatus(backend)
   setMainTelemetryForwarder((name, props) => {
@@ -337,6 +343,7 @@ export async function initializeBackendOwnedMainProcessReady(
       backendUnavailable: backend.getConnectionState().unavailable
     })
     setDesktopSettingsSnapshotHandler(null)
+    setProjectProxySettingsSource(null)
     browserRows.dispose()
     mainTrackDisposed = true
     setMainTelemetryForwarder(null)

@@ -1,3 +1,4 @@
+import { PROXY_ENVIRONMENT_KEYS } from '#shared/network/network-proxy'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { addWslEnvKeys, WSLENV_EXCLUDED_KEYS } from '#shared/shell/wsl/wsl-env'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
@@ -100,13 +101,53 @@ export async function resolveTerminalProjectEnv(
   return env
 }
 
+const PROXY_ENV_KEY_SET = new Set(PROXY_ENVIRONMENT_KEYS.map((key) => key.toUpperCase()))
+
+/** 项目代理要覆盖宿主机环境里生成的全局代理默认值；启动请求显式传入的代理变量仍然优先。 */
+function overrideProjectProxyEnv(
+  projectEnv: Record<string, string>,
+  target: Record<string, string> | undefined,
+  explicitEnv: Readonly<Record<string, string>> | undefined
+): void {
+  if (!target) {
+    return
+  }
+  const explicitProxyKeys = new Set(
+    Object.keys(explicitEnv ?? {})
+      .map((key) => key.toUpperCase())
+      .filter((key) => PROXY_ENV_KEY_SET.has(key))
+  )
+  const projectProxyKeys = Object.keys(projectEnv).filter((key) =>
+    PROXY_ENV_KEY_SET.has(key.toUpperCase())
+  )
+  const overridden = new Set(
+    projectProxyKeys.map((key) => key.toUpperCase()).filter((key) => !explicitProxyKeys.has(key))
+  )
+  if (overridden.size === 0) {
+    return
+  }
+  for (const key of Object.keys(target)) {
+    if (overridden.has(key.toUpperCase())) {
+      delete target[key]
+    }
+  }
+  for (const key of projectProxyKeys) {
+    if (overridden.has(key.toUpperCase())) {
+      target[key] = projectEnv[key]
+    }
+  }
+}
+
 /** Adds the project's own variables, which never replace ones the launch already set. */
 export function injectTerminalProjectEnv(
   projectEnv: Record<string, string>,
   spawnOptions: { env?: Record<string, string> },
-  env: Record<string, string>
+  env: Record<string, string>,
+  explicitEnv?: Readonly<Record<string, string>>
 ): void {
   mergeProjectEnvDefaults(projectEnv, spawnOptions, env)
+  overrideProjectProxyEnv(projectEnv, spawnOptions.env, explicitEnv)
+  overrideProjectProxyEnv(projectEnv, env, explicitEnv)
   if (process.platform === 'win32') {
     forwardProjectEnvToWsl(projectEnv, spawnOptions.env)
     forwardProjectEnvToWsl(projectEnv, env)

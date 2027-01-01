@@ -36,7 +36,8 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
+import { PROXY_ENVIRONMENT_KEYS } from '#shared/network/network-proxy'
+import { explicitAgentLaunchEnvKeys } from './structured-agent-launch-env'
 
 const PROXY_ENV_KEY_SET = new Set(PROXY_ENVIRONMENT_KEYS.map((key) => key.toUpperCase()))
 
@@ -208,7 +209,9 @@ export function mergeSessionEnvironment(
   }
   // A project proxy in sessionEnv overrides the app-wide proxy baked into agentEnv, unless the
   // launch itself set that variable explicitly (explicit agent env still wins).
-  const explicitKeys = new Set(Object.keys(explicitLaunchEnv).map(normalize))
+  const explicitKeys = new Set(
+    (explicitAgentLaunchEnvKeys(explicitLaunchEnv) ?? Object.keys(explicitLaunchEnv)).map(normalize)
+  )
   const proxyOverrides = new Set(
     Object.keys(sessionEnv)
       .map(normalize)

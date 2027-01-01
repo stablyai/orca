@@ -4,6 +4,7 @@ import {
   normalizeProjectProxySettings,
   type ProjectProxySettings
 } from '#shared/network/project-proxy'
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import {
   sealProjectSecretString,
@@ -63,8 +64,17 @@ export class HostProjectProxyStore {
   }
 
   private async readFile(): Promise<PersistedProjectProxyFile> {
+    let raw: string
     try {
-      const raw = await fs.readFile(this.getFilePath(), 'utf8')
+      raw = await fs.readFile(this.getFilePath(), 'utf8')
+    } catch (error) {
+      // 只有文件确实不存在才从空状态开始；EACCES 等读取失败必须上抛，避免下一次保存覆盖其他项目的配置。
+      if (isENOENT(error)) {
+        return emptyFile()
+      }
+      throw error
+    }
+    try {
       const parsed: unknown = JSON.parse(raw)
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         const record = parsed as Partial<PersistedProjectProxyFile>
@@ -90,7 +100,7 @@ export class HostProjectProxyStore {
         return { version: 1, proxies }
       }
     } catch {
-      // Missing or unreadable file starts empty.
+      // 文件内容损坏无法恢复时按空状态处理。
     }
     return emptyFile()
   }
@@ -109,9 +119,10 @@ export class HostProjectProxyStore {
     let proxyUrl: string
     try {
       proxyUrl = this.codec.unseal(entry.sealedProxyUrl)
-    } catch (error) {
-      console.warn('[project-proxy] could not read the saved proxy URL', { projectId, error })
-      return null
+    } catch {
+      // 解密失败意味着配置存在但无法加载，不能当作“使用全局代理”静默回退；错误信息不携带密文或凭据。
+      console.warn('[project-proxy] could not decrypt the saved proxy URL', { projectId })
+      throw new Error('Project proxy: the saved proxy URL could not be decrypted on this host.')
     }
     const normalized = normalizeProjectProxySettings({
       httpProxyUrl: proxyUrl,
