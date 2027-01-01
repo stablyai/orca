@@ -102,7 +102,7 @@ export function cameBackQueuePosition(
   acceptedSequence: number
 ): number {
   const firstUnsent = db
-    .prepare(`SELECT position FROM journal_queue_cards AS card
+    .prepare(`SELECT position FROM journal_queue_cards AS card INDEXED BY journal_queue_order
       WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='waiting'
         AND NOT EXISTS(SELECT 1 FROM journal_submission_attempts AS attempt
           WHERE attempt.session_id=card.session_id AND attempt.epoch=card.epoch AND attempt.current=1
@@ -111,7 +111,7 @@ export function cameBackQueuePosition(
     .get(target.sessionId, target.epoch)
   // Nearest first, so a long queue's bodies are not all parsed.
   const before = db
-    .prepare(`SELECT position FROM journal_queue_cards
+    .prepare(`SELECT position FROM journal_queue_cards INDEXED BY journal_queue_order
       WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND position<?
         AND (json_extract(payload_json,'$.queuedAt.epoch')=epoch
           AND json_extract(payload_json,'$.queuedAt.sequence')>?) IS NOT 1
