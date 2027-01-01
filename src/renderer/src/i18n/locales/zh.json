@@ -500,6 +500,10 @@
         "description": "隐藏最小化和最大化按钮，并将标签页移到顶部。使用窗口管理器移动 Orca 或调整其大小。",
         "restartDescription": "重启 Orca 以应用窗口边框更改。"
       },
+      "lowResourceMode": {
+        "title": "低资源模式",
+        "description": "停止循环状态动画、文字淡入和背景模糊，降低远程桌面的 CPU 占用。"
+      },
       "reduceVisualEffects": {
         "description": "关闭菜单和对话框模糊效果以提升性能。窗口透明效果将在重启后关闭。",
         "keywords": {

@@ -17,5 +17,18 @@ export const getReduceVisualEffectsEntries = createLocalizedCatalog((): Settings
       ['settings.appearance.reduceVisualEffects.keywords.remote', 'remote'],
       ['settings.appearance.reduceVisualEffects.keywords.gpu', 'gpu']
     ])
+  },
+  {
+    settingsSearchTargetId: 'appearance-low-resource-mode',
+    title: translate('settings.appearance.lowResourceMode.title', 'Low resource mode'),
+    description: translate(
+      'settings.appearance.lowResourceMode.description',
+      'Reduce CPU use on remote desktops by stopping looping status animations, text fades and background blur.'
+    ),
+    keywords: searchKeywords([
+      ['settings.appearance.reduceVisualEffects.keywords.performance', 'performance'],
+      ['settings.appearance.reduceVisualEffects.keywords.remote', 'remote'],
+      ['settings.appearance.reduceVisualEffects.keywords.gpu', 'gpu']
+    ])
   }
 ])

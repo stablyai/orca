@@ -1284,6 +1284,10 @@
         "description": "Masquez les boutons Réduire et Agrandir et placez les onglets en haut. Utilisez votre gestionnaire de fenêtres pour déplacer ou redimensionner Orca.",
         "restartDescription": "Redémarrez Orca pour appliquer le changement de cadre de fenêtre."
       },
+      "lowResourceMode": {
+        "title": "Mode économe en ressources",
+        "description": "Désactive les animations d’état en boucle, les fondus de texte et le flou d’arrière-plan pour réduire la charge du processeur sur les bureaux à distance."
+      },
       "reduceVisualEffects": {
         "description": "Désactivez le flou des menus et des boîtes de dialogue pour améliorer les performances. La transparence de la fenêtre se désactive après redémarrage.",
         "keywords": {

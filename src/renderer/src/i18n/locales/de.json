@@ -1826,6 +1826,10 @@
         "description": "Schaltflächen zum Minimieren und Maximieren ausblenden und Tabs nach oben verschieben. Verwende deinen Fenstermanager, um Orca zu verschieben oder die Größe zu ändern.",
         "restartDescription": "Starte Orca neu, um die Änderung des Fensterrahmens anzuwenden."
       },
+      "lowResourceMode": {
+        "title": "Ressourcensparmodus",
+        "description": "Reduziert die CPU-Last auf Remotedesktops durch Verzicht auf wiederkehrende Statusanimationen, Texteinblendungen und Hintergrundunschärfe."
+      },
       "reduceVisualEffects": {
         "description": "Unschärfe in Menüs und Dialogen für bessere Leistung deaktivieren. Die Fenstertransparenz wird nach einem Neustart ausgeschaltet.",
         "keywords": {

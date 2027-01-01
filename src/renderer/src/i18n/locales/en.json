@@ -1812,6 +1812,10 @@
         "description": "Hide minimize and maximize controls and move tabs to the top. Use your window manager to move or resize Orca.",
         "restartDescription": "Restart Orca to apply the window frame change."
       },
+      "lowResourceMode": {
+        "title": "Low resource mode",
+        "description": "Reduce CPU use on remote desktops by stopping looping status animations, text fades and background blur."
+      },
       "reduceVisualEffects": {
         "description": "Disable menu and dialog blur to improve performance. Window transparency turns off after restart.",
         "keywords": {

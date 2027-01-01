@@ -6,6 +6,7 @@ import {
 } from '@/components/comment-markdown/CommentMarkdownWords'
 import type { MarkdownFadeHold } from '@/components/comment-markdown/comment-markdown-word-fade'
 import { useNativeChatTextAppearing } from '../conversation/turns/NativeChatLiveClock'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import {
   NativeChatHeldTextSessionContext,
@@ -78,7 +79,8 @@ export function useNativeChatPacedText(
 ): NativeChatPacedText {
   // Only a row whose saves follow its growth can fall back to them.
   const savedRevision = useContext(NativeChatSaveFallbackContext) ? rowRevision : undefined
-  const reducedMotion = usePrefersReducedMotion()
+  const lowResourceMode = useAppStoreKey('settings', (settings) => settings?.lowResourceMode)
+  const reducedMotion = usePrefersReducedMotion() || lowResourceMode === true
   const reveals = useContext(NativeChatReplyRevealsContext)
   const [initial] = useState<NativeChatTextReveal>(() =>
     startNativeChatTextReveal(

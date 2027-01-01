@@ -4402,6 +4402,34 @@ svg.stale-review-shimmer {
   animation-play-state: paused;
 }
 
+/* Keep activity markers visible without continuously driving software compositors. */
+:root[data-low-resource] {
+  .agent-working-spinner,
+  .agent-working-braille-frames,
+  .agent-working-pulse,
+  .loading-spinner,
+  .animate-spin,
+  .animate-pulse,
+  .worker-dock-dot-grid > * {
+    animation: none;
+  }
+
+  .agent-working-spinner {
+    border-color: var(--color-agent-working-text);
+  }
+
+  .shimmer:not(.shimmer-once) {
+    animation: none;
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+  }
+
+  .sweep-band,
+  .palette-skeleton-bar::after {
+    display: none;
+  }
+}
+
 /* Generic spinners and pulses hold still under reduced motion even where a caller forgot motion-reduce:. */
 @media (prefers-reduced-motion: reduce) {
   .agent-working-spinner,
