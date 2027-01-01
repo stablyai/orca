@@ -24,7 +24,6 @@ import {
   structuredAgentPermissionModes,
   savedChatPermissionMode
 } from '#shared/agent-launch/permissions/agent-chat-permission-support'
-import { readAgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import type {
   ChatMoveCheckParams,
   ChatMoveCheckResult,
@@ -201,14 +200,7 @@ async function checkSource(
       await tryMoveBundle(match.tree.path, params.trial, trialFolder(host), signal)
     }
   }
-  const options = filterSupportedSwitchOptions(
-    host.deps.agents,
-    agent,
-    readAgentSessionExecutionOptions(record.options) ?? undefined
-  )
-  if (record.options?.model && options?.model !== record.options.model) {
-    return { reason: 'invalid' }
-  }
+  const options = filterSupportedSwitchOptions(host.deps.agents, agent, record.options)
   const cleared = Boolean(
     record.providerContextBoundary || host.deps.store.latestClearedFrom(sessionId)
   )
@@ -303,9 +295,6 @@ async function checkTarget(
     return { reason: listing.unavailable.reason === 'notSignedIn' ? 'signed-out' : 'not-installed' }
   }
   let options = filterSupportedSwitchOptions(host.deps.agents, agent, params.options)
-  if (params.options?.model && options?.model !== params.options.model) {
-    return { reason: 'invalid' }
-  }
   const modes = structuredAgentPermissionModes(agent, definition.permissionModes)
   const mode = modes && savedChatPermissionMode(modes, permissionMode)
   if (mode) {
@@ -356,9 +345,6 @@ export async function checkBothHosts(
   }
   if (target.side !== 'target') {
     return { reason: 'invalid' }
-  }
-  if (target.modelChanged || (options?.model && target.options?.model !== options.model)) {
-    return { reason: 'needs-update' }
   }
   if (params.trial && source.working && target.project) {
     const tried = await askSource(target.held)

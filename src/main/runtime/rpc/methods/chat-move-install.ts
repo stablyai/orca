@@ -93,15 +93,14 @@ export async function installChat(
   const caller = structuredCallerFor(ctx)
   const runtime = ctx.runtime
   const input = { sessionId: targetSessionId, worktree, agent, options, randomUuid: randomUUID }
-  const { envelope } = structuredAgentSessionCreateParams(input)
   const prepared = await prepareStructuredAgentSessionCreateForWorktree({
     runtime,
     ensureHost: async () => host,
     caller,
-    agent,
-    worktree,
-    options,
-    envelope,
+    ...structuredAgentSessionCreateParams({
+      ...input,
+      ...(options?.model ? { optionsMode: 'replace-model-selection' } : {})
+    }),
     atRest: true,
     userConversationName: name
   })

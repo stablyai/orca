@@ -13,24 +13,13 @@ import { chatMoveInstallHeld } from '../../../updater/lifecycle/chat-move-instal
 import type { RpcContext } from '../core'
 import { transferStep, withChatTransfer } from './chat-move-transfer'
 import { CHAT_MOVE_METHODS } from './chat-move'
-import { startMove } from './chat-move-driver'
-import { checkBothHosts } from './chat-move-check'
+import { checkChatMove } from './chat-move-check'
 
 const here = randomUUID()
-const mocks = vi.hoisted(() => ({ readCheck: vi.fn(), snapshot: vi.fn(), host: vi.fn() }))
+const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), host: vi.fn() }))
 vi.mock('../../agent-session/launch/structured-agent-availability', () => ({
   structuredAgentChatProgramInstalled: async () => true
 }))
-vi.mock('./chat-move-remote', () => ({
-  readCheck: mocks.readCheck,
-  withRemoteHost: (
-    id: string,
-    _local: string,
-    signal: AbortSignal,
-    run: (id: string, signal: AbortSignal) => Promise<unknown>
-  ) => run(id, signal)
-}))
-
 vi.mock('../../hosts/platform-probe/host-descriptor', () => ({
   loadOrCreateHostInstallationId: async () => here
 }))
@@ -170,34 +159,28 @@ describe('files of a move on this computer', () => {
 
   const moveAgents = { definition: () => ({ restingOptions: { acceptsKey: () => true } }) }
 
-  async function checkArrival(agent: string, options: Record<string, string>, listing: unknown) {
-    const remote = randomUUID()
-    mocks.readCheck.mockResolvedValueOnce({
-      side: 'source',
-      installationId: remote,
-      agent,
-      options,
-      projects: [],
-      commits: [],
-      permissionMode: 'ask'
-    })
+  async function checkArrival(
+    agent: 'claude' | 'codex',
+    options: Record<string, string>,
+    listing: unknown
+  ) {
     mocks.host.mockResolvedValueOnce({
       deps: {
         ...host().deps,
         agents: moveAgents
       }
     })
-    return checkBothHosts(
+    return checkChatMove(
       moveContext(listing),
-      { from: randomUUID(), to: null, sessionId: randomUUID() },
-      { local: here, remote },
+      { installationId: here, agent, options, projects: [], commits: [], permissionMode: 'ask' },
       new AbortController().signal
     )
   }
 
-  it('keeps the long-context model and effort sent by an older source when only the base is listed', async () => {
+  it('keeps the long-context model and effort when only the base is listed', async () => {
     expect(await checkArrival('claude', pin, base)).toMatchObject({
-      target: { modelChanged: false, options: { ...pin, permissionMode: 'ask' } }
+      modelChanged: false,
+      options: { ...pin, permissionMode: 'ask' }
     })
   })
 
@@ -206,25 +189,28 @@ describe('files of a move on this computer', () => {
     const custom = { model: 'team/custom', effort: 'high' }
     for (const listing of [alias, { origin: 'unknown', models: [] }]) {
       expect(await checkArrival('claude', pin, listing)).toMatchObject({
-        target: { options: pin, modelChanged: false }
+        options: pin,
+        modelChanged: false
       })
     }
     expect(await checkArrival('codex', custom, { origin: 'live', models: [] })).toMatchObject({
-      target: { options: custom, modelChanged: false }
+      options: custom,
+      modelChanged: false
     })
     const unpinned = await checkArrival('claude', {}, base)
-    expect('target' in unpinned && unpinned.target.options).toEqual({ permissionMode: 'ask' })
+    expect('options' in unpinned && unpinned.options).toEqual({ permissionMode: 'ask' })
   })
 
-  it('refuses a legacy target that drops or changes the model before stopping a running reply', async () => {
+  it('drops a malformed saved value without losing the model or effort', async () => {
     const record = {
       location: { executionHostId: 'local', workspaceId: 'global-floating-terminal' },
       provider: 'claude',
-      options: pin
+      options: { model: 'opus', effort: 'high', fastMode: 'on' }
     }
-    mocks.host.mockResolvedValue({
-      currentWork: async () => ({ working: () => true, activeTurnId: () => 'turn' }),
+    mocks.host.mockResolvedValueOnce({
+      currentWork: async () => null,
       hasChildWorkOpen: () => false,
+      startingSessionIds: () => [],
       deps: {
         ...host().deps,
         agents: moveAgents,
@@ -235,30 +221,12 @@ describe('files of a move on this computer', () => {
         }
       }
     })
-    const params = {
-      action: 'start' as const,
-      sessionId: randomUUID(),
-      from: null,
-      to: randomUUID(),
-      sourceLabel: 'A',
-      targetLabel: 'B'
-    }
-    for (const reply of [
-      { modelChanged: true, options: pin },
-      { modelChanged: false },
-      { modelChanged: false, options: { model: 'sonnet' } }
-    ]) {
-      mocks.readCheck.mockResolvedValueOnce({ side: 'target', ...reply })
-      const result = await startMove(
-        moveContext(),
-        params,
-        new AbortController().signal,
-        async () => {
-          throw new Error('reply must keep running')
-        }
-      )
-      expect(result).toEqual({ state: 'failed', reason: 'needs-update' })
-    }
+    const source = await checkChatMove(
+      moveContext(),
+      { installationId: here, sessionId: randomUUID() },
+      new AbortController().signal
+    )
+    expect('options' in source && source.options).toEqual({ model: 'opus', effort: 'high' })
   })
 
   it('lets an install that already runs go on when it refuses a move', async () => {
