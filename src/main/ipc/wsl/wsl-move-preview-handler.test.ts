@@ -70,7 +70,7 @@ import { createWslMoveOrchestratorStore } from '../../persistence/moving-wsl-pro
 import {
   loadWslHostSetupFailures,
   wslBridgeHoldReasons
-} from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+} from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-failures'
 import { holdOnlineForStoppedMoves, noteSavedStoppedMoves } from './wsl-move-stopped-hold-online'
 import { loadWslMoveFence } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { rootsOf } from '../../wsl/host-lifecycle/wsl-bridge-offline.test-support'

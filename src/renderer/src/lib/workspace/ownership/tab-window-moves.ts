@@ -24,7 +24,7 @@ const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const NO_SPLIT_WINDOWS: readonly WorkspaceSplitWindow[] = []
 
 /** Tab windows holding tabs of this workspace, as main last broadcast them. */
-export function splitWindowsOfWorkspace(
+function splitWindowsOfWorkspace(
   snapshot: WindowOwnershipSnapshot,
   workspace: TabWindowWorkspace
 ): readonly WorkspaceSplitWindow[] {
@@ -35,7 +35,7 @@ export function splitWindowsOfWorkspace(
 }
 
 /** The group claims a tab window holds, for Move back and chip placement. */
-export function groupClaimsOfWindow(
+function groupClaimsOfWindow(
   snapshot: WindowOwnershipSnapshot,
   windowKey: string
 ): GroupWindowClaim[] {
@@ -43,7 +43,7 @@ export function groupClaimsOfWindow(
   return (entry?.claims ?? []).filter((claim): claim is GroupWindowClaim => claim.kind === 'group')
 }
 
-export function groupClaimOf(workspace: TabWindowWorkspace, groupId: string): GroupWindowClaim {
+function groupClaimOf(workspace: TabWindowWorkspace, groupId: string): GroupWindowClaim {
   return {
     kind: 'group',
     hostId: workspace.hostId,

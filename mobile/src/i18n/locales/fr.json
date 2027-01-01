@@ -2289,6 +2289,7 @@
       "pairingTemporarilyUnavailable": "Appairage temporairement indisponible",
       "unlockHint": "Déverrouillez votre téléphone, puis touchez pour réessayer.",
       "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} en activité",
+      "tapToConnect": "Se connecter",
       "tapToPairAgain": "Touchez pour appairer à nouveau",
       "serverTooLarge": "{{name}} : trop d’espaces de travail à lister"
     },
@@ -10609,6 +10610,7 @@
       "turnOnShort": "Activer"
     },
     "google": {
+      "cleanupUnconfirmed": "Le bot a été supprimé. Certaines données de configuration de Google sont peut-être encore enregistrées sur l’hôte.",
       "isOn": "Google est activé pour {{name}}",
       "continuesInChat": "La configuration de Google se poursuit dans le chat de {{name}}.",
       "file": {
@@ -10705,6 +10707,7 @@
     },
     "list": {
       "updateOrcaOn": "Mettre à jour Orca sur {{host}}",
+      "openInFeed": "Ouvrez {{host}} dans l’onglet Fil pour vous connecter.",
       "cantReach": "Impossible de joindre {{host}}. Ses bots s’afficheront une fois la connexion rétablie.",
       "waitingFor": "En attente de {{host}}…",
       "notConnected": "{{host}} n’est pas connecté. Vérifiez-le sur votre ordinateur.",
