@@ -16,6 +16,8 @@ export class NewerAgentHooks<H extends FiledHook> {
   private written: { text: string | null; ids: ReadonlySet<string> } | null = null
   // The ledger file as last written, so a change to these hooks alone doesn't rewrite it.
   private ledgerText: string | null = null
+  /** The file was there, and its hooks could not be read. */
+  unreadable = false
 
   constructor(
     private readonly userDataPath: string,
@@ -42,13 +44,16 @@ export class NewerAgentHooks<H extends FiledHook> {
   }
 
   private read(account: string): H[] {
+    this.unreadable = false
     try {
       const parsed = z
         .object({ account: z.string(), hooks: z.array(this.hookSchema) })
         .safeParse(JSON.parse(readFileSync(this.path, 'utf8')))
+      this.unreadable = !parsed.success
       return parsed.success && parsed.data.account === account ? parsed.data.hooks : []
     } catch (error) {
       if (!isFileMissing(error)) {
+        this.unreadable = true
         console.warn(`[webhooks] ${NEWER_AGENT_HOOKS_FILE} was unreadable; starting a new one`)
       }
       return []
