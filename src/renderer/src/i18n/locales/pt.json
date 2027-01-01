@@ -4102,6 +4102,7 @@
       "skills": {
         "claudeOnly": "Somente Claude",
         "notClaude": "Não é para Claude",
+        "notGajaeCode": "Não é para Gajae Code",
         "notLoaded": "Nenhum agente carrega",
         "own": "Skills próprias de {{bot}}",
         "ownNone": "Ainda não tem skills próprias.",
@@ -5869,7 +5870,8 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         }
       },
       "remotePairingCopy": {
@@ -5926,7 +5928,7 @@
             "new": {
               "tab": {
                 "11cce5cc77": "Não foi possível iniciar {{value0}} em um novo terminal.",
-                "a5a1f7033f": "Seu {{value0}} não foi enviado — cole-o quando o agente estiver pronto.",
+                "a5a1f7033f": "Seu {{value0}} não foi enviado — verifique o terminal antes de colar novamente.",
                 "agentExited": "O agente encerrou antes de o seu prompt ser enviado."
               }
             }
@@ -27522,6 +27524,11 @@
         "website": "Abre o site do {{agent}}.",
         "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
         "checkCommand": "Verifique seu Comando em Configurações › Agentes"
+      },
+      "agentDefaultModel": {
+        "title": "Usar {{model}}?",
+        "body": "O Gajae Code salva este modelo como padrão para os próximos chats e terminais novos. Sua predefinição padrão atual pode ser desativada.",
+        "action": "Usar modelo"
       }
     },
     "tab": {
@@ -37767,6 +37774,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "Comando copiado",
     "commandNotCopied": "Não foi possível copiar o comando",
     "copyCommand": "Copiar",

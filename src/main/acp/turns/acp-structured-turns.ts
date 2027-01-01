@@ -240,7 +240,9 @@ export class AcpStructuredTurns {
   stop(at: number, reason: Exclude<AcpPromptCancel, 'steer'> = 'stop'): boolean {
     this.flight.queueBoundary.clear()
     this.compaction.abort()
-    const agentTurn = this.running ? null : this.deps.lane.openTurnId
+    const agentTurn = this.running
+      ? null
+      : (this.deps.lane.openTurnId ?? this.deps.lane.pendingOpenTurnId)
     if (this.running || agentTurn !== null) {
       if (this.stopAt === null) {
         this.stopAt = at

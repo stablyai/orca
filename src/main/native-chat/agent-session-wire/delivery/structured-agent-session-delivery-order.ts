@@ -79,9 +79,8 @@ export class StructuredAgentSessionDeliveryOrder {
     if (!cycle || cycle.child !== child || cycle.signal.aborted) {
       return false
     }
-    if (!cycle.sealed) {
-      cycle.pendingKeys.add(key)
-    }
+    // Also track picks while sealed, so a rejected write's model restore never overwrites one.
+    cycle.pendingKeys.add(key)
     return true
   }
 

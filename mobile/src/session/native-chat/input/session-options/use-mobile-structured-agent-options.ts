@@ -1,16 +1,16 @@
 import { useMobileStructuredOptionState } from './use-mobile-structured-option-state'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { structuredAgentAcceptsImages } from '../../../../../../src/shared/agent-session/options/structured-agent-image-support'
-import { structuredAgentSessionSeedCatalog } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
+import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
+import { structuredAgentSessionSeedCatalog } from '#shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import {
   structuredAgentSessionOptionView,
   structuredAgentSessionSendSelection,
   structuredAgentSessionMessageSendControl,
   structuredAgentSessionShownSnapshot
-} from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-view'
-import { structuredAgentPermissionModes } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-support'
+} from '#shared/agent-session/options/view/structured-agent-session-option-view'
+import { structuredAgentPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { useMobileRegisteredAgent } from '../../agent-session/use-mobile-registered-agent'
-import { legacyHostPermissionDescriptor } from '../../../../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { legacyHostPermissionDescriptor } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
 import type { MobileStructuredAgentMutate } from '../../agent-session/use-mobile-structured-agent-mutation'
@@ -23,11 +23,12 @@ import { mobileCreatedStructuredSession } from '../../agent-session/mobile-creat
 import {
   structuredAgentSessionOptionAvailability,
   createStructuredAgentSessionOptionsWriteOwner
-} from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
+} from '#shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { mobileStructuredSessionStatusFeed } from '../../agent-session/mobile-structured-session-status-feed'
+import { useMobileAgentDefaultModelConfirm } from './use-mobile-agent-default-model-confirm'
 import { useMobileStructuredOptionSurface } from './use-mobile-structured-option-surface'
 import { codexBoundModelSnapshot } from '#shared/agent-session/options/view/model-menu-options'
-import { lockedStructuredAgentSessionOptionSnapshot } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-snapshot'
+import { lockedStructuredAgentSessionOptionSnapshot } from '#shared/agent-session/options/view/structured-agent-session-option-snapshot'
 
 export function useMobileStructuredAgentOptions(args: {
   agent: string | null
@@ -221,6 +222,7 @@ export function useMobileStructuredAgentOptions(args: {
     readOptionSnapshot,
     onOptionError: args.onOptionError
   })
+  const { confirmAgentDefault, agentDefaultPrompt } = useMobileAgentDefaultModelConfirm(sessionId)
   const readWriteContext = () => {
     const currentState = projectRuntimeReports({
       ...optionStateRef.current,
@@ -241,6 +243,7 @@ export function useMobileStructuredAgentOptions(args: {
       existingChat: createdHere === undefined || args.hasTurn === true,
       isCurrentContext,
       queues: appliesOnAttach,
+      confirmAgentDefault,
       flush: (isCurrent: () => boolean, queued?: boolean) => {
         if (fence !== null) {
           held.sendPicks(isCurrent, queued)
@@ -286,6 +289,8 @@ export function useMobileStructuredAgentOptions(args: {
 
   return {
     optionPickerRequest,
+    /** The model pick waiting for the person's answer. */
+    agentDefaultPrompt,
     conversationCommands:
       conversationSupport?.sessionId === sessionId ? conversationSupport.commands : undefined,
     compactInstructions:

@@ -16,7 +16,8 @@ export function encodeStreamDataEvent(
   data: string,
   rawLength?: number,
   seq?: number,
-  transformed?: boolean
+  transformed?: boolean,
+  consumedColorQuery?: true
 ): string {
   return encodeNdjson({
     type: 'event',
@@ -27,7 +28,8 @@ export function encodeStreamDataEvent(
       seq,
       rawLength,
       sequenceChars: rawLength,
-      transformed: transformed ? true : undefined
+      transformed: transformed ? true : undefined,
+      consumedColorQuery
     }
   })
 }
@@ -129,17 +131,20 @@ function splitOversizedStreamDataForNdjson(
 function dataPayloadMeta(
   rawLength: number | undefined,
   seq: number | undefined,
-  transformed: boolean
+  transformed: boolean,
+  consumedColorQuery?: true
 ): StreamDataPayloadMeta {
   return {
     seq,
     rawLength,
     sequenceChars: rawLength,
-    transformed: transformed ? true : undefined
+    transformed: transformed ? true : undefined,
+    consumedColorQuery
   }
 }
 
 // Budget at most three UTF-8 bytes per UTF-16 unit, retaining the NDJSON sequence rules.
+// oxlint-disable-next-line max-params -- positional stream frame writers share one ABI across both transports.
 function writeBinaryStreamDataEvents(
   streamSocket: { write(data: StreamWriteChunk): void },
   sessionId: string,
@@ -147,12 +152,17 @@ function writeBinaryStreamDataEvents(
   maxFrameBytes: number,
   rawLength: number,
   seq: number | undefined,
-  transformed: boolean
+  transformed: boolean,
+  consumedColorQuery?: true
 ): void {
   const explicitRawLength = rawLength === data.length ? undefined : rawLength
   if (transformed) {
     streamSocket.write(
-      encodeBinaryStreamDataFrame(sessionId, data, dataPayloadMeta(rawLength, seq, true))
+      encodeBinaryStreamDataFrame(
+        sessionId,
+        data,
+        dataPayloadMeta(rawLength, seq, true, consumedColorQuery)
+      )
     )
     return
   }
@@ -204,6 +214,7 @@ function writeBinaryStreamDataEvents(
   } while (start < data.length)
 }
 
+// oxlint-disable-next-line max-params -- positional stream frame writers share one ABI across both transports.
 export function writeStreamDataEvents(
   streamSocket: { write(data: string): void },
   sessionId: string,
@@ -211,11 +222,14 @@ export function writeStreamDataEvents(
   maxLineBytes: number,
   rawLength = data.length,
   seq?: number,
-  transformed = false
+  transformed = false,
+  consumedColorQuery?: true
 ): void {
   const explicitRawLength = rawLength === data.length ? undefined : rawLength
   if (transformed) {
-    streamSocket.write(encodeStreamDataEvent(sessionId, data, rawLength, seq, true))
+    streamSocket.write(
+      encodeStreamDataEvent(sessionId, data, rawLength, seq, true, consumedColorQuery)
+    )
     return
   }
   const carriesMetadata = explicitRawLength !== undefined || seq !== undefined
@@ -257,7 +271,8 @@ export type StreamFrames = {
     maxLineBytes: number,
     rawLength?: number,
     seq?: number,
-    transformed?: boolean
+    transformed?: boolean,
+    consumedColorQuery?: true
   ): void
 }
 
@@ -270,7 +285,17 @@ const NDJSON_STREAM_FRAMES: StreamFrames = {
 const BINARY_STREAM_FRAMES: StreamFrames = {
   control: (event) => encodeBinaryStreamEventFrame(event),
   noop: (sessionId) => encodeBinaryStreamDataFrame(sessionId, ''),
-  data: (streamSocket, sessionId, data, maxLineBytes, rawLength = data.length, seq, transformed) =>
+  // oxlint-disable-next-line max-params -- positional stream frame writers share one ABI across both transports.
+  data: (
+    streamSocket,
+    sessionId,
+    data,
+    maxLineBytes,
+    rawLength = data.length,
+    seq,
+    transformed,
+    consumedColorQuery
+  ) =>
     writeBinaryStreamDataEvents(
       streamSocket,
       sessionId,
@@ -278,7 +303,8 @@ const BINARY_STREAM_FRAMES: StreamFrames = {
       maxLineBytes,
       rawLength,
       seq,
-      transformed === true
+      transformed === true,
+      consumedColorQuery
     )
 }
 

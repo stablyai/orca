@@ -24,7 +24,7 @@ export function pasteAgentLaunchPromptOnceReady(args: {
     tabId,
     agent,
     submitted: submit,
-    droppedText: submit ? args.content : undefined
+    droppedText: submit || agent === 'gajae-code' ? args.content : undefined
   })
   return deliverLaunchPromptToAgentTab({
     tabId,

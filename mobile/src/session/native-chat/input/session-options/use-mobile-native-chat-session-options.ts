@@ -1,5 +1,5 @@
-import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
-import type { StructuredAgentSessionComposerOptions } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
+import type { AgentSessionConversationCommand } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
+import type { StructuredAgentSessionComposerOptions } from '#shared/agent-session/view/structured-agent-session-composer'
 import {
   useCallback,
   useEffect,
@@ -9,41 +9,42 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
-import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/agent-session-option-catalog'
+import { getAgentSessionOptionCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import type {
   CatalogCommandDelivery,
   CatalogModel
-} from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+} from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type {
   NativeChatSessionOptionSettingsMutation,
   SessionOptionsSurface,
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import type { MobileNativeChatSendOutcome } from '../../composer/delivery/mobile-native-chat-send'
 import {
   createNativeChatPtySessionOptions,
   type NativeChatPtySessionOptionsSurface
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-pty-session-options'
+} from '#shared/native-chat/input/session-options/native-chat-pty-session-options'
 import {
   readNativeChatSessionOptionCache,
   writeNativeChatSessionOptionCache
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-cache'
-import { createNativeChatSessionOptionRecord } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-state'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-cache'
+import { createNativeChatSessionOptionRecord } from '#shared/native-chat/input/session-options/native-chat-session-option-state'
 import {
   takeNativeChatStatusReport,
   type NativeChatStatusReportMemory
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-status-session-options'
-import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
-import { nativeChatCommandOpensTerminal } from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
+} from '#shared/native-chat/input/session-options/native-chat-status-session-options'
+import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
+import { nativeChatCommandOpensTerminal } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import type { MobileAgentDefaultModelPrompt } from './use-mobile-agent-default-model-confirm'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import {
   forgetMobileNativeChatAppliedSessionOptionFill,
   useMobileNativeChatAppliedSessionOptionSeed
 } from './use-mobile-native-chat-applied-session-option-seed'
-import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type MobileNativeChatSessionOptionsController = {
   optionSurface?: SessionOptionsSurface
@@ -52,6 +53,7 @@ export type MobileNativeChatSessionOptionsController = {
   optionPickerRequest?: { id: string; sequence: number } | null
   snapshot: SessionOptionDescriptor[]
   pendingId: string | null
+  agentDefaultPrompt?: MobileAgentDefaultModelPrompt | null
   /** Structured picks are taken before the chat attaches and applied when it does. */
   appliesOnAttach?: boolean
   /** A pick waits for the chat to attach. */

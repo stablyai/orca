@@ -1,4 +1,7 @@
-import { withInputOffer } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import {
+  StructuredAgentSessionInputNotAdmitted,
+  withInputOffer
+} from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { assertLiveInputTurn } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
@@ -9,7 +12,7 @@ import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agen
 
 import type * as adapterTypes from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
-import { admitAcpDispatch, rejectedAcpDispatch } from '../turns/acp-dispatch-rejection'
+import * as dispatchEnd from '../turns/acp-dispatch-rejection'
 import { compactAcpSession } from '../turns/acp-compact-dispatch'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 
@@ -39,6 +42,8 @@ import { supportsAcpStructuredLocation } from './acp-structured-location-support
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { AcpSessionDispatchGates } from './acp-dispatch-gates'
+import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import { AcpAgentError } from '../transport/acp-errors'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
 type SetOptionInput = adapterTypes.StructuredAgentSessionSetOptionInput
@@ -110,10 +115,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children.endings.retire(sessionId, generation)
 
   dispatch = withInputOffer(async (input) => {
-    const lost = this.children.sessions.get(input.sessionId)
-    if (lost && lost.journalClosed !== null) {
-      // Protocol loss prevents dispatch even before exit is proven.
-      return rejectedAcpDispatch(lost)
+    const lost = dispatchEnd.lostAcpDispatch(this.children.sessions.get(input.sessionId))
+    if (lost) {
+      return lost
     }
     const session = this.live(input.sessionId)
     return this.dispatchGates.track(session, input, (mail) => this.dispatchTo(session, input, mail))
@@ -135,28 +139,62 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       (!session.closeRequested || session.turns.steerCancel.is('recycling'))
     if (!isCurrent()) {
       // Attachment reads may outlive the child; this send never reached it.
-      return rejectedAcpDispatch(session)
+      return dispatchEnd.rejectedAcpDispatch(session)
     }
     signal?.throwIfAborted()
     input.onInputPreparation?.()
     return withAcpModelFallback(session, this.writeBound(session, signal), async (fallback) => {
+      const recycle = input.admitFreshInput
+        ? this.children.staleModels.forSend(input, fallback, this.deps.freshlyListsModel)
+        : undefined
+      await msgOptions.assertAcpSessionAttached(session, recycle, isCurrent, signal)
       const steersMail = mail && session.turns.steersMail
       const command =
         liveTurnId !== undefined && fallback.command ? refuseLiveModelCommand : fallback.command
-      const prepared = await msgOptions.prepareAcpMessageOptions(
-        session,
-        input.executionOptions,
-        (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
-        () => isCurrent() && !session.closeRequested,
-        signal,
-        msgOptions.mailModelCommand(command, steersMail, session.turns),
-        input.admitFreshInput
-          ? this.children.staleModels.forSend(input, fallback, this.deps.freshlyListsModel)
-          : undefined,
-        input.body.origin === 'connector'
-      )
+      const previousModel = session.options.currentModel()
+      const rejectedModel = input.executionOptions?.model
+      let prepared: { applied: boolean; confirmedModel?: string }
+      try {
+        prepared = await msgOptions.prepareAcpMessageOptions(
+          session,
+          input.executionOptions,
+          (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
+          () => isCurrent() && !session.closeRequested,
+          signal,
+          msgOptions.mailModelCommand(command, steersMail, session.turns),
+          recycle,
+          input.body.origin === 'connector'
+        )
+      } catch (error) {
+        if (
+          this.deps.spec.agent === 'gajae-code' &&
+          previousModel &&
+          rejectedModel &&
+          rejectedModel !== previousModel &&
+          error instanceof AgentSessionOptionRejectedError &&
+          error.optionKey === 'model' &&
+          error.cause instanceof AcpAgentError &&
+          error.cause.code === -32602
+        ) {
+          await this.deps
+            .restoreRejectedGjcModel?.({
+              sessionId,
+              fence,
+              rejected: rejectedModel,
+              previous: previousModel
+            })
+            .catch((restoreError: unknown) => {
+              this.deps.logger?.warn('restoring the running GJC model after rejection failed', {
+                scope: 'acp-dispatch-model-restore',
+                sessionId,
+                error: restoreError
+              })
+            })
+        }
+        throw error
+      }
       if (!prepared.applied) {
-        return rejectedAcpDispatch(session)
+        return dispatchEnd.rejectedAcpDispatch(session)
       }
       if (!session.turns.steerCancel.is('recycling')) {
         await acpControlsSettled(session, signal)
@@ -167,6 +205,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
       const commit = fallback.admitting(() => {
+        if (session.ended || session.exitObservedAt !== null) {
+          throw new StructuredAgentSessionInputNotAdmitted(dispatchEnd.rejectedAcpDispatch(session))
+        }
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
         const fresh = !session.turns.running
@@ -197,7 +238,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         }
         this.children.staleModels.admitted(sessionId, session.options)
       })
-      return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
+      return dispatchEnd.admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
     })
   }
 
@@ -205,16 +246,66 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     compactAcpSession(this.live(input.sessionId), input, this.setOption, this.children.sessions)
 
   cancelTurn: SessionAdapter['cancelTurn'] = async (input) => {
+    const existing = this.session(input.sessionId)
+    if (input.goalStopRecovery) {
+      const { id, holdSends } = input.goalStopRecovery
+      if (!childState.isAcpReadySession(existing) || !existing.connection.confirmOwnWorkStopped) {
+        return { cancelled: false }
+      }
+      const { lane } = existing
+      const turnId = lane.openTurnId
+      const current = () =>
+        this.session(input.sessionId) === existing &&
+        existing.fence === input.fence &&
+        !existing.closeRequested &&
+        existing.journalClosed === null &&
+        !existing.turns.running &&
+        existing.prompts.size === 0 &&
+        !lane.translator.agentTurnCalls()?.running &&
+        (lane.openTurnId === null || lane.openTurnId === turnId)
+      if (
+        !(await existing.connection.confirmOwnWorkStopped(id, current, holdSends)) ||
+        !current()
+      ) {
+        return { cancelled: false }
+      }
+      // GJC already proved idle; settle the captured autonomous turn without sending an interrupt.
+      if (turnId !== null && lane.openTurnId === turnId) {
+        lane.agentTurn.end('cancelled', 'stop')
+      }
+      lane.reportGoalStopRecovery()
+      return { cancelled: true }
+    }
+    let liveTurnId: string | null = null
+    if (input.turnId === undefined) {
+      childStop.stopLostAcpOwnWork(existing, input.prompt)
+    } else {
+      liveTurnId =
+        (await input.resolveLiveTurnId?.()) ??
+        (childState.isAcpReadySession(existing)
+          ? (existing.lane.openTurnId ?? existing.lane.pendingOpenTurnId ?? null)
+          : null)
+      if (
+        this.session(input.sessionId) !== existing ||
+        (liveTurnId !== null && liveTurnId !== input.turnId)
+      ) {
+        return { cancelled: false, refusal: { turnNotRunning: true } }
+      }
+      if (liveTurnId === input.turnId) {
+        childStop.stopLostAcpOwnWork(existing, input.prompt)
+      }
+    }
     const session = this.live(input.sessionId)
-    // Refuse a stale named turn; a handover with no journal turn can stop the in-flight prompt.
-    const liveTurnId = (await input.resolveLiveTurnId?.()) ?? session.lane.openTurnId
-    if (input.turnId !== undefined && liveTurnId !== null && input.turnId !== liveTurnId) {
+    if (
+      input.turnId !== undefined &&
+      (liveTurnId !== input.turnId || !stop.acpStopHasWork(session))
+    ) {
       return { cancelled: false, refusal: { turnNotRunning: true } }
     }
     // A chat Stop ends subagents too, even when the root turn ended just before it arrived;
     // a permission card's Cancel stops only its own turn.
     if (!input.prompt) {
-      childStop.closeAcpChildSessions(session)
+      childStop.stopAcpOwnWork(session)
     }
     if (!stop.acpStopHasWork(session)) {
       return { cancelled: false, refusal: { turnNotRunning: true } }
@@ -303,10 +394,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   usageLimitResetRead = (id: string, turnItemId: string) =>
     this.children.sessions.get(id)?.resetReads?.get(turnItemId)?.ready
 
-  holdsDispatch = (id: string): boolean => {
-    const s = this.session(id)
-    return s ? childState.isAcpReadySession(s) && s.turns.running : false
-  }
+  holdsDispatch = (id: string): boolean => childState.acpHoldsDispatch(this.session(id))
 
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
     const session = this.children.sessions.get(sessionId)

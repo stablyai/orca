@@ -55,6 +55,23 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
   session.shouldAnswerPaneOscColorQueries = (): boolean =>
     paneShouldAnswerOscColorQueries(useAppStore.getState(), panePane())
   // Confirm leaked nested-shell 133;D for launch/hook-known agents even before any command read found them.
+  session.getKnownAgentIdentity = () => {
+    const state = useAppStore.getState()
+    const published = state.paneForegroundAgentByPaneKey[session.cacheKey]?.agent
+    if (published) {
+      return published
+    }
+    const hook = agentTypeToIconAgent(
+      state.agentStatusByPaneKey.get(session.cacheKey)?.state === 'done'
+        ? null
+        : state.agentStatusByPaneKey.get(session.cacheKey)?.agentType
+    )
+    if (hook) {
+      return hook ?? undefined
+    }
+    const launch = state.agentLaunchConfigByPaneKey[session.cacheKey]?.identity?.agentType
+    return isTuiAgent(launch) ? launch : undefined
+  }
   session.paneHasKnownAgentIdentity = (): boolean => {
     const state = useAppStore.getState()
     const registeredLaunchAgent =
@@ -175,6 +192,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
     onForegroundProcessObserved: (processName) =>
       session.predictiveEcho?.setForegroundProgram(processName),
     hasKnownAgentIdentity: session.paneHasKnownAgentIdentity,
+    getKnownAgentIdentity: () => session.getKnownAgentIdentity?.() ?? undefined,
     needsRoutingConfirmationForAgent: (agent) =>
       agentUsesWindowsConptyCsiURouting(agent) && isLocalWindowsConptyPane(),
     onConfirmedShellForeground: (reason) => {

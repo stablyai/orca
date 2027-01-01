@@ -162,7 +162,9 @@ async function acpSharedServerSpec(input: {
         }))
       ]
     : pathResolvedArgs
-  const envToDelete = [...new Set([...(launch.envToDelete ?? []), ...PER_CHAT_ENV_KEYS])].sort()
+  const envToDelete = [...new Set([...(launch.envToDelete ?? []), ...PER_CHAT_ENV_KEYS])]
+    .filter((key) => !(input.sharedToolProvider && key === ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV))
+    .sort()
   const hashEnv = process.platform === 'win32' ? normalizeWindowsHomeEnvForHash(env) : env
   const sortedEnv = Object.entries(hashEnv).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   const key = createHash('sha256')

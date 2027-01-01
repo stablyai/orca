@@ -8,6 +8,7 @@ export type DaemonStreamEnqueueOptions = {
   rawLength?: number
   transformed?: boolean
   seq?: number
+  consumedColorQuery?: true
 }
 
 export function appendDaemonStreamData(
@@ -42,7 +43,8 @@ export function appendDaemonStreamData(
             : options.rawLength,
           options.seq,
           options.transformed ? true : undefined,
-          undefined
+          undefined,
+          options.consumedColorQuery
         )
       )
     )
@@ -97,7 +99,8 @@ export function flushDaemonStreamSession(
         maxLineBytes,
         entry.sequenceChars ?? entry.data.length,
         entry.seq,
-        entry.transformed
+        entry.transformed,
+        entry.consumedColorQuery
       )
     }
   }

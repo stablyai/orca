@@ -3,6 +3,7 @@ import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
+import type { ExactAgentName } from './launched-agent-foreground'
 
 const SHELL_RETURN_MARKERS = ['\x1b[?2004', '\x1b]133;'] as const
 const MARKER_CARRY_CHARS = Math.max(...SHELL_RETURN_MARKERS.map((marker) => marker.length)) - 1
@@ -25,6 +26,7 @@ export type UnprovableHostPolicy = 'refuse' | 'write-unless-shell' | 'write-if-s
 
 type LaunchedAgentWriteGuard = {
   beforeWrite: (ptyId: string) => Promise<void>
+  assertFreshForeground: () => void
   dispose: () => void
 }
 
@@ -35,9 +37,11 @@ export function createLaunchedAgentWriteGuard(
   agent: TuiAgent,
   {
     unprovableHost = 'refuse',
+    freshGjc = false,
     onHold
   }: {
     unprovableHost?: UnprovableHostPolicy
+    freshGjc?: boolean
     onHold?: (
       reason: 'launch_foreground_shell' | 'launch_foreground_unknown' | 'launch_binding'
     ) => void
@@ -45,12 +49,15 @@ export function createLaunchedAgentWriteGuard(
 ): LaunchedAgentWriteGuard {
   const { agents, output } = runtime.parts
   let disposed = false
+  let launchIdentity: string | undefined
+  const launchObservedAt = Date.now()
   let current: {
     ptyId: string
     identity: unknown
     incarnation: unknown
     proven: boolean
     shellMayHaveReturned: boolean
+    carry: string
     unsubscribe: () => void
   } | null = null
   const clearWatch = (): void => {
@@ -62,6 +69,13 @@ export function createLaunchedAgentWriteGuard(
     disposed = true
     clearWatch()
   }
+  const assertFreshForeground = (): void => {
+    if (freshGjc && (disposed || !current?.proven || current.shellMayHaveReturned)) {
+      onHold?.('launch_binding')
+      throw new Error('agent_not_in_foreground')
+    }
+  }
+  // oxlint-disable-next-line complexity -- proof, binding, and watch state share one fail-closed path
   const beforeWrite = async (ptyId: string): Promise<void> => {
     if (disposed) {
       throw new Error('request_aborted')
@@ -72,6 +86,7 @@ export function createLaunchedAgentWriteGuard(
         ? identity.incarnationId
         : undefined
     if (
+      !freshGjc &&
       current?.ptyId === ptyId &&
       current.identity === identity &&
       current.incarnation === incarnation &&
@@ -80,29 +95,45 @@ export function createLaunchedAgentWriteGuard(
     ) {
       return
     }
-    clearWatch()
-    let carry = ''
-    const watch = {
+    if (freshGjc && launchIdentity) {
+      assertFreshForeground()
+    }
+    const sameWatch =
+      current?.ptyId === ptyId &&
+      current.identity === identity &&
+      current.incarnation === incarnation
+    if (!freshGjc || !sameWatch) {
+      clearWatch()
+    }
+    const watch = (freshGjc && sameWatch ? current : null) ?? {
       ptyId,
       identity,
       incarnation,
       proven: false,
       shellMayHaveReturned: false,
+      carry: '',
       unsubscribe: (): void => {}
     }
-    current = watch
-    // Subscribe before probing so shell return during the read cannot be missed.
-    watch.unsubscribe = output.subscribeToTerminalData(ptyId, (data) => {
-      const window = carry + data
-      carry = window.slice(-MARKER_CARRY_CHARS)
-      if (SHELL_RETURN_MARKERS.some((marker) => window.includes(marker))) {
-        watch.shellMayHaveReturned = true
-      }
-    })
+    if (current !== watch) {
+      current = watch
+      // Subscribe before probing so shell return during the read cannot be missed. A fresh GJC
+      // Enter probe reuses this watch, keeping a shell-return marker split across reads.
+      watch.unsubscribe = output.subscribeToTerminalData(ptyId, (data) => {
+        const window = watch.carry + data
+        watch.carry = window.slice(-MARKER_CARRY_CHARS)
+        if (SHELL_RETURN_MARKERS.some((marker) => window.includes(marker))) {
+          watch.shellMayHaveReturned = true
+        }
+      })
+    }
     try {
+      const exact: ExactAgentName | undefined = freshGjc
+        ? { named: false, gjcStartup: { launchObservedAt } }
+        : undefined
       const foreground: LaunchedAgentForeground = await agents.readLaunchedAgentForeground(
         ptyId,
-        agent
+        agent,
+        exact
       )
       if (
         disposed ||
@@ -117,6 +148,17 @@ export function createLaunchedAgentWriteGuard(
         throw new Error('request_aborted')
       }
       if (foreground === 'agent') {
+        if (freshGjc) {
+          if (
+            !exact?.launchIdentity ||
+            (launchIdentity && launchIdentity !== exact.launchIdentity) ||
+            watch.shellMayHaveReturned
+          ) {
+            onHold?.('launch_binding')
+            throw new Error('agent_not_in_foreground')
+          }
+          launchIdentity = exact.launchIdentity
+        }
         watch.proven = true
         return
       }
@@ -138,7 +180,7 @@ export function createLaunchedAgentWriteGuard(
       throw error
     }
   }
-  return { beforeWrite, dispose }
+  return { beforeWrite, assertFreshForeground, dispose }
 }
 
 /** Fresh worker launches and woken agents share prompt-write guards; an agent already running has no start to guard. */
@@ -160,7 +202,7 @@ type GuardedBriefWrite = {
 /** Checks each write of a worker brief, a held-prompt retry's later Enter included: a stop hands
  *  the terminal back, so `mayTakeBrief` turning false keeps the rest of the brief out. */
 export async function sendGuardedWorkerBrief<TReceipt>(
-  guard: LaunchedAgentWriteGuard | null,
+  guard: Pick<LaunchedAgentWriteGuard, 'beforeWrite' | 'dispose'> | null,
   mayTakeBrief: () => boolean,
   send: (write: GuardedBriefWrite) => Promise<TReceipt>
 ): Promise<TReceipt> {

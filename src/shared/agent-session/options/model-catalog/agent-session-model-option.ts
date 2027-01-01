@@ -19,6 +19,8 @@ export type AgentSessionModelOption = {
   terminalIgnoresEffort?: true
   /** Each level is its own model id, so a switch to this model carries no level. */
   levelVariants?: true
+  /** Picking it also saves it as the agent's own default, for every new chat and terminal. */
+  savesAgentDefault?: true
   /** Additional structured-chat choices; never CLI effort arguments. Older hosts omit this. */
   chatEfforts?: AgentSessionOptionChoice[]
   /** The CLI that will run keeps the chosen level under Ultracode; absent, Ultracode replaces it. */

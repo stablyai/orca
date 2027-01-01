@@ -5,6 +5,7 @@ import type { StructuredAgentSessionProviderOpenInput } from '../../../native-ch
 import { acpAgentName } from '../acp-structured-agent-definitions'
 import { acpStartupFailure } from '../children/acp-structured-child'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
+import { completeAcpModelListing } from '../../options/acp-model-listing'
 import { acpStartFailure } from './acp-startup-outcome'
 import { withAcpStartupDiagnostic } from './acp-startup-diagnostic'
 
@@ -32,6 +33,7 @@ export async function openAcpStart(
         allowAutoFallback: input.allowAutoFallback,
         onStartingMcpServers: input.onStartingMcpServers
       })
+      .then((opened) => completeAcpModelListing(child, opened, children.deps))
       .catch((error: unknown) => {
         const failure = acpStartupFailure(child, error)
         if (!failure) {

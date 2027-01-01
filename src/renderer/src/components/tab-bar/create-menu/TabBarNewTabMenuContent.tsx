@@ -303,6 +303,14 @@ export function TabBarNewTabMenuContent({
       align="start"
       sideOffset={6}
       className="w-72 max-w-[calc(100vw-1rem)] rounded-[11px] border-border/80 p-1 shadow-[0_16px_36px_rgba(0,0,0,0.24)]"
+      onFocusOutside={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest('[data-confirmation-above-menus]')
+        ) {
+          event.preventDefault()
+        }
+      }}
       onCloseAutoFocus={(event) => {
         // Why: Radix restores focus to the "+" trigger on close, stealing it from the freshly-mounted terminal; Escape mounts nothing.
         if (!dismissedByEscapeRef.current) {

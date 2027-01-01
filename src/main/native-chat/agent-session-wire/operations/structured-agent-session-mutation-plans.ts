@@ -240,6 +240,7 @@ export type CancelRequest = {
   scope?: 'background-tasks'
   commandsOnly?: true
   taskId?: string
+  goalStopRecoveryId?: string
   prompt?: { itemId: string; expectedRevision: number }
 }
 
@@ -250,6 +251,15 @@ export function cancelPlan(
     }
 ): MutationPlan<AgentSessionCancelResult> {
   const named = params.turnId !== undefined ? { turnId: params.turnId } : {}
+  if (params.goalStopRecoveryId) {
+    return {
+      method: 'agentSession.cancel',
+      fields: { goalStopRecoveryId: params.goalStopRecoveryId },
+      run: (ctx) =>
+        runTargetedCancel(ctx, { ...params, clientOperationId: params.envelope.clientOperationId }),
+      replay: (_ctx, outcome) => (outcome.status === 'succeeded' ? { cancelled: true } : null)
+    }
+  }
   return {
     method: 'agentSession.cancel',
     // Chat Stop needs only conversation access; background/prompt cancels need the live child.

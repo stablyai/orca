@@ -311,7 +311,12 @@ export async function acquireAcpStructuredSession(input: {
             throw error
           })
           // Before the first turn, so no tool of this session runs without its identity.
-          .then((opened) => sharedTools?.publishFor(opened) ?? opened)
+          .then(
+            (opened) =>
+              sharedTools?.publishFor(opened, (method, params) =>
+                connection.requestExtension(method, params)
+              ) ?? opened
+          )
           .then((opened) => carryOnKeptAcpAgent(opened, child, deps, signal))
       )
     },

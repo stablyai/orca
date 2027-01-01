@@ -25,6 +25,7 @@ async function requestMobileStructuredAgentSessionCancel(args: {
   stateRef: { readonly current: StructuredAgentSessionState }
   promptCancelSupported: boolean | null
   prompt?: PromptIdentity
+  goalStopRecovery?: { id: string; fence: number }
   /** Whether the host answers a repeated Stop of a turn quietly; null until the status probe answers. */
   hostAnswersRepeatedStops: boolean | null
   /** Whether the host takes a Stop naming no turn; null until the status probe answers. */
@@ -52,12 +53,18 @@ async function requestMobileStructuredAgentSessionCancel(args: {
     !sessionId ||
     !enabled ||
     current.fence === null ||
-    (!turnId && !unnamed && !prompt)
+    (args.goalStopRecovery
+      ? args.goalStopRecovery.fence !== current.fence
+      : !turnId && !unnamed && !prompt)
   ) {
     onSendError(translate('session.useNativeChatStop.stopNotSent', 'Stop not sent'))
     return false
   }
-  const fields = unnamed ? {} : { ...(turnId ? { turnId } : {}), ...(prompt ? { prompt } : {}) }
+  const fields = args.goalStopRecovery
+    ? { goalStopRecoveryId: args.goalStopRecovery.id }
+    : unnamed
+      ? {}
+      : { ...(turnId ? { turnId } : {}), ...(prompt ? { prompt } : {}) }
   // Mint an id for each Stop so the ledger cannot replay an earlier press instead of stopping work.
   const fence = current.fence
   const stop = () => sendStop({ client, sessionId, fence, fields, onSendError, hostUpdate })
@@ -119,7 +126,10 @@ export function useMobileStructuredRequestCancel(args: {
   hostSupport: StructuredAgentSessionHostSupport | null
   stateRef: { readonly current: StructuredAgentSessionState }
   onSendError: (message: string) => void
-}): (prompt?: PromptIdentity) => Promise<boolean> {
+}): (
+  prompt?: PromptIdentity,
+  goalStopRecovery?: { id: string; fence: number }
+) => Promise<boolean> {
   const { client, enabled, hostSupport, onSendError, sessionId, stateRef } = args
   const promptCancelSupported = hostSupport?.promptCancel ?? null
   const hostAnswersRepeatedStops = hostSupport?.quietRepeatedStop ?? null
@@ -128,7 +138,7 @@ export function useMobileStructuredRequestCancel(args: {
   const inFlightStopsRef = useRef(new Map<string, Promise<boolean>>())
   const hostUpdate = useHostUpdateToast().message
   return useCallback(
-    (prompt?: PromptIdentity): Promise<boolean> =>
+    (prompt, goalStopRecovery) =>
       requestMobileStructuredAgentSessionCancel({
         client,
         enabled,
@@ -138,6 +148,7 @@ export function useMobileStructuredRequestCancel(args: {
         onSendError,
         hostUpdate,
         prompt,
+        goalStopRecovery,
         promptCancelSupported,
         sessionId,
         stateRef

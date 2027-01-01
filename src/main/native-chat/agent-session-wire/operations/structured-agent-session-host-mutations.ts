@@ -160,6 +160,15 @@ export function cancelStructuredAgentSessionTurn(
     )
   }
   const plan = cancelPlan(params)
+  if (params.goalStopRecoveryId) {
+    return mutateStructuredAgentSession(
+      context,
+      caller,
+      params.envelope,
+      plan,
+      openForProviderWrite(context, params.envelope)
+    )
+  }
   const { prompt } = params
   const stoppedPrePrompt = abortProviderWaitForStop(context, caller, params, plan)
   // Only live-turn prompt Cancel reaches chat Stop; it shares the untargeted Stop path.
@@ -241,7 +250,8 @@ export async function setStructuredAgentSessionOption(
   const plan = setOptionPlan(params)
   const noChoice =
     caller.readsOptionsWithoutModel === false && params.key === 'model' && params.value === ''
-  return mutateStructuredAgentSession(
+  let modelConfirmation: { fence: number; ready: Promise<void> } | undefined
+  const result = await mutateStructuredAgentSession(
     context,
     caller,
     params.envelope,
@@ -262,13 +272,19 @@ export async function setStructuredAgentSessionOption(
         } else if (picked.ok) {
           const confirming = confirmIdleStructuredAgentSessionOption(context, ctx, params)
           context.trackProviderOperation?.(confirming)
-          void confirming.catch((error) => {
+          const logged = confirming.catch((error) => {
             ctx.logger.warn('confirming idle session metadata failed', {
               scope: 'idle-option',
               sessionId: ctx.sessionId,
               error
             })
           })
+          if (ctx.agent === 'gajae-code' && params.key === 'model' && params.value) {
+            modelConfirmation = {
+              fence: ctx.fence,
+              ready: logged.then(() => context.deliveryOrder.optionsReady(ctx.sessionId))
+            }
+          }
         }
         return picked
       },
@@ -284,6 +300,18 @@ export async function setStructuredAgentSessionOption(
     },
     openForWrite(context, params.envelope)
   )
+  if (result.ok && modelConfirmation) {
+    // The idle writer needs the session lane; wait only after the intent has released it.
+    await modelConfirmation.ready
+    const record = context.deps.store.getRecord(params.envelope.sessionId)
+    if (
+      record?.provider === 'gajae-code' &&
+      record.lease.runtimeFence === modelConfirmation.fence
+    ) {
+      return { ...result, value: { ...result.value, options: record.options ?? {} } }
+    }
+  }
+  return result
 }
 
 export async function changeStructuredAgentSessionThreadGoal(

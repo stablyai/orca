@@ -26,6 +26,7 @@ export type StreamDataPayloadMeta = {
   rawLength?: number
   sequenceChars?: number
   transformed?: boolean
+  consumedColorQuery?: true
 }
 
 export function encodeBinaryStreamEventFrame(event: unknown): Buffer {
@@ -84,6 +85,7 @@ export function encodeBinaryStreamDataFrame(
         rawLength: payload.rawLength,
         sequenceChars: payload.sequenceChars,
         transformed: payload.transformed,
+        consumedColorQuery: payload.consumedColorQuery,
         data
       }
     })

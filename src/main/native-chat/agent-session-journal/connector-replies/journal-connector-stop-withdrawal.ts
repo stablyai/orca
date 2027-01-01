@@ -5,8 +5,12 @@
 // turn is stopped with it: its card leaves the queue, and it is told as covered by that turn's own
 // Stopped notice. Messages typed in Orca own no connector rows, so their cards stay paused.
 import type Database from '../../../sqlite/sync-database'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
-import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
+import {
+  queuedByPersonInOrca,
+  type QueuedMessageRow
+} from '../queued-messages/queued-message-table'
 import { rejectedCardTransition } from '../queued-messages/journal-queue-fold'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import type { JournalStopEvent } from '../durable-rows/journal-row-schema'
@@ -148,25 +152,64 @@ const withdrawnCard = (card: QueuedMessageRow): QueuedMessageRow => ({
   holdReason: null
 })
 
+const returnedStoppedCard = (
+  card: QueuedMessageRow,
+  send: Pick<AgentJournalSubmission, 'reason' | 'rejection'>
+): QueuedMessageRow => ({
+  ...stoppedPersonalSteerCard(card),
+  state: 'returned',
+  holdReason: null,
+  returnedReason: send.reason,
+  returnedRejection: send.rejection ?? null,
+  consumedAs: null
+})
+
+function userStopTookBack(send: AgentJournalSubmission, stop: JournalLatestStop | null): boolean {
+  if (
+    !stop ||
+    stop.event.reason !== 'user-stop' ||
+    send.keptAsQueuedMessageId !== undefined ||
+    (send.submittedSequence !== undefined && stop.sequence <= send.submittedSequence)
+  ) {
+    return false
+  }
+  return (
+    personStopTookBack(send, stop.event) ||
+    (send.submittedSequence !== undefined &&
+      readAgentSessionFailureFact(send.rejection)?.kind === 'cancelled')
+  )
+}
+
 /** What a rejected send's card becomes (rejectedCardTransition), except when the saved person's
  *  Stop took its send back: a connector's card leaves the queue instead of waiting again
- *  (withdrawStopRejectedConnectorReplies then tells its rows), and a person's steer waits as an
- *  ordinary card. */
+ *  (withdrawStopRejectedConnectorReplies then tells its rows). Only a Gajae Code send taken back
+ *  by user Stop needs explicit Retry; other personal cards keep the ordinary queue behavior. */
 export function stopRejectedCard(
   db: Database.Database,
   target: Target,
   card: QueuedMessageRow,
   send: AgentJournalSubmission,
+  sentByGajaeCode: boolean,
   commandTurnReported: boolean
 ): QueuedMessageRow {
   const settled = rejectedCardTransition(card, send, commandTurnReported)
-  const stop = savedStop(db, target)?.event ?? null
-  if (settled.state !== 'waiting' || !personStopTookBack(send, stop)) {
+  if (settled.state !== 'waiting') {
     return settled
   }
-  return coveredBy(db, target, stop, [settled.messageId])
-    ? withdrawnCard(settled)
-    : stoppedPersonalSteerCard(settled)
+  const stop = savedStop(db, target)
+  const event = stop?.event ?? null
+  const requiresRetry =
+    sentByGajaeCode &&
+    queuedByPersonInOrca(card) &&
+    userStopTookBack(send, stop) &&
+    !ownsOpenReplies(db, target, rowIdsOf(send))
+  if (!personStopTookBack(send, event) && !requiresRetry) {
+    return settled
+  }
+  if (coveredBy(db, target, event, [settled.messageId])) {
+    return withdrawnCard(settled)
+  }
+  return requiresRetry ? returnedStoppedCard(settled, send) : stoppedPersonalSteerCard(settled)
 }
 
 /** Withdraws the rows of each send the saved person's Stop took back, once the rejection and any
@@ -209,10 +252,9 @@ export function withdrawStopRejectedConnectorReplies(
   }
 }
 
-/** In a Stop's acceptance, after the Stop is saved: the queued sends it withdrew were saved before
- *  it. A person's Stop (not a close, whose held cards run later) whose cloud takes it takes every
- *  connector card still waiting out of the queue, the cards of those sends included. Returns the cards it took. */
-export function withdrawStopTakenBackReplies(
+/** Finish the Stop's own withdrawals after saving its mark: connector coverage takes precedence,
+ *  and personal Gajae Code sends taken back during startup need explicit Retry. */
+export function settleStopTakenBackQueuedSends(
   db: Database.Database,
   target: Target,
   messageIds: readonly string[],
@@ -239,9 +281,37 @@ export function withdrawStopTakenBackReplies(
     }
   }
   for (const messageId of messageIds) {
-    const send = readJournalDomainSubmissionAttempt(db, target, messageId, false)?.submission
-    if (send && stopMayHaveRejected(send)) {
-      withdrawTakenBack(db, target, send, savedAt, stop, stoppedConversations)
+    const attempt = readJournalDomainSubmissionAttempt(db, target, messageId, false)
+    if (!attempt || !stopMayHaveRejected(attempt.submission)) {
+      continue
+    }
+    const send = attempt.submission
+    withdrawTakenBack(db, target, send, savedAt, stop, stoppedConversations)
+    // Before any agent began preparing a send, use the admitted one only for a same-agent Send now.
+    // The rejection already restored the card, before the Stop that owns it had a mark.
+    const admitted = attempt.admission.providerHandle
+    const agent =
+      attempt.preparedBy ??
+      (admitted?.kind === 'opaque' &&
+      (!send.targetSelection || send.targetSelection.agent === admitted.agent)
+        ? admitted.agent
+        : undefined)
+    if (
+      stop?.reason !== 'user-stop' ||
+      send.queuedMessageId === undefined ||
+      agent !== 'gajae-code'
+    ) {
+      continue
+    }
+    const row = journalDomainQueueRow(db, target, send.queuedMessageId)
+    if (
+      row?.card.state === 'waiting' &&
+      queuedByPersonInOrca(row.card) &&
+      !ownsOpenReplies(db, target, rowIdsOf(send))
+    ) {
+      const card = returnedStoppedCard(row.card, send)
+      replaceJournalDomainQueueRow(db, target, row, card)
+      cards.push(card)
     }
   }
   return cards

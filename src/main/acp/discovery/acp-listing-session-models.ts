@@ -53,6 +53,7 @@ export type AcpModelCatalogSessionConnection = Omit<
   ): Promise<AcpSessionStarted>
   setConfigOption(configId: string, value: string): Promise<SetSessionConfigOptionResponse>
   deleteSession(sessionId: string): Promise<unknown>
+  requestExtension?(method: string, params: unknown): Promise<unknown>
 }
 
 export type AcpReadSessionModelsResult = AcpSessionModelProgress & {
@@ -78,7 +79,7 @@ type AcpSessionModelsRequest = {
   /** The model the agent was launched on; its menu is the only one the session shows. */
   launchedModel?: string
   ready?: AgentModelCatalogReady<AcpSessionModelProgress>
-  publish?: (result: AcpSessionModelProgress) => void
+  publish?: (result: AcpReadSessionModelsResult) => void
   deferred?: ReturnType<typeof acpSessionPublishHooks>['deferred']
   onSessionStarted?: (sessionId: string) => void
   authContext?: AcpListingAuthContext
@@ -107,8 +108,13 @@ export async function readSessionModels(
   })
   request.onSessionStarted?.(started.sessionId)
   let stopped = false
+  let cleaned = false
   const cleanup = async (): Promise<void> => {
     stopped = true
+    if (cleaned) {
+      return
+    }
+    cleaned = true
     updates?.finish()
     if (deletes) {
       await connection.deleteSession(started.sessionId).catch((error: unknown) => {
@@ -116,21 +122,36 @@ export async function readSessionModels(
       })
     }
   }
-  const options = new AcpStructuredOptions(spec.dialect)
-  options.adoptSession(started.response, 'new')
-  // Read before probing moves the session: a chat its settings do not move starts here.
-  const openedOn =
-    (spec.configuredModel || listing.listingNamesConfiguredModel) && launchedModel === undefined
-      ? options.configuredDefault()
-      : undefined
-  const readList = () =>
-    new AcpSessionModelList(
-      applyConfigModelEfforts(options.read().models, request.configEfforts, 'unknown-only')
-    )
-  let list = readList()
-  const publish = () => request.publish?.(list.snapshot())
   let cleanupRegistered = false
+  // Register cleanup before awaiting listModels so cancellation can delete the session while the
+  // runner still keeps this connection open; later ready() calls add partial snapshots only.
+  if (ready) {
+    ready(cleanup)
+    cleanupRegistered = true
+  }
   try {
+    const options = new AcpStructuredOptions(spec.dialect)
+    options.adoptSession(started.response, 'new')
+    const { listModels } = spec.dialect
+    const { requestExtension } = connection
+    if (listModels && requestExtension) {
+      options.fullModelList = await listModels(
+        (method, params) => requestExtension.call(connection, method, params),
+        started.sessionId
+      )
+      assertStructuredAgentResolutionCurrent(operation)
+    }
+    // Read before probing moves the session: a chat its settings do not move starts here.
+    const openedOn =
+      (spec.configuredModel || listing.listingNamesConfiguredModel) && launchedModel === undefined
+        ? options.configuredDefault()
+        : undefined
+    const readList = () =>
+      new AcpSessionModelList(
+        applyConfigModelEfforts(options.read().models, request.configEfforts, 'unknown-only')
+      )
+    let list = readList()
+    const publish = () => request.publish?.(list.snapshot())
     if (request.confirmListing && !(await request.confirmListing(request.workspace))) {
       list.useAsFallback(deferred?.priorOnFallback?.())
       // Give a cold picker its choices before probing individual effort menus.
@@ -175,7 +196,13 @@ export async function readSessionModels(
       })
     }
     const configured = await readConfiguredDefault(request, started, list, openedOn)
-    return { ...list.snapshot(), ...(configured ? { configured } : {}) }
+    const result = { ...list.snapshot(), ...(configured ? { configured } : {}) }
+    // The provider's full list is usable before its disposable session has been deleted.
+    if (listModels && requestExtension) {
+      assertStructuredAgentResolutionCurrent(operation)
+      request.publish?.(result)
+    }
+    return result
   } finally {
     if (!cleanupRegistered) {
       await cleanup()

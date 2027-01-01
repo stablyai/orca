@@ -10,6 +10,7 @@ import type { AgentSessionProcessIdentity } from '#shared/agent-session/lifecycl
 import { runProcess } from '@orca/process-host'
 import { psLocaleEnvironment } from '#shared/process-observation/tables/ps-locale-environment'
 import { runPsInProcess } from '#shared/process-observation/darwin/libproc-process-table'
+import { readFreshProcessTable } from '../../../pty/process-retirement/pty-descendant-fresh-table'
 import {
   isWindowsProcessStartTimeAvailable,
   readWindowsProcessIdentityTableFresh
@@ -49,7 +50,9 @@ async function defaultIsPidPresent(pid: number, platform: NodeJS.Platform): Prom
   }
 }
 
-async function readLinuxProcess(pid: number): Promise<ProcessObservation | null> {
+async function readLinuxProcess(
+  pid: number
+): Promise<(ProcessObservation & { ppid: number }) | null> {
   try {
     const [stat, systemStat] = await Promise.all([
       readFile(`/proc/${pid}/stat`, 'utf-8'),
@@ -64,6 +67,7 @@ async function readLinuxProcess(pid: number): Promise<ProcessObservation | null>
     }
     return {
       startTimeMs: Math.round(bootTimeSeconds * 1000 + (ticks / 100) * 1000),
+      ppid: Number(fields[1]),
       // A zombie thread-group leader can still have live threads (field 20).
       exited: /^[ZXx]$/.test(fields[0]) && fields[17] === '1'
     }
@@ -159,6 +163,70 @@ export async function readProcessStartTimeMs(
   platform: NodeJS.Platform = process.platform
 ): Promise<number | null> {
   return (await readProcessObservation(pid, platform))?.startTimeMs ?? null
+}
+
+/** A provider may reuse a conversation id, but old or reparented shells are not descendants of its new host.
+ *  Advisory only: `callerPid` is request-supplied and not attested by the runtime IPC transport. It
+ *  narrows callers already authorized as local-cli with the 32-byte, 0600 session token; it is not
+ *  proof of the sending process's identity against a same-user token reader. */
+export async function bindDescendantCaller(
+  hostPid: number
+): Promise<(pid: number) => Promise<boolean>> {
+  const hostStartedAt = await readProcessStartTimeMs(hostPid)
+  if (hostStartedAt === null) {
+    throw new Error('The process hosting this chat has no observable creation time')
+  }
+  return async (callerPid) => {
+    try {
+      const rows = process.platform === 'linux' ? null : await readCallerProcessTree()
+      let pid = callerPid
+      let childStartedAt = Infinity
+      for (let depth = 0; pid > 1 && depth < 32; depth++) {
+        const row = rows ? rows.get(pid) : await readLinuxProcess(pid)
+        if (
+          !row ||
+          row.exited ||
+          row.startTimeMs === undefined ||
+          row.startTimeMs > childStartedAt
+        ) {
+          return false
+        }
+        if (pid === hostPid) {
+          return depth > 0 && row.startTimeMs === hostStartedAt
+        }
+        childStartedAt = row.startTimeMs
+        pid = row.ppid
+      }
+    } catch {
+      // An unreadable or incomplete process tree isn't caller evidence.
+    }
+    return false
+  }
+}
+
+async function readCallerProcessTree(): Promise<
+  Map<number, { ppid: number; startTimeMs: number | undefined; exited: boolean }>
+> {
+  if (process.platform === 'win32') {
+    const rows = await readFreshWindowsIdentities()
+    return new Map(
+      rows?.map(({ pid, ppid, creationTimeMs }) => [
+        pid,
+        { ppid, startTimeMs: creationTimeMs, exited: false }
+      ])
+    )
+  }
+  const { rows } = await readFreshProcessTable()
+  return new Map(
+    rows.map(({ pid, ppid, startedAt, zombie }) => [
+      pid,
+      {
+        ppid,
+        startTimeMs: Date.parse(startedAt),
+        exited: zombie === true
+      }
+    ])
+  )
 }
 
 export type AgentSessionProcessBatchProbeDeps = Omit<

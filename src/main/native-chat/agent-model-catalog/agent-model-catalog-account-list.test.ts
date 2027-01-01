@@ -35,6 +35,45 @@ function seed(store: AgentModelCatalogStore): void {
   )
 }
 
+it('keeps the picker pending when the listing is retired and serves the next scope', async () => {
+  const store = new AgentModelCatalogStore()
+  const started = Promise.withResolvers<void>()
+  const oldListing = Promise.withResolvers<AgentModelCatalogSuccess>()
+  let first = true
+  const catalog = createAgentModelCatalogService({
+    store,
+    getConversation: () => undefined,
+    getRecord: () => undefined,
+    drivesRecord: () => true,
+    resolveAccountHome: async () => ({ variable: 'GJC_CODING_AGENT_DIR', path: '/fixture-gjc' }),
+    probes: {
+      'gajae-code': async () => {
+        if (first) {
+          first = false
+          started.resolve()
+          return oldListing.promise
+        }
+        return { origin: 'probe', complete: true, models: models(['fixture-new']) }
+      }
+    }
+  })
+  const params = { agent: 'gajae-code', waitForListing: true, progress: true }
+  try {
+    const waiting = catalog.read(params)
+    await started.promise
+    store.expireLaunchScopes((agent) => agent === 'gajae-code')
+    oldListing.resolve({ origin: 'probe', complete: true, models: models(['fixture-old']) })
+    expect(await waiting).toEqual({ origin: 'unknown', listingInProgress: true })
+    expect(await catalog.read(params)).toMatchObject({
+      origin: 'probe',
+      models: [{ id: 'fixture-new' }]
+    })
+  } finally {
+    oldListing.resolve({ origin: 'probe', complete: true, models: models(['fixture-old']) })
+    await catalog.stop()
+  }
+})
+
 it('keeps a chat default through a miss but rejects settings first observed after launch', () => {
   const store = new AgentModelCatalogStore()
   const launch = store.captureCatalogInputs()

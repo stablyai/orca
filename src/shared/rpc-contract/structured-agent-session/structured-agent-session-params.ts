@@ -83,7 +83,12 @@ export const WorkflowAgentTranscriptParams = lazyZodSchema(() =>
 )
 
 export const ToolCallerParams = lazyZodSchema(() =>
-  z.object({ token: z.string().min(1).max(256) }).strict()
+  z
+    .object({
+      token: z.string().min(1).max(256),
+      callerPid: z.number().int().positive().max(0xffffffff).optional()
+    })
+    .strict()
 )
 
 // Why optional: only a host advertising the workspace-sleep-mark capability is sent `markAsleep`.

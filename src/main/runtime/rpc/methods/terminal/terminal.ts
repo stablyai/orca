@@ -5,6 +5,7 @@ import { TERMINAL_SEND_METHODS } from './terminal-send-method'
 import { TERMINAL_CLAUDE_AGENT_VIEW_METHODS } from './terminal-claude-agent-view-method'
 import { TERMINAL_CODEX_QUESTION_SKIP_METHODS } from './terminal-codex-question-skip-method'
 import { TERMINAL_SUBMIT_INPUT_METHODS } from './terminal-submit-input-method'
+import { TERMINAL_LAUNCH_TEXT_METHODS } from './terminal-launch-text-method'
 import { TERMINAL_SUBSCRIBE_METHODS } from './terminal-subscribe-method'
 import {
   TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS,
@@ -24,5 +25,6 @@ export const TERMINAL_METHODS = [
   ...TERMINAL_VIEWER_COLORS_METHODS,
   ...TERMINAL_CLAUDE_AGENT_VIEW_METHODS,
   ...TERMINAL_CODEX_QUESTION_SKIP_METHODS,
-  ...TERMINAL_SUBMIT_INPUT_METHODS
+  ...TERMINAL_SUBMIT_INPUT_METHODS,
+  ...TERMINAL_LAUNCH_TEXT_METHODS
 ]

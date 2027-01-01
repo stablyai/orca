@@ -1,3 +1,4 @@
+import { listsEveryAcpModel } from './acp-model-menu'
 import {
   ACP_OPTION_WRITE_TIMEOUT_MS,
   type AcpStructuredSessionAdapterDeps
@@ -38,7 +39,9 @@ export function acpDeferredPermissionHooks(
         fence: session.fence,
         acquisitionGeneration: session.acquisitionGeneration,
         reportedOptions: session.options.observedCurrent(session.permissionModes),
-        catalogListing: session.options.modelListing.update()
+        ...(listsEveryAcpModel(session.options)
+          ? { catalogListing: session.options.modelListing.update() }
+          : {})
       }),
     onFailed: (mode, error) =>
       deps.logger?.warn('applying deferred permission mode failed', {

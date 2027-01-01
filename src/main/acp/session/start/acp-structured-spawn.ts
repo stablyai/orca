@@ -4,7 +4,7 @@ import { directProviderSpawnAdmission } from '../../../provider-relay/provider-r
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { asReattachHistory } from '../../history/acp-reattach-history'
 import type { AcpSessionLaneSlot } from '../acp-session-lane-slot'
-import { acpConnectionProtocolOptions } from '../../launch/acp-client-info'
+import { acpChatProtocolOptions, acpConnectionProtocolOptions } from '../../launch/acp-client-info'
 import { acpSpawnWindowKey, withAcpSpawnWindow } from '../../launch/acp-launch-gate'
 import {
   acpLaunchConnect,
@@ -22,12 +22,12 @@ import { keptAcpLaunchPermission } from '../../process/acp-kept-launch-permissio
 import { acpSpecRelays } from '../../process/acp-relay-work-markers'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
-import { withAcpUrlElicitation } from '../../requests/acp-url-elicitation'
 import { acpSharedToolLaunch } from '../acp-shared-tool-launch'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { acpRunRequests } from '../acp-tool-free-run'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
+import type { AcpSessionHost } from '../../acp-dialects/acp-hosted-session-dialect'
 
 type SpawnSlot = Pick<AcpSessionLaneSlot, 'lane' | 'reattaching' | 'history'> &
   Partial<Pick<AcpSessionLaneSlot, 'disposeChildObserver'>>
@@ -131,10 +131,15 @@ export async function spawnAcpStructuredConnection(input: {
         const connectionOptions = {
           ...(relayed ? { relayed } : {}),
           ...acpConnectionProtocolOptions(spec),
-          // Only a chat can show a URL request's card, so other connections never advertise it.
-          clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
+          ...acpChatProtocolOptions(launch, relayed, launchPermission.askPinned),
+          onSessionHostChanged: (host: AcpSessionHost | undefined) => {
+            if (host === undefined) {
+              sharedTools?.invalidateCallerBinding()
+              return
+            }
+            return sharedTools?.rebindCaller()
+          },
           steerMethod: spec.dialect.steerMethod,
-          promptBusy: spec.dialect.promptBusy,
           concurrentPrompts: spec.dialect.promptSteers === true,
           ...(spec.signIn ? { signIn: spec.signIn } : {}),
           ...acpRunRequests(launch, input.getSession, input.prompts),
@@ -273,7 +278,12 @@ export async function spawnAcpStructuredConnection(input: {
                 connectionOptions
               )
             }
-            if (!spec.permissionModeConfig) {
+            // An agent left to its own settings may not ask at all, so no mode is reported for it.
+            const leftToAgent =
+              spec.dialect.askCapabilities !== undefined &&
+              launchPermission.permission === 'own' &&
+              !launchPermission.askPinned
+            if (!spec.permissionModeConfig && !leftToAgent) {
               input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
             }
             // From here, cancellation closes this connection even before exit is proven.

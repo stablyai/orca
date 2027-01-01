@@ -47,7 +47,7 @@ export function matchChoiceForm(
   if (form.kind === 'value') {
     return form.recognizes?.(value) === false
       ? { count, value, valueType: undefined, lift: false }
-      : { count, value, valueType: 'string', lift }
+      : { count, value: value ? (form.decode?.(value) ?? value) : value, valueType: 'string', lift }
   }
   if (form.kind === 'config') {
     const configValue = agentChoiceConfigValue(value, form.key)

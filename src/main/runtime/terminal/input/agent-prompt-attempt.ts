@@ -133,6 +133,7 @@ export class AgentPromptAttempt {
       throw new Error('terminal_not_writable')
     }
     this.pastedAt = Date.now()
+    this.options.onPasteWritten?.()
     this.controls.promptFiles.track(this.target.ptyId, filePath)
   }
 
@@ -202,7 +203,10 @@ export class AgentPromptAttempt {
         this.assertInputAdmitted()
         return this.send(write.pastePayload)
       },
-      writeSubmit: () => this.send(this.submitInput),
+      writeSubmit: () => {
+        options.assertBeforeSubmit?.()
+        return this.send(this.submitInput)
+      },
       onSubmitWritten: options.onSubmitWritten
     })
   }
@@ -286,7 +290,14 @@ export class AgentPromptAttempt {
   private send(bytes: string): boolean {
     const { ptyHost, records } = this.deps
     const { ptyId } = this.target
-    const written = Boolean(ptyHost.ptyController?.write(ptyId, bytes, this.options.inputKind))
+    const written = Boolean(
+      ptyHost.ptyController?.write(
+        ptyId,
+        bytes,
+        this.options.inputKind,
+        this.options.refuseBehindHeldInput
+      )
+    )
     records.terminalRunFacts.noteProgramInput(ptyId)
     return written
   }

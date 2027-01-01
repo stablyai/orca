@@ -121,8 +121,20 @@ async function closeAcpChildSession(
   return { cancelled: false, stillRunning: true }
 }
 
-/** A user's Stop also ends subagents that outlive the cancelled turn. */
-export function closeAcpChildSessions(session: AcpStructuredSession): void {
+/** A lost connection takes no cancel, but a chat Stop must still tell the agent's own work to wait. */
+export function stopLostAcpOwnWork(
+  session: AcpStructuredChild | undefined,
+  prompt: object | undefined
+): void {
+  if (!prompt && isAcpReadySession(session) && session.journalClosed !== null) {
+    session.connection.stopOwnWork?.()
+  }
+}
+
+/** A user's Stop also ends what runs beyond the cancelled turn: work the agent would start again by
+ *  itself, and its subagents. Call it before the interrupt, even with no turn open. */
+export function stopAcpOwnWork(session: AcpStructuredSession): void {
+  session.connection.stopOwnWork?.()
   if (!session.childStops?.subagents || !session.spec.dialect.childSessionStop) {
     return
   }

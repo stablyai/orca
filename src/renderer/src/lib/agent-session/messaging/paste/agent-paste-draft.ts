@@ -9,6 +9,7 @@ import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pt
 import { waitForAgentReady } from './agent-ready-wait'
 import { sendAgentDraftPasteContentNow } from './agent-draft-paste-content'
 import { agentDeliversDraftViaNativePrefill } from './agent-native-draft-prefill'
+import { sendGjcLaunchText, waitForGjcLaunchPty } from './gjc-launch-text'
 import type { RemotePtyOwner } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
 import { shellReplacedAgentInPty } from './agent-exited-shell-check'
 import { evaluateLaunchDraftBeforePaste } from './agent-launch-draft-hook'
@@ -50,6 +51,26 @@ export async function pasteDraftWhenAgentReady(args: {
   const { tabId, content, agent, submit, forcePaste, timeoutMs, onTimeout, onUnconfirmedDelivery } =
     args
 
+  if (agent === 'gajae-code') {
+    const expected = await args.launchPty
+    if (expected === null) {
+      return false
+    }
+    const ptyId = await waitForGjcLaunchPty(tabId, PTY_SPAWN_TIMEOUT_MS, expected)
+    const delivered = ptyId
+      ? await sendGjcLaunchText({
+          ptyId,
+          tabId,
+          content,
+          submit: submit === true,
+          beforeSend: args.beforePaste
+        })
+      : false
+    if (!delivered) {
+      onTimeout?.()
+    }
+    return delivered
+  }
   const agentConfig = agent ? TUI_AGENT_CONFIG[agent] : null
 
   // Native-prefill agents already received the draft; skip redundant paste unless explicitly forced.
@@ -111,6 +132,8 @@ export async function pasteDraftWhenAgentReady(args: {
 
 export async function pasteDraftToAgentPtyWhenReady(args: {
   ptyId: string
+  /** GJC's host request stays bound to this tab while it waits. */
+  tabId?: string
   content: string
   agent?: TuiAgent
   submit?: boolean
@@ -123,6 +146,21 @@ export async function pasteDraftToAgentPtyWhenReady(args: {
 }): Promise<boolean> {
   const { ptyId, content, agent, submit, forcePaste, timeoutMs, onTimeout, onUnconfirmedDelivery } =
     args
+  if (agent === 'gajae-code') {
+    const delivered = args.tabId
+      ? await sendGjcLaunchText({
+          ptyId,
+          tabId: args.tabId,
+          content,
+          submit: submit === true,
+          beforeSend: args.beforePaste
+        })
+      : false
+    if (!delivered) {
+      onTimeout?.()
+    }
+    return delivered
+  }
   const agentConfig = agent ? TUI_AGENT_CONFIG[agent] : null
 
   if (agentDeliversDraftViaNativePrefill(agent, forcePaste)) {

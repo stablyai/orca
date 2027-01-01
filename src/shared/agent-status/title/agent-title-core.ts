@@ -7,6 +7,7 @@ import {
 } from './agent-title-glyphs'
 
 import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
+import { isGajaeCodeTerminalTitle } from './providers/gajae-code-terminal-title'
 import { isDshTerminalTitle } from './providers/dsh-terminal-title'
 
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
@@ -87,6 +88,10 @@ function computeIsGeminiTerminalTitle(title: string): boolean {
   if (isDshTerminalTitle(title) || isDeepSeekBuildTerminalTitle(title)) {
     return false
   }
+  // An explicit GJC header outranks task text and glyphs inside its session name.
+  if (isGajaeCodeTerminalTitle(title)) {
+    return false
+  }
   // Why: Gemini OSC glyphs are stronger evidence than any cwd/session text.
   if (leadingGeminiGlyphStatus(title) !== null) {
     return true
@@ -133,6 +138,13 @@ export function containsAgentName(title: string): boolean {
 
 export function isClaudeManagementTitle(title: string): boolean {
   return CLAUDE_MANAGEMENT_TITLE_RE.test(title)
+}
+
+const LEADING_CLAUDE_IDENTITY_RE = /^claude(?:\.(?:exe|cmd|bat|ps1))?(?:\s+code)?(?=$|[\s:|])/i
+
+/** A complete leading Claude name owns the title even when its task text names another agent. */
+export function hasExplicitLeadingClaudeIdentity(title: string): boolean {
+  return LEADING_CLAUDE_IDENTITY_RE.test(title.trimStart())
 }
 
 export function isCursorNativeAgentTitle(title: string): boolean {

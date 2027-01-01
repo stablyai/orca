@@ -3,6 +3,7 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { ptyOwnership } from '../../../providers/pty/ownership-state'
 import { getProviderForPty } from '../../../providers/pty/registry'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
+import { recordLaunchTerminalInput } from '../../../runtime/terminal/input/record-launch-terminal-input'
 import {
   writeRefused,
   writeUnverifiable,
@@ -40,21 +41,24 @@ export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
   ptyId: string,
   data: string,
-  inputKind: TerminalInputKind
+  inputKind: TerminalInputKind,
+  options?: { refuseBehindHeldInput: true }
 ): boolean
 export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options: { waitForSettlement: true; policy?: 'typing' }
+  options: { waitForSettlement: true; policy?: 'typing'; refuseBehindHeldInput?: true }
 ): WriteSettlement | Promise<WriteSettlement>
 export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options?: { waitForSettlement: true; policy?: 'typing' }
+  options?:
+    | { waitForSettlement: true; policy?: 'typing'; refuseBehindHeldInput?: true }
+    | { refuseBehindHeldInput: true }
 ): boolean | WriteSettlement | Promise<WriteSettlement> {
   const observeAcceptedInput = (): void => {
     if (isDrivingInputKind(inputKind) && ptyOwnership.get(ptyId) === LOCAL_EXECUTION_HOST_ID) {
@@ -73,9 +77,10 @@ export function writePtyFromRuntimeController(
     if (!provider.writeWithSettlement) {
       return writeRefused('provider_cannot_settle')
     }
-    deps.runtime?.parts.records.terminalRunFacts.recordInput(ptyId, inputKind, data)
+    recordLaunchTerminalInput(deps.runtime, ptyId, inputKind, data)
     try {
-      const result = provider.writeWithSettlement(ptyId, data, options?.policy)
+      const policy = options && 'waitForSettlement' in options ? options.policy : undefined
+      const result = provider.writeWithSettlement(ptyId, data, policy)
       const observe = (settlement: WriteSettlement): WriteSettlement => {
         if (settlement.outcome === 'accepted') {
           observeAcceptedInput()
@@ -95,7 +100,7 @@ export function writePtyFromRuntimeController(
     } catch {
       return false
     }
-    deps.runtime?.parts.records.terminalRunFacts.recordInput(ptyId, inputKind, data)
+    recordLaunchTerminalInput(deps.runtime, ptyId, inputKind, data)
     try {
       const accepted = provider.write(ptyId, data) !== false
       if (accepted) {
@@ -110,7 +115,10 @@ export function writePtyFromRuntimeController(
   // Keep phone, CLI and agent writes ordered behind held-input writes during a window move (REVIEW-55731).
   const heldMap = deps.pendingHeldInputWriteByPty
   const heldTail = heldMap?.get(ptyId)
-  if (options?.waitForSettlement) {
+  if (heldMap && heldTail && options && 'refuseBehindHeldInput' in options) {
+    return 'waitForSettlement' in options ? writeRefused('held_input_pending') : false
+  }
+  if (options && 'waitForSettlement' in options) {
     return heldMap && heldTail
       ? chainBehindHeldInput(heldMap, ptyId, heldTail, executeSettled)
       : executeSettled()

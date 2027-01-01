@@ -221,11 +221,12 @@ export class AcpPendingSteers {
     }
   }
 
-  reject(clientMessageId: string, fact: SubmissionRejectionFact): void {
+  reject(clientMessageId: string, fact: SubmissionRejectionFact, unrun?: true): void {
     if (this.unsettled.delete(clientMessageId)) {
       this.deps.settle({
         clientMessageId,
         state: 'rejected',
+        ...(unrun ? { unrun } : {}),
         ...agentSessionFailureWords(fact, { surface: 'rejection', agentName: this.deps.agentName })
       })
     }

@@ -32,7 +32,7 @@ export async function readAgentPaneForeground(
     return 'tmux'
   }
   // No read, or only a bare node that an npm CLI also shows as, is no evidence either way.
-  if (fresh === null && (move || name === null || isAgentForegroundWrapperProcess(name))) {
+  if (fresh === null && (move || name === null || isAgentForegroundWrapperProcess(name, agent))) {
     return 'unchecked'
   }
   // An Agent Teams lead shows as `Orca`; restarting it would orphan its teammates.

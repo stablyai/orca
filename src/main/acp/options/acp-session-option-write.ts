@@ -6,11 +6,16 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '#shared/agent-session/failures/agent-session-failure'
-import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import {
+  AgentSessionOptionNeedsConsentError,
+  AgentSessionOptionRejectedError
+} from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { ACP_SESSION_BUSY_BACKOFFS_MS, retryAcpRequest } from '../protocol/acp-request-retry'
-import { isAcpSessionBusyError } from '../transport/acp-errors'
+import { AcpAgentError, isAcpSessionBusyError } from '../transport/acp-errors'
+import { acpWireValue } from './acp-model-menu'
+import { takeAgentDefaultModelConsent } from '../../native-chat/agent-session-wire/options/agent-default-model-consents'
 import type { AcpOptionWrite, AcpStructuredOptions } from './acp-structured-options'
 
 export type AcpOptionWriteBound = {
@@ -30,6 +35,19 @@ function rejectInvalidOption(
     throw withProviderDiagnostic(
       new AgentSessionOptionRejectedError(reason),
       providerDiagnostic(reason, 'person')
+    )
+  }
+}
+
+function confirmWrittenModel(
+  current: SessionConfigOption['currentValue'] | undefined,
+  value: string
+): void {
+  if (current !== value) {
+    const detail = `the chat's model could not be confirmed as ${value}. Pick another model and try again`
+    throw withProviderDiagnostic(
+      new AgentSessionOptionRejectedError(detail),
+      providerDiagnostic(detail, 'person')
     )
   }
 }
@@ -108,9 +126,31 @@ export function needsAcpInteractionMode(options: AcpStructuredOptions, value: st
     : value === 'plan'
 }
 
+/** Spends the person's agreement even when no write follows, so it can't cover a later one. */
+function assertAgentDefaultAgreed(
+  { sessionId, options }: { sessionId?: string; options: AcpStructuredOptions },
+  { value }: { value: string },
+  write: AcpOptionWrite,
+  satisfied: boolean
+): void {
+  const { modelValues } = options.dialect
+  const option = acpSelectByCategory(options.configOptions, 'model')
+  if (!modelValues || !option || write.method !== 'config' || write.configId !== option.id) {
+    return
+  }
+  const agreed = sessionId !== undefined && takeAgentDefaultModelConsent(sessionId, value)
+  if (!satisfied && !agreed && modelValues.savesDefault(write.value, option)) {
+    const detail = `${value} needs your confirmation: the agent would also save it as the default for new chats and terminals. Choose it in this chat's model menu, then send again`
+    throw withProviderDiagnostic(
+      new AgentSessionOptionNeedsConsentError(detail),
+      providerDiagnostic(detail, 'person')
+    )
+  }
+}
 /** Applies a session option, skipping redundant config writes the agent already reports. */
 export async function applyAcpSessionOption(
   session: {
+    sessionId?: string
     spec: { agent: string }
     connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel' | 'setMode'>
     options: AcpStructuredOptions
@@ -137,13 +177,27 @@ export async function applyAcpSessionOption(
     )
   }
   const satisfied = session.options.adoptSatisfiedWrite(input.key, input.value, write)
+  assertAgentDefaultAgreed(session, input, write, satisfied)
   if (!satisfied) {
     session.options.notePick(input.key)
-    await writeAcpSessionOption(session.connection, session.options, write, {
-      ...bound,
-      key: input.key,
-      value: input.value
-    })
+    try {
+      await writeAcpSessionOption(session.connection, session.options, write, {
+        ...bound,
+        key: input.key,
+        value: input.value
+      })
+    } catch (error) {
+      // A reply from GJC rejecting the config value is not an unsettled transport failure.
+      if (
+        session.spec.agent === 'gajae-code' &&
+        input.key === 'model' &&
+        error instanceof AcpAgentError &&
+        error.code === -32602
+      ) {
+        throw new AgentSessionOptionRejectedError(error, 'optionRejected', undefined, input.key)
+      }
+      throw error
+    }
   }
   const answering = session.options.answering
   if (
@@ -171,42 +225,53 @@ export async function writeAcpSessionOption(
     bound.key,
     write.method === 'config' ? write.value : write.modelId
   )
-  return boundAcpOptionWrite(options, bound, (onWire, operation) => {
-    const send = () => {
-      if (write.method === 'config') {
-        const apply = (result: { configOptions?: SessionConfigOption[] | null }) => () => {
-          assertValidWrittenConfig(options, bound.key, write.configId, result.configOptions)
-          options.adoptConfigOptions(result.configOptions)
-          if (options.dialect.requiresModelWrite && bound.key === 'model') {
-            const opt = result.configOptions?.find(
-              (o) => o.type === 'select' && o.id === write.configId
-            )
-            if (opt?.currentValue !== write.value) {
-              const detail = `the chat's model could not be confirmed as ${write.value}. Pick another model and try again`
-              throw withProviderDiagnostic(
-                new AgentSessionOptionRejectedError(detail),
-                providerDiagnostic(detail, 'person')
-              )
+  // GJC's definitive -32602 leaves the previous configuration running; transport faults stay uncertain.
+  const restoreState =
+    bound.key === 'model' && bound.agent === 'gajae-code'
+      ? options.captureInputInvalidation(bound.key)
+      : undefined
+  try {
+    return await boundAcpOptionWrite(options, bound, (onWire, operation) => {
+      const send = () => {
+        if (write.method === 'config') {
+          const apply = (result: { configOptions?: SessionConfigOption[] | null }) => () => {
+            assertValidWrittenConfig(options, bound.key, write.configId, result.configOptions)
+            options.adoptConfigOptions(result.configOptions)
+            if (bound.key === 'model') {
+              if (options.dialect.modelValues) {
+                confirmWrittenModel(options.currentModel(), write.value)
+              }
+              if (options.dialect.requiresModelWrite) {
+                const opt = result.configOptions?.find(
+                  (o) => o.type === 'select' && o.id === write.configId
+                )
+                confirmWrittenModel(opt?.currentValue, write.value)
+              }
             }
           }
+          return connection
+            .setConfigOption(
+              write.configId,
+              acpWireValue(options, write),
+              undefined,
+              onWire ? (result) => onWire(apply(result)) : undefined,
+              timeoutMs
+            )
+            .then(apply)
         }
+        const apply = () => options.adoptModel(write.modelId)
         return connection
-          .setConfigOption(
-            write.configId,
-            write.value,
-            undefined,
-            onWire ? (result) => onWire(apply(result)) : undefined,
-            timeoutMs
-          )
-          .then(apply)
+          .setModel(write.modelId, undefined, timeoutMs, onWire ? () => onWire(apply) : undefined)
+          .then(() => apply)
       }
-      const apply = () => options.adoptModel(write.modelId)
-      return connection
-        .setModel(write.modelId, undefined, timeoutMs, onWire ? () => onWire(apply) : undefined)
-        .then(() => apply)
+      return retryAcpRequest(send, operation, isAcpSessionBusyError, ACP_SESSION_BUSY_BACKOFFS_MS)
+    })
+  } catch (error) {
+    if (restoreState && error instanceof AcpAgentError && error.code === -32602) {
+      options.restoreInputInvalidation(bound.key, restoreState)
     }
-    return retryAcpRequest(send, operation, isAcpSessionBusyError, ACP_SESSION_BUSY_BACKOFFS_MS)
-  })
+    throw error
+  }
 }
 
 /** Only the current, still-awaited write may establish reusable option proof. */

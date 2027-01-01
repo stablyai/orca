@@ -3124,6 +3124,7 @@
         "remoteSsh": "Auf {{host}} über SSH. {{bot}} läuft auf diesem Computer und kann diese noch nicht laden.",
         "claudeOnly": "Nur Claude",
         "notClaude": "Nicht für Claude",
+        "notGajaeCode": "Nicht für Gajae Code",
         "own": "Eigene Skills von {{bot}}",
         "ownNone": "Noch keine eigenen Skills.",
         "ownShort": "Eigene Skills",
@@ -4539,7 +4540,8 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         }
       },
       "remotePairingCopy": {
@@ -4596,7 +4598,7 @@
             "new": {
               "tab": {
                 "11cce5cc77": "{{value0}} konnte nicht in einem neuen Terminal gestartet werden.",
-                "a5a1f7033f": "{{value0}} wurde nicht gesendet — einfügen, sobald der Agent bereit ist.",
+                "a5a1f7033f": "{{value0}} wurde nicht gesendet — prüfe das Terminal, bevor du es erneut einfügst.",
                 "agentExited": "Der Agent wurde beendet, bevor dein Prompt gesendet wurde."
               }
             }
@@ -26174,6 +26176,11 @@
         "website": "Öffnet die Website von {{agent}}.",
         "orCheckCommand": "Oder den Befehl unter Einstellungen › Agenten prüfen",
         "checkCommand": "Den Befehl unter Einstellungen › Agenten prüfen"
+      },
+      "agentDefaultModel": {
+        "title": "{{model}} verwenden?",
+        "body": "Gajae Code speichert dieses Modell als Standard für spätere neue Chats und Terminals. Dein aktuelles Standard-Preset wird dadurch möglicherweise deaktiviert.",
+        "action": "Modell verwenden"
       }
     },
     "tab": {
@@ -37090,6 +37097,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "Befehl kopiert",
     "commandNotCopied": "Befehl konnte nicht kopiert werden",
     "copyCommand": "Kopieren",

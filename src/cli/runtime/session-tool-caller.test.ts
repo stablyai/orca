@@ -229,4 +229,96 @@ describe('adoptSessionToolCaller', () => {
       await rm(appDataDir, { recursive: true, force: true })
     }
   })
+
+  it("names a GJC chat by its session's file, whichever chat started the shared broker", async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-gjc-caller-'))
+    try {
+      await mkdir(join(home, 'orca-sessions'))
+      const publish = (id: string, values: object) =>
+        writeFile(join(home, 'orca-sessions', `${id}.json`), JSON.stringify(values))
+      await publish('chat-b', { ORCA_AGENT_SESSION_TOOL_TOKEN: 'token-b' })
+      await publish('closed-bot', { orcaBot: '1' })
+      await writeFile(join(home, 'orca-sessions', 'invalid.json'), '{')
+      await publish('no-identity', {})
+      await mkdir(join(home, 'orca-sessions', 'unreadable.json'))
+      const env: NodeJS.ProcessEnv = {
+        GJC_CODING_AGENT_DIR: home,
+        GJC_SESSION_ID: 'chat-b',
+        ORCA_AGENT_SESSION_ID: 'chat-a',
+        ORCA_TERMINAL_HANDLE: 'term_a'
+      }
+      await adoptSessionToolCaller(env, async (token) =>
+        token === 'token-b' ? { env: { ORCA_AGENT_SESSION_ID: 'chat-b' } } : { env: null }
+      )
+      expect(env.ORCA_AGENT_SESSION_ID).toBe('chat-b')
+      expect(env.ORCA_TERMINAL_HANDLE).toBeUndefined()
+      const refused = async () => ({ env: null })
+      await expect(
+        adoptSessionToolCaller(
+          { GJC_CODING_AGENT_DIR: home, GJC_SESSION_ID: 'closed-bot' },
+          refused
+        )
+      ).rejects.toThrow(/ran nothing/)
+      for (const sessionId of ['invalid', 'no-identity', 'unreadable']) {
+        await expect(
+          adoptSessionToolCaller({ GJC_CODING_AGENT_DIR: home, GJC_SESSION_ID: sessionId }, refused)
+        ).rejects.toThrow(/ran nothing/)
+      }
+      await expect(
+        adoptSessionToolCaller({ GJC_CODING_AGENT_DIR: home, GJC_SESSION_ID: 'terminal' }, refused)
+      ).resolves.toBeUndefined()
+
+      expect(env.ORCA_AGENT_SESSION_ID).toBe('chat-b')
+      // A relative GJC_CODING_AGENT_DIR resolves against the user home exactly as the publisher does.
+      const defaultHome = await mkdtemp(join(tmpdir(), 'orca-gjc-caller-default-'))
+      try {
+        await mkdir(join(defaultHome, '.gjc', 'agent', 'orca-sessions'), { recursive: true })
+        await writeFile(
+          join(defaultHome, '.gjc', 'agent', 'orca-sessions', 'chat-b.json'),
+          JSON.stringify({ ORCA_AGENT_SESSION_TOOL_TOKEN: 'token-b' })
+        )
+        const relativeEnv: NodeJS.ProcessEnv = {
+          HOME: defaultHome,
+          GJC_CODING_AGENT_DIR: 'relative-agent-dir',
+          GJC_SESSION_ID: 'chat-b'
+        }
+        await adoptSessionToolCaller(relativeEnv, async (token) =>
+          token === 'token-b' ? { env: { ORCA_AGENT_SESSION_ID: 'chat-b' } } : { env: null }
+        )
+        expect(relativeEnv.ORCA_AGENT_SESSION_ID).toBe('chat-b')
+      } finally {
+        await rm(defaultHome, { recursive: true, force: true })
+      }
+
+      // A Hermes bot shell that also inherits GJC variables must still be refused, never adopting GJC's caller.
+      const hermesHome = await mkdtemp(join(tmpdir(), 'orca-hermes-bot-'))
+      try {
+        await mkdir(join(hermesHome, 'orca-sessions'))
+        await writeFile(
+          join(hermesHome, 'orca-sessions', 'hermes-bot.json'),
+          JSON.stringify({ orcaBot: '1' })
+        )
+        let traded = false
+        await expect(
+          adoptSessionToolCaller(
+            {
+              HERMES_HOME: hermesHome,
+              HERMES_SESSION_ID: 'hermes-bot',
+              GJC_CODING_AGENT_DIR: home,
+              GJC_SESSION_ID: 'chat-b'
+            },
+            async () => {
+              traded = true
+              return { env: { ORCA_AGENT_SESSION_ID: 'chat-b' } }
+            }
+          )
+        ).rejects.toThrow(/ran nothing/)
+        expect(traded).toBe(false)
+      } finally {
+        await rm(hermesHome, { recursive: true, force: true })
+      }
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
 })

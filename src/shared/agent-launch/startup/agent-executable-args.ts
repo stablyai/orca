@@ -23,6 +23,47 @@ export function isAgentExecutableToken(token: string, names: readonly string[]):
   return names.includes(stem)
 }
 
+/** Existing callers recognize `env -u NAME` only; broader env forms stay behind the opt-in. */
+function legacyPosixEnvUnsetEnd(tokens: readonly string[], start: number): number | null {
+  let index = start + 1
+  while (tokens[index] === '-u' && ENV_VAR_NAME.test(tokens[index + 1] ?? '')) {
+    index += 2
+  }
+  return index > start + 1 ? index : null
+}
+
+function posixEnvPrefixEnd(tokens: readonly string[], start: number): number | null {
+  if (tokens[start] !== 'env') {
+    return null
+  }
+  let index = start + 1
+  while (index < tokens.length) {
+    const token = tokens[index]
+    if (token === '--') {
+      return index + 1
+    }
+    if (token === '-u' || token === '--unset') {
+      if (!ENV_VAR_NAME.test(tokens[index + 1] ?? '')) {
+        return null
+      }
+      index += 2
+      continue
+    }
+    if (
+      token === '-i' ||
+      token === '-0' ||
+      token === '--ignore-environment' ||
+      token === '--null' ||
+      POSIX_ENV_ASSIGNMENT.test(token)
+    ) {
+      index += 1
+      continue
+    }
+    return index
+  }
+  return index
+}
+
 function isKnownPrefixCommand(token: string | null, shell: AgentStartupShell): boolean {
   if (!token) {
     return false
@@ -40,7 +81,8 @@ function isKnownPrefixCommand(token: string | null, shell: AgentStartupShell): b
 export function findAgentExecutableIndex(
   tokens: readonly string[],
   shell: AgentStartupShell,
-  isExecutable: (token: string) => boolean
+  isExecutable: (token: string) => boolean,
+  options?: { allowPosixEnvPrefix?: boolean }
 ): number {
   let commandPosition = true
   let statementCommand: string | null = null
@@ -57,16 +99,12 @@ export function findAgentExecutableIndex(
       ) {
         continue
       }
-      if (isPosixStartupShell(shell) && token === 'env' && tokens[i + 1] === '-u') {
-        let next = i + 1
-        while (
-          tokens[next] === '-u' &&
-          tokens[next + 1] !== undefined &&
-          ENV_VAR_NAME.test(tokens[next + 1])
-        ) {
-          next += 2
-        }
-        if (next > i + 1) {
+      if (isPosixStartupShell(shell) && token === 'env') {
+        const next =
+          options?.allowPosixEnvPrefix === true
+            ? posixEnvPrefixEnd(tokens, i)
+            : legacyPosixEnvUnsetEnd(tokens, i)
+        if (next !== null && next > i) {
           i = next - 1
           continue
         }
@@ -103,28 +141,38 @@ export function parseSafeAgentInvocation(
   command: string,
   shell: AgentStartupShell,
   findIndex: (tokens: readonly string[], shell: AgentStartupShell) => number,
-  subcommand?: string
+  subcommand?: string,
+  allowPosixEnvPrefix = false
 ) {
-  const { start, end: sliceEnd } = unwrapAgentCommandSlice(command, shell)
+  const { start, end: sliceEnd } = unwrapAgentCommandSlice(command, shell, {
+    preservePosixEnvPrefix: allowPosixEnvPrefix && shell === 'posix'
+  })
   const inner = command.slice(start, sliceEnd)
   const parsed = tokenizeStartupCommand(inner, shell)
   if (!parsed.ok) {
     return null
   }
   const index = findIndex(parsed.tokens, shell)
-  if (
-    index < 0 ||
-    (subcommand !== undefined && parsed.tokens[index + 1] !== subcommand) ||
-    parsed.tokens
-      .slice(0, index)
-      .some(
-        (token, at) =>
-          !(
-            (shell === 'posix' && POSIX_ENV_ASSIGNMENT.test(token)) ||
-            (shell === 'powershell' && at === 0 && token === '&')
-          )
-      )
-  ) {
+  let prefixAt = 0
+  let safePrefix =
+    index >= 0 && (subcommand === undefined || parsed.tokens[index + 1] === subcommand)
+  while (safePrefix && prefixAt < index) {
+    if (allowPosixEnvPrefix && shell === 'posix' && parsed.tokens[prefixAt] === 'env') {
+      const end = posixEnvPrefixEnd(parsed.tokens, prefixAt)
+      if (end === null || end > index) {
+        safePrefix = false
+      } else {
+        prefixAt = end
+      }
+    } else if (shell === 'posix' && POSIX_ENV_ASSIGNMENT.test(parsed.tokens[prefixAt] ?? '')) {
+      prefixAt += 1
+    } else if (shell === 'powershell' && prefixAt === 0 && parsed.tokens[prefixAt] === '&') {
+      prefixAt += 1
+    } else {
+      safePrefix = false
+    }
+  }
+  if (!safePrefix || index < 0) {
     return null
   }
   for (let i = 0; i <= parsed.tokens.length; i++) {
@@ -178,9 +226,16 @@ export function withArgsBeforeAgentTerminator(
   findIndex: (tokens: readonly string[], shell: AgentStartupShell) => number,
   quotedArgs: string,
   agent: AgentType,
-  subcommand?: string
+  subcommand?: string,
+  allowPosixEnvPrefix = false
 ): string | null {
-  const invocation = parseSafeAgentInvocation(command, shell, findIndex, subcommand)
+  const invocation = parseSafeAgentInvocation(
+    command,
+    shell,
+    findIndex,
+    subcommand,
+    allowPosixEnvPrefix
+  )
   if (!invocation) {
     return null
   }

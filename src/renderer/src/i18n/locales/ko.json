@@ -1564,6 +1564,7 @@
         "remoteSsh": "SSH로 연결된 {{host}}에 있습니다. {{bot}}은(는) 이 컴퓨터에서 실행되므로 아직 이 스킬을 불러올 수 없습니다.",
         "claudeOnly": "Claude 전용",
         "notClaude": "Claude에서는 사용 불가",
+        "notGajaeCode": "Gajae Code에서는 사용 불가",
         "own": "{{bot}}의 자체 스킬",
         "ownNone": "아직 자체 스킬이 없습니다.",
         "ownShort": "자체 스킬",
@@ -3213,7 +3214,8 @@
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         }
       },
       "remotePairingCopy": {
@@ -3270,7 +3272,7 @@
             "new": {
               "tab": {
                 "11cce5cc77": "새 터미널에서 {{value0}}을(를) 시작할 수 없습니다.",
-                "a5a1f7033f": "{{value0}}이(가) 전송되지 않았습니다. 에이전트가 준비되면 붙여넣으세요.",
+                "a5a1f7033f": "{{value0}}이(가) 전송되지 않았습니다. 다시 붙여넣기 전에 터미널을 확인하세요.",
                 "agentExited": "프롬프트를 보내기 전에 에이전트가 종료되었습니다."
               }
             }
@@ -22274,6 +22276,11 @@
       }
     },
     "native-chat": {
+      "agentDefaultModel": {
+        "title": "{{model}}을(를) 사용할까요?",
+        "body": "Gajae Code는 이 모델을 이후 새 대화와 터미널의 기본값으로 저장합니다. 기존 기본 프리셋이 해제될 수 있습니다.",
+        "action": "모델 사용"
+      },
       "install": {
         "checking": "이 호스트에서 {{agent}}이(가) 준비되었는지 확인하는 중…",
         "cliInstall": "설치",
@@ -37085,6 +37092,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "명령이 복사됨",
     "commandNotCopied": "명령을 복사할 수 없습니다",
     "copyCommand": "복사",

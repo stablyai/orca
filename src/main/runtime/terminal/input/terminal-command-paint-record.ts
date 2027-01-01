@@ -3,6 +3,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { commandMarkAgent } from '../output/command-finish-arbiter'
 import { TerminalCommandPaint, type CommandPaintMarks } from './terminal-command-paint'
 import { agentPaintSignal } from './terminal-agent-paint-signal'
+import type { TerminalChunkActivity } from '../output/terminal-ansi-normalization'
 
 /** The pane's latest agent reports, as its record holds them. */
 export type TerminalReportHolder = Parameters<typeof commandMarkAgent>[0] & {
@@ -21,10 +22,11 @@ export function observeTerminalCommandPaint(
   record: TerminalCommandPaintRecord,
   data: string,
   normalizedText: string,
-  at: number
+  at: number,
+  gjcActivity?: TerminalChunkActivity
 ): CommandPaintMarks {
   record.commandPaint ??= new TerminalCommandPaint()
-  return record.commandPaint.observe(data, normalizedText, at, record)
+  return record.commandPaint.observe(data, normalizedText, at, record, gjcActivity)
 }
 
 /** These only prepare the shell for what follows. */

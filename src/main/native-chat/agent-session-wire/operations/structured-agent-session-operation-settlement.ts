@@ -133,10 +133,15 @@ export async function settleRejectedInput(
   outcome: Extract<AgentSessionDispatchOutcome, { state: 'rejected' }>,
   claimed: boolean
 ): Promise<void> {
-  const { returnCard, ...refusal } = outcome
+  const { returnCard, keepsMessage, ...refusal } = outcome
   const dispatch = { clientMessageId, fence, ...refusal }
   const refusedModel = outcome.rejection?.cliTooOld?.agent === 'claude'
-  if (!refusedModel && !returnCard && (claimed || outcome.rejection?.kind === 'cancelled')) {
+  if (
+    !refusedModel &&
+    !returnCard &&
+    !keepsMessage &&
+    (claimed || outcome.rejection?.kind === 'cancelled')
+  ) {
     await journal.resolveDispatch(dispatch)
     return
   }
@@ -149,6 +154,7 @@ export async function settleRejectedInput(
     ...(refusedModel ? { ownerFence: fence } : {}),
     mutations: refusedModel ? [journalStartFailureRow(key, outcome)] : [],
     ...(returnCard ? { returnCard } : {}),
+    ...(keepsMessage ? { keepFailedStart: true } : {}),
     dispatches: [dispatch]
   })
 }

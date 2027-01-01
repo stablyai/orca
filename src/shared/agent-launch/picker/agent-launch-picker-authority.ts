@@ -58,7 +58,7 @@ export type AgentPickerRetainedSetup = {
   active: boolean
 }
 
-/** Launch has no Arguments editor, so Arguments a speed edit copied from older settings yield to the current ones. */
+/** Arguments from an older defaults or host scope yield to the current scope. */
 export function launchAgentPickerDraft(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft

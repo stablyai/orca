@@ -267,7 +267,7 @@ export function setupDriverWriteHarness(ptyId: string, initial: 'desktop' | 'mob
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime stub implements only the terminal input hooks used by writePtyInput.
   const runtime = {
     parts: {
-      records: { terminalRunFacts: { recordInput: () => {} } },
+      records: { ptysById: new Map(), terminalRunFacts: { recordInput: () => {} } },
       agents: { claimStartupDialogChoice: () => true },
       output: { observeClaudeTerminalEvidence: () => {} },
       views: { getDriver: () => ({ kind: driver }), noteRemoteDesktopHostInput: () => {} }

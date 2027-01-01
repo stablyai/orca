@@ -37,7 +37,8 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
     data: string,
     at: number,
     sequenceChars = data.length,
-    transformed = false
+    transformed = false,
+    consumedColorQuery?: true
   ): number {
     const { records, output, screens, views, pruning } = this.deps
     if (!output.outputSequences.has(ptyId)) {
@@ -69,7 +70,12 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
       escapeTail,
       ...(titleScan.headlessOscTitle ? { oscTitle: titleScan.headlessOscTitle } : {})
     })
-    this.chunkTails.record(ptyId, data, at)
+    this.chunkTails.record(
+      ptyId,
+      data,
+      at,
+      consumedColorQuery === true && transformed && sequenceChars > 0
+    )
     this.applyTitlesAndStatus(ptyId, statusChunk, titleScan, previousTitleTail)
     output.terminalStreamConsumers.publish(
       ptyId,

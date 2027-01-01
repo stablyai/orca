@@ -40,7 +40,7 @@ export class AcpStructuredChildren {
   private readonly poisonedProviderSessions = new BoundedMap<string, true>({ maxEntries: 2_048 })
   readonly pendingBackgroundWrites = new Set<Promise<void>>()
   readonly retiringCompactions = new AcpRetiringCompactions()
-  constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {}
+  constructor(readonly deps: AcpStructuredSessionAdapterDeps) {}
   drainPendingWrites = () =>
     resumeCursor.drainAcpPendingWrites(this.pendingBackgroundWrites, this.sessions)
 
@@ -193,7 +193,8 @@ export class AcpStructuredChildren {
       )
     }
     if (!isAcpReadySession(session)) {
-      session.closeRequested ||= requested && session.journalClosed === null
+      session.closeRequested ||=
+        requested && session.exitObservedAt === null && session.journalClosed === null
       session.dispose()
       session.closing ??= session.connection
         .close()
@@ -210,7 +211,9 @@ export class AcpStructuredChildren {
         })
       return session.closing
     }
-    if (requested && session.journalClosed === null) {
+    // A process that exited first keeps that cause, whoever then waits for its session to end.
+    const requestsClose = requested && session.exitObservedAt === null
+    if (requestsClose && session.journalClosed === null) {
       // Allow the running turn to settle before closing the process.
       session.historyCatchUp?.abort()
       session.closeRequested = true
@@ -223,7 +226,7 @@ export class AcpStructuredChildren {
     // Preserve a connection loss's cause across later Stop calls.
     const pendingCompaction = session.turns?.pendingCompaction?.()
     if (session.journalClosed === null) {
-      session.closeRequested ||= requested
+      session.closeRequested ||= requestsClose
       if (pendingCompaction) {
         closeAcpCompactingJournal(session, false, this.now())
       } else {

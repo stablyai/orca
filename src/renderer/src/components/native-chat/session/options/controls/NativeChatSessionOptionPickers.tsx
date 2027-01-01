@@ -247,6 +247,7 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
     if (
       descriptor.valueSource === 'unknown' ||
       descriptor.valueSource === 'default' ||
+      descriptor.takesRepick ||
       (descriptor.fallbackModel ?? descriptor.kind.currentValue) !== value
     ) {
       props.onSet(descriptor, value)

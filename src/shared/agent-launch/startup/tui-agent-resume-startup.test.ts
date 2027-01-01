@@ -4,6 +4,7 @@ import { buildAgentStartupPlan } from './tui-agent-startup'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
+import { buildAgentResumeLaunchCommand } from './agent-resume-launch-command'
 
 it.each([
   '--session-id 8c0c939d-45ed-42e0-9869-c09131cf717a',
@@ -138,6 +139,64 @@ it.each([
       '--resume',
       'saved-session'
     ])
+  }
+)
+
+it('launches and resumes a GJC catalog preset without treating the preset ID as a model', () => {
+  const launch = {
+    agent: 'gajae-code',
+    platform: 'linux',
+    shell: 'posix',
+    cmdOverrides: {}
+  } as const
+  const started = buildAgentStartupPlan({
+    ...launch,
+    prompt: '',
+    allowEmptyPromptLaunch: true,
+    agentArgs: "--model team/plain --mpreset=old -- --model 'literal prompt'",
+    sessionOptions: { model: 'gajae-code/gajae-code/팀 기본' },
+    sessionOptionsOverrideAgentArgs: true
+  })!
+  expect(tokenizeStartupCommand(started.launchCommand, 'posix')).toMatchObject({
+    tokens: ['gjc', '--mpreset', 'gajae-code/팀 기본', '--', '--model', 'literal prompt']
+  })
+  const resumed = buildAgentResumeStartupPlan({
+    ...launch,
+    ...started.launchConfig,
+    providerSession: { key: 'session_id', id: 'saved-session' },
+    sessionOptions: { model: 'team/other' }
+  })!
+  expect(tokenizeStartupCommand(resumed.launchCommand, 'posix')).toMatchObject({
+    tokens: [
+      'gjc',
+      '--mpreset',
+      'gajae-code/팀 기본',
+      '--resume',
+      'saved-session',
+      '--',
+      '--model',
+      'literal prompt'
+    ]
+  })
+})
+
+it.each([
+  ['env gjc --', "env gjc '--resume' 'saved-session' --"],
+  ['env -- gjc --', "env -- gjc '--resume' 'saved-session' --"],
+  ['env -u FOO gjc --', "env -u FOO gjc '--resume' 'saved-session' --"],
+  ['env -u FOO -- gjc --', "env -u FOO -- gjc '--resume' 'saved-session' --"],
+  ['env -u FOO -i gjc --', "env -u FOO -i gjc '--resume' 'saved-session' --"]
+])(
+  'keeps a GJC resume selector before the option terminator behind %s',
+  (baseCommand, expected) => {
+    expect(
+      buildAgentResumeLaunchCommand(
+        'gajae-code',
+        baseCommand,
+        ['gjc', '--resume', 'saved-session'],
+        'posix'
+      )
+    ).toBe(expected)
   }
 )
 

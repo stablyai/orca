@@ -32,6 +32,28 @@ export async function runTargetedCancel(
       commandContext?: StructuredAgentSessionMutationContext
     }
 ): Promise<TurnOutcome<AgentSessionCancelResult>> {
+  if (params.goalStopRecoveryId) {
+    if (ctx.agent !== 'gajae-code' || params.envelope.expectedRuntimeFence !== ctx.fence) {
+      return { ok: false, refusal: stopFailedRefusal(ctx) }
+    }
+    const { cancelled } = await ctx.adapter.cancelTurn({
+      sessionId: ctx.sessionId,
+      fence: ctx.fence,
+      goalStopRecovery: {
+        id: params.goalStopRecoveryId,
+        holdSends: async () => {
+          await ctx.journal.acceptStop({
+            fence: ctx.fence,
+            liveTurnId: null,
+            event: { reason: 'user-stop', caller: ctx.resolvedBy }
+          })
+        }
+      }
+    })
+    return cancelled
+      ? { ok: true, value: { cancelled } }
+      : { ok: false, refusal: stopFailedRefusal(ctx) }
+  }
   if (params.scope) {
     const named = params.turnId !== undefined ? { turnId: params.turnId } : {}
     const owner = params.commandContext?.sessions.get(ctx.sessionId)?.child

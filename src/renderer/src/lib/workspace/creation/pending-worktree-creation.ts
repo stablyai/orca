@@ -285,6 +285,36 @@ export function pendingCreationChatOptions(
         entry?.request.launchInputs?.sessionOptions)
 }
 
+function samePendingOptions(
+  a: Readonly<Record<string, string>> | undefined,
+  b: Readonly<Record<string, string>> | undefined
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a || !b) {
+    return false
+  }
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
+}
+
+/** Whether a pending create still names the same launch (attempt, agent, options, handoff). */
+export function samePendingChatLaunch(
+  before: PendingWorktreeCreation,
+  current: PendingWorktreeCreation | undefined
+): boolean {
+  return (
+    current !== undefined &&
+    current.creationId === before.creationId &&
+    current.startedAt === before.startedAt &&
+    current.status === 'creating' &&
+    !current.chatInputHandedOff &&
+    pendingCreationChatAgent(current) === pendingCreationChatAgent(before) &&
+    samePendingOptions(pendingCreationChatOptions(current), pendingCreationChatOptions(before))
+  )
+}
+
 export function canSwitchCreationToChat(entry: PendingWorktreeCreation): boolean {
   return (
     entry.status === 'creating' &&

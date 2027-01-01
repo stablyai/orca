@@ -1972,6 +1972,11 @@
       "unpaired": "{{host}} akzeptiert dieses Telefon nicht mehr.",
       "savedAt": "Chat-Stand: {{time}}",
       "sentence": "{{text}}. "
+    },
+    "agentDefaultModel": {
+      "title": "{{model}} verwenden?",
+      "body": "Gajae Code speichert dieses Modell als Standard für spätere neue Chats und Terminals. Dein aktuelles Standard-Preset wird dadurch möglicherweise deaktiviert.",
+      "action": "Modell verwenden"
     }
   },
   "common": {

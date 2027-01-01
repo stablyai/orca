@@ -21,6 +21,7 @@ import type {
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalSqlDatabase } from './database/journal-sql-database'
 import type { JournalLifecycleMutationInput } from './writing/journal-lifecycle-mutation'
@@ -123,6 +124,8 @@ export type ResolveDispatchInput = {
         state: 'rejected'
         keptAsQueuedMessageId?: string
         answeredInTurn?: AgentJournalAnsweredTurnIdentity
+        /** Only a normal close or quit: a direct send never sent keeps its words as a card. */
+        requeueUnrun?: true
       } & AgentJournalDispatchRejection)
     | { state: 'unknown'; reason?: string | null }
   )
@@ -226,7 +229,11 @@ export type JournalCommandOpenInput = Pick<
 export type JournalHandoverInput = Pick<
   Extract<ResolveDispatchInput, { state: 'pending' }>,
   'clientMessageId' | 'fence' | 'turnScope'
-> & { body: AgentJournalMessageItem }
+> & {
+  body: AgentJournalMessageItem
+  /** The agent preparing a queued card's send, which can differ from the one that admitted it. */
+  provider?: StructuredAgentId
+}
 
 export type JournalHandoverClaimInput = Pick<
   Required<Extract<ResolveDispatchInput, { state: 'pending' }>>,

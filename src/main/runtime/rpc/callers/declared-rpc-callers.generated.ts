@@ -1483,6 +1483,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'terminal.closeTab': CALLERS_9,
   'terminal.create': CALLERS_4,
   'terminal.createAgentSession': CALLERS_4,
+  'terminal.deliverLaunchText': CALLERS_0,
   'terminal.ensureAgentSession': CALLERS_4,
   'terminal.focus': CALLERS_9,
   'terminal.getAutoRestoreFit': CALLERS_2,

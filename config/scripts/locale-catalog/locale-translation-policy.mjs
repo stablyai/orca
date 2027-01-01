@@ -88,6 +88,7 @@ export const NEVER_TRANSLATE_VALUES = new Set([
   // Include tool/language/code names MT localizes as ordinary words (tailscale→尾鱗, Swift→迅速, yarn→糸).
   'Tailscale',
   'tailscale',
+  'Gajae Code',
   'Ghostty',
   'ghostty',
   'pwsh',

@@ -187,3 +187,15 @@ export function acpInteractionModeValue(
     ? native
     : null
 }
+
+/** The menu's spelling for a model value GJC saves differently; undefined keeps the chat's spelling. */
+export function acpListedModelValue(
+  dialect: Pick<AcpDialect, 'modelValues'>,
+  value: string,
+  option: SelectOption | null,
+  listed?: readonly { id: string }[]
+): string | undefined {
+  return option && dialect.modelValues
+    ? dialect.modelValues.listed(value, option, listed)
+    : undefined
+}

@@ -19,7 +19,7 @@ import { structuredAgentAcceptsImages } from '#shared/agent-session/options/stru
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/structured-launch-seed-options'
 import { startPageModelPill, unlistedModelName } from './start-page-model-pill'
-import type { StartPagePlacementArgs } from './use-start-page-placement'
+import type { QuickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 
@@ -81,7 +81,7 @@ export function useStartPageChat({
   scope: string | undefined
   agent: string | null
   choice: AgentLaunchChoice | undefined
-  readPickerInputs: StartPagePlacementArgs['readPickerInputs']
+  readPickerInputs: () => QuickWorkspacePickerInputs
   worktreeId: string | undefined
   repoPath: string | undefined
 }): Pick<StartPageComposerProps, 'modelPill'> & {

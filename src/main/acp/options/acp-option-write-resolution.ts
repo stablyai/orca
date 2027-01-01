@@ -2,6 +2,7 @@ import {
   acpEffortOption,
   acpInteractionModeValue,
   acpListedModels,
+  acpListedModelValue as listed,
   acpSelectByCategory,
   acpSelectChoices
 } from './acp-select-choices'
@@ -47,7 +48,8 @@ export function resolveAcpOptionWrite(
   configOptions: readonly SessionConfigOption[],
   models: SessionModelState | null,
   key: string,
-  value: string
+  value: string,
+  listedModels?: readonly { id: string }[]
 ): AcpOptionWrite | null {
   if (key === 'fastMode' || key === 'thinking') {
     const id = key === 'fastMode' ? dialect.fastConfigId : dialect.thinkingConfigId
@@ -64,7 +66,10 @@ export function resolveAcpOptionWrite(
       (families && option && models && !rawModels.some(({ id }) => id === value)
         ? groupedFamilySelector(families, value, option, models)
         : null)
-    const model = resolved ?? acpChatModel(dialect, value, option, rawModels)
+    const model =
+      resolved ??
+      listed(dialect, value, option, listedModels) ??
+      acpChatModel(dialect, value, option, rawModels)
     return option
       ? { method: 'config', configId: option.id, value: model }
       : models
@@ -252,30 +257,6 @@ export function groupedFamilySelector(
     }
   }
   return match
-}
-
-/** A saved bare or `:<level>` id as the grouped selector that now lists it, at the pinned effort or its level. */
-export function acpGroupedSelection(
-  { modelVariantFamilies: families }: Pick<AcpDialect, 'modelVariantFamilies'>,
-  configOptions: readonly SessionConfigOption[],
-  models: SessionModelState | null,
-  value: string,
-  pinnedEffort?: string
-): { model: string; effort?: string } | null {
-  const option = acpSelectByCategory(configOptions, 'model')
-  if (
-    !families ||
-    !option ||
-    !models ||
-    acpListedModels(option, null).some(({ id }) => id === value)
-  ) {
-    return null
-  }
-  const split = families.splitCurrent(value, acpListedModels(null, models))
-  const levels = split ? [split.effort] : undefined
-  const model = groupedFamilySelector(families, split?.model ?? value, option, models, levels)
-  const effort = pinnedEffort ?? split?.effort
-  return model ? { model, ...(effort ? { effort } : {}) } : null
 }
 
 /** Concrete model id this session runs, resolving a family+effort pair against offered models. */

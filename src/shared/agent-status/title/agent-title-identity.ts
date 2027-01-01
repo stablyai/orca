@@ -1,6 +1,7 @@
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
 import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
+import { isGajaeCodeTerminalTitle } from './providers/gajae-code-terminal-title'
 import { getPiStateTitleBrand } from './providers/pi-state-title-marker'
 import {
   AGY_AGENT_NAME_RE,
@@ -10,6 +11,7 @@ import {
 } from './agent-name-token-match'
 import { CLAUDE_IDLE, containsAgentSpinnerGlyph } from './agent-title-glyphs'
 import {
+  hasExplicitLeadingClaudeIdentity,
   isClaudeManagementTitle,
   isCursorAgentTitle,
   isGeminiTerminalTitle,
@@ -52,10 +54,7 @@ function computeIsClaudeAgent(title: string): boolean {
     return !isCursorAgentTitle(title) && !lower.includes('openclaude')
   }
 
-  const trimmedTitle = title.trimStart()
-  return (
-    trimmedTitle.toLowerCase().startsWith('claude') && titleHasAgentName(trimmedTitle, 'claude')
-  )
+  return hasExplicitLeadingClaudeIdentity(title)
 }
 
 /** Pure in `title` — memoized so repeated selector reads skip the regex ladder. */
@@ -65,6 +64,10 @@ export const isClaudeAgent: (title: string) => boolean =
 function computeAgentLabel(title: string): string | null {
   if (isClaudeManagementTitle(title)) {
     return null
+  }
+  // An explicit outer GJC header owns wrapped task text before wrapper-aware identities.
+  if (isGajaeCodeTerminalTitle(title)) {
+    return 'Gajae Code'
   }
   // OpenCode's native envelope owns session text even when it names other agents or carries their glyphs.
   if (isOpenCodeNativeTitle(title)) {
@@ -110,6 +113,9 @@ function computeAgentLabel(title: string): string | null {
     return 'Pi'
   }
 
+  if (hasExplicitLeadingClaudeIdentity(title)) {
+    return 'Claude Code'
+  }
   if (titleHasAgentName(title, 'codex')) {
     return 'Codex'
   }

@@ -36,6 +36,7 @@ export type LocalPtyProviderOptions = {
     data: string,
     timestamp: number,
     sequenceChars?: number,
-    transformed?: boolean
+    transformed?: boolean,
+    consumedColorQuery?: true
   ) => void
 }

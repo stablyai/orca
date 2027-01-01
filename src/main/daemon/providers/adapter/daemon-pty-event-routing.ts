@@ -108,6 +108,7 @@ export class DaemonPtyEventRouting {
             ? {}
             : { sequenceChars: event.payload.rawLength ?? event.payload.sequenceChars }),
           ...(event.payload.transformed ? { transformed: true } : {}),
+          ...(event.payload.consumedColorQuery === true ? { consumedColorQuery: true } : {}),
           ...(event.payload.seq === undefined ? {} : { seq: event.payload.seq })
         })
       )

@@ -61,6 +61,7 @@ export type StructuredAgentSessionAdapterStop = {
     turnId?: string
     fence: number
     prompt?: { itemId: string }
+    goalStopRecovery?: { id: string; holdSends: () => Promise<void> }
     /** Original host Stop time; in-process only, for a Stop that ends the session. */
     stoppedAt?: number
     dispatchStatus?: { state: AgentJournalDispatchState; recovered: boolean } | null

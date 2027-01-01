@@ -8,6 +8,7 @@ import { acpSessionAuthOptions } from '../protocol/acp-session-setup'
 import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { withAcpSessionOpen, type AcpInstructionsLaunch } from '../launch/acp-instructions'
 
 export type AcpDiscoveryConnection = Pick<
   AcpAgentConnection,
@@ -81,6 +82,7 @@ export async function readAcpSessionCommands(input: {
   signal: AbortSignal
   check: () => void
   disposableStorage: boolean
+  aroundSessionOpen?: AcpInstructionsLaunch['aroundSessionOpen']
   /** The session this scan started, for a caller that disposes of it. */
   onSession?: (sessionId: string) => void
   auth?: {
@@ -93,6 +95,8 @@ export async function readAcpSessionCommands(input: {
   const { connection, signal, check } = input
   const options = new AcpStructuredOptions(input.dialect)
   let nativeId: string | undefined
+  let opened: string | undefined
+  let deletes = false
   let provisional:
     | { sessionId: string; commands: Parameters<AcpStructuredOptions['adoptCommands']>[0] }
     | undefined
@@ -123,50 +127,48 @@ export async function readAcpSessionCommands(input: {
     input.onInitialize?.(initialized)
     options.adoptInitialize(initialized)
     check()
-    const deletes = Boolean(initialized.agentCapabilities?.sessionCapabilities?.delete)
+    deletes = Boolean(initialized.agentCapabilities?.sessionCapabilities?.delete)
     if (!deletes && !input.disposableStorage) {
       return { commands: undefined, fromAgent: false }
     }
-    const starting = connection.start({
-      cwd: input.cwd,
-      mcpServers: [],
-      ...(input.auth
-        ? acpSessionAuthOptions(
-            input.auth.spec,
-            initialized,
-            input.auth.env,
-            input.auth.antigravityChatAuth
-          )
-        : {})
+    const starting = withAcpSessionOpen(input, input.cwd, async () => {
+      check()
+      const session = await connection.start({
+        cwd: input.cwd,
+        mcpServers: [],
+        ...(input.auth
+          ? acpSessionAuthOptions(
+              input.auth.spec,
+              initialized,
+              input.auth.env,
+              input.auth.antigravityChatAuth
+            )
+          : {})
+      })
+      opened = session.sessionId
+      input.onSession?.(session.sessionId)
+      return session
     })
-    // A session that answers after a cancel is still the caller's to dispose of.
-    void starting.then(
-      (session) => input.onSession?.(session.sessionId),
-      () => {}
-    )
     const started = await awaitAcpDiscovery(starting, signal)
     nativeId = started.sessionId
-    try {
-      check()
-      if (provisional?.sessionId === nativeId) {
-        options.adoptCommands(provisional.commands)
-        reported()
-      }
-      await awaitAcpDiscovery(ready, signal)
-      check()
-      return { commands: options.readCommands(), fromAgent: true }
-    } finally {
-      // Best effort: a cancelled scan can close the agent before the delete lands.
-      if (deletes) {
-        await connection.deleteSession(started.sessionId).catch((error: unknown) => {
-          input.logger?.warn('ACP command discovery kept its session', {
-            scope: 'acp-command-discovery',
-            error
-          })
-        })
-      }
+    check()
+    if (provisional?.sessionId === nativeId) {
+      options.adoptCommands(provisional.commands)
+      reported()
     }
+    await awaitAcpDiscovery(ready, signal)
+    check()
+    return { commands: options.readCommands(), fromAgent: true }
   } finally {
+    // Best effort: a cancel during the hook's undo can close the agent before the delete lands.
+    if (deletes && opened !== undefined) {
+      await connection.deleteSession(opened).catch((error: unknown) => {
+        input.logger?.warn('ACP command discovery kept its session', {
+          scope: 'acp-command-discovery',
+          error
+        })
+      })
+    }
     unsubscribe()
   }
 }

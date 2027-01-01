@@ -2028,6 +2028,11 @@
       "unpaired": "{{host}} n’accepte plus ce téléphone.",
       "savedAt": "Discussion mise à jour : {{time}}",
       "sentence": "{{text}}. "
+    },
+    "agentDefaultModel": {
+      "title": "Utiliser {{model}} ?",
+      "body": "Gajae Code enregistre ce modèle comme modèle par défaut pour les prochains nouveaux chats et terminaux. Votre préréglage par défaut actuel risque d’être désactivé.",
+      "action": "Utiliser le modèle"
     }
   },
   "common": {

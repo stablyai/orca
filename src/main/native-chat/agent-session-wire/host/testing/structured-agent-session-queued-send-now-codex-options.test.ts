@@ -182,6 +182,47 @@ it('steers a card with another model into the running turn, free to open its own
   expect(input).not.toHaveProperty('liveTurnId')
 })
 
+it('keeps a picked Codex card waiting when Stop overtakes its write to the running turn', async () => {
+  const { current, messageId, dispatched } = await queueDuringTurn({})
+  expect((await current.host.currentWork(SESSION))?.activeTurnId()).toBe('opened-turn')
+  const reached = Promise.withResolvers<void>()
+  const leave = Promise.withResolvers<void>()
+  let wrote = false
+  current.dispatch.mockImplementationOnce(async ({ signal }) => {
+    reached.resolve()
+    await leave.promise
+    signal?.throwIfAborted()
+    wrote = true
+    return { state: 'admitted' }
+  })
+  const picked = current.sendNow(messageId)
+  try {
+    await reached.promise
+    expect(await current.journal().queuedMessages.get(messageId)).toMatchObject({
+      state: 'dispatched'
+    })
+    const send = await current.handoff(messageId)
+    expect(send).toMatchObject({ dispatchState: 'pending', handoverRecorded: true })
+    // The agent is preparing it; the claim comes only right before a write.
+    expect(send?.handedOverAt).toBeUndefined()
+    expect((await current.host.currentWork(SESSION))?.activeTurnId()).toBe('opened-turn')
+    expect(await current.stop()).toMatchObject({ ok: true, value: { cancelled: true } })
+  } finally {
+    leave.resolve()
+    await picked
+  }
+  await eventually(async () =>
+    expect(await current.handoff(messageId)).toMatchObject({
+      dispatchState: 'rejected',
+      rejection: { kind: 'cancelled', neverReachedAgent: true }
+    })
+  )
+  expect(wrote).toBe(false)
+  expect(current.dispatch).toHaveBeenCalledTimes(dispatched + 1)
+  await expectWaitingCard(current, messageId)
+  expect(await current.queuePause()).toEqual({ reason: 'stopped' })
+})
+
 it('never steers a card into a turn running on another approval mode than the chat', async () => {
   const { current, messageId, dispatched } = await queueDuringTurn({ model: 'gpt-6.3-astra' })
   current.adapter.runningPermissionMode = () => 'full-access'

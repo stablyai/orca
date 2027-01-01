@@ -14,6 +14,16 @@ import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choi
 import { isAgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { readAgentLaunchModeSettings } from '../../../../agent-launch/agent-launch-mode'
 import type { RpcContext } from '../../core'
+import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
+
+/** A teammate may change chat options, not the defaults of the owner’s agent account. */
+export function canConsentToStructuredAgentDefaultModel(ctx: RpcContext): boolean {
+  return (
+    isPersonRpcCaller(ctx) &&
+    ctx.orchestrationCaller === undefined &&
+    (ctx.callerScope?.kind !== 'bot-share' || ctx.callerScope.viewedBy === 'owner')
+  )
+}
 
 export function clientReadsOptionsWithoutModel(
   context: Pick<RpcContext, 'clientCapabilities' | 'clientKind'>

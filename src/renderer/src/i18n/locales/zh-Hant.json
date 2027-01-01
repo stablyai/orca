@@ -2760,6 +2760,7 @@
         "remoteSsh": "位於 {{host}}，透過 SSH 連線。{{bot}} 在這台電腦上執行，所以目前無法載入這些技能。",
         "claudeOnly": "僅適用於 Claude",
         "notClaude": "不適用於 Claude",
+        "notGajaeCode": "不適用於 Gajae Code",
         "own": "{{bot}} 的自有技能",
         "ownNone": "還沒有自有技能。",
         "ownShort": "自有技能",
@@ -4536,7 +4537,8 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         }
       },
       "remotePairingCopy": {
@@ -4593,7 +4595,7 @@
             "new": {
               "tab": {
                 "11cce5cc77": "無法在新終端機中啟動 {{value0}}。",
-                "a5a1f7033f": "你的 {{value0}} 未傳送 — 代理程式準備好後將其貼上。",
+                "a5a1f7033f": "你的 {{value0}} 未傳送 — 再次貼上前請先檢查終端機。",
                 "agentExited": "代理程式在你的提示詞送出前就已結束。"
               }
             }
@@ -26171,6 +26173,11 @@
         "website": "開啟 {{agent}} 的網站。",
         "orCheckCommand": "或檢查「設定 › 代理程式」中的命令",
         "checkCommand": "檢查「設定 › 代理程式」中的命令"
+      },
+      "agentDefaultModel": {
+        "title": "使用 {{model}}？",
+        "body": "Gajae Code 會將此模型儲存為之後新增聊天和終端機的預設模型。目前的預設組合可能會停用。",
+        "action": "使用模型"
       }
     },
     "tab": {
@@ -37084,6 +37091,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "已複製指令",
     "commandNotCopied": "無法複製指令",
     "copyCommand": "複製",

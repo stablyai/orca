@@ -22,7 +22,7 @@ export function releaseAcpSteerGroup(
   cancelling: boolean
 ): AcpInFlightTurn['settled'] {
   const first = group[0]!
-  openAcpPromptTurn(ctx.deps.lane, first.send)
+  openAcpPromptTurn(ctx.deps.lane, first)
   const answer = group.at(-1)!.settled
   for (const entry of group) {
     entry.settled = undefined

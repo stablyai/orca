@@ -31,6 +31,13 @@ describe('withoutClaudeRootBypass', () => {
         'posix'
       )
     ).toBe('claude --file=a:b fix')
+    expect(
+      withoutClaudeRootBypass(
+        'env -u CLAUDECODE claude --dangerously-skip-permissions',
+        'claude',
+        'posix'
+      )
+    ).toBe('env -u CLAUDECODE claude')
   })
 
   it('leaves commands alone when removal is unsafe or would not stop the refusal', () => {

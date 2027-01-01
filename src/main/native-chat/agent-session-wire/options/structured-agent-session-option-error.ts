@@ -8,10 +8,20 @@ export class AgentSessionOptionRejectedError extends Error {
     cause: unknown,
     /** providerStarting means the value is valid but cannot be applied yet. */
     readonly refusalReason: 'optionRejected' | 'providerStarting' = 'optionRejected',
-    readonly rejection?: SubmissionRejectionFact
+    readonly rejection?: SubmissionRejectionFact,
+    /** Which session option failed, when a multi-option preparation reports one refusal. */
+    readonly optionKey?: string
   ) {
     super(errorMessage(cause), { cause })
     this.name = 'AgentSessionOptionRejectedError'
+  }
+}
+
+/** Refused until the person agrees; their message stays in the queue to send again. */
+export class AgentSessionOptionNeedsConsentError extends AgentSessionOptionRejectedError {
+  readonly keepsMessage = true
+  constructor(cause: unknown, rejection?: SubmissionRejectionFact, optionKey?: string) {
+    super(cause, 'optionRejected', rejection, optionKey)
   }
 }
 

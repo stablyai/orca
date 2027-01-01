@@ -269,6 +269,7 @@ async function waitForLaunchedAgentComposerImpl(
   creation?: TerminalReadinessCreation
 ): Promise<RuntimeTerminalWait> {
   const abort = signal ? { signal } : {}
+  const gjcPtyId = agent === 'gajae-code' ? freshLaunchPtyId(handle, creation) : null
   if (getLaunchedAgentReadinessLane(agent) === 'composer-marker') {
     return runtime.parts.startupPrompts.waitForFreshWorkerComposer(
       handle,
@@ -279,12 +280,16 @@ async function waitForLaunchedAgentComposerImpl(
   }
   const startedAt = Date.now()
   try {
-    return await runtime.parts.startupPrompts.waitForFreshWorkerComposer(
+    const composer = await runtime.parts.startupPrompts.waitForFreshWorkerComposer(
       handle,
       agent,
       Math.min(timeoutMs, resolveDraftPasteReadyTimeoutMs(agent)),
       { requireComposerMarker: false, stopOnDialog: true, ...abort }
     )
+    if (!gjcPtyId) {
+      return composer
+    }
+    // GJC enables bracketed paste on its setup pickers; generic readiness is only a wakeup.
   } catch (error) {
     const failure = readinessFailure(runtime, handle, creation, error)
     if (readTerminalStartFailure(failure)) {
@@ -294,8 +299,16 @@ async function waitForLaunchedAgentComposerImpl(
   }
   return runtime.parts.input.waitForTerminal(handle, {
     condition: 'tui-idle',
-    timeoutMs: Math.max(1, timeoutMs - (Date.now() - startedAt)),
     launchReadiness: true,
+    ...(gjcPtyId && creation?.incarnationId
+      ? {
+          gjcLaunch: {
+            ptyId: gjcPtyId,
+            incarnationId: creation.incarnationId,
+            deadlineAt: startedAt + timeoutMs
+          }
+        }
+      : { timeoutMs: Math.max(1, timeoutMs - (Date.now() - startedAt)) }),
     ...abort
   })
 }

@@ -243,6 +243,18 @@ const KnownItemBody = lazyZodSchema(() => {
       turnLifecycle: z.object(turnLifecycleFields).optional(),
       providerFrame: ProviderFrame.optional(),
       threadGoal: AgentJournalThreadGoalStateSchema.optional(),
+      goalStopRecovery: z
+        .object({
+          id: z.string().uuid(),
+          fence: z.number().int().positive(),
+          evidence: z
+            .object({
+              goalId: z.string().min(1).max(256),
+              hostStamp: z.string().regex(/^[0-9a-f]{64}$/)
+            })
+            .optional()
+        })
+        .optional(),
       failure: AgentSessionFailureFactSchema.optional(),
       orcaStop: z.object({ cause: z.string().min(1) }).optional(),
       forkedFrom: z

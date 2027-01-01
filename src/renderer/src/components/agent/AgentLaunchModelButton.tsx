@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { ChevronDown, Zap } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
@@ -9,6 +10,11 @@ import type {
   AgentPickerDraft,
   AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
+import { agentPickerArgumentsText } from '#shared/agent-launch/picker/agent-launch-picker-authority'
+import {
+  acceptAgentPickerArguments,
+  applyAgentPickerEdit
+} from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
 import {
   agentLaunchSetupSummaryParts,
@@ -39,17 +45,27 @@ export function AgentLaunchModelButton({
   const state = useAgentLaunchSetupState(entry, draft, disabled, true)
   useDemandSetupModelEfforts(entry, state.currentModel)
   const { model, level, fast } = agentLaunchSetupSummaryParts(entry, state)
+  const launchArguments =
+    entry.agent === 'gajae-code' ? agentPickerArgumentsText(entry, draft) : undefined
   const label =
     model ??
     (state.modelInArguments
       ? entry.label
       : t('agentPicker.useAgentDefault', '{{agent}} default', { agent: entry.label }))
+  const commitPendingArguments = () => {
+    const current = getDraft()
+    if (!disabled && current?.pendingArguments !== undefined) {
+      onDraftChange(acceptAgentPickerArguments(entry, current))
+    }
+  }
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         if (next) {
           interactedOutside.current = false
+        } else {
+          commitPendingArguments()
         }
         setOpen(next)
       }}
@@ -101,8 +117,38 @@ export function AgentLaunchModelButton({
             onDraftChange(next)
             setOpen(false)
           }}
-          onUse={() => setOpen(false)}
-        />
+          onUse={(next) => {
+            if (!disabled && getDraft()?.pendingArguments !== undefined) {
+              onDraftChange(next)
+            }
+            setOpen(false)
+          }}
+        >
+          {entry.agent === 'gajae-code' && (
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+              {t('agentPicker.arguments', 'Arguments')}
+              <Input
+                value={
+                  draft.pendingArguments ?? draft.acceptedEdits?.arguments ?? launchArguments ?? ''
+                }
+                disabled={disabled || launchArguments === undefined}
+                spellCheck={false}
+                onChange={(event) => {
+                  const current = getDraft()
+                  if (current) {
+                    onDraftChange(
+                      applyAgentPickerEdit(entry, current, {
+                        kind: 'arguments',
+                        text: event.target.value
+                      })
+                    )
+                  }
+                }}
+                onBlur={commitPendingArguments}
+              />
+            </label>
+          )}
+        </AgentLaunchSetupPanel>
       </PopoverContent>
     </Popover>
   )

@@ -13,6 +13,7 @@ export type WriteRefusalReason =
   | 'provider_unavailable'
   | 'provider_refused_write'
   | 'provider_cannot_settle'
+  | 'held_input_pending'
 
 /** Delivery could not be proven either way. There is no catch-all member by design. */
 export type WriteAmbiguityReason =

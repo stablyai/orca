@@ -6,7 +6,10 @@ import {
   type DraftPasteReadyScannerGroup
 } from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner-group'
 import { AGENT_PAINT_SIGNALS } from './terminal-agent-paint-signal'
-import { normalizeTerminalChunk } from '../output/terminal-ansi-normalization'
+import {
+  normalizeTerminalChunk,
+  type TerminalChunkActivity
+} from '../output/terminal-ansi-normalization'
 import { commandMarkAgent } from '../output/command-finish-arbiter'
 import type { TerminalReportHolder } from './terminal-command-paint-record'
 
@@ -40,6 +43,9 @@ export type CommandPaintMarks = { finishHeld: boolean; heldFinishStarted: boolea
 /** OSC 133;C follows the prompt/echo; only visible bytes after it prove the running command painted. */
 export class TerminalCommandPaint {
   private awaitingPaint = false
+  private gjcScreenActivityAt: number | null = null
+  private gjcHasTornOutput = false
+  private gjcPaintRevision = 0
   /** Whether this process ever printed visible text, or lost output that may have held some. */
   private everPainted = false
   /** A fresh explicit-command launch whose command start has not painted yet. */
@@ -93,7 +99,8 @@ export class TerminalCommandPaint {
     data: string,
     normalizedText: string,
     at: number,
-    reports: TerminalReportHolder
+    reports: TerminalReportHolder,
+    gjcActivity?: TerminalChunkActivity
   ): CommandPaintMarks {
     this.everPainted ||= hasVisibleText(normalizedText)
     if (this.startFollowsFinishInRead) {
@@ -111,6 +118,14 @@ export class TerminalCommandPaint {
     if (this.heldFinish && this.markerEndInChunk !== -1) {
       this.settleHeldFinish(true)
       marks.heldFinishStarted = true
+    }
+    // Record this chunk's activity after any held finish it settles, so a `133;C` read keeps it.
+    if (gjcActivity !== undefined) {
+      this.gjcHasTornOutput = gjcActivity === 'query-prefix' || gjcActivity === 'unknown-prefix'
+      if (gjcActivity === 'other' || gjcActivity === 'unknown-prefix') {
+        this.gjcScreenActivityAt = at
+        this.gjcPaintRevision += 1
+      }
     }
     // Why hold: agents (Devin) print their own 133;D at each turn's end; only the shell's ends the command.
     if (finishEnd > this.markerEndInChunk && commandMarkAgent(reports) !== null) {
@@ -177,6 +192,7 @@ export class TerminalCommandPaint {
   }
 
   private finishCommand({ titleAt, status }: FinishedReports): void {
+    this.gjcScreenActivityAt = null
     this.heldFinish = null
     this.betweenCommands = true
     this.boundarySinceReattach = this.reattach === 'armed'
@@ -216,6 +232,7 @@ export class TerminalCommandPaint {
    *  this observer, so a repaint it is asked for would be seen. */
   awaitReattachedPaint(at: number, attached: boolean): void {
     if (this.reattach === 'unknown' && this.startedAt === null) {
+      this.gjcScreenActivityAt = null
       this.reattach = 'armed'
       this.startedAt = at
       this.startSeen = false
@@ -270,6 +287,7 @@ export class TerminalCommandPaint {
    *  otherwise every report and any paint count, as with no markers, except the reports a seen
    *  boundary already retired. */
   noteGap(): void {
+    this.gjcScreenActivityAt = null
     this.everPainted = true
     this.scanner.reset()
     this.heldFinish = null
@@ -352,6 +370,16 @@ export class TerminalCommandPaint {
   /** A command finished and no next one started: the shell owns the pane. */
   isBetweenCommands(): boolean {
     return this.betweenCommands
+  }
+
+  get gjcScreenRevision(): number {
+    return this.gjcPaintRevision
+  }
+
+  /** Unknown or torn output cannot corroborate the GJC launch composer. */
+  hasQuietGjcScreen(now: number, quietMs: number): boolean {
+    const at = this.gjcScreenActivityAt
+    return !this.gjcHasTornOutput && at !== null && now - at >= quietMs && this.isCurrentReport(at)
   }
 
   hasPainted(): boolean {

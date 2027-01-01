@@ -34,6 +34,8 @@ export type AgentChoiceCliForm =
       lift: 'separate-and-long-equals' | 'never'
       /** Values outside the choice's grammar stay literal arguments instead of becoming choices. */
       recognizes?: (value: string) => boolean
+      /** Translate a CLI operand into the catalog's persisted choice value. */
+      decode?: (value: string) => string
     }
   | { kind: 'config'; names: readonly string[]; key: string; lift: 'codex-bare-string' | 'never' }
   | { kind: 'settings'; names: readonly string[]; key: string; lift: 'merged-json' }

@@ -23,7 +23,11 @@ import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-
 type AcpStoppableSession = Pick<AcpStructuredSession, 'connection' | 'lane' | 'prompts' | 'turns'>
 
 function acpTurnInFlight(session: AcpStoppableSession): boolean {
-  return session.turns.running || session.lane.openTurnId !== null
+  return (
+    session.turns.running ||
+    session.lane.openTurnId !== null ||
+    (session.lane.pendingOpenTurnId ?? null) !== null
+  )
 }
 
 /** Stop reaches a running turn, held steers, or requests from the agent's own work. */
@@ -58,7 +62,7 @@ export async function awaitAcpTurnEnd(
   const elapsed = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, Math.max(0, stoppedAt + graceMs - Date.now()))
   })
-  const turnId = session.lane.openTurnId
+  const turnId = session.lane.openTurnId ?? session.lane.pendingOpenTurnId
   try {
     await waitForPromiseWithSignal(
       Promise.race([
@@ -110,7 +114,8 @@ export async function settleAcpPermissionTransition(
     !session.closeRequested &&
     !session.turns.running &&
     !session.turns.holdsSteers() &&
-    session.lane.openTurnId === null
+    session.lane.openTurnId === null &&
+    session.lane.pendingOpenTurnId === null
   // A kept or live-switchable agent takes the chat's mode in place where it can.
   if (acpModeTakesLive(session, input.mode)) {
     const beforePick = acpPermissionPickVersion(session)

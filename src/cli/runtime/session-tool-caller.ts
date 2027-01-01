@@ -5,6 +5,7 @@ import { hasStructuredSessionMarker } from '#shared/agent-launch/environment/str
 import {
   CALLER_IDENTITY_ENV,
   ORCA_ACP_DIRECT_MCP_AGENT_ENV,
+  ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV,
   SHARED_TOOL_PROCESS_BOT_FIELD,
@@ -13,6 +14,10 @@ import {
   SHARED_TOOL_PROCESS_SESSION_ID_PATTERN
 } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { RuntimeClient } from './client'
+import {
+  gajaeCodeUserHome,
+  resolveGajaeCodeHomeForEnv
+} from '../../main/gajae-code/gajae-code-configured-model'
 import { resolveHermesActiveProfileHome } from '#shared/hermes/hermes-active-profile-home'
 import { errorMessage } from '#shared/errors/error-message'
 import { RuntimeClientError } from './connection/types'
@@ -23,13 +28,11 @@ const SESSION_ID_RE = new RegExp(`^${SHARED_TOOL_PROCESS_SESSION_ID_PATTERN}$`)
 /** This host's answer for a token: `{ env }`, the session's identity, or `{ env: null }`. */
 export async function tradeSessionToolToken(
   client: Pick<RuntimeClient, 'call'>,
-  token: string
+  token: string,
+  callerPid?: number
 ): Promise<unknown> {
-  return (await client.call('agentSession.toolCaller', { token }, { timeoutMs: 10_000 })).result
-}
-
-type PublishedSessionEntry = {
-  record: Record<string, unknown>
+  const params = callerPid === undefined ? { token } : { token, callerPid }
+  return (await client.call('agentSession.toolCaller', params, { timeoutMs: 10_000 })).result
 }
 
 function errnoCode(error: unknown): string | undefined {
@@ -43,14 +46,18 @@ function errnoCode(error: unknown): string | undefined {
 
 /** Reads published session files for providers whose plugin passes the token in env (e.g. Hermes). */
 async function readPluginPublishedSessions(
-  env: NodeJS.ProcessEnv
-): Promise<PublishedSessionEntry[]> {
-  const entries: PublishedSessionEntry[] = []
+  env: NodeJS.ProcessEnv,
+  gjc = false
+): Promise<Record<string, unknown>[]> {
+  const entries: Record<string, unknown>[] = []
   for (const place of SHARED_TOOL_PROCESS_SESSION_FILES) {
-    if (place.readsTokenFromFile) {
+    if (place.readsTokenFromFile || 'fileNamesCaller' in place !== gjc) {
       continue
     }
-    const given = env[place.homeEnv]?.trim() || join(homedir(), ...place.defaultHome.split('/'))
+    const given =
+      'fileNamesCaller' in place
+        ? resolveGajaeCodeHomeForEnv(env, gajaeCodeUserHome(env))
+        : env[place.homeEnv]?.trim() || join(homedir(), ...place.defaultHome.split('/'))
     // Hermes root homes run their active profile, where Orca published the session.
     const homes =
       place.homeEnv === 'HERMES_HOME'
@@ -62,12 +69,35 @@ async function readPluginPublishedSessions(
         continue
       }
       for (const home of homes) {
+        const namesCaller = 'fileNamesCaller' in place
         const file = await readFile(join(home, place.dir, `${sessionId}.json`), 'utf-8').catch(
-          () => null
+          (error: unknown) => {
+            if (namesCaller && errnoCode(error) !== 'ENOENT') {
+              throw new RuntimeClientError(
+                'session_tool_caller_unreadable',
+                'Orca could not read the Gajae Code caller identity file, so it ran nothing.'
+              )
+            }
+            return null
+          }
         )
-        const published: unknown = file ? safeJson(file) : null
+        if (file === null) {
+          continue
+        }
+        const published: unknown = safeJson(file)
+        if (
+          namesCaller &&
+          (!isRecord(published) ||
+            (published[SHARED_TOOL_PROCESS_BOT_FIELD] !== '1' &&
+              !readNonEmptyString(published[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV])))
+        ) {
+          throw new RuntimeClientError(
+            'session_tool_caller_missing',
+            'The Gajae Code caller identity file was invalid, so Orca ran nothing.'
+          )
+        }
         if (isRecord(published)) {
-          entries.push({ record: published })
+          entries.push(published)
         }
       }
     }
@@ -202,12 +232,26 @@ export function isInertAntigravityMcpConnect(
   )
 }
 
+function mayReadGajaeCodeCaller(
+  env: NodeJS.ProcessEnv,
+  sharedProvider: string | undefined
+): boolean {
+  if (sharedProvider) {
+    return sharedProvider === 'gajae-code'
+  }
+  return !(
+    env.HERMES_SESSION_ID?.trim() ||
+    env.HERMES_SESSION_CHAT_ID?.trim() ||
+    (hasStructuredSessionMarker(env) && env[ORCA_AGENT_SESSION_ID_ENV]?.trim())
+  )
+}
+
 /** A chat whose tools run in a process other chats share carries a token in place of its identity:
  *  trade it with this host once, before anything reads the identity. Without an answer the command
  *  runs nothing: as no one it would pass as the owner, past a bot's own limits. */
 export async function adoptSessionToolCaller(
   env: NodeJS.ProcessEnv,
-  trade: (token: string) => Promise<unknown>
+  trade: (token: string, callerPid?: number) => Promise<unknown>
 ): Promise<void> {
   let token = env[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]?.trim()
   let matched: Record<string, unknown> | undefined
@@ -220,20 +264,33 @@ export async function adoptSessionToolCaller(
     }
   }
   if (!token) {
-    const entries = await readPluginPublishedSessions(env)
-    if (entries.some((entry) => entry.record[SHARED_TOOL_PROCESS_BOT_FIELD] === '1')) {
+    const hermes = await readPluginPublishedSessions(env)
+    if (hermes.some((record) => record[SHARED_TOOL_PROCESS_BOT_FIELD] === '1')) {
       throw new RuntimeClientError(
         'session_tool_caller_missing',
         "This bot's tool ran without its Orca identity (its chat closed, or Orca's plugin stopped serving it), so it ran nothing. Start a new chat with the bot."
       )
     }
+  }
+  if (!token && mayReadGajaeCodeCaller(env, sharedProvider)) {
+    const [record] = await readPluginPublishedSessions(env, true)
+    matched = record
+    token = readNonEmptyString(matched?.[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]) ?? undefined
+    if (token) {
+      env[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV] = 'gajae-code'
+    } else if (matched || sharedProvider === 'gajae-code') {
+      throw new RuntimeClientError(
+        'session_tool_caller_missing',
+        'Orca could not confirm the Gajae Code chat that ran this command, so it ran nothing.'
+      )
+    }
+  }
+  if (!token) {
     return
   }
   if (!matched && !sharedProvider) {
     const entries = await readPluginPublishedSessions(env)
-    matched = entries.find(
-      (entry) => entry.record[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV] === token
-    )?.record
+    matched = entries.find((record) => record[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV] === token)
   }
   // Load the session's CLI routing env before trading the token so the local client connects to this session's Orca.
   applyPublishedSessionCliEnv(env, matched)
@@ -242,7 +299,11 @@ export async function adoptSessionToolCaller(
   for (const key of CALLER_IDENTITY_ENV) {
     delete env[key]
   }
-  const answer = await trade(token).catch((error: unknown) => {
+  // Advisory only: the runtime transport authenticates local-cli, not this PID. The 32-byte
+  // 0600 session token is the authority; callerPid only narrows descendant shells for GJC.
+  const callerPid =
+    env[ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV] === 'gajae-code' ? process.pid : undefined
+  const answer = await trade(token, callerPid).catch((error: unknown) => {
     throw new RuntimeClientError(
       'session_tool_caller_unavailable',
       `Orca could not confirm which chat ran this command, so it ran nothing: ${errorMessage(error)}`

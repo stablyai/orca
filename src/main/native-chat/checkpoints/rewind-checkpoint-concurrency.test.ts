@@ -802,6 +802,7 @@ describe('RewindCheckpointService bounded restore fence wait and abort-aware sco
             resolveDispatch(dispatches?.[0])
         },
         fence: 1,
+        provider: 'claude',
         adapter: { dispatch },
         agents: {},
         failureTextContext: { agentName: 'Claude' },

@@ -14,9 +14,10 @@ import { PaneMoment, type PaneMomentSource, type PaneMomentVerdict } from './tui
 import { IdlePaneSweep } from './idle-pane-sweep'
 import { isQuietForQuiescence } from './quiet-foreground-quiescence'
 import { ReattachedRestTitleReads } from './reattached-rest-title'
+import { readGjcLaunchScreen } from './gjc-launch-screen'
 
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { TerminalWaiter } from './terminal-waiter'
+import type { GjcLaunchReadiness, TerminalWaiter } from './terminal-waiter'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 /** A foreground read that proved nothing is retried after this, while the pane stays quiet. */
@@ -25,6 +26,8 @@ const FAILED_FOREGROUND_RETRY_MS = 10_000
 type RuntimeTerminalIdlePollDependencies = PaneMomentSource & {
   intervalMs: number
   getOutputSequence(ptyId: string): number
+  stillNamesPty(handle: string, pty: RuntimePtyWorktreeRecord): boolean
+  reject(waiter: TerminalWaiter, code: 'terminal_handle_stale' | 'timeout'): void
   /** Whether the pane's running command has painted anything of its own. */
   hasCommandPainted(ptyId: string): boolean
   /** Whether the pane is a fresh explicit-command launch whose command has not painted yet. */
@@ -197,6 +200,10 @@ export class RuntimeTerminalIdlePolls {
   private async tick(entry: IdlePollEntry, moment = this.look(entry)): Promise<void> {
     let startedForegroundPoll = false
     try {
+      if (entry.waiter.gjcLaunch) {
+        this.tickGjcLaunch(entry, entry.waiter.gjcLaunch)
+        return
+      }
       let sample = this.pendingSample(entry, moment)
       if (!sample || entry.screenReadInFlight) {
         return
@@ -272,6 +279,30 @@ export class RuntimeTerminalIdlePolls {
       if (startedForegroundPoll) {
         entry.foregroundPollInFlight = false
       }
+    }
+  }
+
+  private tickGjcLaunch(entry: IdlePollEntry, launch: GjcLaunchReadiness): void {
+    const { waiter, pty } = entry
+    if (!this.entries.has(entry)) {
+      return
+    }
+    if (
+      pty.incarnationId !== launch.incarnationId ||
+      !this.deps.stillNamesPty(waiter.handle, pty)
+    ) {
+      this.deps.reject(waiter, 'terminal_handle_stale')
+      return
+    }
+    if (Date.now() >= launch.deadlineAt) {
+      this.deps.reject(waiter, 'timeout')
+      return
+    }
+    const screen = readGjcLaunchScreen(this.deps, pty)
+    if (screen === 'ready') {
+      this.settle(entry, buildPtyTerminalWaitResult(waiter.handle, 'tui-idle', pty))
+    } else if (screen) {
+      this.settle(entry, buildPtyTerminalWaitBlockedResult(waiter.handle, 'tui-idle', pty, screen))
     }
   }
 

@@ -7,6 +7,8 @@ export type PtyIngressEmission = {
   rawStartSeq: number
   rawEndSeq: number
   transformed: boolean
+  /** An entire OSC 10/11 query consumed by ingress, not an arbitrary empty transform. */
+  consumedColorQuery?: true
 }
 
 export type PtyStartupIngressOptions = {

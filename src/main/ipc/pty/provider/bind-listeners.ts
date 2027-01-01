@@ -101,7 +101,8 @@ export function bindProviderListeners(session: PtyIpcSession): void {
             payload.data,
             Date.now(),
             rawLength,
-            payload.transformed
+            payload.transformed,
+            payload.consumedColorQuery
           )
       session.acceptPtyDataForRenderer(payload, outputSeq)
     })

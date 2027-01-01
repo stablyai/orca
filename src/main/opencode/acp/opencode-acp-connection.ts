@@ -15,7 +15,6 @@ import type {
   AcpSessionStarted,
   AcpSessionStartOptions
 } from '../../acp/protocol/acp-session-setup'
-import type { PromptRequest } from '../../acp/generated/acp-protocol.generated'
 import { readOpenCodePromptFailure } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type { OpenCodePromptFailure } from '../../foreign-sqlite-readers/opencode-prompt-failure-result'
 import {
@@ -99,13 +98,13 @@ class OpenCodeAcpConnection extends AcpAgentConnection {
     return started
   }
 
-  override async prompt(prompt: PromptRequest['prompt'], meta?: PromptRequest['_meta']) {
+  override async prompt(...args: Parameters<AcpAgentConnection['prompt']>) {
     if (this.prompting) {
       throw new Error('ACP prompt already in progress')
     }
     this.prompting = true
     try {
-      return await this.withNativeFailure(() => super.prompt(prompt, meta))
+      return await this.withNativeFailure(() => super.prompt(...args))
     } finally {
       this.prompting = false
     }

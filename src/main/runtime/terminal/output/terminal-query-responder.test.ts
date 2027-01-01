@@ -1,5 +1,7 @@
 /** Verify emulator reply parity, per-chunk ownership, replay silence and capture races. */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PtyStartupIngress } from '#shared/terminal/pty/ingress/pty-startup-ingress'
+import { deliverTerminalAgentLaunchPrompt } from '../../rpc/methods/agent-launch/agent-launch-terminal-prompt'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
@@ -16,6 +18,10 @@ import type {
 } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
+import { IdlePaneSweep } from '../wait/idle-pane-sweep'
+import { readLaunchedAgentForeground, type ExactAgentName } from '../wait/launched-agent-foreground'
+import * as windowsProcessTable from '../../../windows/windows-process-table'
+import * as windowsConsole from '../../../providers/foreground/windows/console-attached-processes'
 
 const QUERY_BATCH = '\x1b[c\x1b]11;?\x07\x1b[?996n'
 
@@ -255,6 +261,447 @@ describe('per-PTY OSC color SET layering', () => {
 
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b]11;rgb:1010/2020/3030\x1b\\'])
   })
+})
+
+it('delivers a late GJC launch once through split VT queries, but not through repaints or a replaced process', async () => {
+  // This fixture models a local POSIX pty-master foreground observation; pin the host platform so
+  // Windows runs exercise the exact same POSIX observation path rather than routing to ConPTY checks.
+  const realPlatform = process.platform
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval']
+  })
+  vi.setSystemTime(0)
+  const { runtime } = createResponderRuntime()
+  const writes = new Map<string, string[]>()
+  runtime.parts.ptyHost.setPtyController({
+    write: (id, data, inputKind) => {
+      writes.get(id)?.push(data)
+      runtime.parts.records.terminalRunFacts.recordInput(id, inputKind, data)
+      if (data.includes('GJC late composer fixture')) {
+        if (id === 'gjc-competing-input') {
+          runtime.parts.records.terminalRunFacts.recordInput(id, 'orchestration', 'other input')
+        } else if (id === 'gjc-shell-return') {
+          runtime.parts.ingestion.onPtyData(id, '\x1b]133;D\x07', Date.now())
+        }
+      }
+      return true
+    },
+    kill: () => true,
+    getForegroundProcess: async () => 'gjc',
+    supportsForegroundObservation: () => true,
+    inspectProcess: async (ptyId) => {
+      const shell = ptyId === 'gjc-shell'
+      const pasted = writes.get(ptyId)?.some((data) => data.includes('GJC late composer fixture'))
+      const processName = shell ? 'bash' : ptyId === 'gjc-foreign' ? 'codex' : 'gjc'
+      return {
+        foregroundProcess: processName,
+        hasChildProcesses: !shell,
+        foregroundObservation: {
+          ptyId,
+          ptyIncarnationId: runtime.parts.records.ptysById.get(ptyId)?.incarnationId ?? 'inc-1',
+          authorityGeneration: 'fixture',
+          observationEpoch: 1,
+          capturedAgeMs: 0,
+          verdict: 'observed',
+          source: 'pty-master',
+          foregroundKind: shell ? 'shell' : 'non-shell',
+          foregroundPgid: ptyId === 'gjc-changed-process' && pasted ? 44 : 43,
+          processName
+        }
+      }
+    },
+    getSize: () => ({ cols: 100, rows: 30 })
+  })
+  const { records, registry, ingestion, input, output } = runtime.parts
+  const realSend = input.sendTerminalAgentPrompt.bind(input)
+  const send = vi.spyOn(input, 'sendTerminalAgentPrompt').mockImplementation(async (...args) => {
+    const target = records.getLivePtyForHandle(args[0])?.pty.ptyId
+    const receipt = await realSend(...args)
+    if (target === 'gjc-receipt-lost') {
+      throw new Error('receipt lost after Enter')
+    }
+    return receipt
+  })
+  const submittedOnce = {
+    'gjc-stable': true,
+    'gjc-receipt-lost': true,
+    'gjc-setup-finished': true
+  } as const
+  const rawSpans = new Map<string, [number, number][]>()
+  const fallback = new Map<string, number>()
+  const registered = new Map<string, PromiseWithResolvers<void>>()
+  const delayed = Promise.withResolvers<void>()
+  const expired = Promise.withResolvers<void>()
+  const expireOnEntry = Promise.withResolvers<unknown>()
+  const realAdd = records.terminalWaiters.add.bind(records.terminalWaiters)
+  const add = vi.spyOn(records.terminalWaiters, 'add').mockImplementation((waiter) => {
+    realAdd(waiter)
+    if (waiter.gjcLaunch) {
+      registered.get(waiter.ptyId)?.resolve()
+    }
+  })
+  const realWait = input.terminalWait.wait.bind(input.terminalWait)
+  const wait = vi.spyOn(input.terminalWait, 'wait').mockImplementation(async (handle, options) => {
+    const ptyId = options?.gjcLaunch?.ptyId
+    if (ptyId) {
+      fallback.set(ptyId, Date.now())
+    }
+    if (ptyId === 'gjc-late-registration') {
+      await delayed.promise
+    } else if (ptyId === 'gjc-expired-registration') {
+      await expired.promise
+    }
+    try {
+      return await realWait(handle, options)
+    } catch (error) {
+      if (ptyId === 'gjc-expired-registration') {
+        expireOnEntry.resolve(error)
+      }
+      throw error
+    }
+  })
+  const sweeps: Promise<void>[] = []
+  const realSweep = IdlePaneSweep.prototype.run
+  const sweep = vi.spyOn(IdlePaneSweep.prototype, 'run').mockImplementation(function (
+    this: IdlePaneSweep
+  ) {
+    const done = realSweep.call(this)
+    sweeps.push(done)
+    return done
+  })
+  const advance = async (ms: number) => {
+    await vi.advanceTimersByTimeAsync(ms)
+    await Promise.all(sweeps.splice(0))
+  }
+  const emptyFrame =
+    '\u2502 > Type your message... Alt+Enter: Queue (busy) \u00b7 Shift+Tab: Thinking \u00b7 Ctrl+L: Model \u00b7 C\u2026 \u2502\r\n\u2570\u2500\u256f\x1b[1A\x1b[5G\x1b[?25l'
+  const names = [
+    'stable',
+    'redraw',
+    'incomplete',
+    'mixed',
+    'typed',
+    'user-input',
+    'trust',
+    'replaced',
+    'shell',
+    'foreign',
+    'changed-process',
+    'competing-input',
+    'shell-return',
+    'existing-input',
+    'receipt-lost',
+    'abort',
+    'exited',
+    'late-registration',
+    'setup-finished',
+    'setup-remains',
+    'expired-registration'
+  ]
+  const results = new Map<string, boolean>()
+  const fixtures = names.map((name) => {
+    const ptyId = `gjc-${name}`
+    writes.set(ptyId, [])
+    rawSpans.set(ptyId, [])
+    registered.set(ptyId, Promise.withResolvers<void>())
+    markHiddenRendererPty(ptyId)
+    registry.registerPty(ptyId, 'fixture-worktree')
+    const pty = records.ptysById.get(ptyId)!
+    pty.launchAgent = 'gajae-code'
+    records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
+    records.issuePtyHandle(pty)
+    if (name === 'existing-input') {
+      records.terminalRunFacts.recordInput(ptyId, 'driving', 'prior user input')
+    }
+    const handle = [...records.handles.keys()].at(-1)!
+    const ingress = new PtyStartupIngress({
+      resolveHostColors: () => ({ foreground: '#aabbcc', background: '#112233' }),
+      write: (data) => writes.get(ptyId)?.push(data),
+      onEmission: ({ data, rawStartSeq, rawEndSeq, transformed, consumedColorQuery }) => {
+        rawSpans.get(ptyId)?.push([rawStartSeq, rawEndSeq])
+        ingestion.onPtyData(
+          ptyId,
+          data,
+          Date.now(),
+          rawEndSeq - rawStartSeq,
+          transformed,
+          consumedColorQuery
+        )
+      }
+    })
+    ingress.accept('\x1b[?2004l')
+    const stop = new AbortController()
+    const result = deliverTerminalAgentLaunchPrompt({
+      runtime,
+      handle,
+      agent: 'gajae-code',
+      freshLaunch: true,
+      ...(name === 'receipt-lost' ? {} : { signal: stop.signal }),
+      terminalCreation: { handle, ptyId, incarnationId: 'inc-1' },
+      text: 'GJC late composer fixture'
+    }).then((delivered) => results.set(ptyId, delivered))
+    return { name, ptyId, pty, ingress, result, stop }
+  })
+  const settlePaint = () => Promise.all(fixtures.map(({ ptyId }) => settle(runtime, ptyId)))
+  try {
+    await settlePaint()
+    await advance(7_200)
+    for (const { name, ingress } of fixtures) {
+      const editor = name === 'typed' ? emptyFrame.replace('\x1b[5G', '\x1b[26G') : emptyFrame
+      const dialog =
+        name === 'trust'
+          ? '\x1b[2J\x1b[HDo you trust the files in this folder?\r\n'
+          : name.startsWith('setup-')
+            ? '\x1b[2J\x1b[HFrictionless onboarding\r\n'
+            : ''
+      ingress.accept(`\x1b[?2004h\x1b]0;GJC: w\x07${dialog}${editor}`)
+    }
+    await settlePaint()
+    await advance(800)
+    expect([...fallback.values()]).toEqual(fixtures.map(() => 8_000))
+    // The wrapped call returns only when the wait ends; observe the actual lazy waiter's registration.
+    await Promise.all(
+      fixtures
+        .filter(({ name }) => !name.endsWith('-registration'))
+        .map(({ ptyId }) => registered.get(ptyId)!.promise)
+    )
+    await advance(1_000)
+    const replaced = fixtures.find(({ name }) => name === 'replaced')!
+    records.terminalIdentity.setPtyIncarnationId(replaced.pty, 'inc-2')
+    records.terminalRunFacts.recordInput('gjc-user-input', 'driving', 'x')
+    fixtures.find(({ name }) => name === 'abort')!.stop.abort()
+    runtime.parts.exits.onPtyExit('gjc-exited', 1)
+    for (const name of ['setup-finished', 'setup-remains']) {
+      expect(writes.get(`gjc-${name}`), name).toEqual([])
+    }
+    const completed = fixtures.find(({ name }) => name === 'setup-finished')!
+    records.terminalRunFacts.recordInput(completed.ptyId, 'driving', '\r', Date.now(), true)
+    completed.ingress.accept(`\x1b[2J\x1b[H${emptyFrame}`)
+    await settlePaint()
+    const stable = fixtures[0]!
+    for (let pulse = 0; pulse < 26; pulse++) {
+      for (const { name, ingress } of fixtures) {
+        if (name === 'exited') {
+          continue
+        }
+        if (name === 'incomplete') {
+          if (pulse === 0) {
+            ingress.accept('\x1b[')
+          }
+          continue
+        }
+        if (name === 'redraw' || name === 'late-registration') {
+          ingress.accept(`\x1b[2J\x1b[H${emptyFrame}`)
+        }
+        if (name === 'mixed') {
+          ingress.accept('\x1b]11;#112233\x07')
+        }
+        ingress.accept('\x1b]11;?\x1b')
+        ingress.accept('\\\x1b[')
+        ingress.accept('c')
+      }
+      await settlePaint()
+      if (pulse === 1) {
+        delayed.resolve()
+        await registered.get('gjc-late-registration')!.promise
+      }
+      // Don't read another screen or progress the clock while the current sweep is yielding between panes.
+      await advance(pulse === 25 ? 1_000 : 2_000)
+    }
+    expect(Date.now()).toBe(60_000)
+    for (const { ptyId } of fixtures.slice(0, -1)) {
+      expect(results.get(ptyId), ptyId).toBe(Object.hasOwn(submittedOnce, ptyId))
+      expect(records.terminalWaiters.forPty(ptyId), ptyId).toHaveLength(0)
+    }
+    expired.resolve()
+    const expiredOutcome = await Promise.race([
+      expireOnEntry.promise,
+      registered.get('gjc-expired-registration')!.promise
+    ])
+    expect(expiredOutcome).toEqual(new Error('timeout'))
+    await fixtures.at(-1)!.result
+    expect(results.get('gjc-expired-registration')).toBe(false)
+    expect(records.terminalWaiters.forPty('gjc-expired-registration')).toHaveLength(0)
+    expect(
+      writes
+        .get(stable.ptyId)
+        ?.filter((data) => data.includes('GJC late composer fixture') || data === '\r')
+    ).toEqual(['\x1b[200~GJC late composer fixture\x1b[201~', '\r'])
+    expect(writes.get(stable.ptyId)?.filter((data) => data.startsWith('\x1b]11;'))).toEqual(
+      Array.from({ length: 26 }, () => '\x1b]11;rgb:1111/2222/3333\x1b\\')
+    )
+    expect(writes.get(stable.ptyId)?.filter((data) => data === '\x1b[?1;2c')).toHaveLength(26)
+    const spans = rawSpans.get(stable.ptyId)!
+    expect(spans.map(([start]) => start)).toEqual([0, ...spans.slice(0, -1).map(([, end]) => end)])
+    expect(spans.at(-1)?.[1]).toBe(stable.ingress.acceptedRawSequence)
+    expect(output.getPtyOutputSequence(stable.ptyId)).toBe(stable.ingress.acceptedRawSequence)
+    expect(stable.pty.lastOutputAt).toBe(59_000)
+    for (const { ptyId } of fixtures.slice(1)) {
+      expect(
+        writes
+          .get(ptyId)
+          ?.filter((data) => data.includes('GJC late composer fixture') || data === '\r'),
+        ptyId
+      ).toEqual(
+        ['gjc-receipt-lost', 'gjc-setup-finished'].includes(ptyId)
+          ? ['\x1b[200~GJC late composer fixture\x1b[201~', '\r']
+          : ['gjc-changed-process', 'gjc-competing-input', 'gjc-shell-return'].includes(ptyId)
+            ? ['\x1b[200~GJC late composer fixture\x1b[201~']
+            : []
+      )
+    }
+  } finally {
+    for (const { ptyId, ingress, stop } of fixtures) {
+      stop.abort()
+      ingress.drainAndClose()
+      runtime.parts.exits.onPtyExit(ptyId, 0)
+    }
+    delayed.resolve()
+    expired.resolve()
+    await Promise.all(fixtures.map(({ result }) => result))
+    sweep.mockRestore()
+    wait.mockRestore()
+    add.mockRestore()
+    send.mockRestore()
+    Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+    vi.useRealTimers()
+  }
+})
+
+it('admits first Windows GJC input only for the current owner’s one attached launch chain', async () => {
+  const root = {
+    pid: 703,
+    ppid: 650,
+    name: 'powershell.exe',
+    command: 'powershell.exe',
+    creationTimeMs: 1_000
+  }
+  const agent = {
+    pid: 710,
+    ppid: 703,
+    name: 'bun.exe',
+    command:
+      'bun.exe C:\\npm\\node_modules\\@gajae-code\\coding-agent\\bin\\gjc.js --mpreset fixture',
+    creationTimeMs: 2_000
+  }
+  const other = { pid: 711, ppid: 703, name: 'cmd.exe', command: 'cmd.exe', creationTimeMs: 3_000 }
+  const rows = vi.spyOn(windowsProcessTable, 'readWindowsProcessTableFresh')
+  const attached = vi.spyOn(windowsConsole, 'readWindowsConsoleAttachedProcessIds')
+  const host = { remote: false, windows: true, shellAloneProvable: true }
+  const startup = { launchObservedAt: 1_500 }
+  const expected: ExactAgentName = { named: false, gjcStartup: startup }
+  const controller: Parameters<typeof readLaunchedAgentForeground>[0] = {
+    getForegroundProcess: async () => 'gjc.exe',
+    listProcesses: async () => [
+      { id: 'pty', incarnationId: 'inc-1', rootProcessId: root.pid, cwd: '', title: '' }
+    ]
+  }
+  try {
+    rows.mockResolvedValue([root, agent, other])
+    attached.mockResolvedValue(new Set([root.pid, agent.pid]))
+    expect(
+      await readLaunchedAgentForeground(controller, host, 'pty', 'gajae-code', 'inc-1', expected)
+    ).toBe('agent')
+    expect(expected.launchIdentity).toBe('703:1000/710:2000')
+    expect(
+      await readLaunchedAgentForeground(controller, host, 'pty', 'gajae-code', 'inc-1', {
+        named: false,
+        gjcStartup: { launchObservedAt: 999 }
+      })
+    ).toBe('unknown')
+    rows
+      .mockResolvedValueOnce([root, agent, other])
+      .mockResolvedValueOnce([root, agent, other])
+      .mockResolvedValueOnce([root, { ...agent, creationTimeMs: 2_500 }, other])
+    expect(
+      await readLaunchedAgentForeground(controller, host, 'pty', 'gajae-code', 'inc-1', {
+        named: false,
+        gjcStartup: startup
+      })
+    ).toBe('unknown')
+    rows
+      .mockResolvedValueOnce([root, agent, other])
+      .mockResolvedValueOnce([root, agent, other])
+      .mockResolvedValueOnce([{ ...root, creationTimeMs: 1_500 }, agent, other])
+    expect(
+      await readLaunchedAgentForeground(controller, host, 'pty', 'gajae-code', 'inc-1', {
+        named: false,
+        gjcStartup: startup
+      })
+    ).toBe('unknown')
+    rows.mockResolvedValue([root, { ...agent, name: 'gjc.exe', command: 'gjc.exe --mode=acp' }])
+    expect(
+      await readLaunchedAgentForeground(controller, host, 'pty', 'gajae-code', 'inc-1', {
+        named: false,
+        gjcStartup: startup
+      })
+    ).toBe('unknown')
+    rows.mockResolvedValue([root, agent, other])
+    attached.mockResolvedValue(new Set([root.pid, agent.pid, other.pid]))
+    expect(
+      await readLaunchedAgentForeground(controller, host, 'pty', 'gajae-code', 'inc-1', {
+        named: false,
+        gjcStartup: startup
+      })
+    ).toBe('unknown')
+    attached.mockResolvedValue(new Set([root.pid]))
+    expect(
+      await readLaunchedAgentForeground(controller, host, 'pty', 'gajae-code', 'inc-1', {
+        named: false,
+        gjcStartup: startup
+      })
+    ).toBe('unknown')
+    expect(
+      await readLaunchedAgentForeground(controller, host, 'pty', 'gajae-code', 'inc-2', {
+        named: false,
+        gjcStartup: startup
+      })
+    ).toBe('unknown')
+  } finally {
+    rows.mockRestore()
+    attached.mockRestore()
+  }
+})
+
+it('requires a fresh foreground name before accepting remote GJC startup evidence', async () => {
+  const exact: ExactAgentName = { named: false, gjcStartup: { launchObservedAt: 1 } }
+  const evidence = {
+    verdict: 'live' as const,
+    processName: 'gjc',
+    fence: {
+      platform: 'posix' as const,
+      shellPid: 10,
+      shellStartTime: '1',
+      tty: '/dev/ttys001',
+      foregroundPgid: 42,
+      process: { pid: 43, startTime: '2' }
+    },
+    authorityGeneration: 'gen',
+    observationEpoch: 1,
+    capturedAgeMs: 500,
+    ptyId: 'pty',
+    ptyIncarnationId: 'inc'
+  }
+  const controller: NonNullable<Parameters<typeof readLaunchedAgentForeground>[0]> = {
+    inspectProcess: async () => ({
+      foregroundProcess: 'gjc',
+      hasChildProcesses: false,
+      foregroundProcessEvidence: evidence
+    }),
+    getForegroundProcess: async () => 'gjc',
+    confirmForegroundProcess: async () => 'bash'
+  }
+  const host = { remote: true, windows: false }
+  expect(
+    await readLaunchedAgentForeground(controller, host, 'pty', 'gajae-code', 'inc', exact)
+  ).toBe('unknown')
+  expect(exact.launchIdentity).toBeUndefined()
+  controller.confirmForegroundProcess = async () => 'gjc'
+  expect(
+    await readLaunchedAgentForeground(controller, host, 'pty', 'gajae-code', 'inc', exact)
+  ).toBe('agent')
+  expect(exact.launchIdentity).toBe('gen/42/43:2')
 })
 
 describe('restore color state (#58726)', () => {

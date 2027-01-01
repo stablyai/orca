@@ -3,7 +3,10 @@ export class AcpLaneTurnWatchers {
   private lastTurnId: string | null = null
   private closed = false
 
-  constructor(private readonly openTurnId: () => string | null) {}
+  constructor(
+    private readonly openTurnId: () => string | null,
+    private readonly pendingOpenTurnId: () => string | null = () => null
+  ) {}
 
   onOpened(notify: () => void): void {
     this.watchers.add((opened) => {
@@ -17,7 +20,11 @@ export class AcpLaneTurnWatchers {
   whenLeaves(turnId: string, signal?: AbortSignal): Promise<void> {
     const { promise, resolve } = Promise.withResolvers<void>()
     const check = (): void => {
-      if (this.closed || signal?.aborted || this.openTurnId() !== turnId) {
+      if (
+        this.closed ||
+        signal?.aborted ||
+        (this.openTurnId() ?? this.pendingOpenTurnId()) !== turnId
+      ) {
         this.watchers.delete(check)
         signal?.removeEventListener('abort', check)
         resolve()

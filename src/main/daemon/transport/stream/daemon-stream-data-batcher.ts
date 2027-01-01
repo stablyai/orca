@@ -258,7 +258,8 @@ export class DaemonStreamDataBatcher {
         this.maxLineBytes,
         sliceSequenceChars,
         entry.seq,
-        entry.transformed
+        entry.transformed,
+        entry.consumedColorQuery
       )
     }
     this.updateBackpressure(clientId, batch)

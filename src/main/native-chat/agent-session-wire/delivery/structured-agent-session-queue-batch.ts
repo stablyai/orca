@@ -65,7 +65,8 @@ export function captureQueuedLiveSelection(
           acquisitionGeneration: child.generation,
           ready: child.phase === 'ready',
           closing: !!child.close,
-          stopping
+          stopping,
+          ...(child.exitObservation?.().ending ? { ending: true as const } : {})
         }
       : null,
     steering:

@@ -23,7 +23,10 @@ export function endPaneAgentLaunch(ctx: PtyIpcSpawnState, end: PaneAgentLaunchEn
   const handle = launch.runtime.parts.records.getTerminalHandleForPaneKey(launch.paneKey)
   if (handle) {
     void launch.runtime.parts.startupPrompts.deliverStartupFollowup(handle, followup, {
-      assertBeforePromptWrite: launch.refuseIfClosed
+      assertBeforePromptWrite: launch.refuseIfClosed,
+      ...(followup.agent === 'gajae-code' && end.ptyId && end.incarnationId
+        ? { terminalCreation: { handle, ptyId: end.ptyId, incarnationId: end.incarnationId } }
+        : {})
     })
   }
   return error

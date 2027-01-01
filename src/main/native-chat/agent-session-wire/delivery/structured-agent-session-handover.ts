@@ -168,6 +168,7 @@ export async function beginSubmissionHandover(
       clientMessageId,
       fence,
       turnScope: scope,
+      ...(submission.queuedMessageId !== undefined ? { provider: ctx.provider } : {}),
       body
     })
     requestedAt ??= prepared.at

@@ -1,5 +1,9 @@
-import { describe, expect, it, onTestFinished } from 'vitest'
-import { SharedToolProcessSession, sharedToolProcessCaller } from './shared-tool-process-callers'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import {
+  checkSharedToolProcessCaller,
+  SharedToolProcessSession,
+  sharedToolProcessCaller
+} from './shared-tool-process-callers'
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
 
 const SEALED = {
@@ -72,6 +76,87 @@ describe('SharedToolProcessSession', () => {
     await publish
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(withdrawn).toEqual(['hermes-1'])
+  })
+
+  it('refreshes the host-bound caller check after an authoritative host change and fails closed while unknown', async () => {
+    const writes: Record<string, string | null>[] = []
+    let hostPid = 101
+    let refuse = false
+    const bindCaller = vi.fn(async () => {
+      if (refuse) {
+        throw new Error('host pid unavailable')
+      }
+      const expected = hostPid
+      return async (callerPid: number) => callerPid === expected
+    })
+    const session = SharedToolProcessSession.forLaunch(
+      {
+        sharedToolProcess: {
+          bindCaller,
+          publishSessionEnv: async ({ values }) => {
+            writes.push({ ...values })
+            return async () => undefined
+          }
+        }
+      },
+      SEALED
+    )!
+    onTestFinished(() => session.end())
+    await session.publishFor({ link: { handle: { nativeId: 'gjc-1' } } }, async () => ({}))
+    const token = writes[0].ORCA_AGENT_SESSION_TOOL_TOKEN!
+    expect(await checkSharedToolProcessCaller(token, 101)).toMatchObject({
+      ORCA_AGENT_SESSION_ID: 'chat-a'
+    })
+    expect(await checkSharedToolProcessCaller(token, 202)).toBeNull()
+
+    hostPid = 202
+    await session.rebindCaller()
+    expect(await checkSharedToolProcessCaller(token, 101)).toBeNull()
+    expect(await checkSharedToolProcessCaller(token, 202)).toMatchObject({
+      ORCA_AGENT_SESSION_ID: 'chat-a'
+    })
+
+    session.invalidateCallerBinding()
+    expect(await checkSharedToolProcessCaller(token, 202)).toBeNull()
+    expect(await checkSharedToolProcessCaller(token, undefined)).toBeNull()
+
+    refuse = true
+    await expect(session.rebindCaller()).rejects.toThrow('host pid unavailable')
+    expect(await checkSharedToolProcessCaller(token, 202)).toBeNull()
+    refuse = false
+    await session.rebindCaller()
+    expect(await checkSharedToolProcessCaller(token, 202)).toMatchObject({
+      ORCA_AGENT_SESSION_ID: 'chat-a'
+    })
+  })
+
+  it('rejects a caller check that was replaced while its check was awaiting', async () => {
+    const started = Promise.withResolvers<void>()
+    const decision = Promise.withResolvers<boolean>()
+    const writes: Record<string, string | null>[] = []
+    const session = SharedToolProcessSession.forLaunch(
+      {
+        sharedToolProcess: {
+          bindCaller: async () => async () => {
+            started.resolve()
+            return decision.promise
+          },
+          publishSessionEnv: async ({ values }) => {
+            writes.push({ ...values })
+            return async () => undefined
+          }
+        }
+      },
+      SEALED
+    )!
+    onTestFinished(() => session.end())
+    await session.publishFor({ link: { handle: { nativeId: 'gjc-overlap' } } }, async () => ({}))
+    const token = writes[0].ORCA_AGENT_SESSION_TOOL_TOKEN!
+    const pending = checkSharedToolProcessCaller(token, 42)
+    await started.promise
+    session.invalidateCallerBinding()
+    decision.resolve(true)
+    await expect(pending).resolves.toBeNull()
   })
 
   it('keeps an earlier overlapping launch caller until that launch ends', async () => {

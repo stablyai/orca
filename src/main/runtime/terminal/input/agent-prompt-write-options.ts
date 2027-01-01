@@ -34,6 +34,11 @@ export type RuntimeAgentPromptWriteOptions = Omit<
    *  `person-typed` lets text that Orca or the CLI left there pass. */
   refuseComposerDraft?: boolean | 'person-typed'
   assertContinuation?: () => void
+  /** A fresh GJC launch rechecks input custody on the live grid immediately before Enter. */
+  assertBeforeSubmit?: () => void
+  /** Only accept a write that can reach the current owner now, not after a held-input move. */
+  refuseBehindHeldInput?: true
+  onPasteWritten?: () => void
   skipSubmitRetry?: boolean
   /** Run on accepted Enter write, including OMP paste framing; later abort cannot undo submitted text. */
   onSubmitWritten?: () => void

@@ -4,6 +4,11 @@ import {
   findTerminalEscapeSequenceEnd
 } from '#shared/terminal/protocol/escape/terminal-escape-introducer'
 import { ownRetainedString } from '#shared/text/own-retained-string'
+import { parseTerminalOscColorQuery } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
+
+export type TerminalChunkActivity = 'other' | 'query' | 'query-prefix' | 'unknown-prefix'
+
+const PRIMARY_DA_QUERIES = ['\x1b[c', '\x1b[0c'] as const
 
 export function parseAnsiControlSequence(
   value: string,
@@ -144,10 +149,79 @@ function pendingControls(cursorJumped: boolean, carriageReturn: boolean, tail: s
   return `${cursorJumped ? PENDING_CURSOR_JUMP : ''}${carriageReturn ? '\r' : ''}${tail}`
 }
 
+function isPartialTerminalQueryEscape(
+  introducer: ReturnType<typeof classifyTerminalEscapeIntroducer>,
+  combined: string,
+  index: number,
+  tail: string
+): boolean {
+  return (
+    PRIMARY_DA_QUERIES.some((query) => query.startsWith(tail)) ||
+    (introducer === 'osc' && parseTerminalOscColorQuery(combined, index).kind === 'partial')
+  )
+}
+
+function isCompleteTerminalQueryEscape(
+  introducer: ReturnType<typeof classifyTerminalEscapeIntroducer>,
+  combined: string,
+  index: number,
+  endIndex: number
+): boolean {
+  if (introducer === 'osc') {
+    const parsed = parseTerminalOscColorQuery(combined, index)
+    return parsed.kind === 'match' && parsed.endIndex === endIndex + 1
+  }
+  return (
+    introducer === 'csi' &&
+    PRIMARY_DA_QUERIES.some(
+      (query) => query.length === endIndex - index + 1 && combined.startsWith(query, index)
+    )
+  )
+}
+
+function buildNormalizedTerminalChunk(
+  parts: string[] | null,
+  cursorJumped: boolean,
+  carriageReturnPending: boolean,
+  tail: string,
+  hasVerticalControl: boolean,
+  activity: TerminalChunkActivity
+): {
+  text: string
+  pendingAnsi: string
+  hasVerticalControl: boolean
+  activity: TerminalChunkActivity
+} {
+  return {
+    text: parts === null ? '' : parts.join(''),
+    pendingAnsi: pendingControls(cursorJumped, carriageReturnPending, tail),
+    hasVerticalControl,
+    activity
+  }
+}
+
+function resolvePartialEscapeActivity(
+  queryOnly: boolean,
+  introducer: ReturnType<typeof classifyTerminalEscapeIntroducer>,
+  combined: string,
+  index: number,
+  tail: string
+): TerminalChunkActivity {
+  return queryOnly && isPartialTerminalQueryEscape(introducer, combined, index, tail)
+    ? 'query-prefix'
+    : 'unknown-prefix'
+}
+
 export function normalizeTerminalChunk(
   chunk: string,
-  pendingAnsi: string = ''
-): { text: string; pendingAnsi: string; hasVerticalControl: boolean } {
+  pendingAnsi: string = '',
+  classifyQueries = false
+): {
+  text: string
+  pendingAnsi: string
+  hasVerticalControl: boolean
+  activity: TerminalChunkActivity
+} {
   let cursorJumped = pendingAnsi.startsWith(PENDING_CURSOR_JUMP)
   const carried = cursorJumped ? pendingAnsi.slice(PENDING_CURSOR_JUMP.length) : pendingAnsi
   const combined = carried.length > 0 ? `${carried}${chunk}` : chunk
@@ -156,6 +230,7 @@ export function normalizeTerminalChunk(
   let carriageReturnPending = false
   let hasVerticalControl = false
   let textStart = 0
+  let queryOnly = classifyQueries && combined.charCodeAt(0) === 0x1b
 
   // Single pass without closure allocation: plain text avoids `parts`, ANSI chunks avoid a pre-scan.
   for (let index = 0; index < len; index += 1) {
@@ -165,6 +240,7 @@ export function normalizeTerminalChunk(
     }
     if (code === 0x1b) {
       if (index > textStart) {
+        queryOnly = false
         if (parts === null) {
           parts = []
         }
@@ -175,23 +251,31 @@ export function normalizeTerminalChunk(
         parts.push(combined.slice(textStart, index))
       }
       if (index + 1 >= len) {
-        const tail = combined.slice(index)
-        return {
-          text: parts === null ? '' : parts.join(''),
-          pendingAnsi: pendingControls(cursorJumped, carriageReturnPending, tail),
-          hasVerticalControl
-        }
+        return buildNormalizedTerminalChunk(
+          parts,
+          cursorJumped,
+          carriageReturnPending,
+          combined.slice(index),
+          hasVerticalControl,
+          queryOnly ? 'query-prefix' : 'unknown-prefix'
+        )
       }
       const introducer = classifyTerminalEscapeIntroducer(combined.charCodeAt(index + 1))
       const endIndex = findTerminalEscapeSequenceEnd(combined, index, introducer)
       if (endIndex === -1) {
         // Own the tail so it stops pinning the consumed chunk it was sliced from.
         const tail = ownRetainedString(trimPendingAnsiControl(combined.slice(index)))
-        return {
-          text: parts === null ? '' : parts.join(''),
-          pendingAnsi: pendingControls(cursorJumped, carriageReturnPending, tail),
-          hasVerticalControl
-        }
+        return buildNormalizedTerminalChunk(
+          parts,
+          cursorJumped,
+          carriageReturnPending,
+          tail,
+          hasVerticalControl,
+          resolvePartialEscapeActivity(queryOnly, introducer, combined, index, tail)
+        )
+      }
+      if (queryOnly) {
+        queryOnly = isCompleteTerminalQueryEscape(introducer, combined, index, endIndex)
       }
       if (introducer === 'csi') {
         const finalCode = combined.charCodeAt(endIndex)
@@ -217,6 +301,7 @@ export function normalizeTerminalChunk(
       textStart = index + 1
       continue
     }
+    queryOnly = false
     if (code === 0x0d) {
       if (index > textStart) {
         if (parts === null) {
@@ -267,10 +352,12 @@ export function normalizeTerminalChunk(
     return {
       text: combined,
       pendingAnsi: pendingControls(cursorJumped, false, ''),
-      hasVerticalControl: false
+      hasVerticalControl: false,
+      activity: 'other'
     }
   }
   if (len > textStart) {
+    queryOnly = false
     if (parts === null) {
       parts = []
     }
@@ -280,11 +367,14 @@ export function normalizeTerminalChunk(
     carriageReturnPending = false
     parts.push(combined.slice(textStart, len))
   }
-  return {
-    text: parts === null ? '' : parts.join(''),
-    pendingAnsi: pendingControls(cursorJumped, carriageReturnPending, ''),
-    hasVerticalControl
-  }
+  return buildNormalizedTerminalChunk(
+    parts,
+    cursorJumped,
+    carriageReturnPending,
+    '',
+    hasVerticalControl,
+    queryOnly ? 'query' : 'other'
+  )
 }
 
 function isTerminalPreviewPrintableCodeUnit(code: number): boolean {

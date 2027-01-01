@@ -24,6 +24,7 @@ import type {
   RuntimeVisibleTerminalState
 } from '../records/runtime-terminal-state-records'
 import type { TerminalRecords } from '../records/terminal-records-contract'
+import type { GjcLaunchReadiness } from '../wait/terminal-waiter'
 import type {
   TerminalTurnStopLease,
   TerminalTurnStopTarget,
@@ -68,6 +69,7 @@ export type TerminalInput = {
   /** The PTY a handle names right now, read without resolving or refusing the handle. */
   handlePtyId(handle: string): string | undefined
   sendTerminal: PluginHookedTerminalInput['send']
+  evaluateLaunchDraftPluginHook: PluginHookedTerminalInput['evaluateLaunchDraft']
   /** The bytes that submit the prompt of the agent in this terminal. */
   readTerminalSubmitInput(ptyId: string): Promise<string>
   getTerminalInteractiveWait(
@@ -85,6 +87,7 @@ export type TerminalInput = {
       timeoutMs?: number
       signal?: AbortSignal
       launchReadiness?: boolean
+      gjcLaunch?: GjcLaunchReadiness
       acceptsMidTurnInput?: boolean
       outlivesRenderer?: true
     }

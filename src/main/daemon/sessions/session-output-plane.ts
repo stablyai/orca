@@ -28,7 +28,13 @@ import type { EmulatorSuspendDiagnostics } from './suspended-emulator-checkpoint
 
 export type AttachedClient = {
   token: symbol
-  onData: (data: string, rawLength?: number, transformed?: boolean, seq?: number) => void
+  onData: (
+    data: string,
+    rawLength?: number,
+    transformed?: boolean,
+    seq?: number,
+    consumedColorQuery?: true
+  ) => void
   onExit: (code: number, incarnationId: string, cause?: TerminalExitCause) => void
 }
 
@@ -282,7 +288,7 @@ export class SessionOutputPlane {
 
     for (const client of this.attachedClients) {
       if (emission.transformed || rawLength !== data.length) {
-        client.onData(data, rawLength, true, this._outputSequence)
+        client.onData(data, rawLength, true, this._outputSequence, emission.consumedColorQuery)
       } else {
         client.onData(data)
       }

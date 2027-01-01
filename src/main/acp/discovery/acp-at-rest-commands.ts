@@ -235,6 +235,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                 dialect: launchSpec.dialect,
                 onInitialize: (initialized) => observeAcpForkSupport(spec.agent, initialized),
                 cwd,
+                aroundSessionOpen: listing.aroundCommandSessionOpen,
                 signal: gated,
                 check: () => {
                   checkSession()

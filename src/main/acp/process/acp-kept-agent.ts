@@ -1,6 +1,8 @@
 import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
 import { assertAcpFullAccessAllowed } from '../launch/acp-launch-invocation'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { acpPinsAsk } from '../launch/acp-launch-permission-modes'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
 import {
@@ -35,6 +37,8 @@ export type AcpRelayedProcess = RelayedProviderProcess & {
   turns: AcpRelayTurns
   /** Reattached for a launch whose app-bound tools it lacks: the next send goes to a fresh agent. */
   freshOwed?: true
+  /** The fresh launch's Ask pin, shared with the note and permission facts. */
+  freshAskPinned?: boolean
   /** The login a reattached agent launched on, as its launch note says (`?` when unsaid). */
   keptAccountKey?: string
 }
@@ -73,15 +77,18 @@ export function acpKeptLaunchStale(
 }
 
 export function acpRelayLaunchIdentity(
-  spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv'>,
+  spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv' | 'dialect'>,
   launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey'>,
-  launchAccountKey?: string
+  launchAccountKey?: string,
+  permission?: AgentChatPermissionChoice,
+  askPinned = acpPinsAsk(spec, permission)
 ): { markers: ProviderRelayWorkMarkers; note: string } {
   const envGrant = launch.fullAccess && spec.fullAccessEnv !== undefined
+  const leftToAgent = spec.dialect.askCapabilities !== undefined && !askPinned
   return {
     markers: acpRelayWorkMarkers(spec.agent, envGrant),
     note: withAccountNote(
-      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant),
+      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant, leftToAgent),
       launchAccountKey
     )
   }
@@ -97,9 +104,13 @@ export async function launchRelayedAcpAgent(
   input: {
     deps: Pick<AcpStructuredSessionAdapterDeps, 'spec' | 'logger'>
     acquire: Pick<StructuredAgentSessionAcquireInput, 'identity'>
+    /** The acquisition as it runs, whose permission choice the agent is initialized for. */
+    run?: Pick<StructuredAgentSessionAcquireInput, 'permissionMode'>
     abandoned: () => boolean
     assertRestart?: () => void
     launchAccountKey?: string
+    /** The fresh launch's Ask pin, shared with the relay note and initialization. */
+    askPinned?: boolean
   },
   /** `resume`: the session the chat reopens; a kept agent running another one can't carry on. */
   launch: Pick<
@@ -140,7 +151,14 @@ export async function launchRelayedAcpAgent(
     Boolean(spec.dialect.childSessionStop),
     spec.dialect.messageRowId
   )
-  const { markers, note } = acpRelayLaunchIdentity(spec, launch, input.launchAccountKey)
+  const askPinned = input.askPinned ?? acpPinsAsk(spec, input.run?.permissionMode)
+  const { markers, note } = acpRelayLaunchIdentity(
+    spec,
+    launch,
+    input.launchAccountKey,
+    input.run?.permissionMode,
+    askPinned
+  )
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,
     markers: { ...markers, ackFloor, continuation },
@@ -200,6 +218,7 @@ export async function launchRelayedAcpAgent(
       ...relayed,
       turns,
       ...(stale ? { freshOwed: true as const } : {}),
+      ...(relayed.reattached ? {} : { freshAskPinned: askPinned }),
       ...(relayed.reattached && noted.key !== undefined ? { keptAccountKey: noted.key } : {})
     }
   )

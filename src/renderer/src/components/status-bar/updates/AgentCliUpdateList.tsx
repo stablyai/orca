@@ -7,6 +7,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { agentCliProductName } from '@/components/agent-cli-update/agent-cli-product-name'
+import { agentCliManualUpdateMessage } from '@/components/agent-cli-update/agent-cli-manual-update-message'
 import { openAgentCliUpdateFailure } from '@/components/agent-cli-update/agent-cli-update-failure-modal'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import { agentCliManualUpdate } from '#shared/agent-launch/installation/agent-cli-update'
@@ -142,7 +143,7 @@ function AgentCliUpdateListRow({
         ? t('agentCliUpdate.hideCommand', 'Hide command')
         : t('agentCliUpdate.showCommand', 'Show command')
 
-  const message = manual && 'message' in manual ? manual.message : null
+  const message = manual && 'message' in manual ? agentCliManualUpdateMessage(manual, t) : null
   const manualControl =
     manual && !('message' in manual) ? (
       <>

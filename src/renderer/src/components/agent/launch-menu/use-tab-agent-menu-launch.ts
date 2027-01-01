@@ -1,4 +1,8 @@
-import { useCallback } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { nativeChatLaunchPromptDraftScopeKey } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -22,6 +26,8 @@ import {
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { getAgentCatalog, getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
+import { useAgreeToLaunchModel } from '@/lib/agent-session/options/use-confirm-agent-default-model'
+import type { AgentLaunchInputViews } from '#shared/agent-launch/choices/agent-launch-choices'
 import { readAgentMenuTerminalPending } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import {
   startsMemberSideChat,
@@ -80,8 +86,31 @@ export function useTabAgentMenuLaunch({
   /** A New Chat opened at once: its composer takes the focus the menu gives back. */
   onFocusChat?: (tabId: string) => void
 }) {
+  const agreeToLaunchModel = useAgreeToLaunchModel()
+  const mounted = useRef(false)
+  const pendingGjcConsent = useRef(false)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+  const mayUseGjcConsent = useLatestHandler(
+    (scope: { worktreeId: string; groupId: string; prompt?: string; delivery?: string }) =>
+      mounted.current &&
+      scope.worktreeId === worktreeId &&
+      scope.groupId === groupId &&
+      scope.prompt === prompt &&
+      scope.delivery === promptDelivery &&
+      !disabled &&
+      canSendPrompt?.() !== false
+  )
   const runLaunch = useCallback(
-    (row: NewTabAgentMenuRow, draft?: AgentPickerDraft, pickerEntry?: AgentPickerEntry) => {
+    (
+      row: NewTabAgentMenuRow,
+      draft?: AgentPickerDraft,
+      pickerEntry?: AgentPickerEntry
+    ): boolean | Promise<boolean | 'declined'> => {
       if (
         disabled ||
         row.kind === 'chat-unavailable' ||
@@ -126,73 +155,126 @@ export function useTabAgentMenuLaunch({
           },
           pickerEntry
         )
-      const requestId = createNonSecureContextUuid()
-      if (chosen && row.kind === 'chat' && !botOfHome(worktreeId)) {
-        rememberNewChatPick(
-          { agent, route: 'structured-native-chat', executionHostId: row.executionHostId },
-          chosen,
-          agentPickerChatModel(draft, pickerEntry)
-        )
+      const inputs = chosen ?? {
+        // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices.
+        chatSessionOptions: botChatDefaults(worktreeId, agent)
       }
-      const result = launchAgentInNewTabWithOutcome({
-        requestId,
-        focusIntent: captureNativeChatComposerFocusIntent(),
-        ...(row.kind === 'chat' || row.kind === 'cli' || (row.kind === 'terminal' && row.custom)
-          ? {
-              requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
-              selectedExecutionHostId: row.executionHostId
+      const modelOptions = inputs.chatSessionOptions ?? inputs.sessionOptions
+      const start = (launchInputs: AgentLaunchInputViews): false | true | Promise<boolean> => {
+        const requestId = createNonSecureContextUuid()
+        if (chosen && row.kind === 'chat' && !botOfHome(worktreeId)) {
+          // Saved before the chat opens, so a model picked inside it is always the later write.
+          rememberNewChatPick(
+            { agent, route: 'structured-native-chat', executionHostId: row.executionHostId },
+            inputs,
+            agentPickerChatModel(draft, pickerEntry)
+          )
+        }
+        const result = launchAgentInNewTabWithOutcome({
+          requestId,
+          focusIntent: captureNativeChatComposerFocusIntent(),
+          ...(row.kind === 'chat' || row.kind === 'cli' || (row.kind === 'terminal' && row.custom)
+            ? {
+                requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
+                selectedExecutionHostId: row.executionHostId
+              }
+            : {}),
+          agent,
+          ...launchInputs,
+          worktreeId,
+          groupId,
+          // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
+          ...(prompt !== undefined ? { prompt } : draft?.prompt ? { prompt: draft.prompt } : {}),
+          ...(promptDelivery !== undefined ? { promptDelivery } : {}),
+          ...(launchSource !== undefined ? { launchSource } : {}),
+          ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
+          ...(onPromptDeliveryUnconfirmed ? { onPromptDeliveryUnconfirmed } : {}),
+          // Notes keep their text until it goes out, so the new chat's composer never gets a copy.
+          ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
+        })
+        if (!result || 'refused' in result) {
+          return false
+        }
+        if (onPromptHandedOff && result.promptDeliveryResult) {
+          const outcome = newAgentPromptOutcome({ delivery: result.promptDeliveryResult })
+          onPromptHandedOff(outcome)
+          // The notes keep the text, so they say once why it did not go, as a send to a chat does.
+          void outcome.then(({ failure }) => {
+            if (failure) {
+              toast.error(
+                translate('auto.store.slices.ui.53883b7bc3', "Couldn't send to {{value0}}", {
+                  value0: label
+                }),
+                {
+                  description: activeAgentNotesSendFailureMessage(failure.status, {
+                    explicitTarget: true,
+                    code: failure.code
+                  })
+                }
+              )
             }
-          : {}),
-        agent,
-        ...(chosen
-          ? chosen
-          : // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices.
-            { chatSessionOptions: botChatDefaults(worktreeId, agent) }),
-        worktreeId,
-        groupId,
-        // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
-        ...(prompt !== undefined ? { prompt } : draft?.prompt ? { prompt: draft.prompt } : {}),
-        ...(promptDelivery !== undefined ? { promptDelivery } : {}),
-        ...(launchSource !== undefined ? { launchSource } : {}),
-        ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
-        ...(onPromptDeliveryUnconfirmed ? { onPromptDeliveryUnconfirmed } : {}),
-        // Notes keep their text until it goes out, so the new chat's composer never gets a copy.
-        ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
-      })
-      if (!result || 'refused' in result) {
+          })
+        }
+        if (result.surface.kind === 'local-chat') {
+          onFocusChat?.(result.surface.tabId)
+        } else if (result.surface.kind !== 'local-terminal') {
+          onFocusHostTerminal?.()
+        } else {
+          onFocusTerminal(result.surface.tabId)
+        }
+        // A setup submission waits for actual prompt ownership, not just surface dispatch.
+        return !draft?.prompt || agentLaunchPromptOwnership(result.promptDeliveryResult)
+      }
+      const gjcChat = agent === 'gajae-code' && row.kind === 'chat'
+      if (gjcChat && pendingGjcConsent.current) {
         return false
       }
-      if (onPromptHandedOff && result.promptDeliveryResult) {
-        const outcome = newAgentPromptOutcome({ delivery: result.promptDeliveryResult })
-        onPromptHandedOff(outcome)
-        // The notes keep the text, so they say once why it did not go, as a send to a chat does.
-        void outcome.then(({ failure }) => {
-          if (failure) {
-            toast.error(
-              translate('auto.store.slices.ui.53883b7bc3', "Couldn't send to {{value0}}", {
-                value0: label
-              }),
-              {
-                description: activeAgentNotesSendFailureMessage(failure.status, {
-                  explicitTarget: true,
-                  code: failure.code
-                })
-              }
-            )
+      const asked =
+        row.kind === 'chat' && draft
+          ? agreeToLaunchModel(agent, pickerEntry?.catalog, modelOptions)
+          : undefined
+      if (!asked) {
+        return start(inputs)
+      }
+      if (!gjcChat) {
+        return asked.then((chatSessionOptions) =>
+          chatSessionOptions === null ? 'declined' : start({ ...inputs, chatSessionOptions })
+        )
+      }
+      const scope = { worktreeId, groupId, prompt, delivery: promptDelivery }
+      const launchState = useAppStore.getState()
+      const activeWorktreeId = launchState.activeWorktreeId
+      const launchOwner = runtimeEnvironmentIdOrLocalUnlessTwin(launchState, worktreeId)
+      const draftScope = nativeChatLaunchPromptDraftScopeKey(
+        pickerEntry?.worktreeId ?? worktreeId,
+        agent,
+        pickerEntry?.rows[0]?.executionHostId ?? 'local'
+      )
+      const submitted = readNativeChatComposerDraft(draftScope)
+      pendingGjcConsent.current = true
+      return asked
+        .then((chatSessionOptions) => {
+          if (chatSessionOptions === null) {
+            return 'declined' as const
           }
+          const current = useAppStore.getState()
+          if (
+            !mayUseGjcConsent(scope) ||
+            current.activeWorktreeId !== activeWorktreeId ||
+            runtimeEnvironmentIdOrLocalUnlessTwin(current, worktreeId) !== launchOwner ||
+            readNativeChatComposerDraft(draftScope) !== submitted
+          ) {
+            return false
+          }
+          return start({ ...inputs, chatSessionOptions })
         })
-      }
-      if (result.surface.kind === 'local-chat') {
-        onFocusChat?.(result.surface.tabId)
-      } else if (result.surface.kind !== 'local-terminal') {
-        onFocusHostTerminal?.()
-      } else {
-        onFocusTerminal(result.surface.tabId)
-      }
-      // A setup submission waits for actual prompt ownership, not just surface dispatch.
-      return !draft?.prompt || agentLaunchPromptOwnership(result.promptDeliveryResult)
+        .finally(() => {
+          pendingGjcConsent.current = false
+        })
     },
     [
+      agreeToLaunchModel,
+      mayUseGjcConsent,
       worktreeId,
       groupId,
       onFocusTerminal,

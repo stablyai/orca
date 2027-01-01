@@ -12,6 +12,7 @@ export type DataEvent = {
     seq?: number
     rawLength?: number
     transformed?: boolean
+    consumedColorQuery?: true
     /** Legacy v23 name retained for old adapter fixtures. */
     sequenceChars?: number
   }

@@ -6,6 +6,7 @@ export type PtyDataEvent = {
   data: string
   sequenceChars?: number
   transformed?: boolean
+  consumedColorQuery?: true
   seq?: number
   /** The emitting provider already fed this chunk to the runtime through configure().onData. */
   runtimeFed?: true

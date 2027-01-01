@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Keyboard,
   Platform,
@@ -41,11 +41,18 @@ type AlertCardProps = {
   onClose: () => void
   /** False when only a button may answer it. */
   dismissible?: boolean
+  onAfterClose?: () => void
   children: ReactNode
 }
 
 /** A question in the middle of the screen, on iOS's alert: it settles in from slightly large and fades away. */
-export function AlertCard({ visible, onClose, dismissible = true, children }: AlertCardProps) {
+export function AlertCard({
+  visible,
+  onClose,
+  dismissible = true,
+  onAfterClose,
+  children
+}: AlertCardProps) {
   const [mounted, setMounted] = useState(visible)
   if (visible && !mounted) {
     setMounted(true)
@@ -66,6 +73,14 @@ export function AlertCard({ visible, onClose, dismissible = true, children }: Al
     const timer = setTimeout(() => setMounted(false), alertOut.ms)
     return () => clearTimeout(timer)
   }, [visible, mounted, held])
+  const closed = useEffectEvent(() => onAfterClose?.())
+  const wasMounted = useRef(mounted)
+  useEffect(() => {
+    if (wasMounted.current && !mounted) {
+      closed()
+    }
+    wasMounted.current = mounted
+  }, [mounted])
   const host = useBottomDrawerModalHost()
   const holdHost = host?.hold
   useLayoutEffect(() => (holdHost && mounted ? holdHost() : undefined), [holdHost, mounted])
@@ -111,7 +126,7 @@ function MountedAlertCard({
   onClose,
   dismissible,
   children
-}: Required<AlertCardProps> & { held: boolean }) {
+}: Required<Omit<AlertCardProps, 'onAfterClose'>> & { held: boolean }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const window = useWindowDimensions()

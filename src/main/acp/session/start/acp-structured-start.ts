@@ -28,6 +28,8 @@ import { withLostProviderOutcome } from '../../../provider-process/provider-proc
 import { acpRefusedStart } from './acp-startup-outcome'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
+import { isAcpReadySession } from '../children/acp-structured-child'
+import { endExitedAcpRun } from '../children/acp-hosted-session-exit'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 import { ensureAcpUnpooledLoginTracker } from './acp-unpooled-login-tracker'
 import { launchAccountTarget, sharedLaunchAccountKey } from './acp-restart-account'
@@ -101,7 +103,16 @@ export async function startAcpStructuredSession(
         }
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
-            input.events?.observeRootExit?.()
+            const active = children.sessions.get(sessionId)
+            // A ready hosted session still owns the conversation after its ACP connection exits.
+            // Its hosted close must settle pending input; the root-exit gate waits for an end event.
+            if (
+              !connection.leavesSession ||
+              active?.connection !== connection ||
+              !isAcpReadySession(active)
+            ) {
+              input.events?.observeRootExit?.()
+            }
             children.recordExit(sessionId, generation, connection, lost)
           }
         })
@@ -136,7 +147,7 @@ export async function startAcpStructuredSession(
       },
       onExit: (session) => {
         if (session && children.sessions.get(sessionId) === session) {
-          children.finish(session, now())
+          endExitedAcpRun(children, session, now())
         }
       },
       onConnectionLost: (session, error) => children.connectionLost(session, error),

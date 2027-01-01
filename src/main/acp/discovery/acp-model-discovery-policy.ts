@@ -172,6 +172,8 @@ export type AcpSessionModelDiscovery = {
   /** A session in the chat's folder still reports the commands that chat gets, so a resting chat
    *  reads them there (current clients ask when a `/` menu opens). */
   listsCommandsInChatFolder?: true
+  /** Waits for any private instructions temporarily placed in the command scan's folder. */
+  aroundCommandSessionOpen?: (cwd: string) => Promise<() => Promise<void>>
   /** Whether this release answers a new session only after every provider listed its models. */
   waitsForEveryProvider?(version: string): boolean
 }

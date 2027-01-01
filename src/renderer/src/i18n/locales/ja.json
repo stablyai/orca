@@ -1813,6 +1813,7 @@
         "remoteSsh": "SSH 経由の {{host}} 上にあります。{{bot}} はこのコンピュータで動作しているため、まだ読み込めません。",
         "claudeOnly": "Claude のみ",
         "notClaude": "Claude 対象外",
+        "notGajaeCode": "Gajae Code 対象外",
         "own": "{{bot}} 自身のスキル",
         "ownNone": "自身のスキルはまだありません。",
         "ownShort": "自身のスキル",
@@ -3213,7 +3214,8 @@
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         }
       },
       "remotePairingCopy": {
@@ -3270,7 +3272,7 @@
             "new": {
               "tab": {
                 "11cce5cc77": "新規ターミナルで {{value0}} を起動できませんでした。",
-                "a5a1f7033f": "{{value0}} は送信されませんでした。Agent の準備ができたら、それを貼り付けてください。",
+                "a5a1f7033f": "{{value0}} は送信されませんでした。再度貼り付ける前にターミナルを確認してください。",
                 "agentExited": "プロンプトを送信する前に Agent が終了しました。"
               }
             }
@@ -24834,6 +24836,11 @@
         "website": "{{agent}} のウェブサイトを開きます。",
         "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
         "checkCommand": "設定 › Agent の「コマンド」を確認してください"
+      },
+      "agentDefaultModel": {
+        "title": "{{model}} を使用しますか?",
+        "body": "Gajae Code は、このモデルを今後の新しいチャットとターミナルのデフォルトとして保存します。現在のデフォルトプリセットがオフになる場合があります。",
+        "action": "モデルを使用"
       }
     },
     "tab": {
@@ -37056,6 +37063,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "コマンドをコピーしました",
     "commandNotCopied": "コマンドをコピーできませんでした",
     "copyCommand": "コピー",

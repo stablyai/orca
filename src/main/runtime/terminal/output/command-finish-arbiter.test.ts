@@ -115,6 +115,17 @@ describe('an OSC 133;D in a pane with an agent', () => {
   })
 })
 
+it('keeps GJC screen activity from a 133;C read that settles a held finish', () => {
+  const record: TerminalCommandPaintRecord = { launchCommandAgent: 'gajae-code' }
+  observeTerminalCommandPaint(record, `${START}gjc`, 'gjc', 1_000)
+  expect(observeTerminalCommandPaint(record, `READY${FINISH}`, 'READY', 2_000).finishHeld).toBe(
+    true
+  )
+  const marks = observeTerminalCommandPaint(record, `${START}screen`, 'screen', 3_000, 'other')
+  expect(marks.heldFinishStarted).toBe(true)
+  expect(record.commandPaint?.hasQuietGjcScreen(4_000, 1_000)).toBe(true)
+})
+
 describe('a finish the tracker reads late, from an earlier turn', () => {
   it("never settles the agent's newer mark held by command paint", async () => {
     const { record, arbiter, settle } = devinPane()

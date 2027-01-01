@@ -8,6 +8,8 @@ export type StructuredAgentSessionCreateOptions = {
   /** In-process callers may reject background work after preparation without taking its slot;
    *  awaited right before the opening message, and a throw sends nothing. */
   beforeFirstMessage?: () => void | Promise<void>
+  /** Runtime-only, called for the original create after admission; never for a receipt replay. */
+  beforeFounding?: () => void
   /** Asked synchronously after the last await, right before the new chat is registered and its
    *  delivery woken; false withdraws the opening message, which then never reaches the agent. */
   beforeDelivery?: () => boolean

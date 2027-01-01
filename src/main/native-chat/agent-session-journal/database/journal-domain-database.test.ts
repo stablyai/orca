@@ -23,7 +23,13 @@ import {
 import { openJournalDatabase, runJournalTransaction } from './journal-database'
 import { openJournalLegacySource } from './journal-legacy-source'
 import { journalDatabasePath, journalDomainDatabasePath } from './journal-host-database'
-import { insertJournalRow, publishJournalSessionEpoch } from '../durable-rows/journal-row-table'
+import { journalRowSchemaVersion } from '#shared/agent-session/journal/agent-session-journal-types'
+import { parseJournalRow, type JournalItemRow } from '../durable-rows/journal-row-schema'
+import {
+  insertJournalRow,
+  publishJournalSessionEpoch,
+  readJournalRowsAfter
+} from '../durable-rows/journal-row-table'
 import { journalSqlRetryRows } from '../legacy-retirement/journal-sql-retry-rows.test-fixture'
 import { prepareJournalDomainImport } from '../journal-domain-import'
 import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
@@ -404,6 +410,50 @@ it.each([1, 100])(
     expect(hash(filename)).toBe(before)
   }
 )
+
+it('reloads a saved goal Stop recovery and refuses malformed or newer recovery fields', () => {
+  const filename = journalDatabasePath(directory())
+  const recovery = {
+    id: '6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f',
+    fence: 7,
+    evidence: { goalId: 'fixture-goal', hostStamp: 'a'.repeat(64) }
+  }
+  const row: JournalItemRow = {
+    v: journalRowSchemaVersion([]),
+    epoch: 'epoch',
+    seq: 1,
+    fence: 7,
+    ts: 1,
+    kind: 'item',
+    itemId: 'goal-stop-recovery',
+    revision: 1,
+    body: { kind: 'status', text: 'Stop needs confirmation', goalStopRecovery: recovery }
+  }
+  const { db } = openJournalDatabase(filename)
+  try {
+    publishJournalSessionEpoch(db, { sessionId: 'chat', workspaceId: 'workspace' }, row.epoch)
+    insertJournalRow(db, 'chat', row)
+    for (const goalStopRecovery of [
+      { ...recovery, id: 'not-a-uuid' },
+      { ...recovery, evidence: { ...recovery.evidence, hostStamp: 'truncated' } },
+      { ...recovery, extra: true }
+    ]) {
+      const body = { ...row.body, goalStopRecovery }
+      expect(() => insertJournalRow(db, 'chat', { ...row, seq: 2, body })).toThrow(
+        expect.objectContaining({ code: 'journal_row_rejected' })
+      )
+    }
+  } finally {
+    db.close()
+  }
+
+  const reader = new Database(filename, { readonly: true, fileMustExist: true })
+  cleanup.push(() => reader.close())
+  const rows = readJournalRowsAfter(reader, 'chat', row.epoch, 0)
+  expect(rows.map(({ rowJson }) => parseJournalRow(rowJson))).toEqual([
+    { ok: true, row: expect.objectContaining({ itemId: 'goal-stop-recovery', body: row.body }) }
+  ])
+})
 
 it('upgrades a minimal populated version-3 source read-only and converts its transcript', async () => {
   const root = directory()

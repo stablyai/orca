@@ -6,6 +6,7 @@ export type DaemonPtyRouterDataEvent = {
   data: string
   sequenceChars?: number
   transformed?: boolean
+  consumedColorQuery?: true
   seq?: number
 }
 

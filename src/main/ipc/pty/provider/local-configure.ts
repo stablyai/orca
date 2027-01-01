@@ -219,13 +219,14 @@ export function configureLocalPtyProvider(args: {
         ...(cause ? { cause } : {})
       })
     },
-    onData: (id, data, timestamp, sequenceChars, transformed) =>
+    onData: (id, data, timestamp, sequenceChars, transformed, consumedColorQuery) =>
       runtime?.parts.ingestion.onPtyData(
         id,
         data,
         timestamp,
         sequenceChars ?? data.length,
-        transformed
+        transformed,
+        consumedColorQuery
       )
   })
 }

@@ -25,6 +25,7 @@ import {
 import { AgentLaunchModelButton } from './AgentLaunchModelButton'
 import { agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
 import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
+import type { AgentLaunchAnswer } from './launch-prompt/AgentLaunchPromptComposer'
 
 const loadPromptComposer = () => import('./launch-prompt/AgentLaunchPromptComposer')
 const AgentLaunchPromptComposer = lazy(() =>
@@ -109,7 +110,7 @@ export function AgentLaunchCard({
   disabled?: boolean
   terminalBlocked?: boolean
   onDraftChange: (draft: AgentPickerDraft) => void
-  onUse: (draft: AgentPickerDraft) => boolean | void | Promise<boolean>
+  onUse: (draft: AgentPickerDraft) => AgentLaunchAnswer
 }): React.JSX.Element {
   const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const enterAction = (event: React.KeyboardEvent) =>

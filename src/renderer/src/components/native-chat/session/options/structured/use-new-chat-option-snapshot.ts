@@ -25,8 +25,6 @@ import {
   structuredAgentSessionOptionView,
   structuredAgentSessionShownSnapshot
 } from '#shared/agent-session/options/view/structured-agent-session-option-view'
-
-import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 
 type LaunchSeedSettings = Parameters<typeof structuredLaunchSeedOptions>[0]
@@ -44,16 +42,14 @@ function createLaunchSeedSelector(agent: string | null) {
 }
 
 /** What a new chat shows. Its create replaces the saved selection once a pick names a model, so the picks alone count then. */
-function newChatOptionDescriptors(
+function newChatOptionView(
   state: StructuredAgentSessionOptionState,
   seed: Readonly<Record<string, string>> | undefined,
   picks: Readonly<Record<string, string>> | undefined
-): SessionOptionDescriptor[] {
-  return structuredAgentSessionShownSnapshot(
-    picks?.model
-      ? structuredAgentSessionOptionView(state, seed, {}, picks)
-      : structuredAgentSessionOptionView(state, seed, picks ?? {})
-  )
+): StructuredAgentSessionOptionState {
+  return picks?.model
+    ? structuredAgentSessionOptionView(state, seed, {}, picks)
+    : structuredAgentSessionOptionView(state, seed, picks ?? {})
 }
 
 /** The model and options a chat that has no session yet would start with, from its host's listing. */
@@ -238,19 +234,24 @@ export function useNewChatOptionSnapshot({
     )
   }, [agent, currentCatalog, demand, demandedModel, key, seed, shown, target, worktree, worktreeId])
   const state = currentCatalog ?? seed
+  const optionView = useMemo(
+    () => (state ? newChatOptionView(state, launchSeed, picks) : null),
+    [launchSeed, picks, state]
+  )
   const snapshot = useMemo(
     () =>
-      state
-        ? newChatOptionDescriptors(state, launchSeed, picks).map((option) => ({
+      optionView
+        ? structuredAgentSessionShownSnapshot(optionView).map((option) => ({
             ...option,
             settable: option.settable && !locked
           }))
         : [],
-    [locked, launchSeed, picks, state]
+    [locked, optionView]
   )
   const demandModelCatalog = useCallback(() => setDemand((count) => count + 1), [])
   return {
     target,
+    optionView,
     snapshot,
     demandModelCatalog,
     launchSeed,

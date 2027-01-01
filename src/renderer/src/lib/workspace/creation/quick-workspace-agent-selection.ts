@@ -17,6 +17,7 @@ import {
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import type { AgentLaunchInputViews } from '#shared/agent-launch/choices/agent-launch-choices'
 
 type ComposerFolderTarget = 'project-group' | 'folder-repo' | null
 
@@ -92,11 +93,16 @@ export function customAgentLaunchInputs(draft: AgentPickerDraft | undefined) {
   }
 }
 
+export type QuickWorkspacePickerInputs = {
+  launchInputs?: AgentLaunchInputViews
+  legacyLaunchInputs?: AgentLaunchInputViews
+}
+
 export function quickWorkspacePickerInputs(
   draft: AgentPickerDraft | undefined,
   entry: AgentPickerEntry | undefined,
   executionHostId: ExecutionHostId | undefined
-) {
+): QuickWorkspacePickerInputs {
   if (!draft) {
     return {}
   }

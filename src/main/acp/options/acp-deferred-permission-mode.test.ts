@@ -3,7 +3,10 @@ import { HERMES_LAUNCH_SPEC } from '../../hermes/hermes-acp-launch-spec'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { acpLaunchPermission } from '../launch/acp-launch-permission-modes'
 import { AcpAgentError } from '../transport/acp-errors'
-import { applyAcpPermissionModeWithDeferral } from './acp-deferred-permission-mode'
+import {
+  acpPermissionModeRequiresAcquisition,
+  applyAcpPermissionModeWithDeferral
+} from './acp-deferred-permission-mode'
 import {
   acpModeTakesLive,
   acpRunningPermission,
@@ -143,6 +146,23 @@ describe('deferred ACP permission mode lifecycle', () => {
     expect(fake.writes).toEqual([])
     expect(acpRunningPermission(fake.session)).toBe('ask')
     expect(fake.session.permission).toBe('ask')
+  })
+
+  it('requires a fresh process for Own settings on an ask-pinned session', () => {
+    const fake = makeFakeSession('ask')
+    Object.assign(fake.session, {
+      askPinned: true,
+      permission: 'own',
+      turns: { running: false }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake session carries the fields read by the acquisition check.
+    const session = fake.session as never as Parameters<
+      typeof acpPermissionModeRequiresAcquisition
+    >[0]
+    expect(acpPermissionModeRequiresAcquisition(session, 'own')).toBe(true)
+    fake.session.permission = 'ask'
+    expect(acpPermissionModeRequiresAcquisition(session, 'own')).toBe(true)
+    expect(acpPermissionModeRequiresAcquisition(session, 'ask')).toBe(false)
   })
 
   it('never restores full-access command approval when a stricter pick supersedes an in-flight write', async () => {

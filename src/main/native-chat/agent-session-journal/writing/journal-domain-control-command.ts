@@ -25,7 +25,7 @@ import { assertJournalFence } from './journal-write-guards'
 import type { JournalDomainSubmissionCommit } from '../submissions/journal-domain-submission-records'
 import type { JournalDomainInputCoordinate } from '../input-order/journal-domain-input-commit'
 import { applyJournalDomainInputRecovery } from '../input-order/journal-domain-input-recovery'
-import { withdrawStopTakenBackReplies } from '../connector-replies/journal-connector-stop-withdrawal'
+import { settleStopTakenBackQueuedSends } from '../connector-replies/journal-connector-stop-withdrawal'
 import { applyJournalDomainItem } from '../items/journal-domain-item'
 import { observeJournalDomainInputStop } from '../input-order/journal-domain-input-ends'
 import { writeJournalDomainQueueReopenMark } from '../queued-messages/journal-domain-queue-reopen-mark'
@@ -223,7 +223,7 @@ function acceptStop(
     result,
     write: (sequence) => {
       writeStop(db, target, sequence, operation.fence, event)
-      const cards = withdrawStopTakenBackReplies(db, target, withdrawn, savedAt, {
+      const cards = settleStopTakenBackQueuedSends(db, target, withdrawn, savedAt, {
         covers: operation.coversConnectorFollowUps === true
       })
       cards.push(...queueWaitingPersonalSteers(db, target))

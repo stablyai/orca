@@ -18,6 +18,7 @@ function withDefaults(input: BundledSkillServiceInput): BundledSkillExecuteInput
   return {
     destination: input.destination,
     agents: input.agents,
+    explicitAgents: input.explicitAgents,
     providerRootOverrides: input.providerRootOverrides,
     names: input.names,
     force: input.force,
@@ -50,6 +51,7 @@ export async function autoUpdateInstalledBundledSkills(
   return autoUpdateBundledSkills({
     destination: input.destination,
     agents: input.agents,
+    explicitAgents: input.explicitAgents,
     providerRootOverrides: input.providerRootOverrides,
     names: input.names,
     force: input.force,

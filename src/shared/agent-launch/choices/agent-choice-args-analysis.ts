@@ -14,6 +14,7 @@ import {
 } from './agent-choice-args-reading'
 import { matchChoiceForm } from './agent-choice-form-match'
 import { readChoiceSettingsForms, type ChoiceSettingsForms } from './agent-choice-settings-forms'
+import { findOptionOccurrence } from '../../cli/command-option-occurrence'
 
 export type { ChoiceOccurrence } from './agent-launch-choices'
 
@@ -24,10 +25,21 @@ export function analyzeChoiceArgs(
   grammars: readonly AgentStartupShell[],
   generatedCarriers: readonly ChoiceOccurrence[] = []
 ) {
-  const forms = agentChoiceCliForms(agent)
+  let forms = agentChoiceCliForms(agent)
   const source = { agent, text, grammars, inventory: permissionOptionInventory(agent) }
   const readings = grammars.map((shell) => readChoiceArgs(source, shell))
   const settings = readChoiceSettingsForms(agent, forms, readings)
+  if (
+    agent === 'gajae-code' &&
+    readings.some(
+      (reading) =>
+        reading && findOptionOccurrence(reading.parsed.tokens, ['--default', '--provider'], true)
+    )
+  ) {
+    // These switches change what a GJC selector does; keep the recipe in Arguments.
+    settings.opaqueKeys.add('model')
+    forms = forms.filter(({ key }) => key !== 'model')
+  }
   return {
     occurrences: readings.every((reading) => reading !== null)
       ? choiceOccurrences(source, readings, forms, settings, generatedCarriers)

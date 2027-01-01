@@ -2,6 +2,7 @@ import { collectExplicitAgentTitleEvidence, observerFrameStart } from './agent-t
 import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
+import { isGajaeCodeTerminalTitle } from './providers/gajae-code-terminal-title'
 import {
   AGY_AGENT_NAME_RE,
   DROID_AGENT_NAME_RE,
@@ -9,7 +10,11 @@ import {
   titleHasAgentName
 } from './agent-name-token-match'
 import { containsAgentSpinnerGlyph } from './agent-title-glyphs'
-import { isCursorAgentTitle, isGeminiTerminalTitle } from './agent-title-core'
+import {
+  hasExplicitLeadingClaudeIdentity,
+  isCursorAgentTitle,
+  isGeminiTerminalTitle
+} from './agent-title-core'
 import { isDshTerminalTitle } from './providers/dsh-terminal-title'
 import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
 
@@ -69,15 +74,7 @@ function computeIsClaudeAgent(title: string): boolean {
     return !isCursorAgentTitle(title) && !lower.includes('openclaude')
   }
   // Permission titles can omit status prefixes; token boundaries exclude claude-scratch paths and task mentions.
-  const trimmedTitle = title.trimStart()
-  if (
-    trimmedTitle.toLowerCase().startsWith('claude') &&
-    titleHasAgentName(trimmedTitle, 'claude')
-  ) {
-    return true
-  }
-
-  return false
+  return hasExplicitLeadingClaudeIdentity(title)
 }
 
 /** Pure in `title` — memoized so repeated selector reads skip the regex ladder. */
@@ -90,6 +87,10 @@ function isClaudeManagementTitle(title: string): boolean {
 function computeAgentLabel(title: string): string | null {
   if (isClaudeManagementTitle(title)) {
     return null
+  }
+  // An explicit outer GJC header owns wrapped task text before wrapper-aware identities.
+  if (isGajaeCodeTerminalTitle(title)) {
+    return 'Gajae Code'
   }
   // The native OpenCode marker owns the whole title; names/glyphs in its session text cannot rebrand it.
   if (isOpenCodeNativeTitle(title)) {
@@ -134,6 +135,9 @@ function computeAgentLabel(title: string): string | null {
   // Pi working titles use braille too; check Pi before Claude’s fallback.
   if (isPiAgentTitle(title)) {
     return 'Pi'
+  }
+  if (hasExplicitLeadingClaudeIdentity(title)) {
+    return 'Claude Code'
   }
   // Prefer explicit agent tokens over Claude’s generic spinner; token boundaries exclude similarly named workspace paths.
   if (titleHasAgentName(title, 'codex')) {
@@ -212,6 +216,7 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   Devin: 'devin',
   ZCode: 'zcode',
   Jcode: 'jcode',
+  'Gajae Code': 'gajae-code',
   Antigravity: 'antigravity',
   OpenCode: 'opencode',
   'OpenCode 2': 'opencode2',

@@ -8,9 +8,13 @@ import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { withStoppedHistory } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../journal-domain-submission-admission'
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
+import { applyJournalDomainDispatchCommand } from '../dispatch/journal-domain-dispatch-command'
+import { applyJournalDomainControlCommand } from '../writing/journal-domain-control-command'
 import {
   applyJournalDomainInputRecovery,
   type JournalDomainInputRecoveryOperation
@@ -28,6 +32,7 @@ import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-i
 import { insertJournalDomainQueueRow, journalDomainQueueRow } from '../journal-domain-queue-rows'
 import { ensureAgentSessionAttachmentClaimTables } from '../../agent-session-attachments/agent-session-attachment-claims'
 import { applyJournalDomainGenerationSettlement } from '../item-lifecycle/journal-domain-generation-settlement'
+import { ensureJournalConnectorRepliesSchema } from '../connector-replies/journal-connector-replies-schema'
 import type { JournalWriterOperation } from '../writing/journal-writer-command'
 import type { ResolveDispatchInput } from '../journal-store-contracts'
 
@@ -42,7 +47,7 @@ const message = (text: string): AgentJournalMessageItem => ({
 })
 const failure = agentSessionFailureWords({ kind: 'notSignedIn' }, { surface: 'rejection' })
 
-function fixture() {
+function fixture(agent: 'codex' | 'gajae-code' = 'codex') {
   const directory = mkdtempSync(join(tmpdir(), 'orca-domain-input-recovery-'))
   const filename = join(directory, 'journal.sqlite')
   let db = new Database(filename)
@@ -59,8 +64,8 @@ function fixture() {
       sessionId: 'chat',
       workspaceId: 'workspace',
       hostId: 'host',
-      agent: 'codex',
-      providerHandle: codexProviderHandle('thread')
+      agent,
+      providerHandle: agent === 'codex' ? codexProviderHandle('thread') : null
     }
   }
   const transaction = <T>(run: () => T): T => {
@@ -592,4 +597,171 @@ it('preserves the failing agent on a notSignedIn rejection across journal SQLite
     kind: 'notSignedIn',
     agent: 'antigravity'
   })
+})
+
+it('returns a direct send proven unsent to a waiting card instead of losing it', () => {
+  const f = fixture()
+  f.admit('direct')
+  f.dispatch({
+    clientMessageId: 'direct',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  const rejected = agentSessionFailureWords(
+    agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
+    { surface: 'rejection' }
+  )
+  const result = f.transaction(() =>
+    applyJournalDomainDispatch(
+      f.db,
+      target,
+      {
+        kind: 'late-dispatch',
+        input: {
+          clientMessageId: 'direct',
+          fence: 1,
+          state: 'rejected',
+          unrun: true,
+          requeueUnrun: true,
+          ...rejected
+        }
+      },
+      now + 40
+    )
+  )
+  expect(result.cards.map((card) => card.messageId)).toEqual(['direct'])
+  expect(f.card('direct')).toMatchObject({
+    state: 'waiting',
+    deliveryMode: 'queue',
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'direct' }] }
+  })
+  expect(f.attempt('direct')?.submission).toMatchObject({
+    dispatchState: 'rejected',
+    keptAsQueuedMessageId: 'direct',
+    rejection: { kind: 'cancelled', neverReachedAgent: true }
+  })
+})
+
+it('sends a direct message kept as a card at quit once after restart, without stopped history ahead of it', () => {
+  const f = fixture()
+  const body = message('SAY: MSG')
+  f.admit('direct', { body })
+  f.dispatch({
+    clientMessageId: 'direct',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  const rejected = agentSessionFailureWords(
+    agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
+    { surface: 'rejection' }
+  )
+  f.transaction(() =>
+    applyJournalDomainDispatch(
+      f.db,
+      target,
+      {
+        kind: 'late-dispatch',
+        input: {
+          clientMessageId: 'direct',
+          fence: 1,
+          state: 'rejected',
+          unrun: true,
+          requeueUnrun: true,
+          ...rejected
+        }
+      },
+      now + 40
+    )
+  )
+  f.restart()
+  f.admit('resend', { body }, { messageId: 'direct', expect: 'waiting' })
+  const handover = f.transaction(() =>
+    applyJournalDomainDispatchCommand(
+      f.db,
+      target,
+      {
+        kind: 'handover',
+        input: { clientMessageId: 'resend', fence: 1, turnScope: { kind: 'thread' }, body }
+      },
+      now + 50
+    )
+  )
+  const carried =
+    handover.value && typeof handover.value === 'object' && 'carried' in handover.value
+      ? handover.value.carried
+      : undefined
+  const outgoing = carried ? withStoppedHistory(body, carried.messages) : body
+  expect(outgoing.blocks).toEqual([{ type: 'text', text: 'SAY: MSG' }])
+})
+
+it('withdraws a covered connector card rejected after a Stop instead of returning it', () => {
+  const f = fixture('gajae-code')
+  ensureJournalConnectorRepliesSchema(f.db)
+  const body: AgentJournalMessageItem = { ...message('connector draft'), origin: 'connector' }
+  f.seed('connector-card', body)
+  f.db
+    .prepare(
+      `INSERT INTO journal_connector_replies
+       (account,delivery_id,source,external_id,session_id,epoch,message_id,queued)
+       VALUES('acct','delivery-1','slack','slack:1','chat','epoch','connector-card',0)`
+    )
+    .run()
+  f.admit('connector-attempt', { body }, { messageId: 'connector-card', expect: 'waiting' })
+  f.dispatch({
+    clientMessageId: 'connector-attempt',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  f.transaction(() =>
+    applyJournalDomainControlCommand(
+      f.db,
+      target,
+      {
+        kind: 'stop-accept',
+        event: { reason: 'user-stop' },
+        fence: 1,
+        liveTurnId: null,
+        coversConnectorFollowUps: true
+      },
+      {},
+      now + 30
+    )
+  )
+  expect(f.card('connector-card')).toMatchObject({ state: 'dispatched' })
+  expect(
+    f.db
+      .prepare(
+        `SELECT stop_covers_at FROM journal_connector_replies WHERE delivery_id='delivery-1'`
+      )
+      .get()
+  ).toMatchObject({ stop_covers_at: expect.any(Number) })
+  const rejected = agentSessionFailureWords(
+    agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
+    { surface: 'rejection' }
+  )
+  f.transaction(() =>
+    applyJournalDomainDispatch(
+      f.db,
+      target,
+      {
+        kind: 'late-dispatch',
+        input: {
+          clientMessageId: 'connector-attempt',
+          fence: 1,
+          state: 'rejected',
+          unrun: true,
+          ...rejected
+        }
+      },
+      now + 40
+    )
+  )
+  expect(f.card('connector-card')).toMatchObject({ state: 'withdrawn', holdReason: null })
+  const reply = f.db
+    .prepare(`SELECT outcome FROM journal_connector_replies WHERE delivery_id='delivery-1'`)
+    .get()
+  expect(reply).toMatchObject({ outcome: 'withdrawn' })
 })
