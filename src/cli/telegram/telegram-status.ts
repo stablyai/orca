@@ -68,12 +68,14 @@ export const telegramStatus: CommandHandler = async ({ flags, client, json }) =>
     )
   }
   printResult({ ...response, result: status.data }, json, (data) => {
-    const history = [
-      ...data.recentTransitions.map((t) => `${t.at}  ${t.from} -> ${t.to}`),
-      ...data.recentApiErrors.map(
-        (e) => `${e.at}  ${e.method}  ${e.kind}${e.httpStatus ? ` (HTTP ${e.httpStatus})` : ''}`
+    // Keep the poller's order within each list when several entries share a millisecond.
+    const history = [...data.recentTransitions, ...data.recentApiErrors]
+      .sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+      .map((entry) =>
+        'from' in entry
+          ? `${entry.at}  ${entry.from} -> ${entry.to}`
+          : `${entry.at}  ${entry.method}  ${entry.kind}${entry.httpStatus ? ` (HTTP ${entry.httpStatus})` : ''}`
       )
-    ]
-    return [`Telegram ${data.maskedBotId}: ${data.pollState}`, ...history.sort()].join('\n')
+    return [`Telegram ${data.maskedBotId}: ${data.pollState}`, ...history].join('\n')
   })
 }
