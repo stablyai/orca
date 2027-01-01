@@ -1,4 +1,8 @@
-import { assertSettingsWriteAllowed, isPairedDesktopPerson } from './settings-write-access'
+import {
+  assertSettingsWriteAllowed,
+  CHANGE_AGENT_LAUNCH,
+  isPairedDesktopPerson
+} from './settings-write-access'
 import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
@@ -23,7 +27,6 @@ import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-ses
 import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { omitChatNamingForNonDesktopCaller } from '../../../client/settings/runtime-client-settings-shape'
 import { requirePersonInteractionCaller } from '../structured-sessions/conversation/structured-agent-session-prompt-response'
-import { CHANGE_AGENT_LAUNCH } from './settings-write-access'
 import {
   NativeChatSessionOptionsMutation,
   PRBotAuthorOverrideUpdate,
