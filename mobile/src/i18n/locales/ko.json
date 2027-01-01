@@ -539,7 +539,6 @@
         "notConnected": "연결되지 않았음",
         "declined": "거절됨",
         "waitingOn": "{{computer}}에서 승인 대기 중",
-        "couldNotReach": "{{name}}에 연결하지 못했습니다",
         "waiting": "답변 대기 중"
       },
       "offer": {
@@ -2532,6 +2531,7 @@
       },
       "botRequest": {
         "asked": "질문 대상",
+        "answered": "답변함",
         "handedTo": "인계 대상"
       },
       "clientAsk": {

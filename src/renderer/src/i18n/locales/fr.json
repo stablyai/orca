@@ -24938,6 +24938,7 @@
       "botRequest": {
         "notSentTo": "Non envoyé à",
         "asked": "Demandé à",
+        "answered": "a répondu",
         "handedTo": "Confié à",
         "paused": "{{bot}} est en pause.",
         "botsOff": "Les bots sont désactivés.",
@@ -25431,7 +25432,7 @@
         "notConnected": "N’était pas connecté",
         "pairedComputer": "Ordinateur appairé",
         "waitingForYou": "En attente de votre réponse",
-        "waitingOn": "En attente d’approbation sur {{computer}}"
+        "waitingForApproval": "En attente d’approbation"
       },
       "dock": {
         "label": "Zone de message et demandes"

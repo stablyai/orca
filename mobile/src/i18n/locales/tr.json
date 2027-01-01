@@ -1326,7 +1326,6 @@
         "notConnected": "Bağlı değildi",
         "declined": "Reddedildi",
         "waitingOn": "{{computer}} üzerinde onay bekleniyor",
-        "couldNotReach": "{{name}} ile iletişim kurulamadı",
         "waiting": "Yanıt bekleniyor"
       },
       "offer": {
@@ -2448,6 +2447,7 @@
       },
       "botRequest": {
         "asked": "Soru yöneltilen:",
+        "answered": "yanıtladı",
         "handedTo": "Devredilen:"
       },
       "clientAsk": {

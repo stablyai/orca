@@ -23895,6 +23895,7 @@
       "botRequest": {
         "notSentTo": "未送信の依頼先",
         "asked": "質問先",
+        "answered": "が回答",
         "handedTo": "引き継ぎ先",
         "paused": "{{bot}} は一時停止中です。",
         "botsOff": "ボットはオフです。",
@@ -24499,7 +24500,7 @@
         "notConnected": "接続されていませんでした",
         "pairedComputer": "ペアリング済みのコンピュータ",
         "waitingForYou": "あなたの操作待ち",
-        "waitingOn": "{{computer}} での承認を待っています"
+        "waitingForApproval": "承認を待っています"
       },
       "automationSaved": {
         "resultsInRuns": "結果は各実行内",

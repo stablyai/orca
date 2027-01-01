@@ -26908,7 +26908,7 @@
         "notConnected": "Não estava conectado",
         "pairedComputer": "Computador pareado",
         "waitingForYou": "Aguardando você",
-        "waitingOn": "Aguardando aprovação em {{computer}}"
+        "waitingForApproval": "Aguardando aprovação"
       },
       "editDeliveryNotice": "Editar",
       "explicitChatWslAddHost": "O bate-papo não está disponível em uma pasta WSL aberta no Windows. Adicione a distribuição como um host WSL (Adicionar um projeto → Adicionar host remoto → Adicionar distribuição WSL) para conversar lá ou abra o agente em um terminal.",
@@ -27281,6 +27281,7 @@
       "botRequest": {
         "notSentTo": "Não enviado para",
         "asked": "Pergunta para",
+        "answered": "respondeu",
         "handedTo": "Passado para",
         "paused": "{{bot}} está pausado.",
         "botsOff": "Os bots estão desativados.",

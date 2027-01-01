@@ -1297,7 +1297,6 @@
         "notConnected": "No estaba conectado",
         "declined": "Rechazada",
         "waitingOn": "Esperando aprobación en {{computer}}",
-        "couldNotReach": "No se pudo conectar con {{name}}",
         "waiting": "Esperando una respuesta"
       },
       "offer": {
@@ -2611,6 +2610,7 @@
       },
       "botRequest": {
         "asked": "Le preguntó a",
+        "answered": "respondió",
         "handedTo": "Se lo pasó a"
       },
       "clientAsk": {

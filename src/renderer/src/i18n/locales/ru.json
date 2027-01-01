@@ -26517,7 +26517,7 @@
         "notConnected": "Не был подключён",
         "pairedComputer": "Сопряжённый компьютер",
         "waitingForYou": "Ждёт вас",
-        "waitingOn": "Ожидание подтверждения: {{computer}}"
+        "waitingForApproval": "Ожидание подтверждения"
       },
       "dock": {
         "label": "Поле сообщения и запросы"
@@ -26762,6 +26762,7 @@
       "botRequest": {
         "notSentTo": "Не отправлено боту",
         "asked": "Вопрос боту",
+        "answered": "ответил(а)",
         "handedTo": "Передано боту",
         "paused": "{{bot}} приостановлен.",
         "botsOff": "Боты выключены.",

@@ -25653,7 +25653,7 @@
         "notConnected": "未連線",
         "pairedComputer": "已配對的電腦",
         "waitingForYou": "等待你處理",
-        "waitingOn": "正在等待 {{computer}} 核准"
+        "waitingForApproval": "正在等待核准"
       },
       "dock": {
         "label": "訊息框和提示"
@@ -25878,6 +25878,7 @@
       "botRequest": {
         "notSentTo": "未傳送給",
         "asked": "已詢問",
+        "answered": "已回答",
         "handedTo": "已交給",
         "paused": "{{bot}} 已暫停。",
         "botsOff": "Bots 已關閉。",

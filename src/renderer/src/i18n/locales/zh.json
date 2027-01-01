@@ -23733,6 +23733,7 @@
       "botRequest": {
         "notSentTo": "未发送给",
         "asked": "已询问",
+        "answered": "已回答",
         "handedTo": "已交给",
         "paused": "{{bot}} 已暂停",
         "botsOff": "Bots 已关闭",
@@ -24457,7 +24458,7 @@
         "notConnected": "未连接",
         "pairedComputer": "已配对的计算机",
         "waitingForYou": "等待你处理",
-        "waitingOn": "正在等待 {{computer}} 上的批准"
+        "waitingForApproval": "正在等待批准"
       },
       "automationSaved": {
         "resultsInRuns": "结果留在每次运行中",

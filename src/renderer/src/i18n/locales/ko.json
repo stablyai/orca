@@ -23881,6 +23881,7 @@
       "botRequest": {
         "notSentTo": "전달되지 않은 대상",
         "asked": "질문 대상",
+        "answered": "답변함",
         "handedTo": "인계 대상",
         "paused": "{{bot}}이(가) 일시 중지되었습니다.",
         "botsOff": "봇이 꺼져 있습니다.",
@@ -24366,7 +24367,7 @@
         "notConnected": "연결되지 않았음",
         "pairedComputer": "페어링된 컴퓨터",
         "waitingForYou": "내 승인 대기 중",
-        "waitingOn": "{{computer}}에서 승인 대기 중"
+        "waitingForApproval": "승인 대기 중"
       },
       "dock": {
         "label": "메시지 상자와 프롬프트"

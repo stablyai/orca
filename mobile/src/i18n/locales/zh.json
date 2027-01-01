@@ -1300,7 +1300,6 @@
         "notConnected": "未连接",
         "declined": "已拒绝",
         "waitingOn": "正在等待 {{computer}} 上的批准",
-        "couldNotReach": "无法连接到 {{name}}",
         "waiting": "正在等待回复"
       },
       "offer": {
@@ -2468,6 +2467,7 @@
       },
       "botRequest": {
         "asked": "已询问",
+        "answered": "已回答",
         "handedTo": "已交给"
       },
       "clientAsk": {

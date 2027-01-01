@@ -25293,6 +25293,7 @@
       "botRequest": {
         "notSentTo": "Not sent to",
         "asked": "Asked",
+        "answered": "answered",
         "handedTo": "Handed to",
         "paused": "{{bot}} is paused.",
         "botsOff": "Bots are off.",
@@ -25862,7 +25863,7 @@
         "notConnected": "Wasn’t connected",
         "pairedComputer": "Paired computer",
         "waitingForYou": "Waiting for you",
-        "waitingOn": "Waiting for approval on {{computer}}"
+        "waitingForApproval": "Waiting for approval"
       },
       "dock": {
         "label": "Message box and prompts"

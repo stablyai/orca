@@ -1256,7 +1256,6 @@
         "notConnected": "未連線",
         "declined": "已拒絕",
         "waitingOn": "正在等待 {{computer}} 上的核准",
-        "couldNotReach": "無法聯絡 {{name}}",
         "waiting": "等待回覆"
       },
       "offer": {
@@ -2468,6 +2467,7 @@
       },
       "botRequest": {
         "asked": "已詢問",
+        "answered": "已回答",
         "handedTo": "已交給"
       },
       "clientAsk": {

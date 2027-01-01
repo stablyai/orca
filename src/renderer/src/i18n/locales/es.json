@@ -24154,6 +24154,7 @@
       "botRequest": {
         "notSentTo": "No enviado a",
         "asked": "Le preguntó a",
+        "answered": "respondió",
         "handedTo": "Se lo pasó a",
         "paused": "{{bot}} está en pausa.",
         "botsOff": "Los bots están desactivados.",
@@ -24647,7 +24648,7 @@
         "notConnected": "No estaba conectado",
         "pairedComputer": "Equipo emparejado",
         "waitingForYou": "Esperándote",
-        "waitingOn": "Esperando aprobación en {{computer}}"
+        "waitingForApproval": "Esperando aprobación"
       },
       "dock": {
         "label": "Cuadro de mensaje y solicitudes"

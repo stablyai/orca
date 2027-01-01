@@ -1363,7 +1363,6 @@
         "notConnected": "Не был подключён",
         "declined": "Отклонено",
         "waitingOn": "Ожидает одобрения ({{computer}})",
-        "couldNotReach": "Не удалось связаться с {{name}}",
         "waiting": "Ожидание ответа"
       },
       "offer": {
@@ -2578,6 +2577,7 @@
       },
       "botRequest": {
         "asked": "Вопрос боту",
+        "answered": "ответил(а)",
         "handedTo": "Передано боту"
       },
       "clientAsk": {

@@ -25011,6 +25011,7 @@
       "botRequest": {
         "notSentTo": "Gönderilmeyen:",
         "asked": "Soru yöneltilen:",
+        "answered": "yanıtladı",
         "handedTo": "Devredilen:",
         "paused": "{{bot}} duraklatıldı.",
         "botsOff": "Botlar kapalı.",
@@ -25683,7 +25684,7 @@
         "notConnected": "Bağlı değildi",
         "pairedComputer": "Eşleştirilmiş bilgisayar",
         "waitingForYou": "Sizi bekliyor",
-        "waitingOn": "{{computer}} üzerinde onay bekleniyor"
+        "waitingForApproval": "Onay bekleniyor"
       },
       "googleOffer": {
         "useAccount": "Google için {{email}} hesabını kullanın.",
