@@ -29,6 +29,34 @@ export const BOT_MASCOT_IDS = [
 
 export type BotMascotId = (typeof BOT_MASCOT_IDS)[number]
 
+const MASCOT_NAMES: Record<BotMascotId, string> = {
+  A1: 'Orca',
+  B1: 'Dolphin',
+  D1: 'Beluga',
+  E1: 'Otter',
+  F1: 'Manta ray',
+  G1: 'Octopus',
+  H1: 'Whale',
+  H2: 'Seal',
+  I1: 'Turtle',
+  J1: 'Crab',
+  K2: 'Pufferfish',
+  L2: 'Seahorse',
+  M1: 'Jellyfish',
+  N1: 'Shark',
+  O1: 'Clownfish',
+  P3: 'Walrus',
+  Q1: 'Hammerhead',
+  R3: 'Narwhal',
+  S2: 'Penguin',
+  T1: 'Sea bunny'
+}
+
+export function mascotBotName(avatar: string | null): string | null {
+  const picture = parseBotAvatar(avatar)
+  return picture?.kind === 'mascot' ? `${MASCOT_NAMES[picture.id]} babe` : null
+}
+
 // Retired from the picker; a bot that already has one keeps it.
 const RETIRED_BOT_MASCOT_IDS: readonly BotMascotId[] = ['S2']
 

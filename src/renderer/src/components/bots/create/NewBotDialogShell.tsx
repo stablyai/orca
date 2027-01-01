@@ -1,7 +1,7 @@
 import { useRef, type ReactNode, type RefObject } from 'react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
-import { newBotDialogLayout } from './bot-dialog-layout'
+import { focusBotDialogName, newBotDialogLayout } from './bot-dialog-layout'
 
 export function useNewBotFocusReturn(returnFocusTo?: RefObject<HTMLElement | null>): {
   markCreated: () => void
@@ -69,7 +69,12 @@ export function NewBotDialogShell({
         onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
-          initialFocus.current?.focus()
+          const target = initialFocus.current
+          if (target instanceof HTMLInputElement) {
+            focusBotDialogName(target)
+          } else {
+            target?.focus()
+          }
         }}
         onCloseAutoFocus={onCloseAutoFocus}
       >
