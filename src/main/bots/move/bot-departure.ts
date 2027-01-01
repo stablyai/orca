@@ -10,7 +10,7 @@ import { stepBotMove } from './bot-move-server'
 
 const ASK_AGAIN_MS = 3_000
 
-export type Ended = 'here' | 'gone'
+type Ended = 'here' | 'gone'
 
 export function botDepartures(
   deps: () => BotControllerDependencies,
