@@ -228,15 +228,24 @@ async function clearStoredToken(workspaceId?: string): Promise<void> {
   })
 }
 
-export async function replaceLegacyWorkspace(
+/** Files a key Linear accepted under its workspace; false when it is no longer the one saved as
+ *  `savedAs`, since the person disconnected or replaced it while Linear was asked. */
+export async function fileAcceptedKey(
+  savedAs: string,
   workspace: LinearWorkspace,
-  token: string
-): Promise<void> {
-  await inWorkspaceRegistryOrder(async (upsert) => {
-    await saveWorkspaceToken(workspace.id, token)
-    await clearTokenFile(LEGACY_WORKSPACE_ID)
-    clearLegacyViewerOnDisk()
-    forgetLegacyViewer()
+  apiKey: string
+): Promise<boolean> {
+  return inWorkspaceRegistryOrder(async (upsert) => {
+    if ((await loadToken({ force: true, workspaceId: savedAs })) !== apiKey) {
+      return false
+    }
+    await saveWorkspaceToken(workspace.id, apiKey)
+    if (savedAs === LEGACY_WORKSPACE_ID) {
+      await clearTokenFile(LEGACY_WORKSPACE_ID)
+      clearLegacyViewerOnDisk()
+      forgetLegacyViewer()
+    }
     await upsert(workspace, { select: true, keyAccepted: true })
+    return true
   })
 }

@@ -19,7 +19,7 @@ import {
   getCredentialError,
   loadCredential,
   type LinearCredential,
-  replaceLegacyWorkspace,
+  fileAcceptedKey,
   saveWorkspaceToken,
   getWorkspaceTokenProtection
 } from './linear-token-store'
@@ -239,11 +239,8 @@ export async function testConnection(
     const workspace = workspaceFromLinearData(me, org)
     if (!('apiKey' in credential)) {
       await upsertWorkspace(workspace, { select: true })
-    } else if (resolvedWorkspaceId === LEGACY_WORKSPACE_ID) {
-      await replaceLegacyWorkspace(workspace, credential.apiKey)
-    } else {
-      await saveWorkspaceToken(workspace.id, credential.apiKey)
-      await upsertWorkspace(workspace, { select: true, keyAccepted: true })
+    } else if (!(await fileAcceptedKey(resolvedWorkspaceId, workspace, credential.apiKey))) {
+      return { ok: false, error: 'This Linear connection changed while it was being tested.' }
     }
     return { ok: true, viewer: workspace, workspace }
   } catch (error) {
