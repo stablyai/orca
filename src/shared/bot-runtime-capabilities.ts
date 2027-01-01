@@ -1,3 +1,5 @@
+import { isBotChatSharingReleased } from './bots/sharing/bot-chat-sharing-release'
+
 // Host serves bots to phones: the bot and automation routes, bots.activity and a phone's bots.update. Older hosts lack it, so the page keeps plain folder rows.
 export const BOTS_MOBILE_RUNTIME_CAPABILITY = 'bots.mobile.v1' as const
 
@@ -261,7 +263,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_WORKSPACES_CAPABILITY,
   BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY,
   BOTS_SHARE_OWNER_VIEW_CAPABILITY,
-  BOTS_CHAT_SHARE_CAPABILITY,
+  ...(isBotChatSharingReleased() ? ([BOTS_CHAT_SHARE_CAPABILITY] as const) : []),
   BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_SHARE_CONNECTION_SET_CAPABILITY,

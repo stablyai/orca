@@ -182,7 +182,7 @@ export function AgentsPane({
         initial={editingCustomAgent}
         existingIds={allCustomIds}
         target={customAcp.target}
-        onSave={customAcp.saveAgent}
+        onSave={(saved) => customAcp.saveAgent(saved, editingCustomAgent)}
       />
       <CustomCliAgentDialog
         open={editingCustomCli !== null}
