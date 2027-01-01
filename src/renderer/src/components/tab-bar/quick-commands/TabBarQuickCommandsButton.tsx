@@ -1,13 +1,14 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import React, { useMemo, useState } from 'react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithLocalRetry } from '@/app-shell/startup/lazy-with-retry'
+import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '@/store/index'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTerminalQuickCommandHostPromptMaxLength } from '@/lib/terminal/quick-commands/terminal-quick-command-host-prompt-limit'
 import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
 
-const LazyTerminalQuickCommandDialog = lazyWithRetry(
+const LazyTerminalQuickCommandDialog = lazyWithLocalRetry(
   () =>
     import('@/components/terminal-quick-commands/TerminalQuickCommandDialog').then((module) => ({
       default: module.TerminalQuickCommandDialog
@@ -213,8 +214,13 @@ export function TabBarQuickCommandsButton({
         />
       ) : null}
       {hasOpenedEditor ? (
-        <React.Suspense fallback={null}>
+        <LazyOverlayBoundary
+          boundaryId="tab-bar.terminal-quick-command-dialog"
+          openKey={editor !== null}
+          onFail={() => setEditor(null)}
+        >
           <LazyTerminalQuickCommandDialog
+            fallback={null}
             open={editor !== null}
             mode={editor?.mode ?? 'add'}
             command={editor?.command ?? createTerminalQuickCommandDraft({ type: 'repo', repoId })}
@@ -225,7 +231,7 @@ export function TabBarQuickCommandsButton({
             onSave={handleSaveCommand}
             onCloseAutoFocus={() => focusFrontPane(worktreeId)}
           />
-        </React.Suspense>
+        </LazyOverlayBoundary>
       ) : null}
     </>
   )
