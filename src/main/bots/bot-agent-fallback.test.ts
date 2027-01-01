@@ -7,6 +7,7 @@ import { BotSchema } from '#shared/bots/core/bot-record-schemas'
 import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionLeaseFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { BotController } from './core/bot-controller'
 import { localBotHomeFilesystem, writeBotHome } from './workspaces/bot-home'
 import { botStructuredSessionWiring } from './chats/bot-structured-session-wiring'
@@ -18,6 +19,10 @@ import { makeTestBot } from './core/bot.test-fixture'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  pickAgentSessionOption,
+  recordAgentSessionRanOptions
+} from '../runtime/agent-session/records/agent-session-record-options'
 import { DeletedChats } from '../native-chat/chat-deletion/deleted-chats'
 import { HOST_TEST_LOCATION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 
@@ -555,6 +560,45 @@ describe('bot agent fallback on a usage limit', () => {
       []
     )
   })
+
+  it.each(['high', undefined])(
+    'finds a chat moved to an entry with effort %s by the effort a person picked since',
+    async (effort) => {
+      const opus = { agent: 'claude', model: 'opus' } as const
+      const moved = { ...opus, ...(effort ? { effort } : {}) }
+      const { fallback, switched } = placed(
+        botOf({
+          agent: 'gemini',
+          fallbackAgents: ['claude', 'codex', 'grok'],
+          fallbackEntries: [
+            moved,
+            { agent: 'codex' },
+            { ...opus, effort: 'low' },
+            { agent: 'grok' }
+          ]
+        })
+      )
+      const at = { sessionId: 'owner-home', fence: 4, models: undefined, now: 9 }
+      const record = {
+        ...homeRecord('claude'),
+        providerSwitchedAtFence: 4,
+        options: { model: 'opus', ...(effort ? { effort } : {}) },
+        lease: agentSessionLeaseFixture({
+          runtimeFence: 4,
+          claimStatus: 'released',
+          ownerProcess: null
+        })
+      }
+      fallback.begin('owner-home', moved, 'move')
+      expect(await switched(record, 'gemini', 'move')).toBe(true)
+      // An effort its agent only reported is no pick.
+      const ran = { ...at, model: 'opus', options: { effort: 'low' } }
+      const reported = recordAgentSessionRanOptions(record, ran)
+      expect(fallback.candidates(reported)).toEqual(named('codex', 'grok'))
+      const picked = pickAgentSessionOption(reported, { ...at, key: 'effort', value: 'low' })
+      expect(fallback.candidates(picked)).toEqual(named('grok'))
+    }
+  )
 
   it('moves a run on an agent its automation pins only when the automation opts in', () => {
     const bot = botOf()

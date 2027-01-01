@@ -55,7 +55,7 @@ export function replaceAgentSessionRecordOptions(
     return record
   }
   if ('options' in replacement) {
-    const { pendingModelChange: existingPending, ...rest } = record
+    const { pendingModelChange: existingPending, effortPicked, ...rest } = record
     const changedBy = replacement.pendingModelChange?.changedBy
     const nextPending =
       replacement.pendingModelChange === undefined
@@ -64,6 +64,9 @@ export function replaceAgentSessionRecordOptions(
     return {
       ...rest,
       options: { ...replacement.options },
+      ...(effortPicked && replacement.options.effort === record.options?.effort
+        ? { effortPicked }
+        : {}),
       ...(changedBy && isPersonsPick(changedBy)
         ? { lastModelPick: modelPick(record, replacement.options.model, changedBy.at) }
         : {}),
@@ -175,6 +178,9 @@ export function pickAgentSessionOption(
     options: { ...options, ...(replaced ? {} : { ultracode }), [key]: value },
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
+  if (key === 'effort') {
+    return { ...next, effortPicked: true }
+  }
   if (key !== 'model' || options.model === value) {
     return next
   }

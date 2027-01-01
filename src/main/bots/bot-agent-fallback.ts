@@ -198,18 +198,22 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
     session.forkedFrom === undefined &&
     (deps.rootOfSession?.(session.sessionId) ?? session.sessionId) === session.sessionId &&
     (unsavedHold(owner, session.sessionId) ?? savedHold(owner, session.sessionId)) === undefined
-  /** The entry the chat's last move put it on, unless someone picked another agent or model since. */
+  /** The entry the chat's last move put it on, unless someone picked another agent, model or effort
+   *  since. */
   const movedTo = (owner: Bot, session: AgentSessionRecord): BotFallbackEntry | undefined => {
     const { sessionId, provider, options } = session
     const hold = unsavedHold(owner, sessionId) ?? savedHold(owner, sessionId)
     return hold?.entry &&
       holdState(owner, sessionId, provider) === 'held' &&
       hold.switchedAtFence === session.providerSwitchedAtFence &&
-      // A reported model is no pick; an entry without a model is only ever reached by a switch,
+      // A reported model or effort is no pick; an entry without a model is only ever reached by a switch,
       // which clears earlier picks.
       (hold.entry.model === undefined
         ? session.lastModelPick === undefined
-        : hold.entry.model === options?.model)
+        : hold.entry.model === options?.model) &&
+      (hold.entry.effort === undefined
+        ? session.effortPicked === undefined
+        : hold.entry.effort === options?.effort)
       ? hold.entry
       : undefined
   }

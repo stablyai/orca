@@ -94,6 +94,7 @@ export function commitAgentSessionProviderSwitch(
     stagedTargetSelection: previousStaged,
     defaultSwitchDismissedAt: _clearedDismissedAt,
     lastModelPick: _clearedLastModelPick,
+    effortPicked: _clearedEffortPicked,
     pendingModelChange: _clearedPendingModelChange,
     ...kept
   } = withoutAgentSessionInstructionsKey(record)
