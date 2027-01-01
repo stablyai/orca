@@ -3852,12 +3852,12 @@
     "workspaceOptionsSheet": {
       "backToOptions": "Volver a las opciones de espacio de trabajo",
       "cardDisplay": "Visualización de tarjeta",
-      "showSleeping": "En reposo",
-      "showDefaultBranch": "Rama predeterminada",
-      "showAutomationWorkspaces": "Automatizaciones",
-      "showCliWorkspaces": "CLI",
-      "showOtherDevicesWorkspaces": "Otros dispositivos",
-      "showNoBranch": "Sin rama",
+      "hideSleeping": "Ocultar en reposo",
+      "hideDefaultBranch": "Ocultar rama predeterminada",
+      "hideAutomationWorkspaces": "Ocultar creados por automatizaciones",
+      "hideCliWorkspaces": "Ocultar creados por CLI",
+      "hideOtherDevicesWorkspaces": "Ocultar creados por otros dispositivos",
+      "hideNoBranch": "Ocultar HEAD desacoplado",
       "cardLayout": "Diseño de tarjeta",
       "exceptDefaultBranch": "Excepto la rama predeterminada",
       "groupBy": "Agrupar por",
@@ -3866,7 +3866,7 @@
       "localWindows": "Windows local",
       "projectOrder": "Orden de proyectos",
       "projects": "Proyectos",
-      "show": "Mostrar",
+      "filters": "Filtros",
       "showProperties": "Mostrar propiedades",
       "sortBy": "Ordenar por",
       "done": "Listo",
@@ -5809,9 +5809,13 @@
         "tidied_other": "Ordenó {{count}} líneas",
         "tidied_many": "Ordenó {{count}} líneas",
         "tidyUp": "Limpieza · Deshacer restaura todos sus cambios en MEMORY.md",
+        "approved": "Aprobado por {{name}}, solicitado por {{asker}}",
+        "theOwner": "el propietario",
+        "somebody": "alguien",
         "undo": "Deshacer"
       },
       "githubStatus": {
+        "ipAllowList": "Bloqueado por la lista de IP permitidas",
         "notInstalled": "Orca sin instalar",
         "unlinked": "Sin vincular"
       },
@@ -7451,7 +7455,9 @@
       "letBotReactHelp": "Cada resultado inicia un turno para que {{name}} pueda actuar en consecuencia.",
       "time": "Hora",
       "minute": "Minuto",
-      "runs": "Ejecución"
+      "runs": "Ejecución",
+      "changedSinceTyped": "El texto guardado ha cambiado desde que escribiste esto. Al guardar se reemplaza.",
+      "useStoredText": "Usar el texto guardado"
     },
     "botEvents": {
       "label": "Eventos",
@@ -8976,11 +8982,9 @@
       "actionFor": "{{action}}: {{title}}",
       "open": "Abrir",
       "access": "{{person}} pidió acceso",
-      "fixConnector": "Abrir {{name}}",
+      "appsNeedYou": "{{count}} apps requieren tu atención",
       "pairedAsk": "{{from}} quiere enviar un mensaje a {{name}}",
-      "connectorFix": "Inicia sesión o arréglalo",
       "questions": "{{count}} preguntas",
-      "signInApps": "Inicia sesión en {{count}} apps",
       "listSeparator": ", ",
       "sent": "Enviado «{{answer}}»",
       "answer": "Responder…",
@@ -9766,7 +9770,7 @@
       "deleteWorkerRunning": "En su carpeta sigue en ejecución un worker que no inició. Detenlo y luego elimina el bot.",
       "deleteSharedWorkspace": "Otro bot usa el espacio de trabajo de este bot, así que no se puede eliminar.",
       "deleteTrashFailed": "No se pudieron mover sus archivos a la Papelera, así que no se eliminó nada.",
-      "deleteRecycleBinFailed": "No se pudieron mover sus archivos a la Papelera de reciclaje, así que no se eliminó nada.",
+      "deleteRecycleBinFailed": "Puede que un programa aún tenga abierto uno de sus archivos, así que no se eliminó nada. Ciérralo e inténtalo de nuevo.",
       "deleteUnfinished": "No se pudo eliminar uno de los chats de este bot. Elimina el bot otra vez para terminar."
     },
     "automations": {

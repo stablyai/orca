@@ -5,8 +5,10 @@ import { replaceSecretKeys, type SecretKeyKind } from '../observability/secret-k
 // Whole, or cut off before its end: then its lines, real or written-out breaks, up to a blank line.
 const PRIVATE_KEY =
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN )[\s\S]){1,16384}?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?:[ \t]*(?:\r?\n|(?:\\r)?\\n)[ \t>]*[A-Za-z0-9+/=]{16,})+(?:[ \t]*(?:\r?\n|(?:\\r)?\\n)[ \t>]*[A-Za-z0-9+/=]{1,15}(?=[ \t]*(?:["'\u2026\\]|\.{3}|$|\r?\n[ \t>]*(?:[\r\n]|$|\x60{3}))))?)/g
+// A key is `orcawh_` and 43 ASCII characters. Whole, it ends before non-ASCII prose, unless a fullwidth
+// `?name=` follows. Otherwise the URL runs to its last ASCII character, so no part of a broken key stays.
 const WEBHOOK_URL =
-  /(?:https?(?::|%3[Aa])(?:\/|\\\/|%2[Ff])(?:\/|\\\/|%2[Ff])[A-Za-z0-9.-]+(?::\d+)?)?(?:\/|\\\/|%2[Ff])hooks(?:\/|\\\/|%2[Ff])wh_[A-Za-z0-9]{16}(?:\/|\\\/|%2[Ff])[^\s"\x27<>|()[\]{}\x60*]*[^\s"\x27<>|()[\]{}\x60*.,;:!?]/g
+  /(?:https?(?::|%3[Aa])(?:\/|\\\/|%2[Ff])(?:\/|\\\/|%2[Ff])[A-Za-z0-9.-]+(?::\d+)?)?(?:\/|\\\/|%2[Ff])hooks(?:\/|\\\/|%2[Ff])wh_[A-Za-z0-9]{16}(?:\/|\\\/|%2[Ff])(?:orcawh_[\w-]{43}(?=[.,;:!]*(?![\uFF03\uFF06\uFF1F][\p{L}\p{N}_.-]+[=\uFF1D])\P{ASCII})|[^\s"\x27<>|()[\]{}\x60*]*(?=\p{ASCII})[^\s"\x27<>|()[\]{}\x60*.,;:!?])/gu
 const WEBHOOK_KEY = /orcawh_[\w-]+/g
 // Taken out only with a digit in them, so worded placeholders and names stay. A GitLab token also
 // goes with mixed case alone, as in the log redactor: at 20 characters, some have no digit.

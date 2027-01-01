@@ -33,6 +33,8 @@ type Props = {
   visible: boolean
   prompt: OrcaHookTrustPrompt | null
   busy?: boolean
+  /** For a caller that can't cancel its work: closing waits until that ends. */
+  holdWhileBusy?: boolean
   allowAlwaysTrust?: boolean
   // Automations run unattended, so a one-time approval can't cover them.
   allowRunOnce?: boolean
@@ -50,6 +52,7 @@ export function OrcaHookTrustDrawer({
   visible,
   prompt,
   busy = false,
+  holdWhileBusy = false,
   allowAlwaysTrust = true,
   allowRunOnce = true,
   zIndex,
@@ -70,6 +73,7 @@ export function OrcaHookTrustDrawer({
       visible={visible && prompt != null}
       onClose={onClose}
       onDismissChange={onDismissChange}
+      dismissible={!(busy && holdWhileBusy)}
       zIndex={zIndex}
       // A changed script is read from its top, not from where the last one was scrolled to.
       scrollResetKey={prompt?.contentHash}

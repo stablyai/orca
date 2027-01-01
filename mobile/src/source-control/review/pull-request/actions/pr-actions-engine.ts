@@ -179,7 +179,8 @@ export class PrActionsEngine {
     method?: GitHubPRMergeMethod,
     expectedHeadSha?: string | null,
     onDone?: (queued: boolean) => void,
-    expectedBaseRefName?: string | null
+    expectedBaseRefName?: string | null,
+    methodChosen?: boolean
   ): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg
@@ -188,6 +189,7 @@ export class PrActionsEngine {
       const outcome = await cfg.mutations.mergePR({
         prNumber,
         method,
+        methodChosen,
         prRepo,
         expectedHeadSha,
         expectedBaseRefName

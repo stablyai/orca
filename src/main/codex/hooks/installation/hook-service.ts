@@ -4,8 +4,7 @@ import { getManagedScript } from '../definitions/codex-hook-script'
 import { removeStaleWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
 import {
   getWslHookReconciliationAction,
-  installManagedHooksIntoWslRuntime,
-  refreshWslRuntimeUserHooks
+  installManagedHooksIntoWslRuntime
 } from './codex-hook-wsl-runtime'
 
 export const codexHookService = new CodexHookService()
@@ -14,7 +13,6 @@ export const _internals = {
   cleanupLegacySystemManagedHooks,
   getManagedScript,
   installManagedHooksIntoWslRuntime,
-  refreshWslRuntimeUserHooks,
   removeStaleWslRuntimeManagedHookTrustEntries,
   getWslHookReconciliationAction
 }
