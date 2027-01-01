@@ -12,6 +12,7 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { startQueuedEditLease } from '#shared/native-chat/input/queued-messages/queued-message-edit-lease'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { withNativeChatReplyContext } from '@/store/native-chat/replies/native-chat-reply-quote'
@@ -178,6 +179,81 @@ it.each([
   expect(remove).toHaveBeenCalledTimes(storable ? 1 : 0)
   // The queue may have the message again only after its removal has settled.
   expect(close).toHaveBeenCalledWith(edit, storable ? expect.any(Promise) : undefined)
+})
+
+it.each([
+  ['goes when the host still has the text it began on', 'held', ['acquire', 'remove', 'release']],
+  ['stays when another device changed it since', 'changed', ['acquire', 'release']]
+] as const)('the message of an edit left in a released chat %s', async (_, answer, expected) => {
+  const body = {
+    kind: 'message' as const,
+    role: 'user' as const,
+    blocks: [{ type: 'text' as const, text: 'Delete the old tests' }]
+  }
+  const baseFingerprint = agentSessionSendBodyFingerprint('session', body)
+  const held = {
+    status: 'held' as const,
+    fingerprint: baseFingerprint,
+    leaseDurationMs: 120_000,
+    remainingMs: 120_000
+  }
+  const calls: string[] = []
+  const released = Promise.withResolvers<void>()
+  let closing = false
+  const lease = startQueuedEditLease({
+    sessionId: 'session',
+    messageId: 'queued',
+    editId: 'edit',
+    expectedBodyFingerprint: baseFingerprint,
+    onLost: () => {},
+    request: async ({ action }) => {
+      if (!closing) {
+        return held
+      }
+      calls.push(action)
+      if (action === 'release') {
+        released.resolve()
+        return { status: 'released' }
+      }
+      return answer === 'held' ? held : { status: answer }
+    }
+  })
+  await lease.acquired
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: winding an edit up reads only these fields.
+  const edit = {
+    ...createNativeChatQueuedEditDraft(body, `released-${answer}`),
+    scope: 'scope',
+    sessionId: 'session',
+    messageId: 'queued',
+    baseFingerprint,
+    view: {
+      messages: [{ messageId: 'queued', position: 0, body, state: 'waiting' }],
+      cards: [{ messageId: 'queued' }],
+      submissions: []
+    },
+    lease,
+    remove: async () => void calls.push('remove')
+  } as unknown as NativeChatQueuedEditSession
+  updateNativeChatComposerDraft(edit.scopeKey, { text: 'Do NOT touch the old tests' }, 'immediate')
+  const { unmount } = renderHook(
+    () =>
+      useNativeChatQueuedEditLifetime({
+        scope: 'scope',
+        shownScope: undefined,
+        active: { current: edit },
+        reopen: { current: null },
+        close: (closed, after) => closed?.lease.end(after),
+        render: () => {}
+      }),
+    { wrapper: inTab }
+  )
+  unmount()
+  closing = true
+  setTabs([])
+  releaseNativeChatViewTabs([TAB.tabId])
+  await released.promise
+  expect(calls).toEqual(expected)
+  expect(readNativeChatComposerDraft(edit.destination).text).toBe('Do NOT touch the old tests')
 })
 
 it('the message of an unsaved edit goes only once its reply quote outlives a crash', () => {
