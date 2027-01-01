@@ -232,6 +232,8 @@ export const BotSchema = lazyZodSchema(() =>
       })
       .optional()
       .catch(undefined),
+    /** Only on a pending bot: the move that brings it here. */
+    arriving: z.string().min(1).optional().catch(undefined),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     /** On Default, by Home chat or group seat: the mode Orca last gave it, at creation or from the

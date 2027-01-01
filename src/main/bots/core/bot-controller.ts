@@ -34,6 +34,7 @@ import {
 } from '../../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
+import { botArrivals } from '../move/bot-arrival'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -58,8 +59,10 @@ import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
-/** Where a new bot came from, kept on its record. */
-export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
+/** Where a new bot came from, kept on its record. One that moves here brings its id and is past its first run. */
+export type BotOrigin = Partial<
+  Pick<Bot, 'sharedFrom' | 'templateId' | 'id' | 'arriving' | 'firstRun'>
+>
 
 export type BotControllerDependencies = {
   getStore: () => RuntimeStore | null
@@ -209,6 +212,14 @@ export class BotController {
     notify: () => this.deps.notifyBotsWritten(true)
   })
   readonly createFromOffer = this.offers.local
+
+  /** Bots that move here from another computer. */
+  readonly arrivals = botArrivals({
+    queue: this.offers.journal,
+    makeBot: (store, input, origin, checkpoint) => this.makeBot(store, input, origin, checkpoint),
+    deleteBot: (botId) => this.delete({ botId, deleteFolder: true }, true),
+    notify: () => this.deps.notifyBotsWritten(true)
+  })
 
   /** The new bot with its home written, not yet saved; run inside the queue. */
   private async makeBot(
