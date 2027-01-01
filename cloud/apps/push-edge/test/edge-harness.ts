@@ -80,17 +80,21 @@ async function listen(
 // Below the range the system hands out: it gives those to any connection, and nothing can listen on
 // such a port until a minute after the connection ends.
 async function freePort(): Promise<number> {
-  const port = 20_000 + Math.floor(Math.random() * 12_768)
-  const server = createServer()
-  const free = await new Promise<boolean>((resolve) => {
-    server.once('error', () => resolve(false))
-    server.listen(port, '127.0.0.1', () => resolve(true))
-  })
-  if (!free) {
-    return await freePort()
+  for (let tries = 1; ; tries++) {
+    const port = 20_000 + Math.floor(Math.random() * 12_768)
+    const server = createServer()
+    const error = await new Promise<NodeJS.ErrnoException | null>((resolve) => {
+      server.once('error', resolve)
+      server.listen(port, '127.0.0.1', () => resolve(null))
+    })
+    if (!error) {
+      await new Promise((resolve) => server.close(resolve))
+      return port
+    }
+    if (error.code !== 'EADDRINUSE' || tries === 20) {
+      throw error
+    }
   }
-  await new Promise((resolve) => server.close(resolve))
-  return port
 }
 
 const hasEnded = (child: ChildProcess): boolean =>
@@ -185,7 +189,11 @@ export class EdgeHarness {
       GATEWAY_ORIGIN: gateway.origin,
       ...vars
     }
-    await this.run()
+    // The caller never gets a harness that failed to start, so it cannot stop it.
+    await this.run().catch(async (error) => {
+      await this.stop()
+      throw error
+    })
     return this
   }
 
