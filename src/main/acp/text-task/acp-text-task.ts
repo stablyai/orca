@@ -252,6 +252,14 @@ export class AcpTextTasks {
           }),
         taskSignal
       )
+      if (
+        input.purpose === 'prompt-suggestion' &&
+        (!input.model ||
+          !started.response.models?.availableModels.some((m) => m.modelId === input.model) ||
+          (started.response.models.currentModelId !== input.model && !server.setModel))
+      ) {
+        return null
+      }
       const askWrite = resolveAcpTextTaskAskWrite(spec, started.response.configOptions)
       if (askWrite) {
         await waitForPromiseWithSignal(

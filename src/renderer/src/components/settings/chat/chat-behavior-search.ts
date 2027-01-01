@@ -192,8 +192,8 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     targetSectionId: 'chat-prompt-suggestions',
     title: translate('components.settings.nativeChat.promptSuggestionsTitle', 'Suggested prompts'),
     description: translate(
-      'components.settings.nativeChat.promptSuggestionsCopy',
-      'Press Tab to accept. Each suggestion counts as an extra Claude or Codex request.'
+      'components.settings.nativeChat.promptSuggestionsDraftCopy',
+      'Press Tab to fill the draft. Predictions may count as extra model requests.'
     ),
     keywords: [
       ...searchKeywords([
@@ -201,11 +201,11 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
         ['components.settings.nativeChat.promptSuggestionsSearchGhost', 'ghost text'],
         [
           'components.settings.nativeChat.promptSuggestionsSearchAgents',
-          'ACP Antigravity OpenCode Grok'
+          'ACP Pi OMP Antigravity OpenCode Grok'
         ],
         [
-          'components.settings.nativeChat.promptSuggestionsFallbackTitle',
-          'Suggest next prompt for other agents'
+          'components.settings.nativeChat.promptSuggestionsAdditionalTitle',
+          'Allow additional predictions'
         ]
       ]),
       // Russian wording for both the old «промпт» and the glossary «запрос» spellings; users search either.

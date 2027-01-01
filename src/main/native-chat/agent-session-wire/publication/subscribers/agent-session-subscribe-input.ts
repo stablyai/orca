@@ -1,3 +1,4 @@
+import type { AgentSessionSuggestionFeedback } from '#shared/agent-session/agent-session-wire'
 import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
@@ -43,8 +44,11 @@ export type AgentSessionSubscribeInput = {
    *  said it is shown. Without one the stream gets saves only. */
   liveTextViewer?: string
   liveTextShown?: boolean
+  suggestionsReady?: boolean
   /** Hands the stream a setter for when its viewer says it is shown or hidden. */
-  onLiveTextShown?: (set: (shown: boolean) => void) => void
+  onLiveTextShown?: (
+    set: (shown: boolean, suggestions?: AgentSessionSuggestionFeedback) => void
+  ) => void
   /** This reader's audience projection of the roster, before fitting and comparison. */
   projectBackgroundTasks?: SubscriberFieldState['projectBackgroundTasks']
 }
@@ -72,6 +76,8 @@ export type Subscriber = {
   holdsTextBase?: (itemId: string) => boolean | null
   liveTextViewer?: string
   liveTextShown?: boolean
+  suggestionsReady?: boolean
+  dismissedSuggestionId?: string
   /** Live rows last sent, by row; a page that replaces the view clears it. */
   liveSent?: Map<string, SubscriberLiveRow>
   /** Streaming replies this subscriber was sent shortened; their saves carry them, not live text. */

@@ -1,7 +1,11 @@
+import {
+  acceptedSuggestion,
+  watchSuggestionSurface
+} from '#shared/agent-session/view/live-read/prompt-suggestion-viewer'
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { removeComposerAttachment } from './native-chat-attachment-removal'
 import { useNativeChatComposerTextInput } from './use-native-chat-composer-text-input'
-import { useCallback, useId, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef } from 'react'
 import { cn } from '@/lib/class-names'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
@@ -178,11 +182,22 @@ export function NativeChatComposerField({
     replaysHangulChord: launchPrompt === undefined
   })
   // An open picker takes Tab first; another mode's hint outranks the suggestion.
-  const suggestion = autocomplete.mode === 'none' ? promptSuggestion : undefined
-  const placeholderSuggestion =
-    !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
-      ? suggestion
-      : undefined
+  const acceptsSuggestions =
+    !launchPrompt &&
+    !draft &&
+    !imageAttachments.length &&
+    !isDictating &&
+    !textInput.composing &&
+    !editSession &&
+    !goalMode?.active &&
+    !disabled &&
+    autocomplete.mode === 'none' &&
+    placeholderHint == null
+  const placeholderSuggestion = acceptsSuggestions ? promptSuggestion : undefined
+  useEffect(
+    () => watchSuggestionSurface(draftScopeKey, acceptsSuggestions, placeholderSuggestion),
+    [draftScopeKey, acceptsSuggestions, placeholderSuggestion]
+  )
   // A disabled box already dims to half, so its hint keeps the faint tone.
   const showsIdleHint =
     idleHint != null &&
@@ -191,7 +206,7 @@ export function NativeChatComposerField({
     !editSession &&
     !goalMode?.active &&
     placeholderHint == null &&
-    suggestion == null
+    placeholderSuggestion == null
   const stepEffort = useRef<StepEffort | null>(null)
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
@@ -217,24 +232,34 @@ export function NativeChatComposerField({
       event.stopPropagation()
       return
     }
+    if (imeEnterGesture.ownsKeyDown(event)) {
+      return
+    }
     if (
-      !imeEnterGesture.ownsKeyDown(event) &&
-      !acceptNativeChatPromptSuggestion(
+      placeholderSuggestion &&
+      acceptNativeChatPromptSuggestion(
         event,
         placeholderSuggestion,
         textareaRef.current,
         imeEnterGesture.isComposing
       )
     ) {
-      onKeyDown(event)
+      acceptedSuggestion(draftScopeKey, placeholderSuggestion)
+      return
     }
+    onKeyDown(event)
   })
   const acceptSuggestion = useLatestHandler(() => {
-    insertNativeChatPromptSuggestion(
-      placeholderSuggestion,
-      textareaRef.current,
-      imeEnterGesture.isComposing
-    )
+    if (
+      placeholderSuggestion &&
+      insertNativeChatPromptSuggestion(
+        placeholderSuggestion,
+        textareaRef.current,
+        imeEnterGesture.isComposing
+      )
+    ) {
+      acceptedSuggestion(draftScopeKey, placeholderSuggestion)
+    }
   })
   const editorPaste = useLatestHandler(onPaste)
   const attach = useLatestHandler(onAttach)
@@ -382,7 +407,7 @@ export function NativeChatComposerField({
                               'Describe your goal, define measurable outcomes for best results'
                             )
                           : (placeholderHint ??
-                            suggestion ??
+                            placeholderSuggestion ??
                             idleHint ??
                             nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
                   }

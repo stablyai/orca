@@ -181,6 +181,10 @@ export const AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY =
 export const AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY =
   'agent-session.prompt-suggestions.v1' as const
 
+// A viewer can withdraw prediction interest without reopening the transcript.
+export const AGENT_SESSION_SUGGESTION_FEEDBACK_CAPABILITY =
+  'agent-session.suggestion-feedback.v1' as const
+
 // The host takes `capabilities.liveTextViewer` and `shown` on subscribe, and `agentSession.liveTextShown`;
 // it sends live text only to a viewer that says it is shown. Older hosts' params predate both.
 export const AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY =
@@ -284,6 +288,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
+    AGENT_SESSION_SUGGESTION_FEEDBACK_CAPABILITY,
     AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
     CHAT_MOVE_COPY_RUNTIME_CAPABILITY,
     ...(isAgentSessionProviderSwitchReleased()

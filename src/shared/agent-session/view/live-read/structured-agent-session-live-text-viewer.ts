@@ -1,3 +1,6 @@
+import type { AgentSessionSuggestionFeedback } from '../../agent-session-wire'
+import type { suggestionViewer } from './prompt-suggestion-viewer'
+
 /** A reader whose host sends it live text only while it says it is shown. */
 export type StructuredAgentSessionLiveTextViewer = {
   /** Whether the host takes the viewer param and call; a rejection means no. */
@@ -9,7 +12,13 @@ export type StructuredAgentSessionLiveTextViewer = {
   subscribeRefresh?: (refresh: () => void) => () => void
   /** Tells the host, naming this read's viewer (one connection can carry several windows) and
    *  numbering the report, since reports can arrive out of order. */
-  setShown: (viewerId: string, shown: boolean, seq: number) => Promise<unknown>
+  suggestions?: ReturnType<typeof suggestionViewer>
+  setShown: (
+    viewerId: string,
+    shown: boolean,
+    seq: number,
+    suggestions?: AgentSessionSuggestionFeedback
+  ) => Promise<unknown>
 }
 
 /** Keeps the host told whether this read's viewer is shown. An open carries the state in its
@@ -40,6 +49,7 @@ export function createLiveTextViewerReport(
   let told: boolean | 'unconfirmed' | null = null
   let opened: boolean | null = null
   let seq = 0
+  let lastFeedback: AgentSessionSuggestionFeedback | undefined
   let retry: { timer: ReturnType<typeof setTimeout> | null; left: number } = {
     timer: null,
     left: REPORT_RETRIES
@@ -58,7 +68,14 @@ export function createLiveTextViewerReport(
     if (forceShown && !shown) {
       return
     }
-    if (shown === told && !forceShown) {
+    const feedback = viewer.suggestions?.read(shown)
+    if (
+      shown === told &&
+      !forceShown &&
+      feedback?.ready === lastFeedback?.ready &&
+      feedback?.displayed === lastFeedback?.displayed &&
+      feedback?.accepted === lastFeedback?.accepted
+    ) {
       return
     }
     if (!retrying) {
@@ -66,7 +83,8 @@ export function createLiveTextViewerReport(
     }
     told = shown
     const attempt = retry
-    viewer.setShown(id, shown, ++seq).catch(() => {
+    lastFeedback = feedback
+    viewer.setShown(id, shown, ++seq, feedback).catch(() => {
       if (attempt !== retry || told !== shown) {
         return
       }
@@ -85,15 +103,23 @@ export function createLiveTextViewerReport(
     })
   }
   const stop = viewer?.subscribeShown(() => tell())
+  const stopSuggestions = viewer?.suggestions?.subscribe(() => tell())
   const stopRefresh = viewer?.subscribeRefresh?.(() => tell(false, true))
   return {
     id,
     /** The `shown` state for an open that asks for the viewer, or undefined for one that doesn't. */
-    opening: (asksViewer: boolean): { shown: boolean; seq: number } | undefined => {
+    opening: (asksViewer: boolean) => {
       cancelRetry()
       told = null
       opened = asksViewer && viewer ? viewer.shown() : null
-      return opened === null ? undefined : { shown: opened, seq: ++seq }
+      lastFeedback = opened === null ? undefined : viewer?.suggestions?.read(opened)
+      return opened === null
+        ? undefined
+        : {
+            shown: opened,
+            seq: ++seq,
+            ...(lastFeedback ? { suggestionsReady: lastFeedback.ready } : {})
+          }
     },
     registered: (): void => {
       if (opened !== null) {
@@ -107,6 +133,7 @@ export function createLiveTextViewerReport(
       cancelRetry()
       stop?.()
       stopRefresh?.()
+      stopSuggestions?.()
     }
   }
 }

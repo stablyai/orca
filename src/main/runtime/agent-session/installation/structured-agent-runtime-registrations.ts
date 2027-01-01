@@ -208,6 +208,10 @@ function createAcpAdapter(
     const definition = acpStructuredAgentDefinition(spec)
     const sources = structuredAgentLaunchSources(context)
     const rawPart = acpStructuredLaunchPart(spec, {
+      sessionPredictions: () =>
+        deps.sidecarPromptSuggestions?.isEnabled() === true &&
+        deps.sidecarPromptSuggestions.getSettings().nativeChatPredictionPolicy?.currentAgent !==
+          false,
       savedSession,
       ...deps.acpLaunchCommand,
       resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),

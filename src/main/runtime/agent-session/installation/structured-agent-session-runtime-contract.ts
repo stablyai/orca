@@ -1,3 +1,4 @@
+import type { StructuredPromptSuggestionControllerSettings } from '../../../native-chat/prompt-suggestions/structured-prompt-suggestion-wiring'
 import type { ApprovalCoordinator } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { TargetAccount } from '../launch/structured-agent-account-route'
 import type { StructuredAgentLaunchSources } from '../launch/structured-agent-launch-composition'
@@ -78,7 +79,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Opt-in sidecar prompt suggestions for ACP and other non-native structured agents. */
   sidecarPromptSuggestions?: {
     isEnabled: () => boolean
-    getSettings: () => SidecarPromptSuggestionRunInput['settings']
+    getSettings: () => StructuredPromptSuggestionControllerSettings
     onSettingsChanged?: (listener: () => void) => (() => void) | void
     getAgentEnvResolvers?: () => SidecarPromptSuggestionRunInput['agentEnvResolvers']
   }

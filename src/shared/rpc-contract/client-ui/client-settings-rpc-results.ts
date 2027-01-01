@@ -1,3 +1,4 @@
+import type { PredictionReport } from '../../native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 import type { AgentLaunchSettings } from '../../agent-launch/choices/agent-launch-settings'
 import type { NativeChatDefaultSettings } from '../../agent-launch/choices/structured-native-chat-launch-route'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
@@ -51,6 +52,8 @@ export type RuntimeClientSettings = Pick<
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
 > & {
+  predictionRoute?: string
+  predictionReport?: PredictionReport
   /** Present on hosts that accept paired edits to their artifact publishing setting. */
   artifactSharingBlockedByTeam?: boolean
   /** Always set; older hosts omit it, so clients must not write it to them (settings.update is strict). */

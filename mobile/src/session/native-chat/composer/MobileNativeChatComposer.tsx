@@ -1,3 +1,7 @@
+import {
+  acceptedSuggestion,
+  watchSuggestionSurface
+} from '#shared/agent-session/view/live-read/prompt-suggestion-viewer'
 import { MobileSlackMirrorItem } from '../slack-mirror/MobileSlackMirrorItem'
 import { getNativeChatAgentProfile } from '../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
 import {
@@ -11,7 +15,7 @@ import {
   useMobileComposerFocus
 } from './drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -301,10 +305,24 @@ export function MobileNativeChatComposer({
     pickerOpen: suggestions.length > 0,
     sendAlternate: () => void handleSend({ alternate: true }, true)
   })
-  const composerPromptSuggestion =
-    composerIdle && !disabled && !offline && !sendDisabled && !sending && !goal.chip && !stop
-      ? promptSuggestion
-      : null
+  const acceptsSuggestions =
+    editable &&
+    composerIdle &&
+    !disabled &&
+    !offline &&
+    !sendDisabled &&
+    !goal.chip &&
+    !shownDictationPreview(dictation.preview)
+  const composerPromptSuggestion = acceptsSuggestions && !sending && !stop ? promptSuggestion : null
+  useEffect(
+    () =>
+      watchSuggestionSurface(
+        draftScopeKey,
+        acceptsSuggestions,
+        composerPromptSuggestion ?? undefined
+      ),
+    [draftScopeKey, acceptsSuggestions, composerPromptSuggestion]
+  )
   const content = (
     <View ref={groupRef} testID="native-chat-composer-group">
       <MobileNativeChatComposerSuggestions
@@ -345,7 +363,11 @@ export function MobileNativeChatComposer({
                 ref={fieldRef}
                 {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey, onWebPaste }}
                 promptSuggestion={composerPromptSuggestion}
-                onAcceptSuggestion={menu.acceptSuggestion}
+                onAcceptSuggestion={(text) => {
+                  if (text === composerPromptSuggestion && menu.acceptSuggestion(text)) {
+                    acceptedSuggestion(draftScopeKey, text)
+                  }
+                }}
                 roomMentions={roomMentions}
                 value={menu.display.text}
                 skillToken={menu.skillToken}

@@ -39,6 +39,8 @@ import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { AcpSessionDispatchGates } from './acp-dispatch-gates'
 
+import { acpPrediction } from '../capabilities/acp-prediction'
+import { privatePredictionCapability } from '../../native-chat/prompt-suggestions/session-prediction'
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
 type SetOptionInput = adapterTypes.StructuredAgentSessionSetOptionInput
 type DispatchOutcome = adapterTypes.AgentSessionDispatchOutcome
@@ -62,6 +64,40 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.sharedServers = sharedPool.resolveAcpSharedServerPool(deps)
   }
 
+  predictionCapability: NonNullable<SessionAdapter['predictionCapability']> = async (source) => {
+    const child = this.children.sessions.get(source.sessionId)
+    if (!child?.lane || child.fence !== source.fence) {
+      return null
+    }
+    const model = child.options.currentModel()
+    const current = () =>
+      this.children.sessions.get(source.sessionId) === child &&
+      !child.ended &&
+      !child.closeRequested &&
+      !child.loginInvalidated &&
+      !child.authRetired &&
+      !child.hasActiveWorkerDispatch?.() &&
+      child.options.currentModel() === model
+    const negotiated = acpPrediction(
+      child.lane,
+      child.connection,
+      source,
+      model ?? source.model,
+      current
+    )
+    if (negotiated) {
+      return negotiated
+    }
+    return source.allowSession && child.predictionDirectory
+      ? privatePredictionCapability(
+          child.predictionDirectory,
+          current,
+          source,
+          child.lane.translator.providerSessionId,
+          model ?? source.model
+        )
+      : null
+  }
   generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
     this.textTasks.generate(input)
 

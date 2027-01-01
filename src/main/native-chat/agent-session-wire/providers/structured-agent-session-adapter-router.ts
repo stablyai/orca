@@ -262,6 +262,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     return reader(input)
   }
 
+  predictionCapability: NonNullable<Adapter['predictionCapability']> = (source) =>
+    this.liveOwnerOrNull(source.sessionId)?.predictionCapability?.(source) ?? Promise.resolve(null)
   generateText: NonNullable<Adapter['generateText']> = (input) => {
     const { adapter } = this.requireAgent(input)
     if (!adapter.generateText) {

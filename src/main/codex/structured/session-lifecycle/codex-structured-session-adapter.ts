@@ -141,7 +141,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   open: SessionAdapter['open'] = (input) => openCodexStart(this.acquisitions, input)
 
-  promptSuggestionInterestChanged = this.predictions.interestChanged
+  predictionCapability = this.predictions.capability
 
   /** Buffers pre-publication events and drops events from superseded children. */
   private deliver(

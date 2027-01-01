@@ -20,7 +20,10 @@ import {
 import { PausedAccountsSchema } from './paused-accounts'
 import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-setting-write-compatibility'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
-import { PromptSuggestionPredictorSchema } from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
+import {
+  PredictionPolicySchema,
+  PromptSuggestionPredictorSchema
+} from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -204,6 +207,7 @@ const HOST_OWNED_SETTINGS = {
   nativeChatBackgroundCompaction: hostSwitch(false),
   nativeChatClaudeArtifactTool: hostSwitch(false),
   nativeChatPromptSuggestionsFallback: hostSwitch(false),
+  nativeChatPredictionPolicy: hostSetting(() => PredictionPolicySchema, { currentAgent: true }),
   nativeChatPromptSuggestionPredictor: hostSetting(() => PromptSuggestionPredictorSchema, {
     mode: 'auto'
   }),
@@ -293,6 +297,10 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'orchestrationWorkerAutoReleaseEnabled',
   // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
   'orchestrationCoordinatorApprovalsEnabled',
+  // A fallback can spend quota and send a conversation summary to another agent.
+  'nativeChatPromptSuggestionsFallback',
+  'nativeChatPredictionPolicy',
+  'nativeChatPromptSuggestionPredictor',
   // Selects host executables and env vars, so only a person at a paired desktop app may change them.
   'customAcpAgents',
   'customCliAgents'

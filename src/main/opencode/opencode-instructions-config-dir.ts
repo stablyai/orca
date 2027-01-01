@@ -3,7 +3,7 @@
 // a config folder of its own that links every entry of the user's and adds the instructions to the
 // global AGENTS.md (checked live on 2.0.16, a fresh-process reopen included).
 
-import { link, lstat, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, link, lstat, readFile, readdir, stat, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { resolveOpenCodeConfigDirectory } from '#shared/agent-launch/plugins/opencode/opencode-config-directory'
@@ -61,7 +61,8 @@ async function isDirectory(path: string): Promise<boolean> {
 export async function writeOpenCodeInstructionsConfigDir(
   folder: string,
   source: string,
-  text: string
+  text: string,
+  predictionPlugin?: string
 ): Promise<void> {
   const sourceExists = await isDirectory(source)
   // Read by the exact name, as OpenCode does, so the filesystem decides whether `agents.md` counts.
@@ -75,11 +76,25 @@ export async function writeOpenCodeInstructionsConfigDir(
     mode: 0o600,
     flag: 'wx'
   })
+  if (predictionPlugin) {
+    const plugins = join(folder, 'plugins')
+    await mkdir(plugins, { mode: 0o700 })
+    await writeFile(join(plugins, 'orca-acp-prediction.js'), predictionPlugin, {
+      mode: 0o600,
+      flag: 'wx'
+    })
+    const original = join(source, 'plugins')
+    if (await isDirectory(original)) {
+      for (const name of await readdir(original)) {
+        await linkEntry(join(original, name), join(plugins, name))
+      }
+    }
+  }
   if (!sourceExists) {
     return
   }
   for (const name of await readdir(source)) {
-    if (name === GLOBAL_INSTRUCTIONS_FILE) {
+    if (name === GLOBAL_INSTRUCTIONS_FILE || (predictionPlugin && name === 'plugins')) {
       continue
     }
     await linkEntry(join(source, name), join(folder, name)).catch((error: unknown) => {

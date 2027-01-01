@@ -4,6 +4,7 @@ import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { PredictionActivity } from './PredictionActivity'
 import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
 import { appStoreActions } from '@/store/actions'
 
@@ -17,7 +18,7 @@ function PromptSuggestionsPreview(): React.JSX.Element | null {
         updateSettings={updateSettings}
         hostScope={LOCAL_SETTINGS_HOST_SCOPE}
         title="Suggested prompts"
-        description="Press Tab to accept. Each suggestion counts as an extra Claude or Codex request."
+        description="Press Tab to fill the draft. Predictions may count as extra model requests."
       />
     </SettingsGroup>
   ) : null
@@ -65,4 +66,37 @@ export const savedDisabledPredictor = defineFixture({
     disabledTuiAgents: ['claude']
   }),
   render: () => <PromptSuggestionsPreview />
+})
+
+export const activity = defineFixture({
+  width: 640,
+  render: () => (
+    <SettingsGroup id="chat-suggestion-activity" title="Suggested prompts">
+      <PredictionActivity
+        report={{
+          agent: 'pi',
+          source: 'session',
+          status: 'suggestion',
+          requested: 'example/flash',
+          actual: 'example/flash',
+          effort: 'low',
+          elapsedMs: 1408,
+          input: 39,
+          output: 53,
+          cacheRead: 23296,
+          cacheWrite: 0,
+          cacheHit: 0.9983,
+          costUsd: 0.0001075,
+          totals: {
+            attempts: 8,
+            displayed: 6,
+            accepted: 3,
+            metered: 7,
+            priced: 5,
+            knownCostUsd: 0.0006
+          }
+        }}
+      />
+    </SettingsGroup>
+  )
 })

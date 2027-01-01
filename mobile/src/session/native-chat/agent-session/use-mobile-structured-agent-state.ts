@@ -65,7 +65,8 @@ export function useMobileStructuredAgentState(
     // Reacquire holds after transport loss while keeping the transcript visible through the outage.
     connected: boolean
   },
-  showsPromptSuggestions = false
+  showsPromptSuggestions = false,
+  composerScopeKey?: string | null
 ): {
   state: StructuredAgentSessionState
   stateRef: { readonly current: StructuredAgentSessionState }
@@ -212,7 +213,12 @@ export function useMobileStructuredAgentState(
       textAppend: hold.cached
         ? (hold.cached.textAppend ?? undefined)
         : hold.capabilities!.then((caps) => caps.textAppend),
-      liveTextViewer: mobileLiveTextViewer(client, sessionId, hold),
+      liveTextViewer: mobileLiveTextViewer(
+        client,
+        sessionId,
+        hold,
+        showsPromptSuggestions ? composerScopeKey : null
+      ),
       ...(showsPromptSuggestions
         ? {
             promptSuggestions: hold.cached
@@ -237,6 +243,7 @@ export function useMobileStructuredAgentState(
     sessionId,
     sessionKey,
     showsPromptSuggestions,
+    composerScopeKey,
     supersede,
     textPace
   ])

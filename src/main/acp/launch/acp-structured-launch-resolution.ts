@@ -2,6 +2,9 @@ import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
 } from '../../antigravity/chat/antigravity-chat-auth-environment'
+import { openCodePredictionSource } from '../../opencode/acp/opencode-prediction-source'
+import { removeTreeKeepingLinkTargets } from './acp-instructions'
+import { prepareOmpPrediction } from '../../omp/omp-prediction-extension'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
 import { botToolsOffInstruction } from '../../bots/tools/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
@@ -175,7 +178,14 @@ export function acpStructuredLaunchPart(
     const versioned = await resolveAcpVersionedSpec(
       invocation,
       basis,
-      { cwd, chat: identity.sessionId, wantVersion: roots.length > 0 },
+      {
+        cwd,
+        chat: identity.sessionId,
+        wantVersion:
+          roots.length > 0 ||
+          ((spec.agent === 'omp' || spec.agent === 'opencode' || spec.agent === 'opencode2') &&
+            deps.sessionPredictions?.() === true)
+      },
       deps.probeVersion
     )
     const { probedVersion, launchedVersion, spec: effectiveSpec } = versioned
@@ -208,6 +218,18 @@ export function acpStructuredLaunchPart(
     const { tools, toolsOff } = mcp
     const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
     const own = await basis.instructions(linkedSkillsSection(linked, unloaded))
+    const predict =
+      deps.sessionPredictions?.() &&
+      !basis.toolFree &&
+      !basis.readOnly &&
+      !record.location.wslDistro &&
+      !tools.botId &&
+      !kept
+    const predictOpenCode =
+      predict &&
+      (spec.agent === 'opencode' || spec.agent === 'opencode2') &&
+      launchedVersion === '2.7.0' &&
+      probedVersion === launchedVersion
     const delivered = await acpInstructionsWithVisuals(
       spec,
       deps,
@@ -217,7 +239,8 @@ export function acpStructuredLaunchPart(
         text: toolsOff ? [own, botToolsOffInstruction(toolsOff)].filter(Boolean).join('\n\n') : own,
         env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,
-        version: probedVersion
+        version: probedVersion,
+        ...(predictOpenCode ? { predictionPlugin: openCodePredictionSource() } : {})
       },
       visuals && !skillLoaded ? visuals : null
     )
@@ -248,8 +271,17 @@ export function acpStructuredLaunchPart(
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
     const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
     const { cliDirs: additionalDirs } = visualsPack
+    const prediction =
+      predict && spec.agent === 'omp' && launchedVersion === '19.9.1'
+        ? await prepareOmpPrediction(deps.dataDirectory).catch(() => null)
+        : null
+    const predictionDirectory = prediction?.directory ?? instructions?.env?.ORCA_CHAT_PREDICTION_DIR
+    if (prediction) {
+      launched.env.ORCA_OMP_PREDICTION_DIR = prediction.directory
+    }
     const args = [
       ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),
+      ...(prediction ? ['--extension', prediction.extension] : []),
       ...userArgs,
       ...(skill?.args ?? []),
       ...(instructions?.args ?? [])
@@ -257,6 +289,7 @@ export function acpStructuredLaunchPart(
     return {
       launch: {
         spec: effectiveSpec,
+
         sessionId: identity.sessionId,
         dataDirectory: deps.dataDirectory,
         ...(antigravityChatAuth ? { antigravityChatAuth } : {}),
@@ -274,6 +307,18 @@ export function acpStructuredLaunchPart(
         fullAccess,
         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
         ...visualsPack.fields,
+        ...(predictionDirectory ? { predictionDirectory } : {}),
+        ...(prediction
+          ? {
+              release: async () => {
+                try {
+                  await visualsPack.fields.release?.()
+                } finally {
+                  await removeTreeKeepingLinkTargets(prediction.directory)
+                }
+              }
+            }
+          : {}),
         ...(mcpServers.length > 0 ? { mcpServers } : {}),
         orcaMcpServerNames,
         ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),

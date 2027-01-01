@@ -1,3 +1,4 @@
+import { observePredictionOffer } from '../capabilities/acp-prediction'
 import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalNotAnswered } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -79,7 +80,12 @@ export function sendAcpTurnPrompt(
         handle(answer)
       }
     }
-  const onResult = once(handlers.onResult)
+  const onResult = once((response: PromptResponse) => {
+    if (!earlier) {
+      observePredictionOffer(deps.lane, promptId, response._meta?.['orca.prediction'])
+    }
+    handlers.onResult(response)
+  })
   const onError = once(handlers.onError)
   if (!earlier) {
     deps.lane.translator.context.hidden.makeWay()

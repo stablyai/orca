@@ -1,8 +1,17 @@
+import type { StructuredAgentSessionAdapter } from '../agent-session-wire/providers/structured-agent-session-adapter'
+import {
+  agentJournalItemPosition,
+  compareAgentJournalPositions
+} from '#shared/agent-session/journal/agent-session-journal-position'
+import type { AgentJournalPosition } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionPromptSuggestion } from '#shared/agent-session/agent-session-wire'
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { PromptSuggestionPredictorConfig } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
+import type {
+  PredictionPolicy,
+  PromptSuggestionPredictorConfig
+} from '#shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 import type { JournalWriterCommit } from '../agent-session-journal/writing/journal-writer-changes'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
@@ -17,12 +26,16 @@ export type StructuredSidecarPromptSuggestionsHostHook = {
     commit: JournalWriterCommit | undefined
   ) => void
   interestChanged: (sessionId: string, wanted: boolean) => void
+  nativeEnabled?: () => boolean
+  invalidate?: (sessionId: string) => void
   forget: (sessionId: string) => void
   dispose: () => void
 }
 
 export type StructuredPromptSuggestionControllerSettings =
   SidecarPromptSuggestionRunInput['settings'] & {
+    nativeChatPromptSuggestions?: boolean
+    nativeChatPredictionPolicy?: PredictionPolicy
     nativeChatPromptSuggestionPredictor?: PromptSuggestionPredictorConfig
   }
 
@@ -34,37 +47,30 @@ export type StructuredPromptSuggestionControllerDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   stateDirectory?: string
   hasChildWorkOpen: (sessionId: string) => boolean
+  clearPromptSuggestions: () => void
   publishPromptSuggestion: (
     sessionId: string,
     suggestion: AgentSessionPromptSuggestion | null
   ) => void
+  nativeInterest?: (sessionId: string, wanted: boolean) => void
+  predictionCapability?: StructuredAgentSessionAdapter['predictionCapability']
   generateNativeText?: SidecarPromptSuggestionRunInput['generateNativeText']
   getAgentEnvResolvers?: () => SidecarPromptSuggestionRunInput['agentEnvResolvers']
   logger?: StructuredAgentSessionLogger
   maxConcurrent?: number
 }
 
-type CommittedRootTurnEdge =
-  | { kind: 'none' }
-  | { kind: 'running' }
-  | {
-      kind: 'completed'
-      turnId: string
-      turn: NonNullable<ReturnType<typeof readAgentJournalTurn>>
-      recovered: boolean
-    }
+type CommittedRootTurnEdge = {
+  position: AgentJournalPosition
+  turn: CommittedTurn
+  recovered: boolean
+}
 
 export function readCommittedRootTurnEdge(
   commit: JournalWriterCommit | undefined
-): CommittedRootTurnEdge {
-  if (!commit?.publication?.items?.length) {
-    return { kind: 'none' }
-  }
-  let sawRunning = false
-  let completedTurnId: string | null = null
-  let completedTurn: ReturnType<typeof readAgentJournalTurn> = null
-  let recovered = false
-  for (const item of commit.publication.items) {
+): CommittedRootTurnEdge | undefined {
+  let latest: CommittedRootTurnEdge | undefined
+  for (const item of commit?.publication?.items ?? []) {
     if (!isRootAgentJournalItem(item)) {
       continue
     }
@@ -72,24 +78,12 @@ export function readCommittedRootTurnEdge(
     if (!turn) {
       continue
     }
-    if (turn.state === 'running') {
-      sawRunning = true
-      completedTurnId = null
-      completedTurn = null
-    } else {
-      sawRunning = false
-      completedTurnId = turn.state === 'completed' ? turn.turnId : null
-      completedTurn = turn
-      recovered = item.recovered === true
+    const position = agentJournalItemPosition(item)
+    if (!latest || compareAgentJournalPositions(position, latest.position) >= 0) {
+      latest = { position, turn, recovered: item.recovered === true }
     }
   }
-  if (sawRunning) {
-    return { kind: 'running' }
-  }
-  if (completedTurnId && completedTurn) {
-    return { kind: 'completed', turnId: completedTurnId, turn: completedTurn, recovered }
-  }
-  return { kind: 'none' }
+  return latest
 }
 
 export class SidecarConcurrencyLimiter {
@@ -148,24 +142,17 @@ export class SidecarConcurrencyLimiter {
 export function notifyPromptSuggestionInterest(
   deps: {
     adapter: { promptSuggestionInterestChanged?: (sessionId: string, wanted: boolean) => void }
-    sidecarPromptSuggestions?: Pick<StructuredSidecarPromptSuggestionsHostHook, 'interestChanged'>
+    sidecarPromptSuggestions?: Pick<
+      StructuredSidecarPromptSuggestionsHostHook,
+      'interestChanged' | 'nativeEnabled'
+    >
   },
   sessionId: string,
   wanted: boolean
 ): void {
-  deps.adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
+  deps.adapter.promptSuggestionInterestChanged?.(
+    sessionId,
+    wanted && (deps.sidecarPromptSuggestions?.nativeEnabled?.() ?? true)
+  )
   deps.sidecarPromptSuggestions?.interestChanged(sessionId, wanted)
-}
-
-const MAX_REMEMBERED_SAMPLED_TURNS = 64
-
-export function rememberSampledTurn(sampledTurnIds: Set<string>, turnId: string): void {
-  sampledTurnIds.add(turnId)
-  if (sampledTurnIds.size <= MAX_REMEMBERED_SAMPLED_TURNS) {
-    return
-  }
-  const oldest = sampledTurnIds.values().next().value
-  if (oldest !== undefined) {
-    sampledTurnIds.delete(oldest)
-  }
 }

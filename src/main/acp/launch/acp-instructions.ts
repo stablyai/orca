@@ -86,6 +86,7 @@ type AcpInstructionsLaunchInput = (input: {
   cwd: string
   /** The launched program's version; null when its check could not tell. */
   version: string | null
+  predictionPlugin?: string
 }) => Promise<AcpInstructionsLaunch | null>
 
 const givenEachStart = (launch: AcpInstructionsLaunchInput): AcpInstructionsDelivery => ({
@@ -164,7 +165,8 @@ export const deliverOpenCodeInstructions = givenEachStart(
       await writeOpenCodeInstructionsConfigDir(
         configDir,
         openCodeSourceConfigDirectory(env),
-        text
+        text,
+        input.predictionPlugin
       ).catch(async (error: unknown) => {
         await release()
         throw error
@@ -174,6 +176,9 @@ export const deliverOpenCodeInstructions = givenEachStart(
         env: {
           OPENCODE_CONFIG_DIR: configDir,
           ORCA_OPENCODE_CONFIG_DIR: configDir,
+          ...(input.predictionPlugin
+            ? { ORCA_CHAT_PREDICTION_DIR: join(configDir, `orca-requests-${randomUUID()}`) }
+            : {}),
           ...(sourceConfigDir?.trim() ? { ORCA_OPENCODE_SOURCE_CONFIG_DIR: sourceConfigDir } : {})
         },
         release
@@ -327,7 +332,7 @@ export async function writeAcpInstructionsFolder(
 }
 
 /** Removes a tree, unlinking links and junctions rather than descending into them (#1083). */
-async function removeTreeKeepingLinkTargets(path: string): Promise<void> {
+export async function removeTreeKeepingLinkTargets(path: string): Promise<void> {
   const stats = await lstat(path).catch(() => null)
   if (!stats) {
     return
@@ -368,23 +373,36 @@ export async function acpLaunchInstructions(
     env: Readonly<Record<string, string>>
     cwd: string
     version?: string | null
+    predictionPlugin?: string
   }
 ): Promise<AcpInstructionsLaunch | null> {
   const text = input.text ?? ''
-  if (!text && !spec.instructions?.withoutText) {
+  if (!text && !input.predictionPlugin && !spec.instructions?.withoutText) {
     return null
   }
-  const delivered = await spec.instructions?.launch({
-    text,
-    fullAccess: input.fullAccess,
-    env: input.env,
-    cwd: input.cwd,
-    file: () => writeAcpInstructionsFile(dataDirectory, input.sessionId, text),
-    folder: (path, content) =>
-      writeAcpInstructionsFolder(dataDirectory, input.sessionId, path, content),
-    emptyFolder: () => makeAcpInstructionsFolder(dataDirectory, input.sessionId),
-    version: input.version ?? null
-  })
+  const delivered = await spec.instructions
+    ?.launch({
+      text,
+      fullAccess: input.fullAccess,
+      env: input.env,
+      cwd: input.cwd,
+      file: () => writeAcpInstructionsFile(dataDirectory, input.sessionId, text),
+      folder: (path, content) =>
+        writeAcpInstructionsFolder(dataDirectory, input.sessionId, path, content),
+      emptyFolder: () => makeAcpInstructionsFolder(dataDirectory, input.sessionId),
+      version: input.version ?? null,
+      predictionPlugin: input.predictionPlugin
+    })
+    .catch((error: unknown) => {
+      if (!input.predictionPlugin) {
+        throw error
+      }
+      // A local plugin file collision must never keep the primary chat from opening.
+      return acpLaunchInstructions(spec, dataDirectory, { ...input, predictionPlugin: undefined })
+    })
+  if (!delivered && input.predictionPlugin && !text) {
+    return null
+  }
   if (!delivered) {
     throw new Error(
       `${acpAgentName(spec.agent)} cannot take this chat's standing instructions, so it did not start`

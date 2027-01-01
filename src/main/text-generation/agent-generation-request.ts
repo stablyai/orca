@@ -1,3 +1,4 @@
+import { isPredictionModelId } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 import {
   generationArgumentText,
   type GenerationArgument
@@ -59,6 +60,17 @@ export async function runGenerationRequest(input: {
   spawnAgent: SpawnSourceControlAgent
   shouldExecute?: () => boolean
 }): Promise<InternalTextGenerationResult> {
+  if (
+    input.operation === 'prompt-suggestion' &&
+    (input.params.usesOrcaDefaultModel ||
+      !input.params.model ||
+      !isPredictionModelId(input.params.model))
+  ) {
+    return {
+      success: false,
+      ...textGenerationFailure('noModelForAgent', { label: input.params.agentId })
+    }
+  }
   const params = {
     ...input.params,
     backslash: commandBackslashMode(input.target),
@@ -73,7 +85,10 @@ export async function runGenerationRequest(input: {
   if (!planned.ok) {
     return { success: false, error: planned.error, ...textGenerationFailureCodeFields(planned) }
   }
-  const codexDefaultModel = planCodexDefaultModel({ params, prompt, planned, target: input.target })
+  const codexDefaultModel =
+    input.operation === 'prompt-suggestion'
+      ? undefined
+      : planCodexDefaultModel({ params, prompt, planned, target: input.target })
   // Chats already run Orca's copy of an agent the user hasn't installed; its text tasks must too.
   // The lookup awaits before the agent registers its cancel token, so the lane token covers it.
   const local = input.target.kind === 'local' ? input.target : null
@@ -96,7 +111,7 @@ export async function runGenerationRequest(input: {
               useCwdForNative: true,
               signal
             }),
-            codexDefaultModel.firstPlan
+            codexDefaultModel?.firstPlan
           ]).then(([binary]) => binary),
         lookupTarget.laneId,
         timeoutMs
@@ -134,7 +149,7 @@ export async function runGenerationRequest(input: {
     ...plan,
     args: plan.args.map(generationArgumentText)
   })
-  const firstPlan = await codexDefaultModel.firstPlan
+  const firstPlan = codexDefaultModel ? await codexDefaultModel.firstPlan : planned
   const plan = localPlan(firstPlan)
   const launch = (
     plan: CommitMessagePlan<GenerationArgument>
@@ -172,6 +187,9 @@ export async function runGenerationRequest(input: {
     launch(plan).then((result) =>
       !result.success && result.errorCode === 'timedOut' ? { ...result, ...timedOut } : result
     )
+  if (!codexDefaultModel) {
+    return execute(plan)
+  }
   let result = await runClaudeGenerationAttempts({
     agentId: input.params.agentId,
     canOmitEffort: Boolean(params.thinkingLevel),

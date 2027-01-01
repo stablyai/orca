@@ -10,6 +10,28 @@ import type {
   SpawnSourceControlAgent
 } from './source-control-text-generation-types'
 
+it('rejects a prediction when Claude would save the conversation summary to history', async () => {
+  const stderr = "error: unknown option '--no-session-persistence'"
+  const result = await runGenerationRequest({
+    params: { agentId: 'claude', model: 'haiku', thinkingLevel: 'low' },
+    operation: 'prompt-suggestion',
+    prompt: 'Conversation summary',
+    target: {
+      kind: 'remote',
+      cwd: '/repo',
+      missingBinaryLocation: 'remote host',
+      execute: async ({ args }) =>
+        args.includes('--no-session-persistence')
+          ? { exitCode: 1, stderr, stdout: '', timedOut: false }
+          : { exitCode: 0, stdout: 'Run the checks.', stderr: '', timedOut: false }
+    },
+    spawnAgent: () => {
+      throw new Error('remote targets never spawn locally')
+    }
+  })
+  expect(result).toMatchObject({ success: false, failureOutput: { exitCode: 1 } })
+})
+
 describe('runGenerationRequest on a pre-dontAsk Claude CLI under an enterprise MCP config', () => {
   function enterpriseOldClaude() {
     const calls: string[][] = []

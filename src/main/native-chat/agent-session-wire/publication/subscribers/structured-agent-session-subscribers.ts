@@ -128,7 +128,18 @@ export class AgentSessionSubscribers {
     session.set(input.id, subscriber)
     this.bySession.set(input.sessionId, session)
     liveText.noteLiveTextReadersChanged(session)
-    this.viewerShows.watch(subscriber, input.onLiveTextShown)
+    this.viewerShows.watch(subscriber, (set) =>
+      input.onLiveTextShown?.((shown, feedback) => {
+        if (!this.isActive(subscriber)) {
+          return
+        }
+        const wasShown = subscriber.liveTextShown
+        set(shown)
+        if (feedback || wasShown !== shown) {
+          this.promptSuggestions.update(subscriber, wasShown !== shown, feedback)
+        }
+      })
+    )
 
     this.forkMarkers.add(subscriber)
     this.enqueue(subscriber, async () => {

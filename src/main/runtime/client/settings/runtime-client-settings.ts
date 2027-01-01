@@ -51,6 +51,9 @@ import * as hookReconcile from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-setting-telemetry'
 
+import { predictionRoute } from '../../../native-chat/prompt-suggestions/prediction-route'
+import { latestPredictionReport } from '../../../native-chat/prompt-suggestions/prediction-report'
+
 export class RuntimeClientSettingsController {
   private reconciliationGeneration = 0
   private reconciliationTail: Promise<void> = Promise.resolve()
@@ -77,6 +80,8 @@ export class RuntimeClientSettingsController {
           : []),
         ...(this.sharingServices?.skills() === false ? (['agentSkillSharingEnabled'] as const) : [])
       ]),
+      predictionRoute: predictionRoute(settings),
+      predictionReport: latestPredictionReport(),
       defaultTuiAgent: settings.defaultTuiAgent ?? null,
       defaultWorktreeHostId: normalizeDefaultWorktreeHostId(settings.defaultWorktreeHostId),
       newWorkspaceSetupOnly: false,

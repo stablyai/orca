@@ -26689,7 +26689,14 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "promptSuggestionsAdditionalTitle": "Allow additional predictions",
+        "promptSuggestionsAdditionalRemoteCopy": "Allow extra model requests on {{host}}. Usage may be billed.",
+        "promptSuggestionsAdditionalCopy": "Extra requests may use your quota or incur charges. Claude and Codex keep their native suggestions.",
+        "predictionFallbackAgent": "Fallback agent",
+        "predictionFallbackCopy": "Automatic selection no longer tries other agents. Choose a fallback only if you want to share a summary.",
+        "predictionNoFallback": "No fallback",
+        "promptSuggestionsDraftCopy": "Press Tab to fill the draft. Predictions may count as extra model requests."
       },
       "voice": {
         "setupFailed": "Could not set up dictation.",
@@ -27334,6 +27341,42 @@
       },
       "plugins": {
         "localOnlyNotice": "Plugins installed on this computer. {{host}} keeps its own plugins."
+      },
+      "prediction": {
+        "useSession": "Use the current agent",
+        "sessionHelp": "Try a temporary request without tools. New chats load the extension when supported.",
+        "model": "Exact model ID",
+        "noRoute": "Check that the agent is enabled and the model ID is valid. Fallbacks require an agent command without extra arguments or environment overrides.",
+        "required": "Enter a model ID to enable the fallback.",
+        "consent": "Allow sending a summary to {{agent}}",
+        "consentHelp": "Uses the active account on {{host}}. Recent messages, file names, commands and errors may go to another provider.",
+        "native": "Native",
+        "session": "Current session",
+        "isolated": "Isolated task",
+        "fallback": "Fallback",
+        "suggestion": "Suggestion received",
+        "empty": "No suggestion",
+        "cancelled": "Canceled",
+        "failed": "Request failed",
+        "unsupported": "No compatible source",
+        "coldCache": "Skipped because cache reuse was uncertain",
+        "needsPermission": "Waiting for permission",
+        "needsModel": "Choose a model",
+        "modelMismatch": "Unexpected model",
+        "unknownCost": "Cost unknown",
+        "last": "Last prediction",
+        "requested": "Requested {{model}}",
+        "unknownModel": "Model unreported",
+        "usage": "Input {{input}} · Read {{read}} · Write {{write}} · Output {{output}}",
+        "hitRate": "{{percent}}% cache hit",
+        "sinceStart": "Since host startup",
+        "coverage": "Usage is available for {{metered}} of {{attempts}} requests and cost for {{priced}}, including estimates. Each suggestion counts once across devices.",
+        "acceptance": "{{accepted}} accepted of {{displayed}} shown",
+        "knownCost": "Known cost {{cost}}",
+        "perAccepted": "{{cost}} per acceptance",
+        "estimated": "Estimated {{cost}}",
+        "reported": "Reported {{cost}}",
+        "unavailable": "This host cannot use {{agent}} for fallback requests. Choose another agent or select No fallback."
       }
     },
     "agentChildRow": {

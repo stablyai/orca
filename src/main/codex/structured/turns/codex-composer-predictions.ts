@@ -1,4 +1,9 @@
 import { isNoPredictionReply } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-prompt'
+import {
+  labelCodexModelForTier,
+  LONG_CONTEXT_THRESHOLD_TOKENS
+} from '../../../codex-usage/codex-model-pricing'
+import { estimateCostUsd } from '../../../codex-usage/codex-usage-cost-estimate'
 import { isCodexMethodRefusal } from '../../app-server/codex-app-server-request-error'
 import {
   readCodexTurnId,
@@ -11,6 +16,11 @@ import type {
   CodexStructuredSessionAdapterDeps
 } from '../session-lifecycle/codex-structured-session-state'
 
+import type {
+  PredictionCapability,
+  PredictionSource
+} from '../../../native-chat/prompt-suggestions/session-prediction'
+
 const NO_PREDICTION = 'NO_PREDICTION'
 // Codex bounds a sample at 30 s itself; this only covers a reply that never comes.
 const SAMPLE_TIMEOUT_MS = 45_000
@@ -22,15 +32,6 @@ const PREDICTION_PROMPT = [
   'from your last reply. Reply with only that message, no quotes or preamble.',
   `Reply ${NO_PREDICTION} only if the user has said they are done.`
 ].join(' ')
-
-type PredictionState = {
-  sourceTurnId: string | null
-  /** A finished turn nobody was reading, sampled once a reader returns. */
-  unreadTurnId?: string
-  unsupported?: true
-  /** Cancels the `thread/sample` requests still in flight, so a new turn can stop them. */
-  sampleCancels: Set<() => void>
-}
 
 type NotificationEvent = {
   sessionId: string
@@ -52,87 +53,121 @@ function isIdle(session: CodexSession): boolean {
   return !session.ended && !session.dispatchPending && (session.activeTurnIds?.size ?? 0) === 0
 }
 
-/** Asks Codex for its guess at the user's next prompt after each finished turn, once a reader shows it. */
+function sampleUsage(session: CodexSession, result: Record<string, unknown>) {
+  const usage = readRecord(result.usage ?? result.tokenUsage ?? result)
+  const count = (n: unknown) =>
+    typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : undefined
+  const input = count(usage.inputTokens)
+  const cached = count(usage.cachedInputTokens)
+  const output = count(usage.outputTokens)
+  const { serviceTier, serviceTierKnown } = session.reportedOptions
+  let estimate: number | null = null
+  if (
+    session.modelProvider === 'openai' &&
+    session.modelProviderDefaultEndpoint === true &&
+    serviceTierKnown &&
+    (!serviceTier || ['default', 'standard', 'fast', 'priority'].includes(serviceTier)) &&
+    typeof result.model === 'string' &&
+    input !== undefined &&
+    cached !== undefined &&
+    input >= cached &&
+    output !== undefined
+  ) {
+    const long = input > LONG_CONTEXT_THRESHOLD_TOKENS
+    estimate = estimateCostUsd(labelCodexModelForTier(result.model, serviceTier), {
+      inputTokens: input,
+      cachedInputTokens: cached,
+      cacheWriteTokens: 0,
+      outputTokens: output,
+      longContextInputTokens: long ? input : 0,
+      longContextCachedInputTokens: long ? cached : 0,
+      longContextCacheWriteTokens: 0,
+      longContextOutputTokens: long ? output : 0
+    })
+  }
+  return {
+    // Codex includes cached and reasoning tokens in its input and output totals.
+    input:
+      input !== undefined && cached !== undefined && input >= cached ? input - cached : undefined,
+    cacheRead: cached,
+    cacheWrite: 0,
+    output,
+    cost: estimate === null ? undefined : { total: estimate, estimated: true as const },
+    reasoningTokens: count(usage.reasoningOutputTokens)
+  }
+}
+
+type LiveTurn = { id: string; cancel?: () => void }
+
+/** Only a live notification can offer a turn. Its journal commit owns dispatch. */
 export class CodexComposerPredictions {
-  private readonly readers = new Set<string>()
-  // Per process: a relaunch re-learns whether its Codex supports sampling.
-  private readonly states = new WeakMap<CodexSession, PredictionState>()
+  private readonly finished = new WeakMap<CodexSession, LiveTurn>()
+  private readonly unsupported = new WeakSet<CodexSession['connection']>()
 
   constructor(
     private readonly sessions: ReadonlyMap<string, CodexSession>,
     private readonly deps: () => Pick<CodexStructuredSessionAdapterDeps, 'promptSuggestions'>
   ) {}
 
-  readonly interestChanged = (sessionId: string, wanted: boolean): void => {
-    if (!wanted) {
-      this.readers.delete(sessionId)
-      return
-    }
-    this.readers.add(sessionId)
-    const session = this.sessions.get(sessionId)
-    const state = session && this.states.get(session)
-    if (session && state?.unreadTurnId && isIdle(session)) {
-      this.sampleForReader(sessionId, session, state, state.unreadTurnId)
-    }
-  }
-
   observe(session: CodexSession, event: NotificationEvent): void {
     if (event.threadId !== session.threadId) {
       return
     }
-    const state = this.stateFor(session)
     if (event.method === 'turn/started') {
-      state.sourceTurnId = null
-      state.unreadTurnId = undefined
-      for (const cancel of state.sampleCancels) {
-        cancel()
-      }
-      state.sampleCancels.clear()
+      this.finished.get(session)?.cancel?.()
+      this.finished.delete(session)
       session.events?.setPromptSuggestion?.(null)
       return
     }
-    if (event.method !== 'turn/completed' || readCodexTurnStatus(event.params) !== 'completed') {
-      return
-    }
-    const turnId = readCodexTurnId(event.params)
-    if (turnId) {
-      this.sampleForReader(event.sessionId, session, state, turnId)
+    if (event.method === 'turn/completed' && readCodexTurnStatus(event.params) === 'completed') {
+      const id = readCodexTurnId(event.params)
+      if (id && this.finished.get(session)?.id !== id && this.deps().promptSuggestions?.()) {
+        this.finished.set(session, { id })
+      }
     }
   }
 
-  private sampleForReader(
-    sessionId: string,
-    session: CodexSession,
-    state: PredictionState,
-    turnId: string
-  ): void {
-    if (state.unsupported || !(this.deps().promptSuggestions?.() ?? false)) {
-      return
+  capability = async (source: PredictionSource): Promise<PredictionCapability> => {
+    const session = this.sessions.get(source.sessionId)
+    const turn = session && this.finished.get(session)
+    if (
+      !session ||
+      !turn ||
+      turn.id !== source.turnId ||
+      this.unsupported.has(session.connection)
+    ) {
+      return { kind: 'blocked' }
     }
-    if (!this.readers.has(sessionId)) {
-      state.unreadTurnId = turnId
-      return
+    const current = () =>
+      this.sessions.get(source.sessionId) === session &&
+      session.fence === source.fence &&
+      this.finished.get(session) === turn &&
+      this.deps().promptSuggestions?.() === true &&
+      !session.goalActive &&
+      session.goalTurnId !== turn.id &&
+      isIdle(session)
+    return {
+      kind: 'native',
+      provider: 'codex',
+      model: session.reportedOptions.model ?? source.model,
+      effort: 'low',
+      current,
+      sample: (signal) => this.sample(session, turn, signal)
     }
-    state.unreadTurnId = undefined
-    state.sourceTurnId = turnId
-    void this.sample(sessionId, session, state, turnId)
   }
 
-  private async sample(
-    sessionId: string,
-    session: CodexSession,
-    state: PredictionState,
-    turnId: string
-  ): Promise<void> {
+  private async sample(session: CodexSession, turn: LiveTurn, signal: AbortSignal) {
     const { connection } = session
-    let cancel: (() => void) | undefined
-    let result: unknown
+    const cancel = () => {
+      turn.cancel?.()
+    }
+    signal.addEventListener('abort', cancel, { once: true })
     try {
-      result = await connection.request(
+      const result = await connection.request(
         'thread/sample',
         {
           threadId: session.threadId,
-          expectedTurnId: turnId,
+          expectedTurnId: turn.id,
           prompt: PREDICTION_PROMPT,
           effort: 'low',
           threadSource: 'composer_predictions',
@@ -142,45 +177,31 @@ export class CodexComposerPredictions {
         {
           timeoutMs: SAMPLE_TIMEOUT_MS,
           onRequestId: (requestId) => {
-            cancel = () => {
-              // Best effort: the late-result check still discards a sample that keeps running.
+            turn.cancel = () => {
+              turn.cancel = undefined
               void connection.request('thread/sample/cancel', { requestId }).catch(() => {})
             }
-            state.sampleCancels.add(cancel)
+            if (signal.aborted || this.finished.get(session) !== turn) {
+              cancel()
+            }
           }
         }
       )
+      const raw = readRecord(result)
+      return {
+        provider: 'codex',
+        model: typeof raw.model === 'string' ? raw.model : undefined,
+        text: readSampleText(result)?.text,
+        usage: sampleUsage(session, raw)
+      }
     } catch (error) {
-      // Codex before 0.164 has no `thread/sample`; stop asking that process.
       if (isCodexMethodRefusal(error)) {
-        state.unsupported = true
+        this.unsupported.add(connection)
       }
-      return
+      return null
     } finally {
-      if (cancel) {
-        state.sampleCancels.delete(cancel)
-      }
+      signal.removeEventListener('abort', cancel)
+      turn.cancel = undefined
     }
-    const suggestion = readSampleText(result)
-    // A send, a new turn or a relaunch since the request makes the guess stale. A reader that left
-    // meanwhile still gets it: delivery keeps the latest one and restates it when a reader opens.
-    if (
-      !suggestion ||
-      state.sourceTurnId !== turnId ||
-      this.sessions.get(sessionId) !== session ||
-      !isIdle(session)
-    ) {
-      return
-    }
-    session.events?.setPromptSuggestion?.(suggestion)
-  }
-
-  private stateFor(session: CodexSession): PredictionState {
-    let state = this.states.get(session)
-    if (!state) {
-      state = { sourceTurnId: null, sampleCancels: new Set() }
-      this.states.set(session, state)
-    }
-    return state
   }
 }

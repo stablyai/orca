@@ -336,6 +336,7 @@ export const SHARED_RPC_CHECKS: Partial<Record<keyof GlobalSettings, Check>> = {
     pinned: arr(ATOMS.ghr, ghProjectKey),
     recent: arr(ATOMS.ghrc, ghProjectKey)
   }),
+  nativeChatPredictionPolicy: spec('currentAgent:b authorizedRoute:m160?'),
   nativeChatPromptSuggestionPredictor: or(
     spec('mode:=auto'),
     spec('mode:=agent agentId:t model:m160?')

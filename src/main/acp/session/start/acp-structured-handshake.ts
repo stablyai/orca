@@ -1,5 +1,6 @@
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
+import { negotiatePrediction } from '../../capabilities/acp-prediction'
 import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
 // An ACP child's handshake, run after the host has published it: initialize, reopen the chat's
 // session or start a new one, then return its protocol facts to the host. A saved session the agent
@@ -293,6 +294,7 @@ export async function initializeAcpStructuredSession(
   assertStarting()
   child.resumed = started.kind !== 'new'
   child.childStops = childStops
+  negotiatePrediction(liveLane, initialized.agentCapabilities?._meta?.['orca.prediction'])
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
   readAcpUsageLimitReset(child, now)

@@ -1,3 +1,4 @@
+import { reportPrediction } from '../../../native-chat/prompt-suggestions/prediction-report'
 import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import {
   agentJournalItemKey,
@@ -403,6 +404,7 @@ export function withClaudePromptSuggestions(
     const { suggestion, uuid } = event.message
     const text = readPromptSuggestionText(suggestion)
     if (!turn.isOpen && !event.startedSend && typeof uuid === 'string' && text) {
+      reportPrediction({ agent: 'claude', source: 'native', status: 'suggestion' })
       sink.setPromptSuggestion?.({ id: uuid, text })
     }
   }

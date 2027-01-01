@@ -35,6 +35,7 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
   atRestCommands?: StructuredAgentSessionAtRestCommands
 }
 
+import { privatePredictionCapability } from '../../native-chat/prompt-suggestions/session-prediction'
 export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly atRestHistory = createPiAtRestHistory()
   reconcileAtRestHistory = this.atRestHistory.reconcile
@@ -221,6 +222,28 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   }
   readOptions: NonNullable<StructuredAgentSessionAdapter['readOptions']> = async (input) =>
     this.session(input.sessionId, input.fence).readOptions()
+  predictionCapability: NonNullable<StructuredAgentSessionAdapter['predictionCapability']> = async (
+    source
+  ) => {
+    const s = this.sessions.get(source.sessionId)
+    if (!source.allowSession || !s?.predictionDirectory || s.input.fence !== source.fence) {
+      return null
+    }
+    const session = s.predictionSessionId
+    if (!session) {
+      return { kind: 'blocked' }
+    }
+    const current = () =>
+      this.sessions.get(source.sessionId) === s &&
+      s.predictionSessionId === session &&
+      !s.failure &&
+      !s.requestedClose &&
+      !s.rootExited &&
+      !s.connection.closed &&
+      !s.turns.holdsDispatch &&
+      s.heldSends.size === 0
+    return privatePredictionCapability(s.predictionDirectory, current, source, session)
+  }
   readCommands = (id: string) => this.sessions.get(id)?.startup.commands
   /** Pi's /name uses the owned running session; at-rest startup/teardown is not implemented. */
   renameProviderSession: NonNullable<StructuredAgentSessionAdapter['renameProviderSession']> =
