@@ -2,6 +2,7 @@ import {
   encodeModifyOtherKeysEnter,
   encodeTerminalCtrlEnter,
   encodeTerminalShiftEnter,
+  parseCompoundModifiedEnterModifier,
   TERMINAL_CSI_U_CTRL_ENTER_INPUT,
   TERMINAL_KITTY_ALT_ENTER_INPUT,
   TERMINAL_KITTY_SHIFT_ENTER_INPUT
@@ -34,6 +35,20 @@ export function encodeTerminalKeyForModes(
     // A Windows host's pane may be ConPTY; an unknown host keeps CR, the pre-CSI-u behaviour.
     const conptyPossible = hostPlatform === undefined || hostPlatform === 'win32'
     return encodeTerminalCtrlEnter(!conptyPossible || (modes?.kittyKeyboardFlags ?? 0) > 0)
+  }
+  const compoundEnterModifier = parseCompoundModifiedEnterModifier(bytes)
+  if (compoundEnterModifier !== null) {
+    if ((modes?.kittyKeyboardFlags ?? 0) > 0) {
+      return bytes
+    }
+    const modifyOtherKeys = encodeModifyOtherKeysEnter(
+      modes?.modifyOtherKeys ?? 0,
+      compoundEnterModifier
+    )
+    if (modifyOtherKeys !== null) {
+      return modifyOtherKeys
+    }
+    return ((compoundEnterModifier - 1) & 2) !== 0 ? '\x1b\r' : '\r'
   }
   // Match xterm's legacy encoder: DECCKM sends unmodified arrows, Home and End as SS3; its Kitty encoder keeps CSI.
   const legacyApplicationCursor =
