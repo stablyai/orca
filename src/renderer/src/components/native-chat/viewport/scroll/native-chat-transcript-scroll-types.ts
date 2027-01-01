@@ -36,7 +36,7 @@ export type NativeChatTranscriptScroll = {
   onScroll: UIEventHandler<HTMLDivElement>
   scrollToBottom: (reason?: 'send') => void
   /** Following, or close enough to the end that Jump to latest stays hidden. */
-  readerAtEnd: () => boolean
+  readerAtEnd: (threshold?: number) => boolean
   /** Re-pin to the end if currently following (e.g., after a windowed slot remount transiently clamps). */
   repinIfFollowing: () => void
   scrollMessageToTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void

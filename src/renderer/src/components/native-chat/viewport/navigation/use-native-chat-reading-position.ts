@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef } from 'react'
 import type { HistoryJumpResult } from './use-native-chat-history-jump'
+import { NATIVE_CHAT_FOLLOW_REARM_PX } from '../scroll/native-chat-autoscroll'
 import { nativeChatRowDrawnAbove } from '../virtualization/use-native-chat-viewport-align'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
@@ -15,7 +16,44 @@ const MAX_RESTORE_ATTEMPTS = 5
 /** A sequence can prove a bookmark is missing, but reaching it still takes one remote read per page. */
 const NATIVE_CHAT_RESTORE_MAX_PAGES = 3
 
-export type NativeChatReadingPosition = { messageId: string; offset: number; sequence?: number }
+export type NativeChatReadingPosition = {
+  messageId: string
+  offset: number
+  sequence?: number
+  block?: { index: number; inset: number }
+}
+
+// Measure prose only on a jump, never on each scroll. Earlier paragraphs can rewrap while away.
+const PROSE_BLOCKS = '[data-native-chat-quote-source] > *'
+
+function readingBlock(row: HTMLElement, top: number): NativeChatReadingPosition['block'] {
+  const blocks = row.querySelectorAll(PROSE_BLOCKS)
+  for (const [index, block] of blocks.entries()) {
+    const rect = block.getBoundingClientRect()
+    if (rect.bottom > top) {
+      return { index, inset: top - rect.top }
+    }
+  }
+  return undefined
+}
+
+export function nativeChatReadingInset(
+  row: HTMLElement,
+  offset: number | undefined,
+  block: NativeChatReadingPosition['block']
+): number | undefined {
+  if (!block) {
+    return offset
+  }
+  const target = row.querySelectorAll(PROSE_BLOCKS)[block.index]
+  const bounds = row.getBoundingClientRect()
+  const drawnTop = bounds.top - nativeChatRowDrawnAbove(row, bounds.top)
+  if (!target) {
+    return Math.min(offset ?? 0, Math.max(0, bounds.bottom - drawnTop - 1))
+  }
+  const rect = target.getBoundingClientRect()
+  return Math.max(0, rect.top - drawnTop + Math.min(block.inset, rect.height - 1))
+}
 
 function positionMemoryKey(positionKey: string): string {
   return `reading-position:${positionKey}`
@@ -34,7 +72,8 @@ function readingPositionOf(
   messageIdAt: (index: number) => string | null,
   waitingMessageIdAt: (index: number) => string | null,
   sequenceAt?: (index: number) => number | undefined,
-  waitingSequenceAt?: (index: number) => number | undefined
+  waitingSequenceAt?: (index: number) => number | undefined,
+  trackBlock = false
 ): NativeChatReadingPosition | null {
   const top = container.getBoundingClientRect().top
   let anchor: HTMLElement | null = null
@@ -67,6 +106,7 @@ function readingPositionOf(
     ? {
         messageId,
         offset: Math.max(0, top - drawnTop),
+        ...(trackBlock ? { block: readingBlock(anchor, top) } : {}),
         ...(sequence !== undefined ? { sequence } : {})
       }
     : null
@@ -91,7 +131,7 @@ export function useNativeChatReadingPosition({
   isVisible: boolean
   ready: boolean
   scrollRef: React.RefObject<HTMLDivElement | null>
-  readerAtEnd: () => boolean
+  readerAtEnd: (threshold?: number) => boolean
   /** The message a transcript row shows, for rows of any kind. */
   messageIdAt: (index: number) => string | null
   /** The message a waiting row shows. */
@@ -108,7 +148,7 @@ export function useNativeChatReadingPosition({
   ) => void
   /** One fallback after the final attempt, with the bookmark's remaining page allowance. */
   onGiveUp: (budget: { pages: number }) => void
-}): () => boolean {
+}) {
   const tab = useContext(NativeChatViewTabContext)
   const key = positionMemoryKey(positionKey)
   // A reveal of a view that stayed mounted already holds its offset; only a fresh mount, or one whose restore
@@ -134,6 +174,23 @@ export function useNativeChatReadingPosition({
     position: NativeChatReadingPosition | null
   } | null>(null)
   const lastTabIdRef = useRef<string | undefined>(tab?.tabId)
+  const capturePosition = useCallback(
+    (container: HTMLElement, purpose: 'memory' | 'jump-back' = 'memory') => {
+      const current = latest.current
+      const jumpBack = purpose === 'jump-back'
+      return current.readerAtEnd(jumpBack ? NATIVE_CHAT_FOLLOW_REARM_PX : undefined)
+        ? null
+        : readingPositionOf(
+            container,
+            current.messageIdAt,
+            current.waitingMessageIdAt,
+            current.sequenceAt,
+            current.waitingSequenceAt,
+            jumpBack
+          )
+    },
+    []
+  )
   useLayoutEffect(() => {
     latest.current = {
       readerAtEnd,
@@ -167,15 +224,7 @@ export function useNativeChatReadingPosition({
     let frame = 0
     const capture = (): void => {
       frame = 0
-      const position = !latest.current.readerAtEnd()
-        ? readingPositionOf(
-            container,
-            latest.current.messageIdAt,
-            latest.current.waitingMessageIdAt,
-            latest.current.sequenceAt,
-            latest.current.waitingSequenceAt
-          )
-        : null
+      const position = capturePosition(container)
       cachedDetachedRef.current = { tabId: tab.tabId, key, position }
     }
     const onScroll = (): void => {
@@ -188,7 +237,7 @@ export function useNativeChatReadingPosition({
       container.removeEventListener('scroll', onScroll)
       cancelAnimationFrame(frame)
     }
-  }, [isVisible, ready, tab, key, scrollRef])
+  }, [isVisible, ready, tab, key, scrollRef, capturePosition])
   // Leaving reads the rows while they are still laid out, before a hide takes them off the page.
   useLayoutEffect(() => {
     const container = scrollRef.current
@@ -204,14 +253,8 @@ export function useNativeChatReadingPosition({
       const next =
         cached && cached.tabId === tab.tabId && cached.key === key
           ? cached.position
-          : container && !latest.current.readerAtEnd()
-            ? readingPositionOf(
-                container,
-                latest.current.messageIdAt,
-                latest.current.waitingMessageIdAt,
-                latest.current.sequenceAt,
-                latest.current.waitingSequenceAt
-              )
+          : container
+            ? capturePosition(container)
             : null
       if (next === null && (freshMountRef.current || gaveUpRef.current)) {
         return
@@ -220,7 +263,7 @@ export function useNativeChatReadingPosition({
       gaveUpRef.current = false
       writeNativeChatViewMemory(tab, key, next ?? undefined, KEPT_TRANSCRIPTS_PER_TAB)
     }
-  }, [isVisible, ready, tab, key, scrollRef])
+  }, [isVisible, ready, tab, key, scrollRef, capturePosition])
   // Start the restore after visibility cleanup has canceled the previous history jump.
   useEffect(() => {
     if (!isVisible || !ready || !tab) {
@@ -279,5 +322,6 @@ export function useNativeChatReadingPosition({
       cancelAnimationFrame(frame)
     }
   }, [isVisible, ready, tab, key])
-  return useCallback(() => restoringRef.current !== null, [])
+  const isRestoring = useCallback(() => restoringRef.current !== null, [])
+  return { isRestoring, capturePosition }
 }

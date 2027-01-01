@@ -4,11 +4,16 @@ import { useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
 import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { botUpdateMemberIds } from '../../conversation/slots/native-chat-bot-chat-folds'
+import {
+  nativeChatReadingInset,
+  type NativeChatReadingPosition
+} from './use-native-chat-reading-position'
 
 export type NativeChatRailJump = {
   messageId: string
   requestId: number
   offset?: number
+  block?: NativeChatReadingPosition['block']
   highlight?: true
   signal: AbortSignal
 }
@@ -183,7 +188,12 @@ export function useNativeChatRailJumpLanding({
     }
     let cancelFoldLanding: (() => void) | undefined
     const align = (target: HTMLElement): void =>
-      alignRow(target, memberId ? -FOLDED_RAIL_TOP_CLEARANCE_PX : railJump.offset)
+      alignRow(
+        target,
+        memberId
+          ? -FOLDED_RAIL_TOP_CLEARANCE_PX
+          : nativeChatReadingInset(target, railJump.offset, railJump.block)
+      )
     const land = (): boolean => {
       const target = targetOf()
       if (!target) {

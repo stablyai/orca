@@ -11,6 +11,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatSessionHistoryScope } from './native-chat-session-history-scope'
 import { formatShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesInput } from '#shared/keybindings/matching'
+import { findKeybindingActionsForBinding } from '#shared/keybindings/formatting'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
+import { NATIVE_CHAT_JUMP_BACK_SHORTCUT } from './viewport/scroll/native-chat-floating-button'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 import {
@@ -33,7 +37,10 @@ import type { NativeChatFileLinkContext } from './links/actions/native-chat-file
 
 type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
   Partial<
-    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot' | 'revealFindRow'>
+    Pick<
+      NativeChatMessageListHandle,
+      'messageCopyText' | 'messageReplyBot' | 'revealFindRow' | 'jumpBack'
+    >
   >
 
 /** A screen's own context-menu rows; the surface supplies find, paste, and the transcript targets. */
@@ -157,7 +164,36 @@ export function useNativeChatSurface({
       onSplitKey(event)
       rootInput.onKeyDownCapture(event)
     },
-    onKeyDown,
+    onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      onKeyDown?.(event)
+      const jumpBack = transcriptRef.current?.jumpBack
+      if (
+        !jumpBack ||
+        !active ||
+        event.defaultPrevented ||
+        event.repeat ||
+        event.key !== 'PageUp'
+      ) {
+        return
+      }
+      const platform = getShortcutPlatform()
+      if (
+        keybindingMatchesInput(NATIVE_CHAT_JUMP_BACK_SHORTCUT, event.nativeEvent, platform) &&
+        !textInputOwnsComposition(event.nativeEvent) &&
+        event.target instanceof Element &&
+        !event.target.closest('[data-native-chat-typing-redirect-ignore="true"]') &&
+        !findKeybindingActionsForBinding(NATIVE_CHAT_JUMP_BACK_SHORTCUT, platform, keybindings, [
+          'global',
+          'tabs',
+          'chat',
+          'composer'
+        ]).length
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
+        jumpBack()
+      }
+    },
     onContextMenuCapture: contextMenu.onContextMenuCapture
   }
   return {

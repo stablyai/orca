@@ -41,6 +41,7 @@ export type NativeChatMessageListHandle = {
   /** After the reader's own send, follow the latest; with that setting off, only for a reader at the end. */
   revealLatest: (readerWasAtEnd?: boolean) => void
   readerAtEnd: () => boolean
+  jumpBack?: () => void
   /** Bring a find match into view, clear of the find bar; the reader stops following the latest. */
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
   /** Scroll a loaded message's row into the drawn window, for Find to pick its match there. */
@@ -98,24 +99,23 @@ export function useNativeChatMessageListHandle(
   {
     readerAtEnd,
     navigation,
-    scrollToBottom,
     onSent,
     revealFindMatch,
     slots
   }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
     /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
     navigation: {
-      beginNavigation: () => void
+      revealAfterSend: () => void
+      jumpBack?: () => void
       revealItem: NativeChatMessageListHandle['revealFindRow']
       returnToLive?: () => void
     }
-    scrollToBottom: (reason: 'send') => void
     /** The reader answered, whether or not the view moves. */
     onSent: () => void
     slots: readonly NativeChatTranscriptSlot[]
   }
 ): void {
-  const { beginNavigation, revealItem, returnToLive } = navigation
+  const { revealAfterSend, jumpBack, revealItem, returnToLive } = navigation
   const revealLatest = useCallback(
     (readerWasAtEnd = readerAtEnd()) => {
       returnToLive?.()
@@ -123,20 +123,20 @@ export function useNativeChatMessageListHandle(
       if (!nativeChatScrollsToLatestOnSend(useAppStore.getState().settings) && !readerWasAtEnd) {
         return
       }
-      beginNavigation()
-      scrollToBottom('send')
+      revealAfterSend()
     },
-    [beginNavigation, onSent, readerAtEnd, returnToLive, scrollToBottom]
+    [onSent, readerAtEnd, returnToLive, revealAfterSend]
   )
   useImperativeHandle(
     ref,
     () => ({
       revealLatest,
+      jumpBack,
       readerAtEnd,
       revealFindMatch,
       revealFindRow: revealItem,
       messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
+    [readerAtEnd, revealLatest, jumpBack, revealFindMatch, revealItem, slots]
   )
 }

@@ -1,6 +1,6 @@
 // One navigation at a time — a rail pick or a diff reveal — pinned until it lands; rail picks and a subagent view's history page through one cancellable history loop.
 
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { latestAgentSessionContextClearSequence } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -22,7 +22,16 @@ import { nativeChatRailJumpStep, useNativeChatHistoryJump } from './use-native-c
 import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
 import { useNativeChatBotLinkJump } from './use-native-chat-bot-link-jump'
 import { useNativeChatMessageReveal } from './use-native-chat-message-reveal'
-import { useNativeChatReadingPosition } from './use-native-chat-reading-position'
+import {
+  nativeChatReadingInset,
+  useNativeChatReadingPosition,
+  type NativeChatReadingPosition
+} from './use-native-chat-reading-position'
+import {
+  geometryOf,
+  isNearBottom,
+  NATIVE_CHAT_FOLLOW_REARM_PX
+} from '../scroll/native-chat-autoscroll'
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
 
 import type { NativeChatNavigationRequest } from './use-native-chat-navigation-request'
@@ -42,6 +51,59 @@ function waitingRowOf(
   return index === -1
     ? null
     : (container?.querySelector<HTMLElement>(`[data-native-chat-waiting-index="${index}"]`) ?? null)
+}
+
+function useJumpBack({
+  ownerKey,
+  isVisible,
+  scrollRef,
+  capturePosition,
+  beginNavigation,
+  scrollToBottom,
+  startHistoryJump
+}: {
+  ownerKey: string
+  isVisible: boolean
+  scrollRef: React.RefObject<HTMLDivElement | null>
+  capturePosition: ReturnType<typeof useNativeChatReadingPosition>['capturePosition']
+  beginNavigation: () => void
+  scrollToBottom: (reason: 'send') => void
+  startHistoryJump: ReturnType<typeof useNativeChatHistoryJump>['start']
+}) {
+  const [saved, setSaved] = useState<{ owner: string; position: NativeChatReadingPosition } | null>(
+    null
+  )
+  if (saved && saved.owner !== ownerKey) {
+    setSaved(null)
+  }
+  const revealAfterSend = useCallback(() => {
+    beginNavigation()
+    const root = scrollRef.current
+    const before = root?.scrollTop ?? 0
+    const position = root && isVisible ? capturePosition(root, 'jump-back') : null
+    scrollToBottom('send')
+    if (
+      position &&
+      root &&
+      root.scrollTop > before &&
+      isNearBottom(geometryOf(root), NATIVE_CHAT_FOLLOW_REARM_PX)
+    ) {
+      setSaved({ owner: ownerKey, position })
+    }
+  }, [beginNavigation, capturePosition, isVisible, ownerKey, scrollRef, scrollToBottom])
+  const jumpBack = useCallback(() => {
+    if (!isVisible || !saved || saved.owner !== ownerKey) {
+      return
+    }
+    setSaved(null)
+    beginNavigation()
+    const { messageId, offset, sequence, block } = saved.position
+    startHistoryJump({ kind: 'item', id: messageId, offset, sequence, block })
+  }, [beginNavigation, isVisible, ownerKey, saved, startHistoryJump])
+  return {
+    revealAfterSend,
+    jumpBack: isVisible && saved?.owner === ownerKey ? jumpBack : undefined
+  }
 }
 
 export function useNativeChatNavigation({
@@ -96,8 +158,8 @@ export function useNativeChatNavigation({
   scrollRef: React.RefObject<HTMLDivElement | null>
   scrollMessageToTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   readerLeavesEnd: () => void
-  readerAtEnd: () => boolean
-  scrollToBottom: () => void
+  readerAtEnd: (threshold?: number) => boolean
+  scrollToBottom: (reason?: 'send') => void
   /** Opens the closed turn that hides this message; false when none does. */
   expandFoldedItem?: (itemId: string) => boolean
 }) {
@@ -129,7 +191,11 @@ export function useNativeChatNavigation({
             : null
         if (waiting) {
           readerLeavesEnd()
-          scrollMessageToTop(waiting, 'start', target.offset)
+          scrollMessageToTop(
+            waiting,
+            'start',
+            nativeChatReadingInset(waiting, target.offset, target.block)
+          )
           return 'landed'
         }
         // A returning reader's row inside a collapsed turn is loaded but drawn by nothing; don't page for it.
@@ -158,7 +224,8 @@ export function useNativeChatNavigation({
           messageId: target.id,
           requestId: nextRequestId(),
           fromLink: true,
-          offset: target.offset
+          offset: target.offset,
+          block: target.block
         })
         return 'landed'
       }
@@ -230,7 +297,7 @@ export function useNativeChatNavigation({
       journalItems?.find((item) => item.itemId === message.id)?.sequence
     )
   }
-  const isRestoring = useNativeChatReadingPosition({
+  const { isRestoring, capturePosition } = useNativeChatReadingPosition({
     positionKey: transcriptKey,
     isVisible,
     ready: readPhase === 'ready',
@@ -288,6 +355,15 @@ export function useNativeChatNavigation({
     },
     [beginNavigation, readerLeavesEnd, startHistoryJump]
   )
+  const { revealAfterSend, jumpBack } = useJumpBack({
+    ownerKey: request.ownerKey,
+    isVisible,
+    scrollRef,
+    capturePosition,
+    beginNavigation,
+    scrollToBottom,
+    startHistoryJump
+  })
   const jumpToLatest = useCallback(() => {
     returnToLive?.()
     beginNavigation()
@@ -317,6 +393,8 @@ export function useNativeChatNavigation({
     selectRailItem,
     revealDiff,
     revealItem,
+    revealAfterSend,
+    jumpBack,
     jumpToLatest,
     returnToLive,
     pendingRailId: historyJump.pending?.kind === 'rail' ? historyJump.pending.id : null

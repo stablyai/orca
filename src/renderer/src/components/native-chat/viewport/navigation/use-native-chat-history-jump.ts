@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { NativeChatCatchUp } from '../history/native-chat-catch-up'
+import type { NativeChatReadingPosition } from './use-native-chat-reading-position'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
 import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
@@ -16,6 +17,7 @@ export type NativeChatHistoryJumpTarget =
       kind: 'item'
       id: string
       offset?: number
+      block?: NativeChatReadingPosition['block']
       sequence?: number
       budget?: { pages: number }
       /** Open the closed turn that hides the message. */
