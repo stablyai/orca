@@ -1,4 +1,4 @@
-import { visible } from '../../lower-region/mobile-native-chat-lower-geometry'
+import { openBounds, visible } from '../../lower-region/mobile-native-chat-lower-geometry'
 
 export function createMobileNativeChatReadingHold(viewport: HTMLElement, content: HTMLElement) {
   let hold: { element: HTMLElement; offset: number } | null = null
@@ -31,16 +31,17 @@ export function createMobileNativeChatReadingHold(viewport: HTMLElement, content
       hold = null
       return
     }
+    const open = openBounds(viewport)
     let hit = viewport.ownerDocument.elementFromPoint(
       bounds.left + bounds.width / 2,
-      bounds.top + Math.min(4, bounds.height / 2)
+      open.top + Math.min(4, open.height / 2)
     )
     while (hit && content.contains(hit) && !(hit instanceof HTMLElement)) {
       hit = hit.parentElement
     }
     if (hit instanceof HTMLElement && hit !== content && content.contains(hit) && visible(hit)) {
       const rect = hit.getBoundingClientRect()
-      if (rect.bottom > bounds.top && rect.top < bounds.bottom) {
+      if (rect.bottom > open.top && rect.top < open.bottom) {
         // The new edge inherits the correction that has not yet reached scrollTop.
         hold = { element: hit, offset: edge(hit) - debt }
         return

@@ -56,7 +56,11 @@ const stateCardOf = (viewport: HTMLElement) =>
   viewport.querySelector<HTMLElement>('[data-testid="native-chat-state"]')
 
 /** Where the viewport shows what scrolls: below a pinned state card. */
-function openBounds(viewport: HTMLElement): { top: number; bottom: number; height: number } {
+export function openBounds(viewport: HTMLElement): {
+  top: number
+  bottom: number
+  height: number
+} {
   const { top, bottom } = viewport.getBoundingClientRect()
   const card = stateCardOf(viewport)
   const covered = card?.style.position === 'sticky' ? card.offsetHeight : 0
