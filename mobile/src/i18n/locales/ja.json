@@ -2220,6 +2220,7 @@
       "pairingTemporarilyUnavailable": "ペアリングが一時的に利用できません",
       "unlockHint": "スマートフォンのロックを解除してから、タップして再試行してください。",
       "worktreeAccessibilitySummary": "{{summary}}、{{activeCount}} 件がアクティブ",
+      "tapToConnect": "タップして接続",
       "tapToPairAgain": "タップして再ペアリング",
       "serverTooLarge": "{{name}}: ワークスペースが多すぎて一覧表示できません"
     },
@@ -4335,8 +4336,7 @@
       "removeReviewer": "{{login}} を削除",
       "requested": "依頼済み",
       "reviewed": "レビュー済み",
-      "title": "レビュアー",
-      "loadFailed": "レビュアーを読み込めませんでした。「更新」をタップして再試行してください。"
+      "title": "レビュアー"
     },
     "gitlabMergeState": {
       "mergedHint": "この MR はすでにマージされています",
@@ -8768,6 +8768,43 @@
         "attention": "チャットであなたの対応を待っています"
       }
     },
+    "wish": {
+      "soul": "ソウル",
+      "memory": "メモリー",
+      "listConflict": "{{file}} の競合: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "この変更を行いますか？",
+      "askChange": "この行を変更しますか？",
+      "askRemember": "これを記憶しますか？",
+      "askForget": "これを忘れますか？",
+      "askAdd": "この行を追加しますか？",
+      "askRemove": "この行を削除しますか？",
+      "somebody": "誰か",
+      "approve": "承認",
+      "decline": "拒否",
+      "wantedBy": "{{name}} の希望",
+      "there": "これはすでに保存済みです。",
+      "close": "閉じる",
+      "unread": "現在 {{file}} を読み取れません。",
+      "both": "両方（{{bot}} が 1 つにまとめます）",
+      "lineGone": "この行はその後変更されたか、削除されました。",
+      "askGone": "どうしますか？",
+      "todayFor": "現在の {{file}}（{{name}} の希望を承認済み）",
+      "conflict": "{{name}} の提案は、{{other}} がその後行った変更と競合しています。",
+      "original": "元の行",
+      "askConflict": "どちらを残しますか？",
+      "theirs": "{{name}} のバージョン",
+      "wordsGo": "{{name}} の「{{words}}」はなくなります。",
+      "today": "現在の行",
+      "declines": "{{name}} の要望は拒否されます。",
+      "working": "{{name}} が作業中",
+      "saving": "保存されたかどうか、Orca ではまだ確認できません",
+      "about": "{{what}}（{{name}} の依頼）",
+      "before": "変更前: {{text}}",
+      "after": "変更後: {{text}}",
+      "emptyLine": "空行",
+      "write": "{{name}} に回答"
+    },
     "needs": {
       "permission": "承認が必要",
       "waiting": "あなたの操作待ち",
@@ -8838,6 +8875,7 @@
       "reachLinear": "あなたとして Linear の Issue にコメント、更新、作成をする",
       "reachSlack": "Slack で {{name}} として投稿する",
       "reachGitHub": "あなたとして GitHub でコメント、レビュー、プッシュをする",
+      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする",
       "reachGoogleEmail": "あなたのメールを読み、送信する",
       "reachGoogleCalendar": "あなたのカレンダーを使う",
       "reachGoogleDrive": "あなたのドライブのファイルを使う",
@@ -9831,6 +9869,7 @@
         "ownChats": "{{owner}} さんのアカウントを使って、{{owner}} さんのコンピュータ上に自分専用のチャットを持てます。",
         "ownWorkspace": "{{owner}} さんのコンピュータ上に自分専用のチャット、ターミナル、ブラウザタブを持ち、{{owner}} さんのアカウントを使います。",
         "everyoneSeesChats": "アクセスできる全員が {{name}} のすべてのチャットを見られます。",
+        "membersSeeOwnChats": "{{name}} を変更できる人はすべてのチャットを見られます。それ以外の人に見えるのは自分のチャットだけです。",
         "pausesThere": "そのコンピュータがオフの間は一時停止します。",
         "uses": "使用サービス"
       },
@@ -10307,6 +10346,34 @@
       "ghSignedOut": {
         "line": "{{host}} の gh はサインアウトしています。そこで gh auth login を実行してください。",
         "copy": "{{text}} をコピー"
+      },
+      "worksAs": {
+        "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
+        "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で gh auth login を実行してください。",
+        "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
+        "connected": "@{{name}} として作業します。",
+        "stopped": "@{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は GitHub で作業しません。",
+        "appTeam": "orca-bots として作業します。",
+        "none": "{{bot}} は {{host}} ではまだ GitHub で作業できません。"
+      },
+      "connectAccount": {
+        "title": "GitHub アカウントを接続",
+        "note": "{{bot}} が使うアカウントで GitHub にサインインし、このコードを入力してください。どのブラウザーでもかまいません。",
+        "starting": "コードを取得中…",
+        "expired": "コードの有効期限が切れました。",
+        "denied": "GitHub でサインインがキャンセルされました。",
+        "failed": "GitHub に接続できませんでした。",
+        "newCode": "新しいコードを取得",
+        "useTitle": "@{{login}} としてサインインしました",
+        "useNote": "このアカウントを {{bot}} に使いますか？",
+        "someoneElse": "別のアカウントでサインイン",
+        "use": "@{{login}} を使う",
+        "menu": "別のアカウントで作業…",
+        "again": "再接続",
+        "disconnectMenu": "@{{login}} の接続を解除…",
+        "disconnectTitle": "@{{login}} の接続を解除しますか？",
+        "disconnectNote": "{{bot}} は GitHub で @{{login}} として作業しなくなります。",
+        "disconnect": "接続を解除"
       }
     },
     "connect": {
@@ -10326,6 +10393,7 @@
       "turnOnShort": "オンにする"
     },
     "google": {
+      "cleanupUnconfirmed": "ボットを削除しました。Google の設定情報の一部がホストに残っている可能性があります。",
       "isOn": "{{name}} の Google がオンになりました",
       "continuesInChat": "Google のセットアップは {{name}} のチャットで続きます。",
       "file": {
@@ -10422,6 +10490,7 @@
     },
     "list": {
       "updateOrcaOn": "{{host}} の Orca を更新",
+      "openInFeed": "接続するには、フィードで {{host}} を開いてください。",
       "cantReach": "{{host}} に接続できません。オンラインに戻るとボットが表示されます。",
       "waitingFor": "{{host}} の接続待ち…",
       "notConnected": "{{host}} は接続されていません。コンピュータで確認してください。",

@@ -108,6 +108,7 @@ export function MobileNativeChatModelSearchList({
         }}
         style={styles.search}
       />
+      <SheetTopFade list={list} />
       <FlatList
         ref={list}
         data={items}
@@ -142,7 +143,6 @@ export function MobileNativeChatModelSearchList({
         }
       />
       <SearchScroll query={query} list={list} />
-      <SheetTopFade list={list} />
       {update}
     </>
   )

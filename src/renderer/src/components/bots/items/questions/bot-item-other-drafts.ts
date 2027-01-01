@@ -4,7 +4,7 @@
 // as unsent. Drafts edited past the held answer Change put there are the line's newer answer.
 import { useCallback, useMemo, useState } from 'react'
 import * as z from 'zod'
-import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import type { BotRef } from '@/lib/bot-hosts'
 import {
   botItemPicksText,
   botItemSplitMultiAnswer,
@@ -82,7 +82,7 @@ function botItemOtherDraftEdit(
 }
 
 export function botItemOtherDraftsScope(bot: BotRef, uid: string, askId: string): string {
-  return `bot-item-other:${botRefKey(bot)}:${uid}:${askId}`
+  return `bot-item-other:${bot.hostId}:${uid}:${askId}`
 }
 
 function updateBotItemLineDrafts(

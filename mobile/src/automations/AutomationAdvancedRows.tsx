@@ -195,11 +195,12 @@ function withSaved(presets: number[], saved: number): number[] {
     : presets
 }
 
-/** Every zone the WebView knows, by city under its region, plus a saved one it doesn't. */
+/** Every zone the WebView knows, by city under its region, plus UTC and a saved one it doesn't. */
 function timeZoneOptions(current: string): PickerOption[] {
   const zones =
     typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
-  return (zones.includes(current) ? zones : [current, ...zones]).map((zone) => {
+  const withUtc = zones.includes('UTC') ? zones : ['UTC', ...zones]
+  return (withUtc.includes(current) ? withUtc : [current, ...withUtc]).map((zone) => {
     const parts = zone.split('/')
     return {
       value: zone,

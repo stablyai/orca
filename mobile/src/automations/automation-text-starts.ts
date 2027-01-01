@@ -18,11 +18,12 @@ export type TextStarts = Partial<Record<AutomationTextField, string>>
 const asSaved = (text: AutomationText, field: AutomationTextField) =>
   field === 'name' ? text.name.trim() : text.prompt
 
-/** The starts once `text` stands over `saved`: text equal to the saved one starts from it. */
+/** The starts once `text` stands over `saved`: text equal to the saved one starts from it, an unknown start stays
+ *  unknown. */
 export function textStarts(text: AutomationText, saved: AutomationText, starts: TextStarts) {
   const next = { ...starts }
   for (const field of FIELDS) {
-    if (!next[field] || asSaved(text, field) === asSaved(saved, field)) {
+    if (asSaved(text, field) === asSaved(saved, field)) {
       next[field] = draftTextHash(asSaved(saved, field))
     }
   }
@@ -30,8 +31,12 @@ export function textStarts(text: AutomationText, saved: AutomationText, starts: 
 }
 
 /** The starts of an open form's text; `saved` is the automation as last read. */
-export function useTextStarts(text: AutomationText | null, saved: AutomationText | null) {
-  const [starts, setStarts] = useState<TextStarts>({})
+export function useTextStarts(
+  text: AutomationText | null,
+  saved: AutomationText | null,
+  first: TextStarts | (() => TextStarts) = {}
+) {
+  const [starts, setStarts] = useState(first)
   const next = text && saved ? textStarts(text, saved, starts) : starts
   if (next !== starts) {
     setStarts(next)
@@ -47,12 +52,15 @@ export const replacesOtherText = (
   saved: AutomationText,
   starts: TextStarts
 ): boolean =>
+  starts[field] !== undefined &&
   asSaved(text, field) !== asSaved(first, field) &&
   starts[field] !== draftTextHash(asSaved(saved, field))
 
 // Per draft row a mark `<field>:<hash of its typed text>:<start>` for each field, in the store's cache: a full
 // phone evicts these before they cost a draft room.
 const marks = new Map<string, string[]>()
+// The marks that cache holds, once read.
+const stored = new Map<string, string>()
 
 /** Asked for before the draft row, the marks are there once it is; without them a form says nothing. */
 export async function readTextStarts(key: string): Promise<void> {
@@ -62,6 +70,9 @@ export async function readTextStarts(key: string): Promise<void> {
     .catch(() => null)
   const raw = read?.status === 'ok' && read.values[0]
   const saved = raw && decodeDeviceStoreValue(raw)
+  if (read?.status === 'ok') {
+    stored.set(key, typeof saved === 'string' ? saved : '')
+  }
   if (typeof saved === 'string') {
     marks.set(key, [...(marks.get(key) ?? []), ...saved.split(' ')])
   }
@@ -82,8 +93,14 @@ export function keptTextStarts(key: string, kept: Partial<AutomationText>): Text
   return starts
 }
 
-/** Marks each kept text with its start; where none is given it keeps the one it has. */
-export function markTextStarts(key: string, kept: Partial<AutomationText>, starts: TextStarts) {
+/** Marks each kept text with its start; where none is given it keeps the one it has. `unread`: the row may hold
+ *  more text, so no other mark goes. */
+export function markTextStarts(
+  key: string,
+  kept: Partial<AutomationText>,
+  starts: TextStarts,
+  unread = false
+) {
   const known = keptTextStarts(key, kept)
   const next = FIELDS.flatMap((field) => {
     const start = starts[field] ?? known[field]
@@ -91,14 +108,19 @@ export function markTextStarts(key: string, kept: Partial<AutomationText>, start
       ? [`${field}:${draftTextHash(kept[field])}:${start}`]
       : []
   })
-  marks.set(key, next)
+  marks.set(key, unread ? [...next, ...(stored.get(key)?.split(' ') ?? [])] : next)
 }
 
-/** For once the draft row has landed, so its marks never go first. */
-export function saveTextStarts(key: string): void {
+/** For once the draft row has landed, so its marks never go first. `unchanged`: it already held this text, whose
+ *  start may still be another. */
+export function saveTextStarts(key: string, unchanged = false): void {
   const { hostId, storeKey } = splitDraftRowKey(key)
-  const text = marks.get(key)?.join(' ')
+  const text = marks.get(key)?.join(' ') ?? ''
+  if (unchanged && (stored.get(key) ?? text) === text) {
+    return
+  }
   void readPageDeviceStore(hostId)
     ?.write('cache', [{ key: storeKey, value: text ? encodeDeviceStoreValue(text) : null }])
+    .then(({ written }) => written && stored.set(key, text))
     .catch(() => undefined)
 }

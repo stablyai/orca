@@ -2289,6 +2289,7 @@
       "pairingTemporarilyUnavailable": "Pareamento temporariamente indisponível",
       "unlockHint": "Desbloqueie seu celular e depois toque para tentar novamente",
       "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} em atividade",
+      "tapToConnect": "Conectar",
       "tapToPairAgain": "Toque para parear novamente",
       "serverTooLarge": "{{name}}: espaços de trabalho demais para listar"
     },
@@ -4267,8 +4268,7 @@
       "removeReviewer": "Remover {{login}}",
       "requested": "Solicitado",
       "reviewed": "Revisado",
-      "title": "Revisores",
-      "loadFailed": "Não foi possível carregar os revisores. Toque em atualizar para tentar novamente."
+      "title": "Revisores"
     },
     "tab": {
       "updated": "atualizado {{time}}",
@@ -8975,6 +8975,43 @@
         "attention": "Aguardando você no chat"
       }
     },
+    "wish": {
+      "soul": "Alma",
+      "memory": "Memória",
+      "listConflict": "Conflito em {{file}}: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "Fazer esta alteração?",
+      "askChange": "Alterar esta linha?",
+      "askRemember": "Lembrar disso?",
+      "askForget": "Esquecer isso?",
+      "askAdd": "Adicionar esta linha?",
+      "askRemove": "Remover esta linha?",
+      "somebody": "alguém",
+      "approve": "Aprovar",
+      "decline": "Recusar",
+      "wantedBy": "Solicitado por {{name}}",
+      "there": "Isto já está salvo.",
+      "close": "Fechar",
+      "unread": "Não é possível ler {{file}} agora.",
+      "both": "Ambos, {{bot}} combina os dois",
+      "lineGone": "Esta linha foi alterada ou removida desde então.",
+      "askGone": "O que deve acontecer?",
+      "todayFor": "{{file}} hoje, aprovado para {{name}}",
+      "conflict": "A sugestão de {{name}} entra em conflito com a alteração mais recente de {{other}}.",
+      "original": "Linha original",
+      "askConflict": "Qual deve ficar?",
+      "theirs": "Versão de {{name}}",
+      "wordsGo": "O trecho “{{words}}” de {{name}} será removido.",
+      "today": "Linha de hoje",
+      "declines": "O pedido de {{name}} é recusado.",
+      "working": "{{name}} está trabalhando nisso",
+      "saving": "O Orca ainda não sabe se isso foi salvo",
+      "about": "{{what}}, a pedido de {{name}}",
+      "before": "Antes: {{text}}",
+      "after": "Depois: {{text}}",
+      "emptyLine": "uma linha vazia",
+      "write": "Responder a {{name}}"
+    },
     "needs": {
       "permission": "Permissão necessária",
       "waiting": "Aguardando você",
@@ -9045,6 +9082,7 @@
       "reachLinear": "Comentar, atualizar e criar issues do Linear como você",
       "reachSlack": "Postar no Slack como {{name}}",
       "reachGitHub": "Comentar, revisar e fazer push no GitHub como você",
+      "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}",
       "reachGoogleEmail": "Ler e enviar seu e-mail",
       "reachGoogleCalendar": "Usar sua agenda",
       "reachGoogleDrive": "Usar seus arquivos do Drive",
@@ -10046,6 +10084,7 @@
         "ownChats": "Você tem suas próprias conversas no computador de {{owner}}, usando as contas de {{owner}}.",
         "ownWorkspace": "Você tem suas próprias conversas, terminais e abas do navegador no computador de {{owner}}, usando as contas de {{owner}}.",
         "everyoneSeesChats": "Todos com acesso veem todas as conversas de {{name}}.",
+        "membersSeeOwnChats": "Quem pode alterar {{name}} vê todas as conversas. As outras pessoas veem só as próprias.",
         "pausesThere": "Ele pausa enquanto esse computador está desligado.",
         "uses": "Usa"
       },
@@ -10524,6 +10563,34 @@
       "ghSignedOut": {
         "line": "O gh está desconectado em {{host}}. Execute gh auth login lá.",
         "copy": "Copiar {{text}}"
+      },
+      "worksAs": {
+        "account": "Trabalha como @{{name}}, pelo gh em {{host}}.",
+        "app": "Trabalha como orca-bots. Execute gh auth login em {{host}} para que ele trabalhe como você.",
+        "appNoGh": "Trabalha como orca-bots. Precisa do gh em {{host}} para abrir pull requests.",
+        "connected": "Trabalha como @{{name}}.",
+        "stopped": "O login de @{{name}} parou de funcionar. {{bot}} não trabalha no GitHub até que ele seja reconectado.",
+        "appTeam": "Trabalha como orca-bots.",
+        "none": "{{bot}} ainda não pode trabalhar no GitHub em {{host}}."
+      },
+      "connectAccount": {
+        "title": "Conectar uma conta do GitHub",
+        "note": "Entre no GitHub com a conta que {{bot}} deve usar e digite este código. Qualquer navegador serve.",
+        "starting": "Obtendo um código…",
+        "expired": "O código expirou.",
+        "denied": "O login foi cancelado no GitHub.",
+        "failed": "Não foi possível acessar o GitHub.",
+        "newCode": "Obter um novo código",
+        "useTitle": "Conectado como @{{login}}",
+        "useNote": "Usar esta conta para {{bot}}?",
+        "someoneElse": "Entrar com outra conta",
+        "use": "Usar @{{login}}",
+        "menu": "Trabalhar com outra conta…",
+        "again": "Conectar novamente",
+        "disconnectMenu": "Desconectar @{{login}}…",
+        "disconnectTitle": "Desconectar @{{login}}?",
+        "disconnectNote": "{{bot}} não trabalhará mais no GitHub como @{{login}}.",
+        "disconnect": "Desconectar"
       }
     },
     "connect": {
@@ -10543,6 +10610,7 @@
       "turnOnShort": "Ativar"
     },
     "google": {
+      "cleanupUnconfirmed": "O bot foi excluído. Alguns dados de configuração do Google ainda podem estar salvos no host.",
       "isOn": "Google ativado para {{name}}",
       "continuesInChat": "A configuração do Google continua no chat de {{name}}.",
       "file": {
@@ -10639,6 +10707,7 @@
     },
     "list": {
       "updateOrcaOn": "Atualize o Orca em {{host}}",
+      "openInFeed": "Abra {{host}} no Feed para conectar.",
       "cantReach": "Não foi possível acessar {{host}}. Os bots dele aparecem quando ele voltar.",
       "waitingFor": "Aguardando {{host}}…",
       "notConnected": "{{host}} não está conectado. Verifique no seu computador.",

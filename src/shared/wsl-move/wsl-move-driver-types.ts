@@ -16,6 +16,8 @@ import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
 import type { WslMoveExportReason } from './wsl-move-export-reason'
 import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
 import type { WslMoveMissingWorkspaceReason, WslMovePauseReason } from './wsl-move-pause-reason'
+import type { WslMoveLiveTerminalKind } from './wsl-move-live-terminal'
+import type { WslMoveTerminalStopCause } from './wsl-move-terminal-stop-cause'
 import type {
   WslMovePathConflictWith,
   WslMoveUnverifiableReason
@@ -185,6 +187,10 @@ export type WslMoveRefusal = {
   hostFailure?: WslHostFailureReason
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
+  /** With the pause reason `terminals_live`, for telemetry. */
+  liveTerminal?: WslMoveLiveTerminalKind
+  /** With the pause reason `terminal_stop`, for telemetry. */
+  terminalStopCause?: WslMoveTerminalStopCause
   /** With the pause reason `workspace_not_found`, for telemetry. */
   missingWorkspaceReason?: WslMoveMissingWorkspaceReason
   /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
@@ -235,6 +241,8 @@ export type WslMoveResult =
       detail: string
       /** The failure's own code, or its error class. */
       errorCode?: string
+      /** The code the host sent with its error, for telemetry. */
+      hostErrorCode?: string
       /** Why the host dropped the call that failed, for telemetry. */
       hostDrop?: WslMoveHostDrop
       connectWait?: WslMoveConnectWait
@@ -245,6 +253,8 @@ export type WslMoveResult =
       migrationId: string
       detail: string
       errorCode?: string
+      /** The code the host sent with its error, for telemetry. */
+      hostErrorCode?: string
       /** Why the host dropped the call that failed, for telemetry. */
       hostDrop?: WslMoveHostDrop
       connectWait?: WslMoveConnectWait

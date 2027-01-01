@@ -7,10 +7,11 @@ import { botWishMailId } from '#shared/bots/wishes/bot-wish-mail-id'
 import { inlineUntrusted, untrustedContent } from '#shared/quoted-text-fence'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botChatMailReachNow } from '../../runtime/rpc/methods/bots/chats/chat-reach'
+import { deciderForBot } from '../team-share/name-for-bot'
 import { teammateOf } from '../turns/bot-turn-audience'
 import type { StoredWish } from './bot-wish-store'
 
-const nameOf = (name: string | null): string => (name && inlineUntrusted(name, 120)) || 'Your owner'
+const nameOf = (by: string | null): string => inlineUntrusted(deciderForBot(by, 'Your owner'), 120)
 const spoken = (words: string): string =>
   `Tell them here in one short message, in the language you speak with them: "${words}"`
 
@@ -64,7 +65,8 @@ function botWishMail(
 /** Whether everybody who asked is a teammate without the bot now. */
 function askersGone(runtime: OrcaRuntimeService, botId: string, people: BotRequestAsker[]) {
   const { shareRoles } = runtime.parts.bots.records
-  const asked = whoAsked(people).map(teammateOf)
+  const onTeam = shareRoles.teamOf(botId) !== undefined
+  const asked = whoAsked(people).map((one) => teammateOf(one, onTeam))
   return (
     asked.length > 0 &&
     asked.every((one) => one && shareRoles.accessOf({ botId, accountId: one.accountId }) === 'none')
