@@ -36,6 +36,7 @@
   --mp-flow-shell-height: 400px;
   --mp-qr-large-size: 184px;
   --mp-pairing-qr-image-size: 164px;
+  --mp-pairing-qr-quiet-zone: 8px;
   --m-bg-base: #111111;
   --m-bg-panel: #1a1a1a;
   --m-bg-raised: #242424;
@@ -664,12 +665,12 @@
   flex-direction: column;
   gap: 24px;
   container: mp-pairing / inline-size;
-  /* Both encoders leave 8px of white around the squares; on the white card that reads as the card itself. */
-  --mp-pairing-qr-overhang: 8px;
+  /* On the white card, the white around the squares reads as the card itself. */
+  --mp-pairing-qr-overhang: var(--mp-pairing-qr-quiet-zone);
   --mp-pairing-qr-box-size: calc(
     var(--mp-pairing-qr-image-size) - 2 * var(--mp-pairing-qr-overhang)
   );
-  /* The code is never scaled: on a page too narrow for it the page scrolls sideways instead. */
+  /* The code never shrinks: on a page too narrow for it the page scrolls sideways instead. */
   min-width: var(--mp-pairing-qr-box-size);
 }
 

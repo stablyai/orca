@@ -68,6 +68,22 @@ function emptyPairingQrMessage(
   )
 }
 
+/** White the encoders leave on each side of the code. */
+const QR_QUIET_ZONE_PX = 8
+const MAX_ENLARGED_QR_PX = 256
+
+/** A short desktop code is drawn at 3px per square instead of its 2px: still whole pixels (#15058), easier to scan. */
+function pairingQrLayout(
+  size: number
+): React.CSSProperties &
+  Record<'--mp-pairing-qr-image-size' | '--mp-pairing-qr-quiet-zone', string> {
+  const scale = size * 1.5 <= MAX_ENLARGED_QR_PX ? 1.5 : 1
+  return {
+    '--mp-pairing-qr-image-size': `${size * scale}px`,
+    '--mp-pairing-qr-quiet-zone': `${QR_QUIET_ZONE_PX * scale}px`
+  }
+}
+
 export function MobileHeroPairingStep({
   pairQrDataUrl,
   pairQrSize = null,
@@ -129,10 +145,7 @@ export function MobileHeroPairingStep({
   })
   const CopyIcon = copyStatus === 'copied' ? Check : Copy
 
-  const pairingLayoutStyle:
-    | (React.CSSProperties & Record<'--mp-pairing-qr-image-size', string>)
-    | undefined =
-    pairQrSize == null ? undefined : { '--mp-pairing-qr-image-size': `${pairQrSize}px` }
+  const pairingLayoutStyle = pairQrSize == null ? undefined : pairingQrLayout(pairQrSize)
   const copyPairingCodeRef = useRef<HTMLButtonElement | null>(null)
   const pairingWasReadyRef = useRef(pairingUrl != null && !pairLoading)
   const usingRelay = connectionMode === 'automatic'
