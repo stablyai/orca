@@ -117,6 +117,10 @@ export const BotGitHubSignInParams = lazyZodSchema(() =>
   })
 )
 /** Connecting an account of its own to a bot, and the one connecting by its id. */
+/** `login`: the account the person was asked about, so that one connected since stays. */
+export const BotGitHubDisconnectAccount = lazyZodSchema(() =>
+  z.object({ botId: Id, login: z.string().min(1) })
+)
 export const BotGitHubAccountBot = lazyZodSchema(() => z.object({ botId: Id }))
 export const BotGitHubConnecting = lazyZodSchema(() => z.object({ connectId: z.uuid() }))
 export const BotGitHubUnlink = lazyZodSchema(() => z.object({ userId: GitHubUserId }))
