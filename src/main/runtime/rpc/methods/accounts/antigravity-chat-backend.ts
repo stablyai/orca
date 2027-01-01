@@ -39,7 +39,7 @@ const CHAT_BACKEND_WAIT_MS = 1_500
 const LAUNCH_HOME_WAIT_MS = 1_000
 
 /** The agy new chats on this host would run, found where launches look; bare when absent. */
-async function hostAgyInput(runtime: OrcaRuntimeService) {
+export async function hostAgyInput(runtime: OrcaRuntimeService) {
   const settings = runtime.parts.host.requireStore().getSettings()
   const started = antigravityLaunchSettingsSignature(settings)
   const env = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)

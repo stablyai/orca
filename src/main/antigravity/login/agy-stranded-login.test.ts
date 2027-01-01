@@ -236,6 +236,24 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     expect(await present(agyLogin())).toBe(false)
   })
 
+  it('never restores over another login acquired during the slot scan', async () => {
+    await agyStrandsLoginIn('a')
+    files.beforeReaddir = () => {
+      keychainItem = true
+      return undefined
+    }
+    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
+    expect(await present(agyLogin())).toBe(false)
+    keychainItem = false
+    files.beforeReaddir = null
+    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
+    await agyStrandsLoginIn('b')
+    const other = LOGIN.replace('access"', 'other"')
+    await writeFile(agyLogin(), other, { mode: 0o600 })
+    expect(await publishStrandedAgyLoginFromSlots(home, home, 'absent')).toBe(false)
+    expect(await readFile(agyLogin(), 'utf8')).toBe(other)
+  })
+
   it('blocks a return to the computer login while its file is partial or unreadable', async () => {
     vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
     const slot = slotDir('return')

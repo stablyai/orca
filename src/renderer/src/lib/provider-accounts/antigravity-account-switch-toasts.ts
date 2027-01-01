@@ -1,6 +1,7 @@
 // Selecting a saved Antigravity account takes effect at once: new chats use it, and running ones
 // move at their next message. The toast says which account that is, wherever Settings is shown.
 
+import { antigravitySwitchedAccountId } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
@@ -13,9 +14,10 @@ import type { AntigravityTerminalAccountNotice } from '../../../../shared/agent-
 /** `chats`: the host's own accounts, which its chats follow (a WSL distro's run none). */
 export function announceAntigravityAccountSwitch(
   state: AntigravityAccountState,
-  accountId: string | null,
+  requested: string | null,
   chats = true
 ): void {
+  const accountId = antigravitySwitchedAccountId(state, requested)
   const account = state.accounts.find((entry) => entry.id === accountId)
   toast.success(
     translate('accounts.antigravity.switched', 'Switched to {{account}}', {

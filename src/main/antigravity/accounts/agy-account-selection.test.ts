@@ -2,6 +2,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { isWslGuestProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { AgyAccountSelection } from './agy-account-selection'
 
 const vault = (selectedAccountId: string | null) => ({
@@ -157,7 +158,12 @@ async function computer(platform: NodeJS.Platform) {
     const { agyWasReady, noteReadyAgy, readAgyReadiness } =
       await import('./agy-private-login-readiness')
     readAgyReadiness()
-    return { ready: agyWasReady, saw: (version: string | null) => noteReadyAgy(version, platform) }
+    const selection = await import('./agy-account-selection')
+    return {
+      selection,
+      ready: agyWasReady,
+      saw: (version: string | null) => noteReadyAgy(version, platform)
+    }
   }
   return { userData, start }
 }
@@ -187,5 +193,30 @@ it.each([
     orca = await start()
     expect(orca.ready()).toBe(true)
     expect(await readdir(userData)).toHaveLength(1)
+  }
+)
+
+// A newer agy on PATH must not move a computer whose chats run an older one: they would all stop.
+it.skipIf(process.platform === 'win32' || isWslGuestProcess())(
+  'counts only the agy its chats run, and turns private logins on at the next start',
+  async () => {
+    const { userData, start } = await computer(process.platform)
+    const run = async (ownCommand: boolean) => {
+      const { selection } = await start()
+      selection.startAgyLoginWay(() => ownCommand)
+      return selection
+    }
+    let selection = await run(true)
+    const note = vi.spyOn(await import('./agy-private-login-readiness'), 'noteReadyAgy')
+    selection.noteStockAgyVersion('1.6.5')
+    expect(note).not.toHaveBeenCalled()
+
+    selection = await run(false)
+    selection.noteStockAgyVersion('1.6.5')
+    await vi.waitFor(async () => expect(await readdir(userData)).toHaveLength(1))
+    expect(selection.privateAntigravityAccountsEnabled()).toBe(false)
+
+    selection = await run(false)
+    expect(selection.privateAntigravityAccountsEnabled()).toBe(true)
   }
 )

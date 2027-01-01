@@ -315,3 +315,26 @@ it('does not stop an agy terminal while its prompt editor is open, warns, and re
   await restarts.mock.results[1].value
   expect(events).toEqual([`stop ${AGY}`, `exited ${AGY}`, expect.stringContaining('conv')])
 })
+
+it('restarts a saved terminal on the computer login after Ask', async () => {
+  const { runtime, events } = await runtimeWithAgyTerminal()
+  runtime.parts.usageLimits.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
+  selectHostAccount('')
+  const move = await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+    from: 'prev',
+    to: null,
+    runningSessions: 'ask'
+  })
+  expect(move.runningSessions?.canRestart).toBe(1)
+  expect((await runtime.parts.usageLimits.answerAntigravityAsk(''))?.restarting).toBe(1)
+  await vi.waitFor(() => expect(events).toContain(`stop ${AGY}`))
+})
+
+it('announces the login actually chosen on private hosts and honors older hosts', async () => {
+  const { antigravitySwitchedAccountId } =
+    await import('#shared/agent-accounts/antigravity/antigravity-cli-login')
+  const state = { selectedAccountId: 'b', signedOutAccountIds: [] }
+  expect(antigravitySwitchedAccountId(state, 'a')).toBe('b')
+  expect(antigravitySwitchedAccountId({ ...state, selectedAccountId: null }, 'a')).toBeNull()
+  expect(antigravitySwitchedAccountId({ selectedAccountId: null }, 'a')).toBe('a')
+})

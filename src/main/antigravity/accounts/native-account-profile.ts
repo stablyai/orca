@@ -1,8 +1,4 @@
 import { recordAgyAccountResult as countAgy } from '../../telemetry/agy-account-result'
-import {
-  AntigravityKeychainAccessError,
-  withBriefKeychainAccess
-} from '../credentials/native-macos-credentials'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import {
   AntigravitySelectionSuperseded,
@@ -15,10 +11,63 @@ import type {
   AntigravityAccountVault,
   StoredAntigravityAccount
 } from './native-account-store'
-import { resolveAntigravityLogin } from './native-account-match'
-import { removeAntigravityVaultAccount } from './native-account-state'
+import type { AntigravityNativeCredential } from '../credentials/native-credential-codec'
+import { antigravityEmailLoginMatches, resolveAntigravityLogin } from './native-account-match'
+import type { AntigravityLoginReader, AntigravityQuietRead } from './native-account-login-view'
+import { antigravityAccountState, removeAntigravityVaultAccount } from './native-account-state'
 
 export type ProfileBackend = NativeBackend & { readForImport?: NativeBackend['read'] }
+
+export function computerLoginOwner(
+  vault: AntigravityAccountVault,
+  login: AntigravityNativeCredential
+) {
+  const owner = resolveAntigravityLogin(vault.accounts, login)
+  if (owner.status !== 'match') {
+    return null
+  }
+  // A matching refresh token cannot override a contradictory email.
+  if (
+    !login.identity &&
+    login.credentialEmail &&
+    !antigravityEmailLoginMatches(owner.account, login)
+  ) {
+    return null
+  }
+  return owner.account
+}
+
+type ClickRead = Awaited<ReturnType<AntigravityLoginReader['readOnClick']>>
+
+export async function systemLogin(
+  store: AntigravityAccountStore,
+  backend: ProfileBackend,
+  logins: AntigravityLoginReader,
+  now: () => number,
+  explicit?: ClickRead
+) {
+  const quiet = explicit ? undefined : await backend.readWithoutPrompt?.()
+  const vault = await store.read()
+  const read = async () => {
+    if (!explicit && quiet && 'fingerprint' in quiet) {
+      return logins.listed(vault, quiet.fingerprint, false, quiet.createdAt)
+    }
+    if (explicit) {
+      await logins.checkClick(explicit)
+    }
+    const { current, fingerprint, createdAt } = explicit ?? (await logins.read(quiet))
+    if (explicit && current) {
+      logins.note(fingerprint, current, createdAt)
+      const applied = logins.applyVerified(vault, current)
+      if (applied.changed) {
+        await store.write(vault)
+      }
+      applied.finish()
+    }
+    return current && logins.view(vault, current)
+  }
+  return { vault, state: antigravityAccountState(vault, await read(), false, now()) }
+}
 
 export function privateAccountLogin(vault: AntigravityAccountVault) {
   const row = vault.accounts.find((account) => account.id === vault.selectedAccountId)
@@ -86,64 +135,57 @@ export async function selectPrivateAccount(
   return vault
 }
 
-class ProfileImportRequired extends Error {}
+const PROFILE_MISMATCH =
+  'This account was signed in as someone else in a terminal — choose Sign in again in AI Accounts.'
+
+type ProfileAccess = {
+  store: AntigravityAccountStore
+  backend: ProfileBackend
+  logins: AntigravityLoginReader
+}
+
+class ImportQuestion extends Error {
+  constructor(readonly entry: AntigravityQuietRead) {
+    super()
+  }
+}
 
 export class AntigravityProfileMismatchError extends Error {}
 
 export async function prepareAccountProfile(
   userData: string,
   id: string,
-  { store, backend }: { store: AntigravityAccountStore; backend: ProfileBackend },
+  access: ProfileAccess,
   now: () => number,
   purpose: 'chat' | 'terminal' | undefined,
   locked: <T>(operation: () => Promise<T>) => Promise<T>
 ) {
   try {
-    const dir = await prepare()
+    const prepare = (answer?: ClickRead | null) =>
+      locked(() => syncAccountProfile(userData, id, access, now, purpose, answer))
+    const dir = await prepare().catch(async (error: unknown) => {
+      if (!(error instanceof ImportQuestion)) {
+        throw error
+      }
+      // Release both locks before macOS asks, then validate the row, folder and entry again.
+      const answer = await access.logins.readOnClick(error.entry).catch(() => null)
+      return prepare(answer)
+    })
     countAgy('prepared')
     return dir
   } catch (error) {
     countAgy('failed')
     throw error
   }
-
-  async function prepare() {
-    const read = async () => {
-      if (!backend.readForImport) {
-        throw new Error('The computer’s Antigravity login could not be read.')
-      }
-      return backend.readForImport()
-    }
-    const sync = (firstUse?: NativeBackend['read']) =>
-      locked(() => syncAccountProfile(userData, id, store, now, purpose === 'terminal', firstUse))
-    if (purpose === undefined) {
-      return sync(read)
-    }
-    try {
-      return await sync()
-    } catch (error) {
-      if (!(error instanceof ProfileImportRequired)) {
-        throw error
-      }
-    }
-    // A keychain dialog must hold neither queue. Recheck the row and folder when it answers.
-    const current = await withBriefKeychainAccess(read).catch((error: unknown) => {
-      if (error instanceof AntigravityKeychainAccessError && error.locked) {
-        throw new Error('The macOS keychain is locked. Unlock it and try again.')
-      }
-      throw error
-    })
-    return sync(async () => current)
-  }
 }
 
 async function syncAccountProfile(
   userData: string,
   id: string,
-  store: AntigravityAccountStore,
+  { store, backend, logins }: ProfileAccess,
   now: () => number,
-  terminal: boolean,
-  read?: NativeBackend['read']
+  purpose: 'chat' | 'terminal' | undefined,
+  answer?: ClickRead | null
 ) {
   const { syncProfileCredential } = await import('../profiles/antigravity-profile-credential')
   const { ensureAntigravityProfileDir, withAntigravityProfileLock } =
@@ -155,35 +197,75 @@ async function syncAccountProfile(
   }
   const { profileDir } = await ensureAntigravityProfileDir(userData, id)
   return withAntigravityProfileLock(profileDir, async () => {
-    const next = await syncProfileCredential(profileDir, row, async () => {
-      if (!read) {
-        throw new ProfileImportRequired()
-      }
-      const current = await read()
-      const owner = current && resolveAntigravityLogin(vault.accounts, current)
-      return owner?.status === 'match' && owner.account === row ? current : null
-    })
+    const selecting = purpose === undefined
+    let verified: ReturnType<AntigravityLoginReader['applyVerified']> | undefined
+    const next = await syncProfileCredential(
+      profileDir,
+      row,
+      async (hasLogin) => {
+        let current
+        if (backend.readWithoutPrompt) {
+          // A background start seeds the folder from the vault. A click can still import later.
+          if (!selecting) {
+            return null
+          }
+          const quiet = await backend.readWithoutPrompt().catch(() => null)
+          if (!quiet || answer === null || (answer && !('fingerprint' in quiet))) {
+            return null
+          }
+          if ('fingerprint' in quiet) {
+            if (vault.verifiedLogin?.fingerprint === quiet.fingerprint) {
+              return null
+            }
+            if (!answer) {
+              const signedOut = (row.signedOutAt ?? -1) >= row.updatedAt
+              if (logins.asking || (!signedOut && logins.refusedRead(quiet.fingerprint))) {
+                return null
+              }
+              throw new ImportQuestion(quiet)
+            }
+            if (answer.fingerprint !== quiet.fingerprint || answer.revision !== logins.rewrites) {
+              return null
+            }
+            current = answer.current
+            logins.note(answer.fingerprint, current, answer.createdAt)
+            verified = logins.applyVerified(vault, current ?? undefined)
+          } else {
+            current = quiet.credential
+          }
+        } else {
+          if (hasLogin) {
+            return null
+          }
+          if (!backend.readForImport) {
+            throw new Error('The computer’s Antigravity login could not be read.')
+          }
+          current = await backend.readForImport()
+        }
+        return current && computerLoginOwner(vault, current) === row ? current : null
+      },
+      selecting
+    )
     if (next === 'mismatch') {
       countAgy('identity_mismatch')
       if (!row.profileOwnerMismatch) {
         row.profileOwnerMismatch = true
         await store.write(vault)
       }
-      throw new AntigravityProfileMismatchError(
-        'Sign in again with the original Antigravity account.'
-      )
+      throw new AntigravityProfileMismatchError(PROFILE_MISMATCH)
     }
-    const changed = next && next.contents !== row.credentials
+    const changed = next && (next.contents !== row.credentials || row.profileOwnerMismatch)
     if (changed) {
       row.credentials = next.contents
-      row.updatedAt = now()
+      row.updatedAt = Math.max(row.updatedAt + 1, now())
       delete row.signedOutAt
     }
-    if (changed || row.profileOwnerMismatch) {
+    if (changed || row.profileOwnerMismatch || verified?.changed) {
       delete row.profileOwnerMismatch
       await store.write(vault)
     }
-    if (terminal) {
+    verified?.finish()
+    if (purpose === 'terminal') {
       const { linkTerminalFiles } = await import('../profiles/agy-terminal-profile')
       await linkTerminalFiles(profileDir)
     }
@@ -238,9 +320,7 @@ export async function prepareProfileUsage(read: ProfileUsageRead) {
       const live = await file.read()
       const saved = parseAntigravityNativeCredential(read.credentials)
       if (live && !matchesProfileOwner(read.row, saved, live)) {
-        throw new AntigravityProfileMismatchError(
-          'Sign in again with the original Antigravity account.'
-        )
+        throw new AntigravityProfileMismatchError(PROFILE_MISMATCH)
       }
       read.folder = live?.contents ?? null
       const expiry = saved.accessTokenExpiresAt

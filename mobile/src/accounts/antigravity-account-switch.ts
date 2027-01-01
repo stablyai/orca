@@ -1,3 +1,4 @@
+import { antigravitySwitchedAccountId } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
 import { ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS } from '../../../src/shared/agent-accounts/antigravity/antigravity-account-types'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getOptionalEmailAccountInlineLabel } from '../../../src/shared/agent-accounts/managed-account-display-names'
@@ -29,8 +30,9 @@ export async function requestAntigravitySelect(
 export function antigravitySwitchedMessage(
   t: Translate,
   state: AntigravityAccountState,
-  accountId: string | null
+  requested: string | null
 ): string {
+  const accountId = antigravitySwitchedAccountId(state, requested)
   const account = state.accounts.find((entry) => entry.id === accountId)
   return t(
     'accounts.screen.antigravitySwitched',

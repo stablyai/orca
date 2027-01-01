@@ -117,7 +117,11 @@ const accountsAnswer =
       usageMenu === true &&
       process.platform === 'darwin' &&
       target.runtime === 'host'
-    const run = () => getAntigravityAccountService(target).then(operation)
+    const run = async () => {
+      const service = await getAntigravityAccountService(target)
+      const state = await operation(service)
+      return 'systemDefault' in state ? state : service.withSystemDefault(state)
+    }
     const state = await (reduced ? withStrictMacOSProbeRunner(run) : run())
     if (target.runtime === 'host' && (mode === 'remove' || state.accounts.length > 0)) {
       prunePausedAccountsOnStore(
