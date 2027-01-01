@@ -49,7 +49,7 @@ export type CreateWorktreeCallOptions = {
     draft?: string
   }
   legacyStartup?: () => WorktreeStartupLaunch | undefined
-  /** Agent this window starts after the create, so its host can refuse it before. */
+  /** Agent this window starts after the create; the host refuses it when unavailable and gates waiting setup. */
   agentStartedLater?: TuiAgent
   setupOnly?: boolean
   hookTrustContext?: 'vm'
@@ -168,6 +168,7 @@ function sharedCreateFields(
     ...(request.linkedPR !== undefined ? { linkedPR: request.linkedPR } : {}),
     ...(request.pushTarget ? { pushTarget: request.pushTarget } : {}),
     ...(request.createdWithAgent ? { createdWithAgent: request.createdWithAgent } : {}),
+    ...(options?.agentStartedLater ? { agentStartedLater: options.agentStartedLater } : {}),
     ...(request.pendingFirstAgentMessageRename === true && request.createdWithAgent
       ? { pendingFirstAgentMessageRename: true }
       : {}),

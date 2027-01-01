@@ -47,8 +47,8 @@ export function buildLocalCreateResult(
     ...(lineage ? { lineage } : {}),
     ...(workspaceLineage ? { workspaceLineage } : {}),
     ...(crossStoreLineage ? { crossStoreLineage } : {}),
-    // Automation terminals are host-provisioned, so return none for renderer launch.
-    ...(args.automationProvenance
+    // Host-provisioned terminals must not be returned for renderer launch again.
+    ...(args.automationProvenance || stagedStartup.terminalsProvisioned
       ? {}
       : {
           ...(stagedStartup.activationSetup

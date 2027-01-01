@@ -14,11 +14,13 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import type { TerminalLaunchesPart } from '../../../runtime/terminal/launch/terminal-launches-part'
 import type { LocalWorktreeCreate } from './local-create-context'
 import type { PreparedLocalSetup } from './local-create-setup'
+import { waitForStructuredSetupTerminal } from '../../../runtime/workspaces/creation/structured-setup-wait'
 
 export type StagedStartupResult = {
   startupTerminal?: CreateWorktreeResult['startupTerminal']
   activationSetup?: CreateWorktreeResult['setup']
   didSpawnSetup: boolean
+  terminalsProvisioned?: true
   warning?: string
 }
 
@@ -39,6 +41,37 @@ export async function startLocalCreateTerminals(
   worktree: Worktree,
   { setup, defaultTabs }: Pick<PreparedLocalSetup, 'setup' | 'defaultTabs'>
 ): Promise<StagedStartupResult> {
+  const waitsForLaterAgent =
+    args.startup === undefined &&
+    args.agentStartedLater !== undefined &&
+    setup?.waitForAgentStartup === true
+  if (waitsForLaterAgent && setup) {
+    const provisioned = await runtime.parts.workspaceCreation.provisionManagedWorktreeTerminals(
+      {
+        worktreeSelector: `id:${worktree.id}`,
+        worktreeId: worktree.id,
+        worktreePath: worktree.path,
+        setup,
+        ...(defaultTabs ? { defaultTabs } : {}),
+        hasStartupTerminal: false,
+        callerProvidesSurface: true,
+        setupCommandPlatform: getSetupRunnerCommandPlatformForLaunch(setup, 'posix'),
+        observeSetupCompletion: true,
+        wslUserAct: true
+      },
+      worktree
+    )
+    if (provisioned.setupTerminalHandle) {
+      await waitForStructuredSetupTerminal(
+        runtime.parts.workspaceCreation,
+        provisioned.setupTerminalHandle
+      )
+    }
+    return {
+      didSpawnSetup: provisioned.setupSpawned,
+      ...(provisioned.setupSpawned ? { terminalsProvisioned: true as const } : {})
+    }
+  }
   const stagedStartup = await timing.time('spawn_startup_terminal', () =>
     spawnLocalStartupAndSetupTerminals({
       launches: runtime.parts.launches,

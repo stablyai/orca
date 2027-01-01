@@ -21,6 +21,7 @@ import type {
   WorktreeStartupFollowup
 } from './runtime-worktree-agent-startup'
 import type { WorktreeTerminalProvisioningArgs } from './runtime-worktree-terminal-provisioning'
+import { waitForStructuredSetupTerminal } from '../creation/structured-setup-wait'
 
 export type RuntimeLocalWorktreeTerminalPorts = {
   canSpawn: boolean
@@ -38,6 +39,10 @@ export type RuntimeLocalWorktreeTerminalPorts = {
   provision: (
     options: WorktreeTerminalProvisioningArgs
   ) => Promise<{ setupSpawned: boolean; setupTerminalHandle: string | null }>
+  waitForSetupTerminalCompletion: (
+    handle: string,
+    signal?: AbortSignal
+  ) => Promise<{ exitCode: number | null }>
   activate: (
     repoId: string,
     worktreeId: string,
@@ -80,6 +85,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   const { request, repo, worktree, defaultTabs, startup, ports } = args
   let { setup } = args
   const shouldActivate = request.activate === true || request.runHooks === true
+  const setupGate = resolveSetupProvisioningGate(args)
   let warning = args.warning
   let didSpawnStartup = false
   let didSpawnSetup = false
@@ -171,12 +177,18 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
     // Main provisions even without an open window; no window takes over.
     const runtimeWillProvision =
       ports.canSpawn &&
-      (request.awaitTerminalProvisioning === true ||
+      (setupGate.awaitTerminalProvisioning ||
         provisionInBackground ||
         Boolean(setup || defaultTabs))
     if (runtimeWillProvision) {
       const provisioned = await ports.provision({
-        ...provisionArgs({ ...args, setup }, startupTerminalHandle, startupPaneHeld, wrappedSetup),
+        ...provisionArgs(
+          { ...args, setup },
+          startupTerminalHandle,
+          startupPaneHeld,
+          wrappedSetup,
+          setupGate.observeSetupCompletion
+        ),
         ...ownerSurfacing(!provisionInBackground)
       })
       didSpawnSetup = provisioned.setupSpawned
@@ -193,10 +205,16 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
     )
   } else if (ports.canSpawn && (setup || defaultTabs || didSpawnStartup)) {
     const provisioning = ports.provision({
-      ...provisionArgs({ ...args, setup }, startupTerminalHandle, startupPaneHeld, wrappedSetup),
+      ...provisionArgs(
+        { ...args, setup },
+        startupTerminalHandle,
+        startupPaneHeld,
+        wrappedSetup,
+        setupGate.observeSetupCompletion
+      ),
       surfaceOwner: false
     })
-    if (request.awaitTerminalProvisioning) {
+    if (setupGate.awaitTerminalProvisioning) {
       const provisioned = await provisioning
       didSpawnSetup = provisioned.setupSpawned
       setupTerminalHandle = provisioned.setupTerminalHandle
@@ -219,6 +237,9 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
       warning = appendFailure(warning, worktree.path, 'initial', error)
     }
   }
+  if (setupGate.waitForLaterAgent && setupTerminalHandle) {
+    await waitForStructuredSetupTerminal(ports, setupTerminalHandle)
+  }
   const returnedSetup = didSpawnSetup
     ? undefined
     : setup
@@ -240,11 +261,31 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   }
 }
 
+function resolveSetupProvisioningGate(
+  args: Parameters<typeof startRuntimeLocalWorktreeTerminals>[0]
+): {
+  waitForLaterAgent: boolean
+  awaitTerminalProvisioning: boolean
+  observeSetupCompletion: boolean
+} {
+  const waitForLaterAgent =
+    args.startup === undefined &&
+    args.promisedAgentChat !== true &&
+    args.request.agentStartedLater !== undefined &&
+    args.setup?.waitForAgentStartup === true
+  return {
+    waitForLaterAgent,
+    awaitTerminalProvisioning: args.request.awaitTerminalProvisioning === true || waitForLaterAgent,
+    observeSetupCompletion: args.request.observeSetupCompletion === true || waitForLaterAgent
+  }
+}
+
 function provisionArgs(
   args: Parameters<typeof startRuntimeLocalWorktreeTerminals>[0],
   primaryTerminalHandle: string | null,
   hasStartupTerminal: boolean,
-  wrappedSetup: WorktreeTerminalProvisioningArgs['wrappedSetup']
+  wrappedSetup: WorktreeTerminalProvisioningArgs['wrappedSetup'],
+  observeSetupCompletion: boolean
 ): WorktreeTerminalProvisioningArgs {
   return {
     worktreeSelector: `id:${args.worktree.id}`,
@@ -258,7 +299,7 @@ function provisionArgs(
     callerProvidesSurface: callerProvidesInitialSurface(args),
     startupNeedsTerminal: args.startup !== undefined,
     setupCommandPlatform: setupPlatform(args.setup, 'posix'),
-    observeSetupCompletion: args.request.observeSetupCompletion,
+    observeSetupCompletion,
     ...(wrappedSetup ? { wrappedSetup } : {})
   }
 }

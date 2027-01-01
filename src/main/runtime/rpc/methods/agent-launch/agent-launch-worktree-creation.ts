@@ -5,8 +5,6 @@ import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-ter
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { buildCliWorkspaceProvenance } from '#shared/worktree/creation/cli-workspace-provenance'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { CreateWorktreeResult } from '#shared/worktree/create-types'
-import type { WorkspaceCreationsPart } from '../../../workspaces/creation/workspace-creations-part'
 import {
   finishAutomationWorkspaceProvenanceRequest,
   releaseAutomationWorkspaceProvenanceRequest,
@@ -33,13 +31,12 @@ import {
 import type { AgentLaunchParams } from '#shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchFolderWorkspaceCreator } from './agent-launch-folder-workspace-creation'
 import { agentLaunchMovesHostWindow } from './agent-launch-tab-publication'
+import { waitForStructuredSetup } from '../../../workspaces/creation/structured-setup-wait'
 
 type WorktreeCreateParams = Extract<
   AgentLaunchParams['target'],
   { kind: 'create-worktree' }
 >['create']
-
-const STRUCTURED_SETUP_WAIT_TIMEOUT_MS = 60_000
 
 export function agentLaunchWorkspaceFactory(
   context: RpcContext,
@@ -185,36 +182,5 @@ function withoutHostActivation(params: WorktreeCreateParams): WorktreeCreatePara
     activate: false,
     runHooks: false,
     ...(params.runHooks === true ? { setupDecision: 'run' as const } : {})
-  }
-}
-
-export async function waitForStructuredSetup(
-  workspaceCreation: Pick<WorkspaceCreationsPart, 'waitForSetupTerminalCompletion'>,
-  receipt: CreateWorktreeResult['setupReceipt']
-): Promise<void> {
-  if (
-    !receipt ||
-    receipt.startupPolicy !== 'wait-for-setup' ||
-    receipt.state !== 'running' ||
-    !receipt.terminalHandle
-  ) {
-    return
-  }
-  const abort = new AbortController()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    await Promise.race([
-      workspaceCreation.waitForSetupTerminalCompletion(receipt.terminalHandle, abort.signal),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(() => {
-          abort.abort(new Error('structured_setup_wait_timeout'))
-          resolve()
-        }, STRUCTURED_SETUP_WAIT_TIMEOUT_MS)
-      })
-    ])
-  } catch {
-    // Setup completion is evidence, not a reason to strand a launch when the PTY disappears.
-  } finally {
-    clearTimeout(timer)
   }
 }

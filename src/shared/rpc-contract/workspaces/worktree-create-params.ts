@@ -171,7 +171,7 @@ export const WorktreeCreate = lazyZodSchema(() =>
         .unknown()
         .transform((value) => (isTuiAgent(value) ? value : undefined))
         .optional(),
-      // The agent the client starts after the create; only checked before it, so the host still opens the first terminal.
+      // The agent the client starts after create; refused before and gates wait-for-setup.
       agentStartedLater: z
         .unknown()
         .transform((value) => (isTuiAgent(value) ? value : undefined))

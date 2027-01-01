@@ -72,7 +72,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   awaitTerminalProvisioning?: boolean
   observeSetupCompletion?: boolean
   createdWithAgent?: TuiAgent
-  /** The client starts this agent after the create: checked before it, and nothing else reads it. */
+  /** The client starts this agent after the create: refused before create and gates a wait-for-setup runner. */
   agentStartedLater?: TuiAgent
   /** Transient intent: this create will be followed by an agent chat surface. */
   promisedAgentChat?: boolean

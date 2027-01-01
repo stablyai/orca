@@ -36,6 +36,7 @@ type CreatedWorktreeTerminalsHost = {
     args: Parameters<typeof provisionWorktreeTerminals>[1],
     createdWorktree?: Worktree
   ): ReturnType<RuntimeLocalWorktreeTerminalPorts['provision']>
+  waitForSetupTerminalCompletion: RuntimeLocalWorktreeTerminalPorts['waitForSetupTerminalCompletion']
 }
 
 /** How a workspace being created starts its first terminals. */
@@ -81,6 +82,8 @@ export class CreatedWorktreeTerminals {
       },
       provision: (options) =>
         this.host.provisionTerminals({ ...options, ...launchContext, signal }, worktree),
+      waitForSetupTerminalCompletion: (handle, waitSignal) =>
+        this.host.waitForSetupTerminalCompletion(handle, waitSignal ?? signal),
       activate
     }
   }

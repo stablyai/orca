@@ -39,7 +39,8 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
     pasteStartupDraft: (handle, draft) =>
       this.deps.startupPrompts.pasteStartupDraftWhenReady(handle, draft),
     deliverStartupFollowup: (...args) => this.deps.startupPrompts.deliverStartupFollowup(...args),
-    provisionTerminals: (...args) => this.provisionManagedWorktreeTerminals(...args)
+    provisionTerminals: (...args) => this.provisionManagedWorktreeTerminals(...args),
+    waitForSetupTerminalCompletion: (...args) => this.waitForSetupTerminalCompletion(...args)
   })
 
   private readonly groupFolderCreation = new GroupFolderCreation(

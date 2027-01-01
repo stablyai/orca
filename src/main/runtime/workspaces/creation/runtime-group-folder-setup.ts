@@ -23,7 +23,7 @@ import {
   type RuntimeLocalWorktreeTerminalPorts
 } from '../startup/runtime-local-worktree-terminal-startup'
 import { resolveManagedWorktreeCreateStartup } from '../startup/managed-worktree-create-startup'
-import { waitForStructuredSetup } from '../../rpc/methods/agent-launch/agent-launch-worktree-creation'
+import { waitForStructuredSetup } from './structured-setup-wait'
 
 export type RuntimeGroupFolderCreateInput = Omit<
   FolderWorkspaceCreateInput,

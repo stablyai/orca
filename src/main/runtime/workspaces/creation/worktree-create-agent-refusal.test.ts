@@ -12,6 +12,8 @@ import { mapRuntimeError } from '../../rpc/responses/rpc-response'
 import { WslHostWindowsOnlyAgentError } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 import { ManagedWorktreeCreation } from './managed-worktree-creation'
 import { refuseWindowsOnlyCreateAgent } from './worktree-create-agent-refusal'
+import { startRuntimeLocalWorktreeTerminals } from '../startup/runtime-local-worktree-terminal-startup'
+import { startLocalCreateTerminals } from '../../../workspaces/creation/local/local-create-terminals'
 
 vi.mock('../../../wsl/filesystem/wsl-guest-windows-drive-path', async (original) => ({
   ...(await original<object>()),
@@ -74,4 +76,98 @@ it('refuses a create whose agent the window starts later, and leaves the first t
     message: expect.stringContaining('only on Windows')
   })
   await expect(create(['claude'])).resolves.toEqual({})
+})
+
+it('holds a desktop create until a wait-for-setup runner finishes for its later agent', async () => {
+  const setupFinished = Promise.withResolvers<{ exitCode: number | null }>()
+  const watching = Promise.withResolvers<void>()
+  let provisionOptions: { observeSetupCompletion?: boolean; callerProvidesSurface?: boolean } = {}
+  let waitedHandle: string | undefined
+  const runtime = {
+    parts: {
+      workspaceCreation: {
+        provisionManagedWorktreeTerminals: async (options: typeof provisionOptions) => {
+          provisionOptions = options
+          return { setupSpawned: true, setupTerminalHandle: 'setup-terminal' }
+        },
+        waitForSetupTerminalCompletion: (handle: string) => {
+          waitedHandle = handle
+          watching.resolve()
+          return setupFinished.promise
+        }
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this fixture supplies the later-agent marker, workspace creation ports, and timer used by either branch.
+  const create = {
+    args: { agentStartedLater: 'claude' },
+    runtime,
+    timing: { time: async (_label: string, operation: () => Promise<unknown>) => operation() }
+  } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this branch reads only the worktree id and path.
+  const worktree = { id: 'worktree', path: '/repo' } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this branch reads only the runner path, wait policy, and environment.
+  const setup = {
+    runnerScriptPath: '/repo/setup-runner.sh',
+    waitForAgentStartup: true,
+    envVars: {}
+  } as never
+  const created = startLocalCreateTerminals(create, worktree, {
+    defaultTabs: undefined,
+    setup
+  })
+
+  const first = await Promise.race([
+    watching.promise.then(() => 'waiting' as const),
+    created.then(() => 'settled' as const)
+  ])
+  expect(first).toBe('waiting')
+  expect(provisionOptions.observeSetupCompletion).toBe(true)
+  expect(provisionOptions.callerProvidesSurface).toBe(true)
+  expect(waitedHandle).toBe('setup-terminal')
+
+  setupFinished.resolve({ exitCode: 0 })
+  await expect(created).resolves.toMatchObject({ didSpawnSetup: true, terminalsProvisioned: true })
+})
+
+it('holds a remote create until a wait-for-setup runner finishes for its later agent', async () => {
+  const setupFinished = Promise.withResolvers<{ exitCode: number | null }>()
+  const watching = Promise.withResolvers<void>()
+  let observeSetupCompletion = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies every field and port the later-agent setup branch reads.
+  const create = {
+    request: { agentStartedLater: 'claude' },
+    repo: { id: 'repo' },
+    worktree: { id: 'worktree', path: '/repo' },
+    setup: { runnerScriptPath: '/repo/setup-runner.sh', waitForAgentStartup: true, envVars: {} },
+    ports: {
+      canSpawn: true,
+      createTerminal: async () => ({ handle: 'unused', worktreeId: 'worktree', title: null }),
+      pasteDraft: () => {},
+      sendFollowup: () => {},
+      provision: async (options: { observeSetupCompletion?: boolean }) => {
+        observeSetupCompletion = options.observeSetupCompletion === true
+        return { setupSpawned: true, setupTerminalHandle: 'setup-terminal' }
+      },
+      waitForSetupTerminalCompletion: () => {
+        watching.resolve()
+        return setupFinished.promise
+      },
+      activate: () => {}
+    }
+  } as never
+  const started = startRuntimeLocalWorktreeTerminals(create)
+
+  const first = await Promise.race([
+    watching.promise.then(() => 'waiting' as const),
+    started.then(() => 'settled' as const)
+  ])
+  expect(first).toBe('waiting')
+  expect(observeSetupCompletion).toBe(true)
+
+  setupFinished.resolve({ exitCode: 0 })
+  await expect(started).resolves.toMatchObject({
+    didSpawnSetup: true,
+    setupTerminalHandle: 'setup-terminal'
+  })
 })

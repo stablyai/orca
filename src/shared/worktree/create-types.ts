@@ -148,6 +148,8 @@ export type CreateWorktreeArgs = {
   crossStoreParent?: CrossStoreParentRef
   /** Agent selected in the create surface. Omitted for blank-shell creates. */
   createdWithAgent?: TuiAgent
+  /** The client starts this agent after create; a wait-for-setup host must finish Setup first. */
+  agentStartedLater?: TuiAgent
   /** Await a first-agent-message branch/title rename for this generated branch. */
   pendingFirstAgentMessageRename?: boolean
   /** Creation-surface telemetry. Unknown surfaces emit "unknown" to expose coverage gaps; older callers may omit it and default at IPC. */

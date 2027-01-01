@@ -65,6 +65,11 @@ export async function executeWorktreeCreation(
   // Checkout may run on another host. It must not start a terminal while the user can still choose Chat.
   const deferAgentLaunch =
     preparedRequest.agentLaunchRoute === 'structured-native-chat' || preparedRequest.canSwitchToChat
+  const structuredAgent =
+    preparedRequest.agentLaunchRoute === 'structured-native-chat' &&
+    isTuiAgent(preparedRequest.agent)
+      ? preparedRequest.agent
+      : undefined
   const creationHostId =
     preparedRequest.workspaceRunContext?.hostId ?? preparedRequest.executionHostId
   const hostAgentLaunch = deferAgentLaunch ? undefined : hostPlannableAgentLaunch(preparedRequest)
@@ -102,6 +107,7 @@ export async function executeWorktreeCreation(
       options: {
         ...setupCreateArgs(preparedRequest),
         ...(preparedRequest.branchIntent ? { branchIntent: preparedRequest.branchIntent } : {}),
+        ...(structuredAgent ? { agentStartedLater: structuredAgent } : {}),
         memberBaseBranches: preparedRequest.memberBaseBranches,
         selectedGitMemberIds: preparedRequest.selectedGitMemberIds,
         ...(hostAgentLaunch ? { hostAgentLaunch } : {}),
