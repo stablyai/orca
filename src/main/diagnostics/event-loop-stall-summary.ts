@@ -61,6 +61,8 @@ export type EventLoopStallSummaryOptions = {
   syncCalls?: { longest: () => SyncCallRecord | null; reset: (nextTickDueAtMs: number) => void }
   /** System power counters and event timestamps used to tag sleep-overlapping gaps. */
   power?: EventLoopPowerSource
+  /** Standalone servers lack reliable suspend notifications. */
+  canConfirmAwake?: boolean
   /** Called at every window boundary (including quiet windows) so per-window deltas stay scoped. */
   onWindowReset?: () => void
 }
@@ -168,6 +170,7 @@ export function createEventLoopStallSummary(
   startedWallAt?: number
 ): {
   tick: (now: number, cpuMs?: number, wallNow?: number) => number
+  overlap: (start: number, end: number) => Record<string, number>
   pause: () => void
   resume: (now: number, cpuMs?: number, wallNow?: number) => void
 } {
@@ -180,6 +183,9 @@ export function createEventLoopStallSummary(
   let quietSince = startedAt
   let paused = false
   let window = openWindow(startedAt)
+  const recent: { dueMs: number; endMs: number; sleep: boolean | 'unknown' }[] = []
+  let pending: { startMs: number; suspendCount: number; canConfirm: boolean } | undefined
+  const limit = options.maxCountedGapMs ?? Infinity
 
   const canReport = (): boolean => !options.canReport || options.canReport()
   const startNextWindow = (startMs: number): void => {
@@ -191,7 +197,7 @@ export function createEventLoopStallSummary(
     const elapsedMs = gap.endMs - gap.startMs
     const gapMs = elapsedMs - intervalMs
     // Elapsed, not gap: a long idle tick must not shrink a missed sleep under the cap.
-    if (elapsedMs >= (options.maxCountedGapMs ?? Infinity)) {
+    if (elapsedMs >= limit) {
       if (gapMs > window.uncountedMaxGapMs) {
         window.uncountedMaxGapMs = gapMs
         if (window.maxGapMs === 0) {
@@ -199,6 +205,23 @@ export function createEventLoopStallSummary(
         }
       }
       return
+    }
+    if (gapMs >= reportableMaxGapMs) {
+      const slept =
+        gap.suspends > 0 ||
+        (reading && overlapsPowerPeriod(gap.startMs, gap.endMs, reading.timestamps))
+      recent.push({ dueMs: gap.startMs + intervalMs, endMs: gap.endMs, sleep: slept || 'unknown' })
+      if (recent.length > 32) {
+        recent.shift()
+      }
+      if (reading && !slept) {
+        pending = {
+          startMs: gap.startMs,
+          suspendCount: reading.suspendCount,
+          canConfirm:
+            options.canConfirmAwake !== false && Math.abs(gap.wallDriftMs ?? 0) < reportableMaxGapMs
+        }
+      }
     }
     if (gapMs > window.maxGapMs) {
       window.maxGapMs = gapMs
@@ -246,6 +269,20 @@ export function createEventLoopStallSummary(
         : null
       if (reading) {
         recheckWorstGap(window, reading)
+        if (pending) {
+          const gap = recent.at(-1)!
+          const graceEnd = gap.endMs + LATE_SUSPEND_GRACE_MS
+          if (overlapsPowerPeriod(pending.startMs, graceEnd, reading.timestamps)) {
+            gap.sleep = true
+          } else if (
+            pending.canConfirm &&
+            reading.suspendCount === pending.suspendCount &&
+            now >= graceEnd
+          ) {
+            gap.sleep = false
+          }
+          pending = undefined
+        }
       }
       // A held window ends before this tick, which belongs to the next one.
       const { heldSinceMs } = window
@@ -287,6 +324,23 @@ export function createEventLoopStallSummary(
       syncCalls?.reset(now + intervalMs)
       endWindowWhenDue(now)
       return intervalMs
+    },
+    overlap: (start: number, end: number) => {
+      let confirmed = 0
+      let unknown =
+        paused || end - lastTick >= limit ? 0 : end - Math.max(start, lastTick + intervalMs)
+      for (const gap of recent) {
+        const ms = Math.min(end, gap.endMs) - Math.max(start, gap.dueMs)
+        if (gap.sleep === false) {
+          confirmed = Math.max(confirmed, ms)
+        } else if (gap.sleep !== true) {
+          unknown = Math.max(unknown, ms)
+        }
+      }
+      return {
+        ...(confirmed >= reportableMaxGapMs && { 'rpc.loop_gap_ms': Math.round(confirmed) }),
+        ...(unknown >= reportableMaxGapMs && { 'rpc.loop_gap_unknown_ms': Math.round(unknown) })
+      }
     },
     // System sleep stops timers without blocking the loop; never count it as a stall.
     pause: () => {

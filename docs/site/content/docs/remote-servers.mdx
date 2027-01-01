@@ -68,7 +68,7 @@ On the computer that should keep the sessions running:
 
 1. Open the Orca desktop app.
 1. Open **Settings → Remote hosts**.
-1. Under **This computer**, click **Share** beside **Share this computer**. Once links exist, the button reads **Manage**.
+1. Under **This computer**, click **Share** on this computer's row. Once links exist, the button reads **Manage**.
 1. Under **Who will open the link**, choose **Another device**.
 1. For **Address**, select the Tailscale address. It usually looks like `100.x.y.z`.
 1. Click **Create link**.
@@ -335,7 +335,7 @@ orca-ide serve --pairing-address 100.64.1.20 --mobile-pairing
 
 Without `--pairing-address`, the QR code uses this machine's LAN or Tailscale address, the same one `orca pair --mobile` picks. Pass `--pairing-address` to choose another, such as a reverse proxy URL.
 
-Keep the phone on the same tailnet, open Orca Mobile, choose **Pair**, and scan the terminal QR code or paste the printed link.
+Keep the phone on the same tailnet, open Orca Mobile, and scan the terminal QR code or paste the printed link. If the phone already has a computer, tap **Pair a computer** in **Feed** first. See [Mobile companion](/docs/mobile#pairing).
 
 ### Pair without restarting the server
 

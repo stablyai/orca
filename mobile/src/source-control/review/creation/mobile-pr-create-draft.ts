@@ -13,7 +13,7 @@ import {
   type HostedReviewProvider
 } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
-import { fetchMobileGitHistory } from '../../history/mobile-git-history'
+import { fetchMobileGitHistory, mobileCommitBody } from '../../history/mobile-git-history'
 import type {
   MobileGitHistoryItem,
   MobileGitHistoryResult
@@ -75,7 +75,7 @@ export async function loadMobilePrCreateDraft(
   const commits = history
     ? branchCommitsSinceBase(history, input.commitsAhead)
         .toReversed()
-        .map((item) => ({ subject: item.subject ?? '', body: commitBody(item.message) }))
+        .map((item) => ({ subject: item.subject ?? '', body: mobileCommitBody(item) }))
     : []
   const defaults = await defaultsRead
   const seed = resolveCreateReviewSeedFromCommits({
@@ -94,14 +94,6 @@ export async function loadMobilePrCreateDraft(
     base: prefill.base,
     draft: defaults.draft && hostedReviewProviderSupportsDraft(prefill.provider)
   }
-}
-
-function commitBody(message: string | undefined): string {
-  if (!message) {
-    return ''
-  }
-  const newline = message.indexOf('\n')
-  return newline === -1 ? '' : message.slice(newline + 1).trim()
 }
 
 export async function generateMobilePrFields(

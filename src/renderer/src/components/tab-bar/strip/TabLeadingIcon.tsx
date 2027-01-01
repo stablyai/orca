@@ -20,6 +20,7 @@ export type TabLeadingIconSpec =
       showUnreadActivity: boolean
       progress?: number
       identity?: React.ReactNode
+      executionHostId?: string
     }
   | {
       kind: 'browser'
@@ -75,6 +76,7 @@ export function TabLeadingIcon({
         isActive={isActive}
         progress={spec.progress}
         identity={spec.identity}
+        executionHostId={spec.executionHostId}
       />
     )
   }

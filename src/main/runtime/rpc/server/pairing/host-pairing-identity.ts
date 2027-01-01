@@ -1,5 +1,5 @@
 import type { RuntimeHostDescriptor } from '#shared/remote-runtime/host-status/runtime-host-descriptor'
-import { botSharedWithAccount } from '../../../../bots/team-share/bot-share-access'
+import { shareDeviceGranted } from '../../../../bots/team-share/bot-share-access'
 import { teamSharingOn } from '../../../../bots/team-share/team-sharing-switch'
 import {
   ensureHostInstanceIdentity,
@@ -151,7 +151,7 @@ export class HostPairingIdentity {
         // Off, no teammate's device signs in or acts; its row stays stored.
         (device) =>
           teamSharingOn() &&
-          botSharedWithAccount(runtime.parts.bots.records.list(), device) &&
+          shareDeviceGranted(runtime.parts.bots.records.list(), device) &&
           !runtime.parts.bots.phoneAccess?.teammates.hasEnded(device.accountPhone?.sessionId ?? '')
       ),
       e2eeKeypair
