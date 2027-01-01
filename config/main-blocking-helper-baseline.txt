@@ -1649,12 +1649,12 @@
 8 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts # +3 one-shot startup, only with a journaled move: a moved terminal's own small meta.json
 8 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts
 1 src/main/wsl/filesystem/wsl-unc-delete.ts
-1 src/main/wsl/host-lifecycle/wsl-host-account-migration.ts # per user Connect of an unpinned host after a mismatch: one root wsl.exe transport; its only sync step is the cached wsl.exe existsSync
-1 src/main/wsl/host-lifecycle/wsl-host-automation-wake-store.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 2 -> 1): one small JSON save per host connect, 15-min relearn, forget or due wake, never per keystroke or stream chunk
+5 src/main/wsl/host-lifecycle/add-and-remove/wsl-host-kept-for-peers.ts
+2 src/main/wsl/host-lifecycle/add-and-remove/wsl-host-removal.ts
+1 src/main/wsl/host-lifecycle/add-and-remove/wsl-host-uninstall-server-stop.ts
+1 src/main/wsl/host-lifecycle/automations/wsl-host-automation-wake-store.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 2 -> 1): one small JSON save per host connect, 15-min relearn, forget or due wake, never per keystroke or stream chunk
+1 src/main/wsl/host-lifecycle/connecting/wsl-host-account-migration.ts # per user Connect of an unpinned host after a mismatch: one root wsl.exe transport; its only sync step is the cached wsl.exe existsSync
 2 src/main/wsl/host-lifecycle/wsl-host-connector.ts
-5 src/main/wsl/host-lifecycle/wsl-host-kept-for-peers.ts
-2 src/main/wsl/host-lifecycle/wsl-host-removal.ts
-1 src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts
 1 src/main/wsl/host-lifecycle/wsl-hosts-policy-live-update.ts
 1 src/main/wsl/orcad/connection/wsl-orcad-connection.ts
 1 src/main/wsl/orcad/liveness/wsl-orcad-liveness-transport.ts # moved from wsl-orcad-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync
