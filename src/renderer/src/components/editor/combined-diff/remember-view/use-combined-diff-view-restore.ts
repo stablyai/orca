@@ -52,12 +52,26 @@ function moveAnchorToNextSections(
   previousSections: readonly DiffSection[],
   nextSections: readonly DiffSection[]
 ): void {
-  const previousKeys = previousSections.map((section) => section.key)
-  const anchorIndex = previousKeys.indexOf(anchor.key)
+  // Staging gives a file a new key in the same position; it is still the same file.
+  const nextKeys = new Set(nextSections.map((section) => section.key))
+  const newKeys = new Map<string, string>()
+  previousSections.forEach(({ key, path }, index) => {
+    const sameRow = nextSections[index]
+    if (sameRow?.path === path && !nextKeys.has(key)) {
+      newKeys.set(key, sameRow.key)
+    }
+  })
+  const toNextKey = (key: string): string => newKeys.get(key) ?? key
+
+  const anchorIndex = previousSections.findIndex((section) => section.key === anchor.key)
+  const fallbackKeys = (anchor.fallbackKeys ?? []).map(toNextKey)
+  anchor.key = toNextKey(anchor.key)
   if (anchorIndex === -1) {
+    anchor.fallbackKeys = fallbackKeys
     return
   }
-  const { fallbackKeys = [], fallbackOffsets = [] } = anchor
+  const previousKeys = previousSections.map((section) => toNextKey(section.key))
+  const { fallbackOffsets = [] } = anchor
   const isSeenAbove = (_: unknown, index: number): boolean =>
     index < fallbackOffsets.length && previousKeys.indexOf(fallbackKeys[index]) < anchorIndex
   anchor.fallbackOffsets = fallbackOffsets.filter(isSeenAbove)
@@ -66,14 +80,6 @@ function moveAnchorToNextSections(
     ...previousKeys.slice(anchorIndex + 1),
     ...previousKeys.slice(0, anchorIndex).toReversed()
   ]
-  // Staging gives a file a new key in the same position; it is still the file being read.
-  const sameRow = nextSections[anchorIndex]
-  if (
-    sameRow?.path === previousSections[anchorIndex].path &&
-    !nextSections.some((section) => section.key === anchor.key)
-  ) {
-    anchor.key = sameRow.key
-  }
 }
 
 export function useCombinedDiffViewRestore({
