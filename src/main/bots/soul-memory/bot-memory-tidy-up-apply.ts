@@ -6,7 +6,6 @@ import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryChange,
   type BotMemoryLine,
-  botMemoryLineKey,
   countBotMemoryLines
 } from '#shared/bot-memory-lines'
 import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
@@ -19,6 +18,7 @@ import { parseTidyUpOps } from './bot-memory-ops-reply'
 import { TIDY_UP_FAILURES, type TidyUpApplied } from './bot-memory-tidy-up'
 import {
   checkTidyUpDraft,
+  TIDY_UP_TOPIC_REFERENCE,
   tidyUpChangeFor,
   tidyUpDraft,
   tidyUpFileLines,
@@ -68,48 +68,26 @@ export async function applyTidyUpDraft(
       : { learned: [], replaced: [], filed: [], moved: 0, merged: 0 }
   }
   const checked = draft
-    ? checkTidyUpDraft(run.memory, draft)
+    ? checkTidyUpDraft(run.memory, draft, await missingTopics(deps.fs, run.folder, draft.index))
     : { refused: TIDY_UP_FAILURES.noDraft }
   return 'refused' in checked
     ? { error: checked.refused, alerted: false }
-    : applyTidyUpPlan(
-        deps,
-        run,
-        await withoutEmptyTopics(deps.fs, join(run.folder, 'memory'), checked.plan)
-      )
+    : applyTidyUpPlan(deps, run, checked.plan)
 }
 
-const TOPIC_REFERENCE = /[\s:,;(`]*memory\/([a-z0-9-]+)\.md[)`]*/g
-
-/** Without the topics that get no line, or new pointers only to those that have no file: a fact stated
- *  twice stays in MEMORY.md, each line with its source, so it can leave its new topic empty. */
-async function withoutEmptyTopics(
+/** The topics `index` names that have no file, spelled as it spells them. */
+async function missingTopics(
   fs: Pick<BotHomeFilesystem, 'fileMissing'>,
   folder: string,
-  plan: TidyUpPlan
-): Promise<TidyUpPlan> {
-  const topics = new Map(plan.topics)
+  index: string
+): Promise<Set<string>> {
   const missing = new Set<string>()
-  for (const [name, lines] of plan.topics) {
-    if (lines.every((line) => line.startsWith('# '))) {
-      topics.delete(name)
-      if (await fs.fileMissing(join(folder, `${name}.md`))) {
-        missing.add(name)
-      }
+  for (const [, name] of index.matchAll(TIDY_UP_TOPIC_REFERENCE)) {
+    if (!missing.has(name) && (await fs.fileMissing(join(folder, 'memory', `${name}.md`)))) {
+      missing.add(name)
     }
   }
-  // A new line may be what a removed one became: then only its reference goes, never its words.
-  const corrects =
-    plan.replaced.size > 0 ||
-    plan.change.removed.some((line) => !plan.filed.has(botMemoryLineKey(line) ?? ''))
-  const added = plan.change.added.flatMap((entry) => {
-    const named = [...entry.line.matchAll(TOPIC_REFERENCE)].map(([, name]) => name)
-    if (named.length === 0 || named.some((name) => !missing.has(name))) {
-      return [entry]
-    }
-    return corrects ? [{ ...entry, line: entry.line.replace(TOPIC_REFERENCE, '') }] : []
-  })
-  return { ...plan, topics, change: { ...plan.change, added } }
+  return missing
 }
 
 /** Ops on `memory` (MEMORY.md as the run's snapshot showed it, after `migration`), applied together

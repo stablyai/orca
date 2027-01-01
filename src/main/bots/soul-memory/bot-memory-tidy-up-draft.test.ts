@@ -175,23 +175,41 @@ describe('lines with the same words, which are one fact', () => {
     ['one kept, one left out', index('[L1]\n[L3]\n')]
   ])('all stay as they are, with no pointer to a file never made: %s', async (_case, reply) => {
     const { outcome, file, files } = await tidy(a + b + other, '', reply)
-    expect(outcome).toMatchObject({ learned: [], filed: [], moved: 0 })
-    expect(file).toBe(a + b + other)
+    expect(outcome).toMatchObject({ filed: [], moved: 0 })
+    expect(file.replace('- 2026-11-22 Details\n', '')).toBe(a + b + other)
+    expect(files.size).toBe(0)
+  })
+
+  it('keep a correction on the pointer line, and beside it the line it was to replace', async () => {
+    const old = '- 2026-01-02 Ship on Monday\n'
+    const reply = `${index('- 2026-11-22 Ship on Tuesday: memory/release.md\n')}${topic('# Release\n[L1]\n[L2]\n')}BEGIN REPLACED\n${old}END REPLACED\n`
+    const { file, files } = await tidy(a + b + old, '', reply)
+    expect(file.replace('- 2026-11-22 Ship on Tuesday\n', '')).toBe(a + b + old)
+    expect(file).toContain('Ship on Tuesday\n')
     expect(files.size).toBe(0)
   })
 
   it.each([
-    ['archived', '', 'archive'],
-    ['filed', 'BEGIN memory/history.md\n[L3]\nEND memory/history.md\n', 'history']
+    ['Require two reviewers: memory/release.md', 'Require two reviewers'],
+    ['Steps: memory/release.md, memory/build.md', 'Steps, memory/build.md'],
+    ['Steps: memory/build.md, memory/Build.md', 'Steps: memory/build.md'],
+    ['Two reviewers (see memory/release.md).', 'Two reviewers (see).'],
+    ['See https://example.com/memory/release.md', 'See https://example.com/memory/release.md'],
+    [
+      'See docs/memory/release.md, memory/release.md.bak',
+      'See docs/memory/release.md, memory/release.md.bak'
+    ],
+    ['memory/release.md', null]
   ])(
-    'keep a correction written on the pointer line, its old fact %s',
-    async (_case, more, kept) => {
-      const old = '- 2026-01-02 Ship on Monday\n'
-      const fixed = '- 2026-11-22 Ship on Tuesday'
-      const reply = `${index(`${fixed}: memory/release.md\n`)}${topic('# Release\n[L1]\n[L2]\n')}${more}BEGIN REPLACED\n${old}END REPLACED\n`
-      const { file, files } = await tidy(a + b + old, '', reply)
-      expect(file.trimEnd().split('\n').toSorted()).toEqual([a.trimEnd(), b.trimEnd(), fixed])
-      expect([...files.keys()]).toEqual([join('/home', 'memory', `${kept}.md`)])
+    'leave every word of a new line but its reference to a missing file: %s',
+    async (line, kept) => {
+      const build = 'BEGIN memory/build.md\n[L3]\nEND memory/build.md\n'
+      const reply = index(`- 2026-11-22 ${line}\n`) + topic('# Release\n[L1]\n[L2]\n') + build
+      const { file, files } = await tidy(a + b + other, '', reply)
+      expect(file.trimEnd().split('\n').toSorted()).toEqual(
+        [a.trimEnd(), b.trimEnd(), ...(kept ? [`- 2026-11-22 ${kept}`] : [])].toSorted()
+      )
+      expect([...files.keys()]).toEqual([join('/home', 'memory', 'build.md')])
     }
   )
 
