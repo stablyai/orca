@@ -29,8 +29,15 @@ const UNCHANGED_MS = 5_000
 const ASK_AGAIN_MS = 1_000
 /** Without a word from the new computer, or the cloud, the move is called off. */
 const SILENT_MS = 60_000
-/** Something came in between: the move begins again. */
-const AGAIN: ReadonlySet<string> = new Set(['changed', 'busy', 'mail', 'rewind', 'command'])
+/** Something came in between: the move begins again. 'cancelled' without Cancel: the old computer called it off. */
+const AGAIN: ReadonlySet<string> = new Set([
+  'changed',
+  'busy',
+  'mail',
+  'rewind',
+  'command',
+  'cancelled'
+])
 
 class Stopped extends Error {
   constructor(

@@ -7,6 +7,7 @@ import { cancelBotMove, startBotMove } from './bot-move-driver'
 const mocks = vi.hoisted(() => ({
   there: vi.fn(),
   send: vi.fn(),
+  locks: vi.fn((): { stopped?: string } => ({})),
   waits: vi.fn(async () => {})
 }))
 vi.mock('node:timers/promises', async (load) => ({
@@ -42,7 +43,7 @@ vi.mock('./chat-move-driver', () => ({
     if (typeof quiet === 'function') {
       await quiet()
     }
-    return {}
+    return mocks.locks()
   }
 }))
 vi.mock('./chat-move-transfer', () => ({
@@ -146,6 +147,14 @@ it.each([false, true])(
     expect(said.at(-1)).toMatchObject({ tries: 2 })
   }
 )
+
+// Left there, the bot never moves because somebody wrote to it at the wrong moment.
+it('begins again when a message came while its chats were being locked', async () => {
+  mocks.locks.mockReturnValueOnce({ stopped: 'cancelled' })
+  const said: BotMoveProgress[] = []
+  expect(await move(said)).toEqual({ result: 'moved', leftOut: [] })
+  expect(said.at(-1)).toMatchObject({ tries: 2 })
+})
 
 // Told as failed, a person would start it once more and find the bot nowhere.
 it('says that the bot moved when only the answer to the last step was lost', async () => {
