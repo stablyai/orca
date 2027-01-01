@@ -591,24 +591,18 @@ describe('non-blocking async question state rule', () => {
 
   // The cloud refuses a reply for good when it is quiet and still has words, even empty ones.
   it('sends an answer that was only its question as quiet, without words', async () => {
-    const stamps = [{ account: 'ada', deliveryId: 'd1', conversation: THREAD }]
-    await endsLate(THREAD.externalId, 'ask-1', 1, {
-      stamps,
-      withoutAsyncQuestions: () => ({ turnProse: '', turnBotProse: '' })
+    const turn = (words: string) => ({
+      stamps: [{ account: 'ada', deliveryId: 'd1', conversation: THREAD }],
+      withoutAsyncQuestions: () => ({ turnProse: words, turnBotProse: words })
     })
-    cardShown('ask-1')
-    const reply = { kind: 'reply' as const, conversation: THREAD, deliveryIds: ['d1'] }
-    const sent = withoutShownCard({
-      ...reply,
-      answerDeliveryId: 'd1',
-      outcome: 'answered',
-      prose: QUESTION
-    })
-    expect(JSON.parse(JSON.stringify(sent))).toEqual({
-      ...reply,
-      answerDeliveryId: 'd1',
-      outcome: 'quiet'
-    })
+    // An earlier turn on the same message, before a usage limit, had words of its own.
+    await endsLate(THREAD.externalId, 'ask-0', 0, turn('Old words'))
+    await endsLate(THREAD.externalId, 'ask-1', 1, turn(''))
+    ;['ask-0', 'ask-1'].forEach(cardShown)
+    const ids = { deliveryIds: ['d1'], answerDeliveryId: 'd1' }
+    const reply = { kind: 'reply' as const, conversation: THREAD, ...ids }
+    const sent = withoutShownCard({ ...reply, outcome: 'answered', prose: QUESTION })
+    expect(JSON.parse(JSON.stringify(sent))).toEqual({ ...reply, outcome: 'quiet' })
   })
 
   const TWO_LINES = 'Do not deploy\nunless checks pass. Run them?'

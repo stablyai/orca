@@ -46,7 +46,8 @@ export function lateCardOf(event: ConnectorEvent): LateCard | undefined {
   }
   const conversation = conversationId(event.conversation)
   const answer = event.kind === 'reply' ? event.answerDeliveryId : event.turnId
-  return [...late.values()].find(
+  // A turn that goes on after a usage limit answers the same message again: the newest is meant.
+  return [...late.values()].findLast(
     (card) => card.conversation === conversation && card.answers.includes(answer)
   )
 }
