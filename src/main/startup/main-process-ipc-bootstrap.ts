@@ -6,6 +6,7 @@ import { mainProcessState as state } from './main-process-state'
 import { parseOpenInMainWindowRequest } from '#shared/window-ownership/main-window-view-request'
 import { registerDesktopCoreOwnerIpcHandlers } from '../ipc/desktop-core-owner-setting-ipc'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
+import { senderIs } from '../window/app-window-registry'
 import { sendToAllFullWindows } from '../window/app-window-routing'
 import {
   consumePendingOpenMainView,
@@ -94,7 +95,8 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
   ipcMain.handle('ui:consumePendingBotLink', async (event) => {
     // Email invite links still reach the renderer when Bots is off so the user can sign in or turn Bots on.
-    const botInvite = state.deepLinks.consumeBotInvite()
+    // Only the main window takes them: a popped-out window may pull before it has restored.
+    const botInvite = senderIs(event.sender, 'main') ? state.deepLinks.consumeBotInvite() : null
     if (botInvite) {
       return { kind: 'bot-invite', email: botInvite.email }
     }
