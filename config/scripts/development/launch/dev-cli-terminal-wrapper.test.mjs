@@ -202,6 +202,17 @@ describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_00
       expect(missing.stderr).toContain(DEV_CLI_NOT_BUILT_HINT)
       expect(missing.stdout).toMatch(/AFTER_EXIT=1\b/)
       expect(missing.stdout).toMatch(/:\s*437\b/)
+
+      const inheritedMissing = spawnSync('cmd.exe', ['/d', '/c', wrapper, 'status'], {
+        encoding: 'utf8',
+        env: {
+          ...homeEnv,
+          PATH: `${path.dirname(nodeExecutable)}${path.delimiter}${process.env.PATH ?? ''}`,
+          ERRORLEVEL: '0'
+        },
+        windowsHide: true
+      })
+      expect(inheritedMissing.status).toBe(1)
     }
   )
 })
