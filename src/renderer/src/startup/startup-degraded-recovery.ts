@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { useAppStore } from '../store/index'
 import { getStartupErrorFallbackUI } from '../app-shell/startup/startup-ui-hydration'
 import {
@@ -80,7 +81,7 @@ export async function recoverFromDegradedStartup(args: DegradedStartupRecoveryAr
   // Apply defaults only if ui.get never hydrated or debounced writes clobber ui.json (#1158).
   const fallbackUI = getStartupErrorFallbackUI(uiHydrated)
   if (fallbackUI) {
-    hydratePersistedUI(fallbackUI, 'startup-fallback')
+    runAsAutomaticWorkspaceOpen(() => hydratePersistedUI(fallbackUI, 'startup-fallback'))
   }
   const hostUnreachable = await isWebHostUnreachableAtStartup(error)
   if (isCancelled()) {

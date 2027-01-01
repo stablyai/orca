@@ -2,12 +2,11 @@ import { openReviewedBotChat } from '@/components/bots/chats/bot-session-open'
 import { beginItemChatFollow } from '@/components/bots/items/opening/bot-item-beside-chat-open'
 import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { openBotHome, readHostBots, refreshBotHost } from '@/lib/bot-catalog'
-import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
-import {
-  hasWindowOwnershipSnapshotHydrated,
-  ownerWindowKeyOfWorkspace
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
+import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
+import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
+import { botWishIdOf } from '#shared/bots/wishes/bot-wish-card'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { BotOpenRequest } from '#shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -32,41 +31,57 @@ export async function openRequestedBotTarget(
   openPage = openBotHome,
   moved?: () => boolean
 ): Promise<boolean> {
-  const { target } = request
+  const { target, homeWorkspaceKey: home, hostId: host } = request
   if (target.kind === 'groupRoom') {
     return openRoutedGroupRoom(request, target.roomId, signal)
   }
   const cancelled = () => signal?.aborted || moved?.()
-  const startedAt = Date.now()
-  const bot = await resolveTargetBot(request)
-  const home = request.homeWorkspaceKey
-  if (!bot || cancelled() || folderWorkspaceKey(bot.folderWorkspaceId) !== home) {
+  const wish = target.kind === 'item' && !request.reviewId && botWishIdOf(target.uid)
+  const match = await resolveTargetBot(request)
+  const bot = match && folderWorkspaceKey(match.folderWorkspaceId) === home ? match : null
+  if (cancelled() || (!bot && !wish)) {
     return false
   }
-  if (target.kind === 'chat') {
+  if (target.kind === 'chat' && bot) {
     return runFromOwnerRouting(() => openReviewedBotChat(bot, target.sessionId, signal))
   }
   if (target.kind !== 'needsYou' && target.kind !== 'item') {
     return false
   }
-  const host = bot.hostId
   const state = useAppStore.getState()
-  if (host !== LOCAL_EXECUTION_HOST_ID && !state.getKnownWorktreeById(home, host)) {
-    // Trust main during boot, but follow a home that moves while its folder is loading.
-    const owner = hasWindowOwnershipSnapshotHydrated()
-      ? ownerWindowKeyOfWorkspace(home, host)
-      : null
+  if (bot && host !== LOCAL_EXECUTION_HOST_ID && !state.getKnownWorktreeById(home, host)) {
     await fetchBotHomeFolders(bot).catch(() => {})
+  }
+  if (cancelled()) {
+    return false
+  }
+  if (
+    host !== LOCAL_EXECUTION_HOST_ID &&
+    target.kind === 'item' &&
+    request.itemOpenOrder !== undefined
+  ) {
+    // Confirm even a missing wish. Home may have moved or received a newer click during lookup.
+    const result = await window.api.ownership?.openBot?.(request).catch(() => null)
+    // Selecting Home must not displace another question. A stale snapshot may not route at all.
     if (
-      target.kind === 'item' &&
-      !request.reviewId &&
+      !result?.ok &&
       !cancelled() &&
-      hasWindowOwnershipSnapshotHydrated() &&
-      owner !== ownerWindowKeyOfWorkspace(home, host) &&
-      routeBotOpen(bot, { ...target, forwardedClickAt: target.forwardedClickAt ?? startedAt })
+      (result?.occupied || !routeWorkspaceSelectionToOwner(home, host))
     ) {
-      return true
+      showOpenRequestFailedToast()
     }
+    if (!result?.stillOwner) {
+      return result?.ok ?? false
+    }
+  }
+  const unavailable = () => {
+    if (wish && !cancelled()) {
+      showOpenRequestFailedToast()
+    }
+    return false
+  }
+  if (!bot) {
+    return unavailable()
   }
   const needsYou =
     target.kind === 'needsYou' ? await import('@/components/bots/needs-you/BotHoverNeedsYou') : null
@@ -77,9 +92,10 @@ export async function openRequestedBotTarget(
     target.kind === 'item' && target.followChat
       ? beginItemChatFollow(bot, target.uid, true)
       : undefined
-  if (!runFromOwnerRouting(() => openPage(bot))) {
+  let notified = false
+  if (!runFromOwnerRouting(() => openPage(bot, () => void (notified = true)))) {
     follow?.cancel()
-    return false
+    return notified ? false : unavailable()
   }
   runFromOwnerRouting(() =>
     target.kind === 'item'

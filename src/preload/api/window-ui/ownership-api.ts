@@ -73,7 +73,9 @@ export type WindowOwnershipApi = {
       providesInitialSurface?: boolean
     }
   ) => Promise<{ ok: boolean }>
-  openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
+  openBot?: (
+    request: BotOpenRequest
+  ) => Promise<{ ok: boolean; stillOwner?: boolean; occupied?: boolean }>
   onBotOpen?: (callback: (request: BotOpenRequest) => void) => () => void
   consumePendingBotOpen?: () => Promise<BotOpenRequest | null>
   onMoveRemoteFolderToNewWindow?: (callback: (ref: WindowWorkspaceRef) => void) => () => void

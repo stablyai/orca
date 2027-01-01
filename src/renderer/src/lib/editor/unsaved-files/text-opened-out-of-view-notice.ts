@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { basename } from '@/lib/path'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { useAppStore } from '@/store/index'
@@ -62,7 +63,10 @@ export function showTextsOpenedOutOfView(
         }),
         action: {
           label: translate('editor.recoveredText.show', 'Show'),
-          onClick: () => showWorkspaceOfText(targetId, hostId)
+          onClick: () => {
+            cancelPendingBotThreadOpen()
+            showWorkspaceOfText(targetId, hostId)
+          }
         }
       }
     )

@@ -1,3 +1,5 @@
+import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
 import { isLinkOpenModifier, takeLinkOpenOrder } from '@/lib/links/link-open-request'
 import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
@@ -8,6 +10,7 @@ import type {
   OwnershipNotesSendTargetsQuery,
   OwnershipSendNotesToAgentRequest
 } from '../../../../shared/window-ownership/window-ownership-contracts'
+import type * as BotOpenHandlers from './bot-open-routing-listener'
 import type { createOwnerWindowAgentLaunchHandler } from './window-ownership-agent-launch-listener'
 
 /** Listen in any full window for cross-window bot open requests routed by main. */
@@ -44,21 +47,74 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   const applyBotOpen = (request: BotOpenRequest, openOrder: number, receivedAt: number): void => {
     const { target } = request
     if (target.kind === 'item' && !request.reviewId) {
-      // A previous owner can finish forwarding after a newer item arrived here.
+      // Only older payloads need a timestamp check. Main already ordered numbered
+      // clicks and may have released a newer one for a different Home.
       const at = target.forwardedClickAt ?? receivedAt
-      if (target.forwardedClickAt !== undefined && at < lastItemAt) {
+      if (
+        request.itemOpenOrder === undefined &&
+        target.forwardedClickAt !== undefined &&
+        at < lastItemAt
+      ) {
         return
       }
       lastItemAt = at
     }
-    handlers.runConsumed(
-      (module) =>
-        module.applyBotOpenRequest(request, openOrder, (forwardedClickAt) =>
-          forwardedClickAt === undefined
-            ? lastInputOrder > openOrder
-            : lastInputAt >= forwardedClickAt
+    const hasNewerInput = (forwardedClickAt?: number): boolean =>
+      forwardedClickAt === undefined ? lastInputOrder > openOrder : lastInputAt >= forwardedClickAt
+    if (target.kind !== 'item' || request.itemOpenOrder === undefined) {
+      handlers.runConsumed(
+        (module) => module.applyBotOpenRequest(request, openOrder, hasNewerInput),
+        showOpenRequestFailedToast
+      )
+      return
+    }
+
+    const superseded = () =>
+      (target.followChat === true || target.forwardedClickAt !== undefined) &&
+      hasNewerInput(target.forwardedClickAt)
+    const release = (): void => {
+      void ownership?.openBot?.({ ...request, itemOpenCancelled: true }).catch(() => {})
+    }
+    if (superseded()) {
+      return release()
+    }
+
+    // Start both local and paired clicks on arrival. Deferring only one until the
+    // handler loads can let an earlier click cancel a later one.
+    const ready = Promise.withResolvers<typeof BotOpenHandlers | null>()
+    const opening = runBotThreadOpen(
+      `owner-item:${request.itemOpenOrder}`,
+      (signal) =>
+        withBotThreadOpenNavigation(
+          signal,
+          async (navigate) => {
+            signal.addEventListener('abort', release, { once: true })
+            let handled = false
+            try {
+              const module = await ready.promise
+              if (module && !signal.aborted && !superseded()) {
+                handled = await module.openOrderedItem(request, signal, navigate, superseded)
+              }
+            } finally {
+              signal.removeEventListener('abort', release)
+              if (!handled && !signal.aborted) {
+                release()
+              }
+            }
+          },
+          { ignoreAutomaticSelection: true }
         ),
-      showOpenRequestFailedToast
+      { supersede: true }
+    )
+    handlers.runConsumed(
+      (module) => {
+        ready.resolve(module)
+        return opening
+      },
+      () => {
+        ready.resolve(null)
+        showOpenRequestFailedToast()
+      }
     )
   }
   // Main pushes live opens only once it has answered the pull below, but a push can overtake that

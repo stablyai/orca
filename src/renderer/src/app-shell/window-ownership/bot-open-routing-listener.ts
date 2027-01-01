@@ -1,3 +1,4 @@
+import type { BotThreadNavigate } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { receiveReviewOpen } from '@/lib/workspace/ownership/review-bot-open'
 import { toast } from 'sonner'
@@ -20,7 +21,6 @@ import {
   openRoutedBotItemFile,
   showBotItemFileOpenFailedToast
 } from '@/components/bots/items/opening/bot-item-file-open'
-import { botWishIdOf } from '#shared/bots/wishes/bot-wish-card'
 import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/workspaces/bot-homes'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -33,7 +33,6 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { fetchBotHomeFolders } from '@/app-shell/ipc-events/bot-link-open'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open-feedback'
-import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
@@ -54,6 +53,25 @@ import {
 import { useAppStore } from '@/store/index'
 import { openRequestedBotTarget, resolveTargetBot } from './open-requested-bot-target'
 import { showRoutedGroupRoom } from './routed-group-room-open'
+
+export async function openOrderedItem(
+  request: BotOpenRequest,
+  signal: AbortSignal,
+  navigate: BotThreadNavigate,
+  superseded: () => boolean
+): Promise<boolean> {
+  await waitForWorkspaceSessionReady()
+  return (
+    !signal.aborted &&
+    !superseded() &&
+    openRequestedBotTarget(
+      request,
+      signal,
+      (bot, onNotified) => navigate(() => openBotHome(bot, onNotified)),
+      superseded
+    )
+  )
+}
 
 /** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
 export async function applyBotOpenRequest(
@@ -143,7 +161,7 @@ export async function applyBotOpenRequest(
     runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
     return
   }
-  if (target.kind === 'home' || target.kind === 'item') {
+  if (target.kind === 'home') {
     // A window main just opened takes this at boot, before the home's folder is in the store.
     await waitForWorkspaceSessionReady()
   }
@@ -159,16 +177,9 @@ export async function applyBotOpenRequest(
     return runBotItemLinkOpen(
       [openKind, request.hostId, request.homeWorkspaceKey, request.botId, target.uid],
       async (signal, openPage) => {
-        let notified = false
-        const opened = await openRequestedBotTarget(
-          request,
-          signal,
-          (bot) => openPage(bot, () => void (notified = true)),
-          moved
-        )
-        const quiet = opened || notified || signal.aborted || moved()
-        if (!quiet && botWishIdOf(target.uid)) {
-          showOpenRequestFailedToast()
+        await waitForWorkspaceSessionReady()
+        if (!signal.aborted && !moved()) {
+          await openRequestedBotTarget(request, signal, openPage, moved)
         }
       },
       { ignoreAutomaticSelection: true, supersede: true }
