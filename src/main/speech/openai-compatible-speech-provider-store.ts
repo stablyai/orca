@@ -99,16 +99,16 @@ async function savedKeyFor(baseUrl: string, liveAvailable?: boolean): Promise<st
       ? saved.apiKey
       : ''
   } catch (error) {
-    if (isSecretUnavailableError(error)) {
-      throw new Error(
-        'OpenAI-compatible speech provider API key could not be decrypted because the key store is unavailable',
-        { cause: error }
-      )
-    }
+    // A key that cannot be read must not be replaced by a blank one, whatever the reason.
     if (error instanceof ApiKeyFileUnreadableError) {
       throw error
     }
-    return ''
+    throw new Error(
+      isSecretUnavailableError(error)
+        ? 'OpenAI-compatible speech provider API key could not be decrypted because the key store is unavailable'
+        : 'OpenAI-compatible speech provider API key could not be decrypted. Enter the key again or remove the provider.',
+      { cause: error }
+    )
   }
 }
 
