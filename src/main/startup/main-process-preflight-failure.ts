@@ -1,12 +1,12 @@
 import { app, dialog } from 'electron'
-import { hasAppEnvironment, setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { hasAppEnvironment, setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { ElectronAppEnvironment } from '../host/electron-app-environment'
 import { prepareEarlyMainUiLanguage, translateMain } from '../i18n/main-i18n'
 import { formatProfileStateStartupFailure } from '../persistence/profile-state/startup/profile-state-startup-failure'
 import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
 import { mainProcessState as state } from './main-process-state'
-import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
-import { errorMessage } from '../../shared/errors/error-message'
+import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
+import { errorMessage } from '#shared/errors/error-message'
 import { setJournalRetirementDesktop } from '../native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-desktop'
 import {
   acquireDesktopProfileInstanceLock,

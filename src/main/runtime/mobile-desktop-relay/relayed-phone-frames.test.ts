@@ -3,11 +3,11 @@ import {
   encodeTerminalStreamFrame,
   decodeTerminalStreamFrame,
   TerminalStreamOpcode
-} from '../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import {
   BrowserScreencastOpcode,
   encodeBrowserScreencastFrame
-} from '../../../shared/browser/screencast/browser-screencast-protocol'
+} from '#shared/browser/screencast/browser-screencast-protocol'
 import { RelayedPhoneReplies, rewriteRelayedPhoneRequest } from './relayed-phone-frames'
 const DESKTOP_TOKEN = 'a'.repeat(48)
 const HOST_TOKEN = 'b'.repeat(48)

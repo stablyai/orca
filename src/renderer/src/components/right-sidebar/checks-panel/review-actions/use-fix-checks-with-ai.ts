@@ -1,4 +1,4 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { useCallback } from 'react'
@@ -8,7 +8,7 @@ import {
   collectFixChecksPromptDetails,
   getBrokenChecks,
   hasGitHubCheckHandle
-} from '../../../../../../shared/source-control/checks/pr-checks-fix-prompt'
+} from '#shared/source-control/checks/pr-checks-fix-prompt'
 import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
 import { resolveWorktreeBranchLabel } from '@/lib/workspace/display/worktree-default-display-name'

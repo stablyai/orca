@@ -1,9 +1,6 @@
-import type { RpcResultByMethod } from '../../../../src/shared/rpc-contract/rpc-result-by-method'
-import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
-import type {
-  ParamsThen,
-  TypedReplyMethod
-} from '../../../../src/shared/rpc-contract/rpc-typed-call'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 
 /** A step list names its method only as a `string`; its reply is then unknown. */
 type MobileGitMethod<Method extends string> = Method &

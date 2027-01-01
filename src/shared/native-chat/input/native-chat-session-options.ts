@@ -71,6 +71,8 @@ export type SessionOptionDescriptor = {
   activeValue?: string
   /** Model-pill display only: a provider fallback runs in place of currentValue, which stays the selection. */
   fallbackModel?: string
+  /** An observed answer alongside the checked selection, never a picker value. */
+  answeringModelLabel?: string
   /** Picker-only/flip-only PTY commands need action rows rather than invented absolute control states. */
   action?: { type: 'agent-picker' | 'toggle-command' }
 }
@@ -168,8 +170,11 @@ export type SessionOptionsCliUpdate = {
   openFailure: () => void
 }
 
+/** `onListed` runs once the asked-for list has arrived, or can't. */
+export type ModelListDemand = { onListed?: () => void }
+
 export type SessionOptionsSurface = {
-  demandModelCatalog?: () => void
+  demandModelCatalog?: (demand?: ModelListDemand) => void
   /** Asks the host whether the chat's own agent CLI is behind; a picker showing another agent asks for that one. */
   checkCliUpdate?: () => void
   /** Absent for Orca's own CLI copy and a Command override, and while no listed model needs an update. */

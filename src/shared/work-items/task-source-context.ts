@@ -36,7 +36,7 @@ export type WorkspaceRunContext = {
   path: string
 }
 
-export type TaskSourceContextInput = Omit<TaskSourceContext, 'kind' | 'hostId'> & {
+type TaskSourceContextInput = Omit<TaskSourceContext, 'kind' | 'hostId'> & {
   kind?: 'task-source'
   hostId?: string | null
 }

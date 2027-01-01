@@ -2,11 +2,11 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
   automaticAccountSwitchAfter,
   dismissAutomaticAccountSwitchCuts
-} from '../../../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import { ClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-router'
 import { installClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeStateFile } from '../../../../claude-accounts/sign-in/claude-account-folder'
@@ -57,6 +57,7 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
   const transcriptPath = join(projects, 'test.jsonl')
   const switches: string[] = []
   let accountQueueIdle = true
+  let disableAtCommit: 'claude' | 'codex' | undefined
   let failSelection = false
   let noopSelection = false
   let launchEnv: NodeJS.ProcessEnv = {}
@@ -129,6 +130,12 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
                     transcript: async () => transcriptPath,
                     canPrepare: () => accountQueueIdle,
                     select: async (id, beforeCommit) => {
+                      if (disableAtCommit) {
+                        settings = {
+                          ...settings,
+                          automaticAccountSwitchingByProvider: { [disableAtCommit]: false }
+                        }
+                      }
                       beforeCommit(() => !failSelection)
                       if (noopSelection) {
                         return { activeAccountId: 'current' }
@@ -224,6 +231,15 @@ it('switches immediately on a chain-0 cut with unknown destination, never re-fir
 
     // With no destination usage reading at all, moves to 'next' (saved order) and persists cooldown + handled cut.
     noopSelection = false
+    disableAtCommit = 'claude'
+    now += 300_001
+    await host.usageLimitContinue.tick()
+    expect(switches).toEqual([])
+    expect(settings.automaticAccountSwitchingByProvider).toEqual({ claude: false })
+    expect(settings.automaticAccountSwitchHandledCuts?.claude).toBeUndefined()
+
+    settings = { ...settings, automaticAccountSwitchingByProvider: {} }
+    disableAtCommit = 'codex'
     now += 300_001
     await host.usageLimitContinue.tick()
     expect(switches).toEqual(['next'])

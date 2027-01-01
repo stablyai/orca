@@ -1,10 +1,10 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { WebRuntimeTerminalCreateOutcome } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import type { AgentTerminalLaunchCompletion } from '../structured-agent-session-launch-admission'
 import { webTerminalPlacementParentTabId } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
-import { toWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { notifyAgentLaunchPromptNotSent } from '../prompt/agent-launch-prompt-failure-notice'
 
 export function completeWebHostAgentLaunch(args: {

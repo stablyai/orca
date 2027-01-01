@@ -41,7 +41,7 @@ export type WarmSidecarPoolDeps = Pick<
   ) => Promise<AcpStructuredSessionAdapterDeps['connect']>
 }
 
-export type RetainedFailedSidecars = Map<AcpStructuredConnection, () => Promise<void>>
+type RetainedFailedSidecars = Map<AcpStructuredConnection, () => Promise<void>>
 
 export const isHealthyWarmSidecar = (
   worker: WarmSidecarWorker | undefined

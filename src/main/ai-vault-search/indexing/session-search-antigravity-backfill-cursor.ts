@@ -1,6 +1,6 @@
 import { selectSmallestChunk } from './session-search-antigravity-prefetch'
 
-export const MAX_RECENT_CHECKED_PATHS = 2_048
+const MAX_RECENT_CHECKED_PATHS = 2_048
 export const MAX_PARTIAL_FAILURE_SWEEPS = 1
 
 export type PostCompleteCursor = {
@@ -42,7 +42,7 @@ export function historyFingerprintFromWorkspaceFingerprint(fingerprint: string):
   return sep === -1 ? fingerprint : fingerprint.slice(0, sep)
 }
 
-export function compareBackfillPath(left: { path: string }, right: { path: string }): number {
+function compareBackfillPath(left: { path: string }, right: { path: string }): number {
   return left.path < right.path ? -1 : left.path > right.path ? 1 : 0
 }
 
@@ -215,7 +215,7 @@ export function commitBackfillPass(
   markFullComplete(state, items, historyFp)
 }
 
-export type BackfillChunkCursor = {
+type BackfillChunkCursor = {
   /** Materialized sorted remainder created only if a pass continues past chunk 1. */
   sortedRemainder: BackfillItem[] | null
   sortedOffset: number

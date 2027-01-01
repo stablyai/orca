@@ -1,5 +1,5 @@
 import { createConnectorSetupMount } from '../connectors/connector-setup-mount'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 const slackSetup = createConnectorSetupMount<{ teamId?: string }>()
 

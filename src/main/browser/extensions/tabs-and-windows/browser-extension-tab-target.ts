@@ -3,7 +3,7 @@ import { BrowserExtensionApiError } from '../api-runtime/browser-extension-names
 import { browserExtensionSourceProfileId } from '../profile-sessions/browser-extension-route-profiles'
 import { assertBrowserExtensionProfilePresent } from '../profile-sessions/browser-extension-profile-presence'
 
-export type BrowserExtensionTabTarget =
+type BrowserExtensionTabTarget =
   | {
       kind: 'local'
       worktreeId: string | undefined
@@ -17,7 +17,7 @@ export type BrowserExtensionTabTarget =
       profileId: string
     }
 
-export type BrowserExtensionRouteTabHostResolver = {
+type BrowserExtensionRouteTabHostResolver = {
   recentWorktreeId: (profileId: string) => string | undefined
   resolveClientHostedSourcePageId: (
     profileId: string,

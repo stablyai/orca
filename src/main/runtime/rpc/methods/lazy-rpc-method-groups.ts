@@ -1,9 +1,10 @@
-import { ORCAD_TERMINAL_CENSUS_METHOD } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { AUTO_NAME_RPC_METHODS } from '../../../../shared/worktree/branch-auto-rename-attempt'
-import { AGENT_SESSION_AGENTS_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
-import { AGENT_SESSION_AVAILABILITY_METHOD } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
+import { ORCAD_TERMINAL_CENSUS_METHOD } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { AUTO_NAME_RPC_METHODS } from '#shared/worktree/branch-auto-rename-attempt'
+import { AGENT_SESSION_AGENTS_METHOD } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
+import { AGENT_SESSION_AVAILABILITY_METHOD } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
 import { prefixRpcMethodGroup as group, type LazyRpcMethodGroup } from '../lazy-rpc-method-group'
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
+import { ensureSshStarted } from '../../../ssh/application/ssh-application-context'
 import { LAZY_BROWSER_RPC_METHOD_GROUPS } from './lazy-browser-rpc-method-groups'
 import { LAZY_HOST_RPC_METHOD_GROUPS } from './lazy-host-rpc-method-groups'
 import {
@@ -13,7 +14,11 @@ import {
 import { LAZY_REPOSITORY_RPC_METHOD_GROUPS } from './lazy-repository-rpc-method-groups'
 
 const SERVICE_GROUPS = [
-  group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
+  group(['chatMove.'], async () => (await import('./chat-move')).CHAT_MOVE_METHODS),
+  group(['ssh.'], async () => {
+    await ensureSshStarted()
+    return (await import('./ssh/ssh')).SSH_METHODS
+  }),
   group([], async () => (await import('./plugins/plugin-list-rpc')).PLUGIN_LIST_METHODS, {
     exactNames: ['plugins.list']
   }),
@@ -116,7 +121,12 @@ const SESSION_GROUPS = [
     async () => (await import('./notifications/notifications')).NOTIFICATION_METHODS
   ),
   group([], async () => (await import('./agent-launch/agent-launch')).AGENT_LAUNCH_METHODS, {
-    exactNames: ['agent.launch', 'agent.launchReplay']
+    exactNames: [
+      'agent.launch',
+      'agent.launchReplay',
+      'customCliAgent.launch',
+      'customAcpAgent.launch'
+    ]
   }),
   group(
     ['agent.'],
@@ -152,6 +162,18 @@ const SESSION_GROUPS = [
     async () =>
       (await import('./workspaces/worktree-auto-name-methods')).WORKTREE_AUTO_NAME_METHODS,
     { exactNames: Object.values(AUTO_NAME_RPC_METHODS) }
+  ),
+  group(
+    [],
+    async () => (await import('./workspaces/worktree-catalog-methods')).WORKTREE_CATALOG_METHODS,
+    {
+      exactNames: [
+        'worktree.ps',
+        'worktree.list',
+        'worktree.listRetiredNames',
+        'worktree.detectedList'
+      ]
+    }
   ),
   group(['worktree.'], async () => (await import('./workspaces/worktree')).WORKTREE_METHODS),
   group(
@@ -207,6 +229,11 @@ const SESSION_GROUPS = [
   group(
     ['agentActivity.'],
     async () => (await import('./workspaces/agent-activity-methods')).AGENT_ACTIVITY_METHODS
+  ),
+  group(['threads.'], async () => (await import('./threads/threads')).THREAD_METHODS),
+  group(
+    ['mobileAnnouncements.'],
+    async () => (await import('./client-state/mobile-announcements')).MOBILE_ANNOUNCEMENT_METHODS
   ),
   group(
     ['window.'],

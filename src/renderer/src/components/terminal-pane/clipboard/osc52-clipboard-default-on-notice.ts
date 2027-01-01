@@ -7,7 +7,7 @@ import { OSC52_CLIPBOARD_SETTING_ID } from './osc52-clipboard-setting-anchor'
 import { appStoreActions } from '@/store/actions'
 
 /** Whether the migrating launch should tell the user their OSC 52 opt-out was overridden. */
-export function shouldShowOsc52ClipboardDefaultOnNotice(input: {
+function shouldShowOsc52ClipboardDefaultOnNotice(input: {
   persistedUIReady: boolean
   noticePending: boolean
 }): boolean {

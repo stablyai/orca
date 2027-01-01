@@ -3,8 +3,8 @@
 // re-reads. Per-item marks are Activity's persisted `botItemActivityMarks`. Activity's clear of every item
 // through an event (`itemsCleared`) is this window's own until the bot list carries it.
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { Bot } from '../../../shared/bot-types'
-import { botItemEventId, parseBotItemEventId } from '../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
 import { botRefKey, callBotRpc, type BotRef } from './bot-hosts'
 
 // Bounded: a mark matters only until the bot list's next read carries it.

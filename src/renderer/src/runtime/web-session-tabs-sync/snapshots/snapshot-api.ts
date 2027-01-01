@@ -1,6 +1,6 @@
 import { createDraftOverlay } from '../../../store/status-transaction/draft-overlay'
 import { publishPresentationRecords } from './presentation-record-drafts'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   WebSessionTabsBatchContext,
   WebSessionTabsSnapshotApplyOptions,

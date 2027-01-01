@@ -1,5 +1,5 @@
 import type Database from '../../../../sqlite/sync-database'
-import { REMOTE_OWNED_WIRE_VERSION } from '../../../../../shared/orchestration/remote-owned-wire'
+import { REMOTE_OWNED_WIRE_VERSION } from '#shared/orchestration/remote-owned-wire'
 
 /**
  * A Run here whose coordinator is a paired Orca, keyed by the conversation its queue goes home

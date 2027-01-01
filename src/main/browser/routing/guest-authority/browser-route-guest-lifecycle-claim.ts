@@ -6,7 +6,7 @@ import {
 import { isValidRoutePageRegistration } from './browser-route-guest-guard'
 import type { BrowserRouteGuestState } from './browser-route-webcontents-state'
 
-export function claimBrowserRouteGuestLifecycle(
+function claimBrowserRouteGuestLifecycle(
   registration: BrowserRoutePageGuestIdentity,
   state: BrowserRouteGuestState | undefined,
   registrationMatches: () => boolean

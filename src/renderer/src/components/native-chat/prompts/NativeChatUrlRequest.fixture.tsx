@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { chatApprovalFromJournal } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import type { AgentJournalApprovalItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { chatApprovalFromJournal } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
 import { NativeChatResolutionReceipt } from './NativeChatResolutionReceipt'
 

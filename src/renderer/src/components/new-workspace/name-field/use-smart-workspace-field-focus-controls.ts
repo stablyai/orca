@@ -1,23 +1,39 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useOpeningFocusRing } from '@/lib/keyboard/use-opening-focus-ring'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import type { SmartWorkspaceNameFieldProps } from '@/lib/workspace/creation/smart-workspace-name-field-model'
-import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+import type { SmartNameMode } from '#shared/new-workspace/smart-workspace-source-results'
 
-type FieldState = { mode: SmartNameMode; crossRepoPrompt?: unknown }
+type FieldState = {
+  mode: SmartNameMode
+  setMode: (mode: SmartNameMode) => void
+  crossRepoPrompt?: unknown
+}
+
+function isTextField(element: Element | null): boolean {
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLElement && element.isContentEditable)
+  )
+}
 
 export function useSmartWorkspaceFieldFocusControls({
   props,
   state
 }: {
-  props: Pick<SmartWorkspaceNameFieldProps, 'selectedSource' | 'inputRef'> & {
+  props: Pick<
+    SmartWorkspaceNameFieldProps,
+    'selectedSource' | 'inputRef' | 'githubNumberChoice'
+  > & {
     disabled: boolean
     /** Where typing goes on after a pick; the pill itself without it. */
     focusAfterPick?: () => void
   }
   state: FieldState
 }) {
-  const { disabled, selectedSource, inputRef, focusAfterPick } = props
-  const { mode, crossRepoPrompt } = state
+  const { disabled, selectedSource, inputRef, focusAfterPick, githubNumberChoice } = props
+  const { mode, setMode, crossRepoPrompt } = state
   const [open, setOpen] = useState(false)
   // The composer dialog opens focused on the name input, unless a source pill replaces it or a
   // disconnected project leaves it disabled (focus() on a disabled input does nothing).
@@ -88,6 +104,29 @@ export function useSmartWorkspaceFieldFocusControls({
     },
     [disabled, mode]
   )
+  const onScreen = useAppStateViewActive()
+  const askInSourceList = useEffectEvent((): void => {
+    // The Linear or Branches tab would hide the question behind its own filters.
+    setMode('smart')
+    openSourcePopover('smart')
+    // Pressing Create dropped focus; typing that went on in another field keeps it.
+    if (!isTextField(document.activeElement)) {
+      localInputRef.current?.focus({ preventScroll: true })
+    }
+  })
+  useEffect(() => {
+    if (!githubNumberChoice) {
+      return
+    }
+    // A start page the user left asks when they come back, not over the next screen.
+    if (!onScreen) {
+      setOpen(false)
+      return
+    }
+    // An open list closes in a timer after the click on Create, so the question opens after that.
+    const timer = setTimeout(() => askInSourceList(), 0)
+    return () => clearTimeout(timer)
+  }, [githubNumberChoice, onScreen])
   const handleSourcePopoverOpenChange = useCallback(
     (next: boolean): void => {
       if (disabled || selectedSource) {

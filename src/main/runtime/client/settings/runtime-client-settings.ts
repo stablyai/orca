@@ -46,10 +46,11 @@ import type {
   RuntimeHostDisplayLabelOverrides
 } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { projectClientReadableSettings } from './client-readable-settings'
+import { acceptWorkspaceDirectory } from '../../../persistence/applying-settings/workspace-directory-installation'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import * as hookReconcile from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
-import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
+import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-setting-telemetry'
 
 export class RuntimeClientSettingsController {
   private reconciliationGeneration = 0
@@ -69,9 +70,6 @@ export class RuntimeClientSettingsController {
     const settings = this.store.getSettings()
     // Older clients read permission from composed argument text, before a stored choice existed.
     const launchProfile = composeAgentLaunchProfile(settings, process.platform)
-    // Pulled out only to keep its old place in the reply; a new setting needs nothing here.
-    const { nativeChatLinkBareGitHubReferences, ...clientReadableSettings } =
-      projectClientReadableSettings(settings)
     return {
       // Withheld without a service: clients treat absence as "ask the host", which names the real cause.
       ...projectHostOwnedSettings(settings, [
@@ -87,7 +85,7 @@ export class RuntimeClientSettingsController {
       agentCmdOverrides: settings.agentCmdOverrides ?? {},
       agentDefaultArgs: launchProfile.agentDefaultArgs,
       agentDefaultEnv: launchProfile.agentDefaultEnv,
-      ...clientReadableSettings,
+      ...projectClientReadableSettings(settings),
       ...(this.sharingServices?.artifacts() === false
         ? {}
         : {
@@ -105,7 +103,6 @@ export class RuntimeClientSettingsController {
       },
       nativeChatPermissionMode: publishedLegacyChatPermissionMode(settings),
       ...projectChatPreferences(settings),
-      nativeChatLinkBareGitHubReferences,
       hostNotifications: projectHostNotificationSettings(settings.notifications),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
       newChatsStartIn: unifiedSidebarView(settings)?.newChatsStartIn ?? 'new',
@@ -121,7 +118,8 @@ export class RuntimeClientSettingsController {
     }
   }
 
-  async update(updates: RuntimeClientSettingsUpdate) {
+  async update(requestedUpdates: RuntimeClientSettingsUpdate) {
+    const updates = { ...requestedUpdates }
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
@@ -138,6 +136,12 @@ export class RuntimeClientSettingsController {
       if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
         throw new Error('Artifact sharing is turned off by your team.')
       }
+    }
+    if (
+      updates.workspaceDir !== undefined &&
+      !(await acceptWorkspaceDirectory(updates.workspaceDir, this.store.getSettings().workspaceDir))
+    ) {
+      delete updates.workspaceDir
     }
     const heldProof = hookReconcile.pendingBirthProof()
     const pending = hookReconcile.loadAgentHookEdit(this.store, updates, heldProof)

@@ -6,7 +6,7 @@ import * as staged from '../rpc/runtime-rpc-staged-reply'
 import { remoteRuntimeTimeoutError } from './remote-runtime-request-frames'
 import { readRuntimeRpcStagedReply } from './runtime-rpc-staged-reply-read'
 
-export type StagedReplyOutcome =
+type StagedReplyOutcome =
   | 'ok'
   | 'expired'
   | 'malformed'

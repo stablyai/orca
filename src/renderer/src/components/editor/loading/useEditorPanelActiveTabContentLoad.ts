@@ -19,10 +19,7 @@ import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-
 import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 import { useQuickOpenHistoryVisit } from '../panel/use-quick-open-history-visit'
-import {
-  getGitDiffEncodingOptions,
-  gitDiffEncodingKey
-} from '../../../../../shared/git/diff/git-diff-encoding'
+import { getGitDiffEncodingOptions, gitDiffEncodingKey } from '#shared/git/diff/git-diff-encoding'
 
 // Only a tab the user opened or picked may start a stopped WSL distro. A tab restored at start, after
 // a reload or by a reconnect, and re-runs from polls read without waking.

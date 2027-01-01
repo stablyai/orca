@@ -12,7 +12,7 @@ const UPDATE_PREVIEW_REFRESH_WAIT_MS = 15_000
 
 type SourceRefresh = (sourceId: string) => Promise<PluginMarketplaceSourceState>
 
-export type SharedSourceRefresh = ((
+type SharedSourceRefresh = ((
   sourceId: string,
   now?: number
 ) => Promise<PluginMarketplaceSourceState>) & {

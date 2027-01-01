@@ -36,6 +36,8 @@ import { useAiVaultPanelScope } from '../scope/use-ai-vault-panel-scope'
 import { usePersistedAiVaultViewOptions } from '../scope/use-persisted-ai-vault-view-options'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/AgentSessionContinuationDialog'
 import { AiVaultScanIssueBanners } from '../scanning/AiVaultScanIssueBanners'
+import { aiVaultScanIssueDisplayText } from '../scanning/ai-vault-scan-issue-copy'
+import { blockingAiVaultScanIssue } from '#shared/ai-vault/scanning/ai-vault-scan-issue-state'
 import { useAiVaultSessionDeleteAction } from '../session-actions/ai-vault-session-delete-action'
 import { useAiVaultPanelSearch } from '../search/use-ai-vault-search'
 import { useAiVaultPanelSearchSessions } from '../search/ai-vault-search-session'
@@ -315,23 +317,29 @@ export default function AiVaultPanel({
     sessionLimit
   })
 
-  const { filteredSessions, counts, groups } = useAiVaultPanelSessions(sessions, listMode, group, {
-    query,
-    agents: effectiveAgents,
-    scope,
-    sort: searching && searchSort === 'newest' ? 'updated' : sort,
-    activeWorktreePaths,
-    activeProjectKey,
-    sessionProjectById,
-    projectLabelByKey,
-    hideEmptySessions,
-    sessionKind,
-    alwaysHideEmptySessions,
-    searchHits,
-    titleFallback,
-    // A group room's member rows list once, in the group's home.
-    roomRows: useAiVaultGroupRoomRows()
-  })
+  const { filteredSessions, counts, groups, loadedCount } = useAiVaultPanelSessions(
+    sessions,
+    listMode,
+    group,
+    {
+      query,
+      agents: effectiveAgents,
+      scope,
+      sort: searching && searchSort === 'newest' ? 'updated' : sort,
+      activeWorktreePaths,
+      activeProjectKey,
+      sessionProjectById,
+      projectLabelByKey,
+      hideEmptySessions,
+      sessionKind,
+      alwaysHideEmptySessions,
+      searchHits,
+      titleFallback,
+      // A group room's member rows list once, in the group's home.
+      roomRows: useAiVaultGroupRoomRows()
+    }
+  )
+  const blockingIssue = searching ? null : blockingAiVaultScanIssue(scanResult)
   const hiddenByKind = counts.all > 0 && filteredSessions.length === 0
   const searchHitHostLabels = useMemo(
     () => (searching ? aiVaultSearchHitHostLabels(filteredSessions, hostScopeOptions, t) : null),
@@ -415,7 +423,7 @@ export default function AiVaultPanel({
       <AiVaultPanelSortBar
         searching={searching}
         counts={counts}
-        loaded={sessions.length}
+        loaded={loadedCount}
         sessionKind={sessionKind}
         onSessionKindChange={setSessionKind}
         sort={sort}
@@ -425,6 +433,7 @@ export default function AiVaultPanel({
       />
       <AiVaultPanelSearch
         search={search}
+        hostOptions={hostScopeOptions}
         noAgents={effectiveAgents.length === 0}
         listed={counts.all > 0}
         listIncomplete={refreshing && !searching}
@@ -449,10 +458,11 @@ export default function AiVaultPanel({
               loading={searching ? search.loading : loading}
               scopePending={!searching && scopePending}
               scanProgressShown={stripProgress !== null}
-              sessionsCount={searching ? filteredSessions.length : sessions.length}
+              sessionsCount={searching ? filteredSessions.length : loadedCount}
               filteredSessionsCount={filteredSessions.length}
               noAgentsSelected={effectiveAgents.length === 0}
               error={error}
+              blockedReason={blockingIssue && aiVaultScanIssueDisplayText(blockingIssue)}
               vaultScope={scope}
               buildResumeStartup={launchActions.buildResumeStartup}
               getSessionResumeState={getSessionResumeState}

@@ -44,7 +44,7 @@ export const EMULATOR_FAILURE_COPY = {
 
 export type EmulatorFailureCode = keyof typeof EMULATOR_FAILURE_COPY
 
-export type EmulatorFailureParams = Record<string, string>
+type EmulatorFailureParams = Record<string, string>
 
 /** Wire shape for availability messages: `message` stays English for older readers. */
 export type EmulatorCodedMessage = {

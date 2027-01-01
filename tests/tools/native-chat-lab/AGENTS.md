@@ -36,7 +36,11 @@ If a state needs clicks after that, list them by button name.
 | `--no-panel` | hides the panel, for clean screenshots   |          |
 | `--keep`     | keeps the temporary profile after exit   |          |
 
-Scenarios: `empty`, `short`, `long`, `very-long`, `images`, `rich`, `live-turn`, `everything`, `waiting`, `queued`, `idle-background`, `trouble`.
+Scenarios: `empty`, `short`, `long`, `very-long`, `images`, `rich`, `live-turn`, `command-run`, `real-pace`, `thought-run`, `long-command-run`, `everything`, `waiting`, `queued`, `idle-background`, `trouble`.
+
+## Measure how steady the live line is
+
+`node tests/tools/native-chat-lab/measure-stability.mjs <cdpUrl> "Commands at a real pace"` plays a scenario and prints each change a reader saw, then an `instability` score: lines of text replaced or moved per minute, plus half a point for each flash under 1 second, flip back and row change. Lower is steadier. Compare versions on the same scenario only.
 
 ## Panel
 

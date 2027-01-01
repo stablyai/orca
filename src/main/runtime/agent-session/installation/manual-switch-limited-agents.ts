@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
 import { presenceReportId } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
 import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
@@ -7,13 +8,13 @@ import { basename } from 'node:path'
 import type { OrcaRuntimeService as Runtime } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import * as limited from '../../../../shared/agent-accounts/usage-limited-switch'
-import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
-import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
+import * as limited from '#shared/agent-accounts/usage-limited-switch'
+import { deriveAccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
+import { readPausedAccountIds } from '#shared/settings/paused-accounts'
 import * as host from '../../../providers/accounts/host-account-mutation-queue'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import * as movePane from '../../session-lifecycle/projection/automatic-pane-move'
-import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
 import * as limits from '../../terminal/recovery/terminal-usage-limit-detect'
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import { isOwnerFiled } from '../../terminal/records/pty-audience'
@@ -94,10 +95,10 @@ async function stoppedTerminals(
           const now = Date.now()
           const deadline = now + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
           const cd = readCooldowns(provider, now)
-          if (limits.isTerminalAccountSpent(adapter, target, cd, now, limit.group)) {
-            return
-          }
-          if (db?.isClosed) {
+          if (
+            db?.isClosed ||
+            limits.isTerminalAccountSpent(adapter, target, cd, now, limit.group)
+          ) {
             return
           }
           const prior = dispatch && db ? readWorkerPresence(db, dispatch.id) : null
@@ -157,7 +158,7 @@ export async function usageLimitedAgents(
   const store = runtime.parts.host.requireStore()
   const settings = store.getSettings()
   const switchedAt = settings.automaticAccountSwitchFloors?.[provider] ?? 0
-  const auto = settings.automaticAccountSwitching === true
+  const auto = isAutomaticSwitchingOn(settings, provider)
   const result: limited.LimitedAgentSwitch = {
     switchedAt,
     accountLabel: '',
@@ -181,7 +182,7 @@ export async function usageLimitedAgents(
       (provider === 'antigravity'
         ? AGY_HOST_SELECTION.target()
         : host.hostSelectionId(provider, s)) === accountId &&
-      (s.automaticAccountSwitching === true) === auto &&
+      isAutomaticSwitchingOn(s, provider) === auto &&
       !blocked
     )
   }
@@ -294,7 +295,7 @@ export function watchManualAccountSwitches(runtime: Runtime, store: RuntimeStore
   host.manualHostSelections.set(store, (provider, accountId) => {
     const settings = store.getSettings()
     const switchedAt = settings.automaticAccountSwitchFloors?.[provider]
-    if (!settings.automaticAccountSwitching || !switchedAt) {
+    if (!isAutomaticSwitchingOn(settings, provider) || !switchedAt) {
       return undefined
     }
     return usageLimitedAgents(runtime, { provider, accountId }, { switchedAt }).catch((error) =>

@@ -8,7 +8,7 @@ import type {
 } from '#shared/browser/prompts/browser-webauthn-account'
 import { browserManager } from '../guest-lifecycle/manager/browser-manager'
 
-export const BROWSER_WEBAUTHN_ACCOUNT_PICKER_TIMEOUT_MS = 60_000
+const BROWSER_WEBAUTHN_ACCOUNT_PICKER_TIMEOUT_MS = 60_000
 
 type PendingAccountRequest = {
   browserPageId: string

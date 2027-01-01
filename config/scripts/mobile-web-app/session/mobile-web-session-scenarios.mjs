@@ -1,5 +1,9 @@
 import { once } from 'node:events'
-import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import {
+  MOBILE_WEB_APP_PAGE_ROUTES,
+  MOBILE_WEB_PAGE_ROUTES
+} from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import { APP_PAGE_SCENARIOS } from './mobile-web-app-page-scenarios.mjs'
 import { GROUP_ROOM_SCENARIOS } from './mobile-web-group-room-scenarios.mjs'
 import { outageReasonScenario } from './mobile-web-session-outage-scenario.mjs'
 
@@ -44,9 +48,9 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
   const selectWords = async (words) => {
     await openSheet(reply)
     await button('Select text').click()
-    await button('Close').waitFor()
+    await visible(page.getByRole('button', { name: 'Quote', disabled: true })).waitFor()
     await settle()
-    // The Select text screen is the last drawn copy of the reply.
+    // The Select text page is the last drawn copy of the reply.
     await page
       .getByText(reply)
       .last()
@@ -55,7 +59,7 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
         const start = text.data.indexOf(wanted)
         getSelection().setBaseAndExtent(text, start, text, start + wanted.length)
       }, words)
-    await button('Quote').waitFor()
+    await visible(page.getByRole('button', { name: 'Quote', disabled: false })).waitFor()
   }
 
   const bothQuoted = `typed first\n\n> ${reply}\n\n> 请调高内存上限\n\n`
@@ -68,12 +72,16 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
 
   await selectWords('请调高内存上限')
   await button('Quote').click()
-  await button('Close').waitFor({ state: 'detached' })
+  await button('Quote').waitFor({ state: 'detached' })
   await draftHolds(bothQuoted)
 
+  // Back returns to the message's menu, then closes it.
   await selectWords('OOMKilled')
   await post({ type: 'back' })
-  await button('Close').waitFor({ state: 'detached' })
+  await button('Select text').waitFor()
+  await settle()
+  await post({ type: 'back' })
+  await button('Select text').waitFor({ state: 'detached' })
   await draftHolds(bothQuoted)
 
   await openSheet('why is my deploy failing?')
@@ -107,6 +115,7 @@ export const MOBILE_WEB_DEFAULT_SESSION_ROUTE = {
 }
 
 export const MOBILE_WEB_SESSION_SCENARIOS = [
+  ...APP_PAGE_SCENARIOS,
   ...GROUP_ROOM_SCENARIOS,
   {
     id: 'home-session-terminal',
@@ -214,7 +223,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       const shown = (name) => page.getByText(name, { exact: true }).locator('visible=true').first()
       await shown('narwhal-2').waitFor()
       await page
-        .getByRole('button', { name: 'Back to worktrees' })
+        .getByRole('button', { name: 'Back', exact: true })
         .locator('visible=true')
         .first()
         .click()
@@ -244,7 +253,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       const shown = (name) => page.getByText(name, { exact: true }).locator('visible=true').first()
       await shown('narwhal-2').waitFor()
       await page
-        .getByRole('button', { name: 'Back to worktrees' })
+        .getByRole('button', { name: 'Back', exact: true })
         .locator('visible=true')
         .first()
         .click()
@@ -313,7 +322,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
     }
   },
   {
-    // An item's chat replaces the bot's chat in place, so only a saved step leads Back to the item.
+    // An item's chat is a second screen of the same session, so each Back must uncover what it was opened over.
     id: 'session-item-chat-back',
     routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]', '/h/[hostId]/items/[worktreeId]'],
     initialRoute: {
@@ -324,6 +333,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
     mockOptions: { forkedChats: true, botItems: true },
     allowedUnknownMethods: [
       'agentSession.commands',
+      'agentSession.history',
       'agentSession.modelCatalog',
       'agentSession.options',
       'bots.access.list',
@@ -404,6 +414,11 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         visible(page.getByText(name, { exact: true }))
           .last()
           .click()
+      // A question's answer counts once it has lain in sight for 400 ms, which a slow machine reaches late.
+      const answer = async (name) => {
+        await page.waitForTimeout(800)
+        await press(name)
+      }
       const answered = []
       calls.on('repo.hooks', () => answered.push('repo.hooks'))
       calls.on('worktree.rm', () => answered.push('worktree.rm'))
@@ -429,7 +444,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         .first()
         .waitFor()
       await openConfirm()
-      await press('Cancel')
+      await answer('Cancel')
       await confirm.waitFor({ state: 'detached' })
       await press('Delete')
       await confirm.waitFor()
@@ -439,10 +454,13 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         connection: { ...connection, state: 'reconnecting', reconnectAttempt: 1 }
       })
       await ctx.settle()
-      await press('Delete')
-      const unreachable = visible(page.getByText("Couldn't reach the desktop. Try again."))
+      await answer('Delete')
+      // Exact: the hidden screen reader text also contains it.
+      const unreachable = visible(
+        page.getByText("Couldn't reach your computer. Try again.", { exact: true })
+      )
       await unreachable.waitFor()
-      await press('OK')
+      await answer('OK')
       await unreachable.waitFor({ state: 'detached' })
       await post({
         type: 'state',
@@ -454,7 +472,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
 
       await openConfirm()
       const listed = once(calls, 'worktree.rm').then(() => once(calls, 'worktree.ps'))
-      await press('Delete')
+      await answer('Delete')
       await listed
       await ctx.settle()
       await row.waitFor({ state: 'detached' })
@@ -478,7 +496,8 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       await searchInput.fill('401')
       await searchInput.press('Enter')
       await page.getByText('Add offline retry notice').waitFor({ state: 'hidden' })
-      await page.getByText('Fix mobile bundle boot').waitFor()
+      // The full list waits hidden behind its results, with the same row in it.
+      await page.getByText('Fix mobile bundle boot').filter({ visible: true }).waitFor()
       await searchInput.fill('')
       await searchInput.press('Enter')
       await page.getByText('Add offline retry notice').waitFor()
@@ -573,7 +592,9 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
 ]
 
 export function assertRouteCoverageCompleteness() {
-  const declared = new Set(MOBILE_WEB_PAGE_ROUTES.map((route) => route.pathname))
+  const declared = new Set(
+    [...MOBILE_WEB_PAGE_ROUTES, ...MOBILE_WEB_APP_PAGE_ROUTES].map((route) => route.pathname)
+  )
   const covered = new Set(MOBILE_WEB_SESSION_SCENARIOS.flatMap((scenario) => scenario.routes))
   const waived = new Set(MOBILE_WEB_SESSION_WAIVERS.keys())
   const problems = []

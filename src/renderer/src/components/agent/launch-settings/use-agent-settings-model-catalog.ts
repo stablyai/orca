@@ -8,7 +8,7 @@ import {
   withoutUnprovenNewLaunchDefault
 } from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
-import { agentSettingsModelSurface } from '../../../../../shared/source-control/ai/recipes/source-control-action-options'
+import { agentSettingsModelSurface } from '#shared/source-control/ai/recipes/source-control-action-options'
 import {
   hostModelCatalogAgentGeneration,
   readHostModelCatalogSnapshot,

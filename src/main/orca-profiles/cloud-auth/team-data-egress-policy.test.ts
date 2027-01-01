@@ -2,8 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   ORCA_CLOUD_TEAM_POLICY_FLAGS,
   type OrcaCloudTeamFeatureFlag
-} from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import { CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR } from '../../../shared/speech/dictation/host-dictation-error-messages'
+} from '#shared/orca-profiles/orca-cloud-team-policy'
+import { CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR } from '#shared/speech/dictation/host-dictation-error-messages'
 import { SkillCloudService } from '../../skills/cloud/skill-cloud-package-service'
 import { resolveCloudTranscriptionTarget } from '../../speech/cloud-transcription-target'
 import { OpenAiTranscriptionSession } from '../../speech/openai-transcription-client'

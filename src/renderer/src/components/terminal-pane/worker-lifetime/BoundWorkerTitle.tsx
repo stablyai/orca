@@ -5,15 +5,15 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useTabAgent } from '@/lib/agent-session/tab-identity/use-tab-agent'
 import { revealWorkerPane } from '@/lib/open-orchestration-worker'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { BoundWorker } from '../../../../../shared/orchestration/workers/worker-auto-close'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { BoundWorker } from '#shared/orchestration/workers/worker-auto-close'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { boundWorkerLink, findBoundWorkerTab } from './bound-worker-link'
 
 // Splits the translated line at the worker's name, so each language keeps its own word order.
 const NAME_SLOT = '\u0000'
 
-export type BoundWorkerTitleDensity = 'full' | 'compact'
+type BoundWorkerTitleDensity = 'full' | 'compact'
 
 /** On a terminal that closes with a worker: the worker's agent icon and its tab's name, a link that
  *  focuses the worker's pane while it has one, plain text once it is gone. */

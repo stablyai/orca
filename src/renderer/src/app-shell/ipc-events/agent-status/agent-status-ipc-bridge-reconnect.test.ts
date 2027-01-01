@@ -21,15 +21,15 @@ import { isSupersededAgentCompletionSnapshot } from '@/components/terminal-pane/
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { installStatusProjection } from '@/components/native-chat/session/status/StructuredAgentSessionStatusBridge'
 import { resetStructuredAgentSessionStatusFeedsForTests } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
-import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload
-} from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+} from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   forgetAgentPaneAuthorityAliasesByTabIds,
   transferAgentPaneAuthorityAlias

@@ -1,10 +1,10 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import {
   buildGitLabWorkspaceSource as toGitLabLinkedWorkItem,
   shouldApplyWorkspaceSourceAutoName
-} from '../../../../../shared/new-workspace/workspace-source'
+} from '#shared/new-workspace/workspace-source'
 import { getLinkedItemDisplayName } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { resolveGitLabMrStartPointForRepo } from '@/lib/source-control/review/gitlab-mr-start-point'

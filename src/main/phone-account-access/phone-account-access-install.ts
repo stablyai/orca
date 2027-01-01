@@ -2,7 +2,7 @@ import * as z from 'zod'
 import type { ConnectorRuntimeKind } from '../connector-cloud/connector-machine'
 import { displayText } from '../connector-cloud/connector-places'
 import { requestWithSignIn, type SignInCall } from '../connector-cloud/connector-invite-wake'
-import { mainSessionFetch } from '../network/main-session-fetch'
+import { cloudSessionFetch } from '../network/main-session-fetch'
 import type { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AccountPhonesStore } from './account-phones-store'
@@ -21,7 +21,7 @@ export async function reportPhoneOpened(
   call: SignInCall,
   origin: string,
   phone: { sessionId: string; computerName: string },
-  fetchImpl: typeof globalThis.fetch = mainSessionFetch
+  fetchImpl: typeof globalThis.fetch = cloudSessionFetch
 ): Promise<boolean> {
   const { result } = await requestWithSignIn({
     method: 'POST',
@@ -39,7 +39,7 @@ export async function signOutPhone(
   call: SignInCall,
   origin: string,
   sessionId: string,
-  fetchImpl: typeof globalThis.fetch = mainSessionFetch
+  fetchImpl: typeof globalThis.fetch = cloudSessionFetch
 ): Promise<boolean> {
   const { result } = await requestWithSignIn({
     method: 'POST',
@@ -69,7 +69,7 @@ export function createPhoneAccountAccess(
     (await runtime.parts.bots.botCloudAuth?.((token) => operation(token))) ?? {
       status: 'reconnect-required'
     }
-  const passes = new PhonePassVerifier({ origin, fetchImpl: mainSessionFetch })
+  const passes = new PhonePassVerifier({ origin, fetchImpl: cloudSessionFetch })
   return new PhoneAccountAccess({
     cloud,
     kind,

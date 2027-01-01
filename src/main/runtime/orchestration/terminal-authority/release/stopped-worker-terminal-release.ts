@@ -6,6 +6,7 @@ import {
 import type { WorkerTerminalResourceRow } from './worker-terminal-ownership'
 import type { AgentWorkersPart } from '../../workers/agent-workers-part'
 import type { PtyHostPart } from '../../../terminal/lifecycle/pty-host-part'
+import { archiveFinishedCodexWorker } from '../../../rpc/methods/orchestration/worker/codex-worker-thread'
 import { archiveWorkerOutputBeforeStop } from '../../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerTerminalReleaseAttempt } from '../../db/worker-terminal/worker-terminal-release-attempt'
@@ -179,7 +180,11 @@ async function releaseExitedSlice(
     })
   }
   // One write per slice, so Crew readers wake once per slice; it re-checks owner, incarnation and archive.
-  return db.terminalReleases.settleDeadWorkerTerminalReleases(exited)
+  const settled = db.terminalReleases.settleDeadWorkerTerminalReleases(exited)
+  for (const { resource } of candidates) {
+    archiveFinishedCodexWorker(db, resource)
+  }
+  return settled
 }
 
 function readSqliteNow(db: OrchestrationDb): string {

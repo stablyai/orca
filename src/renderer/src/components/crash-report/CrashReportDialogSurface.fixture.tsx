@@ -1,5 +1,5 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { CrashReportRecord } from '../../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportRecord } from '#shared/crash-reporting/crash-reporting'
 import { CrashReportDialogSurface } from './CrashReportDialogSurface'
 
 const base: CrashReportRecord = {

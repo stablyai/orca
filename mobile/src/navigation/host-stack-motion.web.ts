@@ -4,12 +4,14 @@ import {
   takeOverPageMotion,
   type PageMotionTiming
 } from '../components/motion/page-motion.web'
+import { EASE_OUT_CSS, REDUCED_MOTION_FADE_MS } from '../components/motion/sheet-motion-values'
 import {
-  EASE_OUT_CSS,
-  REDUCED_MOTION_FADE_MS,
-  SETTLE_SPRING
-} from '../components/motion/sheet-motion-values'
-import { PUSH_EASING_CSS, PUSH_SLIDE_MS, PUSH_UNDER_DIM, PUSH_UNDER_SHIFT } from './push-motion'
+  PUSH_EASING_CSS,
+  PUSH_SLIDE_MS,
+  PUSH_UNDER_DIM,
+  PUSH_UNDER_SHIFT,
+  swipeSettle
+} from './push-motion'
 
 // Bound suspended-screen waits so a route with no content can still arrive.
 const CONTENT_WAIT_CAP_MS = 1000
@@ -46,7 +48,7 @@ function dragFrame(progress: number) {
 // Critically damped from the finger's speed, as a released sheet or row settles; never past the end.
 function releaseTiming(speed: number, distance: number): PageMotionTiming {
   const velocity = Math.min(Math.max(speed / Math.max(distance, 1), 0), MAX_RELEASE_SPEED)
-  return pageMotionTiming({ spring: { ...SETTLE_SPRING, overshootClamping: true, velocity } })
+  return pageMotionTiming({ spring: swipeSettle(velocity) })
 }
 
 // Readies the one beneath, still hidden behind the top screen, by style, not a render: re-rendering
@@ -101,6 +103,8 @@ export function settleStackDrag(
   const timing = releaseTiming(-drag.velocity, drag.progress * drag.width)
   const motions: ReturnType<typeof runPageMotion>[] = []
   let done = false
+  // The top screen takes taps again at once; the one beneath stays covered until it hides.
+  screens.under.appendChild(screens.shield)
   // One task, so the screen beneath hides as the motions let go and nothing shows at rest.
   const finish = (handOnUnder = true) => {
     if (done) {

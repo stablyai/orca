@@ -9,7 +9,7 @@ import { wslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/
 import { CLAUDE_AGENT_VIEW_RELAY_METHOD } from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import type { WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
 
-export type WslRelayLinkOptions = {
+type WslRelayLinkOptions = {
   mux: SshChannelMultiplexer
   child: ChildProcessWithoutNullStreams
   distro: string

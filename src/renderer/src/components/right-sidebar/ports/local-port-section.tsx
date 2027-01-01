@@ -2,7 +2,7 @@ import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Collapse } from '@/components/ui/collapse'
-import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
+import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
 import { LocalPortRow } from './local-port-row'
 
 export function LocalPortSection({

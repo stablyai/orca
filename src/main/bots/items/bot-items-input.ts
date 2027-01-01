@@ -28,6 +28,8 @@ export type BotItemLinkInput = {
   ref: string
   /** A pasted PR URL that earlier versions stored verbatim. Used only for matching. */
   legacyUrl?: string
+  /** Other ways an item may name this file: its full paths, or as it was typed. Used only for matching. */
+  legacyPaths?: readonly string[]
 }
 
 export type BotItemCloseOptions = {
@@ -121,6 +123,8 @@ export type BotItemAddInput = {
   slackOrigin?: BotItemSlackOrigin
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
+  /** Whom the adding turn's work is for (`startedWorkIsFor`): mail about the item keeps to it. */
+  workIsFor?: readonly BotRequestAsker[]
 }
 
 /** A chat's async question (its journal row) that a bot's item ask carries. */
@@ -158,6 +162,9 @@ export type BotItemSetInput = {
   /** Set by the host, never a client: the chat whose conversation's turn asked `ask`, so the
    *  owner's answer goes back to that conversation. */
   askedInConversation?: string
+  /** Set by the host, never a client: whom the turn that asks is for, whoever opened it first. The
+   *  answer's work stays theirs. */
+  askedFor?: readonly BotRequestAsker[]
   /** Set by the host, never a client: the asking chat's open async question, which the owner's
    *  answer to this ask (or to a later ask replacing it) settles in that chat. */
   chatQuestion?: BotItemChatQuestion
@@ -247,7 +254,11 @@ export function uniqueBotItemLinks(
   const seen = new Set(existing.map(linkWords))
   return links.filter((link) => {
     const key = linkWords(link)
-    if (seen.has(key) || (link.legacyUrl && seen.has(`url:${link.legacyUrl}`))) {
+    if (
+      seen.has(key) ||
+      (link.legacyUrl && seen.has(`url:${link.legacyUrl}`)) ||
+      link.legacyPaths?.some((path) => seen.has(`file:${path}`))
+    ) {
       return false
     }
     seen.add(key)

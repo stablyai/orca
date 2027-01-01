@@ -32,7 +32,7 @@ export type JournalDomainImportAttempt = JournalDomainSubmissionAttempt & {
 }
 
 /** Interpret frozen source facts only during the one-way import. */
-export function restoredJournalDomainSubmission(
+function restoredJournalDomainSubmission(
   state: JournalReducerState,
   submission: AgentJournalSubmission,
   ordinal: number,

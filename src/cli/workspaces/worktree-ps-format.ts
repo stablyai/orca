@@ -6,7 +6,7 @@ import type {
   RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { BotRosterEntry } from '../../shared/bot-roster'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   formatListingHostScope,
   type WithAnnotatedHostScope
@@ -38,7 +38,9 @@ export function oneLine(text: string | null | undefined): string | null {
   if (!flat) {
     return null
   }
-  return flat.length > EXCHANGE_CHARS ? `${sliceAtCodeUnitLimit(flat, EXCHANGE_CHARS - 1)}…` : flat
+  return flat.length > EXCHANGE_CHARS
+    ? `${sliceAtGraphemeCodeUnitLimit(flat, EXCHANGE_CHARS - 1)}…`
+    : flat
 }
 
 export function ago(at: number | undefined, now: number): string | null {
@@ -66,7 +68,7 @@ export function isBusyStatus(status: RuntimeWorktreePsSummary['status']): boolea
   return status === 'working' || status === 'permission'
 }
 
-export function worktreePsAgents(
+function worktreePsAgents(
   row: RuntimeWorktreePsSummary | undefined
 ): readonly RuntimeWorktreeAgentRow[] {
   return row?.agents ?? []

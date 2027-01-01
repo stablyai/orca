@@ -7,7 +7,7 @@ import type {
   OpenCodeUsageRange,
   OpenCodeUsageScope,
   OpenCodeUsageSummary
-} from '../../shared/agent-usage/analytics/opencode-usage-types'
+} from '#shared/agent-usage/analytics/opencode-usage-types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from './types'
 
 export function addCost(left: number | null, right: number | null): number | null {

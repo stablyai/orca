@@ -1,6 +1,6 @@
 // Why: a hidden chat view holds its transcript DOM, fibers and editor; keeping visited ones grows memory with use.
 // A hidden chat's view state is kept per tab instead, so it remounts as the reader left it.
-export const RETAINED_HIDDEN_CHAT_VIEWS = 0
+const RETAINED_HIDDEN_CHAT_VIEWS = 0
 
 const EMPTY: ReadonlySet<string> = new Set()
 

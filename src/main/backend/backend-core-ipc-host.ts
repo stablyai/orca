@@ -1,12 +1,15 @@
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { EventEmitter } from 'node:events'
-import { BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS } from '../../shared/backend/backend-native-chat-ipc-channels'
-import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../shared/backend/backend-notebook-ipc-channels'
+import { lookupWindowRelayChannel } from '#shared/backend/backend-window-relay-channels'
+import { BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS } from '#shared/backend/backend-native-chat-ipc-channels'
+import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '#shared/backend/backend-notebook-ipc-channels'
 import {
   BACKEND_CONTROL_IPC_INVOKE_CHANNELS,
   BACKEND_CORE_IPC_NOTIFY_CHANNELS,
   type BackendRuntimeCoreIpcInvokeParams,
   type BackendRuntimeCoreIpcNotifyParams
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { AgentStatusNotifyListener } from '../ipc/agent-hooks/agent-pane-authority-ipc'
@@ -25,9 +28,15 @@ type SyntheticSenderEntry = {
   serialHead: number
   serialDraining: boolean
 }
-type SenderSendHandler = (senderId: number, channel: string, args: unknown[]) => unknown
+type SenderSendHandler = (
+  senderId: number,
+  channel: string,
+  args: unknown[],
+  dispatch?: BackendRpcDispatch
+) => unknown
 
 const SERIAL_HOST_SEND_CHANNELS = new Set<string>([
+  'plugins:panelPush',
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   ...BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS
 ])
@@ -53,6 +62,7 @@ export function resolveBackendSenderWindow(sender: SyntheticSender) {
 const noop = (): undefined => undefined
 
 export function createBackendSyntheticSenderRegistry(options?: {
+  push?: (senderId: number, channel: string, args: unknown[]) => boolean
   send?: SenderSendHandler
 }): BackendSyntheticSenderRegistry {
   const entries = new Map<number, SyntheticSenderEntry>()
@@ -123,7 +133,7 @@ export function createBackendSyntheticSenderRegistry(options?: {
           id: senderId,
           isDestroyed: () => entry.destroyed,
           send: (channel: string, ...args: unknown[]) => {
-            if (entry.destroyed || !sendToRenderer) {
+            if (entry.destroyed || options?.push?.(senderId, channel, args) || !sendToRenderer) {
               return
             }
             if (!SERIAL_HOST_SEND_CHANNELS.has(channel)) {
@@ -170,7 +180,13 @@ const ALLOWED_CORE_IPC_NOTIFY_CHANNELS = new Set<string>(BACKEND_CORE_IPC_NOTIFY
 export type BackendCoreIpcHost = {
   readonly registrar: AgentHookIpcRegistrar & RendererReplySource
   windowSenders: BackendSyntheticSenderRegistry
-  invoke(params: BackendRuntimeCoreIpcInvokeParams, signal: AbortSignal): Promise<unknown>
+  reportMissingHandlers(): void
+  invoke(
+    params: BackendRuntimeCoreIpcInvokeParams,
+    signal: AbortSignal,
+    owner?: SyntheticSender,
+    ports?: Electron.MessagePortMain[]
+  ): Promise<unknown>
   notify(params: BackendRuntimeCoreIpcNotifyParams): void
   cleanupSender(senderId: number): void
   hasLiveSender(senderId: number): boolean
@@ -178,19 +194,62 @@ export type BackendCoreIpcHost = {
   dispose(): void
 }
 
+async function invokeProvision(
+  event: CoreIpcInvokeEvent,
+  handler: IpcHandleListener,
+  args: unknown[],
+  signal: AbortSignal,
+  send: SenderSendHandler
+): Promise<unknown> {
+  const sender = event.sender
+  const dispatch: BackendRpcDispatch = {}
+  const outputSender = Object.assign({}, sender, {
+    send(channel: string, ...payload: unknown[]) {
+      if (!sender.isDestroyed()) {
+        void send(sender.id, channel, payload, dispatch)
+      }
+    }
+  })
+  try {
+    return await handler({ ...event, sender: outputSender }, ...args)
+  } finally {
+    // The reply bypasses the FIFO. Wait only for this create's last queued chunk to leave it.
+    if (dispatch.waiting && !sender.isDestroyed()) {
+      const gone = new AbortController()
+      const stop = () => gone.abort()
+      sender.once('destroyed', stop)
+      try {
+        await waitForPromiseWithSignal(
+          dispatch.waiting.promise,
+          AbortSignal.any([signal, gone.signal])
+        ).catch(() => {})
+      } finally {
+        sender.removeListener('destroyed', stop)
+      }
+    }
+  }
+}
+
 /** Captures Row 7a IPC handlers behind an `IpcHandleRegistrar` in the desktop backend. */
 export function createBackendCoreIpcHost(options?: {
+  push?: (senderId: number, channel: string, args: unknown[]) => boolean
   sendToRenderer?: SenderSendHandler
 }): BackendCoreIpcHost {
   const handlers = new Map<string, IpcHandleListener>()
   const onListeners = new Map<string, AgentStatusNotifyListener[]>()
-  const senders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
+  const senders = createBackendSyntheticSenderRegistry({
+    send: options?.sendToRenderer,
+    push: options?.push
+  })
   const windowSenders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
   const activeCancellations = new Set<() => void>()
   let disposed = false
-  const createEvent = (sender: SyntheticSender): CoreIpcInvokeEvent =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend core IPC handlers only read event.sender.
-    ({ sender }) as unknown as CoreIpcInvokeEvent
+  const createEvent = (
+    sender: SyntheticSender,
+    ports?: Electron.MessagePortMain[]
+  ): CoreIpcInvokeEvent =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend core IPC handlers read the synthetic sender and optional transferred ports.
+    ({ sender, ports }) as unknown as CoreIpcInvokeEvent
 
   return {
     registrar: {
@@ -224,7 +283,23 @@ export function createBackendCoreIpcHost(options?: {
       }
     },
     windowSenders,
-    async invoke(params, signal): Promise<unknown> {
+    reportMissingHandlers() {
+      if (process.env.ORCA_E2E_CHECK_BACKEND_IPC !== '1' || !process.versions.electron) {
+        return
+      }
+      for (const [allowed, registered] of [
+        [ALLOWED_CORE_IPC_CHANNELS, handlers],
+        [ALLOWED_CORE_IPC_NOTIFY_CHANNELS, onListeners]
+      ] as const) {
+        for (const channel of allowed) {
+          // Window replies register listeners only while a renderer request is pending.
+          if (!registered.has(channel) && lookupWindowRelayChannel(channel)?.kind !== 'notify') {
+            console.error(`Backend core IPC handler is not registered: ${channel}`)
+          }
+        }
+      }
+    },
+    async invoke(params, signal, owner, ports): Promise<unknown> {
       if (disposed) {
         throw new Error('Backend core IPC host is disposed.')
       }
@@ -254,7 +329,8 @@ export function createBackendCoreIpcHost(options?: {
             ? (['workspaceCleanup:cancelScan', first.scanId] as const)
             : null
       const sender =
-        params.senderId === 0 ? senders.getExistingOrEphemeral(0) : senders.get(params.senderId)
+        owner ??
+        (params.senderId === 0 ? senders.getExistingOrEphemeral(0) : senders.get(params.senderId))
       const onAbort = cancelCall
         ? () => {
             const cancel = handlers.get(cancelCall[0])
@@ -272,7 +348,16 @@ export function createBackendCoreIpcHost(options?: {
         if (params.senderWindow) {
           senderWindows.set(sender, params.senderWindow)
         }
-        return await handler(createEvent(sender), ...params.args)
+        if (params.channel === 'ephemeralVm:provision' && options?.sendToRenderer) {
+          return await invokeProvision(
+            createEvent(sender),
+            handler,
+            params.args,
+            signal,
+            options.sendToRenderer
+          )
+        }
+        return await handler(createEvent(sender, ports), ...params.args)
       } finally {
         if (onAbort) {
           signal.removeEventListener('abort', onAbort)

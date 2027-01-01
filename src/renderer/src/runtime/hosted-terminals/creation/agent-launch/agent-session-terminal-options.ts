@@ -1,8 +1,8 @@
 import {
   AGENT_SESSION_KEYBOARD_RUNTIME_CAPABILITY,
   AGENT_SESSION_THEME_PARAMS_RUNTIME_CAPABILITY
-} from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { TerminalOscColorQueryReplyColors } from '../../../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { TerminalOscColorQueryReplyColors } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
 import { terminalCreateThemeParams } from '../../../../components/terminal-pane/appearance/terminal-view-attributes-publisher'
 import { runtimeEnvironmentSupportsCapability } from '../../../rpc/compatibility/runtime-capability-proof'
 import { peekRuntimeEnvironmentCapability } from '../../../rpc/compatibility/runtime-compatibility-cache'

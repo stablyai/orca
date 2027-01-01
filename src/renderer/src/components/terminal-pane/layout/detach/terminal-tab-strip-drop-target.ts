@@ -1,5 +1,5 @@
 import { resolveGroupTabFromVisibleId } from '@/components/tab-group/workspace-model/tab-group-visible-id'
-import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 
 type StripDrop =
   | { kind: 'tab'; tab: Tab; element: HTMLElement; rect: DOMRect }

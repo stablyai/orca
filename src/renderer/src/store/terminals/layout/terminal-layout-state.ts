@@ -1,12 +1,12 @@
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { getTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { terminalLayoutEqual } from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-equality'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { terminalLayoutEqual } from '#shared/workspace-layout/terminal-topology/terminal-layout-equality'
 import {
   normalizeTerminalLayoutPtyOwnership,
   resolveTerminalLayoutPtyOwnershipTransfers
-} from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
+} from '#shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
 import type { TerminalSlice } from '../terminal-state'
 import {
   resolvePrimaryLayoutPtyId,
@@ -66,19 +66,27 @@ export function createTerminalLayoutActions(
         }
       })
     },
-    // Why: pane mount/unmount re-asserts the same booleans; bailing like setTabLayout keeps map subscribers asleep.
+    // Why: pane mount/unmount re-asserts the same booleans; false is stored as absence so unmounting a closed tab adds no key.
     setTabPaneExpanded: (tabId, expanded) => {
       set((s) =>
-        s.expandedPaneByTabId[tabId] === expanded
+        (s.expandedPaneByTabId[tabId] ?? false) === expanded
           ? s
-          : { expandedPaneByTabId: { ...s.expandedPaneByTabId, [tabId]: expanded } }
+          : {
+              expandedPaneByTabId: replaceRecordEntries<boolean>(s.expandedPaneByTabId, [
+                [tabId, expanded || null]
+              ])
+            }
       )
     },
     setTabCanExpandPane: (tabId, canExpand) => {
       set((s) =>
-        s.canExpandPaneByTabId[tabId] === canExpand
+        (s.canExpandPaneByTabId[tabId] ?? false) === canExpand
           ? s
-          : { canExpandPaneByTabId: { ...s.canExpandPaneByTabId, [tabId]: canExpand } }
+          : {
+              canExpandPaneByTabId: replaceRecordEntries<boolean>(s.canExpandPaneByTabId, [
+                [tabId, canExpand || null]
+              ])
+            }
       )
     },
     setTabLayout: (tabId, layout) => {

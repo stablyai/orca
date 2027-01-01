@@ -91,7 +91,15 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
                 : t('auto.components.settings.AccountsPane.23afe8f226', 'Not saved')}
         </Badge>
       </div>
-      <div className="flex gap-2">
+      <form
+        className="flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (draftField.validate()) {
+            void updateCredential(false)
+          }
+        }}
+      >
         <Input
           id="opencode-go-api-key"
           type="password"
@@ -104,23 +112,17 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
             'Leave blank to use the key saved by /connect or OPENCODE_API_KEY'
           )}
           spellCheck={false}
+          autoComplete="off"
           className="flex-1"
         />
-        <Button
-          size="xs"
-          disabled={busy}
-          onClick={() => {
-            if (draftField.validate()) {
-              void updateCredential(false)
-            }
-          }}
-        >
+        <Button type="submit" size="xs" disabled={busy}>
           {configured
             ? t('auto.components.settings.AccountsPane.f38b9cc4bd', 'Replace')
             : t('auto.components.settings.AccountsPane.590a3130f9', 'Save')}
         </Button>
         {configured && (
           <Button
+            type="button"
             variant="ghost"
             size="xs"
             disabled={busy}
@@ -129,7 +131,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
             {t('auto.components.settings.AccountsPane.b398b834c9', 'Clear')}
           </Button>
         )}
-      </div>
+      </form>
       {draftField.hint}
       <p className="text-xs text-muted-foreground">
         {t(

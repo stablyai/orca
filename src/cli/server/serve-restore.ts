@@ -4,7 +4,7 @@ import type {
   AutomaticWorkMode,
   AutomaticWorkResumeResult,
   LegacyRestoreRecord
-} from '../../shared/terminal/pty/admission/spawn-admission-contract'
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
 
 type AutomaticWorkResumeResponse = {
   automaticWork: AutomaticWorkResumeResult | null
@@ -43,7 +43,7 @@ function formatLegacyRestores(records: readonly LegacyRestoreRecord[] | undefine
   ].join('\n')
 }
 
-export function formatAutomaticWorkResume(result: AutomaticWorkResumeResponse): string {
+function formatAutomaticWorkResume(result: AutomaticWorkResumeResponse): string {
   const message = formatAutomaticWorkResumeMessage(result)
   return `${message}${formatLegacyRestores(result.automaticWork?.legacyRestores)}`
 }

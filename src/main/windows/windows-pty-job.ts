@@ -9,8 +9,8 @@ import {
   windowsProcessDescendants,
   terminateWindowsProcessTreeMembers
 } from './windows-process-tree-identity'
-import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
-import { installSiblingRequire } from '../../shared/runtime/install-sibling-require'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+import { installSiblingRequire } from '#shared/runtime/install-sibling-require'
 import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/self-initiated-tree-kill-log'
 import { hasActiveRustPtyHostClient } from '../pty/rust-pty-host/pty-backend'
 import {

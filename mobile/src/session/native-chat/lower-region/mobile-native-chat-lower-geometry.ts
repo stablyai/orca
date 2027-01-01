@@ -4,15 +4,19 @@ export function externalAllowance(root: HTMLElement | null): number {
   }
   const rect = root.getBoundingClientRect()
   const style = getComputedStyle(root)
+  // Where it rests: it may be riding the keyboard.
+  const ridden = new DOMMatrixReadOnly(style.transform).m42
   const viewport = window.visualViewport
   let top = Math.max(
-    rect.top +
+    rect.top -
+      ridden +
       (Number.parseFloat(style.borderTopWidth) || 0) +
       (Number.parseFloat(style.paddingTop) || 0),
     viewport?.offsetTop ?? 0
   )
   let bottom = Math.min(
     rect.bottom -
+      ridden -
       (Number.parseFloat(style.borderBottomWidth) || 0) -
       (Number.parseFloat(style.paddingBottom) || 0),
     window.innerHeight,

@@ -7,12 +7,12 @@ import {
   type MobileSessionTabSummary
 } from './mobile-session-tab-rows'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import type { Bot } from '../../../../src/shared/bot-types'
-import { isOwnBotHome } from '../../../../src/shared/bots/chats/bot-home-of'
-import { resolvePreWorkChatTabPresentation } from '../../../../src/shared/agent-session/conversation-naming/agent-session-chat-label'
+import type { Bot } from '#shared/bot-types'
+import { isOwnBotHome } from '#shared/bots/chats/bot-home-of'
+import { resolvePreWorkChatTabPresentation } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
 import { mobileStructuredSessionStatusFeed } from '../native-chat/agent-session/mobile-structured-session-status-feed'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
-import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const fork = Symbol('fork')
 const userName = Symbol('userName')

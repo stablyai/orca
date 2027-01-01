@@ -7,7 +7,7 @@ import type {
 import type { AgentPaneRestartResult } from './restart-agent-pane-types'
 import { withoutStoppedTerminal } from './stopped-pane-terminal'
 
-export type RestartedPaneRowsHost = {
+type RestartedPaneRowsHost = {
   readonly snapshots: MobileSessionSnapshotsByWorktree
   storeSnapshot(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): unknown
   scheduleTabsChanged(worktreeId: string): void

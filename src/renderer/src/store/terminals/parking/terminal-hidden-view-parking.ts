@@ -1,10 +1,10 @@
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { isRemoteExecutionHostPtyId } from '../../../../../shared/execution-host/remote-execution-host-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
-import { PTY_SESSION_ID_SEPARATOR } from '../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { PTY_SESSION_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { isPanePtyOfWorktree } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
-import { parseAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 // Hysteresis avoids quick-switch remounts; bounded hot-retain keeps recent worktrees warm. Reducing remount frequency matters more than replay size.
 export const TERMINAL_WORKTREE_COLD_PARK_DELAY_MS = 30_000
@@ -12,7 +12,7 @@ export const TERMINAL_WORKTREE_HOT_RETAIN_MS = 5 * 60_000
 export const TERMINAL_WORKTREE_HOT_RETAIN_LIMIT = 4
 export const TERMINAL_TAB_COLD_PARK_DELAY_MS = 30_000
 export const TERMINAL_TAB_HOT_RETAIN_MS = 5 * 60_000
-export const TERMINAL_TAB_HOT_RETAIN_LIMIT = 6
+const TERMINAL_TAB_HOT_RETAIN_LIMIT = 6
 
 // Pass test overrides explicitly to shorten hysteresis without module-level environment reads.
 export type TerminalColdParkPolicyOverrides = {
@@ -147,7 +147,7 @@ export function canParkTerminalWorktreeRenderers(args: {
   })
 }
 
-export function canParkTerminalTabRenderer(args: {
+function canParkTerminalTabRenderer(args: {
   worktreeId: string
   terminalTab: TerminalTabColdParkCandidate
   pendingStartupByTabId: Readonly<Record<string, unknown>>

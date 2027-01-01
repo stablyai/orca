@@ -30,7 +30,7 @@ import type { JournalOutcomeReadOptions } from '../outcomes/journal-outcome-tabl
 /** The physical anchor is sequence 1; later epoch rows are context boundaries. */
 const FIRST_JOURNAL_SEQUENCE = 1
 
-export type JournalDamage = {
+type JournalDamage = {
   sequence: number
   cause: 'unparseable-row' | 'misnumbered-row' | 'sequence-gap' | 'no-epoch-row'
 }
