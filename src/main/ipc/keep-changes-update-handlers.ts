@@ -4,7 +4,7 @@ import { loadSourceBuild } from '../local-builds/source-build'
 import { quitForRegisteredRelaunch } from '../startup/quit/app-relaunch'
 import { getMacUpdateRunningInstances } from '../updater/mac-install/macos-update-running-instances'
 import { sendToAllFullWindows } from '../window/app-window-routing'
-import { isFullTrustUIRenderer } from './ui'
+import { isFullTrustUIRendererMainFrame } from './ui'
 
 export const KEEP_CHANGES_IPC_CHANNELS = [
   'updater:keepChanges:get',
@@ -45,7 +45,7 @@ async function loadKeepChangesUpdate() {
 }
 
 function assertTrustedSender(event: IpcMainInvokeEvent): void {
-  if (!isFullTrustUIRenderer(event.sender)) {
+  if (!isFullTrustUIRendererMainFrame(event)) {
     throw new Error('Unauthorized update sender')
   }
 }

@@ -351,6 +351,11 @@
       "empty": "Nenhuma alteração no submódulo",
       "loadFailed": "Não foi possível carregar as alterações do submódulo"
     },
+    "detachedHead": {
+      "sidebarLabel": "HEAD desanexado @ {{head}}",
+      "label": "HEAD desanexado · {{head}}",
+      "tooltip": "HEAD desanexado em {{head}}"
+    },
     "branchPicker": {
       "switch": "Trocar de branch: {{branch}}",
       "search": "Pesquisar branches",
@@ -1084,7 +1089,8 @@
         "failed": "Não foi possível salvar a nova barra lateral. Tente novamente.",
         "laterTitle": "Experimente Threads quando quiser"
       }
-    }
+    },
+    "agentElsewhere": "em {{workspace}}"
   },
   "tray": {
     "openOrca": "Abrir Orca",
@@ -3255,6 +3261,9 @@
       "permissionOverrideMore_many": "e mais {{count}}",
       "permissionOverridesUse": "Usar {{mode}}",
       "approveForMe": "aprovar por mim",
+      "agentStatusHooks": {
+        "wslDescription": "Mostre quando os agentes estão trabalhando, aguardando ou concluídos. Desativar interrompe os hooks de status do Orca neste host WSL; as entradas de hooks compartilhadas com a ponte do Windows permanecem."
+      },
       "codexHistorySharing": {
         "title": "Compartilhar o histórico do Codex entre contas",
         "description": "Retome chats entre contas do Codex, incluindo ~/.codex. Desativar mantém o histórico compartilhado intacto.",
@@ -4161,7 +4170,10 @@
         "secret": "{{author}} · Não pode ser desfeito: continha um segredo",
         "undoAction": "Desfazer",
         "nothingToUndo": "Nada para desfazer: essas linhas mudaram desde então.",
-        "empty": "Nenhuma mudança ainda."
+        "empty": "Nenhuma mudança ainda.",
+        "approved": "{{name}} aprovou o que {{asker}} pediu",
+        "theOwner": "O proprietário",
+        "somebody": "alguém"
       },
       "notifyNeedsPermission": "Precisa de permissão",
       "notifyNeedsPermissionDescription": "Quando o bot ou um worker precisa da sua aprovação.",
@@ -4200,6 +4212,7 @@
       },
       "noLinearBots": "Nenhum bot no Linear ainda",
       "githubStatus": {
+        "ipAllowList": "Bloqueado pela lista de IPs permitidos",
         "checking": "Verificando",
         "unknown": "Não foi possível verificar",
         "unlinked": "Não vinculado",
@@ -4852,6 +4865,7 @@
         "importedOne": "1 variável adicionada",
         "importedMany": "{{count}} variáveis adicionadas",
         "invalidNameShort": "Use A–Z, 0–9 e _",
+        "invalidNameMixedCase": "Use A–Z, a–z, 0–9 e _",
         "duplicateName": "{{key}} já existe",
         "removedToast": "{{key}} removida",
         "title": "Variáveis de ambiente",
@@ -5450,7 +5464,7 @@
           "5366d13eec": "Espaço de trabalho excluído, branch mantida",
           "2e17f825d4": "Worktree excluída, branch mantida",
           "runtimeScopeForbiddenTitle": "Esta conexão tem acesso limitado (mobile)",
-          "runtimeScopeForbiddenDescription": "Espaços de trabalho não estão disponíveis em um pareamento com escopo mobile. Reconecte usando o link de acesso do navegador em Configurações → Ambientes de Execução → Compartilhar este servidor Orca.",
+          "runtimeScopeForbiddenDescription": "Os espaços de trabalho não estão disponíveis com acesso móvel. No computador em que o Orca está em execução, acesse Configurações → Hosts remotos → Este computador e crie um link. Use esse link para se reconectar aqui.",
           "a17f4d2e93": "Não foi possível atualizar este espaço de trabalho.",
           "preservedBranchCleanupHostAmbiguous": "Há várias limpezas de branch preservada pendentes para \"{{value0}}\"; especifique o host.",
           "metadata": {
@@ -25977,7 +25991,6 @@
       },
       "agentMessage": {
         "automationsSender": "Automações",
-        "itemsSender": "Itens",
         "backgroundTasksSender": "Tarefas em segundo plano",
         "sideChatSender": "Chat paralelo",
         "unnamedSender": "um agente",
@@ -27446,6 +27459,7 @@
         "messageTrust": "Não perguntar novamente para este app neste chat"
       },
       "duration": {
+        "hoursMinutes": "{{hours}}h {{minutes}}m",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "seconds": "{{seconds}}s"
@@ -27759,6 +27773,9 @@
           "chatDrafts_one": "{{count}} mensagem não enviada do chat será excluída.",
           "chatDrafts_many": "{{count}} mensagens não enviadas do chat serão excluídas.",
           "chatDrafts_other": "{{count}} mensagens não enviadas do chat serão excluídas.",
+          "commitMessages_one": "{{count}} mensagem de commit não enviada será excluída.",
+          "commitMessages_many": "{{count}} mensagens de commit não enviadas serão excluídas.",
+          "commitMessages_other": "{{count}} mensagens de commit não enviadas serão excluídas.",
           "savedTerminals_one": "O texto salvo de {{count}} terminal será excluído.",
           "savedTerminals_many": "O texto salvo de {{count}} terminais será excluído.",
           "savedTerminals_other": "O texto salvo de {{count}} terminais será excluído.",
@@ -27784,7 +27801,6 @@
       "noContext": "Nenhum contexto de sessão está disponível para continuar em uma nova sessão.",
       "agentDisabled": "{{agent}} está desativado nas configurações de Agente.",
       "agentUnavailable": "{{agent}} não foi detectado neste host do espaço de trabalho.",
-      "sent": "Contexto da sessão enviado para {{agent}} em uma nova sessão.",
       "deliveryFailed": "A nova sessão do {{agent}} foi iniciada, mas o contexto não pôde ser enviado.",
       "launchFailed": "Não foi possível iniciar uma nova sessão do {{agent}}.",
       "handOffToAnotherAgent": "Passar para agente",
@@ -27797,7 +27813,10 @@
       "modeLatestStatus": "Status mais recente (recomendado)",
       "modeFullTranscript": "Transcrição completa",
       "modeFullCost": "Mais lento e consome mais do seu plano ou créditos de API.",
-      "startSessionSentence": "Iniciar sessão"
+      "startSessionSentence": "Iniciar sessão",
+      "sentShort": "Contexto enviado para {{agent}}",
+      "openWorkspaceNamed": "Abrir {{workspace}}",
+      "openWorkspace": "Abrir"
     },
     "status": {
       "bar": {
@@ -29845,6 +29864,8 @@
         "ownerSilent": "O dispositivo que iniciou este login parou de responder.",
         "superseded": "Uma alteração de conta neste host interrompeu o login. Inicie novamente.",
         "noPrompt": "O comando de login do servidor não mostrou um link de login em um minuto. Atualize o Orca no servidor e tente novamente.",
+        "addUnsupported": "Este servidor executa uma versão antiga do Orca que não permite adicionar contas a partir daqui. Atualize o Orca nesse servidor ou execute `orca account add` em um terminal nele.",
+        "reauthUnsupported": "Este servidor executa uma versão antiga do Orca que não permite autenticar contas novamente a partir daqui. Atualize o Orca nesse servidor, ou remova a conta e adicione-a novamente.",
         "failed": "Falha no login. Tente novamente."
       }
     },
@@ -30391,6 +30412,12 @@
     "attachments": {
       "updateRuntime": "Atualize o runtime remoto para alterar os links do espaço de trabalho",
       "updateRuntimeSafely": "Atualize o runtime remoto para alterar com segurança os links do espaço de trabalho"
+    },
+    "githubNumberChoice": {
+      "unchecked": "Não foi possível verificar #{{number}} em {{repos}}.",
+      "more": "mais {{count}}",
+      "pickOne": "#{{number}} existe em {{repos}}. Escolha um.",
+      "pickFound": "Escolha o resultado encontrado para usá-lo."
     },
     "activity": {
       "active": "Ativo",
@@ -34240,7 +34267,6 @@
     "hover": {
       "asksQuestion": "Aguardando sua resposta",
       "wantsApproval": "Solicita sua aprovação",
-      "signIn": "Login necessário",
       "access": "Solicitou acesso",
       "review": "Revisar",
       "openHome": "Abrir Início de {{name}}",
@@ -34329,15 +34355,12 @@
       "worker": "Worker: {{name}}",
       "pairedAsk": "{{from}} quer enviar mensagens para {{name}}",
       "access": "{{person}} pediu acesso",
-      "connector": "{{name}} precisa que você entre de novo ou corrija o problema.",
       "fixConnector": "Abrir {{name}}",
       "open": "Abrir",
       "openRun": "Abrir execução",
       "permission": "Permissão necessária",
       "runSignIn": "Não foi possível executar: é preciso entrar.",
       "waiting": "Aguardando você",
-      "signIn": "{{name}} precisa que você entre.",
-      "signInAgain": "{{name}} precisa que você entre de novo.",
       "actionFor": "{{action}}: {{title}}",
       "permissionTool": "Permissão · {{tool}}",
       "whereItRuns": "{{need}} · abra onde ele é executado",
@@ -35345,6 +35368,7 @@
         "view": "Ver convite",
         "sharedWithYou": "{{owner}} compartilhou com você",
         "uses": "Usa",
+        "ownChats": "Você tem suas próprias conversas no computador de {{owner}}, usando as contas de {{owner}}.",
         "ownWorkspace": "Você tem suas próprias conversas, terminais e abas do navegador no computador de {{owner}}, usando as contas de {{owner}}.",
         "everyoneSeesChats": "Todos com acesso veem todas as conversas de {{name}}.",
         "pausesThere": "Ele pausa enquanto esse computador está desligado."
@@ -35663,7 +35687,7 @@
       "deleteWorkerRunning": "Um worker que ele não iniciou ainda está em execução na pasta dele. Pare-o e depois exclua o bot.",
       "deleteSharedWorkspace": "Outro bot usa o espaço de trabalho deste bot, então ele não pode ser excluído.",
       "deleteTrashFailed": "Não foi possível mover os arquivos dele para a Lixeira, então nada foi excluído.",
-      "deleteRecycleBinFailed": "Não foi possível mover os arquivos dele para a Lixeira, então nada foi excluído.",
+      "deleteRecycleBinFailed": "Talvez um programa ainda esteja com um dos arquivos dele aberto, então nada foi excluído. Feche-o e tente novamente.",
       "deleteUnfinished": "Não foi possível excluir um dos chats deste bot. Exclua o bot de novo para concluir."
     },
     "google": {
@@ -36335,6 +36359,8 @@
       "noMatch": "Nenhum resultado para {{query}}",
       "owner": "Proprietário",
       "peopleWithAccess": "Pessoas com acesso",
+      "accessWarningTeam": "As pessoas com quem você compartilha podem ter o mesmo acesso que você a {{host}} e às suas contas.",
+      "fullAccess": "Acesso total",
       "remove": "Remover",
       "removePerson": "Remover {{name}}",
       "resendInvite": "Reenviar convite",
@@ -36354,6 +36380,7 @@
       "discardTitleOne": "Descartar convite?",
       "discardTitleMany": "Descartar {{count}} convites?",
       "removeAccess": {
+        "stillTeam": "{{firstName}} pode receber {{agent}} de novo pela equipe.",
         "title": "Remover o acesso de {{name}}?",
         "body": "{{firstName}} perde o acesso a {{agent}} e seus dispositivos são desconectados dele. O espaço de trabalho dessa pessoa no seu computador é fechado, incluindo seus terminais, e as automações criadas para ela são pausadas. Os chats dela permanecem.",
         "confirm": "Remover acesso"
@@ -36373,7 +36400,17 @@
         "confirm": "Dar acesso",
         "warning": "Elas terão o mesmo acesso que você tem neste computador."
       },
-      "teammate": "Colega de equipe"
+      "teammate": "Colega de equipe",
+      "everyone": {
+        "title": "Todos da equipe",
+        "tooMany": "{{team}} tem pessoas demais. Um bot pode ser compartilhado com até {{max}}.",
+        "paused": "Em pausa, porque o Orca não consegue verificar agora quem está em {{team}}.",
+        "unreadable": "O Orca não consegue ler agora quem tem {{agent}} pela equipe.",
+        "leftOutOne": "1 pessoa de {{team}} ainda não tem {{agent}}. Um bot pode ser compartilhado com até {{max}}.",
+        "leftOutMany": "{{people}} pessoas de {{team}} ainda não têm {{agent}}. Um bot pode ser compartilhado com até {{max}}.",
+        "what": "Os membros de {{team}} podem usar {{agent}}. Os administradores também podem alterá-lo e usar {{host}}."
+      },
+      "member": "Membro"
     },
     "sharingPage": {
       "teammates": "Colegas",
@@ -37148,7 +37185,8 @@
         "title": "Atualizar {{name}} no Teams",
         "how": "O Teams ainda mostra o nome antigo. Seu administrador do Teams o atualiza com este arquivo.",
         "message": "Atualize o assistente {{name}} no centro de administração do Teams: abra-o em Gerenciar aplicativos, escolha Carregar arquivo e selecione o arquivo anexado.",
-        "addAgain": "Depois da atualização, remova {{name}} de cada equipe e adicione de novo. Caso contrário, ele pode deixar de ver mensagens anteriores nas conversas."
+        "addAgain": "Depois da atualização, remova {{name}} de cada equipe e adicione de novo. Caso contrário, ele pode deixar de ver mensagens anteriores nas conversas.",
+        "files": "Para enviar arquivos a {{name}} em uma mensagem direta, primeiro um administrador o atualiza no Teams e depois cada pessoa clica em “Atualizar agora” no chat com ele."
       },
       "unreadable": {
         "team": "{{name}} não consegue ler mensagens anteriores em {{team}}. Um proprietário da equipe pode resolver: remover {{name}} da equipe e adicionar de novo.",
@@ -37179,6 +37217,43 @@
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
       "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+    },
+    "wish": {
+      "you": "você",
+      "about": "{{what}}, a pedido de {{name}}",
+      "working": "{{name}} está trabalhando nisso",
+      "saving": "O Orca ainda não sabe se isso foi salvo",
+      "approvedBy": "Aprovado por {{name}}",
+      "declinedBy": "Recusado por {{name}}",
+      "both": "Ambos, {{bot}} combina os dois",
+      "unchangedLines": "Mostrar {{count}} linhas inalteradas",
+      "soul": "Alma",
+      "memory": "Memória",
+      "listConflict": "Conflito em {{file}}: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "Fazer esta alteração?",
+      "askChange": "Alterar esta linha?",
+      "askRemember": "Lembrar disso?",
+      "askForget": "Esquecer isso?",
+      "askAdd": "Adicionar esta linha?",
+      "askRemove": "Remover esta linha?",
+      "somebody": "alguém",
+      "approve": "Aprovar",
+      "decline": "Recusar",
+      "wantedBy": "Solicitado por {{name}}",
+      "there": "Isto já está salvo.",
+      "close": "Fechar",
+      "unread": "Não é possível ler {{file}} agora.",
+      "lineGone": "Esta linha foi alterada ou removida desde então.",
+      "askGone": "O que deve acontecer?",
+      "todayFor": "{{file}} hoje, aprovado para {{name}}",
+      "conflict": "A sugestão de {{name}} entra em conflito com a alteração mais recente de {{other}}.",
+      "original": "Linha original",
+      "askConflict": "Qual deve ficar?",
+      "theirs": "Versão de {{name}}",
+      "wordsGo": "O trecho “{{words}}” de {{name}} será removido.",
+      "today": "Linha de hoje",
+      "declines": "O pedido de {{name}} é recusado."
     }
   },
   "speechModelUpdate": {
@@ -37519,6 +37594,15 @@
     "loading": "Carregando…",
     "choose": "Escolher…",
     "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
+    "automaticDefaultHelp": "Atualiza o Claude Code. Selecione novamente para adicionar mais.",
+    "autoHelpLabel": "Sobre as atualizações automáticas das CLIs de agentes",
+    "autoHelpTitle": "O que a “Atualização automática” abrange",
+    "autoHelpScope": "É executada entre sessões no macOS e no Linux, inclusive em servidores pareados.",
+    "autoHelpDefaultLabel": "Por padrão",
+    "autoHelpDefaultBody": "Instalações nativas do Claude Code.",
+    "autoHelpExplicitLabel": "Depois de selecionar “Atualização automática”",
+    "autoHelpExplicitBody": "Também inclui instalações verificadas do OpenCode 2, pacotes de app do Claude Code no macOS, bem como o Codex instalado com npm em ~/.local em Macs com Apple Silicon.",
+    "autoHelpManualNote": "Outras CLIs, outras instalações por gerenciador de pacotes e instalações no Windows são atualizadas manualmente.",
     "automaticOnceChosen": "Selecione “{{mode}}” novamente em Configurações para atualizar automaticamente: {{clis}}",
     "veto": "Atualização automática indisponível em {{host}}",
     "saved": "Salvo",

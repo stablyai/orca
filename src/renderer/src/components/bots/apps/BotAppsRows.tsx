@@ -7,7 +7,11 @@ import { cn } from '@/lib/class-names'
 import { BOT_MAX_CONNECTOR_WORKSPACES, botTelegramBots, type Bot } from '#shared/bot-types'
 import type { LocalConnectorHostFailureReason } from '#shared/connectors/local-connector-host-contract'
 import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
-import { connectorAddAccessLabel, type BotConnector } from '../connectors/bot-connectors'
+import {
+  connectorAddAccessLabel,
+  ownerSetsUp,
+  type BotConnector
+} from '../connectors/bot-connectors'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
 import { hasTeamsRoom } from '../teams/teams-setup-request'
@@ -156,8 +160,7 @@ export function DirectAppRow({
     connector &&
     connector.id !== 'google' &&
     connector.id !== 'imessage' &&
-    // Signs in as the owner.
-    !(bot.shareViewer && ['linear', 'github', 'discord'].includes(connector.id)) &&
+    !ownerSetsUp(bot.shareViewer, connector.id) &&
     !full &&
     !startupError
       ? connector.id === 'github'

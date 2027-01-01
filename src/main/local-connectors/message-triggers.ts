@@ -11,6 +11,11 @@ import {
   isLocalChatTrigger,
   MAX_AUTOMATION_EVENT_TEXT_LENGTH
 } from '#shared/automation-event-triggers'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { Bot } from '#shared/bot-types'
 import type { EventStartGate } from '../automations/automation-trigger-runs'
@@ -67,7 +72,11 @@ function matchesHeardMessage(rule: AutomationLocalChatTrigger, heard: HeardGroup
     !rule.exceptFrom?.some(
       (person) => person === heard.authorRef || appOf(person) !== appOf(heard.authorRef)
     ) &&
-    (!rule.textContains || heard.text.toLowerCase().includes(rule.textContains.toLowerCase()))
+    (!rule.textContains ||
+      includesComposedSearchText(
+        foldSearchText(heard.text),
+        toComposedSearchQuery(foldSearchText(rule.textContains))
+      ))
   )
 }
 
