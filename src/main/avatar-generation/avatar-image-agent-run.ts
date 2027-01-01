@@ -19,6 +19,8 @@ import {
 } from '../text-generation/execution/source-control-agent-launch'
 import { mayStartLastingProcess } from '../text-generation/execution/lasting-agent-process'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
+import { armDeadlineAfterSpawn } from '../provider-process/provider-child'
+import { isHostShuttingDown, onHostShutdown } from '../host/host-shutdown-state'
 import {
   cleanupOwnedAntigravityConversations,
   readOwnedAntigravityAvatarImage
@@ -213,7 +215,7 @@ export async function runAvatarImageAgent(input: {
       signal
     }).catch((error: unknown) => (signal.aborted ? null : Promise.reject(error)))
     // An abort before the spawn has no listener to hear it.
-    if (signal.aborted) {
+    if (signal.aborted || isHostShuttingDown()) {
       return { ok: false, error: 'canceled' }
     }
     if (!binary) {
@@ -237,27 +239,36 @@ export async function runAvatarImageAgent(input: {
       let stdout = ''
       let stderr = ''
       let done = false
+      let cancelTimer = (): void => {}
+      let offShutdown = (): void => {}
       const stop = (): Promise<void> =>
         killSourceControlAgentProcess(child).catch((error: unknown) => {
           console.error('[avatar-generation] Failed to stop the image agent:', error)
         })
-      // Cleanup follows the stop, so a dying agent can't write into a folder being removed.
-      const timer = setTimeout(() => {
-        void stop().then(() => finish({ kind: 'timed-out', stdout }))
-      }, AVATAR_RUN_TIMEOUT_MS)
-      const onAbort = (): void => void stop()
-      signal.addEventListener('abort', onAbort, { once: true })
-      if (signal.aborted) {
-        void stop()
+      const onAbort = (): void => {
+        void stop().then(() => finish({ kind: 'exit', code: null, stdout, stderr }))
       }
       function finish(value: AgentExit): void {
         if (done) {
           return
         }
         done = true
-        clearTimeout(timer)
+        cancelTimer()
+        offShutdown()
         signal.removeEventListener('abort', onAbort)
         resolve(value)
+      }
+      // Cleanup follows the stop, so a dying agent can't write into a folder being removed.
+      cancelTimer = armDeadlineAfterSpawn(child, AVATAR_RUN_TIMEOUT_MS, () => {
+        void stop().then(() => finish({ kind: 'timed-out', stdout }))
+      })
+      offShutdown = onHostShutdown(() => {
+        void stop().then(() => finish({ kind: 'error', stdout }))
+      })
+      if (signal.aborted) {
+        onAbort()
+      } else {
+        signal.addEventListener('abort', onAbort, { once: true })
       }
       // Decoded per stream, so a character split across chunks stays whole (paths can be non-ASCII).
       child.stdout?.setEncoding('utf8')

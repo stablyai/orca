@@ -3,6 +3,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { SearchSubprocessLineAccumulator } from '#shared/process-streams/search-subprocess-lines'
 import { killSourceControlAgentProcess } from '../../../text-generation/execution/source-control-agent-termination'
 import { spawnSupervisedAgent } from '../../../text-generation/execution/source-control-supervised-agent-spawn'
+import { createPausableDeadline } from '../../../provider-process/provider-child'
 import {
   OPENCODE_WSL_TEXT_TASK_CLEANUP_MS,
   OPENCODE_WSL_TEXT_TASK_REQUEST_MAX_BYTES,
@@ -65,6 +66,10 @@ async function start(line: string): Promise<void> {
   setTimeout(() => process.exit(124), task.timeoutMs + OPENCODE_WSL_TEXT_TASK_CLEANUP_MS).unref()
   let readVersionStdout: ((stdout: string) => string | null) | undefined
   let result: OpenCodeWslTextTaskResult
+  const deadline = createPausableDeadline(
+    task.timeoutMs,
+    () => new Error('OpenCode text task timed out')
+  )
   try {
     const text = await runOwnedOpenCodeTextTask({
       binary: task.binary,
@@ -76,7 +81,7 @@ async function start(line: string): Promise<void> {
       runArgs: task.runArgs,
       legacyVariantFlag: task.legacyVariantFlag,
       operation: task.operation,
-      signal: AbortSignal.any([launcher.signal, AbortSignal.timeout(task.timeoutMs)]),
+      signal: AbortSignal.any([launcher.signal, deadline.signal]),
       readVersionStdout: (stdout) => readVersionStdout?.(stdout) ?? null,
       spawn: (input, context) => {
         const launch = guestLoginShellLaunch(
@@ -90,7 +95,9 @@ async function start(line: string): Promise<void> {
           readVersionStdout = launch.readStdout
         }
         // This program runs without the app, whose native owner is not in the distro.
-        return spawnSupervisedAgent(launch, launch.env, { scriptOwner: true })
+        const child = spawnSupervisedAgent(launch, launch.env, { scriptOwner: true })
+        deadline.hold(child)
+        return child
       },
       stop: (child) => killSourceControlAgentProcess(child)
     })
@@ -100,6 +107,8 @@ async function start(line: string): Promise<void> {
       ok: false,
       stage: error instanceof OpenCodeTextTaskError ? error.stage : 'aborted'
     }
+  } finally {
+    deadline.dispose()
   }
   process.stdout.write(`${task.nonce}${JSON.stringify(result)}\n`, () => process.exit(0))
 }

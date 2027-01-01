@@ -10,6 +10,8 @@ import { runOpenCodeTextTaskSession } from './opencode-text-task-session'
 import { readOpenCodeTextTaskServer } from './opencode-text-task-endpoint'
 import { prepareOpenCodeTextTaskInput, openCodeTextTaskEndpoint } from './opencode-text-task-input'
 import { waitForProcessExitUntil } from '../../provider-process/provider-process-exit-deadline'
+import { armDeadlineAfterSpawn } from '../../provider-process/provider-child'
+import { onHostShutdown } from '../../host/host-shutdown-state'
 import type {
   TextGenerationOperation,
   SpawnedSourceControlAgentProcess,
@@ -75,7 +77,9 @@ async function closeOwned(
 ): Promise<void> {
   // v2's stdio lease ends with stdin; v1 serve and stuck children need the owner's stop.
   child.stdin?.end()
-  await waitForProcessExitUntil(exited, STDIN_CLOSE_GRACE_MS)
+  if (child.pid !== undefined) {
+    await waitForProcessExitUntil(exited, STDIN_CLOSE_GRACE_MS)
+  }
   if (child.exitCode === null && child.signalCode === null) {
     await stop(child)
   }
@@ -135,11 +139,15 @@ function probeVersion(input: OwnedOpenCodeTextTask): Promise<OpenCodeCliCapabili
       child.once('error', (error) => ready.reject(error))
       child.once('close', (code) => ready.resolve(code))
       child.stdin?.end()
+      const timeout = new AbortController()
+      const cancelTimeout = armDeadlineAfterSpawn(child, VERSION_PROBE_TIMEOUT_MS, () =>
+        timeout.abort(new Error('OpenCode version probe timed out'))
+      )
+      const offShutdown = onHostShutdown(() =>
+        timeout.abort(new Error('OpenCode version probe stopped'))
+      )
       try {
-        const code = await waitForPromiseWithSignal(
-          ready.promise,
-          AbortSignal.timeout(VERSION_PROBE_TIMEOUT_MS)
-        )
+        const code = await waitForPromiseWithSignal(ready.promise, timeout.signal)
         return {
           code,
           stdout: input.readVersionStdout ? (input.readVersionStdout(stdout) ?? '') : stdout,
@@ -148,6 +156,8 @@ function probeVersion(input: OwnedOpenCodeTextTask): Promise<OpenCodeCliCapabili
       } catch {
         return { code: null, stdout, timedOut: true }
       } finally {
+        cancelTimeout()
+        offShutdown()
         await closeOwned(child, exited, input.stop)
       }
     }
@@ -200,7 +210,9 @@ export async function runOwnedOpenCodeTextTask(input: OwnedOpenCodeTextTask): Pr
       }
       capabilities = await readOpenCodeTextTaskServer(endpoint, input.env, signal)
     } else {
-      capabilities = await probeVersion(input)
+      const probe = probeVersion(input)
+      void probe.catch(() => {})
+      capabilities = await waitForPromiseWithSignal(probe, signal)
     }
     signal.throwIfAborted()
     refuseStale()

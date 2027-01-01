@@ -15,6 +15,8 @@ import {
   spawnSourceControlAgent
 } from '../text-generation/execution/source-control-agent-launch'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
+import { armDeadlineAfterSpawn } from '../provider-process/provider-child'
+import { isHostShuttingDown, onHostShutdown } from '../host/host-shutdown-state'
 const PROBE_TIMEOUT_MS = 10_000
 
 type AgentProbe = AvatarImageAgentStatus['status'] | 'unavailable'
@@ -30,7 +32,7 @@ async function quickOutput(
     env,
     useCwdForNative: false
   })
-  if (!binary) {
+  if (!binary || isHostShuttingDown()) {
     return null
   }
   return new Promise((resolve) => {
@@ -48,23 +50,31 @@ async function quickOutput(
       return
     }
     let stdout = ''
-    const timer = setTimeout(() => {
+    let settled = false
+    let cancelTimer = (): void => {}
+    let offShutdown = (): void => {}
+    const finish = (value: string | null): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      cancelTimer()
+      offShutdown()
+      resolve(value)
+    }
+    const stopAndFinish = (): void => {
       void killSourceControlAgentProcess(child).catch(() => {})
-      resolve(null)
-    }, PROBE_TIMEOUT_MS)
+      finish(null)
+    }
+    cancelTimer = armDeadlineAfterSpawn(child, PROBE_TIMEOUT_MS, stopAndFinish)
+    offShutdown = onHostShutdown(stopAndFinish)
     child.stdout?.on('data', (chunk: Buffer) => {
       stdout += chunk.toString('utf-8')
     })
     // Unread stderr keeps a Windows job child from closing; `codex login status` answers there.
     child.stderr?.resume()
-    child.on('error', () => {
-      clearTimeout(timer)
-      resolve(null)
-    })
-    child.on('close', (code: number | null) => {
-      clearTimeout(timer)
-      resolve(code === 0 ? stdout : null)
-    })
+    child.on('error', () => finish(null))
+    child.on('close', (code: number | null) => finish(code === 0 ? stdout : null))
   })
 }
 

@@ -27,6 +27,13 @@ export async function killSourceControlAgentProcess(
   }
   const pid = child.pid
   if (!pid) {
+    if (child.ready) {
+      try {
+        child.kill('SIGKILL')
+      } catch {
+        // The pending launch may already have settled.
+      }
+    }
     return
   }
   if (process.platform === 'win32' && !childProcessHasExited(child)) {

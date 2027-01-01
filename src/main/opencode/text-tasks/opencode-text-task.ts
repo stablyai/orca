@@ -13,6 +13,8 @@ import {
 } from '../../text-generation/execution/source-control-generation-lanes'
 import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/execution/source-control-generation-limits'
+import { createPausableDeadline } from '../../provider-process/provider-child'
+import { onHostShutdown } from '../../host/host-shutdown-state'
 import type {
   InternalTextGenerationResult,
   LocalGenerationTarget,
@@ -39,9 +41,18 @@ export async function runOpenCodeTextTask(input: {
   const canceled = new AbortController()
   const totalTimeoutMs = input.timeoutMs ?? SOURCE_CONTROL_GENERATION_TIMEOUT_MS
   // WSL runtime preparation counts against this deadline too; it is not a separate budget.
-  const deadline = AbortSignal.timeout(totalTimeoutMs)
-  const signal = AbortSignal.any([canceled.signal, deadline])
+  const deadline = createPausableDeadline(
+    totalTimeoutMs,
+    () => new Error('OpenCode text task timed out')
+  )
+  const signal = AbortSignal.any([canceled.signal, deadline.signal])
   const cancel = () => canceled.abort()
+  const offShutdown = onHostShutdown(cancel)
+  const spawnAgent: SpawnSourceControlAgent = (request) => {
+    const child = input.spawnAgent(request)
+    deadline.hold(child)
+    return child
+  }
   const lane = localGenerationLaneKey(input.operation, input.target.cwd, input.target.laneId)
   setLocalGenerationCancelToken(lane, cancel)
   try {
@@ -73,14 +84,14 @@ export async function runOpenCodeTextTask(input: {
             timeoutMs: totalTimeoutMs,
             shouldExecute: input.shouldExecute
           },
-          { spawnAgent: input.spawnAgent }
+          { spawnAgent }
         )
       : await runOwnedOpenCodeTextTask({
           ...common,
           env:
             mergeCommandEnvironment(input.target.env, input.plan.env, process.platform) ??
             processEnvWithoutAgentSession(),
-          spawn: input.spawnAgent,
+          spawn: spawnAgent,
           stop: killSourceControlAgentProcess,
           shouldExecute: input.shouldExecute
         })
@@ -98,7 +109,7 @@ export async function runOpenCodeTextTask(input: {
     }
     return {
       success: false,
-      ...(deadline.aborted
+      ...(deadline.signal.aborted
         ? textGenerationFailure('timedOut', {
             seconds: totalTimeoutMs / 1000
           })
@@ -110,6 +121,8 @@ export async function runOpenCodeTextTask(input: {
           ))
     }
   } finally {
+    deadline.dispose()
+    offShutdown()
     clearLocalGenerationCancelToken(lane, cancel)
   }
 }
