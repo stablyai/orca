@@ -159,7 +159,13 @@ export async function rig(
       makeTestBot({
         id: TEAMMATE.botId,
         folderWorkspaceId: homeFolder,
-        ...SHARED
+        ...SHARED,
+        // An existing teammate has had a Home.
+        shares: SHARED.shares.map((share) =>
+          share.accountId === TEAMMATE.accountId && !options.firstOpen
+            ? { ...share, homeStartedAt: 1 }
+            : share
+        )
       })
     )
     if (!options.firstOpen) {

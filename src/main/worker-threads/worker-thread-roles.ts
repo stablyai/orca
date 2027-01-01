@@ -23,6 +23,7 @@ export type WorkerThreadRole =
   | 'orca-journal-sql-writer'
   | 'orca-main-thread-hang-watchdog'
   | 'orca-markdown-account-home'
+  | 'orca-missing-path-look'
   | 'orca-opencode-sqlite-reader'
   | 'orca-orchestration-checkpoint'
   | 'orca-orchestration-reader'
