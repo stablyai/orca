@@ -245,7 +245,10 @@
         "cli": "From the Orca CLI",
         "bot": "Forget, from {{chat}}",
         "undo": "Undo",
-        "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes"
+        "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",
+        "approved": "Approved by {{name}}, asked for by {{asker}}",
+        "theOwner": "the owner",
+        "somebody": "somebody"
       },
       "githubStatus": {
         "notInstalled": "Orca not installed",
@@ -1265,6 +1268,8 @@
       "removeHost": "Remove Host",
       "removeHostMessage": "Remove \"{{name}}\"? You can re-pair later.",
       "deleteFailed": "Failed to delete \"{{name}}\"",
+      "archiveScriptFailed": "Its archive script failed.",
+      "archiveScriptUnconfirmed": "Couldn't confirm its archive script finished.",
       "markRead": "Mark as read",
       "markUnread": "Mark as unread",
       "muteNotifications": "Mute notifications",
@@ -7055,7 +7060,7 @@
       "none": "None",
       "readFailed": "Couldn’t load",
       "usingChatDefault": "Using your chat default.",
-      "workerModelDefaults": "Local native workers using the Home Chat’s agent can inherit its model and reasoning effort when not set for the worker. Other unspecified values use the worker’s agent and computer defaults. Change these defaults in desktop Settings → Agents.",
+      "workerModelDefaults": "New local native workers using the Home Chat’s agent can inherit its model and reasoning effort when not set for the worker. Retries with the same agent can reuse the prior dispatch’s model and effort when neither is specified. Otherwise, unspecified values use the worker’s agent and computer defaults. Change these defaults in desktop Settings → Agents.",
       "tidyEveryDayLine": "Every day after {{time}}",
       "tidyEveryWeekLine": "Every 7 days after {{time}}",
       "backToChat": "Back to chat"
@@ -9211,6 +9216,7 @@
         "invitedYou": "{{owner}} invited you",
         "view": "View invite",
         "sharedWithYou": "{{owner}} shared it with you",
+        "ownChats": "You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.",
         "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
         "pausesThere": "It pauses while that computer is off.",
