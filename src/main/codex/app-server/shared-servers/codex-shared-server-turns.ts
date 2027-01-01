@@ -36,7 +36,7 @@ export class CodexSharedServerTurns {
     if (existing?.turnId === turnId && (!fromNotification || existing.started)) {
       return
     }
-    if (fromNotification) {
+    if (fromNotification && existing?.turnId !== turnId) {
       // One turn/started proves at most the oldest in-flight start; newer retries stay pending.
       const pending = this.pendingStarts.get(threadId)
       const oldest = pending?.values().next()

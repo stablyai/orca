@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toCodexAppServerResponseError } from '../codex-app-server-request-error'
 import { CODEX_SHARED_LEASE_MAX_QUEUED_FRAMES } from './codex-shared-server-lease'
 import { chat, fakeCodex, launch, startThread } from './codex-shared-server-pool-fixture'
+import { CodexSharedServerTurns } from './codex-shared-server-turns'
 import { CodexSharedServerWindowsJob } from './codex-shared-server-windows-job'
 
 afterEach(() => {
@@ -356,6 +357,22 @@ describe('shared Codex app-servers', () => {
       expect(settled).toBeUndefined()
       await vi.advanceTimersByTimeAsync(40_000)
       await expect(closing).resolves.toBe(false)
+    })
+
+    it('turn/started for an already answered start leaves a second in-flight start pending', async () => {
+      const turns = new CodexSharedServerTurns()
+      const first = Promise.withResolvers<unknown>()
+      const second = Promise.withResolvers<unknown>()
+      turns.trackStart('t', first.promise)
+      turns.noteStarted('t', 'T1')
+      first.resolve({})
+      await first.promise
+      await Promise.resolve()
+      await Promise.resolve()
+      turns.trackStart('t', second.promise)
+      turns.observe('turn/started', { threadId: 't', turn: { id: 'T1' } })
+      expect(turns.hasObservedStart('t', 'T1')).toBe(true)
+      expect(turns.anyStartPending(['t'])).toBe(true)
     })
   })
 
