@@ -1,28 +1,4 @@
-{
- "jobs": [
-  {
-   "cases": "memory",
-   "round": 2,
-   "defender": "on",
-   "tag": "memory"
-  },
-  {
-   "cases": "memory",
-   "round": 3,
-   "defender": "on",
-   "tag": "memory"
-  },
-  {
-   "cases": "typing",
-   "round": 2,
-   "defender": "on",
-   "tag": "typing"
-  },
-  {
-   "cases": "memory",
-   "round": 4,
-   "defender": "on",
-   "tag": "memory"
-  }
- ]
-}
+{ "jobs": [
+  { "cases": "stall", "round": 1, "defender": "on", "trial": "1", "tag": "stall" },
+  { "cases": "memory", "round": 3, "defender": "on", "tag": "memory" }
+] }

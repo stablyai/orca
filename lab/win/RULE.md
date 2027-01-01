@@ -25,3 +25,9 @@ TRACE Reported: files and processes (Defender's own recording does not start on 
 
 VERDICT ready = memory passes and nothing is slower or unanswered. fixable = memory passes and every slower measure has a main cause with a named change. not worth it = memory does not pass.
 A failed session is reported. A harness fault is named and that runner run again once, whole; otherwise missing data leaves its line unanswered.
+
+## Added after typing runner 2 and before the run it describes
+On that runner 2 of 3 Bun sessions beside 10 MB/s had one key with nothing drawn for 5 s, and no Node session had one. Those two sessions stay failed, so typing beside 10 MB/s is UNANSWERED by the rule above whatever follows.
+STALL check: 2 runners, 6 sessions each of node, node2, bun, bun2, 300 keys per session beside 10 MB/s. A stall = a key not drawn for 1 s or more. While it lasts: is the other tab's output still accepted, does the app's runtime already hold the key, CPU of daemon and app.
+REAL BUN FAULT = stalls in 2 or more Bun sessions and in no Node session. NOT BUN ALONE = Node has them too. NOT SEEN AGAIN = none in Bun's 24 sessions; then it stays an open question, not a pass.
+Memory runner 3 lost its connection to GitHub and left no data (machine fault); it is run again once, whole.

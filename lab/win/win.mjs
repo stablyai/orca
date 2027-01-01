@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as L from './lib.mjs'
-const { say, check, need, sleep, until, j, Orca, newProfile, LAB, APP, RUNTIME, procs, ps } = L
+const { Term, say, check, need, sleep, until, j, Orca, newProfile, LAB, APP, RUNTIME, procs, ps } = L
 const TRIAL = process.env.TRIAL === '1', ROUND = Number(process.env.ROUND ?? 1), DEFENDER = process.env.DEFENDER === 'on'
 const OUT = 'C:\\wd3\\out', HOOK = fs.readFileSync(join(import.meta.dirname, 'hook.js'), 'utf8')
 fs.mkdirSync(OUT, { recursive: true })
@@ -179,6 +179,54 @@ const typing = async () => {
   }
 }
 
+// ---- stall: does a key stay undrawn beside 10 MB/s, and where does it wait
+const stall = async () => {
+  const KEYS = TRIAL ? 30 : 300, SESSIONS = TRIAL ? 1 : 6
+  for (let s = 0; s < SESSIONS; s++) for (const arm of rotate(['node', 'bun', 'node2', 'bun2'], s + ROUND)) {
+    const o = new Orca(newProfile(kindOf(arm), { terminalWindowsShell: 'cmd.exe', terminalGpuAcceleration: 'off', sidebarSectionsIntro: 'dismissed', uiLanguage: 'en' }))
+    await check(`stall ${s} ${arm}`, async () => {
+      await o.open()
+      await o.app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.setSize(1500, 950); w.show() })
+      const u = ui(o), row = u.p.locator('[role=option][data-worktree-id]').first()
+      await row.waitFor({ timeout: 30000 }); await sleep(1500); await u.clear(); await row.click(); await sleep(2500); await u.clear()
+      while ((await u.tabs().count()) < 2) { const n = await u.tabs().count(); await u.p.keyboard.press('Control+t'); await until('tab', async () => (await u.tabs().count()) > n); await sleep(1500) }
+      await u.pick(0); await u.see(/>\s*$/m); const d = right(o, arm)
+      const handles = (await o.rpc('terminal.list', {})).terminals.map((t) => t.handle)
+      const f = join(LAB, `stall-${arm}-${s}`)
+      await u.pick(1); await u.type(`node ${join(import.meta.dirname, 'paced.cjs')} 10 ${f}`); await sleep(3000)
+      await u.pick(0); await u.type('cls'); await sleep(500)
+      const sent = () => Number(fs.readFileSync(f, 'utf8') || 0), a = sent(), t0 = Date.now(), ms = [], stalls = []
+      const held = async () => Promise.all(handles.map(async (h) => { const at = Date.now(); const text = await new Term(o, h, 'cmd.exe').text().catch((e) => e.message); return [(text.match(/x/g) ?? []).length, Date.now() - at] }))
+      for (let i = 0; i < KEYS; i++) {
+        if (i && i % 100 === 0) { await u.p.keyboard.press('Escape'); await sleep(500) }
+        await u.p.evaluate(() => {
+          const r = [...document.querySelectorAll('.xterm-rows')].find((x) => x.checkVisibility() && x.offsetParent)
+          const k = (globalThis.__k = { t: 0, v: 0, muts: 0, before: r.innerText.trimEnd().length })
+          addEventListener('keydown', () => (k.t = performance.now()), { capture: true, once: true })
+          k.o = new MutationObserver(() => { k.muts++; if (k.t && !k.v) { k.v = performance.now() - k.t } }); k.o.observe(r, { childList: true, subtree: true, characterData: true }); k.r = r
+        })
+        await sleep(20); const flood0 = sent(), at = Date.now(); await u.p.keyboard.press('x')
+        const look = () => u.p.evaluate(() => { const k = globalThis.__k; return { v: k.v, t: k.t > 0, muts: k.muts, grew: k.r.innerText.trimEnd().length - k.before, same: k.r.isConnected && k.r.checkVisibility() } })
+        let v = await look(), notes = []
+        while (!v.v && Date.now() - at < 30000) {
+          await sleep(15); v = await look()
+          if (!v.v && Date.now() - at > 1000 && notes.length < 12) notes.push({ after: Date.now() - at, ...v, floodMB: (sent() - flood0) / 1e6, runtimeHolds: await held(), cpu: ps(`Get-Process -Id ${d.pid},${o.main} | % { "$($_.Id)=$([math]::Round($_.CPU,2))" }`) })
+        }
+        await u.p.evaluate(() => globalThis.__k.o.disconnect())
+        ms.push(v.v ? Math.round(v.v * 10) / 10 : -1)
+        if (notes.length || !v.v) { const e = { key: i, ms: ms.at(-1), end: v, notes }; stalls.push(e); say('STALL', s, arm, 'daemon', d.pid, 'app', o.main, j(e, 6000)); await u.p.screenshot({ path: join(OUT, `stall-${s}-${arm}-${i}.png`), timeout: 8000 }).catch(() => {}) }
+        await sleep(70)
+      }
+      const r = { arm, session: s, runner: ROUND, rate: (sent() - a) / 1e6 / ((Date.now() - t0) / 1000), ms, stalls }
+      keep('stall', r); say(arm, 'p50', L.quantile(ms, 0.5), 'p95', L.quantile(ms, 0.95), 'max', Math.max(...ms), 'rate', r.rate.toFixed(1), 'stalls', stalls.length)
+      await u.p.keyboard.press('Escape'); await u.pick(1); await u.p.keyboard.press('Control+c'); await sleep(1000)
+      await o.quit(); await o.stopDaemons()
+      return { stalls: stalls.length }
+    })
+    o.destroy(); await sleep(1500)
+  }
+}
+
 // ---- disk
 const size = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).reduce((n, e) => n + fs.statSync(join(e.parentPath, e.name)).size, 0) : 0)
 const disk = async () => {
@@ -264,6 +312,6 @@ const which = process.argv[2]
 const r = L.install(process.env.SETUP)
 need(r.exit === 0, j(r))
 say('installed', j(r), 'runtime', fs.statSync(RUNTIME).size, L.sha(RUNTIME), j([L.signature(L.EXE), L.signature(RUNTIME)]))
-await check(`${which} ran to its end`, () => ({ start, memory, typing, disk, trace })[which]())
+await check(`${which} ran to its end`, () => ({ start, memory, typing, stall, disk, trace })[which]())
 say(`RESULT ${which} good=${L.tally.good} bad=${L.tally.bad}`)
 process.exit(L.tally.bad ? 1 : 0)
