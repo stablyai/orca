@@ -7,10 +7,18 @@ const KEPT_MS = 5_000
 const picks = new Map<string, ChatShare>()
 /** The last one the host took, while the list may not show it yet. */
 const taken = new Map<string, ChatShare>()
+/** The chat's list as it was for a tick that failed. The host may have taken that one all the same, so the
+ *  list counts again as soon as it changes. */
+const failedOver = new Map<string, { listed: unknown }>()
 const sending = new Map<string, Promise<void>>()
 const listeners = new Set<() => void>()
 
-function setPick(key: string, pick: ChatShare | null): void {
+function setPick(key: string, pick: ChatShare | null, failed?: { listed: unknown }): void {
+  if (pick && failed) {
+    failedOver.set(key, failed)
+  } else {
+    failedOver.delete(key)
+  }
   if (pick) {
     picks.set(key, pick)
   } else {
@@ -24,14 +32,18 @@ export function subscribeToChatSharePicks(listener: () => void): () => void {
   return () => void listeners.delete(listener)
 }
 
-/** A tick the chat's list may not show yet. */
-export const chatSharePick = (key: string): ChatShare | undefined => picks.get(key)
+/** A tick the chat's list (`listed`, compared by reference) may not show yet. */
+export function chatSharePick(key: string, listed?: unknown): ChatShare | undefined {
+  const failed = failedOver.get(key)
+  return failed && failed.listed !== listed ? undefined : picks.get(key)
+}
 
 /** Sends the chat's ticks one after the other, so the last one counts. Rejects when this one failed. */
 export function sendChatSharePick(
   key: string,
   pick: ChatShare,
-  send: () => Promise<unknown>
+  send: () => Promise<unknown>,
+  listed?: unknown
 ): Promise<void> {
   const forgetTaken = (): void => {
     if (taken.get(key) === pick) {
@@ -49,7 +61,7 @@ export function sendChatSharePick(
     },
     (error: unknown) => {
       if (picks.get(key) === pick) {
-        setPick(key, taken.get(key) ?? null)
+        setPick(key, taken.get(key) ?? null, { listed })
       }
       throw error
     }

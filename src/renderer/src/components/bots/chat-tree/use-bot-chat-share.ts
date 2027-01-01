@@ -68,20 +68,22 @@ export function useBotChatShare(
 ): { share: ChatShare; toggleEveryone: () => void; toggle: (accountId: string) => void } {
   const t = useTranslate()
   const key = `${botRefKey(bot)}:${chat.chatId}`
-  const picked = useSyncExternalStore(subscribeToChatSharePicks, () => chatSharePick(key))
+  const picked = useSyncExternalStore(subscribeToChatSharePicks, () =>
+    chatSharePick(key, chat.sharedWith)
+  )
   const share = picked ?? {
     everyone: chat.sharedWith?.everyone === true,
     accountIds: chat.sharedWith?.people.map(({ accountId }) => accountId) ?? []
   }
   const save = (next: ChatShare): void => {
-    sendChatSharePick(key, next, () =>
+    const send = () =>
       callBotRpc(bot, 'bots.chats.share', {
         botId: bot.id,
         chatId: chat.chatId,
         everyone: next.everyone,
         accountIds: [...next.accountIds]
       })
-    ).catch((error: unknown) => {
+    sendChatSharePick(key, next, send, chat.sharedWith).catch((error: unknown) => {
       console.error('[bots] could not share a chat:', error)
       toast.error(t('bots.chatShare.failed', "Couldn't change who this chat is shared with"))
     })
