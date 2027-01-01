@@ -1,26 +1,18 @@
 import { mkdir, mkdtemp, open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { appendAssets, receiveAssets } from './chat-move-assets'
 
 const MB = 1024 * 1024
-let state = ''
+const id = '3f1c2b7a-5d4e-4c8f-9a6b-7e8d9c0b1a2f'
 
-afterEach(async () => {
-  vi.restoreAllMocks()
-  await rm(state, { recursive: true, force: true })
-})
-
-// PR #94911: an arriving file was read in one go and left the system to write it out at once, so the
-// main process stood still and other chats' saves waited for the disk.
-it('lets other work in between the pieces of an arriving file', async () => {
-  state = await mkdtemp(join(tmpdir(), 'orca-chat-move-pieces-'))
-  const id = '3f1c2b7a-5d4e-4c8f-9a6b-7e8d9c0b1a2f'
+async function seed(state: string, size: number) {
   const folder = join(state, 'agent-session-attachments', id)
   const move = join(state, 'incoming')
   const sent = Buffer.alloc(
-    20 * MB,
+    size * MB,
     Uint8Array.from({ length: 251 }, (_, i) => i)
   )
   await mkdir(folder, { recursive: true })
@@ -29,50 +21,76 @@ it('lets other work in between the pieces of an arriving file', async () => {
   const refs = { uploads: new Set([id]), visuals: new Set<string>() }
   const file = await appendAssets(state, 'source', move, 'move', 4, refs)
   await rm(folder, { recursive: true })
+  return { move, sent, file, receivedPath: '' }
+}
 
-  const probe = await open(move)
-  const handle: FileHandle = Object.getPrototypeOf(probe)
-  await probe.close()
-  const { read, writeFile: write, sync } = handle
-  let sinceTurn = 0
-  let mostInOneTurn = 0
-  let unsynced = 0
-  let mostUnsynced = 0
-  vi.spyOn(handle, 'read').mockImplementation(async function (this: FileHandle, ...args) {
-    const result = await Reflect.apply(read, this, args)
-    sinceTurn += result.bytesRead
-    mostInOneTurn = Math.max(mostInOneTurn, sinceTurn)
-    return result
-  })
-  vi.spyOn(handle, 'writeFile').mockImplementation(async function (this: FileHandle, ...args) {
-    await Reflect.apply(write, this, args)
-    const data = args[0]
-    if (!Buffer.isBuffer(data)) {
-      throw new TypeError('Expected an incoming file buffer')
-    }
-    unsynced += data.byteLength
-    mostUnsynced = Math.max(mostUnsynced, unsynced)
-  })
-  vi.spyOn(handle, 'sync').mockImplementation(async function (this: FileHandle) {
-    await Reflect.apply(sync, this, [])
-    unsynced = 0
-  })
-  let arriving = true
-  const otherWork = () => {
-    sinceTurn = 0
-    if (arriving) {
-      setImmediate(otherWork)
-    }
+// PR #94911: large reads and a single large write delayed other chats' saves.
+it('bounds incoming asset reads and writes between disk flushes', async () => {
+  const state = await mkdtemp(join(tmpdir(), 'orca-chat-move-pieces-'))
+  const io = countIo()
+  try {
+    const probe = await open(join(state, 'probe'), 'w')
+    const handle: FileHandle = Object.getPrototypeOf(probe)
+    await probe.close()
+    const { read, writeFile: write, sync } = handle
+    await expectIoAtScale(
+      (size) => seed(state, size),
+      async (fixture) => {
+        const { move, file } = fixture
+        let largestRead = 0
+        let unsynced = 0
+        let mostUnsynced = 0
+        // Each awaited read supplies one piece of work independently of event loop scheduling.
+        const readSpy = vi.spyOn(handle, 'read').mockImplementation(
+          io.wrap('fs', async function (this: FileHandle, ...args) {
+            const result = await Reflect.apply(read, this, args)
+            largestRead = Math.max(largestRead, result.bytesRead)
+            return result
+          })
+        )
+        const writeSpy = vi.spyOn(handle, 'writeFile').mockImplementation(
+          io.wrap('fs', async function (this: FileHandle, ...args) {
+            await Reflect.apply(write, this, args)
+            const data = args[0]
+            if (!Buffer.isBuffer(data)) {
+              throw new TypeError('Expected an incoming file buffer')
+            }
+            unsynced += data.byteLength
+            mostUnsynced = Math.max(mostUnsynced, unsynced)
+          })
+        )
+        const syncSpy = vi.spyOn(handle, 'sync').mockImplementation(
+          io.wrap('fs', async function (this: FileHandle) {
+            await Reflect.apply(sync, this, [])
+            unsynced = 0
+          })
+        )
+        try {
+          const { files } = await receiveAssets(state, 'target', move, { ...file, id })
+          fixture.receivedPath = files[0].path
+          expect(largestRead).toBe(256 * 1024)
+          expect(mostUnsynced).toBeGreaterThan(0)
+          expect(mostUnsynced).toBeLessThanOrEqual(8 * MB)
+          expect(unsynced).toBe(0)
+        } finally {
+          syncSpy.mockRestore()
+          writeSpy.mockRestore()
+          readSpy.mockRestore()
+        }
+      },
+      {
+        n: 1,
+        ceiling: (size) => ({ fs: size === 1 ? 35 : 216, rpc: 0, sql: 0 }),
+        io,
+        cleanup: async ({ receivedPath, sent }) => {
+          if (receivedPath) {
+            expect((await readFile(receivedPath)).equals(sent)).toBe(true)
+          }
+        }
+      }
+    )
+  } finally {
+    io.restore()
+    await rm(state, { recursive: true, force: true })
   }
-  setImmediate(otherWork)
-  const { files } = await receiveAssets(state, 'target', move, { ...file, id }).finally(() => {
-    arriving = false
-  })
-
-  expect((await readFile(files[0].path)).equals(sent)).toBe(true)
-  expect(mostInOneTurn).toBeGreaterThan(0)
-  expect(mostInOneTurn).toBeLessThanOrEqual(MB)
-  expect(mostUnsynced).toBeGreaterThan(0)
-  expect(mostUnsynced).toBeLessThanOrEqual(8 * MB)
-  expect(unsynced).toBe(0)
 })
