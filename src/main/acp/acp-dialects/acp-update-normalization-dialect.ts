@@ -22,17 +22,19 @@ export type AcpUpdateNormalization = {
   permissionContentIsReason?: true
 }
 
+const entity = (char: string): string => `&#${char.charCodeAt(0)};`
+
 // Entities, as chats read a backslash before a bracket as math. The leading space keeps a "!" before
 // the link from turning it into an image.
 const markdownLink = (name: string, uri: string): string =>
-  ` [${name.replace(/[\\`*[\]<&]/g, (char) => `&#${char.charCodeAt(0)};`)}](<${uri.replace(/[\s<>\\]/g, encodeURIComponent)}>)`
+  ` [${name.replace(/\s+/g, ' ').replace(/[\\`*_~$[\]<&]/g, entity)}](<${uri.replace(/[\s<>\\]/g, encodeURIComponent).replaceAll('&', entity)}>)`
 
 const plainLink = (name: string, uri: string): string => (name === uri ? uri : `${name} (${uri})`)
 
 /** A linked or embedded resource as text, since rows show only text and images. */
-function resourceText(content: ContentBlock, link: typeof plainLink): string | undefined {
+export function resourceText(content: ContentBlock, link = plainLink): string | undefined {
   if (content.type === 'resource_link') {
-    return link(content.title || content.name, content.uri)
+    return link(content.title || content.name || content.uri, content.uri)
   }
   if (content.type === 'resource') {
     const { text, uri } = content.resource
@@ -41,7 +43,7 @@ function resourceText(content: ContentBlock, link: typeof plainLink): string | u
   return undefined
 }
 
-function withResourceText(update: SessionUpdate): SessionUpdate {
+function withMessageResourceText(update: SessionUpdate): SessionUpdate {
   if (
     update.sessionUpdate === 'agent_message_chunk' ||
     update.sessionUpdate === 'agent_thought_chunk'
@@ -51,15 +53,6 @@ function withResourceText(update: SessionUpdate): SessionUpdate {
     return text === undefined
       ? update
       : { ...update, content: { type: 'text', text: `${paragraph}${text}${paragraph}` } }
-  }
-  if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
-    const content = update.content?.map((block) => {
-      const text = block.type === 'content' ? resourceText(block.content, plainLink) : undefined
-      return text === undefined
-        ? block
-        : { type: 'content' as const, content: { type: 'text' as const, text } }
-    })
-    return content ? { ...update, content } : update
   }
   return update
 }
@@ -73,7 +66,7 @@ export function acpRowNotification(
   if (event?.kind !== 'known') {
     return undefined
   }
-  const update = withResourceText(event.notification.update)
+  const update = withMessageResourceText(event.notification.update)
   const notification = { ...event.notification, update }
   if (
     !dialect.messageRowId ||

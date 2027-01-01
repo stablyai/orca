@@ -175,7 +175,7 @@ describe('ACP anonymous text channel transitions', () => {
   })
 
   it('keeps linked and embedded resources of replies and tool results', () => {
-    const link = { type: 'resource_link', uri: 'file:///my a.md', name: 'a[1].md' }
+    const link = { type: 'resource_link', uri: 'file:///my a&lt;.md', name: '__a[1]~~$.md' }
     const notes = { type: 'resource', resource: { uri: 'file:///notes.txt', text: 'Notes' } }
     const { items, messages } = runUpdates([
       {
@@ -190,12 +190,39 @@ describe('ACP anonymous text channel transitions', () => {
       { sessionUpdate: 'agent_message_chunk', content: notes }
     ])
     expect(messages).toEqual([
-      { role: 'assistant', text: 'See! [a&#91;1&#93;.md](<file:///my%20a.md>)\n\nNotes\n\n' }
+      {
+        role: 'assistant',
+        text: 'See! [&#95;&#95;a&#91;1&#93;&#126;&#126;&#36;.md](<file:///my%20a&#38;lt;.md>)\n\nNotes\n\n'
+      }
     ])
     expect(items.map(({ body }) => body)).toContainEqual(
       expect.objectContaining({
         kind: 'tool-call',
-        output: expect.objectContaining({ head: 'a[1].md (file:///my a.md)\nNotes' })
+        output: expect.objectContaining({ head: '__a[1]~~$.md (file:///my a&lt;.md)\nNotes' })
+      })
+    )
+  })
+
+  it.each([
+    ['in the same update', [{ rawOutput: { stdout: 'Built' }, status: 'completed' }]],
+    ['in an earlier update', [{ rawOutput: 'Built', content: [] }, { status: 'completed' }]]
+  ])('keeps raw tool output sent with only a linked resource %s', (_name, updates) => {
+    const content = [
+      { type: 'content', content: { type: 'resource_link', uri: 'file:///a.md', name: 'a.md' } }
+    ]
+    const { items } = runUpdates([
+      { sessionUpdate: 'tool_call', toolCallId: 't', title: 'Build', status: 'in_progress' },
+      ...updates.map((update) => ({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 't',
+        content,
+        ...update
+      }))
+    ])
+    expect(items.map(({ body }) => body)).toContainEqual(
+      expect.objectContaining({
+        kind: 'tool-call',
+        output: expect.objectContaining({ head: 'Built' })
       })
     )
   })
