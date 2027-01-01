@@ -247,6 +247,24 @@ export async function beginSubmissionHandover(
     }
     return outgoing()
   }
+  const checkDelivery = (
+    outcome: AgentSessionDispatchOutcome | null
+  ): AgentSessionDispatchOutcome | null => {
+    if (
+      (outcome?.state === 'admitted' || outcome?.state === 'accepted') &&
+      (!claimed || !hasInputOffer(outcome))
+    ) {
+      console.warn('Agent reported delivery without a handover')
+      return { state: 'unknown', reason: 'Agent reported delivery without a handover' }
+    } else if (claimed && unwritten && closing) {
+      unwritten = false
+      return { state: 'unknown', reason: 'Closed after handover' }
+    } else if (outcome?.state === 'unknown' && !claimed) {
+      unwritten = true
+      return liveInputNotDelivered()
+    }
+    return outcome
+  }
   return {
     run: async (commit) => {
       try {
@@ -338,19 +356,7 @@ export async function beginSubmissionHandover(
         if (lost) {
           return
         }
-        if (
-          (outcome?.state === 'admitted' || outcome?.state === 'accepted') &&
-          (!claimed || !hasInputOffer(outcome))
-        ) {
-          console.warn('Agent reported delivery without a handover')
-          outcome = { state: 'unknown', reason: 'Agent reported delivery without a handover' }
-        } else if (claimed && unwritten && closing) {
-          unwritten = false
-          outcome = { state: 'unknown', reason: 'Closed after handover' }
-        } else if (outcome?.state === 'unknown' && !claimed) {
-          unwritten = true
-          outcome = liveInputNotDelivered()
-        }
+        outcome = checkDelivery(outcome)
         // Provider proof must precede the host tail that may be closing its child.
         if (outcome?.state !== 'unknown' && (!unwritten || !closing)) {
           await resolveHandover(ctx, clientMessageId, outcome)
