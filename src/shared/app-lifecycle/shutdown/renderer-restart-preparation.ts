@@ -1,7 +1,6 @@
 import {
   ORCA_EDITOR_HAND_OVER_TEXT_EVENT,
   ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
-  ORCA_EDITOR_TEXT_HANDED_OVER_EVENT,
   type EditorPrepareHotExitDetail
 } from '../../editor/saving/editor-save-events'
 import {
@@ -21,27 +20,6 @@ type AppRestartPrepOptions = {
   isCanceled?: () => boolean
 }
 
-const EDITOR_TEXT_WAIT_MS = 2_000
-
-/** Editors keep the newest typing to themselves for a moment; the checkpoint can only save what they hand over. */
-function requestEditorText(eventTarget: EventTarget): Promise<void> {
-  return new Promise<void>((resolve) => {
-    const done = (): void => {
-      clearTimeout(limit)
-      eventTarget.removeEventListener(ORCA_EDITOR_TEXT_HANDED_OVER_EVENT, done)
-      resolve()
-    }
-    const limit = setTimeout(done, EDITOR_TEXT_WAIT_MS)
-    eventTarget.addEventListener(ORCA_EDITOR_TEXT_HANDED_OVER_EVENT, done)
-    // Canceled means an editor needs longer and says when it is done.
-    if (
-      eventTarget.dispatchEvent(new Event(ORCA_EDITOR_HAND_OVER_TEXT_EVENT, { cancelable: true }))
-    ) {
-      done()
-    }
-  })
-}
-
 function requestEditorHotExitBackup(eventTarget: EventTarget): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     let claimed = false
@@ -59,9 +37,10 @@ function requestEditorHotExitBackup(eventTarget: EventTarget): Promise<void> {
       })
     )
 
-    // The preload's event loses its callbacks, so nobody claims it. Never ask after a claim: the editor's refusal would be lost.
+    // The preload's event loses its callbacks, so nobody claims it; the checkpoint can only save text that editors hand over.
     if (!claimed) {
-      void requestEditorText(eventTarget).then(resolve)
+      eventTarget.dispatchEvent(new Event(ORCA_EDITOR_HAND_OVER_TEXT_EVENT))
+      resolve()
     }
   })
 }
