@@ -346,7 +346,7 @@ function limitedHandoff(ids: string[], target?: string) {
         },
         {
           ...row,
-          itemId: 'error',
+          itemId: target === 'exit row' ? 'orca:provider-exit%3Achat' : 'error',
           sequence: 2,
           turnScope: { kind: 'turn' as const, turnItemId: id },
           body: {
@@ -739,10 +739,11 @@ it.each([
   ['b', 'completed', 'failure'],
   ['c', 'completed', 'failure'],
   ['c', 'interrupted', undefined],
+  ['c', 'interrupted', undefined, 'exit row'],
   ['c', 'completed', 'success']
-])('keeps two handoffs open until turn %s is %s: %s', async (last, state, outcome) => {
+])('keeps two handoffs until turn %s is %s: %s', async (last, state, outcome, row?: string) => {
   const ids = ['msg_a', 'msg_b']
-  const { fail, finish, withMailTurn, thirdAccount } = limitedHandoff(['msg_a'])
+  const { fail, finish, withMailTurn, thirdAccount } = limitedHandoff(['msg_a'], row)
   await fail('held')
   await fail('moved')
   request('msg_b', OLD_HOME, 'handoff')
@@ -759,7 +760,8 @@ it.each([
   if (last === 'c') {
     thirdAccount(state, outcome)
   }
-  await (outcome === 'success' ? finish(last) : fail(undefined, last))
+  const end = () => (outcome === 'success' ? finish(last) : fail(undefined, last))
+  await (row ? recheckBotHandoffs(runtime, db) : end())
   expect(outcomesOf(ids)).toEqual(['answered', 'unanswered'])
   expect(askerTold()).toHaveLength(outcome === 'success' ? 0 : 1)
 })

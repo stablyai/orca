@@ -32,6 +32,8 @@ import { botRequestsTurnAnswered } from '../../../../../bots/requests/bot-turn-a
 import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { PROVIDER_EXIT_ROW_PREFIX } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
 import { alertBotSideChatFailure } from '../../../../../bots/runs/bot-side-chat-failure-alert'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
@@ -190,6 +192,8 @@ async function tellPendingNotStarted(
   })
 }
 
+const PROVIDER_EXIT_ROW_KEY = agentJournalSubmissionKey(PROVIDER_EXIT_ROW_PREFIX)
+
 class BotRequestChat {
   constructor(
     readonly runtime: OrcaRuntimeService,
@@ -249,9 +253,18 @@ class BotRequestChat {
       const snapshot = await reads.automationRun(clientMessageId, [clientMessageId])
       const answer = structuredAgentSessionSendTurn(snapshot, { clientMessageId, fingerprint })
       const next = answer.kind === 'turn' ? answer : answer.kind === 'shared' ? answer.turn : null
-      // A crashed turn is stored as interrupted, which alone does not prove that it failed.
-      if (!next || (next.turn.state !== 'completed' && next.itemId !== failedTurn)) {
+      if (!next) {
         return
+      }
+      if (next.turn.state !== 'completed' && next.itemId !== failedTurn) {
+        if (next.turn.state !== 'interrupted' || next.turn.outcome) {
+          return
+        }
+        // Interrupted can also mean that Orca quit. After a restart only the saved exit row proves a crash.
+        const { items } = await reads.requestFailure('turn', next.itemId)
+        if (!items.some((item) => item.itemId.startsWith(PROVIDER_EXIT_ROW_KEY))) {
+          return
+        }
       }
       if (next.turn.outcome === 'success') {
         await settleFrom(next.itemId, { why: 'ended' })
