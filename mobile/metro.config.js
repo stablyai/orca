@@ -41,6 +41,7 @@ const config = getDefaultConfig(projectRoot)
 
 // Watch repo root: mobile source-control uses desktop’s pure prompt builders, outside Metro’s default mobile-only scope.
 config.watchFolders = Array.from(new Set([...(config.watchFolders ?? []), sharedRoot]))
+config.resolver.nodeModulesPaths = [path.join(projectRoot, 'node_modules')]
 
 const defaultResolveRequest = config.resolver.resolveRequest
 const lucideIconsPrefix = 'lucide-react-native/dist/esm/icons/'
