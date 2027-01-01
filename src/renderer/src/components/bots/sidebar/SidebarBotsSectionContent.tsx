@@ -81,7 +81,9 @@ export function SidebarBotsSectionContent({
   Entry?: React.ComponentType<React.ComponentProps<typeof BotEntry>>
 }): React.JSX.Element {
   const t = useTranslate()
-  const hasRequests = useSharedBotRequests(!windowScoped).length > 0 && !windowScoped
+  const requests = useSharedBotRequests(!windowScoped)
+  const pendingInviteCount = windowScoped ? 0 : requests.length
+  const hasRequests = pendingInviteCount > 0
   const savedCollapsed = useAppStoreKey('collapsedGroups', (s) => s.has(group.BOTS_GROUP_KEY))
   const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
   const cycleOrigin = useAppStoreFields(cycleOriginFields, selectSidebarCycleOrigin)
@@ -232,6 +234,7 @@ export function SidebarBotsSectionContent({
             standalone={standalone}
             reorderable={reorderable}
             collapsed={collapsed}
+            pendingInviteCount={pendingInviteCount}
             preview={summarizeBotPreview(facts)}
             toggleBots={toggleBots}
             collapseAll={collapseAll && { ...collapseAll, toggle: toggleAll }}

@@ -93,6 +93,11 @@ export function registerMainProcessIpcHandlers(): void {
   })
   ipcMain.handle('ui:consumePendingSkillShare', () => state.deepLinks.consumeSkillShare())
   ipcMain.handle('ui:consumePendingBotLink', async (event) => {
+    // Email invite links still reach the renderer when Bots is off so the user can sign in or turn Bots on.
+    const botInvite = state.deepLinks.consumeBotInvite()
+    if (botInvite) {
+      return { kind: 'bot-invite', email: botInvite.email }
+    }
     const { areHostBotsEnabled } = await import('../bots/access/bot-team-policy')
     // Bots off: the link only brings Orca forward.
     if (!areHostBotsEnabled(state.store?.getSettings() ?? state.nativeSettings?.getSettings())) {

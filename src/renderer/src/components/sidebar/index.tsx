@@ -15,6 +15,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWorkspaceSidebarResize } from './chrome/use-workspace-sidebar-resize'
 import { LazySetupScriptPromptCard } from './setup-script-prompts/LazySetupScriptPromptCard'
+import { HiddenBotsInviteNoticeGate } from '../bots/sharing/HiddenBotsInviteNoticeGate'
 import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
 import { WorktreeListGate } from './worktree-list/listing/WorktreeListGate'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
@@ -357,6 +358,7 @@ function Sidebar({
               {!rowsMounted || setScoped ? null : (
                 <div className="relative mt-auto shrink-0">
                   <LazySetupScriptPromptCard />
+                  <HiddenBotsInviteNoticeGate />
                   <SidebarUpdatePillGate />
 
                   <SidebarToolbar

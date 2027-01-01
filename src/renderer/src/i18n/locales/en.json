@@ -32436,6 +32436,7 @@
       "expand": "Expand Bots",
       "collapse": "Collapse Bots",
       "summary": "{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
+      "summaryWithInvites": "{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working, {{invites}} invites",
       "new": "New bot or group",
       "expandAll": "Expand all bots",
       "collapseAll": "Collapse all bots",
@@ -32700,7 +32701,15 @@
       "pick": "More than one computer has a bot for this link: {{hosts}}. Open it from the sidebar.",
       "updateNeeded": "Update Orca on {{hosts}} to open this bot here.",
       "itemMissing": "That item isn't on this computer.",
-      "itemNotOwner": "This work is tracked in its owner's Orca. Only the agent's owner can open it."
+      "itemNotOwner": "This work is tracked in its owner's Orca. Only the agent's owner can open it.",
+      "inviteSignIn": "Sign in with {{email}} to view invites.",
+      "inviteWrongAccount": "Invite is for {{email}}.",
+      "inviteAccount": "Account",
+      "inviteBotsDisabledByTeam": "Bots are turned off by your team.",
+      "inviteEnableBots": "Turn on Bots to see invites.",
+      "inviteEnableBotsAction": "Enable Bots",
+      "inviteShowBots": "Show Bots to see invites.",
+      "inviteShowBotsAction": "Show Bots"
     },
     "chatOpen": {
       "homeDidNotLoad": "Bot's Home didn't load."
@@ -34702,6 +34711,7 @@
       "decline": "Decline",
       "invite": {
         "invitedYou": "{{owner}} invited you",
+        "hiddenCount": "{{count}} bot invites",
         "view": "View invite",
         "sharedWithYou": "{{owner}} shared it with you",
         "uses": "Uses",
