@@ -39,6 +39,10 @@ import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-res
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { acpSessionOpenFields } from '../../launch/acp-session-meta'
+import {
+  acpInitializedAgentVersion,
+  reconcileAcpSessionAutoPermission
+} from '../../launch/acp-launch-permission-modes'
 import { openAcpSessionWithMcpCommands } from './acp-mcp-command-refusal'
 import { openAcpSessionReportingMcpServers } from './acp-session-open-mcp-report'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
@@ -99,6 +103,18 @@ export async function initializeAcpStructuredSession(
   assertStarting()
   const initialized = await connection.initialize()
   assertStarting()
+  const agentVersion = acpInitializedAgentVersion(initialized)
+  const sessionPermission = reconcileAcpSessionAutoPermission({
+    child,
+    options,
+    launchVersion: launch.version,
+    agentVersion,
+    wanted: acquire.permissionMode,
+    fullAccess: launch.fullAccess,
+    kept: Boolean(connection.kept),
+    allowAutoFallback: input.allowAutoFallback,
+    agentName
+  })
   observeAcpForkSupport(spec.agent, initialized)
   const acceptsMeta = launch.sessionMeta && launch.takesSessionMeta?.(initialized)
   const sessionMetaRefused = acceptsMeta === false
@@ -167,7 +183,13 @@ export async function initializeAcpStructuredSession(
             cwd: openCwd,
             mcpServers,
             ...(resumeSessionId ? { sessionId: resumeSessionId } : {}),
-            ...acpSessionOpenFields(launch, meta, sessionMetaRefused, reopen),
+            ...acpSessionOpenFields(
+              launch,
+              meta,
+              sessionMetaRefused,
+              reopen,
+              sessionPermission.permissionMeta
+            ),
             ...setup
           },
           acceptSession,
@@ -313,7 +335,7 @@ export async function initializeAcpStructuredSession(
     wanted: acquire.permissionMode,
     allowAutoFallback: input.allowAutoFallback,
     launchVersion: launch.version,
-    agentVersion: initialized.agentInfo?.version,
+    agentVersion,
     signal: input.signal,
     assertStarting
   })
@@ -375,6 +397,8 @@ export async function initializeAcpStructuredSession(
       ? { steering: 'inject' as const }
       : {}),
     catalogListing: options.modelListing.start(Boolean(connection.kept)),
-    ...(permissionFallback ? { permissionFallback } : {})
+    ...((permissionFallback ?? sessionPermission.permissionFallback)
+      ? { permissionFallback: permissionFallback ?? sessionPermission.permissionFallback }
+      : {})
   }
 }

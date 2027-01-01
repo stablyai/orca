@@ -69,7 +69,7 @@ import {
   OPENCODE2_MINIMUM_VERSIONS
 } from '../acp/launch/acp-minimum-versions'
 
-const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
+export const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'grok',
   command: 'grok',
   args: ({ fullAccess, pluginDirs }) => [
@@ -78,6 +78,8 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
     ...pluginDirs.flatMap((dir) => ['--plugin-dir', dir]),
     'stdio'
   ],
+  // 2.0.25+ accepts `_meta.autoMode` on session/new, load, and resume; Full access stays `--always-approve`.
+  sessionAutoPermission: { minimumVersion: '2.0.25', metaKey: 'autoMode' },
   env: { GROK_DISABLE_AUTOUPDATER: '1' },
   dialect: GROK_ACP_DIALECT,
   historyCatchUp: 'prompt-id',
@@ -263,8 +265,9 @@ export function acpAutoVersionFallbackAllowed(
   minimum: string
 ): boolean {
   const spec = acpLaunchSpecFor(agent)
-  const autoMinimum = spec?.permissionModeConfig?.minimumVersion
-  if (!autoMinimum || minimum !== autoMinimum) {
+  const autoMinimum =
+    spec?.permissionModeConfig?.minimumVersion ?? spec?.sessionAutoPermission?.minimumVersion
+  if (!spec || !autoMinimum || minimum !== autoMinimum) {
     return false
   }
   const launchMinimum = agentCliMinimumVersion(installed, spec.minimumVersions ?? [])

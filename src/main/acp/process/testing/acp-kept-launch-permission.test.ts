@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { GROK_LAUNCH_SPEC } from '../../../agent-acp/acp-launch-registry'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/acp/antigravity-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../../dsh/dsh-acp-launch-spec'
 import {
@@ -95,5 +96,75 @@ describe('kept ACP launch permission', () => {
     expect(providerRelayAgentReattachable('acp:dsh')).toBe(true)
     expect(providerRelayAgentReattachable('acp-env-grant:dsh')).toBe(true)
     expect(providerRelayAgentOpensEnded('acp-env-grant:dsh')).toBe(true)
+  })
+
+  it('tracks kept Grok Auto relays separately from Ask and tags them rollback-safely', async () => {
+    const noted = (note: string) => ({
+      reattached: true,
+      child: { pid: 42, attachResult: { launchNote: note } }
+    })
+    const noRead = async () => {
+      throw new Error('no command line read')
+    }
+
+    // A kept Grok Auto relay reports Auto even when the chat now wants Ask or Full access, forcing restart.
+    for (const [launch, wanted] of [
+      [{ fullAccess: false }, { permissionMode: 'ask' as const }],
+      [{ fullAccess: true }, { permissionMode: 'full-access' as const }],
+      [{ fullAccess: false }, { permissionMode: 'auto' as const }]
+    ] as const) {
+      expect(
+        await keptAcpLaunchPermission(
+          GROK_LAUNCH_SPEC,
+          noted('auto tools=t'),
+          launch,
+          wanted,
+          noRead
+        )
+      ).toMatchObject({ permission: 'auto', launchArgsGrantFullAccess: false })
+    }
+
+    // A kept Ask or unannotated non-bypass Grok relay stays Ask when the chat now wants Auto.
+    expect(
+      await keptAcpLaunchPermission(
+        GROK_LAUNCH_SPEC,
+        noted('ask tools=t'),
+        { fullAccess: false },
+        { permissionMode: 'auto' },
+        noRead
+      )
+    ).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+    expect(
+      await keptAcpLaunchPermission(
+        GROK_LAUNCH_SPEC,
+        kept,
+        { fullAccess: false },
+        { permissionMode: 'auto' },
+        async () => 'grok agent stdio'
+      )
+    ).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+
+    // Rollback safety: Grok Auto relays use a distinct agent tag so older builds retire them instead of reusing under Ask.
+    const grokAuto = acpRelayLaunchIdentity(
+      GROK_LAUNCH_SPEC,
+      { fullAccess: false, toolsKey: 't' },
+      undefined,
+      'auto'
+    )
+    expect(grokAuto.markers.agent).toBe('acp-auto:grok')
+    expect(grokAuto.note).toBe('auto tools=t account=null')
+    expect(
+      acpRelayLaunchIdentity(
+        GROK_LAUNCH_SPEC,
+        { fullAccess: false, toolsKey: 't' },
+        undefined,
+        'ask'
+      ).markers.agent
+    ).toBe('acp:grok')
+
+    registerAcpRelayAgent(GROK_LAUNCH_SPEC)
+    expect(providerRelayAgentReattachable('acp:grok')).toBe(true)
+    expect(providerRelayAgentReattachable('acp-auto:grok')).toBe(true)
+    expect(providerRelayAgentOpensEnded('acp-auto:grok')).toBe(true)
   })
 })

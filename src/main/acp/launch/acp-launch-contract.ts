@@ -246,6 +246,13 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     /** Refuse `auto` with `autoPermissionUnavailable` when the session selector omits it. */
     checkAutoOffered?: true
   }
+  /** Session-open `_meta` Auto permission mode for non-selector agents (e.g. Grok `_meta.autoMode`). */
+  sessionAutoPermission?: {
+    /** Oldest CLI version supporting this session metadata; older CLIs refuse `auto` as too old. */
+    minimumVersion: string
+    /** Boolean `_meta` key sent on `session/new`, `load`, and `resume`; omitted for explicit `own`. */
+    metaKey: string
+  }
   /** Enables /compact as a prompt command. */
   compaction?: true
   /** Compacts the idle chat outside ACP, for an agent whose ACP has no compaction. */

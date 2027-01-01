@@ -57,11 +57,18 @@ export function acpLaunchGrantArgs(spec: Pick<AcpLaunchSpec, 'args'>): string[] 
 
 /** Whether a non-selector agent can take `mode` live without restarting its process. */
 export function acpNonSelectorModeTakesLive(
-  session: { spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>; launchArgsGrantFullAccess: boolean },
+  session: {
+    spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>
+    launchArgsGrantFullAccess: boolean
+    permission?: AgentChatPermissionChoice
+    options?: { readonly applied: ReadonlyMap<string, string> }
+  },
   mode: AgentChatPermissionChoice
 ): boolean {
   return (
     !session.launchArgsGrantFullAccess &&
+    session.permission !== 'auto' &&
+    session.options?.applied.get('permissionMode') !== 'auto' &&
     mode !== 'auto' &&
     (mode !== 'full-access' || !session.spec.fullAccessEnv)
   )
@@ -111,6 +118,34 @@ export function acpLaunchPermission(
   }
 }
 
+function validAppVersion(value: unknown): string | null {
+  return typeof value === 'string' && isValidAppVersion(value) ? value : null
+}
+
+/** Version reported by `initialize`: standard `agentInfo.version`, else `_meta.agentVersion` (Grok). */
+export function acpInitializedAgentVersion(initialized: {
+  agentInfo?: { version?: string } | null
+  _meta?: Record<string, unknown> | null
+}): string | undefined {
+  return (
+    validAppVersion(initialized.agentInfo?.version) ??
+    validAppVersion(initialized._meta?.agentVersion) ??
+    (typeof initialized.agentInfo?.version === 'string' ? initialized.agentInfo.version : undefined)
+  )
+}
+
+/** Session-open `_meta` permission field for non-selector Auto agents; omitted for explicit `own`. */
+function acpSessionAutoPermissionMeta(
+  spec: Pick<AcpLaunchSpec, 'sessionAutoPermission'>,
+  permission: AgentChatPermissionChoice
+): Readonly<Record<string, unknown>> | undefined {
+  const config = spec.sessionAutoPermission
+  if (!config || permission === 'own') {
+    return undefined
+  }
+  return { [config.metaKey]: permission === 'auto' }
+}
+
 /** Resolves the permission-mode contract for `launchedVersion`; unknown versions fail closed. */
 export function resolveAcpPermissionModeSpec(
   spec: AcpLaunchSpec,
@@ -118,7 +153,8 @@ export function resolveAcpPermissionModeSpec(
   permissionMode: AgentChatPermissionChoice | undefined,
   allowUserOverrides: boolean
 ): AcpLaunchSpec {
-  const minimumVersion = spec.permissionModeConfig?.minimumVersion
+  const minimumVersion =
+    spec.permissionModeConfig?.minimumVersion ?? spec.sessionAutoPermission?.minimumVersion
   if (
     !minimumVersion ||
     !launchedVersion ||
@@ -133,7 +169,64 @@ export function resolveAcpPermissionModeSpec(
       minimumVersion
     })
   }
-  return { ...spec, permissionModeConfig: undefined }
+  return { ...spec, permissionModeConfig: undefined, sessionAutoPermission: undefined }
+}
+
+/** Checks and prepares session-open Auto metadata (e.g. Grok `_meta.autoMode`) before session open. */
+export function reconcileAcpSessionAutoPermission(input: {
+  child: {
+    spec: AcpLaunchSpec
+    permission: AgentChatPermissionChoice
+    autoUnavailableByPolicy?: boolean
+  }
+  options: { applied: Map<string, string> }
+  launchVersion: string | undefined
+  agentVersion: string | undefined
+  wanted: AgentChatPermissionChoice | undefined
+  fullAccess?: boolean
+  kept: boolean
+  allowAutoFallback?: boolean
+  agentName: string
+}): { permissionMeta?: Readonly<Record<string, unknown>>; permissionFallback?: 'ask' } {
+  const config = input.child.spec.sessionAutoPermission
+  if (!config) {
+    return {}
+  }
+  const knownVersion = validAppVersion(input.launchVersion) ?? validAppVersion(input.agentVersion)
+  if (input.kept) {
+    if (knownVersion !== null && !hasReachedAppVersion(knownVersion, config.minimumVersion)) {
+      input.child.spec = { ...input.child.spec, sessionAutoPermission: undefined }
+    }
+    return {}
+  }
+  const effective = input.wanted ?? (input.fullAccess ? 'full-access' : 'ask')
+  if (knownVersion !== null) {
+    if (hasReachedAppVersion(knownVersion, config.minimumVersion)) {
+      return { permissionMeta: acpSessionAutoPermissionMeta(input.child.spec, effective) }
+    }
+    if (effective === 'auto' && isTuiAgent(input.child.spec.agent)) {
+      throw AgentCliInstallationError.tooOld(input.child.spec.agent, {
+        version: knownVersion,
+        minimumVersion: config.minimumVersion
+      })
+    }
+    input.child.spec = { ...input.child.spec, sessionAutoPermission: undefined }
+    return {}
+  }
+  if (effective === 'auto') {
+    if (!input.allowAutoFallback) {
+      throw new AgentSessionAcquisitionRefusal(
+        `${input.agentName} did not report a version that supports Auto-review in chat`,
+        'autoPermissionUnavailable'
+      )
+    }
+    input.child.spec = { ...input.child.spec, sessionAutoPermission: undefined }
+    input.child.autoUnavailableByPolicy = true
+    input.child.permission = 'ask'
+    input.options.applied.set('permissionMode', 'ask')
+    return { permissionFallback: 'ask' }
+  }
+  return { permissionMeta: acpSessionAutoPermissionMeta(input.child.spec, effective) }
 }
 
 /** Reconciles a version-gated permission selector against `initialize` and `configOptions`

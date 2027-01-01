@@ -3,18 +3,35 @@ import { readProcessCommandLine } from '../../daemon/endpoint/identity/daemon-pr
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { acpLaunchGrantArgs, acpLaunchPermission } from '../launch/acp-launch-permission-modes'
 
-type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv'>
+type Spec = Pick<
+  AcpLaunchSpec,
+  'permissionModeConfig' | 'args' | 'fullAccessEnv' | 'sessionAutoPermission'
+>
 
 const FULL_ACCESS_NOTE = 'full-access'
 const FULL_ACCESS_ENV_NOTE = 'full-access-env'
+const AUTO_NOTE = 'auto'
 const ASK_NOTE = 'ask'
 
 const TOOLS_KEY = ' tools='
 
 /** What the spawning app tells the daemon about its launch, read back at a reattach: its access,
  *  and the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`). */
-export const acpLaunchNote = (fullAccess: boolean, toolsKey = '', envGrant = false): string =>
-  `${fullAccess ? (envGrant ? FULL_ACCESS_ENV_NOTE : FULL_ACCESS_NOTE) : ASK_NOTE}${TOOLS_KEY}${toolsKey}`
+export const acpLaunchNote = (
+  fullAccess: boolean,
+  toolsKey = '',
+  envGrant = false,
+  autoGrant = false
+): string =>
+  `${
+    fullAccess
+      ? envGrant
+        ? FULL_ACCESS_ENV_NOTE
+        : FULL_ACCESS_NOTE
+      : autoGrant
+        ? AUTO_NOTE
+        : ASK_NOTE
+  }${TOOLS_KEY}${toolsKey}`
 
 /** The kept agent was launched with other MCP servers than this launch's (or by a build that
  *  didn't say), so only a fresh agent has this launch's tools. */
@@ -78,15 +95,23 @@ export async function keptAcpLaunchPermission(
   acquire: { permissionMode?: AgentChatPermissionChoice },
   readCommandLine = (pid: number) => readProcessCommandLine(pid, process.platform)
 ) {
+  const note = relayed?.child.attachResult?.launchNote
+  const access = note?.split(TOOLS_KEY)[0]
+  if (relayed?.reattached && spec.sessionAutoPermission !== undefined && access === AUTO_NOTE) {
+    return acpLaunchPermission(spec, false, 'auto')
+  }
   const kept = relayed?.reattached
-    ? await keptLaunchFullAccess(
-        spec,
-        relayed.child.pid,
-        relayed.child.attachResult?.launchNote,
-        readCommandLine
-      )
+    ? await keptLaunchFullAccess(spec, relayed.child.pid, note, readCommandLine)
     : null
   const permission = acquire.permissionMode
+  if (
+    relayed?.reattached &&
+    spec.sessionAutoPermission !== undefined &&
+    kept === false &&
+    permission === 'auto'
+  ) {
+    return acpLaunchPermission(spec, false, 'ask')
+  }
   const downgraded =
     permission === 'own' || (permission === 'full-access' && spec.fullAccessEnv !== undefined)
       ? 'ask'

@@ -1,3 +1,4 @@
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
 import { assertAcpFullAccessAllowed } from '../launch/acp-launch-invocation'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
@@ -73,15 +74,18 @@ export function acpKeptLaunchStale(
 }
 
 export function acpRelayLaunchIdentity(
-  spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv'>,
+  spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv' | 'sessionAutoPermission'>,
   launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey'>,
-  launchAccountKey?: string
+  launchAccountKey?: string,
+  permissionMode?: AgentChatPermissionChoice
 ): { markers: ProviderRelayWorkMarkers; note: string } {
   const envGrant = launch.fullAccess && spec.fullAccessEnv !== undefined
+  const autoGrant =
+    !launch.fullAccess && spec.sessionAutoPermission !== undefined && permissionMode === 'auto'
   return {
-    markers: acpRelayWorkMarkers(spec.agent, envGrant),
+    markers: acpRelayWorkMarkers(spec.agent, envGrant, autoGrant),
     note: withAccountNote(
-      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant),
+      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant, autoGrant),
       launchAccountKey
     )
   }
@@ -100,6 +104,7 @@ export async function launchRelayedAcpAgent(
     abandoned: () => boolean
     assertRestart?: () => void
     launchAccountKey?: string
+    permissionMode?: AgentChatPermissionChoice
   },
   /** `resume`: the session the chat reopens; a kept agent running another one can't carry on. */
   launch: Pick<
@@ -140,7 +145,12 @@ export async function launchRelayedAcpAgent(
     Boolean(spec.dialect.childSessionStop),
     spec.dialect.messageRowId
   )
-  const { markers, note } = acpRelayLaunchIdentity(spec, launch, input.launchAccountKey)
+  const { markers, note } = acpRelayLaunchIdentity(
+    spec,
+    launch,
+    input.launchAccountKey,
+    input.permissionMode
+  )
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,
     markers: { ...markers, ackFloor, continuation },
