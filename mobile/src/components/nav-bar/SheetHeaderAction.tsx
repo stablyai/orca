@@ -12,7 +12,7 @@ import { ControlSwap, SwapFace } from '../motion/ControlSwap'
 import { MotionView } from '../motion/css-transition'
 import { NAV_BAR_BUTTON_SIZE } from './NavBarButton'
 
-const SYMBOLS = {
+export const SHEET_SYMBOLS = {
   close: X,
   back: ChevronLeft,
   reset: RotateCcw,
@@ -26,7 +26,7 @@ export type SheetTextAction = {
   disabled?: boolean
   busy?: boolean
   /** Drawn as iOS draws it, on a round button; the label is then only spoken. */
-  symbol?: keyof typeof SYMBOLS
+  symbol?: keyof typeof SHEET_SYMBOLS
 }
 
 /** One side's action: a round button when it has a symbol, else its word. */
@@ -40,7 +40,7 @@ function SymbolAction({ action }: { action: SheetTextAction }) {
   const styles = useThemedStyles(sheetHeaderActionStylesSheet)
   const reduceMotion = useReduceMotion()
   const commits = action.symbol === 'check' || action.symbol === 'send'
-  const Icon = SYMBOLS[action.symbol ?? 'check']
+  const Icon = SHEET_SYMBOLS[action.symbol ?? 'check']
   return (
     <Pressable
       {...(action.symbol === 'back' && MOVES_ON)}

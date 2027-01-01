@@ -35,7 +35,7 @@ export type MobileRichMarkdownEditorProps = {
   onChange: (content: string) => void
   onFormatStateChange?: (state: MobileRichMarkdownFormatState) => void
   onOpenLink: (url: string) => void
-  onOpenFile?: (pathText: string) => void
+  onOpenFile?: (pathText: string, anchor?: string) => void
 }
 
 /** How a host delivers a command into whatever surface renders the editor document. */

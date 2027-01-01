@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { uncodedFailureToastText } from '@/runtime/errors/ipc-error'
 import type { Worktree } from '#shared/worktree/types'
 import { toWorktreeRemovalTarget } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
@@ -44,13 +45,13 @@ export function runDialogForceDelete(args: {
     .then((result) => {
       if (!result.ok) {
         toast.error(
-          translate(
-            'auto.components.sidebar.DeleteWorktreeDialog.42e610d6cf',
-            'Force delete failed'
-          ),
-          {
-            description: result.error
-          }
+          ...uncodedFailureToastText(
+            translate(
+              'auto.components.sidebar.DeleteWorktreeDialog.42e610d6cf',
+              'Force delete failed'
+            ),
+            result.error
+          )
         )
         return
       }

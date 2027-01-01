@@ -155,7 +155,8 @@ export class RuntimeGitHubReviewMutationCommands {
     prNumber: number,
     method?: 'merge' | 'squash' | 'rebase',
     prRepo?: GitHubOwnerRepo | null,
-    expectedHeadSha?: string | null
+    expectedHeadSha?: string | null,
+    expectedBaseRefName?: string | null
   ): Promise<Awaited<ReturnType<typeof mergePR>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return mergePR(
@@ -164,7 +165,7 @@ export class RuntimeGitHubReviewMutationCommands {
       method,
       getRepoRoutingConnectionId(repo),
       prRepo ?? null,
-      expectedHeadSha ?? null,
+      { headSha: expectedHeadSha, baseRefName: expectedBaseRefName },
       ...this.deps.getLocalGitArgs(repo)
     )
   }

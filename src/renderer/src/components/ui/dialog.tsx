@@ -15,6 +15,7 @@ import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-sco
 import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { Button } from '@/components/ui/button'
+import { ignoreRepeatedClick } from './held-key-guard'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -222,6 +223,15 @@ function DialogContent({
         {...props}
         {...initialFocusRingHandlers}
         ref={contentRef}
+        onMouseDownCapture={(event) => {
+          props.onMouseDownCapture?.(event)
+          // Destructive only: a press on Cancel must move the focus there, or Enter gives the other answer.
+          ignoreRepeatedClick(event, true)
+        }}
+        onClickCapture={(event) => {
+          props.onClickCapture?.(event)
+          ignoreRepeatedClick(event, initialFocus === undefined)
+        }}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
           if (event.defaultPrevented || !initialFocus || !(event.target instanceof HTMLElement)) {

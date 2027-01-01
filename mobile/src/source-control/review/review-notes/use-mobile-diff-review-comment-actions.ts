@@ -85,23 +85,26 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
   })
 
   const openComposer = useCallback(
-    (lineNumber: number) =>
-      openNewNoteSheet({
-        kind: 'composer',
-        composer: { mode: 'create', lineNumber, noteId: newMobileDiffCommentId() }
-      }),
-    [openNewNoteSheet]
+    (lineNumber: number) => {
+      if (currentItem) {
+        openNewNoteSheet({
+          kind: 'composer',
+          composer: {
+            mode: 'create',
+            item: currentItem,
+            lineNumber,
+            noteId: newMobileDiffCommentId()
+          }
+        })
+      }
+    },
+    [currentItem, openNewNoteSheet]
   )
 
   const closeComposer = useCallback(() => closeSheet('composer'), [closeSheet])
 
   const saveComposer = useCallback(async () => {
-    if (
-      sheet?.kind !== 'composer' ||
-      !currentItem ||
-      screenState.kind !== 'ready' ||
-      currentItem.scope === 'commit'
-    ) {
+    if (sheet?.kind !== 'composer' || screenState.kind !== 'ready') {
       return
     }
     const { composer } = sheet
@@ -120,20 +123,25 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
       closeSheet('composer', sheet)
       return
     }
+    const item = currentItem?.key === composer.item.key ? currentItem : composer.item
+    if (item.scope === 'commit') {
+      return
+    }
     triggerSelection()
     const saved = await saveNewMobileDiffComment(
       screenState.comments,
       {
         id: composer.noteId,
         worktreeId,
-        filePath: currentItem.filePath,
-        oldPath: currentItem.oldPath,
+        filePath: item.filePath,
+        oldPath: item.oldPath,
         lineNumber: composer.lineNumber,
         body: composerBody,
         createdAt: now,
-        scope: currentItem.scope,
-        diffIdentity: currentItem.diffIdentity,
-        unstagedDiffContentId: readUnstagedDiffContentId?.()
+        scope: item.scope,
+        diffIdentity: item.diffIdentity,
+        unstagedDiffContentId:
+          item.key === currentItem?.key ? readUnstagedDiffContentId?.() : undefined
       },
       saveReviewNotes
     )
