@@ -221,8 +221,9 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       ctx
     ): Promise<RpcResultByMethod['accounts.antigravityChatSignInStart']> => {
       const owner = signInOwner(ctx)
-      // Adding an account replaces agy's login, so the one it has is saved first, without an email
-      // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
+      // Adding an account replaces agy's login, so the one it has is saved first unless the user
+      // removed it, without an email when Google won't name it; a failed save refuses the sign-in
+      // rather than lose that login.
       const host = agySignInHost(ctx.runtime, intent)
       if (intent !== 'changeAccount') {
         return chatSignIn.startAntigravityChatSignIn(host, owner, intent, signInAgain)
@@ -232,7 +233,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       const cur = held.currentAccount
       const expired = Boolean(cur && antigravityLoginIsDead(cur))
       if (cur && !expired) {
-        held = await accounts.addCurrentAccount({ keepUnidentified: true })
+        held = await accounts.addCurrentAccount({ keepUnidentified: true, skipRemoved: true })
       }
       const replacing =
         cur && held.activeAccountId && held.activeAccountId === held.selectedAccountId
