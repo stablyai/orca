@@ -6,7 +6,7 @@ import { recoverMobileRelayPairing } from './mobile-relay-pairing-recovery'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, NativeModules: {} }))
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }))
-vi.mock('expo-secure-store', () => ({}))
+vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1 }))
 
 const CREATED_AT = 1_700_000_000_000
 const ABANDON_GRACE_MS = 10 * 60 * 1000
