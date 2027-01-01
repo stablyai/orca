@@ -1,6 +1,7 @@
 import { app, powerMonitor } from 'electron'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BACKEND_DRIVE_MOUNTED_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL
@@ -21,6 +22,7 @@ import {
   getSystemPowerState,
   subscribeSystemPowerLifecycle
 } from '../../power/system-power-lifecycle'
+import { onMacDriveMounted } from './mac-drive-mounts'
 
 export const backgroundRunAwake = createBackendBackgroundRunHold(holdDesktopForBackgroundRun)
 
@@ -92,6 +94,7 @@ export function forwardSystemPowerSignalsToBackend(
     },
     onResume: () => notify(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL)
   })
+  const stopMounts = onMacDriveMounted(() => notify(BACKEND_DRIVE_MOUNTED_NOTIFY_CHANNEL))
   const connectionChanged = (state: ReturnType<BackendSupervisor['getConnectionState']>): void => {
     connected = state.connected
     last = undefined
@@ -131,6 +134,7 @@ export function forwardSystemPowerSignalsToBackend(
     powerMonitor.off('resume', back)
     powerMonitor.off('unlock-screen', unlock)
     unsubscribe()
+    stopMounts()
     stopConnection()
     stopPolicy()
     backgroundRunAwake.disconnect()
