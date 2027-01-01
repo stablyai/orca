@@ -87,6 +87,22 @@ class BotGitHub {
     return this.deps.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) === true
   }
 
+  /** Before the cloud has answered, a connected account still counts; only its clear no ends that. */
+  private mayUseConnected(): boolean {
+    return this.isOn() || this.deps.cloudFeatures() === null
+  }
+
+  /** Whether any chat here may start with something of this; true where the accounts can't be read. */
+  async mayChangeChats(): Promise<boolean> {
+    if (this.isOn() || !this.mayUseConnected()) {
+      return this.isOn()
+    }
+    return await this.accounts.byBot().then(
+      (accounts) => accounts.size > 0,
+      () => true
+    )
+  }
+
   mayWorkAsApp(bot: Pick<Bot, 'id'>): boolean {
     return mayWorkAsApp(this.deps, bot.id)
   }
@@ -108,7 +124,8 @@ class BotGitHub {
     taskOver = false
   ): Promise<BotGitHubSignIn> {
     // After a worker's task the chat is its person's, who has their own.
-    const connected = this.isOn() && !taskOver ? await this.accounts.signIn(bot.id) : null
+    const connected =
+      this.mayUseConnected() && !taskOver ? await this.accounts.signIn(bot.id) : null
     return connected
       ? connectedAnswer(connected)
       : await this.signIns.signIn(bot, repository, taskOver)
