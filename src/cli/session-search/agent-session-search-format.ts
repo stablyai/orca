@@ -6,6 +6,7 @@ import type {
   AiVaultSearchStatus
 } from '#shared/ai-vault/search/ai-vault-search-types'
 import { aiVaultResumeUsesOldFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
+import { aiVaultSessionLogFilePath } from '#shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
@@ -37,7 +38,13 @@ function formatHit(hit: AiVaultSearchHit): string {
           `    no resume command: this chat's folder ${oneLine(hit.cwd ?? '')} may have moved to a Windows drive`
         ]
       : []
-  const source = hit.source.filePath ? [`    source: ${oneLine(hit.source.filePath)}`] : []
+  const { filePath } = hit.source
+  // Some agents index a metadata file, so name the transcript beside it when there is one.
+  const source = filePath
+    ? [
+        `    source: ${oneLine(aiVaultSessionLogFilePath({ agent: hit.agent, filePath }) ?? filePath)}`
+      ]
+    : []
   return [header, evidence, ...resume, ...source].join('\n')
 }
 
