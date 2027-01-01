@@ -21,9 +21,8 @@ const NAME_ONE =
   'The bot signs in to GitHub for one repository at a time. Run this in its folder, or put GH_REPO=owner/name before the command.'
 
 export type BotGitHubSignInDeps = {
-  cloudFeatures: () => Promise<ReadonlySet<string> | null>
-  /** Known to be off, without asking anybody. */
-  isOff: () => boolean
+  /** As last heard, without asking: a bot on GitHub's connector keeps the connection that says it. */
+  cloudFeatures: () => ReadonlySet<string> | null
   account: () => string | null
   onTeam: (botId: string) => boolean
   ask: (botId: string, repository: string) => Promise<BotSlackResult<CloudSignIn>>
@@ -33,18 +32,17 @@ export type BotGitHubSignInDeps = {
 
 /** Only a gh known to be signed out or missing counts: an unclear answer changes nothing. */
 export async function botWorksAsApp(
-  deps: Pick<BotGitHubSignInDeps, 'cloudFeatures' | 'isOff' | 'onTeam' | 'ghSignIn'>,
+  deps: Pick<BotGitHubSignInDeps, 'cloudFeatures' | 'onTeam' | 'ghSignIn'>,
   botId: string
 ): Promise<boolean> {
-  if (deps.isOff() || deps.onTeam(botId)) {
+  if (
+    deps.cloudFeatures()?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) !== true ||
+    deps.onTeam(botId)
+  ) {
     return false
   }
   const gh = await (deps.ghSignIn ?? readGhSignIn)()
-  return (
-    (gh === 'signed-out' || gh === 'missing') &&
-    // Last: a host without connectors has to connect to hear it.
-    (await deps.cloudFeatures())?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) === true
-  )
+  return gh === 'signed-out' || gh === 'missing'
 }
 
 export class BotGitHubSignIns {

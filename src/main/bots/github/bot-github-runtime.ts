@@ -5,8 +5,6 @@ import * as z from 'zod'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Bot } from '#shared/bot-types'
 import type { BotGitHubSignIn, GitHubAppUser } from '#shared/bots/connectors/bot-github-sign-in'
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { withBotsCloudClient } from '../../connector-cloud/bots-cloud-client'
@@ -17,14 +15,10 @@ import { prepareBotGitHubStandIn, putInPlace } from './bot-github-stand-in'
 
 type HostBots = {
   records: Pick<BotController, 'shareRoles'>
-  getConnectorCloud: () => Pick<
-    ConnectorCloud,
-    'cloudFeatures' | 'signedInAccount' | 'call' | 'withConnection'
-  > | null
+  getConnectorCloud: () => Pick<ConnectorCloud, 'cloudFeatures' | 'signedInAccount' | 'call'> | null
 }
 
 const LOOKUP_TIMEOUT_MS = 3_000
-const ASK_AGAIN_MS = 5 * 60_000
 // Any of these of the chat's own may be a gh that is signed in, which the computer's doesn't say.
 const GH_SETTINGS = ['GH_CONFIG_DIR', 'XDG_CONFIG_HOME', 'HOME']
 const AppUser = lazyZodSchema(() =>
@@ -45,22 +39,10 @@ export function botGitHubOf(bots: HostBots): BotGitHub {
 class BotGitHub {
   private readonly deps: BotGitHubSignInDeps
   private readonly signIns: BotGitHubSignIns
-  private asked: {
-    account: string
-    at: number
-    features: Promise<ReadonlySet<string> | null>
-  } | null = null
 
   constructor(private readonly bots: HostBots) {
     this.deps = {
-      cloudFeatures: () => this.cloudFeatures(),
-      isOff: () => {
-        const cloud = bots.getConnectorCloud()
-        const known = cloud?.cloudFeatures()
-        return (
-          !cloud?.signedInAccount() || known?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) === false
-        )
-      },
+      cloudFeatures: () => bots.getConnectorCloud()?.cloudFeatures() ?? null,
       account: () => bots.getConnectorCloud()?.signedInAccount() ?? null,
       onTeam: (botId) => bots.records.shareRoles.teamOf(botId) !== undefined,
       ask: (botId, repository) =>
@@ -69,29 +51,6 @@ class BotGitHub {
         )
     }
     this.signIns = new BotGitHubSignIns(this.deps)
-  }
-
-  /** What the cloud offers this account. A host whose bots have no connector holds no connection to
-   *  hear it, so it asks once and keeps the answer a while, a missing one too. */
-  private async cloudFeatures(): Promise<ReadonlySet<string> | null> {
-    const cloud = this.bots.getConnectorCloud()
-    const account = cloud?.signedInAccount()
-    if (!cloud || !account) {
-      return null
-    }
-    const known = cloud.cloudFeatures()
-    if (known) {
-      return known
-    }
-    if (this.asked?.account !== account || Date.now() - this.asked.at > ASK_AGAIN_MS) {
-      const features = withTimeout(
-        cloud.withConnection(async () => cloud.cloudFeatures()),
-        LOOKUP_TIMEOUT_MS,
-        null
-      ).catch(() => null)
-      this.asked = { account, at: Date.now(), features }
-    }
-    return await this.asked.features
   }
 
   signIn(bot: Pick<Bot, 'id'>, repository: string | null): Promise<BotGitHubSignIn> {
