@@ -25,12 +25,12 @@ import { selectOrcadSlotRuntimeCommand } from '../install/orcad-remote-runtime'
 import {
   parseOrcadReadinessWaitOutput,
   readOrcadReadinessNowCommand
-} from '../install/orcad-remote-readiness-wait'
+} from '../install/launch/orcad-remote-readiness-wait'
 import {
   execOrcadRemote,
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
-import { refreshManagedOrcadSshAuthSock } from '../install/orcad-ssh-auth-sock'
+import { refreshManagedOrcadSshAuthSock } from '../install/launch/orcad-ssh-auth-sock'
 import { orcadBoundPort } from '../install/orcad-endpoint-port'
 export { orcadBoundPort } from '../install/orcad-endpoint-port'
 import {

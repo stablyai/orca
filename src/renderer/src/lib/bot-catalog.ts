@@ -51,7 +51,7 @@ import {
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
 import { canTakeTask } from './bot-host-views'
-import { withKeptBotHomes } from './bot-host-kept-homes'
+import { withKeptBotHomes } from './bots/hosts/bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
   beginBotHostUpdate,
@@ -73,6 +73,7 @@ import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/works
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export {
+  chatOpenedByBot,
   openBotChat,
   openBotHome,
   openBotHomeTab,

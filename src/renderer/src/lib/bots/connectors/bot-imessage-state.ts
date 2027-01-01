@@ -1,6 +1,6 @@
 import type { IMessageCard } from '#shared/connector-imessage-contract'
 import { connectorHostCall } from '../../bot-connector-host-calls'
-import { createConnectorHostState } from '../../connector-host-state'
+import { createConnectorHostState } from './connector-host-state'
 
 export const imessageState = createConnectorHostState<IMessageCard | null>({
   loading: null,
