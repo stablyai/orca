@@ -78,9 +78,8 @@ export type BotControllerDependencies = {
   botAgentChanged?: (bot: Bot) => void
   /** Writes down that its chat app logins go; while the bot is being deleted, no new one is let in. */
   forgetLogins?: (botId: string) => Promise<void>
-  /** Installs a chat kept for a bot that moved here; drops the files of every chat but `left`. */
-  installArrivedChat?: (chat: ChatMoveCreateParams, worktree: string) => Promise<void>
-  dropOtherArrivedChats?: (moveId: string, left: ChatMoveCreateParams[]) => Promise<void>
+  /** Installs a chat of a bot that moved here from its kept file. */
+  installArrivedChat?: (chat: ChatMoveCreateParams, file: string, worktree: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */
   leaveBotGroups?: (botId: string) => Promise<void>
   botsRoot: () => string

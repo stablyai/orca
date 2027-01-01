@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { constants, copyFile, mkdir, open, readdir, rename, rm } from 'node:fs/promises'
+import { constants, copyFile, mkdir, open, readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { CHAT_MOVE_CHUNK, ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
@@ -173,52 +173,27 @@ export function importChatFile<T>(root: string, file: ChatMoveFile, run: () => P
   return holdTransfer(path, () => run().finally(() => removeTransfer(path)))
 }
 
-// One folder per bot move, apart from the transfers, whose clean-up takes every file a restart left.
-const keptFolder = (root: string, botMove: string) =>
-  join(root, 'chat-arrivals', ChatMoveFile.shape.id.parse(botMove))
-const keptPath = (root: string, botMove: string, { id }: Pick<ChatMoveFile, 'id'>) =>
-  join(keptFolder(root, botMove), ChatMoveFile.shape.id.parse(id))
-
-/** Keeps a received chat that can be installed until it is, also through a restart. */
-export async function keepChatFile(
+/** Copies a received chat that can be installed to `to`, whole and on disk. */
+export async function takeChatFile(
   database: Pick<JournalSqlDatabase, 'stateDirectory' | 'checkReceivedChat'>,
-  botMove: string,
-  chat: Omit<ReceivedChat, 'path'>
+  chat: Omit<ReceivedChat, 'path'>,
+  to: string
 ): Promise<void> {
-  const root = database.stateDirectory
-  const path = chatMovePath(root, chat.file, 'in')
+  const path = chatMovePath(database.stateDirectory, chat.file, 'in')
   await holdTransfer(path, async () => {
     await database.checkReceivedChat({ ...chat, path })
-    await mkdir(keptFolder(root, botMove), { recursive: true, mode: 0o700 })
-    await rename(path, keptPath(root, botMove, chat.file))
+    await mkdir(dirname(to), { recursive: true, mode: 0o700 })
+    await copyFile(path, to, constants.COPYFILE_FICLONE)
+    const copy = await open(to, 'r+')
+    await copy.sync().finally(() => copy.close())
   })
 }
 
-/** Lends an import a copy, so a failed one can be tried again. */
-export async function lendKeptChatFile(root: string, botMove: string, file: ChatMoveFile) {
+/** Lends an import a copy of `from`, so a failed one can be tried again. */
+export async function lendChatFile(root: string, file: ChatMoveFile, from: string): Promise<void> {
   const path = chatMovePath(root, file, 'in')
   await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-  await holdTransfer(path, () =>
-    copyFile(keptPath(root, botMove, file), path, constants.COPYFILE_FICLONE)
-  )
-}
-
-/** Removes every file of this bot move but those of `chats`, also one a stop left unnamed. */
-export async function dropOtherChatFiles(
-  root: string,
-  botMove: string,
-  chats: readonly { file: ChatMoveFile }[]
-): Promise<void> {
-  const folder = keptFolder(root, botMove)
-  const wanted = new Set(chats.map(({ file }) => file.id))
-  if (wanted.size === 0) {
-    return rm(folder, { recursive: true, force: true })
-  }
-  for (const name of await readdir(folder).catch(() => [])) {
-    if (!wanted.has(name)) {
-      await rm(join(folder, name), { force: true })
-    }
-  }
+  await holdTransfer(path, () => copyFile(from, path, constants.COPYFILE_FICLONE))
 }
 
 async function appendChunk(path: string, file: ChatMoveFile, offset: number, bytes: Buffer) {

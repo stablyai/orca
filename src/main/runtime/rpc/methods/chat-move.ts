@@ -228,15 +228,17 @@ async function runStep(
       await keepBotChat(ctx, host, step)
       return { identity, answer: 'absent' }
     }
-    const live = !botMove || (await ctx.runtime.parts.bots.records.arrivals.settled(botMove))
+    // A bot's chat is here only with its bot; until then the old computer keeps it and asks again.
+    if (botMove && !(await ctx.runtime.parts.bots.records.arrivals.settled(botMove))) {
+      return { identity, answer: 'absent' }
+    }
     const answer =
       step.action === 'create'
         ? await create(ctx, host, step)
         : await targetAnswer(host, identity, step.action)
     const moved =
       answer === 'arrived' && host.deps.store.getRecord(identity.targetSessionId)?.movedFrom
-    // A bot's chat rests until the whole bot is live here.
-    if (!moved || !live) {
+    if (!moved) {
       return { identity, answer }
     }
     await pointOldCopies(ctx, host, identity)
