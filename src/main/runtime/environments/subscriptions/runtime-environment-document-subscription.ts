@@ -1,4 +1,3 @@
-import { receiptFeed } from '../status/receipt-feed'
 import {
   assertUniqueSubscriptionId,
   runtimeEnvironmentSubscriptionId,
@@ -12,7 +11,7 @@ import type { DocumentDeliveryEndpoint } from '#shared/backend/document-delivery
 import { getRuntimeEnvironmentTransportGeneration } from '../connections/runtime-environment-transport-generation'
 import { subscribeRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
 import { registerDocumentClientEventsStream } from './shared-runtime-client-events'
-import { scopeSharedHostWindowResponse } from '../shared-host-folder-scope'
+import { deliverToWindow, type WindowStream } from './runtime-environment-window-delivery'
 import {
   parseRelayedWslHostEnvironmentId,
   relayedWslExecutionHost
@@ -94,6 +93,15 @@ export async function subscribeRuntimeEnvironmentForDocument(
       args.method === 'runtime.clientEvents.subscribe' && !relayed
         ? registerDocumentClientEventsStream(environment.id, transportGeneration)
         : undefined
+    const stream: WindowStream = {
+      document,
+      subscriptionId,
+      environmentId: environment.id,
+      args,
+      associationObserver,
+      sharedClientEvents,
+      recordLayoutFrame: relayed ? undefined : recordLayoutFrame
+    }
     let rendererGone = document.isGone()
     let subscription: RemoteRuntimeTransportSubscription | null = null
     const disposeRendererLifetime = (): void => {
@@ -152,47 +160,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
               return
             }
             if (transportIsCurrent() && !document.isGone()) {
-              const windowPayload =
-                payload.type === 'response'
-                  ? {
-                      ...payload,
-                      response: scopeSharedHostWindowResponse(
-                        args.selector,
-                        args.method,
-                        payload.response
-                      )
-                    }
-                  : payload
-              const result =
-                payload.type === 'response' && payload.response.ok && payload.response.result
-              if (
-                sharedClientEvents &&
-                result &&
-                typeof result === 'object' &&
-                'type' in result &&
-                result.type === 'agentCliUpdateFinished'
-              ) {
-                receiptFeed.finished?.(environment.id)
-              }
-              document.send('runtimeEnvironments:subscriptionEvent', {
-                subscriptionId,
-                ...windowPayload
-              })
-              // Main-side observers stay on raw host responses.
-              if (payload.type === 'response' && payload.response.ok) {
-                try {
-                  associationObserver?.observe(payload.response.result)
-                } catch (error) {
-                  console.warn('[ai-vault] association observation failed', error)
-                }
-              }
-              // After the send, so recording never delays or changes what the window gets.
-              if (payload.type === 'response') {
-                sharedClientEvents?.onResponse(payload.response)
-                if (!relayed) {
-                  recordLayoutFrame(environment.id, args.method, payload.response)
-                }
-              }
+              deliverToWindow(stream, payload)
             }
           },
           onClose: () => {
