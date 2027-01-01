@@ -20312,6 +20312,7 @@
           "8b87612461": "All unsent notes"
         },
         "diffCommentSaveFailed": "Failed to save comment",
+        "diffCommentDeleteFailed": "Failed to delete note.",
         "DiffSectionBody": {
           "35d6afb5be": "Binary file changed",
           "cef4cf0ff5": "Retry",
