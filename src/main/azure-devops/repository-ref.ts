@@ -53,6 +53,15 @@ function joinUrl(origin: string, segments: readonly string[]): string {
   return path ? `${origin.replace(/\/+$/, '')}/${path}` : origin.replace(/\/+$/, '')
 }
 
+// Azure DevOps limited-refs clone URLs insert /_full/<repo> or /_optimized/<repo>.
+function repositoryAt(parts: readonly string[], index: number): string | undefined {
+  const segment = parts[index]
+  if (segment && /^_(?:full|optimized)$/i.test(segment) && parts.length > index + 1) {
+    return parts.length === index + 2 ? parts[index + 1] : undefined
+  }
+  return segment
+}
+
 function parseGitHttpPath(
   parts: readonly string[]
 ): { prefix: string[]; project: string; repository: string } | null {
@@ -61,7 +70,7 @@ function parseGitHttpPath(
     return null
   }
   const project = parts[gitIndex - 1]
-  const repository = parts[gitIndex + 1]
+  const repository = repositoryAt(parts, gitIndex + 1)
   if (!project || !repository) {
     return null
   }
@@ -74,10 +83,11 @@ function parseGitHttpPath(
 
 // Azure's cloud clone URLs omit the project when the repository has the same name.
 function restoreOmittedProject(parts: string[], projectIndex: number): string[] {
-  const repository = parts[projectIndex + 1]
-  return repository && parts[projectIndex].toLowerCase() === '_git'
-    ? parts.toSpliced(projectIndex, 0, repository)
-    : parts
+  if (parts[projectIndex]?.toLowerCase() !== '_git') {
+    return parts
+  }
+  const repository = repositoryAt(parts, projectIndex + 1)
+  return repository ? parts.toSpliced(projectIndex, 0, repository) : parts
 }
 
 function makeCloudRef(
@@ -156,7 +166,8 @@ function parseCloudSshPathParts(rawPath: string): AzureDevOpsCloudSshPath | null
   if (parts.length < 4 || parts[0].toLowerCase() !== 'v3') {
     return null
   }
-  const [, organization, project, repository] = parts
+  const [, organization, project] = parts
+  const repository = repositoryAt(parts, 3)
   if (!organization || !project || !repository) {
     return null
   }
