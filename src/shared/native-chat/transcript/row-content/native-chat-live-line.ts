@@ -91,17 +91,22 @@ export function nativeChatUnansweredPrompt<
 export function nativeChatLiveTurnAnswered(
   rows: readonly Pick<NativeChatMessage, 'role'>[],
   key: string | undefined,
-  turnKeys: readonly (string | undefined)[],
-  /** A reply that takes no row yet (`nativeChatHeldReply`) has answered nothing. */
-  heldReply = -1
+  turnKeys: readonly (string | undefined)[]
 ): boolean {
-  return (
-    key !== undefined &&
-    rows.some(
-      (row, at) =>
-        at !== heldReply && turnKeys[at] === key && NATIVE_CHAT_OUTPUT_ROLES.has(row.role)
-    )
-  )
+  return nativeChatLiveTurnOutput(rows, key, turnKeys).first !== -1
+}
+
+/** Where the live turn's output starts and ends, or -1: a reply still held back is no answer only
+ *  while it is both. */
+export function nativeChatLiveTurnOutput(
+  rows: readonly Pick<NativeChatMessage, 'role'>[],
+  key: string | undefined,
+  turnKeys: readonly (string | undefined)[]
+): { first: number; last: number } {
+  const isOutput = (row: Pick<NativeChatMessage, 'role'>, at: number): boolean =>
+    turnKeys[at] === key && NATIVE_CHAT_OUTPUT_ROLES.has(row.role)
+  const first = key === undefined ? -1 : rows.findIndex(isOutput)
+  return { first, last: first === -1 ? -1 : rows.findLastIndex(isOutput) }
 }
 
 function skipsUnansweredPrompt(row: Pick<NativeChatMessage, 'role' | 'unsent' | 'pendingSend'>) {

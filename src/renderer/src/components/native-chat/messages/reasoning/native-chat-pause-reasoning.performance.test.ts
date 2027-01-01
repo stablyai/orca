@@ -6,8 +6,16 @@ import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { nativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
-import { nativeChatPauseReasoning } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
+import {
+  nativeChatPauseReasoning,
+  nativeChatReasoningDisclosureKey
+} from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { useNativeChatTranscriptTail } from '../../conversation/slots/native-chat-transcript-tail-row'
+import { NativeChatToolRun } from '../../tools/runs/NativeChatToolRun'
+import {
+  NativeChatDisclosureContext,
+  type NativeChatDisclosureStore
+} from '../disclosure/native-chat-disclosure-store'
 import { NativeChatTurnActivityLine } from './NativeChatTurnActivityLine'
 
 afterEach(() => {
@@ -53,67 +61,128 @@ it.each([300, 3_000])('joins no earlier words of %i pieces while closed', (piece
   expect(joined).toBeGreaterThan(words.length)
 })
 
+/** Counts each row read by position, as any scan of the list does. */
+function countReads(rows: NativeChatMessage[], reads: { count: number }): NativeChatMessage[] {
+  return new Proxy(rows, {
+    get(target, key, receiver) {
+      reads.count += typeof key === 'string' && /^\d+$/.test(key) ? 1 : 0
+      return Reflect.get(target, key, receiver)
+    }
+  })
+}
+
+const row = (
+  id: string,
+  role: NativeChatMessage['role'],
+  text: string,
+  state: 'running' | 'completed' = 'completed'
+): NativeChatMessage => ({
+  id,
+  role,
+  blocks: [{ type: 'text', text }],
+  timestamp: 1,
+  source: 'transcript',
+  state,
+  journalRevision: 1
+})
+const history = (count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    row(`row-${index}`, index === count - 1 || index % 2 === 0 ? 'user' : 'assistant', 'Words.')
+  )
+const thoughts = (count: number) => [
+  row('earlier', 'assistant', 'Words.'),
+  row('ask', 'user', 'Words.'),
+  ...Array.from({ length: count - 1 }, (_, index) => row(`row-${index}`, 'reasoning', 'Words.'))
+]
+const FENCE = ['`', '``', '```', '```ts', '```ts\n', '```ts\na', '```ts\nab', '```ts\nab']
 // Each streamed token asks whether the reply draws yet. Asked of every row, a long chat would pay for
 // its whole history on each one.
-it.each([300, 3_000, 30_000])('finds the held reply from the end of %i rows', (count) => {
-  const opening = Array.from({ length: count }, (_, index): NativeChatMessage => ({
-    id: `row-${index}`,
-    role: index === count - 1 || index % 2 === 0 ? 'user' : 'assistant',
-    blocks: [{ type: 'text', text: 'Earlier words.' }],
-    timestamp: index,
-    source: 'transcript',
-    state: 'completed',
-    journalRevision: 1
-  }))
-  const liveTurnKey = opening.at(-1)!.id
-  const turnKeys = [...opening.map(({ id }) => id), liveTurnKey]
-  let rowsRead = 0
-  const streamed = (text: string): readonly NativeChatMessage[] =>
-    new Proxy(
-      [
-        ...opening,
-        {
-          id: 'reply',
-          role: 'assistant',
-          blocks: [{ type: 'text', text }],
-          timestamp: count,
-          source: 'transcript',
-          state: 'running',
-          journalRevision: 1
-        } satisfies NativeChatMessage
-      ],
-      {
-        get(rows, key, receiver) {
-          rowsRead += typeof key === 'string' && /^\d+$/.test(key) ? 1 : 0
-          return Reflect.get(rows, key, receiver)
-        }
-      }
+const CHATS = [
+  { name: 'a held reply after history', before: history, role: 'assistant', tokens: FENCE },
+  { name: 'a thought after thoughts', before: thoughts, role: 'reasoning', tokens: FENCE }
+] as const
+
+it.each(CHATS.flatMap((chat) => [300, 3_000, 30_000].map((count) => ({ ...chat, count }))))(
+  'streams $name over $count rows without reading them',
+  ({ before, role, tokens, count }) => {
+    const earlier = before(count)
+    const liveTurnKey = earlier.findLast((each) => each.role === 'user')!.id
+    const opensAt = earlier.findIndex(({ id }) => id === liveTurnKey)
+    const turnKeys = [...earlier, null].map((each, at) =>
+      each === null || at >= opensAt ? liveTurnKey : each.id
     )
-  const structureMessages = [...streamed('')]
-  const turnStatuses = { active: null, completedByTurn: {} }
-  const view = renderHook(
-    ({ text }) =>
-      useNativeChatTranscriptTail(true, null, {
-        shown: { messages: streamed(text), turnKeys, structureMessages },
-        unresolvedRowIds: undefined,
-        liveTurnKey,
-        deliveryNotices: undefined,
-        inSubagent: false,
-        agent: 'claude',
-        turnStatuses
-      }),
-    { initialProps: { text: '`' } }
+    const live = { count: 0 }
+    const saved = { count: 0 }
+    const streamed = (text: string) => [...earlier, row('reply', role, text, 'running')]
+    const structureMessages = countReads(streamed(''), saved)
+    const turnStatuses = { active: null, completedByTurn: {} }
+    const view = renderHook(
+      ({ text }: { text: string }) =>
+        useNativeChatTranscriptTail(true, null, {
+          shown: { messages: countReads(streamed(text), live), turnKeys, structureMessages },
+          unresolvedRowIds: undefined,
+          liveTurnKey,
+          deliveryNotices: undefined,
+          inSubagent: false,
+          agent: 'claude',
+          turnStatuses
+        }),
+      { initialProps: { text: tokens[0] } }
+    )
+    const held = role === 'assistant'
+    expect(view.result.current).toMatchObject({
+      heldReply: held ? earlier.length : -1,
+      waitingFor: held ? 'Claude' : null
+    })
+    const layoutRead = vi.spyOn(Element.prototype, 'getBoundingClientRect')
+    const timer = vi.spyOn(window, 'setTimeout')
+    const frame = vi.spyOn(window, 'requestAnimationFrame')
+    saved.count = 0
+    const liveReads = tokens.slice(1).map((text) => {
+      live.count = 0
+      view.rerender({ text })
+      return live.count
+    })
+    expect(view.result.current).toMatchObject({ heldReply: -1, waitingFor: null })
+    expect(saved.count).toBe(0)
+    expect(Math.max(...liveReads)).toBeLessThanOrEqual(12)
+    expect(layoutRead).not.toHaveBeenCalled()
+    expect(timer).not.toHaveBeenCalled()
+    expect(frame).not.toHaveBeenCalled()
+  }
+)
+
+it.each([10, 100])('reads no thought of %i settled groups when something else opens', (count) => {
+  const listeners = new Set<() => void>()
+  let thoughtReads = 0
+  const store: NativeChatDisclosureStore = {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    read: (key) => {
+      thoughtReads += key.startsWith(nativeChatReasoningDisclosureKey('')) ? 1 : 0
+      return undefined
+    },
+    write: () => {},
+    toolRunMeasurements: new Map(),
+    reasoningScroll: new Map()
+  }
+  const runs = Array.from({ length: count }, (_, index) =>
+    createElement(NativeChatToolRun, {
+      key: index,
+      blocks: [
+        { type: 'tool-call', name: 'Bash', input: { command: 'ls' }, callId: `${index}` },
+        { type: 'tool-result', output: 'ok', callId: `${index}` }
+      ],
+      expandSignal: false,
+      activeTurnIsWorking: false,
+      disclosureId: `run-${index}`
+    })
   )
-  expect(view.result.current).toMatchObject({ heldReply: count, waitingFor: 'Claude' })
-  const layoutRead = vi.spyOn(Element.prototype, 'getBoundingClientRect')
-  const timer = vi.spyOn(window, 'setTimeout')
-  const frame = vi.spyOn(window, 'requestAnimationFrame')
-  rowsRead = 0
-  const tokens = ['``', '```', '```ts', '```ts\n', '```ts\na']
-  tokens.forEach((text) => view.rerender({ text }))
-  expect(view.result.current).toMatchObject({ heldReply: -1, waitingFor: null })
-  expect(rowsRead / tokens.length).toBeLessThanOrEqual(12)
-  expect(layoutRead).not.toHaveBeenCalled()
-  expect(timer).not.toHaveBeenCalled()
-  expect(frame).not.toHaveBeenCalled()
+  render(createElement(NativeChatDisclosureContext.Provider, { value: store }, runs))
+  expect(listeners.size).toBe(count)
+  thoughtReads = 0
+  listeners.forEach((notify) => notify())
+  expect(thoughtReads).toBe(0)
 })

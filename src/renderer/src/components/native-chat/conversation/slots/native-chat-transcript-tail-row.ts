@@ -11,11 +11,14 @@ import type { NativeChatLiveTail } from '#shared/native-chat/tools/native-chat-l
 import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { NativeChatLiveStep, NativeChatShownPauses } from '../turns/NativeChatLiveClock'
 import {
-  nativeChatLiveTurnAnswered,
+  nativeChatLiveTurnOutput,
   nativeChatUnansweredPrompt
 } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
-import { nativeChatHeldReply } from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import {
+  nativeChatHeldReply,
+  nativeChatHeldReplyCandidate
+} from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { useNativeChatBotAnswers } from '../../messages/rows/native-chat-bot-answer-context'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
@@ -119,10 +122,11 @@ function useNativeChatLiveTurnAnswered(
   liveTurnKey: string | undefined,
   heldReply: number
 ): boolean {
-  return useMemo(
-    () => nativeChatLiveTurnAnswered(savedRows, liveTurnKey, turnKeys, heldReply),
-    [savedRows, turnKeys, liveTurnKey, heldReply]
+  const { first, last } = useMemo(
+    () => nativeChatLiveTurnOutput(savedRows, liveTurnKey, turnKeys),
+    [savedRows, turnKeys, liveTurnKey]
   )
+  return first !== -1 && (first !== heldReply || last !== heldReply)
 }
 
 /** The tail line for the shown rows, and the turns' bars beside it: until the live turn's first output
@@ -144,20 +148,26 @@ export function useNativeChatTranscriptTail(
 ): ReturnType<typeof transcriptTailRow> & { turnBars: TurnStatuses; heldReply: number } {
   const { messages: rows, structureMessages, turnKeys } = input.shown
   const botAnswers = useNativeChatBotAnswers()
+  const savedRows = structureMessages?.length === rows.length ? structureMessages : rows
+  const candidate = useMemo(() => nativeChatHeldReplyCandidate(savedRows), [savedRows])
   // From the streamed rows: saved ones learn only later that its text draws.
-  const heldReply = nativeChatHeldReply(rows, {
-    working: (index) =>
-      isNativeChatRowInLiveWorkingTurn(
-        turnKeys[index],
-        input.liveTurnKey,
-        isWorking,
-        input.unresolvedRowIds?.has(rows[index]!.id)
-      ),
-    botAnswers,
-    untilDrawn: true
-  })
+  const heldReply = nativeChatHeldReply(
+    rows,
+    {
+      working: (index) =>
+        isNativeChatRowInLiveWorkingTurn(
+          turnKeys[index],
+          input.liveTurnKey,
+          isWorking,
+          input.unresolvedRowIds?.has(rows[index]!.id)
+        ),
+      botAnswers,
+      untilDrawn: true
+    },
+    candidate
+  )
   const liveTurnAnswered = useNativeChatLiveTurnAnswered(
-    structureMessages ?? rows,
+    savedRows,
     turnKeys,
     input.liveTurnKey,
     heldReply

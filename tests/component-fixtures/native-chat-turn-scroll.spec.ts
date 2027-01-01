@@ -13,7 +13,7 @@ type Step =
   /** `open`: the reader opens the live Thinking line, whose words must then stay on screen. */
   | { play: 'think'; open?: true }
   | { play: 'quick'; calls?: number }
-  | { play: 'tool' | 'agent' | 'image' | 'open-run' | 'queue' | 'end' }
+  | { play: 'tool' | 'agent' | 'image' | 'open-run' | 'scroll-away' | 'queue' | 'end' }
 
 const PARAGRAPH =
   'The importer reads each row once, checks its columns and writes the result to the new table. '
@@ -41,6 +41,7 @@ const TURN: Step[] = [
   say('```ts\nconst a = 1\n```\n', 5)
 ]
 
+const CODE = '```ts\nconst a = 1\n```\n'
 const think: Step = { play: 'think' }
 const tool: Step = { play: 'tool' }
 const TURNS: Record<string, Step[]> = {
@@ -65,7 +66,16 @@ const TURNS: Record<string, Step[]> = {
   'a silent reply after a call': [tool, say('NO_REPLY', 3)],
   'a silent reply after a thought': [think, say('NO_REPLY', 3)],
   'a queued message below': [think, { play: 'queue' }, tool, think, tool, say('OK.')],
-  'a finished reply held until the fold': [tool, say('OK.'), { play: 'end' }]
+  'a finished reply held until the fold': [tool, say('OK.'), { play: 'end' }],
+  'a call under code, held until the fold': [say(CODE), tool, say('OK.'), { play: 'end' }],
+  'a call under code, read from further up': [
+    say(),
+    say(CODE),
+    tool,
+    say('OK.'),
+    { play: 'scroll-away' },
+    { play: 'end' }
+  ]
 }
 
 /** Plays the turn and lists each time a row on screen moved down from one painted frame to the next. */
@@ -265,6 +275,12 @@ async function playTurn(steps: Step[]): Promise<{
         unsent: true
       })
       show()
+    } else if (played.play === 'scroll-away') {
+      scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: -60, bubbles: true }))
+      scroller.scrollTop -= 60
+      // The reader's own scroll is no jump.
+      before = null
+      tops = null
     } else if (played.play === 'end') {
       isWorking = false
       show()

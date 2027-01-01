@@ -362,22 +362,35 @@ type HeldReplyTurns = {
   untilDrawn?: boolean
 }
 
-/** The reply being written while it may still become the marker, or -1. Anything of the turn's drawn
- *  after it (another reply, a notice) means it ended or may have, so it draws; so does a thought,
- *  unless the reply already is the whole marker. */
-export function nativeChatHeldReply(
-  rows: readonly NativeChatMessage[],
-  { working, botAnswers, untilDrawn = false }: HeldReplyTurns
-): number {
-  const newest = rows.findLastIndex(
-    (row) =>
+/** The newest row that could be a reply still held back, or -1, and whether a thought follows it.
+ *  Reads no reply text, so it holds while one streams. */
+export function nativeChatHeldReplyCandidate(rows: readonly NativeChatMessage[]): {
+  at: number
+  thoughtAfter: boolean
+} {
+  let thoughtAfter = false
+  const at = rows.findLastIndex((row) => {
+    thoughtAfter ||= row.role === 'reasoning'
+    return (
       row.role === 'assistant' ||
       isAgentSessionWakeupBoundary(row) ||
       (row.role !== 'user' &&
         row.role !== 'reasoning' &&
         !isNativeChatOrcaCard(row) &&
         nativeChatRowRendersContent(row.blocks))
-  )
+    )
+  })
+  return { at, thoughtAfter }
+}
+
+/** The reply being written while it may still become the marker, or -1. Anything of the turn's drawn
+ *  after it (another reply, a notice) means it ended or may have, so it draws; so does a thought,
+ *  unless the reply already is the whole marker. */
+export function nativeChatHeldReply(
+  rows: readonly NativeChatMessage[],
+  { working, botAnswers, untilDrawn = false }: HeldReplyTurns,
+  { at: newest, thoughtAfter } = nativeChatHeldReplyCandidate(rows)
+): number {
   if (newest === -1 || !working(newest)) {
     return -1
   }
@@ -387,8 +400,7 @@ export function nativeChatHeldReply(
   if (!nativeChatReplyMayEndQuiet(rows[newest]!, botAnswers)) {
     return -1
   }
-  const ended = rows.slice(newest + 1).some((row) => row.role === 'reasoning')
-  return ended && !drawsOnlyQuietMarker(rows[newest]!) ? -1 : newest
+  return thoughtAfter && !drawsOnlyQuietMarker(rows[newest]!) ? -1 : newest
 }
 
 /** Replies that take no row, so they leave no gap and never split a tool run: the one still held

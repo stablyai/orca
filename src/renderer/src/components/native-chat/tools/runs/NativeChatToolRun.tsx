@@ -2,7 +2,10 @@ import { use, useContext, useMemo, useState } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { nativeChatToolRunDisclosureKey } from '../../messages/disclosure/native-chat-disclosure-keys'
 import { nativeChatReasoningDisclosureKey } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
-import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import {
+  NativeChatDisclosureContext,
+  useNativeChatDisclosure
+} from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
@@ -101,19 +104,21 @@ export function NativeChatToolRun({
 }): React.JSX.Element | null {
   const t = useTranslate()
   // A run that opens on a thought has only that folded thought above its first call.
-  // Padding, which a code block's own margin can't swallow: its gap is then the live line's.
-  const spacing = followsProse && !asides?.before.has(blocks[0]!) ? 'pt-2' : undefined
+  // A working turn pads, which a code block's own margin can't swallow: its gap is then the live line's.
+  const gap = activeTurnIsWorking ? 'pt-2' : 'mt-2'
+  const spacing = followsProse && !asides?.before.has(blocks[0]!) ? gap : undefined
   // Key reader overrides by controlling disclosure state so returning restores them without mid-render store writes.
   const runKey =
     disclosureId === undefined
       ? undefined
       : nativeChatToolRunDisclosureKey(disclosureId, expandSignal, revealedDiff?.requestId)
   // A thought being read under the live line stays in view as the first call folds it into this run.
-  const thought = useNativeChatDisclosure(
-    disclosureId && nativeChatReasoningDisclosureKey(disclosureId),
-    false
+  const disclosures = useContext(NativeChatDisclosureContext)
+  const [readsThought] = useState(
+    () =>
+      disclosureId !== undefined &&
+      disclosures?.read(nativeChatReasoningDisclosureKey(disclosureId)) === true
   )
-  const [readsThought] = useState(thought.open)
   const { open, setOpen, deferToolRunMount } = useNativeChatDisclosure(
     runKey,
     revealedDiff ? true : expandSignal || readsThought
