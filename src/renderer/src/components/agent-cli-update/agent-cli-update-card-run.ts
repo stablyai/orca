@@ -10,7 +10,7 @@ export type RunTarget = {
   from: string
   to: string
 }
-type TargetPhase = 'queued' | 'running' | 'failed' | 'done'
+export type TargetPhase = 'queued' | 'running' | 'failed' | 'done'
 
 /** One CLI on one host. */
 export function agentCliUpdateRowKey({
@@ -30,7 +30,7 @@ export function agentCliUpdateRowsByKey(
   return new Map(rows.map((row) => [agentCliUpdateRowKey(row), row]))
 }
 
-export function rowFor(
+function rowFor(
   target: RunTarget,
   rowsByKey: ReadonlyMap<string, AgentCliUpdateRow>
 ): AgentCliUpdateRow | null {
@@ -44,4 +44,41 @@ export function targetPhase(
 ): TargetPhase {
   const phase = rowFor(target, rowsByKey)?.run?.phase
   return phase === 'queued' || phase === 'running' || phase === 'failed' ? phase : 'done'
+}
+
+/** What the card says about a run: one unfinished CLI keeps it updating, then one failure decides. */
+export function runView(phases: readonly TargetPhase[]): 'updating' | 'failed' | 'done' {
+  if (phases.includes('running') || phases.includes('queued')) {
+    return 'updating'
+  }
+  return phases.includes('failed') ? 'failed' : 'done'
+}
+
+/** The row Try again starts; null when its install turned unwritable since, leaving nothing to retry. */
+export function retryableRow(
+  target: RunTarget,
+  rowsByKey: ReadonlyMap<string, AgentCliUpdateRow>
+): AgentCliUpdateRow | null {
+  const row = rowFor(target, rowsByKey)
+  return row && !row.update?.message ? row : null
+}
+
+/** What a run follows: the versions and host headings its offer showed. */
+export function runTargets(
+  rows: readonly AgentCliUpdateRow[],
+  hostLabels: ReadonlyMap<string, string | null>
+): RunTarget[] {
+  return rows.flatMap((row) =>
+    row.update
+      ? [
+          {
+            hostKey: row.hostKey,
+            hostLabel: hostLabels.get(row.hostKey) ?? null,
+            agent: row.agent,
+            from: row.update.installedVersion,
+            to: row.update.latestVersion
+          }
+        ]
+      : []
+  )
 }

@@ -20,7 +20,9 @@ import {
 import {
   agentCliUpdateRowKey,
   agentCliUpdateRowsByKey,
-  rowFor,
+  retryableRow,
+  runTargets,
+  runView,
   targetPhase,
   type RunTarget
 } from './agent-cli-update-card-run'
@@ -58,14 +60,7 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
   )
   const targets = session?.targets ?? []
   const phases = targets.map((target) => targetPhase(target, rowsByKey))
-  const view =
-    session === null
-      ? 'offer'
-      : phases.includes('running') || phases.includes('queued')
-        ? 'updating'
-        : phases.includes('failed')
-          ? 'failed'
-          : 'done'
+  const view = session === null ? 'offer' : runView(phases)
   const offerRows = rows.filter((row) => row.update !== null)
   const visible = view !== 'offer' || (offerRows.length > 0 && wait === 0)
 
@@ -142,26 +137,13 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
     setClock(next.closedAt)
     setSession({
       shownKeys: offerKeys,
-      targets: startable.flatMap((row) =>
-        row.update
-          ? [
-              {
-                hostKey: row.hostKey,
-                hostLabel: hostLabels.get(row.hostKey) ?? null,
-                agent: row.agent,
-                from: row.update.installedVersion,
-                to: row.update.latestVersion
-              }
-            ]
-          : []
-      )
+      targets: runTargets(startable, hostLabels)
     })
     startable.forEach(runAgentCliUpdateRow)
   }
   const retry = (target: RunTarget): void => {
-    const row = rowFor(target, rowsByKey)
-    // A target whose install turned unwritable since it started has nothing to retry.
-    if (row && !row.update?.message) {
+    const row = retryableRow(target, rowsByKey)
+    if (row) {
       runAgentCliUpdateRow(row)
     }
   }
@@ -232,8 +214,7 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
         failed={phases.filter((phase) => phase === 'failed').length}
         retryable={
           targets.filter(
-            (target, index) =>
-              phases[index] === 'failed' && !rowFor(target, rowsByKey)?.update?.message
+            (target, index) => phases[index] === 'failed' && retryableRow(target, rowsByKey)
           ).length
         }
         canUpdate={startable.length > 0}
