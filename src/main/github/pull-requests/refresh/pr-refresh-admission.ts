@@ -10,6 +10,18 @@ import type { PRRefreshRetryState } from './pr-refresh-retry-state'
 import type { PRRefreshVisibility } from './pr-refresh-visibility'
 import type { PRWatchJobRunner } from './pr-refresh-watch-jobs'
 
+/** Local automatic or returned row work, held by its row's failure; for `visible` work, its
+ *  demand is a window showing the row. Actions, selected bypass reads, host jobs and watches keep
+ *  their own rules and lifetimes. */
+export function isRowWork(entry: PRRefreshQueueEntry): boolean {
+  return (
+    !entry.hosted &&
+    !entry.watch &&
+    !entry.bypassBackgroundBudget &&
+    (entry.reason === 'visible' || entry.reason === 'swr')
+  )
+}
+
 /**
  * Whether a dequeued read may start, decided from current state at each wait it crosses: after
  * quota, the plan its own reason still has; after its read was prepared, the failure that still
@@ -28,18 +40,6 @@ export class PRRefreshAdmission {
       schedule: (delay: number) => void
     }
   ) {}
-
-  /** Local automatic or returned row work, held by its row's failure; for `visible` work, its
-   *  demand is a window showing the row. Actions, selected bypass reads, host jobs and watches keep
-   *  their own rules and lifetimes. */
-  private rowWork(entry: PRRefreshQueueEntry): boolean {
-    return (
-      !entry.hosted &&
-      !entry.watch &&
-      !entry.bypassBackgroundBudget &&
-      (entry.reason === 'visible' || entry.reason === 'swr')
-    )
-  }
 
   /** Whether row work captured before a wait still has its request and a row that wants it: its
    *  local request is still this attempt's, and some window still shows the same exact request,
@@ -139,7 +139,7 @@ export class PRRefreshAdmission {
       this.queue.protectBackgroundUntil(entry.key, pausedUntil)
     }
     if (
-      this.rowWork(entry) &&
+      isRowWork(entry) &&
       entry.reason === 'visible' &&
       !this.stillDemanded(entry, requestSequence)
     ) {
@@ -180,7 +180,7 @@ export class PRRefreshAdmission {
     requestSequence: number,
     requestStartedAt: number
   ): boolean {
-    if (!this.rowWork(entry)) {
+    if (!isRowWork(entry)) {
       return true
     }
     // Waits passed since the quota check: the request, its scope and a row showing it must remain.
