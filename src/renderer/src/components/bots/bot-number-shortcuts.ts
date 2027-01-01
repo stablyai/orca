@@ -9,6 +9,7 @@ import {
   selectActiveTabForWorktree,
   selectFrontTab
 } from '@/store/slices/tabs/active-tab-selection'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { NUMBER_SHORTCUT_EVENTS } from '#shared/keybindings/number-shortcut-events'
 import { isBotSideChatTab } from '#shared/bots/chats/bot-home-tab'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
@@ -56,6 +57,8 @@ function tryBotNumberShortcut(
     front?.contentType !== 'agent-session' ||
     state.activeModal !== 'none' ||
     state.activePendingCreationId ||
+    // The Start page sits over the still-selected bot chat; its own digit routes must win.
+    selectStartPageShown(state) ||
     isBotGroupMemberSession(front.entityId) ||
     !readBotsEnabled()
   ) {
