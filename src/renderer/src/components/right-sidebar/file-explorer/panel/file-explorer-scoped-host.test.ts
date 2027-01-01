@@ -685,10 +685,11 @@ describe('scoped host handling for bot group file explorer', () => {
       {},
       {}
     )
-    // Local file omits executionHostId; workspace SSH files persist their canonical SSH executionHostId.
-    expect(
-      savedEditor.openFilesByWorktree?.['folder:local-folder']?.[0]?.executionHostId
-    ).toBeUndefined()
+    // Local file persists and omits executionHostId; workspace SSH files persist their canonical SSH executionHostId.
+    const savedLocalFiles = savedEditor.openFilesByWorktree?.['folder:local-folder']
+    expect(savedLocalFiles).toHaveLength(1)
+    expect(savedLocalFiles?.[0]?.filePath).toBe('/Users/yao/local-project/notes.md')
+    expect(savedLocalFiles?.[0]?.executionHostId).toBeUndefined()
     expect(
       savedEditor.openFilesByWorktree?.[TWIN_FOLDER_KEY]?.map((f) => f.executionHostId)
     ).toEqual(['ssh:ssh-a', 'ssh:ssh-b'])
@@ -732,6 +733,15 @@ describe('scoped host handling for bot group file explorer', () => {
     if (!parsed.ok) {
       throw new Error(parsed.error)
     }
+    expect(parsed.value.unifiedTabs?.[GROUP_HOME_KEY]).toEqual([
+      expect.objectContaining({
+        id: 'tab-group-b',
+        entityId: idB,
+        groupId: 'g-group',
+        worktreeId: GROUP_HOME_KEY
+      })
+    ])
+    expect(parsed.value.unifiedTabs?.[TWIN_FOLDER_KEY]).toBeUndefined()
     const hydrated = buildHydratedEditorSessionState(
       parsed.value,
       new Set([TWIN_FOLDER_KEY, GROUP_HOME_KEY]),

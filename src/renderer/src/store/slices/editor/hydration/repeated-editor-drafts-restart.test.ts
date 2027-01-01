@@ -11,6 +11,8 @@ import {
 } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { sessionTabsListNoRow } from '#shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
 import { parseWorkspaceSessionSalvaging } from '#shared/workspace-session/workspace-session-salvage'
+import { keepUnsavedDrafts } from '#shared/workspace-session/workspace-session-draft-retention'
+import { adoptStrandedHostPartitionSession } from '#shared/workspace-session/workspace-session-stranded-partition-adoption'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { OpenFile } from '../types/open-file'
@@ -308,4 +310,73 @@ it('resolves SSH-qualified edit IDs in layout matchers, avoids rowless classific
   expect(restoredOnlyB.openFiles[0]?.id).toBe(sshBId)
   expect(restoredOnlyB.openFiles[0]?.executionHostId).toBe('ssh:ssh-b')
   expect(restoredOnlyB.editorDrafts[sshBId]).toBe('draft on ssh-b')
+})
+
+it('retains both SSH-A and SSH-B same-path drafts and folds same-owner drafts during partition adoption', () => {
+  const baseSession = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: {
+      [WORKTREE]: [
+        record({ executionHostId: 'ssh:ssh-a', dirtyDraftContent: 'draft on ssh-a' }),
+        record({ executionHostId: 'ssh:ssh-b', dirtyDraftContent: 'draft on ssh-b' })
+      ]
+    }
+  }
+  const hostSession = {
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: {
+      [WORKTREE]: [
+        {
+          id: 'term-1',
+          ptyId: null,
+          worktreeId: WORKTREE,
+          title: 'Terminal',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    },
+    openFilesByWorktree: {
+      [WORKTREE]: [record({ executionHostId: 'ssh:ssh-a' })]
+    }
+  }
+
+  const adopted = adoptStrandedHostPartitionSession(baseSession, hostSession, {
+    ownedSessionKeys: new Set([WORKTREE])
+  })
+  expect(
+    adopted.session.openFilesByWorktree?.[WORKTREE]?.map((file) => ({
+      host: file.executionHostId,
+      draft: file.dirtyDraftContent
+    }))
+  ).toEqual([
+    { host: 'ssh:ssh-a', draft: 'draft on ssh-a' },
+    { host: 'ssh:ssh-b', draft: 'draft on ssh-b' }
+  ])
+
+  // Same-owner divergent drafts in base fold cleanly without dropping either text.
+  const nextSameOwner = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: {
+      [WORKTREE]: [record({ executionHostId: 'ssh:ssh-a' })]
+    }
+  }
+  const baseSameOwner = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: {
+      [WORKTREE]: [
+        record({ executionHostId: 'ssh:ssh-a', dirtyDraftContent: 'first edit' }),
+        record({ executionHostId: 'ssh:ssh-a', dirtyDraftContent: 'second edit' })
+      ]
+    }
+  }
+  keepUnsavedDrafts(nextSameOwner, baseSameOwner)
+  const kept = nextSameOwner.openFilesByWorktree?.[WORKTREE]
+  expect(kept).toHaveLength(1)
+  expect(kept?.[0]?.dirtyDraftContent).toBe('first edit')
+  expect(kept?.[0]?.strandedDrafts?.map((draft) => draft.dirtyDraftContent)).toEqual([
+    'second edit'
+  ])
 })

@@ -22,7 +22,8 @@ import {
   canReuseWindowsPathSpellingAlias,
   executionHostKey,
   executionHostMatches,
-  matchesWindowsPathSpelling
+  matchesWindowsPathSpelling,
+  resolveExistingEditorExecutionHost
 } from './windows-editor-path-aliases'
 
 export { canReuseLocalWslAlias, canReuseWindowsPathSpellingAlias }
@@ -106,7 +107,7 @@ export function findReusableEditorFile(
     if (
       !matchesEditorMode(open, modes) ||
       !isSameEditorOwner(open, file.worktreeId, runtimeEnvironmentId) ||
-      !executionHostMatches(executionHostKey(open), requestedExecutionHost)
+      !executionHostMatches(resolveExistingEditorExecutionHost(state, open), requestedExecutionHost)
     ) {
       return false
     }
@@ -259,6 +260,7 @@ export function resolveMarkdownPreviewTarget(
     ? {
         ...file,
         externalSshTargetId: file.externalSshTargetId ?? explicitSource.externalSshTargetId,
+        executionHostId: file.executionHostId ?? explicitSource.executionHostId,
         terminalArtifactGrantId:
           file.terminalArtifactGrantId ?? explicitSource.terminalArtifactGrantId,
         operationProvenance: file.operationProvenance ?? explicitSource.operationProvenance
@@ -272,7 +274,10 @@ export function resolveMarkdownPreviewTarget(
           (open) =>
             open.mode === 'markdown-preview' &&
             isSameEditorOwner(open, file.worktreeId, runtimeEnvironmentId) &&
-            executionHostMatches(executionHostKey(open), resolvedExecutionHostId) &&
+            executionHostMatches(
+              resolveExistingEditorExecutionHost(state, open),
+              resolvedExecutionHostId
+            ) &&
             (open.markdownPreviewSourceFileId === explicitSourceFileId ||
               open.id === `markdown-preview::${explicitSourceFileId}`)
         )
@@ -289,6 +294,7 @@ export function resolveMarkdownPreviewTarget(
       ? {
           ...file,
           externalSshTargetId: file.externalSshTargetId ?? existingPreview.externalSshTargetId,
+          executionHostId: file.executionHostId ?? existingPreview.executionHostId,
           terminalArtifactGrantId:
             file.terminalArtifactGrantId ?? existingPreview.terminalArtifactGrantId,
           operationProvenance: file.operationProvenance ?? existingPreview.operationProvenance

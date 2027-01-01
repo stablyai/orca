@@ -90,9 +90,18 @@ export function withSavedStrandedDrafts(
     const files = session.openFilesByWorktree?.[key] ?? []
     const { restoredFiles, drafts } = restorableEditorFiles(files, session.unifiedTabs?.[key])
     // A waiting text with no other record of its file is saved as that file's own text.
-    const isWaiting = ({ filePath, dirtyDraftContent }: PersistedOpenFile): boolean =>
+    const isWaiting = ({
+      filePath,
+      runtimeEnvironmentId,
+      executionHostId,
+      dirtyDraftContent
+    }: PersistedOpenFile): boolean =>
       stranded[key]?.some(
-        (held) => held.filePath === filePath && held.dirtyDraftContent === dirtyDraftContent
+        (held) =>
+          held.filePath === filePath &&
+          (held.runtimeEnvironmentId?.trim() || null) === (runtimeEnvironmentId?.trim() || null) &&
+          (held.executionHostId ?? undefined) === (executionHostId ?? undefined) &&
+          held.dirtyDraftContent === dirtyDraftContent
       ) ?? false
     for (const { strandedDrafts: _listed, ...file } of restoredFiles) {
       if (file.dirtyDraftContent !== undefined && isWaiting(file)) {

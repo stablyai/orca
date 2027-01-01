@@ -89,10 +89,10 @@ function resolveOpenFileHostScope(
   fileWithHost: Omit<OpenFile, 'id' | 'isDirty'>
   ownerExecutionHostId: string | undefined
 } {
-  if (file.externalSshTargetId?.trim()) {
-    return { fileWithHost: file, ownerExecutionHostId: undefined }
-  }
   const ownerExecutionHostId = executionHostKey(fileWithProvenance, explicitExecutionHostId)
+  if (file.externalSshTargetId?.trim()) {
+    return { fileWithHost: file, ownerExecutionHostId }
+  }
   const workspaceSshHostId = !runtimeOwnerKey(runtimeEnvironmentId)
     ? ownedEditorSshExecutionHostId(ownerExecutionHostId)
     : undefined
