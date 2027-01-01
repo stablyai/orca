@@ -22,6 +22,7 @@ import {
   subscribeRelayedWslHosts
 } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { HostRowIcon } from '@/components/host-picker/host-row-icon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -140,7 +141,7 @@ function useDefaultWorktreeHostOptions(
             if (b.id === LOCAL_EXECUTION_HOST_ID && a.id !== LOCAL_EXECUTION_HOST_ID) {
               return 1
             }
-            return a.label.localeCompare(b.label)
+            return compareDisplayName(a.label, b.label)
           })
       }),
     [
