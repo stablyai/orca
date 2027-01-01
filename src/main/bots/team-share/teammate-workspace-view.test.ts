@@ -520,6 +520,11 @@ describe('a workspace teammate on a shared agent', () => {
       expect.objectContaining({ worktree: WORKER, removed: true, tabs: [] })
     ])
     expect(JSON.stringify(received)).not.toContain(chat(6))
+    // Back at the agent, its tabs are there again without another change.
+    lineage = { [`worktree:${WORKER}`]: workerRecord(WORKER) }
+    runtime.parts.events.emitClientEvent({ type: 'worktreesChanged', repoId: 'repo-agent' })
+    await vi.waitFor(() => expect(received.at(-1)?.worktree).toBe(WORKER))
+    expect(JSON.stringify(received.at(-1))).toContain(chat(6))
   })
 })
 

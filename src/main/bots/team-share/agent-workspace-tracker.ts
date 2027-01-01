@@ -131,12 +131,17 @@ export class AgentWorkspaceTracker {
       })
   }
 
+  /** `listener` runs after each read that moved the set, before the work that waited for it. */
+  onMoved(listener: (before: AgentWorkspaceSet, now: AgentWorkspaceSet) => void): void {
+    this.changed.add(listener)
+  }
+
   /** Each event judged in arrival order against the set as of it. When the set itself moves (a
    *  worker workspace made, removed or newly parented), its repos' lists are re-read. */
   orderedClientEvents(
     emit: (event: RuntimeClientEvent) => void
   ): (event: RuntimeClientEvent) => void {
-    this.changed.add((before, now) => {
+    this.onMoved((before, now) => {
       for (const repoId of new Set([...before.repoIds, ...now.repoIds])) {
         emit({ type: 'worktreesChanged', repoId })
       }

@@ -154,6 +154,16 @@ export async function openTeammateTabStream(
     return null
   }
   const { tabs } = context.runtime.parts
+  // The newest list of each workspace that left the agent, for when it comes back.
+  const withheld = new Map<string, () => void>()
+  tracker.onMoved(() => {
+    for (const [worktree, send] of withheld) {
+      if (tracker.has(worktree)) {
+        withheld.delete(worktree)
+        send()
+      }
+    }
+  })
   return {
     census: <I extends { snapshots: readonly { worktree: string }[] }>(inventory: I): I => ({
       ...inventory,
@@ -165,9 +175,12 @@ export async function openTeammateTabStream(
           tracker.after(() => {
             if (tracker.has(snapshot.worktree)) {
               listener(snapshot, ...args)
-            } else if (shown.has(snapshot.worktree)) {
-              // It left the agent: whatever changed there, they only hear that its list is gone.
-              listener(removedTabList(snapshot.worktree), ...args)
+            } else if (shown.has(snapshot.worktree) || withheld.has(snapshot.worktree)) {
+              // It left the agent: whatever changed there, they only hear once that its list is gone.
+              withheld.set(snapshot.worktree, () => listener(snapshot, ...args))
+              if (shown.has(snapshot.worktree)) {
+                listener(removedTabList(snapshot.worktree), ...args)
+              }
             }
           }),
         ...rest
