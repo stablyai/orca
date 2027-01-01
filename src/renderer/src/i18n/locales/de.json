@@ -29458,6 +29458,18 @@
       "signIn": "Anmelden",
       "hereOnly": "Anmeldung dieses Rechners",
       "onHostOnly": "Anmeldung auf {{host}}"
+    },
+    "moveSessions": {
+      "title_one": "{{count}} Sitzung zu {{account}} verschieben?",
+      "title_other": "{{count}} Sitzungen zu {{account}} verschieben?",
+      "keep": "Dort lassen",
+      "move_one": "{{count}} Sitzung verschieben",
+      "move_other": "Alle {{count}} verschieben",
+      "unsentLost": "Nicht gesendeter Text in Terminals geht verloren.",
+      "interruptedUnsentLost_one": "Die laufende Sitzung wird unterbrochen, und nicht gesendeter Text in Terminals geht verloren.",
+      "interruptedUnsentLost_other": "Laufende Sitzungen werden unterbrochen, und nicht gesendeter Text in Terminals geht verloren.",
+      "interrupted_one": "Die laufende Sitzung wird unterbrochen.",
+      "interrupted_other": "Laufende Sitzungen werden unterbrochen."
     }
   },
   "fileSearch": {
