@@ -45,6 +45,10 @@ export type StructuredAgentSessionRewindCheckpoints = {
     upstream?: StructuredAgentSessionHostDeps['observeCommittedRows']
   ) => NonNullable<StructuredAgentSessionHostDeps['observeCommittedRows']>
   deleteSessionCheckpoints: (sessionId: string) => Promise<void>
+  /** Resolves once no background Git of these chats is left in their folder. */
+  stopIndexPasses: (sessionIds: readonly string[]) => Promise<void>
+  /** A background pass outlives the app unless it is stopped on quit. */
+  dispose: () => void
 }
 
 export function createStructuredAgentSessionRewindCheckpoints(
@@ -86,9 +90,12 @@ export function createStructuredAgentSessionRewindCheckpoints(
     if (!record) {
       return null
     }
-    const wslDistro = record.location.wslDistro ?? null
+    const inFolder = (folder: string) => {
+      const cwd = deps.checkpointFolder(record.location, folder)
+      return cwd ? { cwd, wslDistro: record.location.wslDistro ?? null } : null
+    }
     if (record.launchDirectory) {
-      return { cwd: record.launchDirectory, wslDistro }
+      return inFolder(record.launchDirectory)
     }
     if (!deps.resolveWorkspacePath) {
       return null
@@ -100,7 +107,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
       const resolved = deps.resolveWorkspacePath(record.location.workspaceId)
       const waitSignal = deadline?.signal ?? signal
       const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
-      return cwd ? { cwd, wslDistro } : null
+      return cwd ? inFolder(cwd) : null
     } catch {
       if (deadline?.timedOut() && !signal?.aborted && service?.hasActiveRestore(sessionId)) {
         throw new WorkspaceRestoreWaitTimeoutError()
@@ -109,6 +116,13 @@ export function createStructuredAgentSessionRewindCheckpoints(
     } finally {
       deadline?.cleanup()
     }
+  }
+
+  // A checkpoint taken through a drive letter could restore over whatever the letter names now.
+  const checkpointFolderHolds = (sessionId: string, cwd: string): boolean => {
+    const { deps } = readHost()
+    const record = deps.store.getRecord(sessionId)
+    return !record || deps.checkpointFolder(record.location, cwd) === cwd
   }
 
   const isWorkspaceBusy = async (
@@ -236,9 +250,20 @@ export function createStructuredAgentSessionRewindCheckpoints(
       })
     },
     checkRewindCheckpoint: (sessionId, itemId, signal) =>
-      getService().checkRewindCheckpoint({ sessionId, itemId, isWorkspaceBusy, signal }),
+      getService().checkRewindCheckpoint({
+        sessionId,
+        itemId,
+        isWorkspaceBusy,
+        checkpointFolderHolds,
+        signal
+      }),
     preflightRestoreForRewind: (sessionId, itemId) =>
-      getService().preflightRestoreForRewind({ sessionId, itemId, isWorkspaceBusy }),
+      getService().preflightRestoreForRewind({
+        sessionId,
+        itemId,
+        isWorkspaceBusy,
+        checkpointFolderHolds
+      }),
     restoreForRewind: (sessionId, itemId, operationId) => {
       const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
       return getService().restoreForRewind({
@@ -246,7 +271,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
         itemId,
         operationId,
         ...(workspaceId !== undefined ? { workspaceId } : {}),
-        isWorkspaceBusy
+        isWorkspaceBusy,
+        checkpointFolderHolds
       })
     },
     pruneAfterRewind: (sessionId, removedItemIds) =>
@@ -268,6 +294,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
         }
       }
     },
-    deleteSessionCheckpoints: (sessionId) => getService().deleteSessionCheckpoints(sessionId)
+    deleteSessionCheckpoints: (sessionId) => getService().deleteSessionCheckpoints(sessionId),
+    stopIndexPasses: async (sessionIds) => service?.stopIndexPasses(sessionIds),
+    dispose: () => service?.dispose()
   }
 }

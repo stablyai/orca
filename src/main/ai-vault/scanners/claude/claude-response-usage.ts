@@ -1,4 +1,4 @@
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { buildClaudeUsageDedupeKey } from '../../../claude-usage/claude-usage-dedupe-key'
 import { asRecord } from '../../parsing/session-record-fields'
 import { numberValue } from '../../parsing/session-scanner-token-values'
@@ -11,7 +11,7 @@ export type ClaudeUsageTokens = readonly [
 ]
 
 // A response's content-block lines are written together, so only recent responses can repeat.
-const CLAUDE_RECENT_RESPONSES = 32
+export const CLAUDE_RECENT_RESPONSES = 32
 
 /** Tokens a Claude assistant line adds; lines of one response repeat its usage, keyed as Stats & Usage does. */
 export function claudeResponseUsageDelta(

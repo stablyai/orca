@@ -24,6 +24,7 @@ import {
 import type { FederatedSyncResult } from '../legacy-remote-home/federation-sync'
 import { FederationAcknowledgmentRecovery } from '../legacy-remote-home/federation-acknowledgment-recovery'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { FederationWorkFence } from './federation-work-fence'
 import type { FederationRuntime } from './federation-runtime'
 import {
   FederationRelayScheduler,
@@ -34,20 +35,24 @@ export class RuntimeOrchestrationFederation {
   private readonly relays = new FederationRelayScheduler((dispatchId) => this.relayTick(dispatchId))
   private readonly acknowledgmentRecovery = new FederationAcknowledgmentRecovery({
     findNextAfter: (afterRowId) =>
-      this.runtime
+      this.runtime.parts.orchestration
         .getOrchestrationDb()
-        .findNextTerminalFederatedDispatchPendingAcknowledgment(afterRowId),
-    sync: (dispatchId) => this.runtime.syncOrchestrationFederatedDispatch(dispatchId),
+        .federatedDispatches.findNextTerminalFederatedDispatchPendingAcknowledgment(afterRowId),
+    sync: (dispatchId) =>
+      this.runtime.parts.orchestration.syncOrchestrationFederatedDispatch(dispatchId),
     acknowledgedThrough: (dispatchId) =>
-      this.runtime.getOrchestrationDb().getFederatedDispatch(dispatchId)
-        ?.to_home_acknowledged_sequence ?? null
+      this.runtime.parts.orchestration
+        .getOrchestrationDb()
+        .federatedDispatches.getFederatedDispatch(dispatchId)?.to_home_acknowledged_sequence ?? null
   })
   private readonly syncs = new Map<
     string,
     { db: OrchestrationDb; promise: Promise<FederatedSyncResult> }
   >()
   private readonly warnings = new Set<string>()
-  private relayGeneration = 0
+  private readonly fence = new FederationWorkFence(() =>
+    this.runtime.parts.orchestration.getOrchestrationDb()
+  )
   private stopVerifiedWatch: (() => void) | null = null
   private stopRemovedWatch: (() => void) | null = null
   /** Worker server -> runtime incarnation that last proved the orchestration contract. */
@@ -129,7 +134,7 @@ export class RuntimeOrchestrationFederation {
   ): Promise<{ runtimeId: string; supportsSendInterrupt: boolean }> {
     this.stopRemovedWatch ??=
       transport.onEnvironmentRemoved?.((id) => this.forgetEnvironment(id)) ?? null
-    const generation = this.relayGeneration
+    const isCurrent = this.fence.forAnyServer()
     const statusResponse = await transport.call(
       selector,
       'status.get',
@@ -157,30 +162,20 @@ export class RuntimeOrchestrationFederation {
     const supportsSendInterrupt =
       status.capabilities?.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY) ===
       true
-    if (generation === this.relayGeneration) {
+    if (isCurrent()) {
       this.contractVerifiedRuntimeIds.set(selector, runtimeId)
       this.verifiedInterruptSupport.set(selector, supportsSendInterrupt)
     }
     return { runtimeId, supportsSendInterrupt }
   }
 
-  async sync(runId?: string): Promise<void> {
-    if (!this.transport) {
-      return
-    }
-    const dispatches = this.runtime.getOrchestrationDb().listActiveFederatedDispatches(runId)
-    await Promise.allSettled(dispatches.map((dispatch) => this.syncDispatch(dispatch.dispatch_id)))
-  }
-
   syncDispatch(dispatchId: string): Promise<FederatedSyncResult> {
-    const db = this.runtime.getOrchestrationDb()
+    const db = this.runtime.parts.orchestration.getOrchestrationDb()
     const current = this.syncs.get(dispatchId)
     if (current?.db === db) {
       return current.promise
     }
-    const generation = this.relayGeneration
-    const isCurrent = (): boolean =>
-      generation === this.relayGeneration && this.runtime.getOrchestrationDb() === db
+    const isCurrent = this.fence.forDispatch(db, dispatchId)
     const sync = import('../legacy-remote-home/federation-sync')
       .then(({ syncFederatedDispatch, federatedSyncMovedMail }) =>
         syncFederatedDispatch(this.runtime, dispatchId, isCurrent).then((result) => ({
@@ -207,7 +202,7 @@ export class RuntimeOrchestrationFederation {
           return
         }
         this.syncs.delete(dispatchId)
-        if (!db.isFederatedDispatchRelayEligible(dispatchId)) {
+        if (!db.federatedDispatches.isFederatedDispatchRelayEligible(dispatchId)) {
           releaseFederationAckCheckpoint(this.runtime, dispatchId)
         }
       })
@@ -216,13 +211,13 @@ export class RuntimeOrchestrationFederation {
   }
 
   async syncDispatchAfterCurrent(dispatchId: string): Promise<void> {
-    const db = this.runtime.getOrchestrationDb()
-    const generation = this.relayGeneration
+    const db = this.runtime.parts.orchestration.getOrchestrationDb()
+    const isCurrent = this.fence.forDispatch(db, dispatchId)
     const current = this.syncs.get(dispatchId)
     if (current?.db === db) {
       await current.promise.catch(() => undefined)
     }
-    if (generation !== this.relayGeneration || this.runtime.getOrchestrationDb() !== db) {
+    if (!isCurrent()) {
       return
     }
     await this.syncDispatch(dispatchId)
@@ -237,7 +232,9 @@ export class RuntimeOrchestrationFederation {
       this.transport.onEnvironmentVerified?.((environmentId) =>
         this.relays.resetEnvironment(environmentId)
       ) ?? null
-    for (const dispatch of this.runtime.getOrchestrationDb().listActiveFederatedDispatches(runId)) {
+    for (const dispatch of this.runtime.parts.orchestration
+      .getOrchestrationDb()
+      .federatedDispatches.listActiveFederatedDispatches(runId)) {
       if (options?.keepAwake) {
         this.relays.keepAwake(dispatch.dispatch_id, dispatch.environment_id)
       } else {
@@ -248,7 +245,11 @@ export class RuntimeOrchestrationFederation {
   }
 
   private async relayTick(dispatchId: string): Promise<FederationRelayTickOutcome> {
-    if (!this.runtime.getOrchestrationDb().isFederatedDispatchRelayEligible(dispatchId)) {
+    if (
+      !this.runtime.parts.orchestration
+        .getOrchestrationDb()
+        .federatedDispatches.isFederatedDispatchRelayEligible(dispatchId)
+    ) {
       this.warnings.delete(dispatchId)
       return 'ended'
     }
@@ -269,9 +270,9 @@ export class RuntimeOrchestrationFederation {
 
   /** Checked only after a failed sync; a store read error keeps the relay retrying. */
   private async isEnvironmentRemoved(dispatchId: string): Promise<boolean> {
-    const environmentId = this.runtime
+    const environmentId = this.runtime.parts.orchestration
       .getOrchestrationDb()
-      .getFederatedDispatch(dispatchId)?.environment_id
+      .federatedDispatches.getFederatedDispatch(dispatchId)?.environment_id
     if (environmentId === undefined) {
       return false
     }
@@ -289,13 +290,13 @@ export class RuntimeOrchestrationFederation {
   }
 
   private forgetEnvironment(environmentId: string): void {
-    this.relayGeneration += 1
+    this.fence.removeServer(environmentId)
     this.contractVerifiedRuntimeIds.delete(environmentId)
     this.verifiedInterruptSupport.delete(environmentId)
   }
 
   private resetRelayState(): void {
-    this.relayGeneration += 1
+    this.fence.reset()
     this.stopVerifiedWatch?.()
     this.stopVerifiedWatch = null
     this.stopRemovedWatch?.()

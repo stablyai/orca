@@ -11,6 +11,9 @@ import {
 } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { cn } from '@/lib/class-names'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
+import { useCommandInputActiveDescendant } from '@/lib/list-interaction/windowed-command-navigation'
 import { useWorktreeActivityStatuses } from '../../workspace-card/activity/use-worktree-activity-statuses'
 import { WorktreeParentPickerRow } from './WorktreeParentPickerRow'
 import { getEligibleWorktreeParents } from './worktree-parent-candidates'
@@ -18,12 +21,15 @@ import { useEligibleFolderParents } from './use-eligible-folder-parents'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { isCrossStoreParent } from '@/store/slices/worktrees/metadata/cross-store-parent-ref'
 import { selectWorktreeParent, showCrossStoreParentError } from './worktree-parent-selection'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+
+export { selectWorktreeParent }
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import {
   clampWorktreeParentPickerIndex,
   filterWorktreeParentCandidates
 } from './worktree-parent-picker-filtering'
+import { useWorktreeParentPickerAnchor } from './use-worktree-parent-picker-anchor'
 import {
   PICKER_ROW_HEIGHT,
   PICKER_ROW_OVERSCAN,
@@ -34,17 +40,6 @@ import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import {
-  getWorktreeParentPickerFocusRestoreTarget,
-  handleWorktreeParentPickerKeyDown,
-  useWorktreeParentPickerAnchor
-} from './use-worktree-parent-picker-anchor'
-
-export {
-  selectWorktreeParent,
-  getWorktreeParentPickerFocusRestoreTarget,
-  handleWorktreeParentPickerKeyDown
-}
 
 type WorktreeParentPickerPopoverProps = {
   open: boolean
@@ -52,6 +47,60 @@ type WorktreeParentPickerPopoverProps = {
   clickedChild: Worktree | null
   anchorElement: HTMLElement | null
   onOpenChange: (open: boolean) => void
+}
+
+type WorktreeParentPickerKeyboardArgs<Candidate> = {
+  event: React.KeyboardEvent<HTMLInputElement>
+  candidates: readonly Candidate[]
+  activeIndex: number
+  moveHighlight: (index: number) => void
+  selectParent: (candidate: Candidate) => void
+}
+
+const FOCUSABLE_ANCHOR_SELECTOR =
+  'a[href],button,input,select,textarea,[tabindex]:not([tabindex="-1"])'
+
+// Option-row anchors cannot take focus; restore it to their enclosing sidebar listbox.
+export function getWorktreeParentPickerFocusRestoreTarget(
+  anchorElement: HTMLElement | null
+): HTMLElement | null {
+  if (!anchorElement?.isConnected) {
+    return null
+  }
+  return anchorElement.closest<HTMLElement>(FOCUSABLE_ANCHOR_SELECTOR)
+}
+
+export function handleWorktreeParentPickerKeyDown<Candidate>({
+  event,
+  candidates,
+  activeIndex,
+  moveHighlight,
+  selectParent
+}: WorktreeParentPickerKeyboardArgs<Candidate>): void {
+  if (isImeCompositionKeyDown(event) || candidates.length === 0 || isCommandInputCaretKey(event)) {
+    return
+  }
+  const navigate = (nextIndex: number): void => {
+    event.preventDefault()
+    event.stopPropagation()
+    moveHighlight(clampWorktreeParentPickerIndex(nextIndex, candidates.length))
+  }
+  if (event.key === 'ArrowDown') {
+    navigate(activeIndex + 1)
+  } else if (event.key === 'ArrowUp') {
+    navigate(activeIndex - 1)
+  } else if (event.key === 'Home') {
+    navigate(0)
+  } else if (event.key === 'End') {
+    navigate(candidates.length - 1)
+  } else if (event.key === 'Enter') {
+    const candidate = candidates[activeIndex]
+    if (candidate) {
+      event.preventDefault()
+      event.stopPropagation()
+      selectParent(candidate)
+    }
+  }
 }
 
 export function WorktreeParentPickerPopover({
@@ -69,6 +118,7 @@ export function WorktreeParentPickerPopover({
   const assignWorktreeParent = appStoreActions.assignWorktreeParent
   const assignCrossStoreWorktreeParent = appStoreActions.assignCrossStoreWorktreeParent
   const parentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
+  const suppressInitialOutsideCloseRef = useRef(false)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const optionIdPrefix = `${useId()}option`
@@ -97,7 +147,26 @@ export function WorktreeParentPickerPopover({
     [child, folderParents, lineageById, parentIdentities, repoMap, worktreeMap, worktrees]
   )
 
-  const anchor = useWorktreeParentPickerAnchor(open, anchorElement, candidates.length)
+  const virtualAnchorRef = useWorktreeParentPickerAnchor({
+    open,
+    anchorElement,
+    // Use unfiltered candidate count so the popover does not jump while typing.
+    candidateCount: candidates.length
+  })
+
+  useEffect(() => {
+    if (!open) {
+      suppressInitialOutsideCloseRef.current = false
+      return
+    }
+    suppressInitialOutsideCloseRef.current = true
+    // The selecting menu click can reach the just-mounted popover as an outside interaction; suppress it briefly.
+    const timerId = window.setTimeout(() => {
+      suppressInitialOutsideCloseRef.current = false
+    }, 150)
+    return () => window.clearTimeout(timerId)
+  }, [open])
+
   const handleSelect = useCallback(
     (candidate: Worktree) => {
       if (child && isCrossStoreParent(child, candidate)) {
@@ -179,28 +248,19 @@ export function WorktreeParentPickerPopover({
     [activeIndex, filtered, handleSelect, moveHighlight]
   )
 
-  // Override cmdk’s empty item registry after commit so aria-activedescendant follows our virtual selection.
-  useEffect(() => {
-    const input = inputRef.current
-    if (!input) {
-      return
-    }
-    const activeOptionId = filtered.length > 0 ? `${optionIdPrefix}-${activeIndex}` : null
-    if (activeOptionId) {
-      input.setAttribute('aria-activedescendant', activeOptionId)
-    } else {
-      input.removeAttribute('aria-activedescendant')
-    }
-  })
+  useCommandInputActiveDescendant(
+    inputRef,
+    filtered.length > 0 ? `${optionIdPrefix}-${activeIndex}` : null
+  )
 
-  if (!child || !anchor.virtualAnchorRef) {
+  if (!child || !virtualAnchorRef) {
     return null
   }
 
   return (
     // Modal focus trapping prevents post-menu xterm restoration from stealing search focus.
     <Popover modal open={open} onOpenChange={onOpenChange}>
-      <PopoverAnchor virtualRef={anchor.virtualAnchorRef} />
+      <PopoverAnchor virtualRef={virtualAnchorRef} />
       <PopoverContent
         align="start"
         side="right"
@@ -211,8 +271,16 @@ export function WorktreeParentPickerPopover({
           event.preventDefault()
           inputRef.current?.focus()
         }}
-        onCloseAutoFocus={anchor.onCloseAutoFocus}
-        onInteractOutside={anchor.onInteractOutside}
+        // Virtual anchors have no trigger to restore; return focus to the anchored row’s listbox.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          getWorktreeParentPickerFocusRestoreTarget(anchorElement)?.focus()
+        }}
+        onInteractOutside={(event) => {
+          if (suppressInitialOutsideCloseRef.current) {
+            event.preventDefault()
+          }
+        }}
       >
         <div className="flex min-w-0 shrink-0 items-center gap-1.5 border-b border-border bg-muted/30 px-3 py-2 text-[11px] leading-none text-muted-foreground">
           <span className="min-w-0 truncate">

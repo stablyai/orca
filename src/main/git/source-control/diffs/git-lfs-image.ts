@@ -3,16 +3,17 @@ import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { readRasterImageDimensions } from '../../../../shared/file-preview/raster-image-dimensions'
-import { readNodeFileHandleWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
-import { isRasterImagePreviewDimensions } from '../../../../shared/file-preview/raster-image-preview-limits'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { hasPdfHeader } from '#shared/file-preview/binary-buffer'
+import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
+import { readNodeFileHandleWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { isRasterImagePreviewDimensions } from '#shared/file-preview/raster-image-preview-limits'
 import {
   resolveGitPathValue,
   resolveWorktreeHostPath
-} from '../../../../shared/git/metadata/git-metadata-path'
-import { gitRepositoryPathKey } from '../../../../shared/git/metadata/git-repository-path-key'
+} from '#shared/git/metadata/git-metadata-path'
+import { gitRepositoryPathKey } from '#shared/git/metadata/git-repository-path-key'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,
@@ -23,15 +24,16 @@ import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
 import { findEnclosingGitDir } from '../resolve-git-dir'
 
-const LFS_IMAGE_READ_TIMEOUT_MS = 5_000
+const LFS_PREVIEW_READ_TIMEOUT_MS = 5_000
 // Keep room for unrelated work even when an object store stops responding.
-const imageReads = new PrioritySemaphore(2)
+const previewReads = new PrioritySemaphore(2)
 const pathReads = new Map<string, PrioritySemaphore>()
 
 // Smudge can download objects, write logs and install hooks. Preview only verified local bytes.
-export async function readCachedLfsImage(
+export async function readCachedLfsPreview(
   worktreePath: string,
   pointer: GitLfsPointer,
+  kind: 'image' | 'pdf',
   options: GitRuntimeOptions
 ): Promise<Buffer | null> {
   const worktree = resolveWorktreeHostPath(worktreePath, options)
@@ -39,17 +41,19 @@ export async function readCachedLfsImage(
     return null
   }
   // Network storage can stall in open(). Stop waiting while the read still owns any late handle.
-  const timeout = AbortSignal.timeout(LFS_IMAGE_READ_TIMEOUT_MS)
+  const timeout = AbortSignal.timeout(LFS_PREVIEW_READ_TIMEOUT_MS)
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
-  const read = withImagePermit(worktree, signal, () =>
+  const read = withPreviewPermit(worktree, signal, () =>
     resolveStorage(worktreePath, { ...options, signal })
   ).then((storage) =>
-    storage ? withImagePermit(storage, signal, () => readObject(storage, pointer, signal)) : null
+    storage
+      ? withPreviewPermit(storage, signal, () => readObject(storage, pointer, kind, signal))
+      : null
   )
   return waitForPromiseWithSignal(read, signal).catch(() => null)
 }
 
-async function withImagePermit<T>(
+async function withPreviewPermit<T>(
   path: string,
   signal: AbortSignal,
   operation: () => Promise<T>
@@ -61,7 +65,7 @@ async function withImagePermit<T>(
   pathReads.set(key, reads)
   const releasePath = await reads.acquire(0, signal)
   try {
-    const release = await imageReads.acquire(0, signal)
+    const release = await previewReads.acquire(0, signal)
     try {
       signal.throwIfAborted()
       return await operation()
@@ -116,6 +120,7 @@ async function readUnstampedStorage(
 async function readObject(
   storage: string,
   { oid, size }: GitLfsPointer,
+  kind: 'image' | 'pdf',
   signal?: AbortSignal
 ): Promise<Buffer | null> {
   const file = join(storage, 'objects', oid.slice(0, 2), oid.slice(2, 4), oid)
@@ -132,7 +137,9 @@ async function readObject(
     )
     if (
       buffer.length !== Number(size) ||
-      !isRasterImagePreviewDimensions(readRasterImageDimensions(buffer))
+      (kind === 'pdf'
+        ? !hasPdfHeader(buffer)
+        : !isRasterImagePreviewDimensions(readRasterImageDimensions(buffer)))
     ) {
       return null
     }

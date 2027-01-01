@@ -6,15 +6,15 @@ import {
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { resolveHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   hostAuthorityFromOperationRoute,
   type HostAuthority
-} from '../../../../../../shared/execution-host/host-authority'
-import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import { resolveEditorModelOwner } from './editor-model-owner'
+} from '#shared/execution-host/host-authority'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 
 type EditorFileHostRef = Pick<
   OpenFile,

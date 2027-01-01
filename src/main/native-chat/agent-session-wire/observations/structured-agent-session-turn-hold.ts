@@ -1,13 +1,13 @@
-import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
+import { structuredAgentSessionAwaitsAnswer } from '#shared/agent-session/view/structured-agent-session-async-questions'
 import {
   foldAgentLeadStatus,
   heldTurnCountsAsFinished
-} from '../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
+} from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import {
   agentChildWorkLiveness,
   type AgentChildWorkLivenessCandidate
-} from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
-import type { StructuredAgentSessionLatestRequest } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
+} from '#shared/agent-status/child-work/agent-status-child-work-liveness'
+import type { StructuredAgentSessionLatestRequest } from '#shared/agent-session/requests/structured-agent-session-latest-request'
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 
 /** What holds a turn's end: an automatic account switch in flight, a continuing goal, or running

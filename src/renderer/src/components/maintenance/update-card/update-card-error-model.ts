@@ -1,12 +1,12 @@
 // @protected-copy scope=file
 import { getUpdateInstallBlockGuidance } from './update-install-block-guidance'
-import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import type { UpdateErrorCardModel } from './UpdateErrorCardContent'
 import {
   isWindowsSignatureCheckUnavailableFailure,
   isWindowsSignatureMismatchFailure
-} from '../../../../../shared/updater/updater-windows-signature-check'
-import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
+} from '#shared/updater/updater-windows-signature-check'
+import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
@@ -86,6 +86,13 @@ export function buildUpdateCardErrorModel(
   }
   // Raw checks below match the host's English; display text translates known codes.
   const message = updaterMessageText(status)
+  // Covers more than a full ban, so show the host's reason and offer no way around it.
+  if (status.messageCode === 'teamUpdatePolicy') {
+    return {
+      title: t('settings.about.status.installBlocked', 'Install blocked'),
+      summary: message
+    }
+  }
   if (status.installBlock && status.retryAction === 'install' && status.retryable !== false) {
     return {
       variant: 'waiting',

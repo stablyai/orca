@@ -1,13 +1,13 @@
-import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
-import {
-  reusedWorkerLaunchReceipt,
-  type OrchestrationWorkerLaunchReceipt
-} from './launch/worker-launch-preferences'
-import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addressing/orchestration-party'
+import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
-import { startingDispatchCreator } from '../../runs/dispatch-creator'
+import {
+  dispatchWithoutGitHub,
+  cannotKeepGitHubApart,
+  keepsGitHubApart
+} from '../../../../../orchestration/workers/launch/worker-without-github-mark'
+import { resolveDispatchCreator, startingDispatchCreator } from '../../runs/dispatch-creator'
 import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { qualifyLiveWorkerFollowUp } from './admission/worker-start-authority'
 import { prepareRetainedWorkerChat } from '../follow-up/worker-follow-up-placement'
@@ -23,9 +23,12 @@ export function createLocalWorkerStartDispatch(
     coordinator,
     callerSession,
     callerScope,
+    startedFor,
     existingTask,
     orchestrationMutation,
     helperCreator,
+    itemWaitEvent,
+    handoffMessageId,
     followUp,
     chatLineage
   }: Parameters<typeof startLocalWorker>[0],
@@ -37,7 +40,8 @@ export function createLocalWorkerStartDispatch(
     resolvedWorktreeId,
     repoSelector,
     agent,
-    launchReceipt
+    launchReceipt,
+    isAway
   }: {
     params: WorkerStartInput
     requestedWorktree: string
@@ -45,8 +49,10 @@ export function createLocalWorkerStartDispatch(
     mode: WorkerStartModeReceipt
     resolvedWorktreeId: string | undefined
     repoSelector: string | undefined
-    agent: TuiAgent | undefined
+    agent: string | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
+    /** Its bot may not use this computer's GitHub sign-in. */
+    isAway: boolean
   }
 ) {
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
@@ -62,9 +68,10 @@ export function createLocalWorkerStartDispatch(
     assertWorkerFollowUpUnclaimed(db, followUp.of)
   }
   // No await from the native tab and claim checks through the Dispatch insert.
+  followUp?.assertReusable?.(isAway)
   const retained = followUp?.retainedChat
     ? prepareRetainedWorkerChat(
-        runtime,
+        runtime.parts.chats,
         db,
         followUp.retainedChat,
         resolvedWorktreeId,
@@ -85,7 +92,18 @@ export function createLocalWorkerStartDispatch(
         { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
       ]
     : []
+  const gitHub = admitWithoutGitHub({
+    runtime,
+    db,
+    params,
+    callerSession,
+    followUp,
+    existingTask,
+    mode: mode.mode,
+    agent
+  })
   const startOptions = {
+    itemWaitEvent,
     worktree: requestedWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktreeId ?? null,
@@ -94,30 +112,25 @@ export function createLocalWorkerStartDispatch(
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
-    // Mail from a reuse start that never binds still names the agent already running there.
-    launch: params.terminal
-      ? reusedWorkerLaunchReceipt(
-          runtime,
-          launchReceipt,
-          resolveDispatchAssigneeParty(params.terminal, db)
-        )
-      : launchReceipt,
+    launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
     setupSource: createsWorktree
       ? params.setup
         ? 'explicit_request'
         : 'orchestration_default'
-      : 'existing_worktree'
+      : 'existing_worktree',
+    ...gitHub
   }
-  const started = db.createStartingWorkerDispatch({
-    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),
-    maxDepth: runtime.getNestedWorkerMaxDepth(),
+  const started = db.workerStarts.createStartingWorkerDispatch({
+    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope, startedFor),
+    maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
     taskId: existingTask?.id,
     taskSpec: params.spec,
     adoptTaskId: params.adoptTaskId,
     taskTitle: params.taskTitle,
+    taskDisplayName: params.taskDisplayName,
     taskDeps,
     // A helper's Task sits under its creator's Task, so the Run's Task tree shows who started it.
     taskParentId: params.parent ?? helperCreator?.task_id,
@@ -126,12 +139,13 @@ export function createLocalWorkerStartDispatch(
     taskCreatedByTerminalHandle: coordinator?.terminalHandle ?? undefined,
     taskCreatedByPaneKey: coordinator?.paneKey ?? undefined,
     taskCreatedByProcessIncarnation: coordinator?.terminalHandle
-      ? (runtime.getTerminalProcessIncarnation(coordinator.terminalHandle) ?? undefined)
+      ? (runtime.parts.records.getTerminalProcessIncarnation(coordinator.terminalHandle) ??
+        undefined)
       : undefined,
     taskCreatedByRunGeneration: run.consumer_generation,
     retryOf: params.retryOf,
     startOptions,
-    runtimeEpoch: runtime.getRuntimeId(),
+    runtimeEpoch: runtime.parts.host.getRuntimeId(),
     mutationReceipt: orchestrationMutation,
     followUpOf: followUp?.of,
     retainedChat: retained
@@ -146,9 +160,46 @@ export function createLocalWorkerStartDispatch(
       : undefined,
     acceptedBy: followUp?.acceptedBy,
     takesMailOf: followUp?.takesMailOf,
+    answersDispatch: followUp?.answersDispatch,
+    handoffMessageId,
     ...(params.origin ? { originRef: params.origin } : {}),
-    ...(params.forQuestion ? { forMessageId: params.forQuestion } : {}),
+    ...(params.forQuestion
+      ? { forMessageId: params.forQuestion, questionInferred: params.questionInferred }
+      : {}),
     ...(chatLineage ? { chatLineage } : {})
   })
   return { run, started, retained, effects }
+}
+
+/** Whether this worker was ordered without GitHub, here or by an earlier run or the worker it is under. */
+function admitWithoutGitHub({
+  runtime,
+  db,
+  params,
+  callerSession,
+  followUp,
+  existingTask,
+  mode,
+  agent
+}: Pick<
+  Parameters<typeof startLocalWorker>[0],
+  'runtime' | 'db' | 'params' | 'callerSession' | 'followUp' | 'existingTask'
+> & {
+  mode: WorkerStartModeReceipt['mode']
+  agent: string | undefined
+}): { withoutGitHub?: true } {
+  const sameTask = existingTask?.id ?? params.adoptTaskId
+  const lastRun = sameTask ? db.dispatches.getDispatchContext(sameTask) : undefined
+  const withoutGitHub =
+    // Only a paired Orca orders it; a retry or follow-up, and every worker under one, keeps it.
+    (params.withoutGitHub === true && callerSession?.kind === 'peer') ||
+    [params.retryOf, followUp?.of, lastRun?.id].some((id) => dispatchWithoutGitHub(db, id)) ||
+    db.dispatchDepth.creatorIsWithoutGitHub(
+      resolveDispatchCreator(runtime, params.from, callerSession)
+    )
+  // What a follow-up continues is a chat already.
+  if (withoutGitHub && !followUp && (params.terminal || !keepsGitHubApart(mode, agent))) {
+    throw cannotKeepGitHubApart(agent, params.terminal)
+  }
+  return withoutGitHub ? { withoutGitHub } : {}
 }

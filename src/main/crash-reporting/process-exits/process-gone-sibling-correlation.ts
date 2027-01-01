@@ -1,11 +1,11 @@
-import type { CrashReportDetailValue } from '../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportDetailValue } from '#shared/crash-reporting/crash-reporting'
 
 // Correlation is timing evidence only; never use it to discard a renderer crash report.
 
 // Cover the observed 600 ms tree-kill spread with headroom.
 export const SIBLING_DEATH_LOOKBACK_MS = 1_000
 // Later child deaths may be renderer teardown effects, so use a shorter forward window.
-export const SIBLING_DEATH_LOOKAHEAD_MS = 250
+const SIBLING_DEATH_LOOKAHEAD_MS = 250
 
 // Attribute only tight, non-repeating sibling deaths; loops remain bare timing evidence.
 const SIBLING_ATTRIBUTION_PROXIMITY_MS = 250
@@ -33,7 +33,7 @@ export type ChildProcessDeath = {
   exitCode: number | null
 }
 
-export type PendingRendererCrashReport = {
+type PendingRendererCrashReport = {
   at: number
   reason: string
   exitCode: number | null
@@ -45,7 +45,7 @@ type TrackedRendererCrashReport = PendingRendererCrashReport & {
   lateAttaches: number
 }
 
-export type LateSiblingAttribution = {
+type LateSiblingAttribution = {
   pending: PendingRendererCrashReport
   attribution: Record<string, CrashReportDetailValue>
 }

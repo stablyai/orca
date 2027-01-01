@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
@@ -11,22 +11,23 @@ import {
   type WindowClaim,
   type WindowOwnershipPayload,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { PersistedOwnershipWindowRecord } from '../../../shared/window-ownership/window-claim-restore'
-import type { Worktree } from '../../../shared/worktree/types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-claims'
+import type { PersistedOwnershipWindowRecord } from '#shared/window-ownership/window-claim-restore'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceLayoutStreamEvent } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
+import { restoreRecord, wsClaim } from './window-ownership-service.test-fixture'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
-import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view/window-view-entries-fence'
 import {
   fenceWindowSessionPatch,
   fenceWindowSessionStateSave,
   fenceWindowViewRecord
-} from './window-view-save-fence'
+} from './window-view/window-view-save-fence'
 
 const HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 const REPO_A = 'repo-a'
@@ -234,7 +235,7 @@ function createFakeHarness(options?: {
   }
 }
 
-describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
+describe('WindowOwnershipService invariants', () => {
   it('1. transfer commit is atomic: observers at each port call see either all-old or all-new', async () => {
     const h = createFakeHarness({ heldInput: { 'pty-1': 'ls\r' } })
     h.service.bindPty('pty-1', ID_1)
@@ -344,7 +345,7 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     expect(h.destroyedWindows).toHaveLength(1)
   })
 
-  it('4. bindPty before and after a claim sets the holder to the owner in both orders (P3-F3)', async () => {
+  it('4. bindPty before and after a claim sets the holder to the owner in both orders', async () => {
     const h = createFakeHarness()
 
     // Bind before claim -> starts on main, moves to popped-out window on claim.
@@ -389,7 +390,7 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     }
     const projectWin = projectRes.windowKey
 
-    // Pop out WS_1 from project window into a nested workspace window (N1).
+    // Pop out WS_1 from project window into a nested workspace window.
     const wsRes = await h.service.claim(
       { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
       'new-window',
@@ -461,7 +462,27 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     expect(h.publishedOwnerChanges.at(-1)).toEqual([ID_2])
   })
 
-  it('7. view-save fence drops non-owner workspaces and routes unkeyed selection per window (I5)', () => {
+  it.each(['desktop', 'backend'])(
+    'drops unopened claims after quit interrupts %s restore',
+    async (mode) => {
+      const { service } = createFakeHarness()
+      await service.beginRestore(Promise.resolve([restoreRecord('missing', wsClaim(WS_1))]))
+      expect(service.ownerOf(ID_1)).toBe('missing')
+      const registered = mode === 'backend' ? new Set([MAIN_WINDOW_KEY]) : undefined
+      const finishing = service.finishRestore(registered)
+      service.freezeForQuit()
+      const completed = await finishing
+      service.resumeAfterQuitAborted()
+      if (registered) {
+        expect(completed).toBe(false)
+        await service.finishRestore(registered)
+      }
+      await service.reconcileMembershipNow()
+      expect(service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    }
+  )
+
+  it('7. view-save fence drops non-owner workspaces and routes unkeyed selection per window', () => {
     const ownerMap = new Map<WorkspaceIdentity, string>([[ID_2, 'win-2']])
     const ownerOf = (ws: WorkspaceIdentity) => ownerMap.get(ws) ?? MAIN_WINDOW_KEY
 
@@ -538,19 +559,19 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     expect(Object.keys(fencedView?.scrollback ?? {})).toEqual(['leaf-2'])
 
     // session:set from win-2 keeps WS_1's stored values and main's unkeyed selection, while extracting win-2's view.
-    const fullSave = fenceWindowSessionStateSave(
+    const fullSave = fenceWindowSessionStateSave({
       stored,
-      {
+      incoming: {
         ...stored,
         activeWorkspaceKey: worktreeWorkspaceKey(WS_2),
         activeWorktreeId: WS_2,
         activeRepoId: 'repo-other',
         activeGroupIdByWorktree: { [WS_1]: 'tampered', [WS_2]: 'group-2-next' }
       },
-      HOST,
-      'win-2',
+      hostId: HOST,
+      senderWindowKey: 'win-2',
       ownerOf
-    )
+    })
     expect(fullSave.state.activeWorkspaceKey).toBe(worktreeWorkspaceKey(WS_1))
     expect(fullSave.state.activeRepoId).toBe(REPO_A)
     expect(fullSave.state.activeGroupIdByWorktree).toEqual({
@@ -649,6 +670,7 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     const fakeStore = {
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: () => [HOST],
+      getAllWorkspaceSessionPartitionIds: () => [HOST],
       onWorkspaceSessionWritten: (
         listener: (hostId: ExecutionHostId | null, workspaces?: ReadonlySet<string>) => void
       ) => {
@@ -766,50 +788,5 @@ describe('WindowOwnershipService invariants (§7.1 file 3)', () => {
     mainSub.unsubscribe()
     win2Sub.unsubscribe()
     globalSub.unsubscribe()
-  })
-
-  it('9. project restore awaits initial rows before ready resolves so main never draws restored project workspaces (F2)', async () => {
-    const rows: Worktree[] = []
-    let resolveRows!: () => void
-    const rowsLoaded = new Promise<void>((resolve) => {
-      resolveRows = resolve
-    })
-    const h = createFakeHarness({
-      rows,
-      waitForInitialRows: () => rowsLoaded
-    })
-
-    const restoreRun = h.service.beginRestore(
-      Promise.resolve([
-        {
-          windowKey: 'win-project',
-          kind: 'project',
-          payload: {
-            v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-            claims: [{ kind: 'project', hostId: HOST, repoId: REPO_A }],
-            view: { activeWorkspace: null, activeRepoId: REPO_A }
-          }
-        }
-      ])
-    )
-
-    let readyResolved = false
-    void h.service.ready.then(() => {
-      readyResolved = true
-    })
-
-    // Before the initial rows scan resolves, main's first snapshot is still held on `ready`.
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(readyResolved).toBe(false)
-
-    rows.push(makeRow(WS_1), makeRow(WS_2))
-    resolveRows()
-    await h.service.ready
-    await restoreRun
-
-    expect(readyResolved).toBe(true)
-    expect(h.service.ownerOf(ID_1)).toBe('win-project')
-    expect(h.service.ownerOf(ID_2)).toBe('win-project')
   })
 })

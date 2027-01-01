@@ -1,6 +1,6 @@
 /** Keep host-key policy independent of handshake wiring and inject trust evidence for deterministic decisions. */
-import { isEphemeralRuntimeSshOwner } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import type { SshTargetOwner } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { isEphemeralRuntimeSshOwner } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import type { SshTargetOwner } from '#shared/remote-runtime/ssh/ssh-types'
 import type { KnownHostsOutcome } from './ssh-known-hosts'
 
 /** Prompt is reserved for future UI; current decisions never produce it. */
@@ -23,7 +23,7 @@ export function hostKeyPolicyForOwner(owner: SshTargetOwner | undefined): HostKe
   return isEphemeralRuntimeSshOwner(owner) ? { kind: 'ephemeral' } : { kind: 'standard' }
 }
 
-export type HostKeyDecisionInput = {
+type HostKeyDecisionInput = {
   knownHostsOutcome: KnownHostsOutcome
   storeOutcome: 'match' | 'mismatch' | 'unknown-type-known-host' | 'unknown'
   /** Effective `StrictHostKeyChecking`; anything unrecognised is treated as `ask`. */
@@ -31,7 +31,7 @@ export type HostKeyDecisionInput = {
   policy: HostKeyPolicy
   /** Suppressed site config may hide strict policy: refuse new durable-host trust while retaining already-known matches. */
   siteConfigSuppressed: boolean
-  /** Existing unreadable known_hosts may hide a mismatch. Follow ssh by connecting, but never persist trust from incomplete evidence. */
+  /** An unreadable known_hosts or Orca store may hide a mismatch. Follow ssh by connecting, but never persist trust from incomplete evidence. */
   knownHostsUnreadable: boolean
   displayHost: string
   port: number

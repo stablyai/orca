@@ -3,7 +3,9 @@ import { BRIDGE_TERMINAL_KEY_RAIL_GRANT } from '../bridge/native-capabilities/br
 import { BRIDGE_EXTERNAL_NAVIGATION_GRANT } from './cancelled-navigation-target'
 import { BRIDGE_HAPTICS_GRANT } from '../bridge/native-capabilities/bridge-haptics-notify'
 import { BRIDGE_NATIVE_VERB_NAMES } from '../bridge/native-capabilities/bridge-native-verbs'
+import { BRIDGE_SIDE_STRIP_GRANT } from '../../layout/side-strip-grant'
 import { BRIDGE_SCREENCAST_BINARY_GRANT } from '../bridge/screencast/bridge-screencast-grant'
+import { NATIVE_VIEW_GRANTS } from './native-view-grants'
 
 export type MobileWebPageRoute = NonNullable<MobileWebBundleManifestRead['routes']>[number]
 
@@ -19,12 +21,13 @@ export const MOBILE_WEB_SHELL_GRANTS = [
   // The iPhone Duo key rail: the shell draws terminal keys in a side inset strip and forwards each
   // press as a frame, which only a page declaring this knows.
   BRIDGE_TERMINAL_KEY_RAIL_GRANT,
+  // Platform-split: only the view that does the work advertises it.
+  ...NATIVE_VIEW_GRANTS,
+  BRIDGE_SIDE_STRIP_GRANT,
   // Spread rather than restated: the verb table is keyed on this same tuple, so a verb cannot be
   // advertised without a row and a row cannot exist without being advertised.
   ...BRIDGE_NATIVE_VERB_NAMES
 ] as const
-
-export type MobileWebShellGrant = (typeof MOBILE_WEB_SHELL_GRANTS)[number]
 
 function implementsGrant(name: string): boolean {
   return MOBILE_WEB_SHELL_GRANTS.some((grant) => grant === name)
@@ -39,9 +42,9 @@ function isRestSegment(segment: string): boolean {
   return isDynamicSegment(segment) && segment.slice(1, -1).startsWith('...')
 }
 
-export const ROUTE_PATTERN_REFUSALS = ['rest-segment-not-last', 'rest-segments-repeated'] as const
+const ROUTE_PATTERN_REFUSALS = ['rest-segment-not-last', 'rest-segments-repeated'] as const
 
-export type RoutePatternRefusal = (typeof ROUTE_PATTERN_REFUSALS)[number]
+type RoutePatternRefusal = (typeof ROUTE_PATTERN_REFUSALS)[number]
 
 // Support one trailing rest segment only; refuse non-trailing/repeated rest rather than guess, even though Expo’s internal matcher accepts some non-trailing shapes.
 export function routePatternRefusal(pattern: string): RoutePatternRefusal | null {

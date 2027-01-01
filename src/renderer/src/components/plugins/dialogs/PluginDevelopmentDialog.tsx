@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS as flags } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS as flags } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { usePluginInstallTrust } from '../state/use-plugin-install-trust'
 import { Button } from '../../ui/button'
 import {
@@ -15,7 +15,7 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
-import { localFolderTrustPrompt } from '../presentation/plugin-install-trust'
+import { localFolderTrustPrompt } from '@/store/plugins/installation/plugin-install-trust'
 
 type PluginDevelopmentDialogProps = {
   open: boolean

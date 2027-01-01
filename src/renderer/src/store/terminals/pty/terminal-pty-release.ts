@@ -3,17 +3,18 @@ import {
   replaceRecordEntries
 } from '@/store/record-transitions/keyed-record-transitions'
 import { getFirstTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-owner-index'
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import {
   consumePendingActivationSpawn,
   getPendingActivationSpawnCount
 } from './terminal-pty-identities'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTerminalPtyReleaseActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'clearTabPtyId'> {
   return {
     clearTabPtyId: (tabId, ptyId, options) => {

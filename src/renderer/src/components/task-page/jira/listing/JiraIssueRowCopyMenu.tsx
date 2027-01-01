@@ -1,6 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Clipboard, FileText } from 'lucide-react'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -27,9 +26,13 @@ import { JiraPromptTemplatePopover } from '../creation/JiraPromptTemplatePopover
 
 export function JiraIssueRowCopyMenu({
   issue,
+  otherPrompt,
+  onOtherPromptChange,
   children
 }: {
   issue: JiraIssue
+  otherPrompt: string
+  onOtherPromptChange: (otherPrompt: string) => void
   children?: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -132,8 +135,16 @@ export function JiraIssueRowCopyMenu({
       {templateOpen ? (
         <JiraPromptTemplatePopover
           issue={issue}
-          onClose={() => setTemplateOpen(false)}
-          onCloseAutoFocus={(event) => restoreFocusOnClose(event, () => anchorRef.current?.focus())}
+          otherPrompt={otherPrompt}
+          onOtherPromptChange={onOtherPromptChange}
+          onClose={() => {
+            setTemplateOpen(false)
+            onOtherPromptChange('')
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            anchorRef.current?.focus()
+          }}
         />
       ) : null}
     </Popover>

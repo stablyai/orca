@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 type UniqueTabEntry = { worktreeId: string; tab: TerminalTab }
 
@@ -130,7 +130,7 @@ function reuseTerminalTabIdsByPtyIdIndex(
 }
 
 /** Saved layout reverse index (`ptyId -> tabIds`) so parked-tab sync visits only live PTYs. */
-export function indexTerminalTabIdsByPtyId(
+function indexTerminalTabIdsByPtyId(
   terminalLayoutsByTabId: AppState['terminalLayoutsByTabId']
 ): ReadonlyMap<string, readonly string[]> {
   const index = terminalTabIdsByPtyIdIndex
@@ -206,18 +206,17 @@ export function indexTerminalTabIdsByPtyId(
   return byPtyId
 }
 
-/** Unique non-ambiguous tabs that reference at least one live parked-watcher or eager-buffer PTY. */
+/** Unique non-ambiguous tabs that reference at least one live parked-watcher PTY. */
 export function collectLiveUnmountedTerminalTabs(
   state: Pick<AppState, 'tabsByWorktree' | 'terminalLayoutsByTabId'>,
   parkedWatcherPtyIds: ReadonlySet<string>,
-  eagerPtyIds: Iterable<string>,
   ambiguousTerminalTabIds: ReadonlySet<string>
 ): UniqueTabEntry[] {
   const tabIdsByPtyId = indexTerminalTabIdsByPtyId(state.terminalLayoutsByTabId)
   const { byId: uniqueTabsById, order } = uniqueTerminalTabIndex(state.tabsByWorktree)
   const seenTabIds = new Set<string>()
   const matches: UniqueTabEntry[] = []
-  const addForPtyId = (ptyId: string): void => {
+  for (const ptyId of parkedWatcherPtyIds) {
     for (const tabId of tabIdsByPtyId.get(ptyId) ?? []) {
       if (seenTabIds.has(tabId) || ambiguousTerminalTabIds.has(tabId)) {
         continue
@@ -229,13 +228,7 @@ export function collectLiveUnmountedTerminalTabs(
       }
     }
   }
-  for (const ptyId of parkedWatcherPtyIds) {
-    addForPtyId(ptyId)
-  }
-  for (const ptyId of eagerPtyIds) {
-    addForPtyId(ptyId)
-  }
-  // Why: publish in workspace/tab order, not watcher/eager-buffer encounter order, so an order-only
+  // Why: publish in workspace/tab order, not watcher encounter order, so an order-only
   // shift never rebuilds main's synced tabs or moves the winner among duplicate PTY aliases.
   return matches.sort((a, b) => order.get(a.tab.id)! - order.get(b.tab.id)!)
 }

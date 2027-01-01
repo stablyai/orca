@@ -1,11 +1,8 @@
 import { workspaceTabById } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getRepoMainWorktreeId } from '../../../../../shared/worktree/id'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoMainWorktreeId } from '#shared/worktree/id'
 import { pendingCreationOpensNativeChat } from '../creation/pending-worktree-creation'
-import { selectWorktreeCreationSurfaceShown } from '../creation/worktree-creation-surface'
+import { selectPendingCreationShown } from '../creation/worktree-creation-surface'
 import {
   resolveIndexedRepoOwner,
   resolveQualifiedIndexedRepoOwnerForHost,
@@ -13,7 +10,7 @@ import {
 } from './repo-owner-index'
 import { getResolvedExecutionHostIdForWorktree } from './resolved-worktree-execution-host'
 import type { AppState } from '@/store/types'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { WorktreeRuntimeOwnerState } from './worktree-runtime-owner-state'
 
 export type VisibleAccountSurfaceState = WorktreeRuntimeOwnerState &
@@ -38,7 +35,7 @@ function focusedGroup(groups: readonly SurfaceGroup[] | undefined, id: string | 
   return index.get(id)
 }
 
-export type AccountSurfaceOwner = {
+type AccountSurfaceOwner = {
   hostId: ExecutionHostId | null
   sourceWorktreeId?: string
 }
@@ -74,7 +71,7 @@ export function visibleAccountHostId(
   state: VisibleAccountSurfaceState
 ): ExecutionHostId | null | undefined {
   const creationId = state.activePendingCreationId
-  if (creationId && selectWorktreeCreationSurfaceShown(state)) {
+  if (creationId && selectPendingCreationShown(state)) {
     const entry = state.pendingWorktreeCreations[creationId]
     if (entry && pendingCreationOpensNativeChat(entry)) {
       return pendingChatAccountOwner(state, creationId).hostId

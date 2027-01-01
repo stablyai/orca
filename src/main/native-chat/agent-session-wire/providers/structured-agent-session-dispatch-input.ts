@@ -1,9 +1,9 @@
 import { StructuredAgentSessionInputNotAdmitted } from '../delivery/structured-agent-session-input-admission'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
 
 /** What Orca put ahead of the person's own message: whole leading blocks, or the leading
@@ -31,6 +31,8 @@ export type StructuredAgentSessionDispatchInput = {
   admitFreshInput?: StructuredAgentSessionAdmitFreshInput
   /** Mark preparation before choices mutate the provider. */
   onInputPreparation?: () => void
+  /** Mark a model command as it is written; preparation alone may end without a write. */
+  onModelCommandAdmitted?: () => void
   /** Checkpoint between choice application and execution-evidence capture. */
   onExecutionSnapshot?: () => void
 }
@@ -76,6 +78,21 @@ export function unbindLiveBatchTurn(journal: AgentSessionJournal, id: string) {
   }
 }
 
+export function hasLiveBatchTurn(journal: AgentSessionJournal, id: string): boolean {
+  return liveBatchTurns.get(journal)?.has(id) ?? false
+}
+
+const pickedSteers = new WeakMap<AgentSessionJournal, Set<string>>()
+
+/** A card picked to steer joins the running turn on that turn's settings; with none it opens its own. */
+export function markPickedSteer(journal: AgentSessionJournal, id: string) {
+  pickedSteers.set(journal, (pickedSteers.get(journal) ?? new Set()).add(id))
+}
+
+export function isPickedSteer(journal: AgentSessionJournal, id: string): boolean {
+  return pickedSteers.get(journal)?.has(id) ?? false
+}
+
 /** A live batch keeps its turn until its handover starts or it is rejected; a throw keeps it queued. */
 export async function withLiveBatchTurn<T, S extends { clientMessageId: string }>(
   journal: AgentSessionJournal,
@@ -85,6 +102,7 @@ export async function withLiveBatchTurn<T, S extends { clientMessageId: string }
   const liveTurnId = liveBatchTurns.get(journal)?.get(submission.clientMessageId)
   const result = await run(liveTurnId === undefined ? submission : { ...submission, liveTurnId })
   unbindLiveBatchTurn(journal, submission.clientMessageId)
+  pickedSteers.get(journal)?.delete(submission.clientMessageId)
   return result
 }
 

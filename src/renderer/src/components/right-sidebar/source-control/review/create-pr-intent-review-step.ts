@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { resolveBlockedCreateReviewNoticeMessage } from './source-control-create-review-blocked-action'
-import { resolveCreatePrIntentRemoteStep } from '../../../../../../shared/source-control/decisions/source-control-create-review-intent'
+import { resolveCreatePrIntentRemoteStep } from '#shared/source-control/decisions/source-control-create-review-intent'
 import {
   shouldAttemptCreateHostedReviewForIntent,
   type CreatePrIntentRunToken
@@ -136,6 +136,7 @@ export async function runCreatePrIntentReviewStep({
               )
   })
   const remoteResult = await runRemoteAction(remoteStep, {
+    memberProof: snapshot.memberProof,
     target: operationTarget,
     baseRef: token.baseRef
   })
@@ -145,18 +146,16 @@ export async function runCreatePrIntentReviewStep({
   if (remoteResult.status === 'superseded') {
     return
   }
-  // Declining Force Push ends preparation quietly; any commit already made stays.
-  if (remoteResult.status === 'cancelled') {
-    setCreatePrIntentNotice(null)
-    return
-  }
   if (remoteResult.status !== 'ok') {
     setCreatePrIntentNotice({
       tone: 'destructive',
-      message: translate(
-        'auto.components.right.sidebar.SourceControl.createPrIntentRemoteFailed',
-        'Could not update the remote branch. Retry Create PR.'
-      )
+      message:
+        remoteResult.status === 'failed' && remoteResult.error.outcomeUnknown
+          ? remoteResult.error.message
+          : translate(
+              'auto.components.right.sidebar.SourceControl.createPrIntentRemoteFailed',
+              'Could not update the remote branch. Retry Create PR.'
+            )
     })
     return
   }

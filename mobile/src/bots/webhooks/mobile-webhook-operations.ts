@@ -4,9 +4,9 @@ import {
   WEBHOOK_ADAPTERS,
   WEBHOOK_CALL_STATES,
   WEBHOOK_WHERE_OPS
-} from '../../../../src/shared/connector-webhook-contract'
-import type { RpcMethodName } from '../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
-import { salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+} from '#shared/connector-webhook-contract'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import { salvagingArray } from '#shared/validation/zod-salvage'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 

@@ -2,7 +2,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import { onboardingLanguageMetadata } from '../onboarding/onboarding-language-telemetry'
+import { onboardingLanguageMetadata } from './onboarding-language-telemetry'
 import { LanguageBrowser } from './LanguageBrowser'
 
 export function LanguagePickerDialog({
@@ -40,7 +40,7 @@ export function LanguagePickerDialog({
         // Why: keyboard and pointer opens land on the same control: the pinned row, or the search.
         onCloseAutoFocus={(event) => {
           const target = returnFocus?.()
-          if (!event.defaultPrevented && target?.isConnected) {
+          if (target?.isConnected) {
             event.preventDefault()
             target.focus({ preventScroll: true })
           }

@@ -1,10 +1,13 @@
 import type { WebglAddon } from '@xterm/addon-webgl'
-import type { ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
-import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
+import type { ManagedPaneInternal } from '../pane-manager-types'
+import type { PaneCellMeasurement } from '../terminal-fit/read-terminal-stable-cell-size'
+import { recordTerminalWebglDiagnostic } from '#shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import { getLivePaneCensus } from '../pane-manager-registry'
 import {
   getTerminalWebglAutoDecision,
-  resetTerminalWebglAutoDecision
+  observeWindowsWebglContextLost,
+  resetTerminalWebglAutoDecision,
+  updateLiveTerminalWebglContextCount
 } from './terminal-webgl-auto-policy'
 import { safeFit, safeFitAndThen } from '../terminal-fit/pane-fit'
 import { setPaneFitWebglAttachHook } from '../terminal-fit/pane-fit-webgl-attach-signal'
@@ -32,6 +35,7 @@ import {
 
 import {
   getTerminalWebglAddonConstructor,
+  isTerminalWebglAddonLoadExhausted,
   primeTerminalWebglAddon,
   rearmTerminalWebglAddonLoad,
   setTerminalWebglAddonLoadHandlers
@@ -45,6 +49,7 @@ import {
 } from './terminal-webgl-atlas-memory-rebuild'
 import { requestAtlasChangeIntegrityCheck } from './terminal-webgl-atlas-change-hints'
 import { verifyPaneWebglAtlasIntegrity } from './terminal-webgl-atlas-integrity'
+import { isPaneAwaitingWebglAddon, panesAwaitingWebglAddon } from './pane-webgl-pending'
 import {
   detachHiddenDomRenderer,
   isPaneHiddenDomPreserved,
@@ -61,11 +66,6 @@ type XtermWebglAddonInternals = {
   _renderer?: { _gl?: { isContextLost?: () => boolean } }
 }
 
-type PendingAttach = { pane: ManagedPaneInternal; reservation?: 'prewarm' }
-const panesAwaitingWebglAddon = new Map<ManagedPane['terminal'], PendingAttach>()
-export const isPaneAwaitingWebglAddon = (pane: Pick<ManagedPane, 'terminal'>): boolean =>
-  panesAwaitingWebglAddon.has(pane.terminal)
-
 setTerminalWebglAddonLoadHandlers({
   onLoaded: () => {
     // Panes opened before lazy resolution retain DOM-measured grids; pair late attach with refit. attachWebgl removes its current Map entry safely during iteration.
@@ -75,10 +75,13 @@ setTerminalWebglAddonLoadHandlers({
   },
   onFailed: () => {
     // Latch loader failures like construction failures; retry at recovery boundaries, never every frame.
-    for (const { pane } of panesAwaitingWebglAddon.values()) {
-      pane.webglAttachFailedSinceRecovery = true
-    }
+    const panes = Array.from(panesAwaitingWebglAddon.values(), ({ pane }) => pane)
     panesAwaitingWebglAddon.clear()
+    for (const pane of panes) {
+      pane.webglAttachFailedSinceRecovery = true
+      // The grid was sized for WebGL cells; DOM cells are wider.
+      refitAfterRendererChange(pane)
+    }
   }
 })
 
@@ -141,6 +144,7 @@ export function disposeWebgl(
   untrackTerminalWebglAtlasPane(pane)
   const hadWebgl = Boolean(pane.webglAddon)
   if (pane.webglAddon) {
+    updateLiveTerminalWebglContextCount(-1)
     setPaneHiddenDomPreserved(pane, false)
     releaseXtermWebglContext(pane.webglAddon, stopReleasingWebglCanvasBacking)
     try {
@@ -192,7 +196,7 @@ export function resetWebglTextureAtlas(pane: ManagedPaneInternal): void {
   presentPaneViewport(pane)
 }
 
-function refitAfterLateWebglAttach(pane: ManagedPaneInternal): void {
+function refitAfterRendererChange(pane: ManagedPaneInternal): void {
   // DOM-measured grids differ from WebGL’s floored device-cell widths, leaving narrow PTYs/gutters. Refit next frame after renderer remeasurement, never reenter the running fit.
   if (typeof globalThis.requestAnimationFrame !== 'function') {
     return
@@ -214,20 +218,44 @@ function attachWebglAndRefit(
   attachWebgl(pane, reservation)
   if (pane.webglAddon) {
     recordTerminalWebglDiagnostic(diagnosticKind, { paneId: pane.id })
-    refitAfterLateWebglAttach(pane)
+  }
+  // Also after a failed attach, as the grid was sized for WebGL cells; a parked pane refits once the addon loads.
+  if (!isPaneAwaitingWebglAddon(pane)) {
+    refitAfterRendererChange(pane)
   }
 }
 
-export function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
-  // Successful fits let measurable DOM-stuck panes heal after missed reveal or transient fallback; honor actual attach-failure latches until recovery boundaries.
-  if (
-    !pane.webglAddon &&
+function canAttachPaneWebgl(pane: ManagedPaneInternal): boolean {
+  return (
     pane.gpuRenderingEnabled &&
-    !pane.webglAttachmentDeferred &&
-    !pane.webglReparentReattachPending &&
     !pane.webglDisabledAfterContextLoss &&
     !pane.webglAttachFailedSinceRecovery &&
     shouldUseTerminalWebgl(pane)
+  )
+}
+
+/** A DOM renderer standing in for WebGL has wider cells; fitting with them sends the PTY a width it then loses. */
+export function paneCellMeasurement(pane: ManagedPaneInternal): PaneCellMeasurement {
+  // Hidden fits generally do not resize the PTY. Keep its grid through policy changes and prewarm.
+  if (pane.webglAttachmentDeferred && pane.lastFitUsedWebgl !== undefined) {
+    if (pane.lastFitUsedWebgl) {
+      return 'hidden-webgl'
+    }
+    return pane.webglAddon ? 'prewarm' : 'dom'
+  }
+  if (pane.webglAddon) {
+    return 'webgl'
+  }
+  return canAttachPaneWebgl(pane) && !isTerminalWebglAddonLoadExhausted() ? 'pending-webgl' : 'dom'
+}
+
+function attachWebglAfterFitIfMissing(pane: ManagedPaneInternal): void {
+  // Successful fits let measurable DOM-stuck panes heal after missed reveal or transient fallback; honor actual attach-failure latches until recovery boundaries.
+  if (
+    !pane.webglAddon &&
+    !pane.webglAttachmentDeferred &&
+    !pane.webglReparentReattachPending &&
+    canAttachPaneWebgl(pane)
   ) {
     attachWebglAndRefit(pane, 'webgl-fit-attach')
   }
@@ -289,9 +317,11 @@ export function attachWebgl(pane: ManagedPaneInternal, reservation?: 'prewarm'):
     })
     pane.terminal.loadAddon(addon)
     pane.webglAddon = addon
+    updateLiveTerminalWebglContextCount(1)
     trackTerminalWebglAtlasPane(pane)
     const canvas = getXtermWebglCanvas(addon)
     if (canvas) {
+      observeWindowsWebglContextLost(canvas, () => pane.webglAddon === addon)
       observePaneWindowsWebglContextRestored(canvas, pane, addon, (target) =>
         disposeWebgl(target, { refreshDimensions: true })
       )
@@ -326,6 +356,9 @@ export function attachWebgl(pane: ManagedPaneInternal, reservation?: 'prewarm'):
     pane.webglAttachFailedSinceRecovery = true
     console.warn('[terminal] WebGL unavailable for pane', pane.id, '— using DOM renderer:', err)
     untrackTerminalWebglAtlasPane(pane)
+    if (webglAddon && pane.webglAddon === webglAddon) {
+      updateLiveTerminalWebglContextCount(-1)
+    }
     releaseXtermWebglContext(webglAddon, stopReleasingWebglCanvasBacking)
     try {
       webglAddon?.dispose()

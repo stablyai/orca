@@ -1,12 +1,11 @@
 import { useContext } from 'react'
 import { ArrowRight } from 'lucide-react'
-import { BotChatSwitchScopeContext } from '@/components/bots/bot-chat-switch'
+import { BotChatSwitchScopeContext } from '@/components/bots/chats/bot-chat-switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   harnessSwitchModelLabel,
   type AgentSessionChangeSurface
@@ -37,7 +36,7 @@ function HarnessBadge({
           : 'inline-flex min-w-0 items-center gap-1 whitespace-nowrap'
       }
     >
-      {isTuiAgent(agent) ? <AgentVariantIcon agent={agent} size={12} className="shrink-0" /> : null}
+      <AgentVariantIcon agent={agent} size={12} className="shrink-0" />
       <span className="truncate">{label}</span>
     </span>
   )

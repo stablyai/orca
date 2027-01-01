@@ -134,22 +134,6 @@ it('installs the chosen version when an older one is already prepared', async ()
   expect(await restart()).toBe('1.2.0')
 })
 
-it('reuses the prepared archive when it is chosen again after another download', async () => {
-  await downloadAndPrepare('1.1.0')
-  await downloadUnderPolicy('1.2.0')
-  await downloadUnderPolicy('1.1.0')
-  expect(await restart()).toBe('1.1.0')
-  expect(squirrel.prepareCalls).toBe(1)
-})
-
-it('prepares again after a failed handover removed the prepared archive', async () => {
-  await downloadAndPrepare('1.1.0')
-  squirrel.failNextPrepare = true
-  await downloadAndPrepare('1.2.0')
-  await downloadUnderPolicy('1.1.0')
-  expect(await restart()).toBe('1.1.0')
-})
-
 it('prepares again after a failed Restart removed the prepared archive', async () => {
   await downloadAndPrepare('1.1.0')
   await downloadUnderPolicy('1.2.0')

@@ -1,6 +1,6 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
-import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { isSafeDescendCandidate, safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
 import {
   OPENCODE_OVERLAY_MANIFEST_FILE,
@@ -8,10 +8,10 @@ import {
 } from './opencode-overlay-manifest'
 import { inspectSourceDirectory, resolveOwnedOverlaySource } from './overlay-source-ownership'
 
-export const OPENCODE_DIR_GC_MIN_AGE_MS = 30 * 24 * 60 * 60 * 1000
-export const OPENCODE_DIR_GC_MAX_REMOVALS_PER_SWEEP = 500
+const OPENCODE_DIR_GC_MIN_AGE_MS = 30 * 24 * 60 * 60 * 1000
+const OPENCODE_DIR_GC_MAX_REMOVALS_PER_SWEEP = 500
 
-export type OpenCodeDirGcOptions = {
+type OpenCodeDirGcOptions = {
   overlayRoot: string
   pluginFileName: string
   referencedConfigDirs: ReadonlySet<string>

@@ -5,7 +5,7 @@
  */
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve, win32 } from 'node:path'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { wslDrivePathUnderRoots } from '../../../wsl/filesystem/wsl-automount-roots'
 
 // Git keeps these per worktree; everything else under the git dir (`hooks/`, `info/`, `objects/`,

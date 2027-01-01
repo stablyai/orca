@@ -4,8 +4,8 @@ import {
   UI_LANGUAGE_NATIVE_NAMES,
   UI_LANGUAGE_SYSTEM,
   type UiLanguage
-} from '../../../../shared/i18n/ui-language'
-import { getRendererLanguageDetection } from '../../../../shared/i18n/ui-locale'
+} from '#shared/i18n/ui-language'
+import { getRendererLanguageDetection } from '#shared/i18n/ui-locale'
 
 /**
  * Untranslated name of the language "Switch back" restores; the active pack may be broken.

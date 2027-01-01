@@ -24,10 +24,6 @@ type SnapshotInternals = {
 
 const snapshotRegistry = new WeakMap<object, SnapshotInternals>()
 
-export function isManagedChunkedSnapshot(value: unknown): boolean {
-  return value !== null && typeof value === 'object' && snapshotRegistry.has(value)
-}
-
 /** Read a pending store update without publishing it or copying every field. */
 export function projectSnapshot<T extends object>(current: T, patch: Partial<NoInfer<T>>): T {
   const table = snapshotRegistry.get(current)?.owner
@@ -39,7 +35,7 @@ export function projectSnapshot<T extends object>(current: T, patch: Partial<NoI
   return (update?.snapshot ?? current) as T
 }
 
-export type SnapshotTransition<T extends object> = {
+type SnapshotTransition<T extends object> = {
   readonly snapshot: T
   readonly changedKeys: readonly SnapshotKey[]
 }

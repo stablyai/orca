@@ -4,7 +4,7 @@ import {
   WINDOWS_ARM64_UPDATE_CHANNEL,
   WINDOWS_X64_UPDATE_CHANNEL,
   type ReleaseChannel
-} from '../../shared/updater/release-channel'
+} from '#shared/updater/release-channel'
 import { isWindowsArm64 } from '../windows-arm64'
 
 type GenericUpdateFeedOptions = {
@@ -14,7 +14,7 @@ type GenericUpdateFeedOptions = {
   useMultipleRangeRequest: false
 }
 
-export type GenericUpdateFeedConfigOptions = {
+type GenericUpdateFeedConfigOptions = {
   /** Dev channels (hourly/adhoc) live in dedicated unsigned repos that publish `latest.yml`. */
   releaseChannel?: ReleaseChannel
   /** Explicit pinned downgrade to a pre-bridge Windows tag whose release predates `stable*.yml`. */

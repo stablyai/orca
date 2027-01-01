@@ -2,7 +2,8 @@ import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-
 import {
   agentSessionFailureFact,
   providerDiagnosticOf
-} from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '#shared/errors/error-message'
 import * as turnEnd from '../turns/codex-structured-turn-end-settlement'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -207,9 +208,7 @@ function prepareCodexAnswer(
   try {
     return prepareCodexPromptAnswer(prompt, response)
   } catch (error) {
-    throw new AgentSessionPromptAnswerRejectedError(
-      error instanceof Error ? error.message : String(error)
-    )
+    throw new AgentSessionPromptAnswerRejectedError(errorMessage(error))
   }
 }
 

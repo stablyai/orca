@@ -1,41 +1,40 @@
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import * as telemetry from '../../telemetry/client'
+import { AutomaticSwitchLimitReachedDeduper } from '../../telemetry/automatic-account-switch-limit-telemetry'
+import { AutomaticSwitchContinuationTracker } from '../../telemetry/automatic-account-switch-telemetry'
 import { createServer } from 'node:http'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
-import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import {
   createManagedAuth,
   encodeJwtPart
 } from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
+import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { fetchInactiveClaudeAccountUsage } from '../../rate-limits/providers/claude/claude-managed-account-usage'
 import { fetchCodexRateLimits } from '../../rate-limits/providers/codex/codex-fetcher'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
-import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import { appendUsageLimitedTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
-import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/installation/usage-limit-account-usage'
-import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
+import { createAccountRecoveryDeps } from '../../runtime/agent-session/installation/account-recovery-turn-feed'
+import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '#shared/settings/account-fallback-cooldowns'
 import {
-  automaticAccountSwitchAfter,
-  dismissAutomaticAccountSwitchCuts
-} from '../../../shared/settings/host-owned-settings'
-import { automaticSwitchOutMarker, automaticSwitchStopMarker } from './automatic-switch-onward'
-import {
-  automaticSwitchCutIdentity,
   MANAGED_ACCOUNT_LANES,
   switchAccountAfterLimit,
   type AutomaticAccountSwitchCut
 } from './automatic-account-switch'
-import { HostAccountMutationQueue } from './host-account-mutation-queue'
+import {
+  createAgyHarness,
+  DESTINATION,
+  stopAgyHarnessRateLimits
+} from './automatic-antigravity-account-switch.test-fixture'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 
 vi.mock('../../rate-limits/providers/grok/grok-auth', () => ({
   readGrokAuthSession: () => ({ status: 'missing' })
@@ -52,8 +51,7 @@ vi.mock('../../minimax/minimax-cookie-store', () => ({
 vi.mock('../../minimax/minimax-api-key-store', () => ({ hasMiniMaxApiKey: async () => false }))
 vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: async () => false }))
 
-const NOW = 1_800_000_000_000
-const HOUR = 60 * 60_000
+const UNTIL = NOW + 24 * HOUR
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -61,6 +59,93 @@ afterEach(() => {
   vi.mocked(fetchCodexRateLimits).mockReset()
   vi.mocked(fetchInactiveClaudeAccountUsage).mockReset()
   installClaudeProfileRouter(undefined)
+})
+
+async function startLateChat(...args: Parameters<typeof createRenewalRig>) {
+  const rig = await createRenewalRig(...args)
+  onTestFinished(() => rig.dispose())
+  return rig
+}
+
+it('reports the current reset after the selected account runs out during a long hold', async () => {
+  const t = await startLateChat('codex', ['a', 'b'], 'a', {})
+  const root = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
+  const limit = t.host.usageLimitContinue
+  t.readInactive('b', 5, UNTIL)
+  t.enable()
+  t.setOpenWork(() => true)
+  await t.stop(SESSION, NOW + 3 * HOUR, NOW)
+  await t.sweep()
+  await eventually(() => expect(t.active()).toBe('b'))
+  await t.sweep()
+  t.setClock(NOW + 75_000)
+  await t.sweep()
+  expect(await limit.noticeAt(SESSION, root)).toBe('held')
+  t.readLive(100, NOW + 5 * HOUR)
+  t.setOpenWork(() => false)
+  t.setClock(t.now() + 10_000)
+  await t.sweep()
+  expect(t.sends()).toBe(0)
+  const app = await t.host.readUsageLimitContinue(SESSION)
+  expect(app?.state).toBe('scheduled')
+  expect(await limit.noticeAt(SESSION, root)).toBe(
+    app?.switchResetAt ?? app?.continueAt ?? app?.resetsAt
+  )
+})
+
+it.each(['claude', 'codex'] as const)(
+  'continues a late %s stop once past a spent selection',
+  async (provider) => {
+    const t = await startLateChat(provider, ['a', 'b', 'c'], 'b', {})
+    const thread = t.thread()
+    t.readLive(100, UNTIL)
+    t.readInactive('c', 5, UNTIL)
+    await t.stop(SESSION, NOW + HOUR, NOW + 10)
+    t.enable()
+    await t.sweep()
+    await eventually(() => expect(t.sends()).toBe(1))
+    await t.sweep()
+    expect(t.moves).toEqual(['c'])
+    expect(t.thread()).toBe(thread)
+    expect(t.sends()).toBe(1)
+    expect(t.marks()).toEqual({ 'v1:m:a:all': NOW + HOUR })
+  }
+)
+
+it('rechecks a late limit when the old process retires during selection', async () => {
+  const t = await startLateChat('claude', ['a', 'b', 'c'], 'b', { 'v1:m:b:all': UNTIL })
+  await t.select('b', () => {})
+  const before = t.record().lease.runtimeFence
+  await t.stop(SESSION, NOW + HOUR, NOW)
+  t.lookup.mockImplementationOnce(() =>
+    t.host.releaseOffAccount(SESSION, () => true).then(t.launchHome)
+  )
+  t.enable()
+  await t.sweep()
+  expect(t.record().lease.runtimeFence).not.toBe(before)
+  await t.sweep()
+  expect(t.moves).toEqual(['b', 'c'])
+  await eventually(() => expect(t.sends()).toBe(1))
+})
+
+it('moves the selected chat even when its backup cannot serve a late follower’s model', async () => {
+  const t = await startLateChat('claude', ['a', 'b', 'c'], 'b', { 'v1:m:c:c.fableWeekly': UNTIL })
+  await t.attachOn('session-b', 'b')
+  const { store } = t.host.deps
+  const read = store.getRecord.bind(store)
+  vi.spyOn(store, 'getRecord').mockImplementation((id) => {
+    const record = read(id)
+    const model = id === SESSION ? 'claude-fable-5' : 'claude-sonnet-5'
+    return record && { ...record, options: { ...record.options, model } }
+  })
+  t.readLive(100, UNTIL)
+  t.readInactive('c', 5, UNTIL)
+  await t.stop(SESSION, NOW + HOUR, NOW + 10)
+  await t.stop('session-b', UNTIL, NOW + 20, true)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual(['c'])
+  await eventually(() => expect(t.sends('session-b')).toBe(1))
 })
 
 function codexSubscription(email: string, accountId: string): string {
@@ -111,21 +196,6 @@ function makeCodexFixture(root: string, ids: readonly string[], sourceHome?: str
   return { settings, accounts, transcriptPath }
 }
 
-function makeRateLimits(accounts: readonly CodexManagedAccount[], activeId: string) {
-  const service = new RateLimitService()
-  service.setProviderUsagePolicyResolver(() => 'enabled')
-  service.setInactiveCodexAccountsResolver(() =>
-    accounts
-      .filter((account) => account.id !== activeId)
-      .map((account) => ({
-        id: account.id,
-        readingAccount: { accountId: account.id, runtime: 'host' as const, wslDistro: null },
-        resolveHome: () => ({ kind: 'ready' as const, managedHomePath: account.managedHomePath })
-      }))
-  )
-  return service
-}
-
 function makeCut(homePath: string, turnItemId: string, now: number): AutomaticAccountSwitchCut {
   const home = { variable: 'CODEX_HOME' as const, path: homePath }
   return {
@@ -146,394 +216,37 @@ function makeCut(homePath: string, turnItemId: string, now: number): AutomaticAc
   }
 }
 
-it('picks an unread Codex candidate in order without switch-time probes or retries', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'orca-switch-dead-login-'))
-  try {
-    let { settings, transcriptPath } = makeCodexFixture(root, ['first', 'unread', 'third'])
-    const home = {
-      variable: 'CODEX_HOME' as const,
-      path: settings.codexManagedAccounts[0].managedHomePath
-    }
-    const checkedHomes: string[] = []
-    vi.mocked(fetchCodexRateLimits).mockImplementation(async (options) => {
-      checkedHomes.push(options?.readingAccount?.accountId ?? 'unknown')
-      return {
-        provider: 'codex',
-        session: null,
-        weekly: null,
-        updatedAt: NOW,
-        error: 'should not be called during automatic switch',
-        status: 'error',
-        usageMetadata: { readingAccount: options?.readingAccount }
-      }
+it.each(['claude', 'codex', 'antigravity'] as const)(
+  'reports a late %s move and start after the source reset',
+  (provider) => {
+    const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
+    const limits = new AutomaticSwitchLimitReachedDeduper()
+    const now = () => NOW + 2 * HOUR
+    const starts = new AutomaticSwitchContinuationTracker(now)
+    const c = makeCut('/a', 'late', NOW)
+    c.record = agentSessionRecordFixture({ sessionId: c.id, provider })
+    c.spentHost = () => false
+    const key = `chat:${c.id}:${c.cut.turnItemId}`
+    limits.emitOnce(key, {
+      provider,
+      runtime: 'local',
+      surface: 'chat',
+      switchingOn: () => true,
+      resetAt: c.cut.resetsAt
     })
-
-    let selectOverride:
-      | ((
-          id: string,
-          beforeCommit: (stillIdle: () => boolean) => void
-        ) => Promise<{ activeAccountId: string | null } | undefined>)
-      | undefined
-    let useFakeClock = false
-    const runSwitch = (rateLimits: RateLimitService | null, turnItemId: string, now: number) =>
-      switchAccountAfterLimit(
-        {
-          provider: 'codex',
-          cuts: [makeCut(home.path, turnItemId, now)],
-          isCurrent: () => true,
-          commitAtCut: async (_cut, run) => run()
-        },
-        {
-          lane: MANAGED_ACCOUNT_LANES.codex,
-          settings: () => settings,
-          saveState: (patch) => {
-            settings = { ...settings, ...patch }
-          },
-          rateLimits,
-          launchEnv: () => ({}),
-          launchHome: async () => home,
-          transcript: async () => transcriptPath,
-          canPrepare: () => true,
-          select: async (id, beforeCommit) => {
-            if (selectOverride) {
-              return selectOverride(id, beforeCommit)
-            }
-            beforeCommit(() => true)
-            settings = {
-              ...settings,
-              activeCodexManagedAccountId: id,
-              activeCodexManagedAccountIdsByRuntime: { host: id, wsl: {} }
-            }
-            return { activeAccountId: id }
-          },
-          now: () => (useFakeClock ? Date.now() : now)
-        }
-      )
-
-    const rl = makeRateLimits(settings.codexManagedAccounts, 'first')
-    const host = { runtime: 'host' as const, wslDistro: null }
-    rl['inactiveCodexCache'].set('unread', {
-      provider: 'codex',
-      session: null,
-      weekly: null,
-      updatedAt: NOW - 1_000,
-      error: '401',
-      status: 'error',
-      usageMetadata: {
-        failureKind: 'stale-token',
-        readingAccount: { accountId: 'unread', ...host }
-      }
-    })
-    expect(await runSwitch(rl, 'turn-1', NOW)).toMatchObject({ movedTo: 'unread@example.test' })
-    expect(checkedHomes).toEqual([])
-    const proto = Object.getPrototypeOf(rl)
-    const spies = ['fetchCodexOnly', 'fetchClaudeOnly', 'fetchAntigravityOnly'].map((m) =>
-      vi.spyOn(proto, m).mockResolvedValue(undefined)
-    )
-    const states = await Promise.all([
-      rl.refreshForCodexAccountChange('first', host, { skipFetch: true }),
-      rl.refreshForClaudeAccountChange('first', host, { skipFetch: true }),
-      rl.refreshForAntigravityAccountChange(host, { outgoingAccountId: 'first', skipFetch: true })
-    ])
-    expect([states[0].codex, states[1].claude, states[2].antigravity]).toEqual([null, null, null])
-    expect(spies.map((s) => s.mock.calls.length)).toEqual([0, 0, 0])
-    await Promise.all([
-      rl.refreshCodexForTarget(host, true),
-      rl.refreshClaudeForTarget(host, true),
-      rl.refreshAntigravity()
-    ])
-    expect(spies.map((s) => s.mock.calls.length)).toEqual([1, 1, 1])
-    rl.stop()
-    vi.useFakeTimers()
-    vi.setSystemTime(NOW)
-    useFakeClock = true
-    settings = {
-      ...settings,
-      activeCodexManagedAccountId: 'first',
-      activeCodexManagedAccountIdsByRuntime: { host: 'first', wsl: {} },
-      accountCooldowns: {},
-      automaticAccountSwitchHandledCuts: {}
-    }
-    const entered = Promise.withResolvers<void>()
-    selectOverride = (_id, bc) => (bc(() => true), entered.resolve(), new Promise(() => {}))
-    const pending = runSwitch(null, 'turn-hang', NOW)
-    await entered.promise
-    await vi.advanceTimersByTimeAsync(16_000)
-    expect(await pending).toBeUndefined()
-    expect(settings.accountCooldowns?.codex?.['v1:m:first:all']).toBe(NOW + HOUR)
-  } finally {
-    rmSync(root, { recursive: true, force: true })
-  }
-})
-
-it('does not cache a Claude stale-token check reading so a later switch within 30 min still picks that idle account', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'orca-switch-claude-stale-'))
-  try {
-    const ids = ['first', 'idle']
-    let settings = {
-      ...getDefaultSettings(root),
-      automaticAccountSwitching: true,
-      claudeManagedAccounts: ids.map((id) => ({
-        id,
-        email: `${id}@example.test`,
-        authMethod: 'subscription-oauth' as const,
-        managedAuthPath: '',
-        createdAt: NOW - HOUR,
-        updatedAt: NOW - HOUR,
-        lastAuthenticatedAt: NOW - HOUR
-      })),
-      activeClaudeManagedAccountId: 'first',
-      activeClaudeManagedAccountIdsByRuntime: { host: 'first', wsl: {} },
-      providerAccountOrder: { claude: ids }
-    }
-    const router = new ClaudeProfileRouter({
-      getSettings: () => settings,
-      dataRoot: root,
-      userHome: root,
-      env: {}
-    })
-    installClaudeProfileRouter(router)
-    const firstHome = router.accountHome('first')
-    const projects = join(firstHome, 'projects')
-    const transcriptPath = join(projects, 'session.jsonl')
-    mkdirSync(projects, { recursive: true })
-    writeFileSync(transcriptPath, '{}\n')
-    for (const id of ids) {
-      const folder = router.accountHome(id)
-      mkdirSync(folder, { recursive: true })
-      writeFileSync(
-        claudeStateFile(folder, root),
-        JSON.stringify({ oauthAccount: { emailAddress: `${id}@example.test` } })
-      )
-      writeFileSync(
-        join(folder, '.credentials.json'),
-        JSON.stringify({ claudeAiOauth: { accessToken: 'fixture-only' } })
-      )
-      if (id !== 'first') {
-        symlinkSync(projects, join(folder, 'projects'), 'junction')
-      }
-    }
-    vi.mocked(fetchInactiveClaudeAccountUsage).mockResolvedValue({
-      provider: 'claude',
-      session: null,
-      weekly: null,
-      updatedAt: NOW,
-      error: 'Claude usage updates the next time Claude runs.',
-      status: 'error',
-      usageMetadata: { failureKind: 'stale-token' }
-    })
-    const rateLimits = new RateLimitService()
-    rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
-    rateLimits.setClaudeOAuthUsageEnabledResolver(() => true)
-    rateLimits.setInactiveClaudeAccountsResolver(() => [{ id: 'idle' }])
-    const home = { variable: 'CLAUDE_CONFIG_DIR' as const, path: firstHome }
-    const runSwitch = (turnItemId: string, now: number) =>
-      switchAccountAfterLimit(
-        {
-          provider: 'claude',
-          cuts: [
-            {
-              id: 'chat-claude',
-              record: agentSessionRecordFixture({
-                sessionId: 'chat-claude',
-                provider: 'claude',
-                accountHome: home
-              }),
-              home,
-              cut: {
-                chain: 0,
-                fence: 1,
-                turnItemId,
-                turnEndedAt: now - 1_000,
-                resetsAt: now + HOUR
-              }
-            }
-          ],
-          isCurrent: () => true,
-          commitAtCut: async (_cut, run) => run()
-        },
-        {
-          lane: MANAGED_ACCOUNT_LANES.claude,
-          settings: () => settings,
-          saveState: (patch) => {
-            settings = { ...settings, ...patch }
-          },
-          rateLimits,
-          launchEnv: () => ({}),
-          launchHome: async () => home,
-          transcript: async () => transcriptPath,
-          canPrepare: () => true,
-          select: async (id, beforeCommit) => {
-            beforeCommit(() => true)
-            settings = {
-              ...settings,
-              activeClaudeManagedAccountId: id,
-              activeClaudeManagedAccountIdsByRuntime: { host: id, wsl: {} }
-            }
-            return { activeAccountId: id }
-          },
-          now: () => now
-        }
-      )
-
-    expect(await runSwitch('turn-1', NOW)).toMatchObject({ movedTo: 'idle@example.test' })
-    expect(fetchInactiveClaudeAccountUsage).not.toHaveBeenCalled()
-
-    settings = {
-      ...settings,
-      activeClaudeManagedAccountId: 'first',
-      activeClaudeManagedAccountIdsByRuntime: { host: 'first', wsl: {} },
-      accountCooldowns: {}
-    }
-    expect(await runSwitch('turn-2', NOW + 60_000)).toMatchObject({ movedTo: 'idle@example.test' })
-    expect(fetchInactiveClaudeAccountUsage).not.toHaveBeenCalled()
-  } finally {
-    rmSync(root, { recursive: true, force: true })
-  }
-})
-
-it('hops onward on a signed-out continue (A->B->C), stops with :stop when C fails, and respects manual floor', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'orca-onward-switch-'))
-  try {
-    const fixture = makeCodexFixture(root, ['a', 'b', 'c'])
-    let settings = fixture.settings
-    const rateLimits = makeRateLimits(fixture.accounts, 'a')
-    vi.mocked(fetchCodexRateLimits).mockResolvedValue({
-      provider: 'codex',
-      status: 'ok',
-      error: null,
-      updatedAt: NOW,
-      session: null,
-      weekly: null,
-      buckets: [
-        {
-          id: 'primary',
-          name: 'Primary',
-          usedPercent: 10,
-          resetsAt: NOW + HOUR,
-          windowMinutes: 300,
-          resetDescription: ''
-        }
+    limits.batch(undefined, undefined, false, now)(c, true, key)
+    starts.noteMoved(key, c, undefined)
+    starts.emit(key, 'turn_started', false)
+    expect(track.mock.calls).toEqual([
+      ['automatic_account_switch_limit_reached', expect.objectContaining({ provider })],
+      ['automatic_account_switch_attempt', expect.objectContaining({ provider, outcome: 'moved' })],
+      [
+        'automatic_account_switch_continued',
+        expect.objectContaining({ provider, result: 'turn_started' })
       ]
-    })
-    const mutationQueue = new HostAccountMutationQueue('codex', {
-      getSettings: () => settings,
-      updateSettings: (patch) => {
-        settings = { ...settings, ...patch }
-      }
-    })
-    const markSignedOut = (accountId: string, signedOutAt: number) =>
-      mutationQueue.person(async () => {
-        settings = {
-          ...settings,
-          codexManagedAccounts: settings.codexManagedAccounts.map((a) =>
-            a.id === accountId ? { ...a, signedOutAt } : a
-          )
-        }
-      })
-    const runSwitch = (cut: AutomaticAccountSwitchCut, now: number) =>
-      switchAccountAfterLimit(
-        {
-          provider: 'codex',
-          cuts: [cut],
-          isCurrent: () => true,
-          commitAtCut: async (_cut, run) => run()
-        },
-        {
-          lane: MANAGED_ACCOUNT_LANES.codex,
-          settings: () => settings,
-          saveState: (patch) => {
-            settings = { ...settings, ...patch }
-          },
-          rateLimits,
-          markSignedOut,
-          launchEnv: () => ({}),
-          launchHome: async () => {
-            const active = settings.codexManagedAccounts.find(
-              (a) => a.id === settings.activeCodexManagedAccountId
-            )!
-            return { variable: 'CODEX_HOME', path: active.managedHomePath }
-          },
-          transcript: async () => fixture.transcriptPath,
-          canPrepare: mutationQueue.idle,
-          select: async (id, beforeCommit) => {
-            beforeCommit(() => true)
-            settings = {
-              ...settings,
-              activeCodexManagedAccountId: id,
-              activeCodexManagedAccountIdsByRuntime: { host: id, wsl: {} }
-            }
-            return { activeAccountId: id }
-          },
-          now: () => now
-        }
-      )
-
-    const cutA = makeCut(fixture.accounts[0].managedHomePath, 'turn-1', NOW)
-    const cutId = automaticSwitchCutIdentity(cutA.id, cutA.cut)
-    expect(await runSwitch(cutA, NOW)).toMatchObject({ movedTo: 'b@example.test' })
-    expect(settings.activeCodexManagedAccountId).toBe('b')
-
-    // B fails sign-in on continue -> marks B signedOutAt (no cooldown for B), saves :out:b, moves to C.
-    const onwardB: AutomaticAccountSwitchCut = {
-      ...cutA,
-      home: { variable: 'CODEX_HOME', path: fixture.accounts[1].managedHomePath },
-      launchedAccountId: 'b',
-      onward: { accountId: 'b', signedOutAt: NOW + 1_000 }
-    }
-    expect(await runSwitch(onwardB, NOW + 2_000)).toMatchObject({
-      movedFrom: 'b@example.test',
-      movedTo: 'c@example.test',
-      hop: 1
-    })
-    expect(settings.activeCodexManagedAccountId).toBe('c')
-    expect(settings.codexManagedAccounts.find((a) => a.id === 'b')?.signedOutAt).toBe(NOW + 1_000)
-    expect(settings.accountCooldowns?.codex?.b).toBeUndefined()
-    expect(settings.automaticAccountSwitchHandledCuts?.codex).toContain(
-      automaticSwitchOutMarker(cutId, 'b')
-    )
-
-    // C also fails sign-in -> marks C signedOutAt, saves :stop, returns stop reason, no further switch.
-    const onwardC: AutomaticAccountSwitchCut = {
-      ...cutA,
-      home: { variable: 'CODEX_HOME', path: fixture.accounts[2].managedHomePath },
-      launchedAccountId: 'c',
-      onward: { accountId: 'c', signedOutAt: NOW + 3_000 }
-    }
-    expect(await runSwitch(onwardC, NOW + 4_000)).toMatchObject({
-      reasons: [{ onwardFrom: 'c@example.test', hop: 2 }]
-    })
-    expect(settings.codexManagedAccounts.find((a) => a.id === 'c')?.signedOutAt).toBe(NOW + 3_000)
-    expect(settings.automaticAccountSwitchHandledCuts?.codex).toContain(
-      automaticSwitchStopMarker(cutId)
-    )
-    expect(await runSwitch(onwardC, NOW + 5_000)).toBeUndefined()
-
-    // Manual pick (floor moves past turnEndedAt) prevents any onward hop.
-    const cutManual = makeCut(fixture.accounts[0].managedHomePath, 'turn-manual', NOW + 10_000)
-    const manualId = automaticSwitchCutIdentity(cutManual.id, cutManual.cut)
-    settings = {
-      ...settings,
-      activeCodexManagedAccountId: 'b',
-      activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} },
-      codexManagedAccounts: fixture.accounts,
-      automaticAccountSwitchHandledCuts: { codex: [manualId] },
-      ...dismissAutomaticAccountSwitchCuts(settings, ['codex'], NOW + 20_000)
-    }
-    expect(
-      await runSwitch(
-        {
-          ...cutManual,
-          launchedAccountId: 'b',
-          onward: { accountId: 'b', signedOutAt: NOW + 15_000 }
-        },
-        NOW + 25_000
-      )
-    ).toBeUndefined()
-  } finally {
-    rmSync(root, { recursive: true, force: true })
+    ])
   }
-})
+)
 
 it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; manual pick & late rollback', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-auto-switch-ban-safety-'))
@@ -559,10 +272,9 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
     const authBPath = join(fixture.accounts[1].managedHomePath, 'auth.json')
     const authBefore = readFileSync(authBPath, 'utf8')
     rl.setProviderUsagePolicyResolver(() => 'enabled')
-    const proto = Object.getPrototypeOf(rl)
-    const codexFetch = vi.spyOn(proto, 'fetchCodexOnly').mockResolvedValue(undefined)
-    const claudeFetch = vi.spyOn(proto, 'fetchClaudeOnly').mockResolvedValue(undefined)
-    const agyFetch = vi.spyOn(proto, 'fetchAntigravityOnly').mockResolvedValue(undefined)
+    const codexFetch = vi.spyOn(rl['parts'].queue, 'fetchCodex').mockResolvedValue(undefined)
+    const claudeFetch = vi.spyOn(rl['parts'].queue, 'fetchClaude').mockResolvedValue(undefined)
+    const agyFetch = vi.spyOn(rl['parts'].antigravity.lane, 'fetch').mockResolvedValue(undefined)
     let settings = fixture.settings
     const runBanSwitch = (
       turnId: string,
@@ -653,138 +365,418 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
   }
 })
 
-it.each(['personal', null])(
-  'rearms an existing Codex stop on %s and continues the same thread on Team',
-  async (source) => {
-    const root = mkdtempSync(join(tmpdir(), 'orca-codex-rearm-'))
+it.each([
+  'room',
+  'fresh',
+  'elapsed',
+  'failed',
+  'late',
+  'manual',
+  'restarted',
+  'restarted, all spent',
+  'restarted, unreadable',
+  'restarted, known full refused',
+  'restarted, guess cleared by the read'
+] as const)(
+  'checks unread accounts once before giving up or picking one blind (%s)',
+  async (scenario) => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-reread-'))
+    const rateLimits = new RateLimitService()
     try {
-      const systemHome = source ? undefined : join(root, '.codex')
-      const { settings, accounts, transcriptPath } = makeCodexFixture(
-        root,
-        source ? [source, 'team'] : ['team'],
-        systemHome
+      const restarted = scenario.startsWith('restarted')
+      if (restarted) {
+        vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+      }
+      const ids =
+        scenario === 'late'
+          ? [...'abcdefghijkl']
+          : scenario === 'fresh'
+            ? [...'acb']
+            : restarted
+              ? [...'abc']
+              : ['a', 'b']
+      let clock = NOW
+      const { accounts, settings: initial, transcriptPath } = makeCodexFixture(root, ids)
+      const marks = Object.fromEntries(
+        accounts
+          .slice(1)
+          .map(({ id }) => [`v1:m:${id}:all`, NOW + (scenario === 'elapsed' ? 1_000 : HOUR)])
       )
-      const team = accounts.at(-1)!
-      const resetsAt = NOW + HOUR
-      const now = () => NOW + 1000
-      let state: ReturnType<typeof getDefaultSettings> = {
-        ...settings,
-        automaticAccountSwitching: false,
-        nativeChatAutoContinueAfterUsageLimit: false,
-        activeCodexManagedAccountId: source,
-        activeCodexManagedAccountIdsByRuntime: { host: source, wsl: {} }
+      let settings = { ...initial, accountCooldowns: { codex: restarted ? {} : marks } }
+      rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+      rateLimits.setInactiveCodexAccountsResolver(() =>
+        accounts.slice(1).map(({ id, managedHomePath }) => ({
+          id,
+          readingAccount: { accountId: id, runtime: 'host', wslDistro: null },
+          resolveHome: () => ({ kind: 'ready', managedHomePath })
+        }))
+      )
+      const { makeReading } = await import('./automatic-switch.test-fixture')
+      if (scenario === 'restarted, guess cleared by the read') {
+        const guess = { codex: { 'v1:m:b:all': NOW - 1_000 + DEFAULT_ACCOUNT_COOLDOWN_MS } }
+        settings = { ...settings, accountCooldowns: guess, accountFallbackCooldowns: guess }
+        createAccountRecoveryDeps(
+          () => settings,
+          () => rateLimits,
+          (patch) => {
+            settings = Object.assign({}, settings, patch)
+          }
+        ).subscribeFallbackCooldownUsageRecovery()
       }
-      const getSettings = () => state
-      const patch = (fields: Partial<typeof state>) => {
-        state = { ...state, ...fields }
+      if (scenario === 'fresh') {
+        const full = makeReading('codex', 'c', { weekly: [100, NOW + HOUR], updatedAt: NOW })
+        rateLimits['parts'].inactiveCodex.cache.set('c', full)
       }
-      const selected = () => ({
-        variable: 'CODEX_HOME' as const,
-        path:
-          state.activeCodexManagedAccountId === team.id
-            ? team.managedHomePath
-            : (systemHome ?? accounts[0].managedHomePath)
-      })
-      const rateLimits = makeRateLimits(accounts, source ?? 'system')
-      vi.mocked(fetchCodexRateLimits).mockResolvedValue({
-        provider: 'codex',
-        status: 'ok',
-        updatedAt: NOW,
-        error: null,
-        weekly: null,
-        session: { usedPercent: 36, resetsAt, windowMinutes: 300, resetDescription: null }
-      })
-      const adapter: AutomaticSwitchAdapter = {
-        provider: 'codex',
-        label: 'Codex',
-        idle: () => true,
-        stateKey: () => '',
-        after: () => automaticAccountSwitchAfter(state, 'codex'),
-        switch: (request) =>
-          switchAccountAfterLimit(
-            { ...request, provider: 'codex' },
-            {
-              lane: MANAGED_ACCOUNT_LANES.codex,
-              settings: getSettings,
-              saveState: patch,
-              rateLimits,
-              now,
-              launchEnv: () => ({}),
-              launchHome: async () => selected(),
-              transcript: async () => transcriptPath,
-              canPrepare: () => true,
-              select: async (id, beforeCommit) => {
-                beforeCommit(() => true)
-                patch({
-                  activeCodexManagedAccountId: id,
-                  activeCodexManagedAccountIdsByRuntime: { host: id, wsl: {} }
-                })
-                return { activeAccountId: id }
-              }
-            }
-          )
+      if (scenario === 'restarted, known full refused') {
+        const old = { weekly: [100, NOW + 24 * HOUR] as const, updatedAt: NOW - HOUR }
+        rateLimits['parts'].inactiveCodex.cache.set('b', makeReading('codex', 'b', old))
       }
-      const rig = await createQueuedMessageTestRig({
-        restartable: true,
-        attach: { accountHome: selected() },
-        acquiredAccountHome: selected,
-        now,
-        usageLimitAutoContinue: {
-          ...usageLimitAutoContinueSwitchDeps(getSettings, () => null, patch),
-          isAccountSwitchingEnabled: () => true,
-          isWorkspaceAsleep: () => false,
-          subscribe: () => () => {},
-          automaticSwitchAdapters: new Map([['codex', adapter]])
+      const pending = Promise.withResolvers<void>()
+      const entered = Promise.withResolvers<void>()
+      vi.mocked(fetchCodexRateLimits).mockImplementation(async (options) => {
+        const id = options!.readingAccount!.accountId!
+        if (scenario === 'elapsed') {
+          clock += 2_000
         }
+        if (
+          scenario === 'failed' ||
+          scenario === 'elapsed' ||
+          scenario === 'restarted, unreadable'
+        ) {
+          throw new Error('offline')
+        }
+        if (scenario === 'restarted, known full refused') {
+          return {
+            ...makeReading('codex', id, { updatedAt: NOW }),
+            status: 'error',
+            error: 'limited',
+            usageMetadata: { failureKind: 'rate-limited' }
+          }
+        }
+        if (scenario === 'manual') {
+          settings = { ...settings, activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} } }
+        }
+        if (scenario === 'restarted, guess cleared by the read') {
+          if (id !== 'b') {
+            await pending.promise
+            throw new Error('late')
+          }
+          return makeReading('codex', id, { weekly: [10, NOW + HOUR], updatedAt: NOW })
+        }
+        if (scenario === 'late') {
+          entered.resolve()
+          await pending.promise
+        }
+        return makeReading('codex', id, {
+          weekly: [id === ids.at(-1) && scenario !== 'restarted, all spent' ? 10 : 100, NOW + HOUR],
+          updatedAt: NOW
+        })
       })
-      try {
-        const { host, store, dispatch } = rig
-        host.deps.launchAccountHome = async () => selected()
-        const record = () => store.getRecord(SESSION)!
-        await eventually(() =>
-          expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+      const moves: string[] = []
+      const run = () =>
+        switchAccountAfterLimit(
+          {
+            provider: 'codex',
+            cuts: [makeCut(accounts[0].managedHomePath, 'stop', NOW)],
+            isCurrent: () => true,
+            commitAtCut: (_, run) => run()
+          },
+          {
+            lane: MANAGED_ACCOUNT_LANES.codex,
+            settings: () => settings,
+            saveState: (patch) => {
+              Object.assign(settings, patch)
+            },
+            rateLimits,
+            launchEnv: () => ({}),
+            launchHome: async () => ({ variable: 'CODEX_HOME', path: accounts[0].managedHomePath }),
+            transcript: async () => transcriptPath,
+            canPrepare: () => true,
+            now: () => clock,
+            select: async (id, commit) => {
+              commit(() => true)
+              moves.push(id)
+              return { activeAccountId: id }
+            }
+          }
         )
-        await host.setSessionTabVisibility(SESSION, true)
-        const { journal } = await host.conversation(SESSION)
-        const thread = record().providerHandleChain.at(-1)!.handle.nativeId
-        const turnItemId = agentJournalItemKey({
-          provider: 'orca',
-          clientMessageId: 'usage-limited'
+      if (scenario === 'late') {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      }
+      const result = run()
+      if (
+        scenario === 'late' &&
+        (await Promise.race([entered.promise.then(() => true), result.then(() => false)]))
+      ) {
+        await vi.advanceTimersByTimeAsync(10001)
+      }
+      const outcome = await result
+      const helped = [
+        'room',
+        'fresh',
+        'elapsed',
+        'restarted',
+        'restarted, all spent',
+        'restarted, guess cleared by the read'
+      ].includes(scenario)
+      const moved: Partial<Record<typeof scenario, string[]>> = {
+        room: ['b'],
+        fresh: ['b'],
+        elapsed: ['b'],
+        restarted: ['c'],
+        'restarted, unreadable': ['b'],
+        'restarted, known full refused': ['c'],
+        'restarted, guess cleared by the read': ['b']
+      }
+      expect(moves).toEqual(moved[scenario] ?? [])
+      if (scenario === 'fresh') {
+        expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+      }
+      if (scenario === 'manual') {
+        expect(settings.activeCodexManagedAccountIdsByRuntime.host).toBe('b')
+      } else {
+        expect(outcome).toMatchObject({
+          reread: helped ? 'helped' : scenario === 'late' ? 'timeout' : 'no_help'
         })
-        await appendUsageLimitedTurn(journal, {
-          fence: record().lease.runtimeFence,
-          resetsAt,
-          at: NOW + 10
-        })
-        patch({
-          automaticAccountSwitching: true,
-          automaticAccountSwitchFloors: { codex: NOW + 500 }
-        })
-        await host.usageLimitContinue.tick()
-        expect(dispatch).not.toHaveBeenCalled()
-        expect(state.activeCodexManagedAccountId).toBe(source)
-        const writes = vi.spyOn(journal, 'write')
-        await host.usageLimitContinue.resume({ sessionId: SESSION, turnItemId, resetsAt })
-        await host.usageLimitContinue.tick()
-        await eventually(() => expect(dispatch).toHaveBeenCalledTimes(1))
-        const [{ clientMessageId }] = dispatch.mock.calls[0]
-        expect(
-          writes.mock.calls.some(
-            ([op]) =>
-              op.kind === 'send-admission' &&
-              op.continuationOfTurnItemId === turnItemId &&
-              op.input.clientMessageId === clientMessageId
-          )
-        ).toBe(true)
-        expect(state.activeCodexManagedAccountId).toBe(team.id)
-        expect(record().launchedAccount?.accountHome).toEqual(selected())
-        expect(record().providerHandleChain.at(-1)?.handle.nativeId).toBe(thread)
-        await rig.settleAccepted(clientMessageId, 'continued')
-      } finally {
-        await rig.dispose()
+      }
+      if (scenario === 'late') {
+        pending.resolve()
+        await vi.advanceTimersByTimeAsync(21_000)
+        await run()
+        expect(moves).toEqual(['l'])
       }
     } finally {
+      rateLimits.stop()
       rmSync(root, { recursive: true, force: true })
     }
   }
 )
+
+it('moves once the last other account resets, without waiting out the pause between tries', async () => {
+  const t = await startLateChat('codex', ['a', 'b'], 'a', {})
+  t.readInactive('b', 100, NOW + 60_000)
+  await t.stop(SESSION, UNTIL, NOW, true)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual([])
+  t.setClock(NOW + 70_000)
+  await t.sweep()
+  expect(t.moves).toEqual(['b'])
+})
+
+it.each([true, false])('leaves the account menu its own reading (refresh %s)', async (refresh) => {
+  const rateLimits = new RateLimitService()
+  try {
+    rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+    rateLimits.setInactiveCodexAccountsResolver(() => [
+      { id: 'b', resolveHome: () => ({ kind: 'ready', managedHomePath: 'fixture' }) }
+    ])
+    const pending = Promise.withResolvers<never>()
+    vi.mocked(fetchCodexRateLimits).mockReturnValueOnce(pending.promise)
+    const read = rateLimits.readOtherAccounts('codex', new Set(['b']))
+    await vi.waitFor(() => expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1))
+    const during = refresh ? rateLimits.fetchInactiveCodexAccountsOnOpen(true) : undefined
+    pending.reject(new Error('offline'))
+    await read
+    await (during ?? rateLimits.fetchInactiveCodexAccountsOnOpen())
+    const modes = vi.mocked(fetchCodexRateLimits).mock.calls.map(([o]) => o?.backendUsageOnly)
+    expect(modes).toEqual(['plain', undefined])
+  } finally {
+    rateLimits.stop()
+  }
+})
+
+it('leaves a login that answered 429 alone and reads the next one', async () => {
+  const rateLimits = new RateLimitService()
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  try {
+    rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+    rateLimits.setInactiveCodexAccountsResolver(() =>
+      ['b', 'c'].map((id) => ({
+        id,
+        readingAccount: { accountId: id, runtime: 'host', wslDistro: null },
+        resolveHome: () => ({ kind: 'ready', managedHomePath: id })
+      }))
+    )
+    const { makeReading } = await import('./automatic-switch.test-fixture')
+    vi.mocked(fetchCodexRateLimits).mockImplementation(async (options) => ({
+      ...makeReading('codex', options!.readingAccount!.accountId!, { updatedAt: Date.now() }),
+      status: 'error',
+      error: 'limited',
+      usageMetadata: { failureKind: 'rate-limited' }
+    }))
+    for (let pass = 0; pass < 3; pass++) {
+      await rateLimits.readOtherAccounts('codex', new Set(['b', 'c']))
+      vi.setSystemTime(Date.now() + 5 * 60_000)
+    }
+    const read = vi.mocked(fetchCodexRateLimits).mock.calls.map(([o]) => o!.codexHomePath)
+    expect(read).toEqual(['b', 'c'])
+  } finally {
+    vi.useRealTimers()
+    rateLimits.stop()
+  }
+})
+
+it.each([true, false])(
+  'leaves the menu every Claude account (opened during %s)',
+  async (during) => {
+    const rateLimits = new RateLimitService()
+    try {
+      rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+      rateLimits.setClaudeOAuthUsageEnabledResolver(() => true)
+      rateLimits.setInactiveClaudeAccountsResolver(() => [{ id: 'b' }, { id: 'c' }])
+      const pending = Promise.withResolvers<never>()
+      vi.mocked(fetchInactiveClaudeAccountUsage).mockReturnValueOnce(pending.promise)
+      const read = rateLimits.readOtherAccounts('claude', new Set(['c']))
+      await vi.waitFor(() => expect(fetchInactiveClaudeAccountUsage).toHaveBeenCalledTimes(1))
+      const menu = during ? rateLimits.fetchInactiveClaudeAccountsOnOpen() : undefined
+      pending.reject(new Error('offline'))
+      await read
+      await (menu ?? rateLimits.fetchInactiveClaudeAccountsOnOpen())
+      const ids = vi.mocked(fetchInactiveClaudeAccountUsage).mock.calls.map(([a]) => a.id)
+      expect(ids).toEqual(['c', 'b', 'c'])
+    } finally {
+      rateLimits.stop()
+    }
+  }
+)
+
+it('starts the next menu read after the Claude account that was refused', async () => {
+  const rateLimits = new RateLimitService()
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  try {
+    rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+    rateLimits.setClaudeOAuthUsageEnabledResolver(() => true)
+    rateLimits.setInactiveClaudeAccountsResolver(() => [{ id: 'b' }, { id: 'c' }, { id: 'd' }])
+    const { makeReading } = await import('./automatic-switch.test-fixture')
+    vi.mocked(fetchInactiveClaudeAccountUsage).mockImplementation(async ({ id }, options) => {
+      const reading = makeReading('claude', id, { updatedAt: Date.now() })
+      if (id === 'd') {
+        options!.onAdmissionOutcome!('network-dispatched')
+        return reading
+      }
+      const usageMetadata =
+        id === 'b'
+          ? { failureKind: 'rate-limited' as const, retryAtMs: Date.now() + 5 * 60_000 }
+          : { failureKind: 'stale-token' as const }
+      options!.onAdmissionOutcome!('fresh-http-denial', usageMetadata.retryAtMs)
+      return { ...reading, status: 'error', error: 'refused', usageMetadata }
+    })
+    for (let pass = 0; pass < 4; pass++) {
+      await rateLimits.fetchInactiveClaudeAccountsOnOpen()
+      vi.setSystemTime(Date.now() + 5 * 60_000)
+    }
+    const ids = vi.mocked(fetchInactiveClaudeAccountUsage).mock.calls.map(([a]) => a.id)
+    expect(ids).toEqual(['b', 'c', 'd', 'b', 'c'])
+  } finally {
+    vi.useRealTimers()
+    rateLimits.stop()
+  }
+})
+
+async function setupAgyChatSwitchTest() {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
+  const root = mkdtempSync(join(tmpdir(), 'orca-agy-chat-stall-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  onTestFinished(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+    stopAgyHarnessRateLimits()
+    rmSync(root, { recursive: true, force: true })
+  })
+  const h = await createAgyHarness(root, { now: () => Date.now() })
+  await h.service.automaticSelectionBlock()
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  return { h, root }
+}
+
+it('keeps an Antigravity chat busy during a 17 s stalled read and moves to B on retry', async () => {
+  const { h } = await setupAgyChatSwitchTest()
+  const cut = await h.makeCut('chat-stalled-17s', 'a', 'gemini-4-neon-high')
+  const [readStarted, releaseRead] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const stalledRead = h.service.runPromptFreeUsageOp(async () => {
+    readStarted.resolve()
+    await releaseRead.promise
+  })
+  await readStarted.promise
+
+  let firstSettledAt = -1
+  const firstPromise = h.runSwitch([cut], Date.now()).then((result) => {
+    firstSettledAt = Date.now() - NOW
+    return result
+  })
+  await vi.advanceTimersByTimeAsync(10_000)
+  const secondPromise = h.runSwitch([cut], Date.now())
+  await vi.advanceTimersByTimeAsync(7_000)
+  releaseRead.resolve()
+  await stalledRead
+  await vi.advanceTimersByTimeAsync(3_000)
+  const [first, second] = await Promise.all([firstPromise, secondPromise])
+  const third = await h.runSwitch([cut], Date.now())
+
+  expect(firstSettledAt).toBe(0)
+  expect(first).toEqual({ reasons: [], deferred: [cut] })
+  expect(second).toEqual({ reasons: [], deferred: [cut] })
+  expect(h.stops).toEqual([])
+  expect(third).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(await h.tokenContents()).toBe(DESTINATION)
+})
+
+it('does not make a person wait on their own chat message behind a mid-switch stalled read', async () => {
+  const { h } = await setupAgyChatSwitchTest()
+  const cut = await h.makeCut('chat-person-wait', 'a', 'gemini-4-neon-high')
+  let chatQueue = Promise.resolve()
+  const inChatQueue = <T>(fn: () => Promise<T>): Promise<T> => {
+    const next = chatQueue.then(fn, fn)
+    chatQueue = next.then(
+      () => undefined,
+      () => undefined
+    )
+    return next
+  }
+
+  let stalledRead: Promise<unknown> | undefined
+  let personMsg: Promise<number> | undefined
+  const releaseRead = Promise.withResolvers<void>()
+  const switching = h.switchRequest(
+    {
+      provider: 'antigravity',
+      hostId: 'local',
+      cuts: [cut],
+      isCurrent: () => true,
+      stop: (reason) => {
+        h.stops.push(reason)
+      },
+      commitAtCut: (_trigger, run) =>
+        inChatQueue(async () => {
+          const readStarted = Promise.withResolvers<void>()
+          stalledRead = h.service.runPromptFreeUsageOp(async () => {
+            readStarted.resolve()
+            await releaseRead.promise
+          })
+          await readStarted.promise
+          const sentAt = Date.now()
+          personMsg = inChatQueue(async () => Date.now() - sentAt)
+          return run()
+        })
+    },
+    Date.now()
+  )
+
+  await vi.advanceTimersByTimeAsync(6_000)
+  releaseRead.resolve()
+  const [result, waitMs] = await Promise.all([switching, personMsg!])
+  await stalledRead
+
+  expect(waitMs).toBe(0)
+  expect(result).toEqual({ reasons: [], deferred: [cut] })
+  expect(h.stops).toEqual(['could-not-check'])
+  expect(h.vault().selectedAccountId).toBe('a')
+
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(await h.runSwitch([cut], Date.now())).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+})

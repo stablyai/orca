@@ -5,7 +5,7 @@ import { humanizeBranchSlug } from '../ai/naming/branch-name-from-work'
 import type { HostedReviewCreationEligibility } from './hosted-review-contracts'
 import { normalizeHostedReviewHeadRef } from './hosted-review-refs'
 
-export function resolveCreateReviewDraftTitle({
+function resolveCreateReviewDraftTitle({
   branch,
   eligibilityTitle,
   jiraIssueKey
@@ -57,7 +57,7 @@ export function resolveCreateReviewSeedText({
   }
 }
 
-export type CreateReviewSeedCommit = { subject: string; body?: string }
+type CreateReviewSeedCommit = { subject: string; body?: string }
 
 /**
  * GitHub's own default for a new pull request: one commit gives its subject and body; several give

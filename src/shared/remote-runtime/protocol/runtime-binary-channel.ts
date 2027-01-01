@@ -14,14 +14,11 @@ import {
  */
 export const RUNTIME_BINARY_CHANNELS_CAPABILITY = 'rpc.binary-channels.v1' as const
 
-/** The request field naming a subscription's channel; requests without it use the socket itself. */
-export const RUNTIME_BINARY_CHANNEL_REQUEST_FIELD = 'binaryChannel' as const
-
 // Clear of the leading bytes of compressed (0x7a), terminal (0x74), screencast (0x62) and download
 // copy (0x64) frames.
 const BINARY_CHANNEL_KIND = 0x6d
 const BINARY_CHANNEL_VERSION = 1
-export const BINARY_CHANNEL_HEADER_BYTES = 8
+const BINARY_CHANNEL_HEADER_BYTES = 8
 
 // A channel frame must fit its receiver's maxPayload once sealed, or the receiver closes the whole
 // connection (1009) and every stream on it; too big a frame fails only its own send instead.
@@ -40,7 +37,7 @@ export enum BinaryChannelOpcode {
   Close = 2
 }
 
-export type BinaryChannelFrame = {
+type BinaryChannelFrame = {
   opcode: BinaryChannelOpcode
   channel: number
   payload: Uint8Array<ArrayBufferLike>

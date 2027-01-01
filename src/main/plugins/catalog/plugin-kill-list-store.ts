@@ -1,10 +1,8 @@
 import { createReadStream } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import {
-  pluginKillListSchema,
-  type PluginKillList
-} from '../../../shared/plugins/catalog/plugin-kill-list'
+import { pluginKillListSchema, type PluginKillList } from '#shared/plugins/catalog/plugin-kill-list'
+import { errorMessage } from '#shared/errors/error-message'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 
 const PLUGIN_KILL_LIST_MAX_BYTES = 4 * 1024 * 1024
@@ -35,9 +33,7 @@ export class PluginKillListStore {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         return null
       }
-      throw new Error(
-        `cached plugin kill list is invalid: ${error instanceof Error ? error.message : String(error)}`
-      )
+      throw new Error(`cached plugin kill list is invalid: ${errorMessage(error)}`)
     }
   }
 

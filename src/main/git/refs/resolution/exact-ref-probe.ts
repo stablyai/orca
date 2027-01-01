@@ -1,5 +1,5 @@
-import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
-import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 
 export type ExactRefProbeExecOptions = {
   maxBuffer?: number
@@ -11,7 +11,7 @@ export type ExactRefProbeExec = (
   options?: ExactRefProbeExecOptions
 ) => Promise<{ stdout: string }>
 
-export type ExactRefProbeSetResult = {
+type ExactRefProbeSetResult = {
   presentRefs: string[]
   absentRefs: string[]
   unknownRefs: string[]
@@ -144,16 +144,6 @@ export async function probeFirstExactRef(
   return { foundRef: foundIndex < uniqueRefs.length ? uniqueRefs[foundIndex] : null, unknown }
 }
 
-/** Stop scheduling exact lookups once any requested ref is present. */
-export async function probeAnyExactRef(
-  runGit: ExactRefProbeExec,
-  refs: readonly string[],
-  options: ExactRefProbeExecOptions = {}
-): Promise<{ found: boolean; unknown: boolean }> {
-  const result = await probeFirstExactRef(runGit, refs, options)
-  return { found: result.foundRef !== null, unknown: result.unknown }
-}
-
 /** Runs Git with a stdin payload. Only hosts that can feed a child's stdin supply one. */
 export type ExactRefProbeStdinExec = (
   argv: string[],
@@ -201,14 +191,4 @@ export async function probeFirstExactRefBatched(
     }
   }
   return { foundRef: null, unknown }
-}
-
-/** Batch exact probes in one child; missing refs remain data rather than aborting the batch. */
-export async function probeAnyExactRefBatched(
-  runGit: ExactRefProbeStdinExec,
-  refs: readonly string[],
-  options: ExactRefProbeExecOptions = {}
-): Promise<{ found: boolean; unknown: boolean }> {
-  const result = await probeFirstExactRefBatched(runGit, refs, options)
-  return { found: result.foundRef !== null, unknown: result.unknown }
 }

@@ -33,8 +33,10 @@ export default withWorkspaceRoute(function MobileFilePreviewRoute() {
     cwd?: string | string[]
     nativeChatTab?: string | string[]
     nativeChatSession?: string | string[]
+    confined?: string | string[]
     line?: string | string[]
     column?: string | string[]
+    anchor?: string | string[]
     name?: string | string[]
     worktreeName?: string | string[]
   }>()

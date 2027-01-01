@@ -10,10 +10,13 @@ function isPiEditorRule(row: string | undefined): boolean {
   return trimmed.startsWith('─') && trimmed.endsWith('─')
 }
 
-/** The rows between Pi's rules, cursor-anchored. A draft row can look like a rule (`intro`, `──────`,
- *  `rest`), so only a rule as wide as the one closing the editor from below bounds it. */
-function piEditorSpan(context: TerminalCursorContext): { top: number; bottom: number } | null {
-  const bottom = context.rowsBelow.findIndex(isPiEditorRule)
+/** The rows between a Pi-style editor's rules, cursor-anchored. A draft row can look like a rule (`intro`,
+ *  `──────`, `rest`), so only a rule as wide as the one closing the editor from below bounds it. */
+export function ruledEditorSpan(
+  context: TerminalCursorContext,
+  isRule: (row: string | undefined) => boolean
+): { top: number; bottom: number } | null {
+  const bottom = context.rowsBelow.findIndex(isRule)
   if (bottom === -1) {
     return null
   }
@@ -23,7 +26,7 @@ function piEditorSpan(context: TerminalCursorContext): { top: number; bottom: nu
   while (
     top >= 0 &&
     !(
-      isPiEditorRule(context.rows[top]) &&
+      isRule(context.rows[top]) &&
       terminalDisplayWidth((context.rows[top] ?? '').trimEnd()) >= width
     )
   ) {
@@ -39,7 +42,7 @@ export function readPiComposerDraft(
   if (!context) {
     return null
   }
-  const span = piEditorSpan(context)
+  const span = ruledEditorSpan(context, isPiEditorRule)
   if (!span) {
     return null
   }
@@ -47,6 +50,21 @@ export function readPiComposerDraft(
     .map((row) => row.trim())
     .join('\n')
     .trim()
+}
+
+const EXTENSION_BOX_SIDES = ['|', '│', '┃', '▎', '▌', '▏']
+
+/** Whether a Pi extension framed the editor with side lines and nothing is typed down to the cursor.
+ *  A row the extension draws below it, such as the model, then only looks typed. */
+export function isExtensionFramedPiComposerEmptyToCursor(context: TerminalCursorContext): boolean {
+  const span = ruledEditorSpan(context, isPiEditorRule)
+  return (
+    span !== null &&
+    context.rows.slice(span.top + 1).every((row) => EXTENSION_BOX_SIDES.includes(row.trim())) &&
+    context.rowsBelow
+      .slice(0, span.bottom)
+      .every((row) => row.trim() === '' || EXTENSION_BOX_SIDES.includes(row.trimStart().charAt(0)))
+  )
 }
 
 /** Whether Pi's editor shows a typed draft, so mail must wait. False when the cursor is not between

@@ -2,14 +2,14 @@
 
 import { lstat, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { NATIVE_CHAT_PASTE_FOLDER } from '../../../shared/native-chat/input/composer/native-chat-paste-folder'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { NATIVE_CHAT_PASTE_FOLDER } from '#shared/native-chat/input/composer/native-chat-paste-folder'
 
 const MAX_RESTORED_PASTES = 256
 
 type PathApi = typeof path.posix
 
-export type RestoredNativeChatPaste = { path: string; kept: boolean; exists: boolean }
+type RestoredNativeChatPaste = { path: string; kept: boolean; exists: boolean }
 
 export function nativeChatPasteFolder(): string {
   return path.join(getAppEnvironment().getPath('userData'), NATIVE_CHAT_PASTE_FOLDER)
@@ -23,7 +23,7 @@ function comparablePath(value: string, pathApi: PathApi, platform: string): stri
 }
 
 /** True when `target` names something strictly inside `folder`; both must already be real paths. */
-export function isInsideNativeChatPasteFolder(
+function isInsideNativeChatPasteFolder(
   folder: string,
   target: string,
   pathApi: PathApi = path,

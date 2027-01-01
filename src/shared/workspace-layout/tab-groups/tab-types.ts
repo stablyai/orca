@@ -85,11 +85,14 @@ export type Tab = {
   isPreview?: boolean // preview tabs get replaced by next single-click open
   isPinned?: boolean // pinned tabs survive "close others"
   /** Provider backing a structured agent-session tab. */
+  sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
   /** Chat overlays retain the mounted terminal; missing/legacy mode uses raw xterm. */
   viewMode?: 'terminal' | 'chat'
   /** Timestamp when the tab was last focused / activated by the user. */
   lastFocusedAt?: number
+  /** The entity a paired server's frame drew this tab with. In memory only: a tab opened or renamed since does not match. */
+  serverEntityId?: string
 }
 
 export type TabGroup = {

@@ -1,4 +1,4 @@
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { listRunningWslDistrosAsync } from '../discovery/distro-catalog'
 import { settleListedRunningWslDistros } from '../discovery/wsl-settled-running-distros'
 

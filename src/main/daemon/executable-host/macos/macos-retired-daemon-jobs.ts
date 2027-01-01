@@ -4,9 +4,9 @@ import { runProcess, spawnProcess } from '@orca/process-host'
 import {
   mapWithConcurrency,
   mapWithConcurrencyUntilFailure
-} from '../../../../shared/concurrency/map-with-concurrency'
-import { SearchSubprocessLineAccumulator } from '../../../../shared/process-streams/search-subprocess-lines'
-import { resolveDaemonUnixSocketPath } from '../../endpoint/publication/daemon-socket-endpoint-path'
+} from '#shared/concurrency/map-with-concurrency'
+import { SearchSubprocessLineAccumulator } from '#shared/process-streams/search-subprocess-lines'
+import { resolveDaemonUnixSocketPath } from '../../endpoint/publication/daemon-unix-socket-path'
 import {
   getDaemonPidPath,
   getDaemonSocketPath,
@@ -14,7 +14,11 @@ import {
 } from '../../launch/daemon-spawner'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
-import { readMacDaemonStartupJobState, releaseMacDaemonJob } from './macos-daemon-job-state'
+import {
+  parseMacDaemonJobArguments,
+  readMacDaemonStartupJobState,
+  releaseMacDaemonJob
+} from './macos-daemon-job-state'
 
 const MAC_JOB_EXIT_WAIT_MS = 5_000
 const MAC_JOB_CHECK_CONCURRENCY = 4
@@ -153,7 +157,7 @@ export async function listMacDaemonJobsForUninstall(userDataPath: string) {
   return jobs.filter((_, index) => !stopped[index])
 }
 
-// KeepAlive is off. Only a stopped job may be booted out.
+// KeepAlive is off. Only a stopped or persistently never-run job may be booted out.
 export async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
   const jobs = limitRunningJobs(await readMacDaemonJobs(userDataPath))
   await mapWithConcurrencyUntilFailure(jobs, MAC_JOB_CHECK_CONCURRENCY, async (job) => {
@@ -183,12 +187,7 @@ export async function readMacDaemonRecoveryJob(
     return null
   }
   const pid = Number(/^\tpid = (\d+)$/m.exec(output)?.[1])
-  const block = /^\targuments = \{\n((?:\t\t[^\n]*\n)+)\t\}$/m.exec(output)?.[1]
-  const args =
-    block
-      ?.split('\n')
-      .filter(Boolean)
-      .map((line) => line.slice(2)) ?? []
+  const args = parseMacDaemonJobArguments(output)
   const argument = (flag: string): string | undefined =>
     args.filter((value) => value === flag).length === 1 ? args[args.indexOf(flag) + 1] : undefined
   const canonicalSocketPath = getDaemonSocketPath(runtimeDir, protocolVersion)

@@ -1,16 +1,17 @@
-import type { BaseRefSearchResult } from '../../../../shared/repository/repo-types'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
 import {
   resolveBranchSnapshotIdentity,
   type BranchSnapshotIdentity
 } from './branch-ref-snapshot-identity'
 import type { BranchRef } from './branch-ref-snapshot-data'
+import type { BranchRefsStamp } from './branch-refs-stamp'
 import {
   BRANCH_SNAPSHOT_MAX_BYTES,
   type BranchRefSnapshot,
   type BranchSnapshotRetention
 } from './branch-ref-snapshot-read'
 
-export const BRANCH_SNAPSHOT_TTL_MS = 2 * 60_000
+const BRANCH_SNAPSHOT_TTL_MS = 2 * 60_000
 const MAX_OWNERS = 64
 export class BranchSnapshotIdentityChanged extends Error {}
 
@@ -33,6 +34,7 @@ export type Owner = {
   unsubscribe: () => void
   snapshot: BranchRefSnapshot | null
   snapshotLease?: Lease
+  refsStamp?: BranchRefsStamp | null
   oversized: boolean
   localRefs?: readonly BranchRef[]
   localLease?: Lease
@@ -89,11 +91,12 @@ export class BranchSnapshotOwners {
     context.leases.clear()
   }
 
-  private invalidate(owner: Owner): void {
+  invalidate(owner: Owner): void {
     owner.generation++
     owner.expiresAt = Date.now() + BRANCH_SNAPSHOT_TTL_MS
     owner.oversized = false
     owner.snapshot = null
+    owner.refsStamp = undefined
     owner.localRefs = undefined
     owner.snapshotLease?.release()
     owner.localLease?.release()

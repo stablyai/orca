@@ -9,6 +9,7 @@ import {
   filterWorkspaceRows,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -16,6 +17,7 @@ import {
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
+import { shortBranchName } from '../row-presentation/worktree-display-name'
 
 // Idle prompts have no recent output; live terminals or unread output still count as active.
 export function isWorktreeActive(
@@ -42,18 +44,59 @@ function guessDefaultBranchWorkspace(w: Worktree): boolean {
 export function phoneHiddenRowChecks(
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>,
   hiddenProjects: HiddenProjects
-): { isHidden: (w: Worktree) => boolean; isFolderProjectAnchor?: (w: Worktree) => boolean } {
+): {
+  isHidden: (w: Worktree) => boolean
+  isShownDefaultBranch: (w: Worktree) => boolean
+  isFolderProjectAnchor?: (w: Worktree) => boolean
+} {
   const rowRef = (w: Worktree): HiddenProjectRowRef => ({
     repoId: w.repoId,
     hostId: w.hostId ?? repoHostIdByRepoId.get(w.repoId)
   })
   const { isFolderProjectAnchor } = hiddenProjects
+  const isHidden = (w: Worktree) => hiddenProjects.isRowHidden(rowRef(w))
   return {
-    isHidden: (w) => hiddenProjects.isRowHidden(rowRef(w)),
+    isHidden,
+    isShownDefaultBranch: (w) => isDefaultBranchRow(w) && !isHidden(w),
     ...(isFolderProjectAnchor
       ? { isFolderProjectAnchor: (w: Worktree) => isFolderProjectAnchor(rowRef(w)) }
       : {})
   }
+}
+
+function hiddenWorkspacePredicate(
+  worktrees: readonly Worktree[],
+  repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>,
+  hiddenProjects: HiddenProjects,
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined
+): (w: Worktree) => boolean {
+  if (!hiddenProjects.any) {
+    return () => false
+  }
+  const { isHidden, isFolderProjectAnchor } = phoneHiddenRowChecks(
+    repoHostIdByRepoId,
+    hiddenProjects
+  )
+  if (!childrenByParentIdentity?.size) {
+    return isHidden
+  }
+  const parentByChild = new Map<string, string>()
+  for (const [parent, children] of childrenByParentIdentity) {
+    for (const child of children) {
+      parentByChild.set(getWorktreeRowIdentity(child), parent)
+    }
+  }
+  const isListedByFolderParent = createFolderParentListing(
+    (id) => parentByChild.get(id),
+    isFolderProjectAnchor
+      ? new Set(worktrees.filter(isFolderProjectAnchor).map(getWorktreeRowIdentity))
+      : undefined
+  )
+  return (w) => isHidden(w) && !isListedByFolderParent(getWorktreeRowIdentity(w))
+}
+
+function isDefaultBranchRow(w: Worktree): boolean {
+  return w.defaultBranch ?? guessDefaultBranchWorkspace(w)
 }
 
 function phoneRowFacts(
@@ -62,30 +105,20 @@ function phoneRowFacts(
   hiddenProjects: HiddenProjects,
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined
 ): WorkspaceRowFactReader<Worktree> {
-  const parentByChild = new Map(
-    [...(childrenByParentIdentity ?? [])].flatMap(([parent, children]) =>
-      children.map((child) => [getWorktreeRowIdentity(child), parent] as const)
-    )
-  )
-  const { isHidden, isFolderProjectAnchor } = phoneHiddenRowChecks(
-    repoHostIdByRepoId,
-    hiddenProjects
-  )
-  const isListedByFolderParent = createFolderParentListing(
-    (id) => parentByChild.get(id),
-    isFolderProjectAnchor
-      ? new Set(worktrees.filter(isFolderProjectAnchor).map(getWorktreeRowIdentity))
-      : undefined
-  )
   return {
     isArchived: (w) => w.isArchived === true,
-    isInHiddenProject: (w) => isHidden(w) && !isListedByFolderParent(getWorktreeRowIdentity(w)),
+    isInHiddenProject: hiddenWorkspacePredicate(
+      worktrees,
+      repoHostIdByRepoId,
+      hiddenProjects,
+      childrenByParentIdentity
+    ),
     isProjectHidden: hiddenProjects.isProjectHidden,
     isFolderWorkspace: (w) => w.workspaceKind === 'folder-workspace',
     repoId: (w) => w.repoId,
     hostId: (w) => resolveWorktreeHostId(w, repoHostIdByRepoId),
     isOtherClient: (w) => w.desktopOtherClient === true,
-    isDefaultBranch: (w) => w.defaultBranch ?? guessDefaultBranchWorkspace(w),
+    isDefaultBranch: isDefaultBranchRow,
     isAutomationCreated: (w) => w.automationCreated === true,
     isCliCreated: (w) => w.cliCreated === true,
     isDetachedHead: (w) => w.detachedHead === true,
@@ -110,12 +143,13 @@ export function filterWorktrees(
     filters,
     phoneRowFacts(worktrees, repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
   )
-  const q = toComposedSearchQuery(search.trim())
+  const q = toComposedSearchQuery(foldSearchText(search.trim()))
   if (!q.lower) {
     return result
   }
-  const extraDescendants = new Set<string>()
+  let extraDescendants: Set<string> | undefined
   if (extraSearchMatch && childrenByParentIdentity?.size) {
+    extraDescendants = new Set<string>()
     const queue = result.filter(extraSearchMatch).map(getWorktreeRowIdentity)
     while (queue.length > 0) {
       for (const child of childrenByParentIdentity.get(queue.pop()!) ?? []) {
@@ -129,10 +163,10 @@ export function filterWorktrees(
   }
   return result.filter(
     (w) =>
-      includesComposedSearchText(w.displayName.toLowerCase(), q) ||
-      includesComposedSearchText(w.branch.toLowerCase(), q) ||
-      includesComposedSearchText(w.repo.toLowerCase(), q) ||
+      includesComposedSearchText(foldSearchText(w.displayName), q) ||
+      includesComposedSearchText(foldSearchText(shortBranchName(w.branch)), q) ||
+      includesComposedSearchText(foldSearchText(w.repo), q) ||
       extraSearchMatch?.(w) === true ||
-      extraDescendants.has(getWorktreeRowIdentity(w))
+      extraDescendants?.has(getWorktreeRowIdentity(w))
   )
 }

@@ -1,14 +1,15 @@
-import type { RuntimeTerminalCreate } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchWorkspaceFactory } from '../../../../agent-launch/agent-launch-surface-factories'
 import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
-import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import type { AgentLaunchParams } from '#shared/rpc-contract/agent-launch/agent-launch-params'
 import {
   toAgentLaunchPreferences,
   toTerminalSessionOptionValues
-} from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
+} from '#shared/agent-launch/choices/agent-launch-preferences'
 
 type FolderWorkspaceCreateParams = Extract<
   AgentLaunchParams['target'],
@@ -34,6 +35,9 @@ export function agentLaunchFolderWorkspaceCreator(
   }) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AgentLaunch validated this payload before selecting its create factory.
     const params = create as FolderWorkspaceCreateParams
+    if (context.clientKind === 'mobile' && isThreadHomeRequestOrGroup(params.projectGroupId)) {
+      throw new Error('folder_workspace_project_group_not_found')
+    }
     let startupTerminalCreation: RuntimeTerminalCreate | undefined
     let promptRodeLaunchCommand = false
     const startupSessionOptions = startupAgent
@@ -70,7 +74,7 @@ export function agentLaunchFolderWorkspaceCreator(
       )
     }
     const workspace = result.folderWorkspace
-    const scope = await context.runtime.showTerminalWorkspaceLaunchScope(
+    const scope = await context.runtime.parts.catalog.showTerminalWorkspaceLaunchScope(
       `id:${folderWorkspaceKey(workspace.id)}`
     )
     return {

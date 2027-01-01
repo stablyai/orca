@@ -115,14 +115,21 @@ export function usageLimitFromBlockers(
   }
 }
 
-function legacyBlockerWindow(
+// Codex weeks can drift by a minute. A 28-day billing cycle can lose an hour to DST.
+const MIN_WEEKLY_WINDOW_MINUTES = 7 * 24 * 60 - 1
+const MIN_MONTHLY_WINDOW_MINUTES = 28 * 24 * 60 - 60
+
+export function legacyBlockerWindow(
   blocker: AgentSessionUsageLimitBlocker
 ): AgentSessionUsageLimitWindow | undefined {
   if (blocker.provider === 'claude') {
     return CLAUDE_LEGACY_WINDOWS[blocker.scope]
   }
   if ('minutes' in blocker) {
-    return blocker.minutes >= 43200 ? undefined : blocker.minutes >= 10080 ? 'weekly' : 'session'
+    if (blocker.minutes >= MIN_MONTHLY_WINDOW_MINUTES) {
+      return undefined
+    }
+    return blocker.minutes >= MIN_WEEKLY_WINDOW_MINUTES ? 'weekly' : 'session'
   }
   return 'credits'
 }

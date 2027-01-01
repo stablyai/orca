@@ -1,28 +1,44 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isUnreadableError } from '#shared/secure-storage/secure-file'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 
 const FILE_NAME = 'relayed-phone-servers.json'
 
 /** Servers that may hold this desktop's relayed phones. Kept across launches, so a phone unpaired
  *  while the desktop was closed or the server unreachable is still sent on the next contact, and a
- *  server that never held one is never sent anything. Only a durable write changes the answer. */
+ *  server that never held one is never sent anything. Only a durable write changes the answer.
+ *  Every call rejects while the record cannot be read: an empty answer would leave a phone unpaired
+ *  here with access there, and the next write would drop the other servers. */
 export class RelayedPhoneServers {
   private readonly path: string
-  private ids: Promise<ReadonlySet<string>>
+  private ids: Promise<ReadonlySet<string>> | null = null
   private writes: Promise<unknown> = Promise.resolve()
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, FILE_NAME)
-    this.ids = readIds(this.path)
+  }
+
+  /** Read once; a failed read is not kept, so the next call reads again. */
+  private read(): Promise<ReadonlySet<string>> {
+    if (!this.ids) {
+      const ids = readIds(this.path)
+      this.ids = ids
+      ids.catch(() => {
+        if (this.ids === ids) {
+          this.ids = null
+        }
+      })
+    }
+    return this.ids
   }
 
   async has(environmentId: string): Promise<boolean> {
-    return (await this.ids).has(environmentId)
+    return (await this.read()).has(environmentId)
   }
 
   async list(): Promise<string[]> {
-    return [...(await this.ids)]
+    return [...(await this.read())]
   }
 
   /** Rejects when the write fails; a sync that would mint a phone there must not go out then. */
@@ -57,7 +73,7 @@ export class RelayedPhoneServers {
     change: (ids: ReadonlySet<string>) => Set<string> | null | Promise<Set<string> | null>
   ): Promise<void> {
     const write = this.writes.then(async () => {
-      const next = await change(await this.ids)
+      const next = await change(await this.read())
       if (!next) {
         return
       }
@@ -82,7 +98,10 @@ async function readIds(path: string): Promise<ReadonlySet<string>> {
     return new Set(
       Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
     )
-  } catch {
+  } catch (error) {
+    if (isUnreadableError(error)) {
+      throw error
+    }
     return new Set()
   }
 }

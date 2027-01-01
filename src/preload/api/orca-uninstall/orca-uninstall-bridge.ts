@@ -5,7 +5,7 @@ import type {
   OrcaUninstallPlan,
   OrcaUninstallRunStepArgs,
   OrcaUninstallStep
-} from '../../../shared/uninstall/orca-uninstall-types'
+} from '#shared/uninstall/orca-uninstall-types'
 import type { PreloadApi } from '../../api-types'
 
 export const orcaUninstallApi = {

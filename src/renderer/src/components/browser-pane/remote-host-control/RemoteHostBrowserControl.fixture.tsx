@@ -4,7 +4,7 @@ import { DndContext } from '@dnd-kit/core'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { Toaster } from '../../ui/sonner'
 import TabBar from '../../tab-bar/TabBar'
-import { setBrowserAgentPageActive } from '../agent-cursor/browser-agent-activity-state'
+import { setBrowserAgentPageActive } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import {
   remoteHostBrowserControlNoticeId,
   showRemoteHostBrowserControlNotice

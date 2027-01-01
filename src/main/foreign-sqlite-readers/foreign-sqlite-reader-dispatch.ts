@@ -2,7 +2,8 @@ import type {
   ForeignSqliteReaderRequest,
   ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
-import { readBrowserHistorySqlite } from './readers/browser-history'
+import { browserHistoryCountResult } from './browser-history-result'
+import { readHistoryForImport } from './readers/browser-history-preview'
 import { readCursorProfile } from './readers/cursor-profile'
 import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
 import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
@@ -12,6 +13,8 @@ import { readCodexGoneRunRollout } from './readers/codex-gone-run-rollout'
 import { readCodexThreadGoalStatus } from './readers/codex-thread-goal-status'
 import { readCodexStateDbBackfillInWorker } from './readers/codex-state-db-backfill'
 import { readCodexStateDbIndexedThreads } from '../codex/history/index/codex-state-db'
+import { readHermesSubagents } from './readers/hermes-subagents'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Structured-clone requests may carry unknown kinds despite the static type. */
 export function handleForeignSqliteReaderRequest(
@@ -82,14 +85,20 @@ export function handleForeignSqliteReaderRequest(
             (err: unknown): ForeignSqliteReaderResponse => ({
               id,
               ok: false,
-              error: err instanceof Error ? err.message : String(err)
+              error: errorMessage(err)
             })
           )
-      case 'browserHistory':
+      case 'browserHistory': {
+        const result = readHistoryForImport(request)
+        const value =
+          request.scope?.purpose === 'preview' ? browserHistoryCountResult(result) : result
+        return { id, ok: true, value }
+      }
+      case 'hermesSubagents':
         return {
           id,
           ok: true,
-          value: readBrowserHistorySqlite(request.dbPath, request.format)
+          value: readHermesSubagents(request)
         }
     }
     return unknownKind(id, kind)
@@ -97,7 +106,7 @@ export function handleForeignSqliteReaderRequest(
     return {
       id,
       ok: false,
-      error: err instanceof Error ? err.message : String(err)
+      error: errorMessage(err)
     }
   }
 }

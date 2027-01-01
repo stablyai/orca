@@ -1,5 +1,5 @@
 import type { DbusSessionConnection } from '../../../linux-secret-service/dbus-session-connection'
-import type { LinuxCookieKeyFailure } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { LinuxCookieKeyFailure } from '#shared/browser/workspaces/browser-workspace-types'
 
 export type LinuxBrowserSecretQuery = {
   keychainService: string

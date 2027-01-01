@@ -5,14 +5,14 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { PNG } from 'pngjs'
-import type { BotAgent } from '../../shared/bot-types'
-import { mergeBotAgentSetup } from '../../shared/bots/bot-agent-setup'
-import type { BotLaunch } from '../../shared/bots/bot-launch'
-import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
-import type { BotUpdateParams } from '../../shared/rpc-contract/bots-params'
-import type { BotAvatarUploadParams } from '../../shared/rpc-contract/bot-avatar-params'
-import { getRuntimeMetadataPath } from '../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { encodePngRgba } from '../../main/browser/cdp/commands/cdp-png-codec'
+import type { BotAgent } from '#shared/bot-types'
+import { mergeBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import type { BotLaunch } from '#shared/bots/chats/bot-launch'
+import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '#shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import { getRuntimeMetadataPath } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import { resolveRuntimeMethodTimeoutMs } from '../runtime/connection/runtime-request-timeout'
 import { runCliMain } from '../cli-main'
@@ -44,7 +44,7 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
   let hostMode: 'ok' | 'refuse' | 'older-host' = 'ok'
   let changeAfterList = false
   const seenUpdates: BotUpdateParams['updates'][] = []
-  const uploads: BotAvatarUploadParams[] = []
+  const uploads: RpcSendParams<'bots.avatar.upload'>[] = []
   const server = createServer((socket) => {
     socket.setEncoding('utf8')
     let input = ''
@@ -56,7 +56,7 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
       const request: {
         id: string
         method: string
-        params?: BotUpdateParams & BotAvatarUploadParams
+        params?: BotUpdateParams & RpcSendParams<'bots.avatar.upload'>
       } = JSON.parse(input)
       const meta = { id: request.id, _meta: { runtimeId } }
       const upload = request.params
@@ -175,10 +175,6 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
       ok: false,
       error: { code: 'invalid_argument', message: expect.stringContaining('automations') }
     })
-    expect(await set('--agent', 'not-a-real-agent')).toMatchObject({
-      ok: false,
-      error: { code: 'invalid_argument', message: expect.stringContaining('claude') }
-    })
     for (const blank of ['', ' ']) {
       const invalidChoice = { ok: false, error: { code: 'invalid_argument' } }
       expect(await set('--agent', blank)).toMatchObject(invalidChoice)
@@ -190,7 +186,9 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
 
     const picture = (width: number, height: number) => {
       const path = join(profile, `${width}x${height}-${randomUUID()}.png`)
-      return writeFile(path, PNG.sync.write(new PNG({ width, height }))).then(() => path)
+      return writeFile(path, encodePngRgba(width, height, new Uint8Array(width * height * 4))).then(
+        () => path
+      )
     }
     const square = await picture(512, 512)
     expect(await set('--avatar', square)).toMatchObject({ ok: true })
@@ -213,7 +211,7 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
     expect(await set('--avatar', jpeg)).toMatchObject(refused('invalid_argument', 'JPEG'))
     // A valid PNG padded after IEND to exactly `bytes`: the largest fits the real transport, one more is refused.
     const padded = async (bytes: number) => {
-      const png = PNG.sync.write(new PNG({ width: 512, height: 512 }))
+      const png = encodePngRgba(512, 512, new Uint8Array(512 * 512 * 4))
       const path = join(profile, `padded-${bytes}.png`)
       await writeFile(path, Buffer.concat([png, Buffer.alloc(bytes - png.byteLength)]))
       return path

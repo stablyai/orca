@@ -13,14 +13,15 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
 // Every field workspace owner resolution reads; the check below fails to compile on a new one.
-export const DIRECT_OWNER_FIELDS = [
+const DIRECT_OWNER_FIELDS = [
   'folderWorkspaces',
   'projectGroups',
   'restoredRuntimeHostIdByWorkspaceSessionKey',
   'settings',
   'runtimeEnvironments',
   'runtimeEnvironmentCatalogHydrated',
-  'removedRuntimeEnvironmentIds'
+  'removedRuntimeEnvironmentIds',
+  'wslMovedProjects'
 ] as const satisfies readonly (keyof AppState)[]
 
 export const OWNER_FIELDS = [
@@ -54,6 +55,7 @@ export function snapshotCatalogOwnerState(state: AppState): CatalogOwnerState {
     runtimeEnvironments: state.runtimeEnvironments,
     runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
     removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+    wslMovedProjects: state.wslMovedProjects,
     repos: state.repos,
     worktreesByRepo: selectWorktreesByRepo(state),
     detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state)

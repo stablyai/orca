@@ -1,10 +1,7 @@
 // Test-only oracle check for the graph sync's kept pane records and scoped checks: each must equal a fresh build.
 
-import {
-  diffJsonValues,
-  diffStringSets
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { failMainLayoutCacheOracle } from './layout-cache-oracle-gate'
+import { diffJsonValues, diffStringSets } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import { failMainLayoutCacheOracle } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 
 /** A graph sync that kept a pane's record must hold what a rebuild would make. */
 export function verifyLeafRecordReuse(kept: unknown, fresh: unknown, leafKey: string): void {

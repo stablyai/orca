@@ -1,17 +1,17 @@
 // A new bot's Chat from Orca's kickoff: its first screen, Stop's hold, and sends on the owner's behalf.
 import { createContext, useLayoutEffect, useMemo, useRef } from 'react'
-import type { Bot } from '../../../../shared/bot-types'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import { useBotForChat, type BotChatHome } from '../bots/bot-workspace'
+import type { Bot } from '#shared/bot-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { useBotForChat, type BotChatHome } from '@/lib/bots/workspaces/bot-workspace'
 import {
   nativeChatFirstScreen,
   nativeChatKickoffEnded,
   nativeChatKickoffRefusal,
   type KickoffSession,
   type NativeChatFirstScreen
-} from '../../../../shared/bots/bot-first-screen'
+} from '#shared/bots/create/bot-first-screen'
 import type { NativeChatStructuredComposerTransport } from './composer/submit/native-chat-structured-composer-transport'
-import { projectionBesideStreamedText } from '../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { projectionBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 export type NativeChatBotKickoffView = {
   /** The owner hasn't written since the latest kickoff. */

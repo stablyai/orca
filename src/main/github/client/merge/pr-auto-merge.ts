@@ -1,31 +1,30 @@
 import { invalidateReviewLookupsAfterPRMutation } from '../../pull-requests/refresh/pr-mutation-review-invalidation'
-import type { GitHubPRMergeMethod } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import { classifyPullRequestUpdateError } from '../../api/gh-error-classification'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { githubPRStackExecutionScope, type GhExecOptions } from './../github-exec-scope'
 import { detectRepositoryMergeMetadata } from './../detect/repository-merge-metadata'
 import { getRestPRByNumber } from './../lookup/pr-number-lookup'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   classifiedFailure,
   codeHostFailure,
   type CodeHostFailure
-} from '../../../../shared/source-control/code-host-failure-copy'
-export const PR_AUTO_MERGE_IDENTITY_JSON_FIELDS = 'id,headRefOid,baseRefName'
+} from '#shared/source-control/code-host-failure-copy'
+const PR_AUTO_MERGE_IDENTITY_JSON_FIELDS = 'id,headRefOid,baseRefName'
 
-export const GITHUB_AUTO_MERGE_METHODS: Record<GitHubPRMergeMethod, 'MERGE' | 'SQUASH' | 'REBASE'> =
-  {
-    merge: 'MERGE',
-    squash: 'SQUASH',
-    rebase: 'REBASE'
-  }
+const GITHUB_AUTO_MERGE_METHODS: Record<GitHubPRMergeMethod, 'MERGE' | 'SQUASH' | 'REBASE'> = {
+  merge: 'MERGE',
+  squash: 'SQUASH',
+  rebase: 'REBASE'
+}
 
 // GitHub rejects auto-merge for clean/mergeable PRs; explain that state directly.
-export function classifySetAutoMergeError(message: string, enabled = true): CodeHostFailure {
+function classifySetAutoMergeError(message: string, enabled = true): CodeHostFailure {
   if (enabled && /in clean status/i.test(message)) {
     return codeHostFailure('github.autoMergeAlreadyMergeable')
   }
@@ -37,13 +36,13 @@ export function classifySetAutoMergeError(message: string, enabled = true): Code
   )
 }
 
-export type PRAutoMergeIdentity = {
+type PRAutoMergeIdentity = {
   id?: string
   headRefOid?: string
   baseRefName?: string
 }
 
-export async function getPRAutoMergeIdentity(
+async function getPRAutoMergeIdentity(
   prNumber: number,
   ownerRepo: GitHubApiRepository | null,
   ghOptions: GhExecOptions
@@ -61,7 +60,7 @@ export async function getPRAutoMergeIdentity(
   }
 }
 
-export async function runPRAutoMergeCommand(
+async function runPRAutoMergeCommand(
   prNumber: number,
   method: GitHubPRMergeMethod,
   ownerRepo: GitHubApiRepository | null,
@@ -115,7 +114,7 @@ async function enqueuePullRequest(
   await ghExecFileAsync(args, ghOptions)
 }
 
-export async function enablePRAutoMerge(
+async function enablePRAutoMerge(
   prNumber: number,
   method: GitHubPRMergeMethod,
   ownerRepo: GitHubApiRepository | null,

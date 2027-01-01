@@ -1,17 +1,19 @@
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { resolve } from 'node:path'
-import { BOT_AVATAR_SIZE, MAX_BOT_AVATAR_SIZE } from '../../shared/bot-avatar'
-import { BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
-import type { Bot } from '../../shared/bot-types'
+import { BOT_AVATAR_SIZE, MAX_BOT_AVATAR_SIZE } from '#shared/bot-avatar'
+import { BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { Bot } from '#shared/bot-types'
 import {
   NodeFileNotRegularError,
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
-} from '../../shared/file-content/node-bounded-file-reader'
-import { readPngDimensions } from '../../shared/file-preview/raster-image-dimensions'
-import { pairedRequestFileBudget } from '../../shared/remote-runtime/paired-request-budget'
+} from '#shared/file-content/node-bounded-file-reader'
+import { readPngDimensions } from '#shared/file-preview/raster-image-dimensions'
+import { pairedRequestFileBudget } from '#shared/remote-runtime/paired-request-budget'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callBots } from './bot'
+import { callBots } from './bot-client'
 
 // One request carries the picture as base64, and a paired host refuses a larger one. The host's own
 // 2 MB cap is reached only by Orca's settings, which re-encode on a canvas the CLI does not have.
@@ -100,7 +102,7 @@ export function botAvatarUploadPng(bytes: Uint8Array): string {
 export function botAvatarUploadParams(
   bot: Pick<Bot, 'id' | 'avatarRevision' | 'avatarRevisionEpoch'>,
   png: string
-): Record<string, unknown> {
+): RpcSendParams<'bots.avatar.upload'> {
   return {
     botId: bot.id,
     png,
@@ -128,7 +130,7 @@ export async function readBotAvatarFile(path: string): Promise<Uint8Array> {
 }
 
 export async function assertBotAvatarUploadSupported(client: HandlerContext['client']) {
-  const status = await client.call<{ capabilities?: string[] }>('status.get')
+  const status = await client.call<RpcResultByMethod['status.get']>('status.get')
   if (!status.result.capabilities?.includes(BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
@@ -144,11 +146,7 @@ export async function uploadBotAvatarPng(
   png: string
 ) {
   try {
-    return await callBots<{ bot: Bot }>(
-      client,
-      'bots.avatar.upload',
-      botAvatarUploadParams(bot, png)
-    )
+    return await callBots(client, 'bots.avatar.upload', botAvatarUploadParams(bot, png))
   } catch (error) {
     if (error instanceof RuntimeClientError && error.code === 'bot_avatar_changed') {
       throw new RuntimeClientError(

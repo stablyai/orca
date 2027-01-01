@@ -5,8 +5,16 @@ export const NATIVE_CHAT_USER_MESSAGE_FOLDED_PX = 176
 
 // Decided from the text alone, so the row's first layout is already its folded one.
 export function nativeChatUserMessageFolds(text: string): boolean {
-  return (
-    text.length > MAX_UNFOLDED_LENGTH ||
-    text.split('\n').length > NATIVE_CHAT_USER_MESSAGE_MAX_UNFOLDED_LINES
-  )
+  if (text.length > MAX_UNFOLDED_LENGTH) {
+    return true
+  }
+  let start = 0
+  for (let line = 0; line < NATIVE_CHAT_USER_MESSAGE_MAX_UNFOLDED_LINES; line += 1) {
+    const newline = text.indexOf('\n', start)
+    if (newline === -1) {
+      return false
+    }
+    start = newline + 1
+  }
+  return true
 }

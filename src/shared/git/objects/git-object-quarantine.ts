@@ -6,7 +6,7 @@ import { removeTree } from '../../file-write/windows-transient-lock-removal'
 
 /** Run throwaway merge-tree object writes in a scratch store; alternates retain access to real objects without leaving unreachable loose objects. */
 
-export type GitObjectQuarantineEnv = {
+type GitObjectQuarantineEnv = {
   GIT_OBJECT_DIRECTORY: string
   GIT_ALTERNATE_OBJECT_DIRECTORIES: string
 }
@@ -23,7 +23,7 @@ export type GitObjectsDirectory = {
 /** Receives a promise that settles only once the command's whole process tree is proven gone. */
 export type ObserveQuarantinedTermination = (terminated: Promise<void>) => void
 
-export type GitObjectQuarantine = {
+type GitObjectQuarantine = {
   run: <T>(
     command: (
       env: GitObjectQuarantineEnv | undefined,
