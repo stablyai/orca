@@ -145,7 +145,10 @@ async function settleIdlePane(
         readProvenTerminalExit
       )
       // Any other status can be a user closing the shell after finished work, which ends as before.
-      if (exit?.kind === 'signaled' || (exit?.kind === 'exited' && provesDeath(exit.exitCode))) {
+      if (
+        exit?.kind === 'signaled' ||
+        (exit?.kind === 'exited' && exit.exitCode > 128 && provesDeath(exit.exitCode))
+      ) {
         return observationOf(judgeRunExit(exit, judged), tail, judged)
       }
     }
