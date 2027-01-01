@@ -208,7 +208,7 @@ it("waits for the cloud's first answer before a team's bot would use its owner's
 
 it('takes nobody named in an app this computer serves itself for the owner', async () => {
   onTeam = true
-  turnBy(RANGER_CHAT, { origin: 'connector' })
+  journals[RANGER_CHAT] = []
   const seam = mail.runtime.parts.bots.getExternalConversationSeam()
   const key = { source: 'telegram', externalId: 'tg:1' }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the reply target is read.
