@@ -173,19 +173,7 @@ function callEachCommand(
 
   while (index < line.length) {
     if (next.inForSet) {
-      // A for set can span lines; its items are data up to the ) before do.
-      const setEnd = scanUntil(line, index, ')')
-      if (setEnd === line.length) {
-        break
-      }
-      next.inForSet = false
-      const doEnd = forDoEnd(line, setEnd)
-      if (doEnd === -1) {
-        next.mayHideFor = true
-        // Leave the rest as written so each line is scanned once.
-        break
-      }
-      index = doEnd
+      index = forSetEnd(line, index, next)
       continue
     }
 
@@ -248,6 +236,23 @@ function callEachCommand(
     next.forBodies = next.forBodies.filter(({ depth }) => depth < next.blockDepth)
   }
   return { text: text + line.slice(copied), state: next, isComment, opensBlock }
+}
+
+// Index after the ) and do that end the open for set, or line.length if the rest stays as written.
+function forSetEnd(line: string, from: number, state: CmdParseState): number {
+  // A for set can span lines; its items are data up to the ) before do.
+  const setEnd = scanUntil(line, from, ')')
+  if (setEnd === line.length) {
+    return line.length
+  }
+  state.inForSet = false
+  const doEnd = forDoEnd(line, setEnd)
+  if (doEnd === -1) {
+    state.mayHideFor = true
+    // Leave the rest as written so each line is scanned once.
+    return line.length
+  }
+  return doEnd
 }
 
 // Index of the next command after the one at `from`, or line.length. Notes the blocks closed on the way in `state`.
