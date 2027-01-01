@@ -71,6 +71,9 @@ export const BOT_ACCESS_COPY = {
   controlBriefOwnName: 'They can have {{name}} work in {{service}}, under its own name.',
   controlBriefIfAddedOwnName:
     'Anyone you add can have {{name}} work in {{service}}, under its own name.',
+  // On GitHub that name is the app's, or an account connected to the bot.
+  controlBriefAsApp: 'They can have {{name}} work on GitHub as {{account}}.',
+  controlBriefIfAddedAsApp: 'Anyone you add can have {{name}} work on GitHub as {{account}}.',
   // The GitHub setup's one-line warning once someone else can ask; the control line is its detail.
   actsAsYou: 'They act as you on {{computer}}.',
   reachHeading: 'What {{name}} can reach',
@@ -87,6 +90,7 @@ export const BOT_ACCESS_COPY = {
   peopleOrOwnerApprove: 'If it asks, only you and invited people can approve.',
   reachLinear: 'Comment on, update and create Linear issues as you',
   reachOwnName: 'Work in {{service}} as {{name}}',
+  reachGitHubAs: 'Comment, review and push on GitHub as {{account}}',
   reachSlack: 'Post in Slack as {{name}}',
   reachDiscord: 'Post in Discord as {{name}}',
   reachTeams: 'Post in Microsoft Teams as {{name}}',
@@ -112,6 +116,17 @@ export const BOT_ACCESS_COPY = {
 } as const
 
 export type BotAccessCopyId = keyof typeof BOT_ACCESS_COPY
+
+/** What people can have a bot do in a service where it doesn't work as its owner. On GitHub the name
+ *  shown is the account it works as, elsewhere the bot's own. */
+export function ownNameCopy(service: string): Record<'brief' | 'ifAdded', BotAccessCopyId> {
+  return service === 'GitHub'
+    ? { brief: 'controlBriefAsApp', ifAdded: 'controlBriefIfAddedAsApp' }
+    : {
+        brief: 'controlBriefOwnName',
+        ifAdded: 'controlBriefIfAddedOwnName'
+      }
+}
 
 /** Name the execution host from the reader's device. */
 export type BotAccessHost =

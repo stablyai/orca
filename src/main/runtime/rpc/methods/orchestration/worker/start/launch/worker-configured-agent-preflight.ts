@@ -10,14 +10,14 @@ export async function resolveWorkerConfiguredAgentParams<T extends { agent?: str
   workers: Pick<AgentWorkersPart, 'resolveOrchestrationAgentLauncherForTarget'>,
   params: T,
   resolveTarget: () => Promise<WorkerAgentTarget>,
-  options?: { customAcp: 'start' | 'reopen' }
+  options?: { customAcp: 'start' | 'recorded' }
 ): Promise<T> {
   if (!params.agent || isTuiAgent(params.agent)) {
     return params
   }
-  // A reopened chat names its provider, even if a new executable alias shadows it.
+  // A reopened chat or retried custom ACP worker names its provider, even if a new executable alias shadows it.
   const agent =
-    options?.customAcp === 'reopen'
+    options?.customAcp === 'recorded'
       ? undefined
       : await workers.resolveOrchestrationAgentLauncherForTarget(
           params.agent,

@@ -43,17 +43,23 @@ export async function createPluginWindowActions(
     import('../plugins/runtime/plugin-desktop-wsl-hosts'),
     import('../plugins/workers/host-api/plugin-wsl-hosts')
   ])
-  async function ask(action: PluginWindowAction, scope: PluginHostCallScope) {
+  async function ask(
+    action: PluginWindowAction,
+    scope: PluginHostCallScope,
+    signal: AbortSignal | undefined = scope.signal
+  ) {
     scope.assertActive()
-    const reply = await call(action, scope.signal)
+    signal?.throwIfAborted()
+    const reply = await call(action, signal)
     scope.assertActive()
-    scope.signal?.throwIfAborted()
+    signal?.throwIfAborted()
     const failure = z
       .object({
         code: z.enum(['rate_limited', 'unavailable', 'consent_required']),
         message: z.string(),
         retryAfterMs: z.number().optional()
       })
+      .strict()
       .safeParse(reply)
     if (failure.success) {
       const { code, message, retryAfterMs } = failure.data
@@ -122,22 +128,19 @@ export async function createPluginWindowActions(
     )
     setPluginHostRendererRequest(async (body, pluginKey, scope, timeoutMs, signal) => {
       const key = pluginHostWindowKey(runtime, body)
-      scope.assertActive()
-      const activeSignal = signal ?? scope.signal
-      activeSignal?.throwIfAborted()
-      const reply = await call(
-        {
-          kind: 'view',
-          pluginKey,
-          key,
-          body,
-          ...(timeoutMs === undefined ? {} : { timeoutMs })
-        },
-        activeSignal
+      return pluginViewReplySchema.parse(
+        await ask(
+          {
+            kind: 'view',
+            pluginKey,
+            key,
+            body,
+            ...(timeoutMs === undefined ? {} : { timeoutMs })
+          },
+          scope,
+          signal ?? scope.signal
+        )
       )
-      scope.assertActive()
-      activeSignal?.throwIfAborted()
-      return pluginViewReplySchema.parse(reply)
     })
   }
   return { frames, bindHostViews }

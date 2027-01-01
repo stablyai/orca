@@ -11,7 +11,10 @@ import {
 import type { OrcadDeploymentLink } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
-import { wslHostRunRefusal, WSL_HOST_REMOVING_MESSAGE } from './wsl-host-add-admission'
+import {
+  wslHostRunRefusal,
+  WSL_HOST_REMOVING_MESSAGE
+} from './add-and-remove/wsl-host-add-admission'
 import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
