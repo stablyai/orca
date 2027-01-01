@@ -1,4 +1,5 @@
 import { waitRuns } from '#shared/automation-once'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
@@ -39,7 +40,8 @@ export function pickRestartCatchUpRuns(
 
 /**
  * Launch the held row when it is still within Grace and no occurrence is due; leave it to the due
- * pass when that pass will pick this same occurrence now; strand it otherwise.
+ * pass when that pass will pick this same occurrence now; skip it when an edit took its slot off the
+ * schedule; strand it otherwise.
  */
 export function restartCatchUpDecision(input: {
   automation: Automation | undefined
@@ -50,7 +52,7 @@ export function restartCatchUpDecision(input: {
   latestOccurrence: number | null
   /** The held run's spread after its occurrence, which is not lateness. */
   heldSpreadMs: number
-}): 'launch' | 'due' | 'strand' | 'settled' {
+}): 'launch' | 'due' | 'changed' | 'strand' | 'settled' {
   const { automation, run } = input
   if (!run || run.status !== 'pending') {
     return 'settled'
@@ -74,13 +76,13 @@ export function restartCatchUpDecision(input: {
   }
   // A newer occurrence came, even one still in its spread: it replaces this row, so the held row
   // never runs right before it. The same occurrence is the due pass's once its spread has passed.
-  if (input.latestOccurrence !== run.scheduledFor) {
-    return 'strand'
-  }
   if (automation.nextRunAt <= input.now) {
+    if (input.latestOccurrence !== run.scheduledFor) {
+      return 'strand'
+    }
     return run.scheduledFor + input.heldSpreadMs <= input.now ? 'due' : 'launch'
   }
-  return 'launch'
+  return input.latestOccurrence === run.scheduledFor ? 'launch' : 'changed'
 }
 
 /** What a restart left for the first admitted scheduler pass to settle. */
@@ -143,6 +145,13 @@ export async function settleRestartCatchUp(
       if (decision === 'launch' && listed && run) {
         const automation = pass.captureTarget(listed)
         ctx.launch(automation, run, ctx.resolveTarget(automation))
+      } else if (decision === 'changed' && run) {
+        // The owner's own edit removed this slot, so no "couldn't start" alert.
+        await ctx.runs.updateRun({
+          runId: run.id,
+          status: 'skipped_unavailable',
+          ...automationRunFailure('automationChanged')
+        })
       } else if (decision === 'strand' && run) {
         await ctx.runs.updateRun({
           runId: run.id,

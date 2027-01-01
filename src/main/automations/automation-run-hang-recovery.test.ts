@@ -284,17 +284,20 @@ describe('a run that never launches', () => {
     await closeTestStores()
     const reopened = await createStore()
     const launch = vi.fn(async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'tab-1' }))
+    const onRunNotLaunched = vi.fn()
     const service = new AutomationService(reopened, {
-      terminalLauncher: { launch, available: () => true }
+      terminalLauncher: { launch, available: () => true },
+      onRunNotLaunched
     })
     service.start()
     try {
       await vi.waitFor(() =>
         expect(reopened.listAutomationRuns(automation.id)).toMatchObject([
-          { id: held.id, status: 'dispatch_failed' }
+          { id: held.id, status: 'skipped_unavailable', errorCode: 'automationChanged' }
         ])
       )
       expect(launch).not.toHaveBeenCalled()
+      expect(onRunNotLaunched).not.toHaveBeenCalled()
     } finally {
       service.stop()
     }
