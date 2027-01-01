@@ -58,6 +58,7 @@ export class TerminalOutputPart implements TerminalOutput {
   private readonly ptyTitleTrackersByPtyId = new Map<string, RuntimePtyTitleTrackerEntry>()
   // An OSC title can span chunks, SSH's buffering included.
   private readonly oscTitleScanTailByPtyId = new Map<string, string>()
+  private readonly commandActivityListeners = new Set<(ptyId: string) => void>()
 
   constructor(private readonly deps: TerminalOutputDeps) {
     const publishers = createTerminalOutputPublishers(
@@ -175,6 +176,22 @@ export class TerminalOutputPart implements TerminalOutput {
 
   onTitleAgentStatusChanged(): void {
     this.deps.events.worktreeRowsChanges?.changed()
+  }
+
+  subscribeCommandActivity(listener: (ptyId: string) => void): () => void {
+    this.commandActivityListeners.add(listener)
+    return () => {
+      this.commandActivityListeners.delete(listener)
+    }
+  }
+
+  notifyCommandActivity(ptyId: string): void {
+    if (this.commandActivityListeners.size === 0) {
+      return
+    }
+    for (const listener of this.commandActivityListeners) {
+      listener(ptyId)
+    }
   }
 
   observeClaudeTerminalEvidence(ptyId: string, evidence: ClaudeTerminalEvidence): void {

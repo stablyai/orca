@@ -174,6 +174,16 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     }
     expect(themes).toEqual(['dark', 'light', 'system'])
 
+    // Opt-in terminal keep-awake defaults to false, rejects non-booleans, and persists across restart.
+    expect(
+      getDefaultPersistedState(testState.dir).settings.keepComputerAwakeWhileTerminalProcessesRun
+    ).toBe(false)
+    await expect(
+      sendRaw(store, { keepComputerAwakeWhileTerminalProcessesRun: 'yes' })
+    ).rejects.toThrow(/Invalid settings update: keepComputerAwakeWhileTerminalProcessesRun/)
+    await set(store, { keepComputerAwakeWhileTerminalProcessesRun: true })
+    expect(store.getSettings().keepComputerAwakeWhileTerminalProcessesRun).toBe(true)
+
     await set(store, {
       claudeManagedAccounts: [
         {
@@ -223,7 +233,11 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     await sendRaw(store, { nativeChatAppearance: undefined })
     await flushClose(store)
     const r = createStore().getSettings()
-    expect(r).toMatchObject({ ...expected, activeRuntimeEnvironmentId: null })
+    expect(r).toMatchObject({
+      ...expected,
+      activeRuntimeEnvironmentId: null,
+      keepComputerAwakeWhileTerminalProcessesRun: true
+    })
     for (const k of ['nativeChatAppearance', ...Object.keys(clears)]) {
       expect(Reflect.get(r, k)).toBeUndefined()
     }

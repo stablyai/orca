@@ -1,6 +1,7 @@
 import type { IPty } from 'node-pty'
 import type { PtyChildProcessVerdict } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
+import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 import { getCheapProcessTableSnapshot } from '#shared/process-observation/tables/cheap-process-table-snapshot-reader'
 import {
   getProcessTableSnapshot,
@@ -17,7 +18,8 @@ import {
 } from '../../daemon/pty-subprocess/spawn-file-foreground-process'
 import {
   inspectSpawnFileChildProcessesFromRows,
-  inspectSpawnFileWindowsChildProcesses
+  inspectSpawnFileWindowsChildProcesses,
+  resolveLiveShellNameFromRows
 } from '../../daemon/pty-subprocess/spawn-file-child-processes'
 import { buildPaneProcessFingerprint } from '../foreground/posix-pane-fingerprint'
 import { isRetiredPtyMaster } from '../../pty/process-retirement/node-pty-master-fd-retirement'
@@ -27,8 +29,10 @@ import {
   ptyAgentForegroundContextPaths,
   ptyLastRecognizedForeground,
   ptyProcesses,
+  ptyReportsChildExitStatus,
   getPtyShellName,
-  ptyShellPath
+  ptyShellPath,
+  ptyWslDistroById
 } from './local-pty-provider-state'
 import { resolveStableForegroundProcess } from '../foreground/stable-process'
 import {
@@ -45,7 +49,9 @@ export async function inspectLocalPtyChildProcesses(
   id: string,
   fresh = true,
   ignoreDetached = false,
-  jobMembershipOnly = false
+  jobMembershipOnly = false,
+  scanChildProcesses = false,
+  ignoreIdleNestedShells = false
 ): Promise<PtyChildProcessVerdict> {
   const proc = ptyProcesses.get(id)
   if (!proc) {
@@ -56,22 +62,40 @@ export async function inspectLocalPtyChildProcesses(
   }
   try {
     if (process.platform === 'win32') {
+      if (
+        ignoreIdleNestedShells &&
+        (Boolean(ptyWslDistroById.get(id)?.trim()) ||
+          isWslShellName(ptyShellPath.get(id)) ||
+          isWslShellName(proc.process))
+      ) {
+        return 'unverifiable'
+      }
       const verdict = await inspectSpawnFileWindowsChildProcesses(
         proc,
         ptyShellPath.get(id) ?? '',
-        fresh,
-        ignoreDetached,
-        jobMembershipOnly
+        {
+          fresh,
+          ignoreDetached,
+          jobMembershipOnly,
+          ignoreIdleNestedShells
+        }
       )
       return ptyProcesses.get(id) === proc ? verdict : 'unverifiable'
     }
-    if (ptyProcessNameIsSpawnFile(proc)) {
+    if (ptyProcessNameIsSpawnFile(proc) || scanChildProcesses) {
       const snapshot = await getStrictProcessTableSnapshotWithAge()
       return ptyProcesses.get(id) === proc
         ? inspectSpawnFileChildProcessesFromRows(
             snapshot.rows,
             proc.pid,
-            getPtyShellName(id) ?? null
+            resolveLiveShellNameFromRows(
+              snapshot.rows,
+              proc.pid,
+              getPtyShellName(id) ?? null,
+              ptyReportsChildExitStatus.get(id) === false
+            ),
+            undefined,
+            ignoreIdleNestedShells ? { ignoreIdleNestedShells: true } : undefined
           )
         : 'unverifiable'
     }

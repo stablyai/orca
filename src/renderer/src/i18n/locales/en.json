@@ -3234,6 +3234,16 @@
       "keywordScreen": "screen",
       "keywordLock": "lock"
     },
+    "keepAwakeTerminalProcesses": {
+      "title": "Keep awake while terminal processes run",
+      "description": "Prevent idle sleep while active commands or background processes run in local Orca terminals. Idle shells will not keep this computer awake.",
+      "menuLabel": "While terminal processes run",
+      "menuDescription": "Stay awake for active terminal processes",
+      "keywordProcess": "process",
+      "keywordProcesses": "processes",
+      "keywordCommand": "command",
+      "keywordBackground": "background"
+    },
     "artifacts": {
       "teamDisabled": "Artifact sharing is turned off by your team.",
       "hostReadFailed": "Couldn’t load artifact publishing settings from {{host}}.",
@@ -8429,7 +8439,12 @@
             "tooltipOff": "Keep computer awake: Off",
             "onDescription": "Keep this computer awake continuously",
             "autoDescription": "Stay awake while an agent is working",
-            "offDescription": "Allow normal system sleep behavior"
+            "offDescription": "Allow normal system sleep behavior",
+            "terminalsLabel": "Terminals",
+            "tooltipActiveAgents": "Keep computer awake: Active (Agents)",
+            "tooltipActiveTerminals": "Keep computer awake: Active (Terminal processes)",
+            "tooltipActiveAgentsAndTerminals": "Keep computer awake: Active (Agents and terminal processes)",
+            "offDescriptionWithTerminals": "Allow normal system sleep when terminals are idle"
           },
           "RuntimeHostStatusRow": {
             "previous_connection_closed": "The previous connection closed",

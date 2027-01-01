@@ -195,6 +195,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     keepComputerAwakeWhileAgentsRun: boolean
     /** Optional for mixed-version compatibility; the legacy boolean maps true to Auto. */
     computerAwakeMode?: ComputerAwakeMode
+    /** When true, Orca prevents idle sleep while active processes run in local Orca terminals. Off by default. */
+    keepComputerAwakeWhileTerminalProcessesRun?: boolean
     /** While Keep computer awake holds, hold the display too. Off by default; Modern Standby PCs hold it regardless. */
     keepScreenOn?: boolean
   }

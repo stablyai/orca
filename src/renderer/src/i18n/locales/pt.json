@@ -4353,6 +4353,16 @@
       "keywordScreen": "tela",
       "keywordLock": "bloqueio"
     },
+    "keepAwakeTerminalProcesses": {
+      "title": "Manter ativo enquanto processos de terminal estiverem em execução",
+      "description": "Evita a suspensão por inatividade enquanto comandos ativos ou processos em segundo plano estiverem em execução nos terminais locais do Orca. Shells inativos não mantêm este computador ativo.",
+      "menuLabel": "Enquanto processos de terminal rodam",
+      "menuDescription": "Permanecer ativo para processos de terminal em execução",
+      "keywordProcess": "processo",
+      "keywordProcesses": "processos",
+      "keywordCommand": "comando",
+      "keywordBackground": "segundo plano"
+    },
     "artifacts": {
       "teamDisabled": "O compartilhamento de Artefatos foi desativado pela sua equipe.",
       "hostReadFailed": "Não foi possível carregar as configurações de publicação de artefatos de {{host}}.",
@@ -7319,7 +7329,12 @@
             "tooltipOff": "Manter o computador ativo: Desativado",
             "onDescription": "Manter este computador ativo continuamente",
             "autoDescription": "Permanecer ativo enquanto um agente está trabalhando",
-            "offDescription": "Permitir o comportamento normal de suspensão do sistema"
+            "offDescription": "Permitir o comportamento normal de suspensão do sistema",
+            "terminalsLabel": "Terminais",
+            "tooltipActiveAgents": "Manter o computador ativo: Ativo (Agentes)",
+            "tooltipActiveTerminals": "Manter o computador ativo: Ativo (Processos de terminal)",
+            "tooltipActiveAgentsAndTerminals": "Manter o computador ativo: Ativo (Agentes e processos de terminal)",
+            "offDescriptionWithTerminals": "Permitir a suspensão normal do sistema quando os terminais estiverem inativos"
           },
           "RuntimeHostStatusRow": {
             "previous_connection_closed": "A conexão anterior foi encerrada",

@@ -27,16 +27,21 @@ type SteadyStateAnchor = {
   | { kind: 'fingerprint'; fingerprint: string }
 )
 
-// Key by Session so a new session or recycled PID cannot inherit an old anchor.
-const anchors = new WeakMap<Session, SteadyStateAnchor>()
+type SteadyStateAnchorSession = Pick<
+  Session,
+  'pid' | 'getForegroundProcess' | 'readForegroundGroup' | 'readForegroundGroupAsync'
+>
 
-export function clearSteadyStateAnchor(session: Session): void {
+// Key by Session so a new session or recycled PID cannot inherit an old anchor.
+const anchors = new WeakMap<object, SteadyStateAnchor>()
+
+export function clearSteadyStateAnchor(session: SteadyStateAnchorSession): void {
   anchors.delete(session)
 }
 
 /** Only verified live agent identity can establish an anchor for cheap polling. */
 export async function rememberSteadyStateAnchor(
-  session: Session,
+  session: SteadyStateAnchorSession,
   evidence: RemoteForegroundEvidence,
   rows: readonly ProcessTableRow[]
 ): Promise<void> {
@@ -102,7 +107,9 @@ export async function rememberSteadyStateAnchor(
 }
 
 /** The anchored agent while its check still matches: a per-pid read of the agent leading the group, or main's fingerprint. */
-export async function readAnchoredForeground(session: Session): Promise<string | null> {
+export async function readAnchoredForeground(
+  session: SteadyStateAnchorSession
+): Promise<string | null> {
   const anchor = anchors.get(session)
   if (!anchor || session.getForegroundProcess({ rawFallback: true }) !== anchor.rawFallback) {
     return null

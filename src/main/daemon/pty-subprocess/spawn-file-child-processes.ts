@@ -1,4 +1,5 @@
 import type { IPty } from 'node-pty'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
@@ -10,6 +11,8 @@ import {
 import { hasControllingTty } from '#shared/terminal/pty/native-process/posix-controlling-terminal'
 import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
 import type { PtyChildProcessVerdict } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { isInteractiveShellCommand } from './interactive-shell-command'
+import { isWindowsIdleInteractiveNestedShellChain } from './windows-idle-nested-shell'
 import { getPaneOccupancy } from '../../providers/foreground/agent-process-batch'
 import { readWindowsPtyJobProcessIdsAsync } from '../../providers/foreground/windows/pty-job-membership'
 import { readWindowsConsoleAttachedProcessIds } from '../../providers/foreground/windows/console-attached-processes'
@@ -17,11 +20,102 @@ import { isWindowsShellAloneInJob } from '../../providers/foreground/windows/she
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
 import {
   readWindowsProcessIdentityTable,
-  readWindowsProcessIdentityTableFresh
+  readWindowsProcessIdentityTableFresh,
+  readWindowsProcessTable,
+  readWindowsProcessTableFresh
 } from '../../windows/windows-process-table'
 
 export function executableName(command: string): string {
   return getCommandTokenPathBasename(getFirstCommandToken(command)).replace(/^-/, '')
+}
+
+/** Resolves the live shell executable for a PTY root from captured rows (handling in-place `exec` shell replacement). */
+export function resolveLiveShellNameFromRows(
+  rows: readonly ProcessTableRow[],
+  rootPid: number,
+  fallbackShellName: string | null,
+  shellIsRootChild = false
+): string | null {
+  const index = getProcessTableIndex(rows)
+  const root = index.byPid.get(rootPid)
+  if (!root || !hasControllingTty(root.tty)) {
+    return fallbackShellName
+  }
+  if (!shellIsRootChild) {
+    if (!root.stat.includes('Z')) {
+      const rootName = executableName(root.command)
+      if (rootName && isShellProcess(rootName)) {
+        return rootName
+      }
+    }
+    return fallbackShellName
+  }
+  const directChildren = (index.childrenByPpid.get(rootPid) ?? []).filter(
+    (row) => !row.stat.includes('Z')
+  )
+  if (
+    fallbackShellName &&
+    directChildren.some((row) => executableName(row.command) === fallbackShellName)
+  ) {
+    return fallbackShellName
+  }
+  const shellChildren = directChildren.filter((row) => {
+    const name = executableName(row.command)
+    return name.length > 0 && isShellProcess(name)
+  })
+  const liveShell = shellChildren.find((row) => row.pid === row.pgid) ?? shellChildren[0]
+  return liveShell ? executableName(liveShell.command) : fallbackShellName
+}
+
+function isSleepingProcessState(stat: string): boolean {
+  const primary = stat.trim()[0]
+  return (primary === 'S' || primary === 'I') && !/[RDTUZt]/.test(stat)
+}
+
+function isIdleInteractiveNestedShellChain(
+  tree: readonly ProcessTableRow[],
+  shell: ProcessTableRow,
+  launchChain: ReadonlySet<number>,
+  root: ProcessTableRow
+): boolean {
+  const nonLaunchByPpid = new Map<number, ProcessTableRow[]>()
+  let nonLaunchCount = 0
+  for (const row of tree) {
+    if (launchChain.has(row.pid) || row.stat.includes('Z')) {
+      continue
+    }
+    nonLaunchCount += 1
+    const siblings = nonLaunchByPpid.get(row.ppid)
+    if (siblings) {
+      siblings.push(row)
+    } else {
+      nonLaunchByPpid.set(row.ppid, [row])
+    }
+  }
+  let visitedCount = 0
+  let current = shell
+  while (visitedCount < nonLaunchCount) {
+    const children = nonLaunchByPpid.get(current.pid)
+    if (!children || children.length !== 1) {
+      return false
+    }
+    const next = children[0]
+    if (!isSleepingProcessState(next.stat) || !isInteractiveShellCommand(next.command)) {
+      return false
+    }
+    visitedCount += 1
+    current = next
+  }
+  // Only a foreground nested shell waiting at the prompt counts as idle (not a background subshell).
+  if (
+    root.tpgid !== undefined &&
+    root.tpgid > 0 &&
+    current.pgid !== undefined &&
+    current.pgid !== root.tpgid
+  ) {
+    return false
+  }
+  return true
 }
 
 export function inspectSpawnFileChildProcessesFromRows(
@@ -31,6 +125,9 @@ export function inspectSpawnFileChildProcessesFromRows(
   teardown?: {
     shellIsRootChild: boolean
     onIdleShellChain?: (pids: ReadonlySet<number>) => void
+  },
+  options?: {
+    ignoreIdleNestedShells?: boolean
   }
 ): PtyChildProcessVerdict {
   const index = getProcessTableIndex(rows)
@@ -53,6 +150,13 @@ export function inspectSpawnFileChildProcessesFromRows(
     ancestor = index.byPid.get(ancestor.ppid)
   }
   if (tree.some((row) => !launchChain.has(row.pid) && !row.stat.includes('Z'))) {
+    if (
+      !teardown &&
+      options?.ignoreIdleNestedShells === true &&
+      isIdleInteractiveNestedShellChain(tree, shell, launchChain, root)
+    ) {
+      return 'no-children'
+    }
     return 'children'
   }
   if (!teardown) {
@@ -85,16 +189,29 @@ export function inspectSpawnFileChildProcessesFromRows(
   return 'no-children'
 }
 
+export type WindowsChildProcessInspectionOptions = {
+  fresh?: boolean
+  /** Adoption only: may fork the console-list helper to set aside detached daemons. */
+  ignoreDetached?: boolean
+  jobMembershipOnly?: boolean
+  afterMs?: number
+  signal?: AbortSignal
+  ignoreIdleNestedShells?: boolean
+}
+
 export async function inspectSpawnFileWindowsChildProcesses(
   proc: IPty,
   shellPath: string,
-  fresh = true,
-  /** Adoption only: may fork the console-list helper to set aside detached daemons. */
-  ignoreDetached = false,
-  jobMembershipOnly = false,
-  afterMs?: number,
-  signal?: AbortSignal
+  options: WindowsChildProcessInspectionOptions = {}
 ): Promise<PtyChildProcessVerdict> {
+  const {
+    fresh = true,
+    ignoreDetached = false,
+    jobMembershipOnly = false,
+    afterMs,
+    signal,
+    ignoreIdleNestedShells = false
+  } = options
   try {
     const members = await readWindowsPtyJobProcessIdsAsync(proc)
     const shellPid = ptyShellProcessId(proc)
@@ -120,6 +237,20 @@ export async function inspectSpawnFileWindowsChildProcesses(
       jobMembershipOnly
     )
     if (!alone) {
+      if (ignoreIdleNestedShells && afterMs === undefined) {
+        const idleNested = await isWindowsIdleInteractiveNestedShellChain(
+          shellPid,
+          shellPath,
+          members,
+          () => (fresh ? readWindowsProcessTableFresh() : readWindowsProcessTable())
+        ).catch(() => {
+          signal?.throwIfAborted()
+          return false
+        })
+        if (idleNested) {
+          return 'no-children'
+        }
+      }
       return 'children'
     }
     if (afterMs !== undefined) {

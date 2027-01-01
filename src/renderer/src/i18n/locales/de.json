@@ -3236,6 +3236,16 @@
       "keywordScreen": "Bildschirm",
       "keywordLock": "Sperre"
     },
+    "keepAwakeTerminalProcesses": {
+      "title": "Wach halten, solange Terminalprozesse laufen",
+      "description": "Verhindert den Ruhezustand bei Inaktivität, solange aktive Befehle oder Hintergrundprozesse in lokalen Orca-Terminals laufen. Inaktive Shells halten diesen Computer nicht wach.",
+      "menuLabel": "Solange Terminalprozesse laufen",
+      "menuDescription": "Bei aktiven Terminalprozessen wach bleiben",
+      "keywordProcess": "Prozess",
+      "keywordProcesses": "Prozesse",
+      "keywordCommand": "Befehl",
+      "keywordBackground": "Hintergrund"
+    },
     "artifacts": {
       "teamDisabled": "Das Teilen von Artefakten ist vom Team ausgeschaltet.",
       "hostReadFailed": "Die Einstellungen zur Veröffentlichung von Artefakten konnten von {{host}} nicht geladen werden.",
@@ -8415,7 +8425,12 @@
             "tooltipOff": "Computer wach halten: Aus",
             "onDescription": "Diesen Computer dauerhaft wach halten",
             "autoDescription": "Wach bleiben, solange ein Agent arbeitet",
-            "offDescription": "Normalen Systemruhezustand zulassen"
+            "offDescription": "Normalen Systemruhezustand zulassen",
+            "terminalsLabel": "Terminals",
+            "tooltipActiveAgents": "Computer wach halten: Aktiv (Agenten)",
+            "tooltipActiveTerminals": "Computer wach halten: Aktiv (Terminalprozesse)",
+            "tooltipActiveAgentsAndTerminals": "Computer wach halten: Aktiv (Agenten und Terminalprozesse)",
+            "offDescriptionWithTerminals": "Normalen Systemruhezustand zulassen, wenn Terminals inaktiv sind"
           },
           "RuntimeHostStatusRow": {
             "previous_connection_closed": "Die vorherige Verbindung wurde geschlossen",

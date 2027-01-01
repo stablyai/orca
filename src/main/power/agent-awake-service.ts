@@ -2,6 +2,7 @@ import { powerMonitor } from 'electron'
 import {
   normalizeComputerAwakeMode,
   type ComputerAwakeMode,
+  type ComputerAwakeReason,
   type ComputerAwakeStatus
 } from '#shared/app-lifecycle/computer-awake-mode'
 import {
@@ -50,9 +51,12 @@ export class AgentAwakeService {
   private mode: ComputerAwakeMode = 'off'
   private blockedByTeam = false
   private keepScreenOn = false
+  private keepAwakeWhileTerminalProcessesRun = false
+  private activeTerminalProcessCount = 0
   // Why separate from published active: a failing blocker must not be retried on every hook heartbeat.
   private blockRequested = false
   private readonly statusListeners = new Set<(status: ComputerAwakeStatus) => void>()
+  private readonly terminalProcessPolicyListeners = new Set<(enabled: boolean) => void>()
   private lastPublishedStatus: ComputerAwakeStatus | null = null
   private readonly blocker: ElectronAwakeBlocker
   private readonly linuxAssertion: PlatformAwakeAssertion
@@ -125,8 +129,18 @@ export class AgentAwakeService {
     this.applySettings({ keepScreenOn })
   }
 
-  /** Applies committed mode and screen preference together in one refresh. */
-  applySettings(settings: { mode?: ComputerAwakeMode; keepScreenOn?: boolean }): void {
+  /** Keeps this computer awake while active processes run in registered local terminals. */
+  setKeepAwakeWhileTerminalProcessesRun(keepAwakeWhileTerminalProcessesRun: boolean): void {
+    this.applySettings({ keepAwakeWhileTerminalProcessesRun })
+  }
+
+  /** Applies committed mode, screen, and terminal-process preferences together in one refresh. */
+  applySettings(settings: {
+    mode?: ComputerAwakeMode
+    keepScreenOn?: boolean
+    keepAwakeWhileTerminalProcessesRun?: boolean
+  }): void {
+    const wasTerminalEnabled = this.isTerminalProcessAwakeEnabled()
     let changed = false
     if (settings.mode !== undefined) {
       const normalized = normalizeComputerAwakeMode(settings.mode)
@@ -139,9 +153,35 @@ export class AgentAwakeService {
       this.keepScreenOn = settings.keepScreenOn
       changed = true
     }
+    if (
+      settings.keepAwakeWhileTerminalProcessesRun !== undefined &&
+      this.keepAwakeWhileTerminalProcessesRun !== settings.keepAwakeWhileTerminalProcessesRun
+    ) {
+      this.keepAwakeWhileTerminalProcessesRun = settings.keepAwakeWhileTerminalProcessesRun
+      changed = true
+    }
     if (changed) {
+      this.notifyTerminalProcessPolicyIfChanged(wasTerminalEnabled)
       this.refresh('settings-change')
     }
+  }
+
+  isTerminalProcessAwakeEnabled(): boolean {
+    return !this.blockedByTeam && this.keepAwakeWhileTerminalProcessesRun
+  }
+
+  subscribeTerminalProcessAwakeEnabled(listener: (enabled: boolean) => void): () => void {
+    this.terminalProcessPolicyListeners.add(listener)
+    return () => this.terminalProcessPolicyListeners.delete(listener)
+  }
+
+  setActiveTerminalProcessCount(count: number): void {
+    const normalized = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0
+    if (this.activeTerminalProcessCount === normalized) {
+      return
+    }
+    this.activeTerminalProcessCount = normalized
+    this.refresh('terminal-process-change')
   }
 
   /** True where keeping this machine awake holds the screen on whatever the setting says. */
@@ -156,7 +196,9 @@ export class AgentAwakeService {
     if (this.blockedByTeam === blocked) {
       return
     }
+    const wasTerminalEnabled = this.isTerminalProcessAwakeEnabled()
     this.blockedByTeam = blocked
+    this.notifyTerminalProcessPolicyIfChanged(wasTerminalEnabled)
     this.refresh('team-policy-change')
   }
 
@@ -211,14 +253,26 @@ export class AgentAwakeService {
     if (!this.statusLease.renew(status)) {
       return
     }
-    if (this.effectiveMode() === 'auto' && !this.blockRequested) {
+    if (this.effectiveMode() !== 'auto') {
+      return
+    }
+    if (!this.blockRequested) {
       this.applyAwakeDecision('status-freshness', 1)
+    } else if (
+      this.lastPublishedStatus?.active === true &&
+      !this.lastPublishedStatus.reasons?.includes('agent')
+    ) {
+      this.publishStatus(true, this.computeActiveReasons('auto', 1))
     }
   }
 
   getStatus(): ComputerAwakeStatus {
     // Why: active means a sleep blocker is held, which only the last decision knows.
-    return { mode: this.effectiveMode(), active: this.lastPublishedStatus?.active ?? false }
+    return {
+      mode: this.effectiveMode(),
+      active: this.lastPublishedStatus?.active ?? false,
+      reasons: this.lastPublishedStatus?.reasons ?? []
+    }
   }
 
   /** Local agents this runtime has seen working recently, independent of the awake setting.
@@ -248,11 +302,23 @@ export class AgentAwakeService {
   dispose(): void {
     this.statusLease.dispose()
     this.wslHostStatusLease.dispose()
+    this.activeTerminalProcessCount = 0
+    this.terminalProcessPolicyListeners.clear()
     this.unsubscribeResume?.()
     this.blocker.stop({ reason: 'dispose', mode: this.mode })
     this.windowsAssertion.dispose()
     this.macosAssertion.dispose()
     this.linuxAssertion.dispose()
+  }
+
+  private notifyTerminalProcessPolicyIfChanged(wasEnabled: boolean): void {
+    const enabled = this.isTerminalProcessAwakeEnabled()
+    if (enabled === wasEnabled) {
+      return
+    }
+    for (const listener of this.terminalProcessPolicyListeners) {
+      listener(enabled)
+    }
   }
 
   private effectiveMode(): ComputerAwakeMode {
@@ -264,11 +330,34 @@ export class AgentAwakeService {
     this.applyAwakeDecision(reason, runningStatusCount)
   }
 
+  private computeActiveReasons(
+    mode: ComputerAwakeMode,
+    runningStatusCount: number
+  ): ComputerAwakeReason[] {
+    if (mode === 'on') {
+      return ['manual']
+    }
+    const reasons: ComputerAwakeReason[] = []
+    if (mode === 'auto' && runningStatusCount > 0) {
+      reasons.push('agent')
+    }
+    if (this.isTerminalProcessAwakeEnabled() && this.activeTerminalProcessCount > 0) {
+      reasons.push('terminal')
+    }
+    return reasons
+  }
+
   private applyAwakeDecision(reason: string, runningStatusCount: number): void {
     const mode = this.effectiveMode()
-    const shouldBlock = mode === 'on' || (mode === 'auto' && runningStatusCount > 0)
+    const activeReasons = this.computeActiveReasons(mode, runningStatusCount)
+    const shouldBlock = activeReasons.length > 0
     this.blockRequested = shouldBlock
-    const blockerDetails = { reason, mode: this.mode, runningStatusCount }
+    const blockerDetails = {
+      reason,
+      mode: this.mode,
+      runningStatusCount,
+      activeTerminalProcessCount: this.activeTerminalProcessCount
+    }
     let held = false
     if (shouldBlock) {
       // First: a failing Linux assertion re-enters refresh, and this call's result must publish last.
@@ -291,14 +380,16 @@ export class AgentAwakeService {
       this.runAssertion(this.macosAssertion, 'stop', 'macOS system', reason)
       this.runAssertion(this.linuxAssertion, 'stop', 'Linux lid', reason)
     }
-    this.publishStatus(held)
+    this.publishStatus(held, held ? activeReasons : [])
   }
 
-  private publishStatus(active: boolean): void {
-    const status = { mode: this.effectiveMode(), active }
+  private publishStatus(active: boolean, reasons: readonly ComputerAwakeReason[]): void {
+    const status: ComputerAwakeStatus = { mode: this.effectiveMode(), active, reasons }
+    const prev = this.lastPublishedStatus
     if (
-      this.lastPublishedStatus?.mode === status.mode &&
-      this.lastPublishedStatus.active === status.active
+      prev?.mode === status.mode &&
+      prev.active === status.active &&
+      sameReasons(prev.reasons ?? [], reasons)
     ) {
       return
     }
@@ -341,4 +432,11 @@ export class AgentAwakeService {
       return false
     }
   }
+}
+
+function sameReasons(
+  left: readonly ComputerAwakeReason[],
+  right: readonly ComputerAwakeReason[]
+): boolean {
+  return left.length === right.length && left.every((reason, index) => reason === right[index])
 }

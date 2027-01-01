@@ -71,7 +71,8 @@ export abstract class SessionProcessInspection {
     ignoreDetached?: boolean,
     jobMembershipOnly?: boolean,
     afterMs?: number,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    ignoreIdleNestedShells?: boolean
   ): ChildProcessVerdictRead {
     return (
       this.subprocess.inspectChildProcesses?.(
@@ -79,7 +80,8 @@ export abstract class SessionProcessInspection {
         ignoreDetached,
         jobMembershipOnly,
         afterMs,
-        signal
+        signal,
+        ignoreIdleNestedShells
       ) ?? 'unverifiable'
     )
   }

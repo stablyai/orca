@@ -3052,6 +3052,16 @@
       "keywordScreen": "螢幕",
       "keywordLock": "鎖定"
     },
+    "keepAwakeTerminalProcesses": {
+      "title": "終端機處理程序執行時保持喚醒",
+      "description": "當本機 Orca 終端機中有作用中指令或背景處理程序執行時，防止電腦因閒置進入睡眠。閒置的 Shell 不會阻止電腦睡眠。",
+      "menuLabel": "終端機處理程序執行時",
+      "menuDescription": "有作用中終端機處理程序時保持喚醒",
+      "keywordProcess": "處理程序",
+      "keywordProcesses": "多個處理程序",
+      "keywordCommand": "指令",
+      "keywordBackground": "背景"
+    },
     "artifacts": {
       "teamDisabled": "你的團隊已關閉成品分享。",
       "hostReadFailed": "無法從 {{host}} 載入成品發布設定。",
@@ -8412,7 +8422,12 @@
             "tooltipOff": "保持電腦處於喚醒狀態：關閉",
             "onDescription": "讓這台電腦持續處於喚醒狀態",
             "autoDescription": "代理程式工作時防止電腦進入睡眠狀態",
-            "offDescription": "允許正常的系統睡眠行為"
+            "offDescription": "允許正常的系統睡眠行為",
+            "terminalsLabel": "終端機",
+            "tooltipActiveAgents": "保持電腦處於喚醒狀態：生效中（代理程式）",
+            "tooltipActiveTerminals": "保持電腦處於喚醒狀態：生效中（終端機處理程序）",
+            "tooltipActiveAgentsAndTerminals": "保持電腦處於喚醒狀態：生效中（代理程式與終端機處理程序）",
+            "offDescriptionWithTerminals": "終端機閒置時允許正常的系統睡眠行為"
           },
           "RuntimeHostStatusRow": {
             "previous_connection_closed": "之前的連線關閉了",

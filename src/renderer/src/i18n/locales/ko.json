@@ -1706,6 +1706,16 @@
       "keywordScreen": "화면",
       "keywordLock": "잠금"
     },
+    "keepAwakeTerminalProcesses": {
+      "title": "터미널 프로세스 실행 중 절전 방지",
+      "description": "로컬 Orca 터미널에서 활성 명령이나 백그라운드 프로세스가 실행되는 동안 유휴 절전을 방지합니다. 유휴 상태의 셸은 컴퓨터 절전을 막지 않습니다.",
+      "menuLabel": "터미널 프로세스 실행 중",
+      "menuDescription": "활성 터미널 프로세스가 있는 동안 절전 방지",
+      "keywordProcess": "프로세스",
+      "keywordProcesses": "프로세스 목록",
+      "keywordCommand": "명령",
+      "keywordBackground": "백그라운드"
+    },
     "artifacts": {
       "teamDisabled": "팀에서 아티팩트 공유를 꺼 두었습니다.",
       "hostReadFailed": "{{host}}에서 아티팩트 게시 설정을 불러올 수 없습니다.",
@@ -6685,7 +6695,12 @@
             "tooltipOff": "컴퓨터 절전 방지: 꺼짐",
             "onDescription": "이 컴퓨터가 절전 모드로 전환되지 않도록 항상 유지",
             "autoDescription": "에이전트가 작업하는 동안 절전 모드로 전환되지 않도록 유지",
-            "offDescription": "시스템의 기본 절전 동작 허용"
+            "offDescription": "시스템의 기본 절전 동작 허용",
+            "terminalsLabel": "터미널",
+            "tooltipActiveAgents": "컴퓨터 절전 방지: 활성 (에이전트)",
+            "tooltipActiveTerminals": "컴퓨터 절전 방지: 활성 (터미널 프로세스)",
+            "tooltipActiveAgentsAndTerminals": "컴퓨터 절전 방지: 활성 (에이전트 및 터미널 프로세스)",
+            "offDescriptionWithTerminals": "터미널이 유휴 상태일 때 시스템의 기본 절전 동작 허용"
           },
           "StatusBar": {
             "9659e38343": "포트",

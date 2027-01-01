@@ -284,6 +284,9 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   state.agentAwakeService = agentAwakeService
   agentAwakeService.setBlockedByTeam(isKeepAwakeBlockedByTeam())
   agentAwakeService.setKeepScreenOn(initialSettings.keepScreenOn === true)
+  agentAwakeService.setKeepAwakeWhileTerminalProcessesRun(
+    initialSettings.keepComputerAwakeWhileTerminalProcessesRun === true
+  )
   agentAwakeService.setMode(computerAwakeModeOf())
   agentAwakeService.setStatuses([])
   const unsubscribeKeepAwakePolicy = onTeamFeatureBlockChanged(
@@ -336,9 +339,16 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
     const modeChanged =
       'computerAwakeMode' in updates || 'keepComputerAwakeWhileAgentsRun' in updates
-    if ('keepScreenOn' in updates || modeChanged) {
+    const terminalAwakeChanged = 'keepComputerAwakeWhileTerminalProcessesRun' in updates
+    if ('keepScreenOn' in updates || modeChanged || terminalAwakeChanged) {
       agentAwakeService.applySettings({
         ...('keepScreenOn' in updates ? { keepScreenOn: settings.keepScreenOn === true } : {}),
+        ...(terminalAwakeChanged
+          ? {
+              keepAwakeWhileTerminalProcessesRun:
+                settings.keepComputerAwakeWhileTerminalProcessesRun === true
+            }
+          : {}),
         ...(modeChanged ? { mode: computerAwakeModeOf(settings) } : {})
       })
     }

@@ -30,6 +30,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
+import { bindTerminalProcessAwakeToRuntime } from '../runtime/terminal/lifecycle/terminal-process-awake-binding'
 
 function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
   const activation = state.desktopActivationGate
@@ -189,6 +190,22 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     awaitLocalPtyProviderStartup: () => state.localPtyProviderStartupReady,
     registerCleanup: (cleanup) => app.once('will-quit', cleanup)
   })
+  if (state.core.runtime && state.agentAwakeService) {
+    const awakeService = state.agentAwakeService
+    const terminalAwake = bindTerminalProcessAwakeToRuntime(state.core.runtime, (count) =>
+      awakeService.setActiveTerminalProcessCount(count)
+    )
+    terminalAwake.setEnabled(awakeService.isTerminalProcessAwakeEnabled())
+    const unsubscribeTerminalAwakePolicy = awakeService.subscribeTerminalProcessAwakeEnabled(
+      (enabled) => terminalAwake.setEnabled(enabled)
+    )
+    const previousStop = state.unsubscribeAgentAwakeStatusChanges
+    state.unsubscribeAgentAwakeStatusChanges = () => {
+      unsubscribeTerminalAwakePolicy()
+      terminalAwake.dispose()
+      previousStop?.()
+    }
+  }
   // Start Bun AOT boot telemetry, pruning, update pre-staging, and self-heal on both desktop and serve.
   await startBunAotRuntimeLifecycle(store)
   // Offer a restart once the bundle on disk stops matching this process, before a lazy chunk fails.

@@ -29,7 +29,7 @@ const IDLE_SHELL_PROOF_MAX_AGE_MS = 60_000
 type IdleShellProof = { shellPid: number; provedAt: number; activity: number; childless: boolean }
 
 // Keyed by Session so a new session or recycled PID cannot inherit an old proof.
-const proofs = new WeakMap<Session, IdleShellProof>()
+const proofs = new WeakMap<object, IdleShellProof>()
 
 /** Group sizes for a round: from a full capture another pane's poll already needs, else one kinfo-only read. */
 const groupSizesReader = createProcessTableSnapshotReader<ReadonlyMap<number, number>>({
@@ -58,11 +58,23 @@ function commandName(row: ProcessTableRow): string {
   return getCommandTokenPathBasename(getFirstCommandToken(row.command)).replace(/^-/, '')
 }
 
+type IdleShellProofSession = Pick<
+  Session,
+  | 'isAlive'
+  | 'pid'
+  | 'shellIsRootChild'
+  | 'outputChunks'
+  | 'inputWrites'
+  | 'getForegroundProcess'
+  | 'readForegroundGroup'
+  | 'readForegroundGroupAsync'
+>
+
 /** Record, from a full capture taken capturedAgeMs ago, whether the pane's shell is alone in its foreground group, and
  * return whether it is also idle: no child process at all. activity is the pane's paneActivity read before the capture
  * was requested, so later activity voids the proof. */
 export function rememberIdleShellProof(
-  session: Session,
+  session: IdleShellProofSession,
   rows: readonly ProcessTableRow[],
   capturedAgeMs: number,
   activity: number,
@@ -129,7 +141,9 @@ function onlyLaunchGroupsOnTerminal(
   )
 }
 
-async function readSessionForegroundGroup(session: Session): Promise<number | null | undefined> {
+async function readSessionForegroundGroup(
+  session: IdleShellProofSession
+): Promise<number | null | undefined> {
   if (typeof session.readForegroundGroupAsync === 'function') {
     return session.readForegroundGroupAsync()
   }
@@ -137,7 +151,7 @@ async function readSessionForegroundGroup(session: Session): Promise<number | nu
 }
 
 async function provenShellName(
-  session: Session,
+  session: IdleShellProofSession,
   proof: IdleShellProof,
   isCurrent: () => boolean
 ): Promise<string | null> {
@@ -168,7 +182,7 @@ async function provenShellName(
 /** The shell's name while a recent full capture proved it alone, its group still owns the terminal, and the group
  * still holds only the shell (job control off lets a silent command join it); idle when that capture found no child. */
 export async function readProvenIdleShell(
-  session: Session,
+  session: IdleShellProofSession,
   isCurrent: () => boolean
 ): Promise<{ name: string; idle: boolean } | null> {
   const proof = proofs.get(session)

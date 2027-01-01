@@ -88,6 +88,7 @@ export class ShellCommandFinishes {
     }
     input.releaseScreenIdle(ptyId, null)
     output.terminalSideEffects.record(ptyId, { kind: 'command-finished', exitCode })
+    output.notifyCommandActivity(ptyId)
     agents.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
   }
 }

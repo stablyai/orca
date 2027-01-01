@@ -22,6 +22,8 @@ export type PtyProcessInspectionOptions = {
   foregroundOnly?: boolean
   expectedIncarnationId?: PtyIncarnationId
   scanChildProcesses?: boolean
+  /** Keep-awake polling only: treat an unbranched foreground chain of interactive nested shells as idle. */
+  ignoreIdleNestedShells?: boolean
   /** Opt-in: return bounded argv strings for live foreground process(es) (setup-command verification only). */
   includeForegroundCommandLines?: boolean
   /** Workspace cleanup requests a process capture from after the user clicked. */

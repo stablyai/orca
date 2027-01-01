@@ -3260,6 +3260,16 @@
       "keywordScreen": "ekran",
       "keywordLock": "kilit"
     },
+    "keepAwakeTerminalProcesses": {
+      "title": "Terminal işlemleri çalışırken uyanık tut",
+      "description": "Yerel Orca terminallerinde etkin komutlar veya arka plan işlemleri çalışırken boşta uyku moduna geçilmesini önler. Boştaki kabuklar bu bilgisayarı uyanık tutmaz.",
+      "menuLabel": "Terminal işlemleri çalışırken",
+      "menuDescription": "Etkin terminal işlemleri için uyanık kal",
+      "keywordProcess": "işlem",
+      "keywordProcesses": "işlemler",
+      "keywordCommand": "komut",
+      "keywordBackground": "arka plan"
+    },
     "mcpServers": {
       "custom": {
         "noneChecked": "Eklemek için bir sunucu işaretleyin.",
@@ -8415,7 +8425,12 @@
             "tooltipOff": "Bilgisayarı uyanık tut: Kapalı",
             "onDescription": "Bu bilgisayarı sürekli uyanık tut",
             "autoDescription": "Bir ajan çalışırken uyanık kal",
-            "offDescription": "Normal sistem uyku davranışına izin ver"
+            "offDescription": "Normal sistem uyku davranışına izin ver",
+            "terminalsLabel": "Terminaller",
+            "tooltipActiveAgents": "Bilgisayarı uyanık tut: Etkin (Ajanlar)",
+            "tooltipActiveTerminals": "Bilgisayarı uyanık tut: Etkin (Terminal işlemleri)",
+            "tooltipActiveAgentsAndTerminals": "Bilgisayarı uyanık tut: Etkin (Ajanlar ve terminal işlemleri)",
+            "offDescriptionWithTerminals": "Terminaller boştayken normal sistem uyku davranışına izin ver"
           },
           "RuntimeHostStatusRow": {
             "previous_connection_closed": "Önceki bağlantı kapandı",

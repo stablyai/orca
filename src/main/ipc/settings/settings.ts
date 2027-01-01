@@ -58,9 +58,16 @@ export function registerSettingsHandlers(
     }
     const modeChanged =
       'computerAwakeMode' in updates || 'keepComputerAwakeWhileAgentsRun' in updates
-    if ('keepScreenOn' in updates || modeChanged) {
+    const terminalAwakeChanged = 'keepComputerAwakeWhileTerminalProcessesRun' in updates
+    if ('keepScreenOn' in updates || modeChanged || terminalAwakeChanged) {
       agentAwakeService?.applySettings({
         ...('keepScreenOn' in updates ? { keepScreenOn: updates.keepScreenOn === true } : {}),
+        ...(terminalAwakeChanged
+          ? {
+              keepAwakeWhileTerminalProcessesRun:
+                updates.keepComputerAwakeWhileTerminalProcessesRun === true
+            }
+          : {}),
         ...(modeChanged
           ? {
               mode: normalizeComputerAwakeMode(

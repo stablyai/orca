@@ -2537,6 +2537,16 @@
       "keywordScreen": "écran",
       "keywordLock": "verrouillage"
     },
+    "keepAwakeTerminalProcesses": {
+      "title": "Empêcher la veille pendant les processus de terminal",
+      "description": "Empêche la mise en veille par inactivité pendant que des commandes actives ou des processus en arrière-plan s’exécutent dans les terminaux locaux d’Orca. Les shells inactifs ne maintiennent pas cet ordinateur éveillé.",
+      "menuLabel": "Pendant les processus de terminal",
+      "menuDescription": "Rester éveillé pour les processus de terminal actifs",
+      "keywordProcess": "processus",
+      "keywordProcesses": "processus",
+      "keywordCommand": "commande",
+      "keywordBackground": "arrière-plan"
+    },
     "artifacts": {
       "teamDisabled": "Le partage d’artefacts est désactivé par votre équipe.",
       "hostReadFailed": "Impossible de charger les paramètres de publication d’artefacts depuis {{host}}.",
@@ -7979,7 +7989,12 @@
             "tooltipOff": "Empêcher la mise en veille de l'ordinateur : Désactivé",
             "onDescription": "Maintenir cet ordinateur éveillé en permanence",
             "autoDescription": "Rester éveillé pendant qu'un agent travaille",
-            "offDescription": "Autoriser le comportement de veille normal du système"
+            "offDescription": "Autoriser le comportement de veille normal du système",
+            "terminalsLabel": "Terminaux",
+            "tooltipActiveAgents": "Empêcher la mise en veille de l’ordinateur : Actif (Agents)",
+            "tooltipActiveTerminals": "Empêcher la mise en veille de l’ordinateur : Actif (Processus de terminal)",
+            "tooltipActiveAgentsAndTerminals": "Empêcher la mise en veille de l’ordinateur : Actif (Agents et processus de terminal)",
+            "offDescriptionWithTerminals": "Autoriser la veille normale du système lorsque les terminaux sont inactifs"
           },
           "RuntimeHostStatusRow": {
             "previous_connection_closed": "La connexion précédente a été fermée",

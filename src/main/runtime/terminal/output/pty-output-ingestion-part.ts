@@ -116,8 +116,11 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
       case 'bell':
       case '2031-subscribe':
       case '2031-unsubscribe':
+        terminalSideEffects.record(ptyId, { kind: fact.kind })
+        return
       case 'foreground-changed':
         terminalSideEffects.record(ptyId, { kind: fact.kind })
+        this.deps.output.notifyCommandActivity(ptyId)
     }
   }
 

@@ -12,7 +12,12 @@ import { resolveRemoteForegroundEvidence } from '../../providers/foreground/agen
 import { unverifiableRemoteForegroundEvidence } from '../../providers/foreground/remote-evidence'
 import type { Session } from '../sessions/session'
 import { resolveSpawnFileForegroundFromRows } from '../pty-subprocess/spawn-file-foreground-process'
-import { inspectSpawnFileChildProcessesFromRows } from '../pty-subprocess/spawn-file-child-processes'
+import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
+import {
+  executableName,
+  inspectSpawnFileChildProcessesFromRows,
+  resolveLiveShellNameFromRows
+} from '../pty-subprocess/spawn-file-child-processes'
 import {
   clearSteadyStateAnchor,
   readAnchoredForeground,
@@ -39,9 +44,92 @@ const WINDOWS_IDLE_PROOF_QUIET_MS = 5_000
 /** Any `bin\\bash.exe`, without touching the disk; a direct MSYS bash just keeps its slow re-check too. */
 const MAY_BE_GIT_BASH_LAUNCHER = /(?:^|\\)bin\\bash\.exe$/i
 
-function mayBeGitBashLauncher(session: Session): boolean {
+function mayBeGitBashLauncher(session: Pick<Session, 'shellPath'>): boolean {
   return MAY_BE_GIT_BASH_LAUNCHER.test(pathWin32.normalize(session.shellPath ?? ''))
 }
+
+async function inspectWindowsSteadyChildProcesses(args: {
+  session: InspectableTerminalHostSession
+  foregroundProcess: string | null
+  steadyState?: boolean
+  jobMembershipOnly?: boolean
+  ignoreDetached?: boolean
+  ignoreIdleNestedShells?: boolean
+  signal?: AbortSignal
+  proofEligible: boolean
+}): Promise<PtyChildProcessVerdict> {
+  const { session, foregroundProcess } = args
+  if (
+    args.ignoreIdleNestedShells === true &&
+    (Boolean(session.wslDistro) ||
+      isWslShellName(session.shellPath) ||
+      isWslShellName(foregroundProcess ?? undefined))
+  ) {
+    // Windows cannot observe WSL guest processes; keep-awake leaves WSL unverifiable while close/teardown stays conservative.
+    return 'unverifiable'
+  }
+  return await session.inspectChildProcesses(
+    args.steadyState !== true,
+    args.ignoreDetached === true,
+    // A pane the proof refuses (wsl.exe, a command, Git Bash, a busy shell) keeps main's job-only read.
+    steadyPollJudgesByJobMembership(args, foregroundProcess) ||
+      (args.jobMembershipOnly === true &&
+        !(
+          foregroundProcess !== null &&
+          isShellProcess(foregroundProcess) &&
+          !mayBeGitBashLauncher(session) &&
+          args.proofEligible
+        )),
+    undefined,
+    args.signal,
+    args.ignoreIdleNestedShells === true
+  )
+}
+
+function resolveChildScanShellName(
+  session: Pick<
+    Session,
+    'pid' | 'processNameIsSpawnFile' | 'shellIsRootChild' | 'shellPath' | 'getForegroundProcess'
+  >,
+  rows: readonly ProcessTableRow[],
+  decidingRunningWork: boolean
+): string | null {
+  const configuredShell =
+    !session.processNameIsSpawnFile && session.shellPath
+      ? executableName(session.shellPath) || null
+      : null
+  const fallbackShell = configuredShell ?? session.getForegroundProcess({ rawFallback: true })
+  if (decidingRunningWork) {
+    return fallbackShell
+  }
+  return resolveLiveShellNameFromRows(rows, session.pid, fallbackShell, session.shellIsRootChild)
+}
+
+export type InspectableTerminalHostSession = Pick<
+  Session,
+  | 'isAlive'
+  | 'incarnationId'
+  | 'pid'
+  | 'processNameIsSpawnFile'
+  | 'shellIsRootChild'
+  | 'hasLiveForegroundGroupReader'
+  | 'hasRustPtyJob'
+  | 'wslDistro'
+  | 'shellPath'
+  | 'outputChunks'
+  | 'inputWrites'
+  | 'lastActivityAt'
+  | 'startupInputQueued'
+  | 'getForegroundProcess'
+  | 'confirmForegroundProcess'
+  | 'settleForegroundRefresh'
+  | 'inspectChildProcesses'
+  | 'readForegroundGroup'
+  | 'readForegroundGroupAsync'
+  | 'observeForeground'
+  | 'launchNote'
+  | 'launchAgent'
+>
 
 export type TerminalHostProcessInspection = HostProcessInspection
 export type TerminalHostProcessInspectionOptions = PtyProcessInspectionOptions & {
@@ -56,8 +144,8 @@ export type TerminalHostInspectionTier = 'full' | 'cheap'
 
 export async function inspectTerminalHostProcess(args: {
   sessionId: string
-  session: Session | null
-  currentSession?: () => Session | undefined
+  session: InspectableTerminalHostSession | null
+  currentSession?: () => InspectableTerminalHostSession | undefined
   expectedIncarnationId?: string
   foregroundOnly?: boolean
   runningWorkSinceMs?: number
@@ -65,6 +153,10 @@ export async function inspectTerminalHostProcess(args: {
   onIdleShellChain?: (pids: ReadonlySet<number>) => void
   /** The caller is a self-correcting poll that only reads the process name, never evidence. */
   steadyState?: boolean
+  /** Scan the POSIX process tree for shell children even on the node-pty fallback path. */
+  scanChildProcesses?: boolean
+  /** Keep-awake only: ignore idle interactive nested shell chains under the root shell. */
+  ignoreIdleNestedShells?: boolean
   /** A steady poll from a pane tracking no agent; a proven idle macOS shell answers from its group. */
   jobMembershipOnly?: boolean
   ignoreDetached?: boolean
@@ -141,7 +233,8 @@ export async function inspectTerminalHostProcess(args: {
   const windowsDecision = process.platform === 'win32' && args.steadyState !== true
   let foregroundProcess = windowsDecision ? null : session.getForegroundProcess()
   const decidingRunningWork = args.runningWorkSinceMs !== undefined
-  const scanChildProcesses = session.processNameIsSpawnFile || decidingRunningWork
+  const scanChildProcesses =
+    session.processNameIsSpawnFile || decidingRunningWork || args.scanChildProcesses === true
   let childProcessEvidence: PtyChildProcessVerdict | undefined = scanChildProcesses
     ? 'unverifiable'
     : undefined
@@ -195,23 +288,20 @@ export async function inspectTerminalHostProcess(args: {
       const proofEligible =
         !session.startupInputQueued() &&
         readStartedAt - session.lastActivityAt > WINDOWS_IDLE_PROOF_QUIET_MS
-      // A steady-state poll never decides adoption or close, so it may read the cached process table.
-      childProcessEvidence = await session.inspectChildProcesses(
-        args.steadyState !== true,
-        args.ignoreDetached === true,
-        // A pane the proof refuses (wsl.exe, a command, Git Bash, a busy shell) keeps main's job-only read.
-        steadyPollJudgesByJobMembership(args, foregroundProcess) ||
-          (args.jobMembershipOnly === true &&
-            !(
-              foregroundProcess !== null &&
-              isShellProcess(foregroundProcess) &&
-              !mayBeGitBashLauncher(session) &&
-              proofEligible
-            ))
-      )
+      childProcessEvidence = await inspectWindowsSteadyChildProcesses({
+        session,
+        foregroundProcess,
+        steadyState: args.steadyState,
+        jobMembershipOnly: args.jobMembershipOnly,
+        ignoreDetached: args.ignoreDetached,
+        ignoreIdleNestedShells: args.ignoreIdleNestedShells,
+        signal: args.signal,
+        proofEligible
+      })
       // A full census (escaped children included) is the only Windows proof; wsl.exe cannot prove its guest idle.
       // A cached census may predate recent input or output, so prove only a pane quiet since before it could start.
       idleShellProven =
+        !args.ignoreIdleNestedShells &&
         childProcessEvidence === 'no-children' &&
         foregroundProcess !== null &&
         isShellProcess(foregroundProcess) &&
@@ -254,12 +344,15 @@ export async function inspectTerminalHostProcess(args: {
         childProcessEvidence = inspectSpawnFileChildProcessesFromRows(
           snapshot.rows,
           session.pid,
-          session.getForegroundProcess({ rawFallback: true }),
+          resolveChildScanShellName(session, snapshot.rows, decidingRunningWork),
           decidingRunningWork
             ? {
                 shellIsRootChild: session.shellIsRootChild,
                 onIdleShellChain: args.onIdleShellChain
               }
+            : undefined,
+          !decidingRunningWork && args.ignoreIdleNestedShells === true
+            ? { ignoreIdleNestedShells: true }
             : undefined
         )
         if (observed.available && observed.processName && !isShellProcess(observed.processName)) {
