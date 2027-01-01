@@ -65,6 +65,7 @@ function effortOption(
   if ((agent === 'pi' && model.effortsKnown === false) || levels.length === 0) {
     return null
   }
+  const defaultValue = supportedEffortDefault(agent, model.id, levels, model.defaultEffort)!
   return {
     id: 'effort',
     label: 'Reasoning effort',
@@ -72,10 +73,8 @@ function effortOption(
     kind: {
       type: 'select',
       choices: levels,
-      defaultValue: supportedEffortDefault(agent, model.id, levels, model.defaultEffort)!,
-      ...(model.defaultEffort && model.defaultEffort !== 'low'
-        ? { defaultIsCliDefault: true as const }
-        : {})
+      defaultValue,
+      ...(model.defaultEffort === defaultValue ? { defaultIsCliDefault: true as const } : {})
     },
     apply: { midSession: { kind: 'command', build: (value) => `/effort ${String(value)}` } }
   }
