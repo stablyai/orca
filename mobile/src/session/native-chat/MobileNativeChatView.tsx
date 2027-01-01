@@ -243,7 +243,13 @@ export function MobileNativeChatView({
   })
 
   const dictating = Boolean(micActive || micStarting || micProcessing)
-  const again = useMobileNativeChatSendAgain(handleSend, draftKey, sendFollowUp ?? null, failedSend)
+  const botPaused = useContext(MobileBotPausedContext)
+  const sendDisabled = botPaused || (!structuredActivityUi && hasPrompt)
+  const again = useMobileNativeChatSendAgain(handleSend, failedSend, {
+    key: draftKey,
+    followUp: sendFollowUp ?? null,
+    blocked: dictating || sendDisabled || sessionOptions?.controller.pendingId != null
+  })
   const questionAnswer = useMobileBotQuestionAnswering(
     again.send,
     { scope: sendSurfaceId, agent, draftKey, inputRef, hasAttachments, dictating },
@@ -264,7 +270,6 @@ export function MobileNativeChatView({
   )
 
   const turnBot = useContext(MobileNativeChatBotIdentityContext)
-  const botPaused = useContext(MobileBotPausedContext)
   const drawsChangedFilesCard = showsTurnDiffs && turnBot === null
   const firstScreen = useMobileBotFirstScreen(
     messages,
@@ -373,7 +378,8 @@ export function MobileNativeChatView({
       {...{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder, hostOutage }}
       {...{ startFailure: agentInstall ? null : startFailure, error: banner }}
       onDismissError={onDismissSendError ?? onClearSendError}
-      onSendAgain={again.sendAgain}
+      sendAgain={again.sendAgain}
+      onCoverError={failedSend?.cover}
     />
   )
 
@@ -418,8 +424,7 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...{ ...offlineQueue.composerLock, ...Install.mobileInstallComposerLock(agentInstall) }}
-          sendDisabled={botPaused || (!structuredActivityUi && hasPrompt)}
-          placeholder={questionAnswer.placeholder ?? composerPlaceholder}
+          {...{ sendDisabled, placeholder: questionAnswer.placeholder ?? composerPlaceholder }}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
           stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}

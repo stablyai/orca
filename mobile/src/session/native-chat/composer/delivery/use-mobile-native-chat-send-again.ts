@@ -1,4 +1,4 @@
-import { useCallback, useRef, useSyncExternalStore, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import type {
   NativeChatFollowUpBehavior,
   NativeChatSendFollowUp
@@ -19,14 +19,15 @@ import type { MobileNativeChatFailedSend } from './use-mobile-native-chat-send-e
 /** Everything in the message box that decides what a send delivers. */
 function readBox(key: string): string {
   const draft = readMobileNativeChatDraft(key)
-  const { images, files, skills, targetSelection } = readMobileNativeChatDraftInputs(key)
+  const { images, files, pending, skills, targetSelection } = readMobileNativeChatDraftInputs(key)
   return JSON.stringify([
     readMobileNativeChatBoxQuestion(key),
     draft?.text ?? '',
     draft?.skillOrigin ?? null,
     skills,
     images.map(({ id }) => id),
-    files.map(({ id }) => id),
+    files.map(({ id, path }) => [id, path]),
+    pending ?? 0,
     targetSelection ?? null
   ])
 }
@@ -42,18 +43,24 @@ function sameDelivery(
   return followUp.offersChoice ? { intent: { alternate: true } } : null
 }
 
+/** Disabled while the message box can't send either. */
+export type MobileNativeChatSendAgain = { onPress: () => void; disabled: boolean }
+
 /** The chat's send, which remembers a message the box got back unsent, and the way to send that one again. */
 export function useMobileNativeChatSendAgain(
   send: MobileNativeChatSendProps['onSend'],
-  key: string | null,
-  followUp: NativeChatSendFollowUp | null,
-  failed: MobileNativeChatFailedSend | undefined
+  failed: MobileNativeChatFailedSend | undefined,
+  {
+    key,
+    followUp,
+    blocked
+  }: { key: string | null; followUp: NativeChatSendFollowUp | null; blocked: boolean }
 ): {
   send: MobileNativeChatSendProps['onSend']
   /** The composer's Send, for the message in the box. */
   sendRef: RefObject<((intent?: MobileNativeChatSendIntent) => void) | null>
   /** Absent unless the box still holds exactly the message that failed. */
-  sendAgain: (() => void) | undefined
+  sendAgain: MobileNativeChatSendAgain | undefined
 } {
   const sendRef = useRef<(intent?: MobileNativeChatSendIntent) => void>(null)
   const unsent = failed?.unsent ?? null
@@ -69,6 +76,13 @@ export function useMobileNativeChatSendAgain(
     [key]
   )
   const held = useSyncExternalStore(subscribe, holdsUnsent, holdsUnsent)
+  const clear = failed?.clear
+  const changed = unsent !== null && !held
+  useEffect(() => {
+    if (changed) {
+      clear?.()
+    }
+  }, [changed, clear])
   const again = held && unsent ? sameDelivery(unsent.sentAs, followUp) : null
   return {
     sendRef,
@@ -85,9 +99,12 @@ export function useMobileNativeChatSendAgain(
       return accepted
     },
     sendAgain: again
-      ? () => {
-          if (holdsUnsent()) {
-            sendRef.current?.(again.intent)
+      ? {
+          disabled: blocked,
+          onPress: () => {
+            if (holdsUnsent()) {
+              sendRef.current?.(again.intent)
+            }
           }
         }
       : undefined

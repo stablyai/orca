@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { X, type LucideIcon } from 'lucide-react-native'
 import { paddedIconButton } from '../../../components/code-presentation/MobileSourceCopyButton'
@@ -18,18 +18,16 @@ export type MobileNativeChatStateCardAction = {
   accessibilityHint?: string
 }
 
-/** Set above the message box. A failure is said in the card that is up, whose own sentence then returns. */
-export const MobileNativeChatStateDockContext = createContext<{
-  error: string | null
-  onDismissError?: () => void
-} | null>(null)
+/** True above the message box, where a notice draws as the state card. */
+export const MobileNativeChatDockedContext = createContext(false)
 
 /** The one card above the message box: a sign, a sentence and what you can do about it. */
 export function MobileNativeChatStateCard({
   icon: Icon,
   text,
   actions: offered,
-  onOpen
+  onOpen,
+  onDismiss
 }: {
   icon: LucideIcon
   text: string
@@ -37,6 +35,7 @@ export function MobileNativeChatStateCard({
   actions?: readonly (MobileNativeChatStateCardAction | null | false)[]
   /** A tap on the sentence: the full story. */
   onOpen?: () => void
+  onDismiss?: () => void
 }): React.JSX.Element {
   const [main, second] = (offered ?? []).filter((action) => action !== null && action !== false)
   const styles = useThemedStyles(stylesSheet)
@@ -44,8 +43,6 @@ export function MobileNativeChatStateCard({
   const t = useMobileTranslation()
   const fontScale = useNativeChatFontScale()
   const systemScale = useSystemTextScale()
-  const dock = useContext(MobileNativeChatStateDockContext)
-  const error = dock?.error ?? null
   const words = chatRowType(fontScale)
   const below = second !== undefined
   return (
@@ -63,7 +60,7 @@ export function MobileNativeChatStateCard({
           accessibilityRole={onOpen ? 'button' : undefined}
           onPress={onOpen}
         >
-          {error ?? text}
+          {text}
         </Text>
         {main ? (
           <View style={styles.actions}>
@@ -72,11 +69,11 @@ export function MobileNativeChatStateCard({
           </View>
         ) : null}
       </View>
-      {error && dock?.onDismissError ? (
+      {onDismiss ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('chat.sendError.dismiss', 'Dismiss')}
-          onPress={dock.onDismissError}
+          onPress={onDismiss}
           style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
         >
           <X size={16} color={colors.textMuted} />
@@ -143,6 +140,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   text: { flexGrow: 1, flexShrink: 1, minWidth: 0, color: colors.textPrimary },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, maxWidth: '100%' },
   button: {
+    maxWidth: '100%',
+    flexShrink: 1,
     minHeight: 32,
     justifyContent: 'center',
     paddingVertical: spacing.xs,

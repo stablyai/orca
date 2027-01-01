@@ -316,6 +316,7 @@ export function MobileSessionHeader({
       subtitle={
         chat?.word ?? (routeBot && botStatus && !connectionIssue ? botStatus.line : terminalSummary)
       }
+      endsInState={chat !== null}
       status={headerDot}
       accessibilityLabel={workspace}
       showConnectionRetry={showConnectionRetry}

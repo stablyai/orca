@@ -19,6 +19,7 @@ export function MobileSharedAgentNavBar({
   name,
   avatar,
   subtitle,
+  state,
   onBack,
   trailing
 }: {
@@ -26,6 +27,8 @@ export function MobileSharedAgentNavBar({
   /** Null while nothing says who it is. */
   avatar: MobileBotAvatarSource | null
   subtitle?: string
+  /** Ends the subtitle and stays when that is cut. */
+  state?: string
   onBack: () => void
   trailing?: React.ReactNode
 }) {
@@ -50,9 +53,12 @@ export function MobileSharedAgentNavBar({
             </Text>
           </View>
           {subtitle ? (
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {subtitle}
-            </Text>
+            <View style={styles.subtitleRow}>
+              <Text style={[styles.subtitle, styles.cut]} numberOfLines={1}>
+                {subtitle}
+              </Text>
+              {state ? <Text style={styles.subtitle}>{`\u00a0· ${state}`}</Text> : null}
+            </View>
           ) : null}
         </View>
       }
@@ -158,6 +164,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   backText: { fontSize: 17, color: colors.accentBlue },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   title: { fontSize: 16, fontWeight: '600', color: colors.textPrimary },
+  subtitleRow: { flexDirection: 'row', maxWidth: '100%' },
+  cut: { flexShrink: 1 },
   subtitle: { fontSize: typography.metaSize, color: colors.textSecondary },
   offline: {
     flexDirection: 'row',
