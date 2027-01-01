@@ -14,7 +14,7 @@ const GROUPED_NUMBER = /^[+-]?(?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})+,\d{
 // Amounts that sorted by value before units could also follow: `-$5`, `12%`.
 const FORMATTED_NUMBER = /^[-+−－]?[$€£¥]?[-+−－]?[\d.,]+%?$/
 // How spreadsheets write amounts: `-$5`, `$-5`, `1 250,50 €`, `(75.00)`, `12 %`, `EUR 9`, `$  5.00`.
-const UNIT = String.raw`[\p{Sc}%]|zł|kr|kr\.|Kč|CHF|CNY|CN¥|EUR|GBP|USD|(?:R|US|CA|A|AU|NZ|HK)\$`
+const UNIT = String.raw`[\p{Sc}%]|zł|kr|kr\.|Kč|AUD|BRL|CAD|CHF|CNY|CN¥|CZK|DKK|EUR|GBP|HKD|JPY|NOK|NZD|PLN|SEK|USD|(?:R|US|CA|A|AU|NZ|HK)\$`
 const SPACE = '[ \\u00a0\\u2009\\u202f]'
 const GROUPED_DIGITS = String.raw`\d{1,3}(?:(?:${SPACE}\d{3})+|(?:'\d{3})+|(?:’\d{3})+)(?:[.,]\d+)?`
 const AMOUNT = new RegExp(
