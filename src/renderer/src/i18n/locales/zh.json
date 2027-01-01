@@ -35688,7 +35688,7 @@
       "noMatch": "没有与“{{query}}”匹配的结果",
       "owner": "所有者",
       "peopleWithAccess": "有访问权限的成员",
-      "accessWarningTeam": "你分享的对象可能对{{host}}和你的账户拥有与你相同的访问权限。",
+      "accessWarningTeam": "你分享的对象可能对 {{host}} 和你的账户拥有与你相同的访问权限。",
       "fullAccess": "完全访问",
       "remove": "移除",
       "removePerson": "移除 {{name}}",
@@ -35732,12 +35732,12 @@
       "teammate": "队友",
       "everyone": {
         "title": "团队所有人",
-        "tooMany": "{{team}} 的人数过多。一个机器人最多可与 {{max}} 人共享。",
+        "tooMany": "{{team}} 的人数过多。一个 bot 最多可与 {{max}} 人共享。",
         "paused": "已暂停，因为 Orca 目前无法确认 {{team}} 中有哪些人。",
         "unreadable": "Orca 目前无法读取哪些人通过团队拥有 {{agent}}。",
-        "leftOutOne": "{{team}} 中有 1 人还没有 {{agent}}。一个机器人最多可与 {{max}} 人共享。",
-        "leftOutMany": "{{team}} 中有 {{people}} 人还没有 {{agent}}。一个机器人最多可与 {{max}} 人共享。",
-        "what": "{{team}} 的成员可以使用 {{agent}}。其管理员还可以更改它并使用{{host}}。"
+        "leftOutOne": "{{team}} 中有 1 人还没有 {{agent}}。一个 bot 最多可与 {{max}} 人共享。",
+        "leftOutMany": "{{team}} 中有 {{people}} 人还没有 {{agent}}。一个 bot 最多可与 {{max}} 人共享。",
+        "what": "{{team}} 的成员可以使用 {{agent}}。其管理员还可以更改它并使用 {{host}}。"
       },
       "member": "成员"
     },
