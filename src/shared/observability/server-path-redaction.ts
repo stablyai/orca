@@ -51,9 +51,15 @@ const PROSE_FOLDERS =
   'application|apps|build|config|dist|docs|feat|feature|file|files|fix|git|image|lib|logs|native|node|origin|out|packages|references|refs|routes|runtime|scripts|session|src|start|stdin|tests|text|upstream'
 const PROSE_PAIRS = String.raw`a[\\/]b|i[\\/]o|n[\\/]a|read[\\/]write|w[\\/]o`
 const LOWERCASE_NAME_WORD_SOURCE = String.raw`(?!(?:${PROSE_WORDS}|${PROSE_PAIRS})(?![\p{L}\p{N}])|(?:${PROSE_FOLDERS})[-\\/])\p{Ll}[\p{L}\p{M}\p{N}-]*`
-/** `/Users/john van smith` up to the separator after it, when an extra word is lowercase. Group 2 is the extra words.
+// Listed by name, because `E` and capitals also fits names such as EMMA.
+const ERROR_CODE_SOURCE =
+  '(?:E(?:ACCES|BADF|BUSY|CONNREFUSED|CONNRESET|EXIST|INVAL|IO|ISDIR|LOOP|MFILE|NAMETOOLONG|NFILE|NOENT|NOMEM|NOSPC|NOTDIR|NOTEMPTY|NOTSUP|PERM|PIPE|ROFS|TIMEDOUT|XDEV)|ERR_[A-Z0-9_]{1,60})'
+/** ` EACCES/EPERM` in a message. Codes that go on as a path, such as ` EPERM/app`, do not match. */
+const ERROR_CODES_SOURCE = `(?: ${ERROR_CODE_SOURCE}){1,2}(?:\\1${ERROR_CODE_SOURCE})+${/(?=[.,;:!?"'`)\]]{0,3}(?:\s|$))/.source}`
+const PROFILE_NAME_WORD_SOURCE = `(?: (?:${SPACED_PATH_WORD_SOURCE}|${LOWERCASE_NAME_WORD_SOURCE}))`
+/** `/Users/john van smith` up to the separator or error codes after it, when an extra word is lowercase. Group 2 is the extra words.
  *  A folder with an equals sign or fullwidth colon may end in a secret's label, which later rules need. */
-export const LOWERCASE_PROFILE_NAME_SOURCE = `${/(?:(?<![A-Za-z0-9])[A-Za-z]:|(?<![A-Za-z0-9./])(?=\/))(\\\\?|\/)[Uu]sers\1[^\s\\/:,;!?"'`<>)=\uff1a\uff1d]+/.source}(?=(?: ${SPACED_PATH_WORD_SOURCE}){0,2} \\p{Ll})((?: (?:${SPACED_PATH_WORD_SOURCE}|${LOWERCASE_NAME_WORD_SOURCE})){1,3})(?=\\1)`
+export const LOWERCASE_PROFILE_NAME_SOURCE = `${/(?:(?<![A-Za-z0-9])[A-Za-z]:|(?<![A-Za-z0-9./])(?=\/))(\\\\?|\/)[Uu]sers\1[^\s\\/:,;!?"'`<>)=\uff1a\uff1d]+/.source}(?=(?: ${SPACED_PATH_WORD_SOURCE}){0,2} \\p{Ll})(${PROFILE_NAME_WORD_SOURCE}{1,2}?(?=${ERROR_CODES_SOURCE})|${PROFILE_NAME_WORD_SOURCE}{1,3}(?=\\1))`
 
 function unquotedPathPattern(source: string): RegExp {
   return new RegExp(`${source}${UNQUOTED_PATH_BODY_SOURCE}`, 'gu')

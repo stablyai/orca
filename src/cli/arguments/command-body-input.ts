@@ -74,31 +74,12 @@ export async function readTextOrFileFlag(
   return text
 }
 
-/** Reads `--<flag> <text>` or `--<flag>-file <path|->`, refusing blank text while keeping surrounding spaces. */
-export function readNonBlankTextOrFileFlag(
-  flags: Map<string, string | boolean>,
-  cwd: string,
-  flag: string,
-  required: true
-): Promise<string>
-export function readNonBlankTextOrFileFlag(
-  flags: Map<string, string | boolean>,
-  cwd: string,
-  flag: string,
-  required: boolean
-): Promise<string | undefined>
-export async function readNonBlankTextOrFileFlag(
-  flags: Map<string, string | boolean>,
-  cwd: string,
-  flag: string,
-  required: boolean
-): Promise<string | undefined> {
-  const value = await readTextOrFileFlag(flags, cwd, flag, required)
-  // A whitespace-only value passes the server's presence check and would create a blank task or brief.
-  if (value !== undefined && !value.trim()) {
+/** Refuses an inline `--<flag>` made only of spaces; readTextOrFileFlag already refuses a blank file. */
+export function refuseWhitespaceOnlyText(flags: Map<string, string | boolean>, flag: string): void {
+  const text = flags.get(flag)
+  if (typeof text === 'string' && text !== '' && !text.trim()) {
     throw new RuntimeClientError('invalid_argument', `Missing --${flag} or --${flag}-file`)
   }
-  return value
 }
 
 async function readBodyFile(path: string, cwd: string): Promise<string> {
