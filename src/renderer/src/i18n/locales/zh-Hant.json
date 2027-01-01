@@ -36489,6 +36489,7 @@
     },
     "wish": {
       "you": "你",
+      "about": "{{what}}，由 {{name}} 提出",
       "working": "{{name}} 正在處理",
       "saving": "Orca 還無法確認是否已儲存",
       "approvedBy": "已由 {{name}} 核准",
