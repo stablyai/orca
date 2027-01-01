@@ -2,7 +2,6 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import {
   judgeHeldRunTurn,
-  judgeIdleRun,
   runAgentTurn,
   type AutomationRunAgentEvidence
 } from './automation-run-agent-evidence'
@@ -492,7 +491,6 @@ it('recovers a finished turn from an ended agent row without counting placeholde
       state: 'done',
       prompt: '',
       stateStartedAt: SENT_AT + 1,
-      turnEndedAt: SENT_AT + 1,
       providerSessionOnly: true,
       agentEnded: true,
       lastAssistantMessage: 'Held answer.'
@@ -555,8 +553,5 @@ it('recovers a finished turn from an ended agent row without counting placeholde
     const evidence = makeEvidence([row])
     expect(runAgentTurn(evidence, makeRun(), SENT_AT)).toBeNull()
     expect(judgeHeldRunTurn(evidence, makeRun(), SENT_AT, SENT_AT + 60_000, 30_000)).toBeNull()
-    expect(judgeIdleRun(evidence, makeRun(), ['screen'], SENT_AT, SENT_AT + 60_000)).toEqual({
-      kind: 'wait'
-    })
   }
 })

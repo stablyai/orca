@@ -37,29 +37,12 @@ type AutomationRunStatusRow = AgentTurnStatusRow &
       | 'prompt'
     >
   > &
-  Partial<Pick<AgentStatusIpcPayload, 'agentEnded' | 'turnEndedAt'>>
+  Partial<Pick<AgentStatusIpcPayload, 'agentEnded'>>
 
-function isEndedFinishedTurnRow(row: AutomationRunStatusRow): boolean {
-  return (
-    row.providerSessionOnly === true &&
-    row.agentEnded === true &&
-    !row.sessionBoundary &&
-    (row.mainAgent?.state === 'done' ||
-      Boolean(row.lastAssistantMessage) ||
-      Boolean(row.prompt) ||
-      row.turnEndedAt !== undefined)
-  )
-}
-
-function runRowTurnDoneAt(row: AutomationRunStatusRow): number | undefined {
-  return isEndedFinishedTurnRow(row)
-    ? turnDoneAt({ ...row, providerSessionOnly: false })
-    : turnDoneAt(row)
-}
-
-function isRunRowTurnDoneSince(row: AutomationRunStatusRow, sentAt: number): boolean {
-  const doneAt = runRowTurnDoneAt(row)
-  return doneAt !== undefined && doneAt >= sentAt
+/** An ended agent's row keeps the turn it finished; a launch placeholder holds no prompt or reply. */
+function runTurnDoneAt(row: AutomationRunStatusRow): number | undefined {
+  const keepsTurn = row.agentEnded && Boolean(row.prompt || row.lastAssistantMessage)
+  return turnDoneAt(keepsTurn ? { ...row, providerSessionOnly: false } : row)
 }
 
 export type AutomationRunAgentEvidence = {
@@ -92,22 +75,11 @@ export function judgeIdleRun(
   runStartedAt: number,
   now: number
 ): IdleRunVerdict {
-  const sentAt = run.dispatchedAt ?? runStartedAt
-  const rows = run.terminalPaneKey ? evidence.getAgentStatusRowsForPane(run.terminalPaneKey) : []
-  const liveRows = rows.filter((row) => !row.providerSessionOnly)
-  const endedDone = rows.filter(
-    (row) => isEndedFinishedTurnRow(row) && isRunRowTurnDoneSince(row, sentAt)
-  )
-  if (endedDone.length > 0 && liveRows.every(isTurnFinishedRow)) {
-    return endedDone.some(turnInterrupted)
-      ? { kind: 'failed', ...automationRunFailure('agentInterrupted') }
-      : { kind: 'completed' }
-  }
   const verdict = judgeIdleAgentTurn(
     {
-      rows,
+      rows: run.terminalPaneKey ? evidence.getAgentStatusRowsForPane(run.terminalPaneKey) : [],
       // Ignore completion evidence from before this run’s prompt.
-      sentAt,
+      sentAt: run.dispatchedAt ?? runStartedAt,
       agentStartedAt: runStartedAt,
       tail,
       readAgentCommands: () => evidence.agentCommandsForRun(run)
@@ -138,11 +110,10 @@ export function judgeHeldRunTurn(
 ): Exclude<IdleRunVerdict, { kind: 'wait' }> | null {
   const sentAt = run.dispatchedAt ?? runStartedAt
   const rows = run.terminalPaneKey ? evidence.getAgentStatusRowsForPane(run.terminalPaneKey) : []
-  const liveRows = rows.filter((row) => !row.providerSessionOnly)
-  const done = rows.filter((row) => isRunRowTurnDoneSince(row, sentAt))
+  const done = rows.filter((row) => (runTurnDoneAt(row) ?? 0) >= sentAt)
   if (
-    !liveRows.every(isTurnFinishedRow) ||
-    !done.some((row) => now - (runRowTurnDoneAt(row) ?? now) >= heldForMs)
+    !rows.every((row) => row.providerSessionOnly || isTurnFinishedRow(row)) ||
+    !done.some((row) => now - (runTurnDoneAt(row) ?? now) >= heldForMs)
   ) {
     return null
   }
@@ -189,9 +160,9 @@ export function runAgentTurn(
   const paneKey = run.terminalPaneKey
   const sentAt = run.dispatchedAt ?? runStartedAt
   const row = (paneKey ? evidence.getAgentStatusRowsForPane(paneKey) : [])
-    .filter((entry) => isRunRowTurnDoneSince(entry, sentAt))
-    .toSorted((left, right) => (runRowTurnDoneAt(right) ?? 0) - (runRowTurnDoneAt(left) ?? 0))[0]
-  const doneAt = row && runRowTurnDoneAt(row)
+    .filter((entry) => (runTurnDoneAt(entry) ?? 0) >= sentAt)
+    .toSorted((left, right) => (runTurnDoneAt(right) ?? 0) - (runTurnDoneAt(left) ?? 0))[0]
+  const doneAt = row && runTurnDoneAt(row)
   if (!paneKey || !row || doneAt === undefined) {
     return null
   }
