@@ -209,7 +209,15 @@ describe('redactLocalPaths after a URL in Chinese and Japanese text', () => {
     ],
     ['“https://example.com/a”和/Users/ada/b.md', '“https://example.com/a”和b.md'],
     // Read as one path, this would show the second path's account name.
-    [String.raw`https://example.com/a，\\wsl$\Ubuntu\x /Users/ada`, 'https://example.com/a，x ~']
+    [String.raw`https://example.com/a，\\wsl$\Ubuntu\x /Users/ada`, 'https://example.com/a，x ~'],
+    [
+      '"https://example.com/a，[/Users/ada/客户，机密/x.md" y](https://example.com/b)',
+      '"https://example.com/a，[x.md" y](https://example.com/b)'
+    ],
+    [
+      '"https://example.com/a，[/tmp/x.md和/Users/ada" y](https://example.com/b)',
+      '"https://example.com/a，[x.md和~" y](https://example.com/b)'
+    ]
   ])('hides a path that follows the punctuation after a URL %#', (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)
   })

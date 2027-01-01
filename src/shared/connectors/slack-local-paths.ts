@@ -255,6 +255,12 @@ function hasReferenceBetween(text: string, start: number, end: number): boolean 
   return next !== null && next.index < end
 }
 
+// Read as one quoted path, two would show the last one's account name.
+function holdsTwoReferences(text: string): boolean {
+  const first = text.search(REFERENCE)
+  return first >= 0 && hasReferenceBetween(text, first + 1, text.length)
+}
+
 function escapedAt(text: string, index: number): boolean {
   let backslashes = 0
   while (index > 0 && text[--index] === '\\') {
@@ -398,7 +404,10 @@ export function redactLocalPaths(text: string, insideDelimiters = false): string
         hasReferenceBetween(text, runEnd, matchEnd))
     ) {
       const stop = reference ? Math.min(runEnd, labelStart + label.length) : runEnd
-      parts.push(text.slice(copied, match.index), redactLocalPaths(text.slice(match.index, stop)))
+      const glued = text.slice(match.index, stop)
+      const delimited =
+        (insideDelimiters || DELIMITER.test(text[stop] ?? '')) && !holdsTwoReferences(glued)
+      parts.push(text.slice(copied, match.index), redactLocalPaths(glued, delimited))
       copied = stop
       scan.lastIndex = runEnd
       continue
