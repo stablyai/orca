@@ -268,7 +268,7 @@ export function McpServersPane({
   const canOpenLocalFile = target.kind === 'local' && !isPairedWebClientWindow()
   const openLocalFile = async (path: string): Promise<void> => {
     const opened = await window.api.shell.openFilePath(path, getRuntimeTargetHostId(target))
-    if (!opened) {
+    if (opened === false) {
       toast.error(
         t(
           'auto.components.terminal.pane.TerminalLinkActionPopover.openFailed',
