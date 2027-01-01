@@ -50,6 +50,14 @@ describe('redactPostText', () => {
     expect(redactPostText(marker)).toBe(marker)
   })
 
+  it('takes out a webhook key whose underscores are escaped or encoded', () => {
+    const key = `orcawh_${'made_up-'.repeat(6).slice(0, 43)}`
+    for (const underscore of ['\\_', '%5F', '\\u005f']) {
+      const written = key.replaceAll('_', underscore)
+      expect(redactPostText(`key ${written} ok`)).toBe('key [orca webhook key] ok')
+    }
+  })
+
   it('counts "-", "_" and "~" as part of a Bearer token, also as its last character', () => {
     for (const last of '-_~') {
       const of = (length: number) => `Bearer ${'a1b2c3d4e5f6g7h8i9j0'.slice(0, length - 1)}${last}`
