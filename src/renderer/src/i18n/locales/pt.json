@@ -5146,7 +5146,6 @@
       "cba0fafda5": "A página ativa permanece aberta. Tente novamente na lista ou alterne de visualização.",
       "1468601e7b": "A lista de espaços de trabalho encontrou um erro.",
       "bdc71dddc9": "O espaço de trabalho ativo permanece aberto. Tente novamente na lista ou alterne de visualização.",
-      "c1cf0b0e4a": "Recolher painel",
       "8504ddf267": "O aplicativo continua em execução. Tente novamente a visualização ou use o menu para relatar os detalhes da falha.",
       "df1d56bf87": "A visualização do espaço de trabalho encontrou um erro.",
       "9e0b441a91": "Alternar barra lateral direita",
@@ -11485,6 +11484,7 @@
           "pathGroup": "Como o celular alcança este computador",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "O celular pode estar na rede celular ou em qualquer Wi-Fi. Login necessário somente para o Relay.",
+          "signedInDescription": "O celular pode estar na rede celular ou em qualquer Wi-Fi.",
           "relayUnavailable": "O Orca Relay não está disponível nesta versão. Use a LAN.",
           "signIn": "Entrar para o Relay",
           "signInAgain": "Entrar novamente",
@@ -12607,9 +12607,6 @@
           "envNamesMore": "{{names}} +{{count}} mais",
           "envExposedAllowlist": "Os scripts são executados neste computador e recebem estas credenciais de passEnv: {{names}}.",
           "envExposedAll": "Os scripts são executados neste computador com todo o seu ambiente, incluindo {{names}}. Defina passEnv na receita para passar apenas o necessário."
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "O Orca Relay está em beta."
         },
         "shortcutDefinitionCatalog": {
           "missionControlConflict": "Bloqueado pelo Mission Control. Remapeie aqui ou altere nos Ajustes do Sistema.",
@@ -21108,7 +21105,6 @@
             "terminalNotFoundBody": "O Orca reconectará quando ele voltar. Reconecte para tentar agora."
           },
           "TerminalPane": {
-            "ac112e9036": "Remover título",
             "f984ab2a30": "Remover título do painel: {{value0}}",
             "cc5a2dc706": "Editar título do painel: {{value0}}",
             "7dbbfcbecc": "Título do painel"
@@ -21316,7 +21312,7 @@
           "65b3f2e8bc": "Gerando…",
           "27735e5f4e": "QR de Pareamento",
           "010dddcf27": "Copiar código de pareamento",
-          "4c1df4eba7": "Não consegue escanear?",
+          "pasteOnPhone": "No Orca Mobile, toque em “Colar código”.",
           "85067b9e06": "Atualizar interfaces de rede",
           "dfd2aa9d5d": "Rede",
           "3960f5c339": "Etapa 2 de 2",
@@ -21346,13 +21342,12 @@
           "noRelayCode": "Nenhum código de pareamento disponível",
           "noPairingCode": "Nenhum código de pareamento disponível",
           "qrSignInRequired": "Entre para criar um código de pareamento do Relay",
-          "qrRenderFailed": "O QR não pôde ser renderizado — copie o código abaixo",
+          "qrRenderFailed": "O QR não pôde ser renderizado. Copie o código de pareamento.",
           "qrGeneratePrompt": "Gere um código de pareamento para continuar",
           "pairingCodeReady": "Código de pareamento pronto",
           "pairThisMac": "Pareie este Mac.",
           "pairThisPc": "Pareie este PC.",
           "pairThisComputer": "Pareie este computador.",
-          "directAddressDisclosure": "Conexão local",
           "directAddressHint": "Escolha uma conexão próxima mais rápida por Wi-Fi ou Tailscale. O Relay ainda funciona quando você está longe.",
           "androidHelp": {
             "guide": "Guia de instalação"
@@ -30945,6 +30940,8 @@
       "tabReopenClosed": "Reabrir aba fechada",
       "tabMoveLeft": "Mover aba ativa para a esquerda",
       "tabMoveRight": "Mover aba ativa para a direita",
+      "tabFocusNextPane": "Focar o próximo painel (todos os tipos)",
+      "tabFocusPreviousPane": "Focar o painel anterior (todos os tipos)",
       "tabNextSameType": "Próxima aba (mesmo tipo)",
       "tabPreviousSameType": "Aba anterior (mesmo tipo)",
       "tabNextAllTypes": "Próxima aba (todos os tipos)",
@@ -31035,7 +31032,9 @@
       "botItemBack": "Voltar aos itens",
       "editorNavigateBack": "Navegar para trás",
       "editorNavigateForward": "Navegar para frente",
-      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho"
+      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho",
+      "chatMoveEarlier": "Mover chat para antes do painel anterior",
+      "chatMoveLater": "Mover chat para depois do próximo painel"
     },
     "group": {
       "global": "Global",
@@ -31272,7 +31271,11 @@
         "hostRestarted": "O host reiniciou durante o envio do anexo.",
         "overLimit": "'{{fileName}}' tem {{fileSize}} e excede o limite de {{limit}} para anexos no chat"
       }
-    }
+    },
+    "moveLeft": "Mover chat para a esquerda",
+    "moveRight": "Mover chat para a direita",
+    "moveUp": "Mover chat para cima",
+    "moveDown": "Mover chat para baixo"
   },
   "wslRuntimeRetired": {
     "hint": "Para executar agentes no WSL, adicione o projeto no host WSL dele.",

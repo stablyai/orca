@@ -211,9 +211,13 @@ export async function settleFrameDrawnBrowserCreate(
 ): Promise<boolean> {
   await waitForLayoutFrame(created.frameSeq, context.environmentId)
   const staged = context.staged
-  const state = useAppStore.getState()
   const { environmentId } = context
   const { worktreeId } = context.args
+  // Releasing the hold redraws the tab from the frame, which would hide a close made during the wait.
+  if (staged && !isStagedWebRuntimeBrowserTabLive(staged, worktreeId)) {
+    throw new StagedWebRuntimeBrowserTabCancelledError()
+  }
+  const state = useAppStore.getState()
   const releaseStaged = (): void => {
     staged?.releaseDrawn?.()
   }
@@ -235,14 +239,11 @@ export async function settleFrameDrawnBrowserCreate(
     }
     return false
   }
-  const stagedLive = staged !== null && isStagedWebRuntimeBrowserTabLive(staged, worktreeId)
   if (staged) {
     if (created.browserPageId !== staged.pageId) {
       // A host that minted its own id: its frame draws that tab, so the placeholder goes.
       discardStagedWebRuntimeBrowserTab(staged)
-      if (stagedLive) {
-        context.staged = null
-      }
+      context.staged = null
     } else if (
       !clientHosted &&
       state.remoteBrowserPageHandlesByPageId[staged.pageId]?.staged === true
@@ -255,9 +256,6 @@ export async function settleFrameDrawnBrowserCreate(
     releaseStaged()
   }
   if (clientHosted) {
-    return false
-  }
-  if (staged && !stagedLive) {
     return false
   }
   if (

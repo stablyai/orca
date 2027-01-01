@@ -134,12 +134,9 @@ export function HeroFlow({
         >
           <div className="mp-step2-layout">
             <div className="mp-step2-copy">
-              <div className="mp-eyebrow-row">
-                <div className="mp-step-num">{stepIdx + 1}</div>
-                <span className="mp-eyebrow">
-                  {t('auto.components.mobile.MobileHero.92ddfdfa1f', 'Step 1 of 2')}
-                </span>
-              </div>
+              <p className="mp-step-label">
+                {t('auto.components.mobile.MobileHero.92ddfdfa1f', 'Step 1 of 2')}
+              </p>
               <h2 className="mp-h2">
                 {t('auto.components.mobile.MobileHero.0d9b33299e', 'Download the app.')}
               </h2>
