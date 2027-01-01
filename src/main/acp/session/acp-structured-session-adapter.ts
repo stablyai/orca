@@ -316,6 +316,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       : 'queue'
   }
 
+  takesMailNow = (id: string): boolean => {
+    const session = this.children.sessions.get(id)
+    return (
+      childState.isAcpReadySession(session) &&
+      session.turns.takesMailNow &&
+      !this.dispatchGates.preparing(session)
+    )
+  }
+
   takesSendNow = (id: string) => childState.takesSteer(this.children.sessions.get(id))
 
   queueBoundaryState = (id: string) =>
