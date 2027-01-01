@@ -28,8 +28,8 @@ export type StartedThread = {
 
 export type LauncherThreadStart =
   | { kind: 'started'; thread: StartedThread; promptSent: boolean }
-  /** `uncertain`: it may be running, so sending again could start a second one. */
-  | { kind: 'failed'; message: string; uncertain: boolean }
+  /** `uncertain`: it may be running, so sending again could start a second one. `unasked`: it never went out. */
+  | { kind: 'failed'; message: string; uncertain: boolean; unasked?: true }
 
 export function lostReplyOrFailure(error: unknown, lostReply: string): LauncherThreadStart {
   return isRpcDeliveryUnknown(error) || error instanceof RpcIncompatibleReplyError
@@ -139,7 +139,7 @@ export async function startLauncherThread(args: ThreadStartArgs): Promise<Launch
   } catch (error) {
     // Agent launch classifies its own mutation. Losing the capability probe starts nothing.
     if (agent !== null) {
-      return { kind: 'failed', message: errorMessage(error), uncertain: false }
+      return { kind: 'failed', message: errorMessage(error), uncertain: false, unasked: true }
     }
     return lostReplyOrFailure(
       error,
