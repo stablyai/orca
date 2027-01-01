@@ -6,7 +6,7 @@ import { persistMirrored, subscribeMirroredKey } from '../../storage/mirrored-st
 import type { MobileBrowserViewMode } from '../screencast/browser-screencast-request-parameters'
 import { createListenerSet } from '#shared/collections/listener-set'
 
-export const BROWSER_VIEW_MODES_STORAGE_KEY = 'orca:browserViewModes'
+const BROWSER_VIEW_MODES_STORAGE_KEY = 'orca:browserViewModes'
 const BROWSER_VIEW_MODE_STATE_LIMIT = 40
 
 const browserViewModeByPageKey = new Map<string, MobileBrowserViewMode>()
@@ -32,9 +32,7 @@ function isViewMode(value: unknown): value is MobileBrowserViewMode {
   return value === 'web' || value === 'mobile'
 }
 
-export function parseStoredMobileBrowserViewModes(
-  raw: string | null
-): [string, MobileBrowserViewMode][] {
+function parseStoredMobileBrowserViewModes(raw: string | null): [string, MobileBrowserViewMode][] {
   if (raw === null) {
     return []
   }
@@ -111,7 +109,7 @@ function mapsEqual(
 }
 
 /** Rereads persisted per-page choices; called on startup and whenever the web shell republishes storage. */
-export function reloadMobileBrowserViewModes(): Promise<void> {
+function reloadMobileBrowserViewModes(): Promise<void> {
   const readAt = changeCount
   const read = writes
     .then(() => AsyncStorage.getItem(BROWSER_VIEW_MODES_STORAGE_KEY))
@@ -144,7 +142,7 @@ subscribeMirroredKey(BROWSER_VIEW_MODES_STORAGE_KEY, (raw, source) => {
 
 void reloadMobileBrowserViewModes()
 
-export type InitialMobileBrowserViewModeOptions = {
+type InitialMobileBrowserViewModeOptions = {
   /** Wide/tablet canvases default to pane-sized desktop layout, even for tabs opened on the device. */
   isTablet?: boolean
   /** Synchronous web-shell storage snapshot for render-1 reads before async hydration commits. */
@@ -246,7 +244,7 @@ export function saveMobileBrowserViewMode(
 }
 
 /** Adopts a web-shell storage snapshot once per distinct raw value so remounts and settings refreshes never revert local toggles. */
-export function adoptShellBrowserViewModesSnapshot(shellRaw: string | null): void {
+function adoptShellBrowserViewModesSnapshot(shellRaw: string | null): void {
   if (shellRaw === lastAdoptedShellRaw) {
     return
   }

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
-import { describeLatestToolCall } from '#shared/native-chat/tools/native-chat-tool-activity'
+import { describeLiveToolCall } from '#shared/native-chat/tools/native-chat-tool-line-label'
 import type {
   NativeChatBlock,
   NativeChatToolCallBlock
@@ -16,7 +16,7 @@ import { useNativeChatShownCall } from './use-native-chat-shown-call'
 
 type LiveRunLine = {
   call: NativeChatToolCallBlock
-  named: ReturnType<typeof describeLatestToolCall>
+  named: ReturnType<typeof describeLiveToolCall>
   callStartedAt: number | null
   pause: NativeChatLiveStep['pause']
 }
@@ -42,7 +42,7 @@ export function useNativeChatLiveRunLine(
   const pause = !running && step?.pause && work.includes(step.pause.call) ? step.pause : undefined
   return {
     call,
-    named: describeLatestToolCall(call),
+    named: describeLiveToolCall(call),
     callStartedAt: running ? (started?.key === key ? started.at : stepStartedAt) : null,
     // Opened, the pause's thoughts can be read, on the line below.
     pause: open && pause?.thoughtId !== undefined ? undefined : pause

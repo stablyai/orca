@@ -289,6 +289,38 @@ export const foldedSkipWide = defineFixture({
       }
     })
 })
+export const rerunFailedBeforeLaunchWide = defineFixture({
+  width: 1280,
+  render: () =>
+    renderRunPage('run-23', {
+      run: {
+        status: 'dispatch_failed',
+        trigger: 'manual',
+        rerun: { sourceRunId: 'run-22', originalRunId: 'run-22' },
+        error: 'The base branch no longer exists.',
+        scheduledFor: NOW - 34 * HOUR,
+        createdAt: NOW - 4.5 * HOUR,
+        startedAt: NOW - 4.5 * HOUR,
+        dispatchedAt: null,
+        outputSnapshot: null
+      }
+    })
+})
+export const rerunLaunchedLateWide = defineFixture({
+  width: 1280,
+  render: () =>
+    renderRunPage('run-23', {
+      run: {
+        trigger: 'manual',
+        rerun: { sourceRunId: 'run-22', originalRunId: 'run-22' },
+        scheduledFor: NOW - 34 * HOUR,
+        createdAt: NOW - 4.5 * HOUR,
+        startedAt: NOW - 4.5 * HOUR,
+        dispatchedAt: NOW - 4.5 * HOUR,
+        launchedAt: NOW - 4.5 * HOUR
+      }
+    })
+})
 export const removedWide = defineFixture({
   width: 1280,
   store: { repos: [sampleRepo] },

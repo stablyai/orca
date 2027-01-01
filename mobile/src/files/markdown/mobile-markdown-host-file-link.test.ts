@@ -9,6 +9,7 @@ import {
   type MobileFilePreviewRouteParams
 } from '../preview/mobile-file-preview-route'
 import { previewSourceFromRoute } from '../preview/mobile-file-preview-source'
+import { mobileMarkdownFileLink } from './mobile-markdown-file-link'
 import {
   buildMobileMarkdownHostPathRequest,
   parentDirectoryOfAbsolutePath,
@@ -378,6 +379,18 @@ describe('Mobile Markdown host file link resolution', () => {
 })
 
 describe('Mobile rich markdown editor link classification security boundary', () => {
+  it('preserves the heading anchor when opening a relative Markdown file in preview', () => {
+    const action = classifyRichMarkdownEditorLink('guide.md#install')
+    if (action.kind !== 'file') {
+      throw new Error('Expected file link')
+    }
+    const href = mobileMarkdownFileLink(worktreeParams, action.pathText, action.anchor)
+    expect(href?.params).toMatchObject({
+      relativePath: 'docs/sub/guide.md',
+      anchor: 'install'
+    })
+  })
+
   it('routes file:// and host paths to file opener, web links externally, and blocks unsafe schemes', () => {
     expect(
       classifyRichMarkdownEditorLink('file:///home/user/orca/workspaces/repo-a/docs/README.md#L10')

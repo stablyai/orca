@@ -17,8 +17,7 @@ import { runCells, trustNotebook } from './ipynb-kernel-session'
 import {
   getSession,
   uncommittedRuns,
-  useUncommittedRunKeys,
-  type QueuedCell
+  useUncommittedRunKeys
 } from '@/lib/editor/notebook/ipynb-kernel-store'
 import {
   parseIpynb,
@@ -61,6 +60,13 @@ type UseIpynbCellExecutionArgs = {
   applyContent: (content: string) => void
 }
 
+type PendingRun = {
+  filePath: string
+  worktreeId: string
+  indexes: number[]
+  sourceText: string
+}
+
 export function useIpynbCellExecution({
   fileId,
   filePath,
@@ -74,7 +80,7 @@ export function useIpynbCellExecution({
   // Why: kernel sessions are keyed by local path, which a notebook on another host can share.
   const kernelPath = executionHost === 'local' ? filePath : null
   const uncommittedRunKeys = useUncommittedRunKeys(kernelPath)
-  const [pendingRun, setPendingRun] = useState<QueuedCell[] | null>(null)
+  const [pendingRun, setPendingRun] = useState<PendingRun | null>(null)
 
   const commitFinishedRuns = useCallback((): void => {
     if (kernelPath === null) {
@@ -134,8 +140,12 @@ export function useIpynbCellExecution({
     [commitFinishedRuns, fileId]
   )
 
-  const run = (indexes: number[]): void => {
+  const run = (indexes: number[], confirmedSource?: string): void => {
     const drafted = flushSourceDrafts()
+    const confirmed = confirmedSource !== undefined
+    if (confirmed && drafted !== confirmedSource) {
+      return
+    }
     const notebook = displayed?.sourceText === drafted ? displayed : parseIpynb(drafted)
     const codeIndexes = indexes.filter((index) => notebook.cells[index]?.kind === 'code')
     if (codeIndexes.length === 0) {
@@ -149,6 +159,10 @@ export function useIpynbCellExecution({
       toast.error(refusal)
       return
     }
+    if (!confirmed && !getSession(filePath).trusted) {
+      setPendingRun({ filePath, worktreeId, indexes: codeIndexes, sourceText: drafted })
+      return
+    }
     // Why: id-less (nbformat 4.4) cells are keyed by index, so a move mid-run would misroute output.
     const content = withIpynbCellIds(notebook)
     if (content !== drafted) {
@@ -159,18 +173,16 @@ export function useIpynbCellExecution({
       const cell = cells[index]
       return cell ? [{ key: getIpynbCellKey(cell, index), code: cell.source }] : []
     })
-    if (getSession(filePath).trusted) {
-      void runCells(filePath, queued, rootPath)
-    } else {
-      setPendingRun(queued)
+    if (confirmed) {
+      trustNotebook(filePath)
     }
+    void runCells(filePath, queued, rootPath)
   }
 
   const confirmPendingRun = (): void => {
-    trustNotebook(filePath)
     setPendingRun(null)
-    if (pendingRun) {
-      void runCells(filePath, pendingRun, rootPath)
+    if (pendingRun?.filePath === filePath && pendingRun.worktreeId === worktreeId) {
+      run(pendingRun.indexes, pendingRun.sourceText)
     }
   }
 

@@ -51,7 +51,10 @@ export function withoutWslWake(params: unknown): unknown {
     return params
   }
   const args = params.args.map((arg: unknown) =>
-    arg && typeof arg === 'object' && 'wakeWslDistro' in arg
+    arg &&
+    typeof arg === 'object' &&
+    !Array.isArray(arg) &&
+    ('wakeWslDistro' in arg || 'repoPath' in arg)
       ? { ...arg, wakeWslDistro: false }
       : arg
   )
