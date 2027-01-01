@@ -1,3 +1,4 @@
+import { useContext, useEffect, useState } from 'react'
 import { BotAppStepHeader } from '@/components/bots/apps/BotAppStepParts'
 import { DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
@@ -6,6 +7,7 @@ import type { CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
 import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { CustomAcpAgentForm } from './CustomAcpAgentDialog'
+import { CustomAgentDirtyContext } from './CustomAgentFormParts'
 import { CustomCliAgentForm } from './CustomCliAgentDialog'
 
 export function AcpRegistryCustomStep({
@@ -38,6 +40,15 @@ export function AcpRegistryCustomStep({
       : acpAtLimit && onSaveCliAgent && !cliAtLimit
         ? 'cli'
         : 'acp'
+
+  // Both forms stay mounted, so what either holds counts as unsaved.
+  const onDirtyChange = useContext(CustomAgentDirtyContext)
+  const [acpDirty, setAcpDirty] = useState(false)
+  const [cliDirty, setCliDirty] = useState(false)
+  useEffect(() => {
+    onDirtyChange?.(acpDirty || cliDirty)
+    return () => onDirtyChange?.(false)
+  }, [acpDirty, cliDirty, onDirtyChange])
 
   const heading = onSaveCliAgent
     ? t('settings.chat.acpRegistry.customHeading', 'Add custom agent')
@@ -100,25 +111,32 @@ export function AcpRegistryCustomStep({
           </div>
         ) : null}
       </div>
-      {activeMode === 'cli' && onSaveCliAgent ? (
-        <CustomCliAgentForm
-          existingIds={allCustomIds}
-          target={target}
-          onSave={onSaveCliAgent}
-          onClose={onClose}
-          onCancel={onBack}
-          embedded
-        />
-      ) : (
-        <CustomAcpAgentForm
-          existingIds={allCustomIds}
-          target={target}
-          onSave={onSaveAgent}
-          onClose={onClose}
-          onCancel={onBack}
-          embedded
-        />
-      )}
+      {onSaveCliAgent ? (
+        <div hidden={activeMode !== 'cli'}>
+          <CustomAgentDirtyContext.Provider value={setCliDirty}>
+            <CustomCliAgentForm
+              existingIds={allCustomIds}
+              target={target}
+              onSave={onSaveCliAgent}
+              onClose={onClose}
+              onCancel={onBack}
+              embedded
+            />
+          </CustomAgentDirtyContext.Provider>
+        </div>
+      ) : null}
+      <div hidden={activeMode !== 'acp'}>
+        <CustomAgentDirtyContext.Provider value={setAcpDirty}>
+          <CustomAcpAgentForm
+            existingIds={allCustomIds}
+            target={target}
+            onSave={onSaveAgent}
+            onClose={onClose}
+            onCancel={onBack}
+            embedded
+          />
+        </CustomAgentDirtyContext.Provider>
+      </div>
     </div>
   )
 }
