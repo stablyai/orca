@@ -11,10 +11,11 @@ import { BOT_ITEMS_MIGRATIONS } from './bot-items-schema'
 
 const OF_ITEMS = 'item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)'
 /** The bot's rows by table, in the order they are written: a trigger on links reads items and events.
- *  `events`: the columns that hold an event's id. Every other table is made from these. */
+ *  `events`: the columns that hold an event's id, and `json` the ones that may hold ids in their JSON. Every other table is made from these. */
 const TABLES = {
   items: {
     of: 'owner_bot_id = ?',
+    json: ['source', 'made_by'],
     events: [
       'question_event',
       'wait_event',
@@ -23,15 +24,16 @@ const TABLES = {
       'others_last_event_id'
     ]
   },
-  item_events: { of: OF_ITEMS, events: ['id', 'action'] },
-  item_links: { of: OF_ITEMS, events: ['added_event'] },
-  bot_pr_watches: { of: 'bot_id = ?', events: [] },
-  item_slack_intents: { of: OF_ITEMS, events: ['cycle', 'desired_event'] }
-} satisfies Record<string, { of: string; events: string[] }>
+  item_events: { of: OF_ITEMS, json: ['actor', 'data'], events: ['id', 'action'] },
+  item_links: { of: OF_ITEMS, json: [], events: ['added_event'] },
+  bot_pr_watches: { of: 'bot_id = ?', json: ['data'], events: [] },
+  item_slack_intents: { of: OF_ITEMS, json: ['card'], events: ['cycle', 'desired_event'] }
+} satisfies Record<string, { of: string; json: string[]; events: string[] }>
 type Table = keyof typeof TABLES
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a literal
 const NAMES = Object.keys(TABLES) as Table[]
-const JSON_COLUMNS = ['source', 'made_by', 'actor', 'data']
+/** Numbers in the JSON that name an event; `ask` is a card's question. */
+const JSON_EVENTS = ['ownerEventId', 'scannedEventId', 'ask']
 
 type Row = Record<string, string | number | null>
 export type MovedItems = { version: number; rows: Record<Table, Row[]> }
@@ -125,7 +127,7 @@ export function writeMovedItems(
       return event === null ? textHere(value) : botItemEventId(eventHere(event))
     }
     if (typeof value === 'number') {
-      return key === 'ownerEventId' || key === 'scannedEventId' ? eventHere(value) : value
+      return JSON_EVENTS.includes(key) ? eventHere(value) : value
     }
     if (Array.isArray(value)) {
       return value.map((each) => inJson(each, key))
@@ -140,7 +142,7 @@ export function writeMovedItems(
       const isEvent = (TABLES[table].events as string[]).includes(column)
       return isEvent ? eventHere(value) : column === 'number' ? value + numbers : value
     }
-    return value !== null && JSON_COLUMNS.includes(column)
+    return value !== null && (TABLES[table].json as string[]).includes(column)
       ? JSON.stringify(inJson(JSON.parse(value)))
       : value && textHere(value)
   }
@@ -153,6 +155,11 @@ export function writeMovedItems(
     }
   }
   if (hasIntents) {
+    // An open card is drawn again, as its buttons name the question as the old computer did.
+    db.prepare(
+      `UPDATE item_slack_intents SET acked_revision = 0
+       WHERE state = 'open' AND item_uid IN (SELECT value FROM json_each(?))`
+    ).run(uids)
     db.prepare(
       `UPDATE item_slack_intents SET desired_event = (SELECT COALESCE(MAX(id), 0) FROM item_events)
        WHERE item_uid = '' AND cycle = 0`

@@ -1,6 +1,7 @@
-// A bot's home as one file: the files' bytes, then an index of them with the bot's records, then the index's length. Nothing is
-// read or written through a link, so nothing outside the home comes along or is touched. The bot rests by
-// then; a file somebody else adds in the seconds it takes to pack may stay behind unnamed.
+// A bot's home as one file: the files' bytes, then an index of them with the bot's records, then the
+// index's length. Nothing is read or written through a link, so nothing outside the home comes along or is
+// touched. The bot rests by then; a file somebody else adds in the seconds it takes to pack may stay behind
+// unnamed.
 import { createHash } from 'node:crypto'
 import type { Stats } from 'node:fs'
 import { mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
@@ -215,8 +216,7 @@ function check(value: unknown): asserts value {
 }
 
 /** Unpacks a received home, whose sum its last piece checked, into the new folder `to`, and its records into
- *  the file `records`. Returns what this
- *  computer can't have: names of another system, a second one that is the same here, and links on Windows. */
+ *  the file `records`. Returns what this computer can't have: names of another system, a second one that is the same here, and links on Windows. */
 export async function unpackBotFolder(
   from: string,
   { byteLength }: ChatMoveFile,

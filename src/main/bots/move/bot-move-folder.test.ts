@@ -62,7 +62,9 @@ async function move() {
 
 /** A package as another computer could have made it. */
 async function unpack(index: Record<string, unknown>, bytes = '') {
-  const text = Buffer.from(JSON.stringify({ folders: [], files: [], links: [], ...index }))
+  const text = Buffer.from(
+    JSON.stringify({ folders: [], files: [], links: [], records: null, ...index })
+  )
   const length = Buffer.alloc(4)
   length.writeUInt32LE(text.length)
   const all = Buffer.concat([Buffer.from(bytes), text, length])

@@ -1,0 +1,229 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import SyncDatabase from '../../sqlite/sync-database'
+import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
+import { BotItemsStore } from './bot-items-store'
+import { MovedItems } from './bot-items-move'
+
+const OWNER: BotItemOwnerActor = { kind: 'owner' }
+const scout = (chatId: string): BotItemBotActor => ({ kind: 'bot', botId: 'scout', chatId })
+const robin: BotItemBotActor = { kind: 'bot', botId: 'robin', chatId: 'robin-chat' }
+const IDS = { 'old-chat': 'new-chat', 'old-host': 'new-host' }
+const HOME = '/old/bots/scout'
+const ASK = { questions: [{ prompt: 'Merge?', options: [{ label: 'Yes' }, { label: 'No' }] }] }
+
+describe('the items of a bot that moves', () => {
+  const dirs: string[] = []
+  const stores: BotItemsStore[] = []
+  afterEach(() => {
+    stores.splice(0).forEach((store) => store.dispose())
+    dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+  })
+
+  /** A computer's items file, and a look into it. */
+  function computer() {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-items-move-'))
+    dirs.push(dir)
+    const path = join(dir, 'bot-items.sqlite')
+    const store = BotItemsStore.open(path)
+    stores.push(store)
+    const rows = (sql: string) => {
+      const db = new SyncDatabase(path)
+      try {
+        return db.prepare(sql).all()
+      } finally {
+        db.close()
+      }
+    }
+    return { store, rows, path }
+  }
+  const add = (store: BotItemsStore, by: BotItemBotActor, title: string) =>
+    store.add(
+      {
+        ownerBotId: by.botId,
+        chatId: by.chatId,
+        source: { kind: 'chat', title: null },
+        title,
+        status: 'working',
+        links: [],
+        ...(by === robin
+          ? {}
+          : {
+              slackOrigin: {
+                accountId: 'acct',
+                hostId: 'old-host',
+                botId: 'scout',
+                rootChatId: by.chatId,
+                source: 'slack',
+                externalId: 'T1:C1:1.1:U1'
+              } as const
+            })
+      },
+      by,
+      1000
+    ).uid
+  /** As sent: through JSON. */
+  const sent = (from: BotItemsStore) =>
+    MovedItems.parse(JSON.parse(JSON.stringify(from.readMovingItems('scout', HOME))))
+  /** One question answered, one open, one item that waits. */
+  function filled() {
+    const old = computer()
+    const { store } = old
+    add(store, robin, 'Stays')
+    const asks = add(store, scout('old-chat'), 'Asks')
+    store.set(asks, { status: 'needs_you', ask: ASK }, scout('old-chat'), 2000)
+    const first = store.get(asks)!.questionEvent!
+    store.ownerComment(asks, 'Yes', OWNER, [], 2100, undefined, first)
+    store.set(asks, { status: 'needs_you', ask: ASK }, scout('old-chat'), 2200)
+    const open = store.get(asks)!.questionEvent!
+    store.setSlackIntentCard(asks, open, JSON.stringify({ ref: 'r1', ask: open }))
+    store.ackSlackIntent(asks, open, 1)
+    const waits = add(store, scout('old-chat'), 'Waits')
+    store.link(
+      waits,
+      [
+        { kind: 'pr', ref: 'acme/app#1' },
+        { kind: 'file', ref: `${HOME}/notes/plan.md` },
+        { kind: 'file', ref: '/old/elsewhere.md' }
+      ],
+      scout('old-chat'),
+      {},
+      2300
+    )
+    const lastEventId = store.get(waits)!.lastEventId
+    store.prWatchArm({
+      botId: 'scout',
+      prSubject: 'acme/app#1',
+      itemUid: waits,
+      chatId: 'old-chat',
+      lastEventId,
+      now: 2400
+    })
+    store.set(waits, { status: 'waiting', note: 'the release' }, scout('old-chat'), 2500)
+    return { ...old, asks, waits }
+  }
+
+  it('keep what they are on a computer that has items of its own', async () => {
+    const old = filled()
+    const { store, rows } = computer()
+    for (let n = 0; n < 4; n++) {
+      add(store, robin, `Here ${n}`)
+    }
+    const before = Number(rows('SELECT MAX(id) AS id FROM item_events')[0].id)
+    expect(store.takesMovedItems(sent(old.store))).toBe(true)
+    const by = store.writeMovedItems('move-1', sent(old.store), IDS)
+    expect(by).toEqual({ numbers: 4, events: before, newest: 7 })
+
+    for (const uid of [old.asks, old.waits]) {
+      const [there, here] = [old.store.get(uid)!, store.get(uid)!]
+      const up = (id: number | null) => (id === null ? null : id + before)
+      expect(here).toEqual({
+        ...there,
+        chatId: 'new-chat',
+        number: there.number + 4,
+        questionEvent: up(there.questionEvent),
+        waitEvent: up(there.waitEvent),
+        lastEventId: up(there.lastEventId),
+        ...('othersLastEventId' in there ? { othersLastEventId: expect.any(Number) } : {})
+      })
+      expect(store.events(uid, 0, 50).map(({ id, kind }) => [id, kind])).toEqual(
+        old.store.events(uid, 0, 50).map(({ id, kind }) => [id + before, kind])
+      )
+    }
+    // An answer names the question it answers, a pull request's watch what it has seen, a card its question.
+    const answer = store.events(old.asks, 0, 50).find(({ data }) => data.answers)!
+    const asked = store.events(old.asks, 0, 50).filter(({ data }) => data.ask)
+    expect(answer.data.answers).toBe(`e${asked[0].id}`)
+    const [was, watch] = [old.store, store].map((each) => each.prWatchByPr('acme/app#1')[0])
+    expect(watch).toMatchObject({
+      chatId: 'new-chat',
+      ownerEventId: was.ownerEventId ? was.ownerEventId + before : 0,
+      scannedEventId: was.scannedEventId + before
+    })
+    const open = store.slackIntentsForItem(old.asks).find(({ state }) => state === 'open')!
+    expect(open).toMatchObject({
+      hostId: 'new-host',
+      rootChatId: 'new-chat',
+      desiredEvent: asked[1].id,
+      ackedRevision: 0
+    })
+    expect(JSON.parse(open.card!)).toEqual({ ref: 'r1', ask: asked[1].id })
+    expect(store.itemSlackOrigin(old.asks)).toMatchObject({ hostId: 'new-host' })
+    expect(
+      store
+        .links(old.waits)
+        .map(({ ref }) => ref)
+        .sort()
+    ).toEqual(['/old/elsewhere.md', 'acme/app#1', 'notes/plan.md'])
+    expect(rows("SELECT title FROM items WHERE owner_bot_id = 'robin'")).toHaveLength(4)
+    expect(rows('SELECT uid FROM items')).toHaveLength(6)
+
+    // It goes on here as anywhere.
+    store.ownerComment(old.asks, 'No', OWNER, [], 3000, undefined, open.desiredEvent)
+    expect(store.get(old.asks)).toMatchObject({ questionEvent: null })
+    const next = add(store, scout('new-chat'), 'Next')
+    expect(store.get(next)!.number).toBe(8)
+  })
+
+  it('are written once for one move, and not at all if one of them fails', () => {
+    const old = filled()
+    const { store, rows } = computer()
+    add(store, robin, 'Here')
+    const all = () =>
+      ['items', 'item_events', 'item_links', 'bot_pr_watches', 'item_slack_intents'].map((table) =>
+        rows(`SELECT * FROM ${table}`)
+      )
+    const before = all()
+    const broken = sent(old.store)
+    broken.rows.item_events.at(-1)!.kind = null
+    expect(() => store.writeMovedItems('move-1', broken, IDS)).toThrow()
+    expect(all()).toEqual(before)
+
+    const first = store.writeMovedItems('move-1', sent(old.store), IDS)
+    store.comment(old.asks, 'Since then', scout('new-chat'), [], 3000)
+    const since = all()
+    expect(store.writeMovedItems('move-1', sent(old.store), IDS)).toEqual(first)
+    expect(all()).toEqual(since)
+  })
+
+  it('replace what it left here when it comes back', () => {
+    const old = filled()
+    const there = computer()
+    there.store.writeMovedItems('move-1', sent(old.store), IDS)
+    there.store.comment(old.waits, 'From there', scout('new-chat'), [], 3000)
+    const back = { 'new-chat': 'old-chat', 'new-host': 'old-host' }
+    old.store.writeMovedItems('move-2', sent(there.store), back)
+    expect(old.rows("SELECT uid FROM items WHERE owner_bot_id = 'scout'")).toHaveLength(2)
+    const events = old.store.events(old.waits, 0, 50)
+    expect(events.at(-1)!.data.text).toBe('From there')
+    expect(events.filter(({ kind }) => kind === 'made')).toHaveLength(1)
+    expect(old.store.links(old.waits)).toHaveLength(3)
+    expect(old.store.prWatchByPr('acme/app#1')).toHaveLength(1)
+  })
+
+  it('ask nothing again that was asked and answered where it was', () => {
+    const old = filled()
+    const { store, path } = computer()
+    store.writeMovedItems('move-1', sent(old.store), IDS)
+    const planned = () =>
+      store.slackIntentsForItem(old.asks).map(({ cycle, state }) => [cycle, state])
+    const before = planned()
+    store.reconcileSlackIntents(4000)
+    expect(planned()).toEqual(before)
+    const again = BotItemsStore.open(path)
+    stores.push(again)
+    again.reconcileSlackIntents(5000)
+    expect(planned()).toEqual(before)
+  })
+
+  it('are refused before the move when a newer Orca wrote them', () => {
+    const { store } = filled()
+    const here = computer().store
+    expect(here.takesMovedItems({ ...sent(store), version: 999 })).toBe(false)
+    const wider = sent(store)
+    wider.rows.items[0].later = 1
+    expect(here.takesMovedItems(wider)).toBe(false)
+  })
+})
