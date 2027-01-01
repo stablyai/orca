@@ -66,6 +66,7 @@ export async function createReservedBrowserClientPage(
     assertAvailable()
     renderer = dependencies.selectRenderer()
     assertCurrentBrowserClientPageRenderer(renderer)
+    const retained = route
     routeSession = await dependencies.routeSessions.preparePage({
       ...(event.command.profile ? { profileMetadata: event.command.profile } : {}),
       identity: {
@@ -90,7 +91,9 @@ export async function createReservedBrowserClientPage(
       browserPageId: event.browserPageId,
       pageHostGeneration: event.pageHostGeneration,
       rendererWebContentsId: renderer.rendererWebContentsId,
-      proxyEndpoint: route.proxyEndpoint,
+      get proxyEndpoint() {
+        return retained.proxyEndpoint
+      },
       viewer: route.viewer
     })
     assertBrowserClientPageCommandNotAborted(signal)

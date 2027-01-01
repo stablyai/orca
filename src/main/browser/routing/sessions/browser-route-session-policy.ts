@@ -52,6 +52,7 @@ export async function prepareBrowserRouteSessionPolicy(input: {
   proxyEndpoint: BrowserRouteProxyEndpoint
   /** Absent: one of this user's own computers. */
   viewer?: BrowserRouteViewer
+  isCurrent?: () => boolean
   dependencies: BrowserRouteSessionPolicyDependencies
 }): Promise<BrowserRouteElectronSession> {
   const session = input.dependencies.getSession(input.partition)
@@ -68,19 +69,7 @@ export async function prepareBrowserRouteSessionPolicy(input: {
     })
     await proxySetup
     await session.closeAllConnections()
-    const expected = input.proxyEndpoint.certificate
-      ? `HTTPS ${BROWSER_PROXY_HOST}:${input.proxyEndpoint.port}`
-      : `SOCKS5 ${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`
-    const [loopback, other] = await Promise.all([
-      session.resolveProxy(LOOPBACK_PROBE_URL),
-      session.resolveProxy(PROXY_PROBE_URL)
-    ])
-    if (
-      loopback.trim() !== expected ||
-      other.trim() !== (viewer === 'teammate' ? 'DIRECT' : expected)
-    ) {
-      throw new Error('browser_route_partition_proxy_verification_failed')
-    }
+    await verifyBrowserRouteProxy(session, input.proxyEndpoint, viewer, input.isCurrent)
   } catch (error) {
     await proxySetup?.catch(() => {})
     try {
@@ -96,6 +85,33 @@ export async function prepareBrowserRouteSessionPolicy(input: {
     throw error
   }
   return session
+}
+
+export async function verifyBrowserRouteProxy(
+  session: BrowserRouteElectronSession,
+  endpoint: BrowserRouteProxyEndpoint,
+  viewer: BrowserRouteViewer,
+  isCurrent?: () => boolean
+): Promise<void> {
+  try {
+    const expected = endpoint.certificate
+      ? `HTTPS ${BROWSER_PROXY_HOST}:${endpoint.port}`
+      : `SOCKS5 ${endpoint.host}:${endpoint.port}`
+    const [loopback, other] = await Promise.all([
+      session.resolveProxy(LOOPBACK_PROBE_URL),
+      session.resolveProxy(PROXY_PROBE_URL)
+    ])
+    if (
+      loopback.trim() !== expected ||
+      other.trim() !== (viewer === 'teammate' ? 'DIRECT' : expected)
+    ) {
+      throw new Error('browser_route_partition_proxy_verification_failed')
+    }
+  } catch (error) {
+    if (!isCurrent || isCurrent()) {
+      throw error
+    }
+  }
 }
 
 export function assertBrowserRouteProxyEndpoint(

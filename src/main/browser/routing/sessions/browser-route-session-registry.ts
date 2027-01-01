@@ -24,6 +24,7 @@ import {
   prepareBrowserRouteSessionPolicy,
   sameBrowserRouteProxyEndpoint,
   setBrowserRouteProxy,
+  verifyBrowserRouteProxy,
   type BrowserRouteProxyEndpoint,
   type BrowserRouteElectronSession
 } from './browser-route-session-policy'
@@ -189,7 +190,8 @@ export class BrowserRouteSessionRegistry {
       () => rendererFence.assertCurrent(),
       metadata
     )
-    let state = this.live.get(derived.partition)
+    assertBrowserRouteProxyEndpoint(input.proxyEndpoint)
+    const state = this.live.get(derived.partition)
     if (state) {
       this.assertReusable(state, derived, input)
       rendererFence.assertCurrent()
@@ -240,13 +242,19 @@ export class BrowserRouteSessionRegistry {
     }
     pending.waiters += 1
     try {
-      const state = await pending.promise
+      let preparation = pending.promise
+      let state = await preparation
       pending.state = state
-      if (
+      while (
         !pending.admitted &&
         !sameBrowserRouteProxyEndpoint(state.proxyEndpoint, pending.proxyEndpoint)
       ) {
-        throw new Error('browser_route_partition_proxy_retarget')
+        rendererFence.assertCurrent()
+        if (pending.promise === preparation) {
+          pending.promise = this.movePendingProxy(state, pending)
+        }
+        preparation = pending.promise
+        state = await preparation
       }
       rendererFence.assertCurrent()
       if (!pending.admitted) {
@@ -276,6 +284,25 @@ export class BrowserRouteSessionRegistry {
         }
       }
     }
+  }
+
+  private async movePendingProxy(
+    state: PreparedPartition,
+    pending: PendingPartition
+  ): Promise<PreparedPartition> {
+    const target = pending.proxyEndpoint
+    if (!state.proxyEndpoint.certificate || !target.certificate) {
+      throw new Error('browser_route_partition_proxy_retarget')
+    }
+    await setBrowserRouteProxy(state.session, target, state.viewer)
+    await verifyBrowserRouteProxy(
+      state.session,
+      target,
+      state.viewer,
+      () => pending.proxyEndpoint === target
+    )
+    state.proxyEndpoint = target
+    return state
   }
 
   private assertReusable(
@@ -311,6 +338,11 @@ export class BrowserRouteSessionRegistry {
       browserProfileId,
       proxyEndpoint,
       ...(viewer ? { viewer } : {}),
+      isCurrent: () =>
+        sameBrowserRouteProxyEndpoint(
+          this.pending.get(derived.partition)?.proxyEndpoint ?? proxyEndpoint,
+          proxyEndpoint
+        ),
       dependencies: this.dependencies
     })
     return {
