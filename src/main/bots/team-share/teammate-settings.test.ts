@@ -19,7 +19,7 @@ import {
   type Rig
 } from './team-member-rig.test-support'
 import { botShareTools } from './bot-share-connector-views'
-import { TEAMMATE } from './teammate-tabs.test-support'
+import { rig as rigByHand, TEAMMATE } from './teammate-tabs.test-support'
 
 const levels = vi.hoisted(() => ({ released: true }))
 vi.mock('#shared/bots/sharing/bot-levels-release', () => ({
@@ -309,5 +309,31 @@ describe("a shared bot's settings", () => {
     expect(listed()).toBe(0)
     levels.released = false
     expect(listed()).toBe(1)
+  })
+
+  it('shows a Member nobody’s mail address, and an Admin the people as before', async () => {
+    const r = await rigByHand()
+    await r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
+      shares: shares.map((share) => ({
+        ...share,
+        ...(share.kind === 'account' ? { name: undefined, acceptedAt: 1 } : {}),
+        email: `${share.shareId}@example.com`
+      }))
+    }))
+    const mate = await matesComputer(r)
+    const { botId } = TEAMMATE
+    const reads = async () => {
+      const answers = [
+        await mate.call('bots.list'),
+        await mate.call('bots.chatTree', { botId }),
+        await mate.call('bots.chats.search', { botId, query: 'e' }),
+        await mate.call('bots.items.owner.list', { botId })
+      ]
+      expect(answers.map(({ ok }) => ok)).toEqual([true, true, true, true])
+      return JSON.stringify(answers)
+    }
+    expect(await reads()).toContain('@example.com')
+    await setLevel(r, 'member')
+    expect(await reads()).not.toContain('@example.com')
   })
 })

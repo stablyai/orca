@@ -4,7 +4,12 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { AGENT_PERMISSION_CHOICES } from '../../agent-launch/permissions/tui-agent-permission-choice'
 import { BotAgentSchema } from '../core/bot-agents'
-import { BOT_SHARE_LEVELS, BotShareViewerRoleFields, botShareOwnLevel } from './bot-share-role'
+import {
+  BOT_SHARE_LEVELS,
+  BotShareViewerRoleFields,
+  botShareOwnLevel,
+  type BotShareLevel
+} from './bot-share-role'
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** One bot's hello lists at most this many, as the connector contract's maxBotShares caps them. */
@@ -181,7 +186,7 @@ export const BOT_SHARES_FULL = `An agent can be shared with up to ${BOT_MAX_SHAR
 export function withBotShareInvites(
   shares: readonly BotShare[],
   emails: readonly string[],
-  mint: () => { shareId: string; addedAt: number }
+  mint: () => { shareId: string; addedAt: number; level?: BotShareLevel }
 ): BotShare[] {
   const next = [...shares]
   for (const email of emails.map(normalizeShareEmail)) {
@@ -195,6 +200,19 @@ export function withBotShareInvites(
     next.push({ kind: 'invite', email, ...mint() })
   }
   return next
+}
+
+/** The list with that share at `level`: theirs from now on, also where it stood on the team alone. */
+export function withBotShareLevel(
+  shares: readonly BotShare[],
+  shareId: string,
+  level: BotShareLevel
+): BotShare[] {
+  return shares.map((share) =>
+    share.shareId === shareId && (botShareOwnLevel(share) ?? 'member') !== level
+      ? { ...share, level }
+      : share
+  )
 }
 
 /** Whether its invite email is still to go out, as far as the list tells. */

@@ -1,11 +1,36 @@
-// Whom a bot hears of by name: whatever it is told, it may repeat to anyone.
+// Whom a bot, and a Member, hears of by name: whatever a bot is told, it may repeat to anyone.
+import type { Bot } from '#shared/bot-types'
 import { BOT_TEAMMATE_FALLBACK_NAME } from '#shared/bots/chats/bot-home-of'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 
 /** The name, unless there is none or it is a mail address, as some accounts have for one. */
 export function nameForBot(name: string | null | undefined): string | null {
   const known = name?.trim()
   return known && !known.includes('@') && known !== BOT_TEAMMATE_FALLBACK_NAME ? known : null
 }
+
+/** The bot as a caller reads its people: one who can't add people reads nobody's mail address. */
+export function withNamesFor<T extends Pick<Bot, 'shares'>>(
+  bot: T,
+  reader: { member?: true } | null | undefined
+): T {
+  return reader?.member && isBotLevelsReleased() && bot.shares
+    ? {
+        ...bot,
+        shares: bot.shares.map((share) =>
+          share.kind === 'account'
+            ? { ...share, name: nameForBot(share.name) ?? undefined, email: '' }
+            : share
+        )
+      }
+    : bot
+}
+
+/** The owner's name as `withNamesFor` has everyone else's. */
+export const ownerNameFor = (
+  name: string | null,
+  reader: { member?: true } | null | undefined
+): string | null => (reader?.member && isBotLevelsReleased() ? nameForBot(name) : name)
 
 /** Who decided a request, as `by` keeps them: nobody for the owner. */
 export function deciderForBot(by: string | null, owner: string): string {

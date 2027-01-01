@@ -106,10 +106,10 @@ function purposeField(botPurpose: string | undefined): { botPurpose?: string } {
 }
 
 // Only an agent the hello lists as shared: nobody else is shown it.
-function cardField(bot: Bot, google: boolean, onTeam: boolean): { agentCard?: AgentCard } {
+function cardField(bot: Bot, google: boolean, hasMembers: boolean): { agentCard?: AgentCard } {
   const agentCard: AgentCard = {
     ...agentCardOf(bot, google),
-    ...(onTeam ? { membersSeeOwnChats: true } : {})
+    ...(hasMembers ? { membersSeeOwnChats: true } : {})
   }
   return sharedWith(bot.shares).sharedWith && Object.keys(agentCard).length > 0 ? { agentCard } : {}
 }
@@ -145,7 +145,9 @@ export function connectorBots(
   /** Whether a shared bot's Google works (`ConnectorBotGoogle`); absent, its card names none. */
   googleWorks: (botId: string) => boolean = () => false,
   /** The team a bot is shared with everyone of; absent when it isn't, or that can't be read. */
-  everyoneOf: (botId: string) => string | undefined = () => undefined
+  everyoneOf: (botId: string) => string | undefined = () => undefined,
+  /** Whether somebody is a Member of a shared bot, with or without a team. */
+  someMember: (botId: string) => boolean = () => false
 ): ConnectorBot[] {
   const {
     maxHelloBots,
@@ -310,7 +312,7 @@ export function connectorBots(
       ...sharedWith(bot.shares),
       ...everyoneField(bot, everyoneOf(bot.id)),
       ...purposeField(purposeOf(bot.id)),
-      ...cardField(bot, googleWorks(bot.id), everyoneOf(bot.id) !== undefined)
+      ...cardField(bot, googleWorks(bot.id), everyoneOf(bot.id) !== undefined || someMember(bot.id))
     }))
     .map(withinBotBudget)
 }
