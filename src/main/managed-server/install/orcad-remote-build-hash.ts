@@ -23,7 +23,7 @@ export class OrcadProgramMissingError extends Error {
   /** Set once this SSH connection will not install it again, whatever the reason. */
   repairSpent = false
 
-  /** `nodeProgram`: a start found its Node program gone, or found one there that must not be replaced. */
+  /** `nodeProgram`: a start found its Node program gone, or found files there that the repair must not or can't replace. */
   constructor(
     readonly nodeProgram: 'gone' | 'kept' | null = null,
     message = 'The Orca server program on this host is missing or cannot be read.'
