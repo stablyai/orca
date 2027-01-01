@@ -15,7 +15,7 @@ import {
 } from '#shared/bots/groups/bot-group-announcement'
 import { ownerChatLines } from '../soul-memory/bot-memory-tidy-up'
 import { botGroupTurnBody } from './bot-group-turn-body'
-import { botGroupTurnWords } from './bot-group-turn-words'
+import { botGroupTurnWords, isBotGroupTurnText } from './bot-group-turn-words'
 
 const RUN: AutomationRunMessage = {
   runId: 'run-1',
@@ -183,6 +183,7 @@ it('gives every member the owner announcement outside the quoted room history', 
   )
   expect(body.quoted?.some(([start, end]) => text.slice(start, end) === context)).toBe(true)
   expect(botGroupTurnWords(text)).toBe('Continue.')
+  expect(isBotGroupTurnText(text)).toBe(true)
 })
 
 it.each([
@@ -202,11 +203,27 @@ it.each([
   })
   const text = body.blocks[0]?.type === 'text' ? body.blocks[0].text : ''
   expect(botGroupTurnWords(text)).toBe('Continue.')
+  expect(isBotGroupTurnText(text)).toBe(true)
+})
+
+it('recognizes a room turn without an announcement', () => {
+  const original = line({ text: 'Continue.' })
+  const body = botGroupTurnBody({
+    message: original,
+    original,
+    botName: 'Forge',
+    roomName: 'Release',
+    peerNames: ['Scout'],
+    context: '[]'
+  })
+  const text = body.blocks[0]?.type === 'text' ? body.blocks[0].text : ''
+  expect(isBotGroupTurnText(text)).toBe(true)
 })
 
 it('keeps an ordinary owner message that starts with an announcement-shaped prefix', () => {
   const text = `${BOT_GROUP_ANNOUNCEMENT_PROMPT_LABEL}\n${JSON.stringify('Not a group turn.\n\nStill owner words.')}\n\nPasted owner content.`
   expect(botGroupTurnWords(text)).toBe(text)
+  expect(isBotGroupTurnText(text)).toBe(false)
 })
 
 it('gives a member the start and end of a post too long for the room history', () => {

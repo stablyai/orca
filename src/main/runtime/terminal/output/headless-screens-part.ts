@@ -23,13 +23,19 @@ import type {
   HeadlessTerminalSnapshots
 } from './headless-terminal-snapshots'
 import type { PaintedTerminalReads } from './painted-terminal-reads'
-import type { AttachProviderSequence } from './provider-sequence-reconciliation'
+import { normalizeTerminalChunk } from './terminal-ansi-normalization'
+import {
+  providerSnapshotLead,
+  type AttachProviderSequence
+} from './provider-sequence-reconciliation'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
 import {
   applyRestoredTerminalTailSeedToTargets,
   buildRestoredTerminalTailSeed,
-  restoredTerminalTailSeedAllowed
+  restartTerminalTail,
+  restoredTerminalTailSeedAllowed,
+  savedScreenText
 } from './tail/terminal-tail-restore-seed'
 import type { TerminalBufferSelection } from './terminal-buffer-selection'
 import type { TerminalScreens } from './terminal-screens'
@@ -125,7 +131,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
 
   synchronizePtyOutputSequenceFromProvider(
     ptyId: string,
-    providerSequence: { value: number; generation: 'continued' | 'reset'; connection?: number },
+    providerSequence: AttachProviderSequence,
     runtimeSequenceAtSpawnStart?: number
   ): number {
     const { output, pruning } = this.deps
@@ -138,9 +144,25 @@ export class HeadlessScreensPart implements HeadlessScreens {
     if (!synchronized) {
       return output.getPtyOutputSequence(ptyId)
     }
+    const pty = this.deps.registry().ensurePtyRecord(ptyId)
+    const copyEnd = this.resolveProviderSnapshotSequence(ptyId, providerSequence) ?? 0
+    const { sequence, lossSequence = Infinity } = synchronized
+    if (pty && lossSequence < (pty.tailOwedThrough ?? 0) && sequence <= copyEnd) {
+      // The end never came live: this copy is stored anew, even if some of it still comes.
+      pty.tailOwedThrough = providerSnapshotLead(providerSequence) > 0 ? undefined : 0
+      this.tailRecords(ptyId).forEach(restartTerminalTail)
+    } else if (pty && providerSnapshotLead(providerSequence) > 0) {
+      pty.tailOwedThrough = copyEnd
+      this.seedTailFromAttachScreen(ptyId)
+    }
     const headless = this.headlessTerminals.get(ptyId)
     const { connection } = providerSequence
     const sameStream = connection !== undefined && headless?.attachedConnection === connection
+    if (headless && sameStream) {
+      // Output during the attach built this model from the short screen, before the daemon counted as owner.
+      headless.providerOwnsScrollback =
+        this.deps.ptyHost.ptyController?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
+    }
     if (synchronized.snapshotMayCoverMissingState && !sameStream) {
       // Why: bytes can cross the control and stream sockets around attach, so the model may be partial
       // until a full renderer or provider snapshot is available.
@@ -217,9 +239,22 @@ export class HeadlessScreensPart implements HeadlessScreens {
   }
 
   /** Seeds what reads and lists show after a restore, without waking waiters, orchestration or output clocks. */
-  seedTerminalRestoreTail(ptyId: string, restore: { text?: string; lastTitle?: string }): void {
-    if (restore.text) {
-      this.seedRestoredTail(ptyId, restore.text)
+  seedTerminalRestoreTail(
+    ptyId: string,
+    restore: { text?: string; cutEscape?: string; lastTitle?: string }
+  ): void {
+    const owed = this.deps.records.ptysById.get(ptyId)?.tailOwedThrough
+    const isScreen = restore.cutEscape !== undefined
+    if (restore.text && !(isScreen && owed)) {
+      // Zero: the lines start anew with this copy, so live output goes on inside its cut escape.
+      this.seedRestoredTail(ptyId, restore.text, isScreen, owed === 0 ? restore.cutEscape : '')
+    }
+    if (owed === 0 && restore.cutEscape) {
+      // A blank copy stores no line, but live output still goes on inside its cut escape.
+      const { pendingAnsi } = normalizeTerminalChunk(restore.cutEscape)
+      for (const record of this.tailRecords(ptyId).filter(restoredTerminalTailSeedAllowed)) {
+        record.tailPendingAnsi = pendingAnsi
+      }
     }
     if (restore.lastTitle) {
       // A title main already tracked live outranks the saved one.
@@ -230,7 +265,22 @@ export class HeadlessScreensPart implements HeadlessScreens {
     }
   }
 
-  private seedRestoredTail(ptyId: string, text: string): void {
+  private tailRecords(ptyId: string) {
+    const pty = this.deps.records.ptysById.get(ptyId)
+    return [...(pty ? [pty] : []), ...this.deps.records.getLeavesForPty(ptyId)]
+  }
+
+  /** The saved lines up to where the attach's live output starts. Call before that output is stored. */
+  seedTailFromAttachScreen(ptyId: string): void {
+    const screen = this.headlessRetention.attachScreens.get(ptyId)
+    if (screen) {
+      const text = savedScreenText(screen.data)
+      // An escape cut at the end of the screen continues in the output after it.
+      this.seedRestoredTail(ptyId, text + (screen.pendingEscapeTailAnsi ?? ''))
+    }
+  }
+
+  private seedRestoredTail(ptyId: string, text: string, isScreen = false, escape = ''): void {
     // Adoption can seed twice, with a new leaf joining in between.
     const existing = this.deps.records.ptysById.get(ptyId)
     if (
@@ -240,7 +290,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
     ) {
       return
     }
-    const seed = buildRestoredTerminalTailSeed(text)
+    const seed = buildRestoredTerminalTailSeed((isScreen ? savedScreenText(text) : text) + escape)
     if (!seed) {
       return
     }

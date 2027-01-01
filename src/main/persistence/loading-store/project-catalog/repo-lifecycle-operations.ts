@@ -45,6 +45,7 @@ import {
 } from '../../../wsl/filesystem/wsl-drive-project-new-default'
 import { trackNewDriveProjectPin } from '../../../wsl/filesystem/wsl-drive-project-pending-pin'
 import { assertNewProjectNotInOfflineWsl } from '../../../wsl/host-lifecycle/wsl-offline-project-admission'
+import { assertNotInLeavingBotHome } from '../../../bots/workspaces/bot-home'
 import { bindProjectMembersToRepoPath } from './removed-repo-project-members'
 import type { RepoCatalog } from './repo-catalog'
 import type { StoreRuntimeState } from '../store-runtime-state'
@@ -92,6 +93,7 @@ export class RepoLifecycleOperations {
 
   addRepo(repo: Repo): void {
     assertNewProjectNotInOfflineWsl(repo)
+    assertNotInLeavingBotHome(this.runtime.state.bots, repo.path)
     bumpLocalWorktreeScanGeneration(repo.id)
     this.catalog.addRepo(repo)
     const host = parseExecutionHostId(getRepoExecutionHostId(repo))

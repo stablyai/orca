@@ -13,7 +13,7 @@ import {
   larkConversationExternalId,
   larkReplyAccount
 } from './lark-message-text'
-import { noteLarkReport } from './lark-own-answers'
+import { larkTurnRequest, noteLarkReport, noteLarkWork } from './lark-own-answers'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 import { installLocalThreadMute } from '../local-connectors/admission'
@@ -843,6 +843,9 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
       turnId: 7,
       answerDeliveryId: 'om_work'
     })
+    // A file sent now is for that question too, also once the words count as nobody's.
+    expect(larkTurnRequest(chatOf('om_work'))).toEqual(['om_work'])
+    noteLarkWork(chatOf('om_work'), 7)
     await g.answer('om_work', 'Shelves counted.', { deliveryId: 'report:000000007', at: 7 })
     expect(g.posted().at(-1)).toMatchObject({
       to: 'om_work',

@@ -5,20 +5,27 @@ import { BOT_GROUP_ANNOUNCEMENT_PROMPT_LABEL } from '#shared/bots/groups/bot-gro
 const BEFORE_POST_WORDS =
   /^(?:This thread is titled [^\n]*\n)?You are responding in the shared group [^\n]*\n\n<quoted_room_history>\n[^\n]*\n<\/quoted_room_history>\n\n(?:[^\n]*\n\n)?[^\n]* \(room message [^)\s]*\):\n/
 
-/** The words of the post a room turn serves, without what `botGroupTurnBody` wrote around them, such
- *  as the room's history; any other message as it is. */
-export function botGroupTurnWords(text: string): string {
+function turnTextWithoutAnnouncement(text: string): string | null {
   const titleEnd = text.startsWith('This thread is titled ') ? text.indexOf('\n') + 1 : 0
   const afterTitle = text.slice(titleEnd)
   const announcementStart = `${BOT_GROUP_ANNOUNCEMENT_PROMPT_LABEL}\n`
   const announcementEnd = afterTitle.startsWith(announcementStart)
     ? afterTitle.indexOf('\n\n', announcementStart.length)
     : -1
-  if (announcementEnd !== -1) {
-    const withoutAnnouncement = `${text.slice(0, titleEnd)}${afterTitle.slice(announcementEnd + 2)}`
-    if (BEFORE_POST_WORDS.test(withoutAnnouncement)) {
-      return withoutAnnouncement.replace(BEFORE_POST_WORDS, '')
-    }
+  if (announcementEnd === -1) {
+    return null
   }
-  return text.replace(BEFORE_POST_WORDS, '')
+  const without = `${text.slice(0, titleEnd)}${afterTitle.slice(announcementEnd + 2)}`
+  return BEFORE_POST_WORDS.test(without) ? without : null
+}
+
+/** The words of the post a room turn serves, without what `botGroupTurnBody` wrote around them, such
+ *  as the room's history; any other message as it is. */
+export function botGroupTurnWords(text: string): string {
+  return (turnTextWithoutAnnouncement(text) ?? text).replace(BEFORE_POST_WORDS, '')
+}
+
+/** Whether a message is a room turn's, as `botGroupTurnBody` wrote it. */
+export function isBotGroupTurnText(text: string): boolean {
+  return BEFORE_POST_WORDS.test(turnTextWithoutAnnouncement(text) ?? text)
 }

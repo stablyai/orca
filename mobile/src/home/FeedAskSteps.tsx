@@ -30,7 +30,7 @@ const Count = asNavBarButton(function Count({ children }: { children: ReactNode 
 // A chat on a computer that dropped only says so.
 const canOpen = (ask: FeedAsk): boolean => ask.kind !== 'agent' || !ask.row.offline
 
-const LED_ON = new Set(['files', 'source-control', 'review', 'agent-history'])
+const LED_ON = /^(files|source-control|review|agent-history|tasks|automations|mcp)$/
 
 /** Whether this ask's chat, or its bot, is what stands beside Feed. */
 export function isAskBeside(ask: FeedAsk, beside: Beside | null): boolean {
@@ -96,7 +96,7 @@ export function FeedAskSteps({
   }, [active, first, focused, hasBeside, opensBeside, ready])
   // A screen that led on, to a file or the changes, has its own Back and tools there.
   const segments: string[] = useSegments()
-  const steps = opensBeside && active && asks.length > 0 && !LED_ON.has(segments[2] ?? '')
+  const steps = opensBeside && active && asks.length > 0 && !LED_ON.test(segments[2] ?? '')
   useEffect(() => {
     setStepping(steps)
     return () => setStepping(false)

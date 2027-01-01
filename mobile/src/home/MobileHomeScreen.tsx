@@ -229,6 +229,7 @@ export function MobileHomeScreen() {
     data.connectedHosts.length > 0 ? newWorkspace : null,
     // Only when every computer has said so.
     !data.activePending &&
+      data.connectedHosts.every(({ id }) => data.answers.answering.has(id)) &&
       !data.needsYou.loading &&
       data.bots.firstListed &&
       data.bots.unavailable.length === 0 &&
