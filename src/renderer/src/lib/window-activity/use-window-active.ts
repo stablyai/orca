@@ -1,13 +1,18 @@
 import { useSyncExternalStore } from 'react'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // Main's last report, kept by one relay listener for the window's lifetime: a view shown again reads
 // it at once, with no wait for an answer in which it would count as inactive. Null until main answers.
 let active: boolean | null = null
+let lastWindowReactivation: number | undefined
 let relayStarted = false
 const listeners = new Set<() => void>()
 
 function report(value: boolean): void {
   if (active !== value) {
+    if (value && active === false) {
+      lastWindowReactivation = performance.now()
+    }
     active = value
     for (const listener of listeners) {
       listener()
@@ -61,7 +66,10 @@ export function onWindowActiveChange(onChange: () => void): () => void {
   return hasRelay() ? subscribe(onChange) : () => {}
 }
 
-const subscribeToNothing = (): (() => void) => () => {}
+export function readLastWindowReactivation(): number | undefined {
+  return lastWindowReactivation
+}
+
 const readActive = (): boolean => active === true
 const inactive = (): boolean => false
 

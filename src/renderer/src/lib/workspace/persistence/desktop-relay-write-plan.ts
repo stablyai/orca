@@ -3,20 +3,24 @@ import type { HostSessionRouting, SessionApi } from './workspace-session-host-pe
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   WorkspaceSessionSetOptions,
   WorkspaceSessionSetResult
-} from '../../../../../shared/workspace-session/desktop-relay-write'
+} from '#shared/workspace-session/workspace-session-set'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-session-host-split'
 import type { SessionRelevantField } from './workspace-session'
 
 /** A write main accepted but could not fully apply (a fenced partition): resend these fields later. */
-export type SessionWriteOutcome = { pendingFields?: readonly SessionRelevantField[] }
+export type SessionWriteOutcome = {
+  pendingFields?: readonly SessionRelevantField[]
+  /** Main stored none of a partition's whole fields, which is how unsaved texts are sent. */
+  isSkipped?: boolean
+}
 
 export function planAcknowledgedHostPatch(
   api: SessionApi,
@@ -34,7 +38,7 @@ export function planAcknowledgedHostPatch(
 }
 
 /** The hosts a save writes a partition for: local always, others when it has their slice. */
-export function slicedHostIds(slices: HostSessionSlices): Set<ExecutionHostId> {
+function slicedHostIds(slices: HostSessionSlices): Set<ExecutionHostId> {
   return new Set([
     LOCAL_EXECUTION_HOST_ID,
     ...nonLocalHostSessionEntries(slices).map(([hostId]) => hostId)
@@ -63,15 +67,20 @@ export type SnapshotSetApi = {
   ) => Promise<WorkspaceSessionSetResult | void>
 }
 
-/** Write full snapshots to each partition. */
-export function setSnapshots(
+/** Write full snapshots to each partition; false when main did not store this computer's. */
+export async function setSnapshots(
   api: SnapshotSetApi,
   snapshots: readonly {
     state: WorkspaceSessionState
     hostId?: ExecutionHostId
     view?: WorkspaceSessionSetOptions['view']
   }[]
-): Promise<SessionWriteOutcome | void> {
+): Promise<boolean> {
   const sets = snapshots.map((s) => api.set(s.state, s.hostId, s.view ? { view: s.view } : {}))
-  return settleSessionWrites(sets)
+  await settleSessionWrites(sets)
+  const results = await Promise.all(sets)
+  return !snapshots.some(
+    ({ hostId = LOCAL_EXECUTION_HOST_ID }, index) =>
+      hostId === LOCAL_EXECUTION_HOST_ID && results[index]?.status === 'skipped'
+  )
 }

@@ -231,9 +231,13 @@ export function editFilesFromToolPair(pair: {
   state?: 'running' | 'completed' | 'failed'
   result?: { output?: string; isError?: boolean; editPatch?: NativeChatEditPatch }
 }): NativeChatEditFile[] | null {
-  // Cards assert a landed edit: require completed lifecycle or a non-error result.
-  // Failed/running/unanswered calls retain generic tool/error views.
-  if (pair.state === 'failed' || pair.state === 'running' || pair.result?.isError === true) {
+  // Require a completed lifecycle or a non-error result, unless the output proves the patch landed
+  // before a later command failed.
+  if (
+    pair.state === 'failed' ||
+    pair.state === 'running' ||
+    (pair.result?.isError === true && !isLandedPatchToolOutput(pair.name, pair.result.output ?? ''))
+  ) {
     return null
   }
   if (pair.state !== 'completed' && pair.result === undefined) {
@@ -242,15 +246,15 @@ export function editFilesFromToolPair(pair: {
   const input = record(pair.input)
   const patch = pair.result?.editPatch
   if (patch && patch.hunks.length > 0) {
-    return [
-      finalizeEditFile({
-        path: patch.filePath ?? text(input?.file_path) ?? 'file',
-        oldPath: null,
-        changeKind: 'edited',
-        lines: linesFromEditPatch(patch),
-        lineNumbersKnown: true
-      })
-    ]
+    const file = finalizeEditFile({
+      path: patch.filePath ?? text(input?.file_path) ?? 'file',
+      oldPath: null,
+      changeKind: 'edited',
+      lines: linesFromEditPatch(patch),
+      lineNumbersKnown: true,
+      truncated: patch.cut !== undefined
+    })
+    return [{ ...file, ...patch.cut }]
   }
 
   // Search envelopes only in eligible patch tools; Write payloads can quote unrelated patches and would hide the file actually written.
@@ -275,7 +279,20 @@ export function editFilesFromToolPair(pair: {
   }
 
   if (input && CLAUDE_EDIT_TOOLS.has(pair.name)) {
-    return claudeEditFiles(pair.name, input, pair.result?.output)
+    const files = claudeEditFiles(pair.name, input, pair.result?.output)
+    const cut = patch?.cut
+    if (!cut || !files) {
+      return files
+    }
+    // The call's text of a replace_all shows one place, perhaps of many.
+    const edits = Array.isArray(input.edits) ? input.edits : [input]
+    const onePlace = edits.some((edit) => record(edit)?.replace_all === true)
+    return files.map((file) => ({
+      ...file,
+      ...cut,
+      truncated:
+        file.truncated || (onePlace && (file.added !== cut.added || file.removed !== cut.removed))
+    }))
   }
 
   if (!PATCH_TEXT_TOOLS.has(pair.name)) {

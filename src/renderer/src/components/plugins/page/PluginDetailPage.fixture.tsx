@@ -2,7 +2,7 @@ import type {
   PluginMarketplaceHostInstallPreview,
   PluginMarketplaceHostListing
 } from '../../../../../preload/api/plugins/plugin-host-api'
-import { parsePluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
+import { parsePluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import type { PluginPagePreview } from '../state/use-plugin-catalog'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { usePluginInstallCountsStore } from '@/store/plugins/installation/plugin-install-counts'

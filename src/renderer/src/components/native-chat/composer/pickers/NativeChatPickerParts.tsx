@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { SkillSourceKind } from '../../../../../../shared/skills/discovery/skills'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import type { SkillSourceKind } from '#shared/skills/discovery/skills'
+import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
 // The `@`, `/` and `$` menus' shared pieces: the portaled listbox, an option row and a status line.
 import { createPortal } from 'react-dom'
 import { autoUpdate, computePosition, offset, size } from '@floating-ui/dom'
@@ -63,7 +63,7 @@ export function PickerListbox({
     let seq = 0
     // autoUpdate also follows moves with no resize or scroll, like dragging the floating panel.
     const stopAutoUpdate = autoUpdate(anchor, floating, () => {
-      seq = seq + 1
+      seq += 1
       const currentSeq = seq
       const room = launch && anchor.getBoundingClientRect()
       void computePosition(anchor, floating, {

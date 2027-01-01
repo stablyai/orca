@@ -1,7 +1,7 @@
 import os from 'node:os'
 import { runProcess } from '@orca/process-host'
-import { normalizeMachineName } from '../../../../shared/remote-runtime/host-metadata/machine-name'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { normalizeMachineName } from '#shared/remote-runtime/host-metadata/machine-name'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 const MACOS_COMPUTER_NAME = '/usr/sbin/scutil'
 // Boot load can delay scutil by seconds; prefer a late correct name while publishers bound their own wait.
@@ -15,9 +15,9 @@ export const MACHINE_NAME_RETRY_INTERVAL_MS = 30_000
 type MachineNameReader = () => string | undefined
 
 /** `final` marks an answer worth memoizing; a fallback is retried later. */
-export type MachineNameDetection = { name: string; final: boolean }
+type MachineNameDetection = { name: string; final: boolean }
 
-export async function detectRuntimeMachineName(
+async function detectRuntimeMachineName(
   args: {
     platform?: NodeJS.Platform
     fallback?: string

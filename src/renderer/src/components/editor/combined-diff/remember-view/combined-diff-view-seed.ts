@@ -1,5 +1,5 @@
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 import { getRetainedResolvedSnapshotEntries } from '../resolve-changes/combined-diff-git-status-signature'
 import {

@@ -24,7 +24,7 @@ export type HostQueryPersist<TData> = {
   version: number
   // Checks restored data; a record that fails it is removed, never shown.
   dataSchema: z.ZodType<TData, unknown>
-  // Drops what must never paint from disk, such as live agent attention (K1), before the write.
+  // Drops what must never paint from disk, such as live agent attention, before the write.
   strip?: (data: TData) => TData
 }
 
@@ -289,7 +289,9 @@ export function createHostQueryPersistence(
     }
     missedAtBoot.delete(query.queryHash)
     const at = query.state.dataUpdatedAt
-    if (at <= (settledAt.get(query.queryHash) ?? 0)) {
+    const settled = settledAt.get(query.queryHash) ?? 0
+    // Two writes can share a millisecond, and the later one counts; what a restore brought is on disk already.
+    if (at === 0 || at < settled || (at === settled && restored.has(query.queryHash))) {
       return
     }
     settledAt.set(query.queryHash, at)

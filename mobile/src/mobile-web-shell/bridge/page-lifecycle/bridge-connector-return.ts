@@ -8,16 +8,17 @@
  */
 import * as z from 'zod'
 import {
-  CONNECTOR_CONNECT_SOURCES,
+  CONNECTOR_TRIP_SOURCES,
   CONNECTOR_LINK_TOKEN_PATTERN,
   type ConnectorLinkDeepLink,
   type ConnectorLinkSource
-} from '../../../../../src/shared/connectors/connector-return-link-url'
+} from '#shared/connectors/connector-return-link-url'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export const BRIDGE_CONNECTOR_RETURN_FRAME = 'connectorReturn'
 export const BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY = 'connectorReturnClaim'
 
-export const BridgeConnectorReturnSourceSchema = z.enum(CONNECTOR_CONNECT_SOURCES)
+const BridgeConnectorReturnSourceSchema = z.enum(CONNECTOR_TRIP_SOURCES)
 
 export const BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS = {
   type: z.literal(BRIDGE_CONNECTOR_RETURN_FRAME),
@@ -28,13 +29,13 @@ export const BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS = {
 export const BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS = {
   type: z.literal('notify'),
   name: z.literal(BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY),
-  sources: z.array(BridgeConnectorReturnSourceSchema).max(CONNECTOR_CONNECT_SOURCES.length),
+  sources: z.array(BridgeConnectorReturnSourceSchema).max(CONNECTOR_TRIP_SOURCES.length),
   // True when re-sending held claims after repeated `init`; never steals ownership from a newer claimant.
   reassert: z.literal(true).optional()
 } as const
 
 const listeners = new Set<(link: ConnectorLinkDeepLink) => void>()
-const waitStartListeners = new Set<() => void>()
+const waitStartListeners = createListenerSet()
 let waitingCheck: (() => boolean) | null = null
 
 /** Page side: runs `listener` each time the shell forwards a connector return link. */
@@ -64,18 +65,13 @@ export function isPageConnectorReturnWaiting(): boolean {
 }
 
 /** Page side: fires when a phone-browser trip starts waiting or redeeming, to withdraw a safe swap hold. */
-export function onPageConnectorReturnWaitStart(listener: () => void): () => void {
-  waitStartListeners.add(listener)
-  return () => waitStartListeners.delete(listener)
-}
+export const onPageConnectorReturnWaitStart = waitStartListeners.subscribe
 
 export function emitPageConnectorReturnWaitStart(): void {
-  for (const listener of waitStartListeners) {
-    listener()
-  }
+  waitStartListeners.notify()
 }
 
-export type PageConnectorReturnClaims = {
+type PageConnectorReturnClaims = {
   set: (sources: readonly ConnectorLinkSource[]) => void
   reassert: () => void
   clear: () => void

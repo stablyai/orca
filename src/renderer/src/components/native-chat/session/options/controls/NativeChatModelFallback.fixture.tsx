@@ -2,7 +2,7 @@ import { NativeChatSessionOptionPickers } from './NativeChatSessionOptionPickers
 import { ProviderFrameRow } from '../../../messages/diagnostics/NativeChatProviderDetails'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
 import { MessageRow } from '../../../messages/rows/NativeChatMessageRow'
-import { projectStructuredItemToNativeChat } from '../../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { projectStructuredItemToNativeChat } from '#shared/agent-session/view/structured-agent-session-projection'
 
 const head = JSON.stringify({
   type: 'fallback',
@@ -34,7 +34,7 @@ function ModelPicker({ fallbackModel }: { fallbackModel?: string }) {
         setOption: async () => ({ snapshot: [] }),
         invokeAction: async () => ({ snapshot: [] })
       }}
-      isWorking={true}
+      isWorking
       snapshot={[
         {
           id: 'model',

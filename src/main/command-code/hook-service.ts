@@ -5,11 +5,13 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   buildManagedCommandHook,
   type HooksConfig,
   type HookDefinition
 } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { readManagedHookEventsFromJson } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
 import {
   createManagedCommandMatcher,
   removeManagedCommands
@@ -118,13 +120,7 @@ export class CommandCodeHookService {
     const missing: string[] = []
     let presentCount = 0
     for (const event of COMMAND_CODE_EVENTS) {
-      const definitions = Array.isArray(config.hooks?.[event.eventName])
-        ? config.hooks![event.eventName]!
-        : []
-      const hasCommand = definitions.some((definition) =>
-        (definition.hooks ?? []).some((hook) => hook.command === command)
-      )
-      if (hasCommand) {
+      if (readManagedHookEventsFromJson(config, [event.eventName], (c) => c === command).size > 0) {
         presentCount += 1
       } else {
         missing.push(event.eventName)
@@ -194,7 +190,7 @@ export class CommandCodeHookService {
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: false,
-        detail: err instanceof Error ? err.message : String(err)
+        detail: errorMessage(err)
       }
     }
   }

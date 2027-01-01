@@ -8,16 +8,16 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
 import { nativeChatAppearanceStyle } from '../../../appearance/native-chat-appearance-style'
 import { NativeChatStructuredSessionStatus } from '../NativeChatStructuredSessionStatus'
-import type { StructuredSessionBackgroundTasksView } from '../../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
-import type { AgentChildWorkView } from '../../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { AgentSessionSubscribeEvent } from '../../../../../../../shared/agent-session/agent-session-wire'
-import { createCommandDetailAuthority } from '../../../../../../../shared/agent-session/view/live-read/command-detail-authority'
+import type { StructuredSessionBackgroundTasksView } from '#shared/agent-session/view/structured-session-background-tasks-view'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import { createCommandDetailAuthority } from '#shared/agent-session/view/live-read/command-detail-authority'
 import {
   getOrCreateStructuredReadOwner,
   retireStructuredAgentSessionReadOwner,
   structuredReadOwnerKey
-} from '../../../session/structured/read/structured-agent-session-read-owner-registry'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 const SESSION = 'fixture-command-session'
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
@@ -70,6 +70,7 @@ function tasks(scene: Scene): StructuredSessionBackgroundTasksView {
   return {
     show: true,
     isMonitoring: true,
+    holdsWork: true,
     tasks: [],
     settledTasks: [],
     children: [view(scene)],

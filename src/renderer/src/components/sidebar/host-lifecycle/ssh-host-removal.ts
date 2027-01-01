@@ -2,7 +2,7 @@ import type { ClearSshHostWorkspacesResult } from './ssh-host-remove-workspaces'
 
 export type SshHostRemovalApi = Pick<typeof window.api.ssh, 'removeTarget' | 'checkRemoveTarget'>
 
-export type SshHostRemovalResult =
+type SshHostRemovalResult =
   | { removed: true }
   | { removed: false; failedIds: string[]; cleanupError?: string }
   /** The caller gave up while main was checking; nothing was touched. */

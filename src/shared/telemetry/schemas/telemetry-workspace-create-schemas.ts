@@ -28,7 +28,7 @@ export const WORKTREE_COUNT_BUCKETS = [
 /** Tracked index-entry buckets separate repo sizes that drive checkout cost. */
 export const REPO_FILE_COUNT_BUCKETS = ['<1k', '1k-10k', '10k-100k', '100k-500k', '500k+'] as const
 
-export const POST_CHECKOUT_HOOK_PRESENCE_VALUES = [
+const POST_CHECKOUT_HOOK_PRESENCE_VALUES = [
   'present',
   'absent',
   'custom_hooks_path',
@@ -92,7 +92,7 @@ const preparedCheckoutProperties = {
   )
 }
 
-export const TASK_FOLDER_ROOT_KINDS = ['git', 'folder'] as const
+const TASK_FOLDER_ROOT_KINDS = ['git', 'folder'] as const
 
 export const workspaceCreatedTimingProperties = {
   total_ms: durationMsSchema,
@@ -111,7 +111,7 @@ export const workspaceCreatedTimingProperties = {
 }
 
 /** `untimed` = the create failed outside every timed phase. */
-export const WORKSPACE_CREATE_FAILED_PHASE_VALUES = [...WORKTREE_CREATE_PHASES, 'untimed'] as const
+const WORKSPACE_CREATE_FAILED_PHASE_VALUES = [...WORKTREE_CREATE_PHASES, 'untimed'] as const
 
 export const workspaceCreateFailedProperties = {
   failed_phase: lazyZodSchema(() => z.enum(WORKSPACE_CREATE_FAILED_PHASE_VALUES).optional()),

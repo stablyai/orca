@@ -1,4 +1,8 @@
-import { emitPageAppInactive } from './bridge-app-inactive'
+import {
+  emitPageAppInactive,
+  hasPendingInactiveWork,
+  onPendingInactiveWork
+} from './bridge-app-inactive'
 import {
   isPageConnectorReturnWaiting,
   onPageConnectorReturnWaitStart
@@ -23,7 +27,7 @@ function unsentText(field: EditableField): string {
   return (text ?? '').trim()
 }
 
-export type PageSwapSafety = {
+type PageSwapSafety = {
   // Answers one round. When a reload waits on it, the first input or opened sheet after a safe answer calls retract
   // once, so a slow page elsewhere cannot complete the round on this page's stale yes.
   answer(requestInFlight: boolean, retract: (() => void) | null): boolean
@@ -48,7 +52,7 @@ function opensModal(records: readonly MutationRecord[]): boolean {
 // action, and no request sent before the app left (an upload, a save) still unanswered.
 // A draft is text the user typed: a page's own prefilled values (settings, an edit form) are not drafts, and React
 // keeps a controlled field's defaultValue equal to its value, so comparing the two would hide every composer.
-export function createPageSwapSafety(doc: Document): PageSwapSafety {
+function createPageSwapSafety(doc: Document): PageSwapSafety {
   // A detached search field can otherwise keep its entire sheet alive until the next resume.
   const refs = new WeakMap<EditableField, TrackedField>()
   const typed = new Map<TrackedField, string>()
@@ -64,6 +68,7 @@ export function createPageSwapSafety(doc: Document): PageSwapSafety {
   const carried = new Set<string>()
   let armed: (() => void) | null = null
   let stopWaitStart: (() => void) | null = null
+  let stopPendingWork: (() => void) | null = null
   const fire = (): void => {
     const retract = armed
     disarm()
@@ -77,6 +82,8 @@ export function createPageSwapSafety(doc: Document): PageSwapSafety {
     armed = null
     stopWaitStart?.()
     stopWaitStart = null
+    stopPendingWork?.()
+    stopPendingWork = null
     observer?.disconnect()
   }
   doc.addEventListener(
@@ -119,6 +126,7 @@ export function createPageSwapSafety(doc: Document): PageSwapSafety {
       if (safe && retract !== null) {
         armed = retract
         stopWaitStart = onPageConnectorReturnWaitStart(fire)
+        stopPendingWork = onPendingInactiveWork(fire)
         observer?.observe(doc, { subtree: true, childList: true, attributeFilter: ['aria-modal'] })
       }
       return safe
@@ -128,7 +136,7 @@ export function createPageSwapSafety(doc: Document): PageSwapSafety {
   }
 }
 
-export type BridgeAppPresence = {
+type BridgeAppPresence = {
   acceptAppInactive: () => void
   acceptAppResumed: (round: number, reloading: boolean) => void
   navigated: () => void
@@ -157,7 +165,7 @@ export function createBridgeAppPresence(args: {
         swapSafety !== null &&
         !isPageConnectorReturnWaiting() &&
         swapSafety.answer(
-          sent.some(args.hasRequest),
+          sent.some(args.hasRequest) || hasPendingInactiveWork(),
           reloading ? () => args.notifySwapSafe(false, round) : null
         )
       args.notifySwapSafe(safe, round)

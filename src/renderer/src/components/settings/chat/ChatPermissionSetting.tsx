@@ -1,15 +1,15 @@
 import { useChatPermissionSettings } from './use-chat-permission-settings'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   AGENT_CHAT_PERMISSION_MODES,
   newChatPermissionModeForSettings
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { agentChatPermissionModes } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { PERMISSION_CHOICE_AGENTS } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { agentChatPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { PERMISSION_CHOICE_AGENTS } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 import { Button } from '../../ui/button'
 import { NativeChatPermissionModePicker } from '../../native-chat/session/options/controls/NativeChatPermissionModePicker'
-import { nativeChatPermissionModeLabel } from '../../native-chat/session/options/controls/native-chat-permission-mode-labels'
+import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'

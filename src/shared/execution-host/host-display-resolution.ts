@@ -1,7 +1,7 @@
 import { hostPlatformDisplayName } from './host-platform-label'
 import { formatHostMachineLine, type HostMachine, type HostMachineKind } from './host-machine-line'
 
-export type HostDisplayResolutionInput = {
+type HostDisplayResolutionInput = {
   /** The label the caller already owns: a stored resolved name, or a desktop-local server label. */
   name: string
   machineName?: string | null

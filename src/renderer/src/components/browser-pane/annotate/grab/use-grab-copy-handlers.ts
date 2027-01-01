@@ -1,5 +1,5 @@
 import { useCallback, type MutableRefObject } from 'react'
-import type { BrowserGrabPayload } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserGrabPayload } from '#shared/browser/element-grab/browser-grab-types'
 import type { ShowGrabToast } from '../../describe-page/browser-page-types'
 import { copyGrabPayloadText } from './grab-text-copy'
 import type { GrabModeHook } from './useGrabMode'

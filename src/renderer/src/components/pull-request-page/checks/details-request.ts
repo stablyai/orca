@@ -1,11 +1,11 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { withGitHubCheckDetailsTimeout } from '@/runtime/repository-github/github-check-details-timeout'
 import { createRuntimeRpcAbortError } from '@/runtime/rpc/calls/abortable-runtime-environment-call'
-import { normalizeCheckRunDetailsLogTails } from '@/lib/source-control/checks/check-run-details-log-normalization'
+import { normalizeCheckRunDetails } from '@/lib/source-control/checks/check-run-details-normalization'
 import {
   GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE,
   isGitHubCheckDetailsTimeout
-} from '../../../../../shared/github/checks/check-details-deadline'
+} from '#shared/github/checks/check-details-deadline'
 import {
   beginGitHubChecksTabDetails,
   settleGitHubChecksTabDetails,
@@ -17,10 +17,10 @@ import {
   type GitHubRuntimeHost
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { translate } from '@/i18n/i18n'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 export function requestPullRequestCheckDetails(args: {
   canUseChecksRepoContext: boolean
@@ -54,7 +54,7 @@ export function requestPullRequestCheckDetails(args: {
   args.setChecksState((current) => beginGitHubChecksTabDetails(current, args.key, requestId))
   const detailsRequest = withGitHubCheckDetailsTimeout((signal) =>
     args.runtimeHost
-      ? callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.prCheckDetails>>>(
+      ? callRuntimeRpc(
           { kind: 'environment', environmentId: args.runtimeHost.environmentId },
           'github.prCheckDetails',
           {
@@ -83,7 +83,7 @@ export function requestPullRequestCheckDetails(args: {
   )
   void detailsRequest
     .then((rawDetails) => {
-      const details = normalizeCheckRunDetailsLogTails(rawDetails)
+      const details = normalizeCheckRunDetails(rawDetails)
       commit({
         loading: false,
         details,

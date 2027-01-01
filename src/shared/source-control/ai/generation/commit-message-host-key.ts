@@ -4,7 +4,7 @@ import {
 } from '../../../execution-host/execution-host'
 
 export const LOCAL_COMMIT_MESSAGE_HOST_KEY = 'local'
-export const UNKNOWN_COMMIT_MESSAGE_HOST_KEY = 'unknown'
+const UNKNOWN_COMMIT_MESSAGE_HOST_KEY = 'unknown'
 export const RUNTIME_COMMIT_MESSAGE_HOST_KEY_PREFIX = 'runtime:'
 
 export function getCommitMessageModelDiscoveryHostKeyForLocalRuntime(

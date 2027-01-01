@@ -1,8 +1,5 @@
 // Which server workspaces layout frames draw: a leaf, so store slices can ask without the sync graph.
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { clearPendingBrowserActivity } from './frame-drawn-browser-activity'
 import { clearPendingFrameDrawnFollowsForEnvironment } from './frame-drawn-follow-intent'
 
@@ -49,6 +46,18 @@ export function frameDrawnServerWorkspaceIds(
   environmentId: string
 ): ReadonlySet<string> | undefined {
   return frameDrawnWorktreeIdsByEnvironment.get(environmentId)
+}
+
+/** Drawn from this server's frames now; tabs only this computer holds can keep its groups alone. */
+export function drawsServerWorkspaceFrames(
+  groupsByWorktree: Readonly<Record<string, unknown>> | undefined,
+  environmentId: string,
+  worktreeId: string
+): boolean {
+  return (
+    groupsByWorktree?.[worktreeId] !== undefined &&
+    frameDrawnWorktreeIdsByEnvironment.get(environmentId)?.has(worktreeId) === true
+  )
 }
 
 export function isFrameDrawnServerWorkspace(environmentId: string, worktreeId: string): boolean {

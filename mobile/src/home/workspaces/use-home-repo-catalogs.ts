@@ -8,7 +8,7 @@ import {
   hostRepoCatalogQuery,
   type HostRepoCatalog
 } from '../../host-screen/catalog/host-list-queries'
-import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { SectionRepo } from '../../worktree/workspace-list/workspace-list-types'
 
 export function homeRepoKey(computer: string, repoId: string): string {
@@ -33,7 +33,7 @@ export function catalogRepos(
 }
 
 export function useHomeRepoCatalogs(
-  targets: readonly { hostId: string; client: RpcClient }[],
+  targets: readonly { hostId: string; client: RpcClient | null }[],
   active: boolean
 ) {
   const queries = useMemo(
@@ -53,13 +53,7 @@ export function useHomeRepoCatalogs(
   const combine = useCallback(
     (results: QueryObserverResult<HostRepoCatalog>[]) =>
       Object.fromEntries(
-        targets.map(({ hostId }, i) => [
-          hostId,
-          {
-            catalog: results[i]?.data?.catalog ?? null,
-            pending: results[i]?.isPending === true
-          }
-        ])
+        targets.map(({ hostId }, i) => [hostId, { catalog: results[i]?.data?.catalog ?? null }])
       ),
     [targets]
   )

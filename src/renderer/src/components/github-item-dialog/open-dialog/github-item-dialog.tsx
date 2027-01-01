@@ -1,5 +1,5 @@
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
-import { GitHubWorkItemTargetContext } from '../load-item-details/github-work-item-target-context'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
+import { GitHubWorkItemTargetContext } from '@/lib/work-items/github/github-work-item-target-context'
 import React, { useCallback, useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -9,7 +9,7 @@ import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation
 import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { translate } from '@/i18n/i18n'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitHubItemDialogProps } from '../load-item-details/github-item-dialog-types'
 import { GitHubItemDialogIssueBody } from './github-item-dialog-issue-body'
 import { GitHubItemDialogIssueHeader } from './github-item-dialog-issue-header'
@@ -17,6 +17,11 @@ import { GitHubItemDialogPRHeader } from './github-item-dialog-pr-header'
 import { GitHubItemDialogPRTabs } from './github-item-dialog-pr-tabs'
 import { GHEditSection } from '../edit-item-fields/gh-edit-section'
 import { useGitHubWorkItemDetails } from '../load-item-details/use-github-work-item-details'
+import {
+  FailedDetailsRereadContext,
+  FailedDetailsRereadNotice,
+  useFailedDetailsReread
+} from '../load-item-details/failed-details-reread'
 import { WorkItemDetailsErrorPane } from '../load-item-details/work-item-details-error-pane'
 import { useGitHubItemDialogLinkCopy } from './use-github-item-dialog-link-copy'
 
@@ -137,6 +142,7 @@ function GitHubItemDialogItem({
   const { linkCopied, setLinkCopyButtonRef, handleCopyWorkItemLink } =
     useGitHubItemDialogLinkCopy(workItem)
 
+  const reread = useFailedDetailsReread(detailsCacheKey)
   const resolvedWorkItemState = details?.item.state ?? workItemState
   // Why: the opening list row can be stale; the detail payload has authoritative state, so refresh the local edit UI from it.
   useEffect(() => {
@@ -293,6 +299,14 @@ function GitHubItemDialogItem({
           />
         )}
       </div>
+
+      {!error && !isIssuePage ? (
+        <FailedDetailsRereadNotice
+          reread={reread}
+          className="border-t px-4 py-1.5"
+          onRetry={retryStartingWsl}
+        />
+      ) : null}
     </div>
   ) : null
 
@@ -302,7 +316,9 @@ function GitHubItemDialogItem({
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-md border border-border/50 bg-background shadow-sm"
     >
       <GitHubWorkItemTargetContext.Provider value={targetContext}>
-        {content}
+        <FailedDetailsRereadContext.Provider value={reread}>
+          {content}
+        </FailedDetailsRereadContext.Provider>
       </GitHubWorkItemTargetContext.Provider>
     </div>
   )

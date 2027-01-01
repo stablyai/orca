@@ -8,7 +8,7 @@
  */
 import { win32 } from 'node:path'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   buildProjectRuntimeGitRoutes,
   type ProjectRuntimeGitRouterStore,
@@ -19,7 +19,10 @@ import {
   setLocalGitRuntimeRouter,
   type LocalGitRuntimeRouter
 } from '../../git/command-runner/host-routing/local-git-runtime-route'
-import { isWslDistroRunningForBackgroundWork } from '../../wsl/discovery/wsl-background-distro-gate'
+import {
+  isWslDistroRunningForBackgroundWork,
+  wasWslDistroMayHaveStoppedSince
+} from '../../wsl/discovery/wsl-background-distro-gate'
 import {
   onWslHostsNewWorkChanged,
   wslHostsGateOpen,
@@ -35,7 +38,7 @@ import {
 export type { ProjectRuntimeGitRouterStore }
 
 /** The `.git` entry at or above a folder: a main checkout's directory or a worktree's link file. */
-export type DotGitReader = (folder: string) => { root: string; gitdir: string | null } | null
+type DotGitReader = (folder: string) => { root: string; gitdir: string | null } | null
 
 export type ProjectRuntimeGitRouterFs = {
   readDotGit: DotGitReader
@@ -45,7 +48,7 @@ export type ProjectRuntimeGitRouterFs = {
   automountRoots: () => readonly string[]
 }
 
-export type ProjectRuntimeGitRouter = LocalGitRuntimeRouter & {
+type ProjectRuntimeGitRouter = LocalGitRuntimeRouter & {
   /** Drops the table and every traced folder; the next lookup rebuilds from the store. */
   invalidate: () => void
   /** The distros the projects' Git runs in. */
@@ -220,7 +223,7 @@ const ROUTE_DOMAINS: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Ships with WSL hosts (D1c): until then a WSL-runtime `C:\` project keeps today's mix, because
+ * Ships with WSL hosts: until then a WSL-runtime `C:\` project keeps today's mix, because
  * routing all of its Git through WSL is ~300x slower there before it can switch to Git for Windows.
  */
 export function installProjectRuntimeGitRouter(
@@ -234,11 +237,18 @@ export function installProjectRuntimeGitRouter(
     return
   }
   const router = createProjectRuntimeGitRouter(store)
-  // Stage 1 is opt-in: with the WSL hosts setting off, Git runs exactly as before D1c.
+  // Stage 1 is opt-in: with the WSL hosts setting off, Git runs exactly as without this router.
   const optedIn = (): boolean => wslHostsOptedIn(store.getSettings())
   const applyOptIn = (): void => {
     setLocalGitRuntimeRouter(optedIn() ? router : null)
-    setBackgroundWslGitGate(optedIn() ? isWslDistroRunningForBackgroundWork : null)
+    setBackgroundWslGitGate(
+      optedIn()
+        ? {
+            isRunning: isWslDistroRunningForBackgroundWork,
+            mayHaveStoppedSince: wasWslDistroMayHaveStoppedSince
+          }
+        : null
+    )
   }
   applyOptIn()
   // A block learned this run uninstalls both at once, as turning the setting off does.

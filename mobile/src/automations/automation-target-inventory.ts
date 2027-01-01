@@ -3,21 +3,18 @@ import {
   AUTOMATION_AGENT_VERIFICATION_UNAVAILABLE,
   AutomationDraftValidationError
 } from './automation-error'
-import { getRepoMainWorktreeId } from '../../../src/shared/worktree/id'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+import { getRepoMainWorktreeId } from '#shared/worktree/id'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   createRepoRowExecutionHostLookup,
   resolveWorktreeExecutionHost
-} from '../../../src/shared/execution-host/worktree-execution-host-resolution'
-import type { AutomationDestination } from '../../../src/shared/automations/ownership/automation-owner-precondition'
-import { buildWorkspaceRunContext } from '../../../src/shared/work-items/task-source-context'
+} from '#shared/execution-host/worktree-execution-host-resolution'
+import type { AutomationDestination } from '#shared/automations/ownership/automation-owner-precondition'
+import { buildWorkspaceRunContext } from '#shared/work-items/task-source-context'
 import {
   PREFLIGHT_HOST_QUALIFIED_RUNTIME_CAPABILITY,
   PREFLIGHT_WORKSPACE_SCOPED_RUNTIME_CAPABILITY
-} from '../../../src/shared/remote-runtime/protocol/preflight-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
 import { readHostStatusReply } from '../query/host-status-query'
 import { newTabRepoListRead } from '../session/agent-launch/mobile-runtime-repo-operations'
@@ -52,10 +49,10 @@ export const automationRepoSchema = z.object({
 
 export async function loadAutomationTargets(client: RpcClient, limit = 200) {
   const [projects, setups, catalog, repos, ssh] = await Promise.all([
-    automationProjectsRead.request(client),
+    automationProjectsRead.request(client, { deferInlineIcons: true }),
     automationSetupsRead.request(client),
     automationWorkspacesRead.request(client, { limit }),
-    newTabRepoListRead.request(client),
+    newTabRepoListRead.request(client, { deferInlineIcons: true }),
     automationSshTargetsRead.request(client)
   ])
   const workspaceReply = automationWorkspacesRead.interpret(catalog)

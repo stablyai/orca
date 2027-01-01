@@ -5,7 +5,7 @@ import type { NativeChatTextBlock } from '../../native-chat-types'
 export const CODEX_MODEL_REROUTE_FRAME_KIND = 'notification:model/rerouted'
 export const CODEX_MODEL_REROUTE_COPY = 'Codex switched models: {{from}} → {{to}}.'
 
-export type CodexModelReroute = { from: string; to: string }
+type CodexModelReroute = { from: string; to: string }
 
 function modelOf(value: unknown): string | null {
   const model = typeof value === 'string' ? value.trim() : ''

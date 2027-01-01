@@ -5,11 +5,11 @@ import { runInNewContext } from 'node:vm'
 import {
   PLUGIN_FRAME_IPC_CHANNEL,
   PLUGIN_FRAME_TRANSPORT_GLOBAL
-} from '../../../shared/plugins/frames/plugin-frame-guest'
+} from '#shared/plugins/frames/plugin-frame-guest'
+import { parsePluginDeclarativeRender } from '#shared/plugins/declarative/plugin-declarative-messages'
 import {
   createPluginFrameGestureTracker,
-  createPluginFrameSendBudget,
-  measurePluginFrameMessageBytes
+  createPluginFrameSendBudget
 } from './plugin-frame-guest-send-budget'
 
 type Transport = { send: (message: unknown) => void; subscribe: (fn: (m: unknown) => void) => void }
@@ -80,19 +80,45 @@ describe('plugin frame guest preload', () => {
   })
 })
 
-describe('isolated-world send budget', () => {
-  it('measures UTF-8 like the host, and keeps big payloads to saves and edits', () => {
-    expect(measurePluginFrameMessageBytes('abc', 1000)).toBe(3)
-    expect(measurePluginFrameMessageBytes('é', 1000)).toBe(2)
-    const admit = createPluginFrameSendBudget()
-    const big = 'x'.repeat(30 * 1024 * 1024)
-    expect(admit({ kind: 'req', method: 'editor.applyEdit', params: { text: big } })).toBeNull()
-    expect(admit({ kind: 'req', method: 'files.saveAs', params: { data: big } })).toBeNull()
-    expect(admit({ kind: 'req', method: 'notifications.show', params: { title: big } })).toEqual({
-      code: 'too_large'
-    })
+describe('oversized components panel render', () => {
+  const render = (revision: number, children: number) => ({
+    orca: 1,
+    kind: 'evt',
+    event: 'ui.render',
+    payload: {
+      document: 'doc',
+      revision,
+      tree: {
+        type: 'Stack',
+        children: Array.from({ length: children }, () => ({ type: 'Text', children: ['x'] }))
+      }
+    }
   })
 
+  it('reaches the host as a refused render, and leaves other traffic alone', () => {
+    const guest = runPreload(true)
+    const { send } = guest.transport()
+    const sent = () => guest.sendToHost.mock.calls.map((call) => call[1])
+
+    send(render(1, 20_000))
+    expect(sent()).toHaveLength(1)
+    expect(parsePluginDeclarativeRender(sent()[0].payload)).toMatchObject({
+      ok: false,
+      document: 'doc',
+      revision: 1
+    })
+
+    send(render(2, 200))
+    expect(sent()[1]).toEqual(render(2, 200))
+    expect(parsePluginDeclarativeRender(sent()[1].payload)).toMatchObject({ ok: true, revision: 2 })
+
+    send({ orca: 1, kind: 'evt', event: 'ui.persist', payload: { big: 'x'.repeat(700_000) } })
+    send({ ...render(3, 1), payload: { ...render(3, 1).payload, document: 'x'.repeat(700_000) } })
+    expect(sent()).toHaveLength(2)
+  })
+})
+
+describe('isolated-world send budget', () => {
   it('refuses floods with a retry hint', () => {
     let clock = 0
     const admit = createPluginFrameSendBudget(() => clock, {

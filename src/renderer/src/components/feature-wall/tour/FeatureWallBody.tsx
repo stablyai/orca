@@ -1,14 +1,12 @@
 import type { JSX } from 'react'
-import type { FeatureWallWorkflow } from '../../../../../shared/feature-education/explore/feature-wall-workflows'
-import type { FeatureWallOpenSourceTelemetry } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { AgentsStep } from '../../../../../shared/feature-education/explore/agents-orchestration-steps'
-import type { WorkbenchStep } from '../../../../../shared/feature-education/explore/workbench-steps'
-import type { ReviewStep } from '../../../../../shared/feature-education/explore/review-steps'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { FeatureWallWorkflow } from '#shared/feature-education/explore/feature-wall-workflows'
+import type { FeatureWallOpenSourceTelemetry } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { AgentsStep } from '#shared/feature-education/explore/agents-orchestration-steps'
+import type { WorkbenchStep } from '#shared/feature-education/explore/workbench-steps'
+import type { ReviewStep } from '#shared/feature-education/explore/review-steps'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { InstalledAgentSkillState } from '@/hooks/skills/discovery/useInstalledAgentSkills'
 import { cn } from '@/lib/class-names'
-import { PreviewMedia, RelatedFeatures } from './FeatureWallPreview'
-import { getLocalizedFeatureWallWorkflowCopy } from './feature-wall-tour-localized-copy'
 import { TasksAnimatedVisual } from '../task-storyboard/TasksAnimatedVisual'
 import { WorkspacesAnimatedVisual } from '../workspace-storyboard/WorkspacesAnimatedVisual'
 import { WorkbenchAnimatedVisual } from '../workbench-storyboard/WorkbenchAnimatedVisual'
@@ -23,12 +21,22 @@ import { UsageAccountsCard } from '../agents-orchestration/UsageAccountsCard'
 import { AiCommitPrSettingsCard } from '../commit-pr-settings/AiCommitPrSettingsCard'
 import { KeepAwakeCard } from './KeepAwakeCard'
 import { useTranslate } from '@/i18n/use-translate'
+import { getFeatureWallTourPageLayout, type FeatureWallTourPage } from './feature-wall-tour-page'
 
-export function FeatureWallBody(props: {
+// The agents visual lays its pages out by pixel size, matching the stage it stands in.
+const AGENTS_PANEL_SIZES = {
+  statuses: { widthPx: 420, heightPx: 250 },
+  orchestration: { widthPx: 520, heightPx: 392 },
+  usage: { widthPx: 400, heightPx: 392 }
+}
+const ONBOARDING_AGENTS_PANEL_SIZES = {
+  statuses: { widthPx: 420, heightPx: 200 },
+  orchestration: { widthPx: 440, heightPx: 240 },
+  usage: { widthPx: 360, heightPx: 320 }
+}
+
+type FeatureWallBodyProps = {
   selected: FeatureWallWorkflow
-  posterUrl: string | null
-  gifUrl: string | null
-  showGif: boolean
   prefersReducedMotion: boolean
   source: FeatureWallOpenSourceTelemetry
   agentsActiveStep: AgentsStep | null
@@ -39,236 +47,149 @@ export function FeatureWallBody(props: {
   onUsageAccountStateChange: () => void | Promise<void>
   settings: GlobalSettings | null
   updateSettings: (updates: Partial<GlobalSettings>) => void
-}): JSX.Element {
-  const t = useTranslate()
-  const {
-    selected,
-    posterUrl,
-    gifUrl,
-    showGif,
-    prefersReducedMotion,
-    source,
-    agentsActiveStep,
-    workbenchActiveStep,
-    reviewActiveStep,
-    orchestrationSkill,
-    browserUseSkill,
-    onUsageAccountStateChange
-  } = props
-  const isWorkspaces = selected.id === 'workspaces'
-  const isTasks = selected.id === 'tasks'
-  const isAgents = selected.id === 'agents-orchestration'
-  const isWorkbench = selected.id === 'workbench'
-  const isReview = selected.id === 'review'
-  const isAgentsUsage = isAgents && agentsActiveStep?.id === 'usage'
-  const isAgentsStatuses = isAgents && agentsActiveStep?.id === 'statuses'
-  const isAgentsOrchestration = isAgents && agentsActiveStep?.id === 'orchestration'
-  const isWorkbenchEditor = isWorkbench && workbenchActiveStep?.id === 'editor'
-  const isWorkbenchBrowser = isWorkbench && workbenchActiveStep?.id === 'browser'
-  const isReviewPrView = isReview && reviewActiveStep?.id === 'pr-view'
-  const isReviewShip = isReview && reviewActiveStep?.id === 'ship'
-  const hasAnimatedVisual = isWorkspaces || isTasks || isAgents || isWorkbench || isReview
-  const isOnboardingUsage = isAgentsUsage && source === 'onboarding'
-  const isOnboardingStatuses = isAgentsStatuses && source === 'onboarding'
-  const isOnboardingWorkbenchBrowser = isWorkbenchBrowser && source === 'onboarding'
-  const isReviewSettingStep = isReviewPrView || isReviewShip
-  const isOnboardingOrchestration = isAgentsOrchestration && source === 'onboarding'
-  const orchestrationVisualWidthPx = isOnboardingOrchestration ? 440 : 520
-  const orchestrationVisualHeightPx = isOnboardingOrchestration ? 240 : 392
-  const animatedVisualWidth = isWorkspaces
-    ? 'w-[440px]'
-    : isWorkbenchEditor
-      ? 'w-[600px]'
-      : isWorkbenchBrowser
-        ? isOnboardingWorkbenchBrowser
-          ? 'w-[460px]'
-          : 'w-[480px]'
-        : isWorkbench
-          ? 'w-[560px]'
-          : isReview
-            ? 'w-[480px]'
-            : isAgentsUsage
-              ? isOnboardingUsage
-                ? 'w-[360px]'
-                : 'w-[400px]'
-              : isAgentsStatuses
-                ? 'w-[420px]'
-                : isAgentsOrchestration
-                  ? isOnboardingOrchestration
-                    ? 'w-[440px]'
-                    : 'w-[520px]'
-                  : 'w-[520px]'
-  const settingWidth = isTasks
-    ? 'max-w-[760px]'
-    : isAgentsUsage
-      ? isOnboardingUsage
-        ? 'max-w-[400px]'
-        : 'max-w-[440px]'
-      : isAgentsStatuses
-        ? isOnboardingStatuses
-          ? 'max-w-[360px]'
-          : 'max-w-[520px]'
-        : isAgentsOrchestration
-          ? isOnboardingOrchestration
-            ? 'max-w-[360px]'
-            : 'max-w-[400px]'
-          : isReviewSettingStep
-            ? 'max-w-[420px]'
-            : isWorkbenchBrowser
-              ? isOnboardingWorkbenchBrowser
-                ? 'max-w-[340px]'
-                : 'max-w-[400px]'
-              : 'max-w-[480px]'
-  const settingContent = isTasks ? (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-      <LinearRow compact />
-      <GitHubRow compact />
-    </div>
-  ) : isAgentsStatuses && props.settings ? (
-    <KeepAwakeCard settings={props.settings} updateSettings={props.updateSettings} />
-  ) : isAgentsUsage ? (
-    <UsageAccountsCard onAccountStateChange={onUsageAccountStateChange} />
-  ) : isAgentsOrchestration ? (
-    <OrchestrationSetupCard compact skill={orchestrationSkill} />
-  ) : isWorkbenchBrowser ? (
-    <BrowserUseSkillSetupCard compact skill={browserUseSkill} />
-  ) : isReviewPrView ? (
-    <GitHubRow compact />
-  ) : isReviewShip ? (
-    <AiCommitPrSettingsCard />
-  ) : null
-  const shouldUseOnboardingTourZones =
-    source === 'onboarding' && hasAnimatedVisual && Boolean(settingContent)
-  const shouldStickSetupToBottom = shouldUseOnboardingTourZones
-  // Reserve a stable stage so expanding visuals cannot move setup controls.
-  const visualStageHeight = isTasks
-    ? 'h-[288px]'
-    : isWorkbenchEditor
-      ? 'h-[390px]'
-      : isWorkbenchBrowser
-        ? 'h-[270px]'
-        : isWorkbench
-          ? 'h-[340px]'
-          : isReview
-            ? 'h-[416px]'
-            : isAgentsOrchestration
-              ? isOnboardingOrchestration
-                ? 'h-[240px]'
-                : 'h-[392px]'
-              : isAgentsStatuses
-                ? isOnboardingStatuses
-                  ? 'h-[200px]'
-                  : 'h-[250px]'
-                : isAgentsUsage
-                  ? isOnboardingUsage
-                    ? 'h-[320px]'
-                    : 'h-[392px]'
-                  : 'h-[330px]'
-  const animatedVisual = isWorkspaces ? (
-    <WorkspacesAnimatedVisual reducedMotion={prefersReducedMotion} />
-  ) : isTasks ? (
-    <TasksAnimatedVisual reducedMotion={prefersReducedMotion} />
-  ) : isReview && reviewActiveStep ? (
-    <ReviewAnimatedVisual reducedMotion={prefersReducedMotion} activeStepId={reviewActiveStep.id} />
-  ) : isWorkbench ? (
-    workbenchActiveStep?.id === 'editor' ? (
-      <EditorAnimatedVisual reducedMotion={prefersReducedMotion} />
-    ) : isWorkbenchBrowser ? (
-      <BrowserAnimatedVisual reducedMotion={prefersReducedMotion} />
-    ) : (
-      <WorkbenchAnimatedVisual reducedMotion={prefersReducedMotion} />
-    )
-  ) : isAgentsOrchestration && agentsActiveStep ? (
-    <AgentsOrchestrationVisual
-      reducedMotion={prefersReducedMotion}
-      activeStepId={agentsActiveStep.id}
-      widthPx={orchestrationVisualWidthPx}
-      heightPx={orchestrationVisualHeightPx}
-    />
-  ) : agentsActiveStep ? (
-    <AgentsOrchestrationVisual
-      reducedMotion={prefersReducedMotion}
-      activeStepId={agentsActiveStep.id}
-      widthPx={isAgentsUsage ? (isOnboardingUsage ? 360 : 400) : isAgentsStatuses ? 420 : undefined}
-      heightPx={
-        isAgentsUsage
-          ? isOnboardingUsage
-            ? 320
-            : undefined
-          : isAgentsStatuses
-            ? isOnboardingStatuses
-              ? 200
-              : 250
-            : undefined
-      }
-    />
-  ) : null
-  const animatedVisualNode = (
-    <div className={cn('flex w-full items-start justify-center', visualStageHeight)}>
-      <div
-        className={cn(
-          'max-w-full',
-          animatedVisualWidth,
-          isAgentsOrchestration && !isOnboardingOrchestration ? 'translate-x-6' : null
-        )}
-      >
-        {animatedVisual}
-      </div>
-    </div>
-  )
-  const previewVisualNode = shouldUseOnboardingTourZones ? (
-    <TourZone className="items-center">{animatedVisualNode}</TourZone>
-  ) : (
-    animatedVisualNode
-  )
+}
 
+export function FeatureWallBody(props: FeatureWallBodyProps): JSX.Element {
+  const page = getTourPage(props)
   return (
     <div className="flex min-h-full flex-col gap-4 px-8 pb-0 pt-1">
-      <div
-        className={cn(
-          'grid grid-cols-1 items-start gap-7',
-          hasAnimatedVisual ? 'justify-items-center' : 'lg:grid-cols-[minmax(0,1fr)_320px]'
-        )}
-      >
-        {!hasAnimatedVisual ? (
-          <PreviewMedia
-            key={selected.id}
-            posterUrl={posterUrl}
-            gifUrl={gifUrl}
-            showGif={showGif}
-            workflowTitle={getLocalizedFeatureWallWorkflowCopy(selected.id).title}
-          />
-        ) : null}
+      {page ? <TourPage {...props} page={page} /> : null}
+    </div>
+  )
+}
 
-        {hasAnimatedVisual ? (
-          previewVisualNode
+/** Null when a workflow with steps has none selected. */
+function getTourPage(props: FeatureWallBodyProps): FeatureWallTourPage | null {
+  switch (props.selected.id) {
+    case 'agents-orchestration':
+      return props.agentsActiveStep?.id ?? null
+    case 'workbench':
+      return props.workbenchActiveStep?.id ?? null
+    case 'review':
+      return props.reviewActiveStep?.id ?? null
+    case 'workspaces':
+    case 'tasks':
+      return props.selected.id
+  }
+}
+
+function TourPage(props: FeatureWallBodyProps & { page: FeatureWallTourPage }): JSX.Element {
+  const { page, prefersReducedMotion } = props
+  const onboarding = props.source === 'onboarding'
+  const layout = getFeatureWallTourPageLayout(page, onboarding)
+  const setupControls = getSetupControls(page, props)
+  const stage = (
+    <div className={cn('flex w-full items-start justify-center', layout.stageHeight)}>
+      <div className={cn('max-w-full', layout.visualClassName)}>
+        <TourVisual page={page} onboarding={onboarding} reducedMotion={prefersReducedMotion} />
+      </div>
+    </div>
+  )
+  return (
+    <>
+      <div className="grid grid-cols-1 items-start gap-7 justify-items-center">
+        {onboarding && setupControls ? (
+          <TourZone className="items-center">{stage}</TourZone>
         ) : (
-          <aside className="flex flex-col gap-5">
-            {selected.relatedTileIds.length > 0 ? (
-              <RelatedFeatures workflow={selected} source={source} />
-            ) : null}
-          </aside>
+          stage
         )}
       </div>
-      {settingContent && shouldStickSetupToBottom ? (
-        <div className="sticky bottom-0 z-10 -mx-8 mt-auto border-t border-border bg-card/95 px-8 py-3 backdrop-blur supports-[backdrop-filter]:bg-card/85">
-          <TourZone
-            className={cn(
-              'scrollbar-sleek mx-auto max-h-[220px] w-full gap-2 overflow-y-auto',
-              settingWidth
-            )}
-          >
-            <>
-              <div className="text-center text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-                {t('auto.components.feature.wall.FeatureWallBody.25ec5356d6', 'Setup')}
-              </div>
-              {settingContent}
-            </>
-          </TourZone>
+      {!setupControls ? null : onboarding ? (
+        <StickySetup width={layout.setupWidth}>{setupControls}</StickySetup>
+      ) : (
+        <TourZone className={cn('mx-auto w-full', layout.setupWidth)}>{setupControls}</TourZone>
+      )}
+    </>
+  )
+}
+
+function TourVisual(props: {
+  page: FeatureWallTourPage
+  onboarding: boolean
+  reducedMotion: boolean
+}): JSX.Element {
+  const { page, onboarding, reducedMotion } = props
+  switch (page) {
+    case 'workspaces':
+      return <WorkspacesAnimatedVisual reducedMotion={reducedMotion} />
+    case 'tasks':
+      return <TasksAnimatedVisual reducedMotion={reducedMotion} />
+    case 'terminal':
+      return <WorkbenchAnimatedVisual reducedMotion={reducedMotion} />
+    case 'editor':
+      return <EditorAnimatedVisual reducedMotion={reducedMotion} />
+    case 'browser':
+      return <BrowserAnimatedVisual reducedMotion={reducedMotion} />
+    case 'notes':
+    case 'pr-view':
+    case 'ship':
+      return <ReviewAnimatedVisual reducedMotion={reducedMotion} activeStepId={page} />
+    case 'statuses':
+    case 'usage':
+    case 'orchestration':
+      return (
+        <AgentsOrchestrationVisual
+          reducedMotion={reducedMotion}
+          activeStepId={page}
+          {...(onboarding ? ONBOARDING_AGENTS_PANEL_SIZES : AGENTS_PANEL_SIZES)[page]}
+        />
+      )
+  }
+}
+
+/** The controls that let someone set up what the page shows. */
+function getSetupControls(
+  page: FeatureWallTourPage,
+  props: FeatureWallBodyProps
+): JSX.Element | null {
+  switch (page) {
+    case 'tasks':
+      return (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <LinearRow compact />
+          <GitHubRow compact />
         </div>
-      ) : settingContent ? (
-        <TourZone className={cn('mx-auto w-full', settingWidth)}>{settingContent}</TourZone>
-      ) : null}
+      )
+    case 'statuses':
+      return props.settings ? (
+        <KeepAwakeCard settings={props.settings} updateSettings={props.updateSettings} />
+      ) : null
+    case 'usage':
+      return <UsageAccountsCard onAccountStateChange={props.onUsageAccountStateChange} />
+    case 'orchestration':
+      return <OrchestrationSetupCard compact skill={props.orchestrationSkill} />
+    case 'browser':
+      return <BrowserUseSkillSetupCard compact skill={props.browserUseSkill} />
+    case 'pr-view':
+      return <GitHubRow compact />
+    case 'ship':
+      return <AiCommitPrSettingsCard />
+    case 'workspaces':
+    case 'terminal':
+    case 'editor':
+    case 'notes':
+      return null
+  }
+}
+
+/** Onboarding keeps the setup controls in view below a scrolling page. */
+function StickySetup(props: { width: string | undefined; children: JSX.Element }): JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="sticky bottom-0 z-10 -mx-8 mt-auto border-t border-border bg-card/95 px-8 py-3 backdrop-blur supports-[backdrop-filter]:bg-card/85">
+      <TourZone
+        className={cn(
+          'scrollbar-sleek mx-auto max-h-[220px] w-full gap-2 overflow-y-auto',
+          props.width
+        )}
+      >
+        <>
+          <div className="text-center text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+            {t('auto.components.feature.wall.FeatureWallBody.25ec5356d6', 'Setup')}
+          </div>
+          {props.children}
+        </>
+      </TourZone>
     </div>
   )
 }

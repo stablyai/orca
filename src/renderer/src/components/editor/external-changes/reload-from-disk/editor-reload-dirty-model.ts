@@ -2,8 +2,8 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
-import { ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT } from '../../autosave/editor-autosave'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
+import { ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import {
   editorModelSiblingTabs,
   isEditorModelDirty
@@ -15,8 +15,8 @@ import {
   watchEditorConflictReports
 } from '../editor-conflict-report-count'
 import { joinPath } from '@/lib/path'
-import { isRuntimePathAbsolute } from '../../../../../../shared/file-access/cross-platform-path'
-import { getRecentSelfWrite } from '../editor-self-write-registry'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
+import { getRecentSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
 import {
   modelBaseline,
   readDisk,
@@ -25,7 +25,7 @@ import {
   type EditorReloadDeps,
   type EditorReloadOutcome
 } from './editor-reload-tab-state'
-import { flushEditorFrames } from '../../save/flush/editor-pending-flush'
+import { flushEditorFrames } from '@/store/slices/editor/buffers/editor-pending-flush'
 
 // A dirty model is never reloaded: a differing disk raises the conflict banner instead.
 

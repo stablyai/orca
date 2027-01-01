@@ -35,7 +35,7 @@ export function isStackedReviewFailureReason(
 }
 
 /** English wire text; `base`/`head` fill their slots in one pass so branch names stay verbatim. */
-export function stackedReviewFailureText(
+function stackedReviewFailureText(
   reason: StackedReviewFailureReason,
   refs: { base?: string; head?: string } = {}
 ): string {

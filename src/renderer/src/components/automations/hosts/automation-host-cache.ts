@@ -1,11 +1,11 @@
 /** Commit only while request, authority-catalog and connection generations match. This rejects stale answers after re-pair, re-registration or host changes; removal tombstones advance the same catalog fence. */
 
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
+import { hostStableKey } from '#shared/automations/ownership/automation-owner-key'
 import type {
   StableAutomationAuthorityRef,
   StableAutomationCatalogRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
+} from '#shared/automations/ownership/automation-owner-ref'
 import { automationAuthorityCatalogKey } from './automation-host-catalog-types'
 import { getAuthorityCatalogGeneration } from './automation-host-catalog-generation'
 import {
@@ -18,15 +18,15 @@ import {
   type AutomationHostRow
 } from './automation-host-cache-types'
 
-export type AutomationHostCacheFreshness = 'missing' | 'fresh' | 'stale'
+type AutomationHostCacheFreshness = 'missing' | 'fresh' | 'stale'
 
-export type AutomationHostCommitInput = {
+type AutomationHostCommitInput = {
   rows: readonly AutomationHostRow[]
   /** Authoritative orphan count when the response carried one. */
   orphanCount?: number | null
 }
 
-export type AutomationHostCacheOptions = {
+type AutomationHostCacheOptions = {
   now?: () => number
   ttlMs?: number
   retiredLimit?: number
@@ -188,7 +188,13 @@ export function createAutomationHostCache(
         record.request = request
       }
     },
-    pendingRequest: (ref) => records.get(hostStableKey(ref))?.request ?? null,
+    pendingRequest: (ref) => {
+      const record = records.get(hostStableKey(ref))
+      // Why: after a membership change the answer cannot commit, so the entry has to be asked again.
+      return record?.catalogGeneration === catalogGenerationOf(ref.authority)
+        ? record.request
+        : null
+    },
     abandonRequest: (fence) => {
       const record = records.get(fence.stableKey)
       if (!record || record.requestGeneration !== fence.requestGeneration) {
@@ -206,7 +212,12 @@ export function createAutomationHostCache(
         record.attempt = 0
         record.error = null
         if (input.orphanCount !== undefined && input.orphanCount !== null) {
-          record.orphanCount = input.orphanCount
+          // Why: the count is the authority's; an older one left on a sibling would revive the evicted orphan entry.
+          for (const entry of records.values()) {
+            if (entry.authorityKey === record.authorityKey) {
+              entry.orphanCount = input.orphanCount
+            }
+          }
         }
       }),
     // Why: a failed refresh keeps the last good rows readable and records the error beside them.

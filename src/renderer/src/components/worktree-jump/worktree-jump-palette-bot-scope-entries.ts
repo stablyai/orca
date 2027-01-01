@@ -50,7 +50,7 @@ export function useWorktreeJumpPaletteBotScopeEntries({
 }
 
 /** The list while showing only bots: the Bots section, why it is empty, and the way back to everything. */
-export function buildBotScopeEntries({
+function buildBotScopeEntries({
   visibleExtraSections,
   botCatalogSize,
   query,

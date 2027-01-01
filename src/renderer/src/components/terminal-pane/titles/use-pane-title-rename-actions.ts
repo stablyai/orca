@@ -1,44 +1,30 @@
-import { useCallback, useEffect } from 'react'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import { useCallback, useEffect, useEffectEvent } from 'react'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function usePaneTitleRenameActions({
-  renamingPaneId,
-  renameSubmittedRef,
-  renamePrefillRef,
-  renameValue,
-  paneTitlesRef,
-  removePaneTitle,
-  closeRenameSession,
-  setRenamingPaneId,
-  changePaneTitle,
-  renameBlurCommitEnabledRef,
-  renameUserRequestedBlurCommitRef,
-  renameRefocusFrameRef,
-  renameSessionIdRef,
-  renameInputRef,
-  renameFocusFrameRef,
-  renameEnableBlurFrameRef,
-  cancelPendingRenameFrames
-}: Pick<
-  TerminalPaneCloseController,
-  | 'renamingPaneId'
-  | 'renameSubmittedRef'
-  | 'renamePrefillRef'
-  | 'renameValue'
-  | 'paneTitlesRef'
-  | 'removePaneTitle'
-  | 'closeRenameSession'
-  | 'setRenamingPaneId'
-  | 'changePaneTitle'
-  | 'renameBlurCommitEnabledRef'
-  | 'renameUserRequestedBlurCommitRef'
-  | 'renameRefocusFrameRef'
-  | 'renameSessionIdRef'
-  | 'renameInputRef'
-  | 'renameFocusFrameRef'
-  | 'renameEnableBlurFrameRef'
-  | 'cancelPendingRenameFrames'
->) {
+  titles,
+  rename,
+  titleActions,
+  tabSurface
+}: Pick<TerminalPaneGroups, 'titles' | 'rename' | 'titleActions' | 'tabSurface'>) {
+  const { paneTitlesRef } = titles
+  const {
+    renamingPaneId,
+    renameSubmittedRef,
+    renamePrefillRef,
+    renameValue,
+    closeRenameSession,
+    setRenamingPaneId,
+    renameBlurCommitEnabledRef,
+    renameUserRequestedBlurCommitRef,
+    renameRefocusFrameRef,
+    renameSessionIdRef,
+    renameInputRef,
+    renameFocusFrameRef,
+    renameEnableBlurFrameRef,
+    cancelPendingRenameFrames
+  } = rename
+  const { removePaneTitle, changePaneTitle } = titleActions
   const handleRenameSubmit = useCallback(() => {
     if (renamingPaneId === null || renameSubmittedRef.current) {
       return
@@ -67,6 +53,14 @@ export function usePaneTitleRenameActions({
     renameSubmittedRef,
     setRenamingPaneId
   ])
+  // A jump to another tab or workspace removes the field without a click elsewhere.
+  const { isRendererVisible } = tabSurface
+  const submitRenameOnHide = useEffectEvent(handleRenameSubmit)
+  useEffect(() => {
+    if (!isRendererVisible) {
+      submitRenameOnHide()
+    }
+  }, [isRendererVisible])
   const handleRenameCancel = useCallback(() => {
     renameSubmittedRef.current = true
     closeRenameSession()

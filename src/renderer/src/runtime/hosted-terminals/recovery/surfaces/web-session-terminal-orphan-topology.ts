@@ -1,14 +1,12 @@
-import type { RuntimeTerminalOrphanTopology } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type {
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { RuntimeTerminalOrphanTopology } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode,
   TerminalTab
-} from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { toHostSessionTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { toHostSessionTabId } from '#shared/workspace-layout/terminal-surface-id'
+import { pruneGroupLayout } from '#shared/workspace-session/workspace-session-terminal-tab-close'
 
 export type WebTerminalOrphanTopologyState = {
   terminalLayoutsByTabId: Record<string, TerminalLayoutSnapshot>
@@ -31,27 +29,6 @@ function prunePaneLayout(
   }
   const first = prunePaneLayout(node.first, retainedLeafIds)
   const second = prunePaneLayout(node.second, retainedLeafIds)
-  if (!first) {
-    return second
-  }
-  if (!second) {
-    return first
-  }
-  return { ...node, first, second }
-}
-
-function pruneGroupLayout(
-  node: TabGroupLayoutNode | undefined,
-  retainedGroupIds: ReadonlySet<string>
-): TabGroupLayoutNode | undefined {
-  if (!node) {
-    return undefined
-  }
-  if (node.type === 'leaf') {
-    return retainedGroupIds.has(node.groupId) ? node : undefined
-  }
-  const first = pruneGroupLayout(node.first, retainedGroupIds)
-  const second = pruneGroupLayout(node.second, retainedGroupIds)
   if (!first) {
     return second
   }

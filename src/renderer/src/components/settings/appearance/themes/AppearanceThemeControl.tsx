@@ -1,12 +1,12 @@
 import type React from 'react'
 import { Loader2, Store, Zap } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { PluginThemeRegistration } from '../../../../../../shared/plugins/artifacts/plugin-theme-artifact'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PluginThemeRegistration } from '#shared/plugins/artifacts/plugin-theme-artifact'
 import {
   editorThemeSlotUpdate,
   MATCH_TERMINAL_APP_THEME,
   pluginAppThemeSlotUpdate
-} from '../../../../../../shared/plugins/appearance/plugin-theme-settings'
+} from '#shared/plugins/appearance/plugin-theme-settings'
 import { Button } from '../../../ui/button'
 import {
   SettingsSearchableSelect,
@@ -30,7 +30,7 @@ import { useCatalogAppThemes, type CatalogAppTheme } from './use-catalog-app-the
 import {
   disambiguatedContentPluginNames,
   disambiguatedPluginContentLabels
-} from '../../../plugins/presentation/plugin-name-disambiguation'
+} from '@/lib/plugins/plugin-name-disambiguation'
 
 type BuiltInTheme = GlobalSettings['theme']
 

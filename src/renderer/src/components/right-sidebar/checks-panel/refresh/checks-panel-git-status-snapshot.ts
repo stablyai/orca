@@ -1,11 +1,8 @@
-import type {
-  GitStatusEntry,
-  GitUpstreamStatus
-} from '../../../../../../shared/git/status/git-status-types'
-import { preserveVerifiedDivergenceFields } from '../../../../../../shared/git/remotes/git-upstream-status'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import type { GitStatusEntry, GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import { preserveVerifiedDivergenceFields } from '#shared/git/remotes/git-upstream-status'
+import type { GitPushTarget } from '#shared/worktree/types'
 
-export type ChecksPanelGitStatusContextInput = {
+type ChecksPanelGitStatusContextInput = {
   repoId: string | null | undefined
   worktreeId: string | null | undefined
   worktreePath: string | null | undefined
@@ -32,12 +29,12 @@ export type ChecksPanelGitStatusSnapshot = {
   }
 }
 
-export type ChecksPanelGitStatusInputs = {
+type ChecksPanelGitStatusInputs = {
   hasUncommittedChanges: boolean | undefined
   remoteStatus: GitUpstreamStatus | undefined
 }
 
-export type ChecksPanelRefreshGitIdentitySnapshot =
+type ChecksPanelRefreshGitIdentitySnapshot =
   | {
       kind: 'missing'
     }
@@ -102,6 +99,24 @@ export function buildChecksPanelGitStatusContextKey(
   })
 }
 
+export function matchesCreatedGitLabReview(
+  originalKey: string,
+  currentKey: string,
+  mrNumber: number
+): boolean {
+  if (originalKey === currentKey) {
+    return true
+  }
+  const original: ChecksPanelGitStatusContextInput = JSON.parse(originalKey)
+  const current: ChecksPanelGitStatusContextInput = JSON.parse(currentKey)
+  // Linking the MR and updating its push remote both leave the review in place.
+  original.pushTarget = current.pushTarget
+  if (current.linkedGitLabMR === mrNumber) {
+    original.linkedGitLabMR = mrNumber
+  }
+  return buildChecksPanelGitStatusContextKey(original) === currentKey
+}
+
 export function shouldPollChecksPanelRuntimeSshStatus(input: {
   isPanelVisible: boolean
   runtimeEnvironmentId: string | null
@@ -117,13 +132,6 @@ export function shouldCommitChecksPanelGitStatusSnapshot(
   requestContextKey: string
 ): boolean {
   return currentContextKey === requestContextKey
-}
-
-export function shouldCoalesceChecksPanelGitStatusSnapshotRefresh(
-  inFlightContextKey: string | null,
-  requestContextKey: string
-): boolean {
-  return inFlightContextKey === requestContextKey
 }
 
 export function shouldClearChecksPanelGitStatusSnapshot(

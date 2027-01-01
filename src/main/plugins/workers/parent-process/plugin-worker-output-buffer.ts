@@ -1,9 +1,10 @@
 import type { Readable } from 'node:stream'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 type PluginWorkerOutputSink = (level: 'info' | 'warn' | 'error', line: string) => void
 
-export const PLUGIN_WORKER_OUTPUT_LINE_LIMIT = 8192
+const PLUGIN_WORKER_OUTPUT_LINE_LIMIT = 8192
 const TRUNCATION_SUFFIX = '… [truncated]'
 
 /** Keeps a worker's unterminated output bounded even if it never writes a newline. */
@@ -24,7 +25,7 @@ export function pipePluginWorkerOutput(
         level,
         ownRetainedString(
           truncated
-            ? `${line.slice(0, PLUGIN_WORKER_OUTPUT_LINE_LIMIT - TRUNCATION_SUFFIX.length)}${TRUNCATION_SUFFIX}`
+            ? `${sliceAtCodeUnitLimit(line, PLUGIN_WORKER_OUTPUT_LINE_LIMIT - TRUNCATION_SUFFIX.length)}${TRUNCATION_SUFFIX}`
             : line
         )
       )
@@ -48,7 +49,7 @@ export function pipePluginWorkerOutput(
       const segment = newline === -1 ? remaining : remaining.slice(0, newline)
       const available = PLUGIN_WORKER_OUTPUT_LINE_LIMIT - buffered.length
       if (segment.length > available) {
-        emit(buffered + segment.slice(0, available), true)
+        emit(buffered + sliceAtCodeUnitLimit(segment, available), true)
         buffered = ''
         discarding = newline === -1
       } else {

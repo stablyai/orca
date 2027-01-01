@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { PI_THINKING_LEVELS } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import { isPiModelOptionId } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { PI_THINKING_LEVELS } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import { isPiModelOptionId } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { piRpcModelSchema } from './rpc-model-schema'
 
 export type PiRpcRequester = {

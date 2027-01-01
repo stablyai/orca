@@ -2,13 +2,16 @@ import type {
   AgentSessionAccountKind,
   AgentSessionUnavailable
 } from '../../../shared/agent-session/failures/agent-session-availability'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
+import { AgentModelCatalogProbeError } from './agent-model-catalog-probe-runner'
+import { providerExecutableMissing } from '../../provider-process/provider-executable-missing'
 import { isAgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 // Probes and Command lookups establish chat unavailability; live listings cannot replace it.
 
 export const AGENT_MODEL_CATALOG_FAILURE_TTL_MS = 30_000
-export const AGENT_MODEL_CATALOG_MAX_FAILURE_TTL_MS = 15 * 60_000
+const AGENT_MODEL_CATALOG_MAX_FAILURE_TTL_MS = 15 * 60_000
 const MAX_TRACKED_FAILURE_BACKOFFS = 256
 
 /** A chat here would be refused the same way, so a read says why instead of listing nothing. */
@@ -18,12 +21,24 @@ export function agentModelCatalogCommandRefusal(error: unknown): AgentSessionUna
     : null
 }
 
+function probeExecutableMissing(error: unknown): boolean {
+  return (
+    providerExecutableMissing(error) ||
+    (error instanceof AgentModelCatalogProbeError && error.executableMissing)
+  )
+}
+
 export function agentModelCatalogProbeUnavailability(
   error: unknown
 ): AgentSessionUnavailable | null {
-  return error instanceof AgentModelCatalogUnavailableError
-    ? error.unavailable
-    : agentModelCatalogCommandRefusal(error)
+  if (error instanceof AgentModelCatalogUnavailableError) {
+    return error.unavailable
+  }
+  const refusal = agentModelCatalogCommandRefusal(error)
+  if (refusal) {
+    return refusal
+  }
+  return probeExecutableMissing(error) ? { reason: 'cliMissing' } : null
 }
 
 /** Cancelled or folderless probes establish nothing about account health and are not cached. */
@@ -172,7 +187,8 @@ export class AgentModelCatalogFailures {
   probeFailed(fingerprint: string, agent: string, error: unknown): void {
     const unavailable = agentModelCatalogProbeUnavailability(error)
     let holdMs = AGENT_MODEL_CATALOG_FAILURE_TTL_MS
-    if (unavailable) {
+    // Each recheck of a missing CLI spawns a login shell; an install changes its inputs, ending the hold.
+    if (unavailable && !probeExecutableMissing(error)) {
       this.consecutiveFailures.delete(fingerprint)
     } else {
       const count = (this.consecutiveFailures.get(fingerprint)?.count ?? 0) + 1
@@ -191,7 +207,7 @@ export class AgentModelCatalogFailures {
     }
     this.failures.set(fingerprint, {
       agent,
-      detail: error instanceof Error ? error.message : String(error),
+      detail: errorMessage(error),
       failedAt: this.now(),
       ...(holdMs !== AGENT_MODEL_CATALOG_FAILURE_TTL_MS ? { holdMs } : {}),
       ...(unavailable ? { unavailable } : {})

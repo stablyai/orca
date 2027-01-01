@@ -1,4 +1,5 @@
 import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
+import { assertAcpFullAccessAllowed } from '../launch/acp-launch-invocation'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
@@ -20,12 +21,7 @@ import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolu
 import { acpKeptAgent, acpRelayKeep, restorableAcpSession } from './acp-kept-agent-state'
 import { splitAccountNote, withAccountNote } from '../session/start/acp-restart-account'
 
-export {
-  acpKeptAgent,
-  restorableAcpSession,
-  type AcpKeptAgent,
-  type AcpKeptUpdate
-} from './acp-kept-agent-state'
+export { acpKeptAgent, restorableAcpSession } from './acp-kept-agent-state'
 
 /** A pid's start time; a kept agent that ended while Orca was closed still hands on its output,
  *  under a start time no live process has, so recovery never mistakes another one for it. */
@@ -93,7 +89,7 @@ export function acpRelayLaunchIdentity(
 
 /**
  * Starts a chat's agent under the terminal daemon, or reattaches the one it kept running, so it
- * outlives a restart. Null: relaying isn't available here, and the caller launches as today. A
+ * outlives a restart. Null: relaying isn't available here, and the caller starts the agent itself. A
  * kept agent whose session can't be restored from what was kept is ended rather than reloaded (a
  * reload replays history and may replace the live session), and the chat cold-starts.
  */
@@ -140,18 +136,24 @@ export async function launchRelayedAcpAgent(
   }
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let floor = Number.POSITIVE_INFINITY
-  const { turns, continuation, ackFloor } = acpRelayFloors(Boolean(spec.dialect.childSessionStop))
+  const { turns, continuation, ackFloor } = acpRelayFloors(
+    Boolean(spec.dialect.childSessionStop),
+    spec.dialect.messageRowId
+  )
   const { markers, note } = acpRelayLaunchIdentity(spec, launch, input.launchAccountKey)
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,
     markers: { ...markers, ackFloor, continuation },
     keep: { ...acpRelayKeep(spec.dialect), note },
+    // The team's rule can arrive while the relay prepares.
+    assertBeforeSpawn: () => assertAcpFullAccessAllowed(launch),
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     // Without its program only the kept agent can run.
     ...(appBound || launch.kept === 'only' ? { only: 'reattach' as const } : {})
   }
   try {
     input.assertRestart?.()
+    assertAcpFullAccessAllowed(launch)
   } catch (error) {
     return refuse(error)
   }
@@ -176,7 +178,7 @@ export async function launchRelayedAcpAgent(
       kept: relayed.child.attachResult?.kept?.map((line) => line.name) ?? null
     })
     // Ended like any agent the host had to stop: the chat's turn settles and its next message
-    // starts the agent again, reopening the session (with catch-up) as today.
+    // starts the agent again, reopening the session (with catch-up).
     if (relayed.child.exited === null) {
       await relayed.managed.close().catch(() => undefined)
     }

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   captureHistoryCatchUpView,
   type HistoryCatchUpJournalView
@@ -88,18 +88,4 @@ export function canContinuePiImport(
   next: PiHistoryJournalView
 ): boolean {
   return initial.epoch === next.epoch && initial.ownWorkSequence === next.ownWorkSequence
-}
-
-export function samePiHistoryJournalView(
-  a: PiHistoryJournalView,
-  b: PiHistoryJournalView
-): boolean {
-  return (
-    canContinuePiImport(a, b) &&
-    a.physicalCursor.epoch === b.physicalCursor.epoch &&
-    a.physicalCursor.sequence === b.physicalCursor.sequence &&
-    a.hasRows === b.hasRows &&
-    a.accounted.size === b.accounted.size &&
-    [...a.accounted].every((id) => b.accounted.has(id))
-  )
 }

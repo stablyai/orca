@@ -10,7 +10,7 @@ import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import {
   homeOfPersonWorkspace,
   type PersonWorkspaceKey
-} from '../../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import { useViewedTeammateName } from './use-viewed-teammate-name'
 import { endTeammateView } from '@/runtime/teammate-view/teammate-view-owner'
 

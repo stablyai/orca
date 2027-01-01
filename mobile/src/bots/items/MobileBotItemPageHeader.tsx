@@ -1,12 +1,13 @@
 // The item page's header: the item's number as its title until the page's own title scrolls away, then
 // that title; its status under it, and "4 of 6" too while the step row under the box is hidden. Tapping
 // the title goes back to the top.
+import type { ReactNode } from 'react'
 import {
   formatBotItemNumber,
   isBotItemLive,
   type BotItem
-} from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
@@ -15,6 +16,7 @@ import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 export function MobileBotItemPageHeader({
   item,
   stepper,
+  steps,
   titleScrolledAway = false,
   direct,
   onBack,
@@ -24,6 +26,8 @@ export function MobileBotItemPageHeader({
   item: BotItem | null
   /** Only while the step row is hidden, so the place isn't shown twice. */
   stepper: PhoneBotItemStepper | null
+  /** The step row's place in the side strip. */
+  steps?: ReactNode
   titleScrolledAway?: boolean
   /** Opened with no list behind it, so Back names none. */
   direct: boolean
@@ -59,6 +63,7 @@ export function MobileBotItemPageHeader({
         ) : undefined
       }
       onTitlePress={onTitlePress}
+      trailingButtons={steps ?? undefined}
       onBack={{
         label: direct
           ? t('common.back', 'Back')

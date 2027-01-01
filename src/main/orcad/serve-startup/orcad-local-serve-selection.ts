@@ -3,26 +3,23 @@
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { NODE_RUNTIME_ASSETS, type ServerTarget } from '#shared/node-runtime/node-runtime-pin'
 import {
-  NODE_RUNTIME_ASSETS,
-  type ServerTarget
-} from '../../../shared/node-runtime/node-runtime-pin'
-import {
-  ORCAD_SERVER_ENTRY_FILENAME,
+  ORCAD_LAUNCHER_FILENAME,
   ORCAD_VERSION_FILENAME,
   orcadNodeRuntimeRelativePath
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneExecutable } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import {
   ORCAD_NATIVE_PREFLIGHT_FLAG,
   parseOrcadNativePreflightReport
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-native-preflight-report'
+} from '#shared/remote-runtime/orcad-distribution/orcad-native-preflight-report'
 import {
   SERVE_RUNTIME_ELECTRON,
   SERVE_RUNTIME_ENV,
   type ServeRuntimeSelection
-} from '../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
+} from '#shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import { resolveBundledOrcadRuntime } from '../runtime-launch/orcad-bundled-runtime'
 import { detectNativeHostAbi, nativeSlotName } from '../native-runtime/native-host-abi'
 import { materializeOrcadArtifact } from '../artifact-slots/orcad-artifact-materializer'
@@ -32,7 +29,7 @@ import {
   type AppImageNodeRuntime
 } from '../../node-runtime/appimage-bundled-node-runtime'
 import { serveProfileHasSshTargets } from '../profile-state/serve-profile-ssh-targets'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const NATIVE_PREFLIGHT_TIMEOUT_MS = 30_000
 
@@ -46,7 +43,7 @@ export type ServeRuntimeSelectionInput = {
   materializeRuntime?: typeof materializeCachedNodeRuntime
   /** Try the AppImage’s pinned Node before downloading. */
   bundledNodeRuntime?: AppImageNodeRuntime | null
-  nativePreflight?: (runtime: string, entry: string) => Promise<string>
+  nativePreflight?: (runtime: string, entry: string, userDataPath: string) => Promise<string>
   profileHasSshTargets?: (userDataPath: string) => boolean
 }
 
@@ -109,9 +106,11 @@ export async function selectServeRuntime(
   if (!runtime) {
     return electron('the orcad slot names no pinned runtime')
   }
-  const entry = isStandalone ? '' : join(slotDir, ORCAD_SERVER_ENTRY_FILENAME)
+  const entry = isStandalone ? '' : join(slotDir, ORCAD_LAUNCHER_FILENAME)
   const report = parseOrcadNativePreflightReport(
-    await (input.nativePreflight ?? runNativePreflight)(runtime, entry).catch(() => '')
+    await (input.nativePreflight ?? runNativePreflight)(runtime, entry, input.userDataPath).catch(
+      () => ''
+    )
   )
   if (!report) {
     return electron('orcad did not answer its native preflight')
@@ -174,15 +173,20 @@ async function placeSlotRuntime(
   }
 }
 
-async function runNativePreflight(runtime: string, entry: string): Promise<string> {
-  const env = entry ? undefined : { ...process.env }
-  if (env) {
+async function runNativePreflight(
+  runtime: string,
+  entry: string,
+  userDataPath: string
+): Promise<string> {
+  // Shares the compile cache of the server it admits.
+  const env: NodeJS.ProcessEnv = { ...process.env, ORCA_USER_DATA: userDataPath }
+  if (!entry) {
     deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
   }
   const result = await runProcess({
     program: runtime,
     args: entry ? [entry, ORCAD_NATIVE_PREFLIGHT_FLAG] : [ORCAD_NATIVE_PREFLIGHT_FLAG],
-    ...(env ? { env } : {}),
+    env,
     timeoutMs: NATIVE_PREFLIGHT_TIMEOUT_MS
   })
   return result.stdout

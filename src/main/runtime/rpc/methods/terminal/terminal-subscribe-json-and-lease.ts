@@ -44,7 +44,7 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
     unsubscribeData()
     unsubscribeFit()
     if (registeredRemoteDesktopDriver && clientId) {
-      runtime.unregisterRemoteDesktopViewer(ptyId, remoteDesktopSubscriptionKey)
+      runtime.parts.views.unregisterRemoteDesktopViewer(ptyId, remoteDesktopSubscriptionKey)
     }
     resolveStream()
   })
@@ -64,14 +64,14 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
   if (registration.released) {
     return
   }
-  const read = await runtime.readTerminal(params.terminal)
-  const serialized = await serializeBudgetedMobileSnapshot(runtime, ptyId)
+  const read = await runtime.parts.queries.readTerminal(params.terminal)
+  const serialized = await serializeBudgetedMobileSnapshot(runtime.parts.screens, ptyId)
   if (registration.released) {
     return
   }
-  const size = runtime.getTerminalSize(ptyId)
-  const displayMode = runtime.getMobileDisplayMode(ptyId)
-  const seq = runtime.getLayout(ptyId)?.seq
+  const size = runtime.parts.ptyHost.getTerminalSize(ptyId)
+  const displayMode = runtime.parts.views.getMobileDisplayMode(ptyId)
+  const seq = runtime.parts.views.getLayout(ptyId)?.seq
   emit({
     type: 'scrollback',
     lines: read.tail,
@@ -88,11 +88,11 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
   outputBatcher = createTerminalOutputBatcher((chunk) => {
     emit({ type: 'data', chunk })
   })
-  const unsubscribeStreamData = runtime.subscribeToTerminalData(ptyId, (data) => {
+  const unsubscribeStreamData = runtime.parts.output.subscribeToTerminalData(ptyId, (data) => {
     outputBatcher?.push(data)
   })
   // JSON streams may feed xterm; register a view because withholding model replies is safer than duplicate replies.
-  const releaseViewSubscriber = runtime.registerRemoteTerminalViewSubscriber(
+  const releaseViewSubscriber = runtime.parts.views.registerRemoteTerminalViewSubscriber(
     ptyId,
     undefined,
     undefined,
@@ -103,12 +103,12 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
     releaseViewSubscriber()
     unsubscribeStreamData()
   }
-  unsubscribeFit = runtime.subscribeToFitOverrideChanges(ptyId, (event) => {
+  unsubscribeFit = runtime.parts.views.subscribeToFitOverrideChanges(ptyId, (event) => {
     outputBatcher?.flush()
     const mode =
       event.mode === 'mobile-fit'
         ? event.mode
-        : (runtime.getRemoteDesktopFitHold?.(ptyId, remoteDesktopSubscriptionKey).mode ??
+        : (runtime.parts.views.getRemoteDesktopFitHold(ptyId, remoteDesktopSubscriptionKey).mode ??
           'desktop-fit')
     emit({
       type: 'fit-override-changed',

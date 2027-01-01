@@ -1,6 +1,6 @@
 import { createPrefixHasher } from '../../parse-cache/session-resume-points'
 import { basename } from 'node:path'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   ChunkSeriesResumeFile,
   SessionParseResumePoint
@@ -29,7 +29,7 @@ import {
   validateChunkSeriesResume
 } from './antigravity-chunk-resume-validation'
 
-export type ChunkTranscriptReadArgs = {
+type ChunkTranscriptReadArgs = {
   candidate: SessionFileCandidate
   platform: NodeJS.Platform
   resume: SessionParseResumePoint | null
@@ -40,7 +40,7 @@ export type ChunkTranscriptReadArgs = {
   sessionForConsumers?: (session: AiVaultSession | null) => Promise<AiVaultSession | null>
 }
 
-export type ChunkTranscriptReadResult = {
+type ChunkTranscriptReadResult = {
   session: AiVaultSession | null
   resume: SessionParseResumePoint | null
 }

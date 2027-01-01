@@ -1,6 +1,9 @@
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 
-export type ResourceManagerWorktreeTarget = Pick<Worktree, 'id' | 'hostId'>
+export type ResourceManagerWorktreeTarget = Pick<
+  Worktree,
+  'id' | 'instanceId' | 'hostId' | 'runtimeOwnerEnvironmentId'
+>
 
 export function resolveResourceManagerWorktreeTarget(
   worktreeId: string,

@@ -1,12 +1,12 @@
 import type { SkillDeleteBlockReason } from './skill-delete-contract'
 import type { DiscoveredSkill, SkillSourceKind } from '../discovery/skills'
 
-export type SkillDeletionEligibility =
+type SkillDeletionEligibility =
   | { deletable: true }
   | { deletable: false; reason: SkillDeleteBlockReason; message: string }
 
 /** Renderer translates codes; CLI/logs use these defaults. */
-export const SKILL_DELETE_BLOCK_MESSAGES: Record<SkillDeleteBlockReason, string> = {
+const SKILL_DELETE_BLOCK_MESSAGES: Record<SkillDeleteBlockReason, string> = {
   bundled: 'Bundled with Orca — it would be restored',
   plugin: 'Installed by a plugin — remove the plugin instead',
   unowned: 'This skill lives outside Orca’s skill folders — delete it where it is stored',
@@ -25,9 +25,7 @@ export function skillDeletionEligibility(
   return skillSourceKindDeletionEligibility(skill.sourceKind)
 }
 
-export function skillSourceKindDeletionEligibility(
-  sourceKind: SkillSourceKind
-): SkillDeletionEligibility {
+function skillSourceKindDeletionEligibility(sourceKind: SkillSourceKind): SkillDeletionEligibility {
   switch (sourceKind) {
     case 'bundled': {
       return blocked('bundled')
@@ -40,8 +38,4 @@ export function skillSourceKindDeletionEligibility(
       return { deletable: true }
     }
   }
-}
-
-export function isSkillDeletable(skill: Pick<DiscoveredSkill, 'sourceKind'>): boolean {
-  return skillDeletionEligibility(skill).deletable
 }
