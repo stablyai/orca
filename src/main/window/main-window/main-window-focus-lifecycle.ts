@@ -1,7 +1,7 @@
 import { app, type BrowserWindow } from 'electron'
 import { stat } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
+import { isCrashReportReason } from '#shared/crash-reporting/crash-reporting'
 import * as RecoveryCircuitBreaker from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { createLowCommitOomRecoveryGate } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'

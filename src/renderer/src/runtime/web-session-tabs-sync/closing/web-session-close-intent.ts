@@ -8,9 +8,9 @@ import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from '../actions/web-session-tab-rpc-t
 
 // Outlast close RPC timeout so snapshot queries cannot evict intent before tab_not_found makes it durable (#9194).
 const CLOSE_INTENT_ANSWER_GRACE_MS = 5_000
-export const WEB_SESSION_CLOSE_INTENT_TTL_MS =
+const WEB_SESSION_CLOSE_INTENT_TTL_MS =
   WEB_SESSION_TAB_RPC_TIMEOUT_MS + CLOSE_INTENT_ANSWER_GRACE_MS
-export const MAX_WEB_SESSION_CLOSE_INTENT_PARTITIONS = 512
+const MAX_WEB_SESSION_CLOSE_INTENT_PARTITIONS = 512
 
 // `sessionId`: the chat a close retired, so a reveal can clear it under any reopened tab id.
 type CloseIntent = { recordedAt: number; durable: boolean; sequence: number; sessionId?: string }

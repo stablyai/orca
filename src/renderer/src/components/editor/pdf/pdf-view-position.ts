@@ -7,7 +7,7 @@ import {
 import { isFiniteNumber } from '#shared/validation/finite-number'
 
 /** Argument object for pdf.js `PDFViewer.scrollPageIntoView`. */
-export type PdfScrollDestination = {
+type PdfScrollDestination = {
   pageNumber: number
   destArray: unknown[]
   ignoreDestinationZoom: true
@@ -15,7 +15,7 @@ export type PdfScrollDestination = {
 }
 
 /** Validate untyped pdf.js location payloads so incompatible upgrades disable restoration instead of throwing. */
-export function readPdfViewPosition(location: unknown): PdfViewPosition | null {
+function readPdfViewPosition(location: unknown): PdfViewPosition | null {
   if (typeof location !== 'object' || location === null) {
     return null
   }
@@ -58,7 +58,7 @@ const PDF_POSITION_FLUSH_MS = 150
 
 type TimerHandle = ReturnType<typeof setTimeout>
 
-export type PdfViewPositionRecorder = {
+type PdfViewPositionRecorder = {
   arm: () => void
   record: (location: unknown) => void
   dispose: () => void

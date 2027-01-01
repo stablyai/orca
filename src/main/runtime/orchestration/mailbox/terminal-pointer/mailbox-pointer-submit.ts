@@ -1,4 +1,3 @@
-import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   MAILBOX_POINTER_ENTER_ATTEMPTED,
@@ -40,16 +39,15 @@ type PointerSubmitDependencies = {
   getDb: () => OrchestrationDb | null
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
-  isPtyAwaitingUserInput: (ptyId: string) => boolean
-  preparePtyScreenBeforeEnter?: (ptyId: string, options?: { deferred?: boolean }) => Promise<void>
-  confirmForegroundBeforeEnter?: (ptyId: string) => Promise<LaunchedAgentForeground>
-  isPtyBlockedBeforeEnter?: (ptyId: string) => boolean
-  canResumeDeferredEnter?: (ptyId: string) => boolean
-  readTypedInputRevision?: (ptyId: string) => number
-  verifyDeferredPointerInComposer?: (ptyId: string, pointer: string) => DeferredPointerComposerState
-  armDeliveryRecheck?: (ptyId: string) => void
+  preparePtyScreenBeforeEnter: (ptyId: string, options?: { deferred?: boolean }) => Promise<void>
+  confirmForegroundBeforeEnter: (ptyId: string) => Promise<LaunchedAgentForeground>
+  isPtyBlockedBeforeEnter: (ptyId: string) => boolean
+  canResumeDeferredEnter: (ptyId: string) => boolean
+  readTypedInputRevision: (ptyId: string) => number
+  verifyDeferredPointerInComposer: (ptyId: string, pointer: string) => DeferredPointerComposerState
+  armDeliveryRecheck: (ptyId: string) => void
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
-  readSubmitInput?: (ptyId: string) => Promise<string>
+  readSubmitInput: (ptyId: string) => Promise<string>
   settle: (
     ptyId: string,
     flight: OrchestrationMailboxDeliveryFlight,
@@ -63,254 +61,323 @@ export type OrchestrationMailboxPointerSubmitTarget = {
   processIncarnation: string
 }
 
+type PointerSubmitInput = {
+  mailboxHandle: string
+  messages: readonly { id: string; type: string }[]
+  newestSequence: number
+  pointer: string
+  ptyId: string
+  flight: OrchestrationMailboxDeliveryFlight
+  expectedTarget: OrchestrationMailboxPointerSubmitTarget
+  resumedFromDeferral?: boolean
+  unreadableResumes?: number
+}
+
+/** What one submit has done so far; finishPointerSubmit settles the reservation from it. */
+type PointerSubmitOutcome = {
+  /** Release the reservation: the mail is unsent, and is offered again now or only later. */
+  clear: 'no' | 'redrive' | 'without-redrive'
+  submitted: boolean
+  /** The terminal keeps the notice, so nothing types another one over it. */
+  releaseWithoutRedrive: boolean
+  /** False once another flight owns the reservation. */
+  finalizeReservation: boolean
+  /** An Enter may have been pressed, so a later error proves nothing about the mail. */
+  preserveAmbiguousDelivery: boolean
+  deferredUntilIdle: boolean
+  queuedInTurn: number | null
+  expectedPhase: typeof MAILBOX_POINTER_WRITE_ATTEMPTED | typeof MAILBOX_POINTER_ENTER_ATTEMPTED
+}
+
 export function submitOrchestrationMailboxPointer(
   deps: PointerSubmitDependencies,
-  input: {
-    mailboxHandle: string
-    messages: readonly { id: string; type: string }[]
-    newestSequence: number
-    pointer: string
-    ptyId: string
-    flight: OrchestrationMailboxDeliveryFlight
-    expectedTarget: OrchestrationMailboxPointerSubmitTarget
-    resumedFromDeferral?: boolean
-    unreadableResumes?: number
-  }
+  input: PointerSubmitInput
 ): void {
-  let clearAndRedrive = false
-  let redriveClearedPointer = true
-  let submitted = false
-  let releaseWithoutRedrive = false
-  let finalizeReservation = true
-  let preserveAmbiguousDelivery = false
-  let deferredUntilIdle = false
-  let queuedInTurn: number | null = null
-  let expectedPhase = MAILBOX_POINTER_WRITE_ATTEMPTED
-  const messageIds = input.messages.map((message) => message.id)
-  const reservationTarget = {
-    ptyId: input.ptyId,
-    processIncarnation: input.expectedTarget.processIncarnation
+  const outcome: PointerSubmitOutcome = {
+    clear: 'no',
+    submitted: false,
+    releaseWithoutRedrive: false,
+    finalizeReservation: true,
+    preserveAmbiguousDelivery: false,
+    deferredUntilIdle: false,
+    queuedInTurn: null,
+    expectedPhase: MAILBOX_POINTER_WRITE_ATTEMPTED
   }
   void deps
     .isLeafPtyProvenAbsent(input.ptyId)
-    .then(async (absent) => {
-      if (absent) {
-        clearAndRedrive = true
-        return
-      }
-      if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
-        finalizeReservation = false
-        return
-      }
-      if (deps.preparePtyScreenBeforeEnter) {
-        await deps.preparePtyScreenBeforeEnter(input.ptyId, {
-          deferred: input.resumedFromDeferral === true
-        })
-        if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
-          finalizeReservation = false
-          return
-        }
-      }
-      const submitInput = (await deps.readSubmitInput?.(input.ptyId)) ?? AGENT_PROMPT_SUBMIT
-      const foreground = (await deps.confirmForegroundBeforeEnter?.(input.ptyId)) ?? 'agent'
-      if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
-        finalizeReservation = false
-        return
-      }
-      const target = deps.resolveSubmitTarget(input.ptyId)
-      const terminal =
-        target?.terminal.handle === input.expectedTarget.terminal.handle &&
-        target.processIncarnation === input.expectedTarget.processIncarnation
-          ? target.terminal
-          : null
-      const sameMailbox =
-        terminal && deps.mailboxOwner.resolve(terminal, input.mailboxHandle) === input.mailboxHandle
-      const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
-      const typedSinceWrite =
-        !input.resumedFromDeferral &&
-        deps.readTypedInputRevision !== undefined &&
-        input.flight.typedInputRevisionAtWrite !== undefined &&
-        deps.readTypedInputRevision(input.ptyId) !== input.flight.typedInputRevisionAtWrite
-      const blockedBeforeEnter =
-        typedSinceWrite ||
-        (input.resumedFromDeferral && deps.canResumeDeferredEnter
-          ? !deps.canResumeDeferredEnter(input.ptyId)
-          : deps.isPtyBlockedBeforeEnter
-            ? deps.isPtyBlockedBeforeEnter(input.ptyId)
-            : deps.isPtyAwaitingUserInput(input.ptyId))
-      const deferEnter = (unreadableResumes = input.unreadableResumes ?? 0): void => {
-        deps.state.deferFlightUntilIdle(input.ptyId)
-        input.flight.submitEnter = () =>
-          submitOrchestrationMailboxPointer(deps, {
-            ...input,
-            resumedFromDeferral: true,
-            unreadableResumes
-          })
-        deferredUntilIdle = true
-        deps.armDeliveryRecheck?.(input.ptyId)
-      }
-      const deferUnreadable = (): void => {
-        const nextUnreadableResumes = (input.unreadableResumes ?? 0) + 1
-        if (nextUnreadableResumes >= MAX_UNREADABLE_DEFERRED_RESUMES) {
-          // Permanently wedged screen: release without Enter, stamp, or immediate busy-redrive.
-          clearAndRedrive = true
-          redriveClearedPointer = false
-          return
-        }
-        deferEnter(nextUnreadableResumes)
-      }
-      if (!terminal || !sameMailbox) {
-        clearAndRedrive = true
-      } else if (foreground === 'shell') {
-        // The agent left after its notice was typed: a shell would run it, so it stays unsent.
-        clearAndRedrive = true
-        redriveClearedPointer = false
-      } else if (foreground === 'unknown') {
-        deferUnreadable()
-      } else if (
-        (terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === null) ||
-        blockedBeforeEnter
-      ) {
-        // A neutral title can outlive the foreground check, and an open dialog (or unreadable agy
-        // screen) would take the Enter as its answer; no Enter has been attempted yet.
-        deferEnter()
-      } else if (!queueSafe) {
-        releaseWithoutRedrive = true
-      } else {
-        if (input.resumedFromDeferral && deps.verifyDeferredPointerInComposer) {
-          const composerState = deps.verifyDeferredPointerInComposer(input.ptyId, input.pointer)
-          if (composerState === 'unreadable') {
-            deferUnreadable()
-            return
-          }
-          if (composerState === 'missing') {
-            // Staged notice no longer owns the composer (cleared or replaced by a draft): release
-            // without pressing Enter or stamping delivered_at so redrive handles admission safely.
-            clearAndRedrive = true
-            return
-          }
-        }
-        preserveAmbiguousDelivery = true
-        const db = deps.getDb()
-        if (db?.mailboxPointers.markMailboxPointerEnterAttempted(messageIds, reservationTarget)) {
-          expectedPhase = MAILBOX_POINTER_ENTER_ATTEMPTED
-        } else if (db?.inbox.areUnreadMessages(input.mailboxHandle, messageIds) !== false) {
-          // Unread mail lost its claim to an earlier Enter or a release; read mail still gets its Enter.
-          return
-        }
-        const confirmSubmit = deps.armSubmitCheck(
-          terminal.handle,
-          input.ptyId,
-          input.pointer,
-          () =>
-            deps.state.isCurrentFlight(input.ptyId, input.flight) &&
-            deps.resolveSubmitTarget(input.ptyId)?.processIncarnation ===
-              input.expectedTarget.processIncarnation
-        )
-        queuedInTurn = deps.getRunningTurnStart(input.ptyId)
-        const enterSettlement = await deps.writePty(input.ptyId, submitInput)
-        submitted = enterSettlement.outcome === 'accepted'
-        if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
-          finalizeReservation = false
-          return
-        }
-        // Unverifiable Enter stays attempted: neither delivery nor safe resend is proven.
-        if (enterSettlement.outcome === 'refused') {
-          releaseWithoutRedrive = true
-        }
-        if (submitted && confirmSubmit) {
-          const held = await confirmSubmit()
-          if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
-            finalizeReservation = false
-            return
-          }
-          if (held) {
-            // Left in the prompt: no redrive types another notice over it.
-            releaseWithoutRedrive = true
-            deps.reportHeldNotice(terminal, messageIds)
-          }
-        }
-      }
-    })
+    .then((absent) => pressEnterWhenReady(deps, input, outcome, absent))
     .catch(() => {
-      if (!preserveAmbiguousDelivery) {
-        clearAndRedrive = true
-        redriveClearedPointer = false
+      if (!outcome.preserveAmbiguousDelivery) {
+        outcome.clear = 'without-redrive'
       }
     })
-    .finally(() => {
-      if (deferredUntilIdle) {
-        return
-      }
-      let released = false
-      let rollbackPersisted = true
-      if (finalizeReservation) {
-        if (clearAndRedrive) {
-          try {
-            deps
-              .getDb()
-              ?.mailboxPointers.releaseMailboxPointerEnter(messageIds, reservationTarget, [
-                expectedPhase
-              ])
-          } catch {
-            // Runtime teardown can close the DB while this delayed submit is settling.
-            rollbackPersisted = false
-          }
-        } else if (submitted || releaseWithoutRedrive) {
-          try {
-            // Submitted, or left in the same terminal with no redrive: that terminal took it.
-            deps
-              .getDb()
-              ?.mailboxPointers.settleMailboxPointerEnter(
-                messageIds,
-                reservationTarget,
-                [expectedPhase],
-                {
-                  taker: { kind: 'terminal', handle: input.expectedTarget.terminal.handle },
-                  // A refused Enter, or one left in the prompt, starts no turn.
-                  inTurn: submitted && !releaseWithoutRedrive
-                }
-              )
-          } catch {
-            // A surviving pending row is revalidated against live agent state after restart.
-          }
-        }
-        if (submitted && !releaseWithoutRedrive) {
-          deps.holds.take(
-            input.ptyId,
-            input.mailboxHandle,
-            input.messages,
-            input.expectedTarget.processIncarnation,
-            queuedInTurn
-          )
-        }
-        released =
-          submitted || clearAndRedrive || releaseWithoutRedrive
-            ? deps.state.clearWatermark(
-                input.mailboxHandle,
-                input.newestSequence,
-                input.ptyId,
-                input.flight
-              )
-            : deps.state.deactivateWatermark(
-                input.mailboxHandle,
-                input.newestSequence,
-                input.ptyId,
-                input.flight
-              )
-      }
-      deps.settle(
-        input.ptyId,
-        input.flight,
-        clearAndRedrive && !redriveClearedPointer ? input.mailboxHandle : undefined
-      )
-      if (
-        released &&
-        rollbackPersisted &&
-        !releaseWithoutRedrive &&
-        (!clearAndRedrive || redriveClearedPointer)
-      ) {
-        deps.redrive(input.mailboxHandle, clearAndRedrive)
-      }
-    })
+    .finally(() => finishPointerSubmit(deps, input, outcome))
 }
+
+async function pressEnterWhenReady(
+  deps: PointerSubmitDependencies,
+  input: PointerSubmitInput,
+  outcome: PointerSubmitOutcome,
+  absent: boolean
+): Promise<void> {
+  const { ptyId } = input
+  if (absent) {
+    outcome.clear = 'redrive'
+    return
+  }
+  // Every wait below can outlive this flight; a newer one then owns the reservation.
+  const superseded = (): boolean => {
+    if (deps.state.isCurrentFlight(ptyId, input.flight)) {
+      return false
+    }
+    outcome.finalizeReservation = false
+    return true
+  }
+  if (superseded()) {
+    return
+  }
+  await deps.preparePtyScreenBeforeEnter(ptyId, { deferred: input.resumedFromDeferral === true })
+  if (superseded()) {
+    return
+  }
+  const submitInput = await deps.readSubmitInput(ptyId)
+  const foreground = await deps.confirmForegroundBeforeEnter(ptyId)
+  if (superseded()) {
+    return
+  }
+  const terminal = terminalReadyForEnter(deps, input, outcome, foreground)
+  if (!terminal || !claimEnter(deps, input, outcome)) {
+    return
+  }
+  const confirmSubmit = deps.armSubmitCheck(
+    terminal.handle,
+    ptyId,
+    input.pointer,
+    () =>
+      deps.state.isCurrentFlight(ptyId, input.flight) &&
+      deps.resolveSubmitTarget(ptyId)?.processIncarnation ===
+        input.expectedTarget.processIncarnation
+  )
+  outcome.queuedInTurn = deps.getRunningTurnStart(ptyId)
+  const enterSettlement = await deps.writePty(ptyId, submitInput)
+  outcome.submitted = enterSettlement.outcome === 'accepted'
+  if (superseded()) {
+    return
+  }
+  // Unverifiable Enter stays attempted: neither delivery nor safe resend is proven.
+  if (enterSettlement.outcome === 'refused') {
+    outcome.releaseWithoutRedrive = true
+  }
+  if (outcome.submitted && confirmSubmit) {
+    const held = await confirmSubmit()
+    if (!superseded() && held) {
+      // Left in the prompt: no redrive types another notice over it.
+      outcome.releaseWithoutRedrive = true
+      deps.reportHeldNotice(terminal, messageIdsOf(input))
+    }
+  }
+}
+
+/** The terminal to press Enter in, or null once the outcome says why not now. */
+function terminalReadyForEnter(
+  deps: PointerSubmitDependencies,
+  input: PointerSubmitInput,
+  outcome: PointerSubmitOutcome,
+  foreground: LaunchedAgentForeground
+): OrchestrationMailboxTerminal | null {
+  const { ptyId, expectedTarget } = input
+  const target = deps.resolveSubmitTarget(ptyId)
+  const terminal =
+    target?.terminal.handle === expectedTarget.terminal.handle &&
+    target.processIncarnation === expectedTarget.processIncarnation
+      ? target.terminal
+      : null
+  const sameMailbox =
+    terminal && deps.mailboxOwner.resolve(terminal, input.mailboxHandle) === input.mailboxHandle
+  const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
+  const blocked = isEnterBlocked(deps, input)
+  if (!terminal || !sameMailbox) {
+    outcome.clear = 'redrive'
+    return null
+  }
+  if (foreground === 'shell') {
+    // The agent left after its notice was typed: a shell would run it, so it stays unsent.
+    outcome.clear = 'without-redrive'
+    return null
+  }
+  if (foreground === 'unknown') {
+    deferUnreadableEnter(deps, input, outcome)
+    return null
+  }
+  if ((terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === null) || blocked) {
+    // A neutral title can outlive the foreground check, and an open dialog (or unreadable agy
+    // screen) would take the Enter as its answer; no Enter has been attempted yet.
+    deferEnter(deps, input, outcome)
+    return null
+  }
+  if (!queueSafe) {
+    outcome.releaseWithoutRedrive = true
+    return null
+  }
+  if (input.resumedFromDeferral) {
+    const composerState = deps.verifyDeferredPointerInComposer(ptyId, input.pointer)
+    if (composerState === 'unreadable') {
+      deferUnreadableEnter(deps, input, outcome)
+      return null
+    }
+    if (composerState === 'missing') {
+      // Staged notice no longer owns the composer (cleared or replaced by a draft): release
+      // without pressing Enter or stamping delivered_at so redrive handles admission safely.
+      outcome.clear = 'redrive'
+      return null
+    }
+  }
+  return terminal
+}
+
+function isEnterBlocked(deps: PointerSubmitDependencies, input: PointerSubmitInput): boolean {
+  if (input.resumedFromDeferral) {
+    return !deps.canResumeDeferredEnter(input.ptyId)
+  }
+  const typedSinceWrite =
+    deps.readTypedInputRevision(input.ptyId) !== input.flight.typedInputRevisionAtWrite
+  return typedSinceWrite || deps.isPtyBlockedBeforeEnter(input.ptyId)
+}
+
+function deferEnter(
+  deps: PointerSubmitDependencies,
+  input: PointerSubmitInput,
+  outcome: PointerSubmitOutcome,
+  unreadableResumes = input.unreadableResumes ?? 0
+): void {
+  deps.state.deferFlightUntilIdle(input.ptyId)
+  input.flight.submitEnter = () =>
+    submitOrchestrationMailboxPointer(deps, {
+      ...input,
+      resumedFromDeferral: true,
+      unreadableResumes
+    })
+  outcome.deferredUntilIdle = true
+  deps.armDeliveryRecheck(input.ptyId)
+}
+
+function deferUnreadableEnter(
+  deps: PointerSubmitDependencies,
+  input: PointerSubmitInput,
+  outcome: PointerSubmitOutcome
+): void {
+  const nextUnreadableResumes = (input.unreadableResumes ?? 0) + 1
+  if (nextUnreadableResumes >= MAX_UNREADABLE_DEFERRED_RESUMES) {
+    // Permanently wedged screen: release without Enter, stamp, or immediate busy-redrive.
+    outcome.clear = 'without-redrive'
+    return
+  }
+  deferEnter(deps, input, outcome, nextUnreadableResumes)
+}
+
+/** Records the coming Enter before it is pressed; false when it must not be. */
+function claimEnter(
+  deps: PointerSubmitDependencies,
+  input: PointerSubmitInput,
+  outcome: PointerSubmitOutcome
+): boolean {
+  outcome.preserveAmbiguousDelivery = true
+  const db = deps.getDb()
+  const messageIds = messageIdsOf(input)
+  if (
+    db?.mailboxPointers.markMailboxPointerEnterAttempted(messageIds, reservationTargetOf(input))
+  ) {
+    outcome.expectedPhase = MAILBOX_POINTER_ENTER_ATTEMPTED
+    return true
+  }
+  // Unread mail lost its claim to an earlier Enter or a release; read mail still gets its Enter.
+  return db?.inbox.areUnreadMessages(input.mailboxHandle, messageIds) === false
+}
+
+function finishPointerSubmit(
+  deps: PointerSubmitDependencies,
+  input: PointerSubmitInput,
+  outcome: PointerSubmitOutcome
+): void {
+  if (outcome.deferredUntilIdle) {
+    return
+  }
+  const { mailboxHandle, ptyId, flight } = input
+  let released = false
+  let rollbackPersisted = true
+  if (outcome.finalizeReservation) {
+    rollbackPersisted = settleReservation(deps, input, outcome)
+    if (outcome.submitted && !outcome.releaseWithoutRedrive) {
+      deps.holds.take(
+        ptyId,
+        mailboxHandle,
+        input.messages,
+        input.expectedTarget.processIncarnation,
+        outcome.queuedInTurn
+      )
+    }
+    released =
+      outcome.submitted || outcome.clear !== 'no' || outcome.releaseWithoutRedrive
+        ? deps.state.clearWatermark(mailboxHandle, input.newestSequence, ptyId, flight)
+        : deps.state.deactivateWatermark(mailboxHandle, input.newestSequence, ptyId, flight)
+  }
+  deps.settle(ptyId, flight, outcome.clear === 'without-redrive' ? mailboxHandle : undefined)
+  if (
+    released &&
+    rollbackPersisted &&
+    !outcome.releaseWithoutRedrive &&
+    outcome.clear !== 'without-redrive'
+  ) {
+    deps.redrive(mailboxHandle, outcome.clear === 'redrive')
+  }
+}
+
+/** False when a release could not be saved, so the mail must not be offered again yet. */
+function settleReservation(
+  deps: PointerSubmitDependencies,
+  input: PointerSubmitInput,
+  outcome: PointerSubmitOutcome
+): boolean {
+  const { submitted, releaseWithoutRedrive, expectedPhase } = outcome
+  if (outcome.clear !== 'no') {
+    try {
+      deps
+        .getDb()
+        ?.mailboxPointers.releaseMailboxPointerEnter(
+          messageIdsOf(input),
+          reservationTargetOf(input),
+          [expectedPhase]
+        )
+    } catch {
+      // Runtime teardown can close the DB while this delayed submit is settling.
+      return false
+    }
+  } else if (submitted || releaseWithoutRedrive) {
+    try {
+      // Submitted, or left in the same terminal with no redrive: that terminal took it.
+      deps
+        .getDb()
+        ?.mailboxPointers.settleMailboxPointerEnter(
+          messageIdsOf(input),
+          reservationTargetOf(input),
+          [expectedPhase],
+          {
+            taker: { kind: 'terminal', handle: input.expectedTarget.terminal.handle },
+            // A refused Enter, or one left in the prompt, starts no turn.
+            inTurn: submitted && !releaseWithoutRedrive
+          }
+        )
+    } catch {
+      // A surviving pending row is revalidated against live agent state after restart.
+    }
+  }
+  return true
+}
+
+const messageIdsOf = (input: PointerSubmitInput): string[] =>
+  input.messages.map((message) => message.id)
+
+const reservationTargetOf = (input: PointerSubmitInput) => ({
+  ptyId: input.ptyId,
+  processIncarnation: input.expectedTarget.processIncarnation
+})

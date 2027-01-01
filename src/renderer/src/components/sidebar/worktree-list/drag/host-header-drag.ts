@@ -5,7 +5,7 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent
 } from 'react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   createSidebarDragPreview,
   setSidebarPointerDragDocumentStyles,
@@ -22,7 +22,7 @@ import type { DragPointerSession } from './drag-pointer-match'
 import { isOutsideDropWindow } from '@/lib/workspace/ownership/window-drop'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 
-export type HostDragState = {
+type HostDragState = {
   draggingHostId: ExecutionHostId | null
   dropIndex: number | null
   dropIndicatorY: number | null
@@ -34,13 +34,13 @@ const INITIAL_STATE: HostDragState = {
   dropIndicatorY: null
 }
 
-export type UseHostHeaderDragArgs = {
+type UseHostHeaderDragArgs = {
   orderedHostIds: readonly ExecutionHostId[]
   onCommit: (orderedIds: ExecutionHostId[]) => void
   getScrollContainer: () => HTMLElement | null
 }
 
-export type HostHeaderDragController = {
+type HostHeaderDragController = {
   state: HostDragState
   onHandlePointerDown: (event: ReactPointerEvent<HTMLElement>, hostId: ExecutionHostId) => void
 }

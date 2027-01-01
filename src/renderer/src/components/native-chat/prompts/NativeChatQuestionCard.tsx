@@ -11,7 +11,7 @@ import {
 import { NativeChatQuestionAnswerField } from './NativeChatQuestionAnswerField'
 import { QuestionContextOverlay } from './NativeChatQuestionContextOverlay'
 import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
-import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskAnswerSelection } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { usePromptCardColumn } from './NativeChatPromptCollapse'
 import { useNativeChatPromptCardFocus } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { useNativeChatQuestionAutoAdvance } from './use-native-chat-question-auto-advance'
@@ -36,7 +36,7 @@ import {
   askTypedText,
   askUnansweredRequired,
   toggleAskOption
-} from '../../../../../shared/native-chat/input/questions/native-chat-ask-card-rules'
+} from '#shared/native-chat/input/questions/native-chat-ask-card-rules'
 
 // Reserve a non-option index so single-select holds either an option or typed text.
 const TYPED_ANSWER = -1
@@ -120,8 +120,11 @@ export function NativeChatQuestionCard({
     askTypedText(oth[qi] ?? '', freeTextInputs?.[qi])
 
   // Picking an option deselects typed text without erasing it from the field.
-  const typedAnswerChosen = (qi: number, sel = selections, oth = otherText): boolean =>
-    acceptsEmpty(qi) || ((sel[qi] ?? []).includes(TYPED_ANSWER) && typedText(qi, oth).length > 0)
+  const typedAnswerChosen = (qi: number, sel = selections, oth = otherText): boolean => {
+    const chosen =
+      prompt.questions[qi]?.options.length === 0 || (sel[qi] ?? []).includes(TYPED_ANSWER)
+    return acceptsEmpty(qi) || (chosen && typedText(qi, oth).length > 0)
+  }
 
   const chooseTypedAnswer = (qi: number): void => {
     setSelections((prev) => {
@@ -321,7 +324,7 @@ export function NativeChatQuestionCard({
   const attachmentChips =
     attachments && takesFiles ? (
       <NativeChatQuestionAttachmentChips
-        className={cn(inlineAnswerSubmit ? 'mb-1 basis-full px-2' : 'mx-4 mt-2')}
+        className={cn(inlineAnswerSubmit ? 'mb-1 basis-full px-2' : 'mx-5 mt-2')}
         files={attachments.list(index)}
         hostEnvironmentId={attachments.hostEnvironmentId}
         onRemove={
@@ -376,7 +379,7 @@ export function NativeChatQuestionCard({
               ref={scrollRef}
               data-native-chat-dock-clip
               data-native-chat-typed-only={typedOnly || undefined}
-              className="native-chat-question-card-scroll scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+              className="native-chat-question-card-scroll scrollbar-sleek relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
             >
               <NativeChatQuestionCardHeader
                 headerRef={headerRef}
@@ -397,7 +400,7 @@ export function NativeChatQuestionCard({
                   <div
                     // Two choices stay in view to compare before the transcript keeps its larger share.
                     data-native-chat-dock-floor-items={2}
-                    className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-2 py-0.5"
+                    className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-3 pb-0.5"
                   >
                     <div data-native-chat-dock-content className="flex flex-col gap-0.5">
                       {q.options.map((opt, i) => (
@@ -442,7 +445,7 @@ export function NativeChatQuestionCard({
                       ? t('components.native-chat.question.skipAndSubmit', 'Skip and submit')
                       : CONFIRM_LABEL[confirmLabel]()
                 }
-                answered={confirmLabel !== 'skip' && !outlinedConfirm}
+                tone={confirmLabel === 'skip' ? 'quiet' : outlinedConfirm ? 'outline' : 'primary'}
                 disabled={blocked || waitsOnFiles || nothingToSend || confirmBlocked}
                 onConfirm={() => confirm()}
               />

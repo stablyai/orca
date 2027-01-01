@@ -1,4 +1,13 @@
-import { type JSX, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type JSX,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { Image as ImageIcon, MoveHorizontal, Search, ZoomIn, ZoomOut } from 'lucide-react'
 import * as pdfjsLib from 'pdfjs-dist'
 import type {
@@ -40,6 +49,7 @@ import { runSyncWithFinally } from '@/lib/run-with-finally'
 import { createPendingPdfPageRequest } from './pdf-pending-page-request'
 import { usePdfReaderMovement } from './use-pdf-reader-movement'
 import { canReusePdfDocument, type PdfViewerSource } from './pdf-document-source-identity'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -311,8 +321,30 @@ function PdfDocumentViewer({
   const closeFindBar = useCallback(() => {
     eventBus?.dispatch('findbarclose', { source: null })
     setFindFocusRequest(null)
-    containerRef.current?.focus({ preventScroll: true })
+    if (!containerRef.current?.contains(document.activeElement)) {
+      containerRef.current?.focus({ preventScroll: true })
+    }
   }, [eventBus])
+
+  const handleRootKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (
+        findFocusRequest === null ||
+        event.key !== 'Escape' ||
+        event.repeat ||
+        event.defaultPrevented ||
+        // Why: there Escape closes the annotation's own popup.
+        (event.target instanceof Element && event.target.closest('.annotationLayer')) ||
+        isImeOwnedKeyboardEvent(event)
+      ) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      closeFindBar()
+    },
+    [closeFindBar, findFocusRequest]
+  )
 
   const stepZoom = useCallback(
     (direction: 'in' | 'out') => {
@@ -358,7 +390,13 @@ function PdfDocumentViewer({
   const zoomPercent = Math.round(scale * 100)
 
   return (
-    <div ref={rootRef} className="flex h-full min-h-0 flex-col">
+    <div
+      ref={rootRef}
+      // Why: footer clicks and the zoom limits must keep focus in here, where Escape closes Find.
+      tabIndex={-1}
+      className="flex h-full min-h-0 flex-col outline-none"
+      onKeyDown={handleRootKeyDown}
+    >
       <div className="relative flex flex-1 flex-col overflow-hidden">
         <PdfFind focusRequest={findFocusRequest} onClose={closeFindBar} eventBus={eventBus} />
         {/* PDFViewer needs absolute positioning; isolate pdf.js DOM from Preflight with all:revert, then apply layout on the inner container. */}
@@ -395,9 +433,9 @@ function PdfDocumentViewer({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
+            className="rounded p-1 hover:bg-accent hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
             onClick={zoomOut}
-            disabled={scale <= MIN_SCALE}
+            aria-disabled={scale <= MIN_SCALE}
             title={t('auto.components.editor.PdfViewer.fa5d096b00', 'Zoom out')}
           >
             <ZoomOut size={14} />
@@ -412,9 +450,9 @@ function PdfDocumentViewer({
           </button>
           <button
             type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
+            className="rounded p-1 hover:bg-accent hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
             onClick={zoomIn}
-            disabled={scale >= MAX_SCALE}
+            aria-disabled={scale >= MAX_SCALE}
             title={t('auto.components.editor.PdfViewer.2b6eb1ccd6', 'Zoom in')}
           >
             <ZoomIn size={14} />

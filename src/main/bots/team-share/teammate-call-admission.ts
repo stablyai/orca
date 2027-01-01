@@ -3,6 +3,7 @@
 // a `filtered` list answers is kept to the agent's workspaces (scoped is what the host
 // lists, not what it refuses). The shared agent itself, its views and the caller's own connection
 // keep the share guard every teammate has, so the tier only ever adds to what a teammate may do.
+import { isDeepStrictEqual } from 'node:util'
 import type { RpcContext, RpcMethod, RpcStreamingMethod } from '../../runtime/rpc/core'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import {
@@ -25,7 +26,10 @@ import {
   CONNECTOR_SOURCES,
   type ConnectorSource
 } from '#shared/connectors/external-conversation-link'
+import { unsettledQueuedMessages } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-stop'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botOfSession } from '../chats/bot-session-tabs'
+import { botShareReachesSession } from './bot-share-chats'
 import { resolveItem } from '../../runtime/rpc/methods/bots/items/write-support'
 import { webhookAgentOf } from '../../runtime/rpc/methods/bots/composio/composio-ingress'
 import {
@@ -36,8 +40,11 @@ import {
 import { SHARE_BY_BOT_FOLDER } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { isAutomationWrite } from '#shared/bots/sharing/member-refused-commands'
+import { savesWhatMembersMayNot, type SavedAutomationFields } from './teammate-automations'
 import { namesHome } from './bot-share-folder'
 import { actingShareScopeOf } from './teammate-view-caller'
+import { onlyOwnerConnects } from './bot-share-scoped-view'
 import { isWorkOf, workPersonOfSession } from './work-person'
 import { withTeammateLists } from './teammate-workspace-lists'
 import { withWireWorkspaces } from './teammate-wire-workspaces'
@@ -108,7 +115,8 @@ const CONNECTOR_LINKS: Record<
   },
   lark: { param: 'appId', idsOf: (bot) => botLarkApps(bot).map((app) => app.appId) },
   github: null,
-  imessage: null
+  imessage: null,
+  plugin: null
 }
 
 /** These may name a link the agent doesn't have yet, and act on the `botId` they name alone. */
@@ -179,6 +187,10 @@ async function writesHostTabsInOwnHome(
   )
 }
 
+/** Every step of setting up one of these apps. */
+const CONNECTS_CHAT_APP =
+  /^bots\.(telegram\.(startPairing|pollPairing|clearWebhookAndConnect|connectToken|claimState)|lark\.(startQr|pollQr|connectManual|completePairing)|plugin\.(connect|signIn|claimState))$/
+
 /** Rule 1, for every teammate, before their tier's own rules: an account-wide agent method is refused,
  *  and a shared-agent-only one that names another agent. */
 export function teammateAgentRefusal(
@@ -187,6 +199,12 @@ export function teammateAgentRefusal(
   methodName: string,
   params: unknown
 ): BotShareRefusal | null {
+  if (
+    CONNECTS_CHAT_APP.test(methodName) &&
+    onlyOwnerConnects(context.runtime.parts.bots.records.shareRoles, scope)
+  ) {
+    return 'owner_connects'
+  }
   return TEAMMATE_ACCOUNT_WIDE.has(methodName) ||
     namesAnotherAgent(context, scope, methodName, params)
     ? 'method_not_found'
@@ -198,6 +216,13 @@ const NamedChats = lazyZodSchema(() =>
     sessionId: z.string().optional(),
     envelope: z.looseObject({ sessionId: z.string() }).optional(),
     party: z.string().optional()
+  })
+)
+
+const NamedMessages = lazyZodSchema(() =>
+  z.looseObject({
+    messageId: z.string().optional(),
+    batch: z.looseObject({ messageIds: z.array(z.string()) }).optional()
   })
 )
 
@@ -224,20 +249,18 @@ const MEMBERS_OWN_CHAT: ReadonlySet<string> = new Set([
   'agentSession.delete',
   'agentSession.rewind',
   'agentSession.setOption',
-  'agentSession.setTargetSelection',
+  'agentSession.setTargetSelection'
+])
+
+/** The same, but for their own messages still waiting in a chat shared with them. */
+const MEMBERS_OWN_MESSAGE: ReadonlySet<string> = new Set([
   'agentSession.queuedMessageUpdate',
   'agentSession.queuedMessageEditHold',
   'agentSession.queuedMessageMove',
-  'agentSession.queuedMessageDelete'
-])
-
-/** In a Member's own workspace only, like every write of a tab list. */
-const MEMBERS_OWN_WORKSPACE: ReadonlySet<string> = new Set([
-  'session.tabs.close',
-  'agentSession.reveal',
-  'bots.chat.open',
-  'bots.chat.reset',
-  'bots.session.start'
+  'agentSession.queuedMessageSend',
+  'agentSession.queuedMessagesSendAll',
+  'agentSession.queuedMessageDelete',
+  'agentSession.queuedMessagesResume'
 ])
 
 /** Not for a teammate who only chats, so their `share` refuses them; a Member's are kept to the Home. */
@@ -253,9 +276,38 @@ const MemberParams = lazyZodSchema(() =>
     key: z.unknown().optional(),
     restoreFiles: z.unknown().optional(),
     person: z.unknown().optional(),
-    targetSelection: z.looseObject({ permissionMode: z.unknown().optional() }).nullish()
+    targetSelection: z
+      .looseObject({
+        agent: z.unknown().optional(),
+        options: z.record(z.string(), z.string()).optional(),
+        permissionMode: z.unknown().optional()
+      })
+      .nullish()
   })
 )
+
+/** Whether a message's pick is what its chat is set to anyway: every send names an agent. Never for a
+ *  chat they don't see, so the answer tells nothing of it. */
+function picksWhatChatHas(
+  context: RpcContext,
+  scope: BotShareCallerScope,
+  pick: { agent?: unknown; options?: Record<string, string> },
+  chats: readonly string[]
+): boolean {
+  const store = getStructuredAgentSessionHost()?.deps.store
+  return chats.every((sessionId) => {
+    if (!botShareReachesSession(context.runtime, scope, sessionId)) {
+      return false
+    }
+    const record = store?.getRecord(sessionId)
+    const has = record?.stagedTargetSelection ?? { agent: record?.provider, options: undefined }
+    return (
+      Boolean(record) &&
+      pick.agent === has.agent &&
+      isDeepStrictEqual(pick.options ?? {}, has.options ?? {})
+    )
+  })
+}
 
 /** Why a Member may not make this marked call, by what it names; the chats and Home come after. */
 function onlyAnAdminMay(
@@ -268,9 +320,12 @@ function onlyAnAdminMay(
   if (!named) {
     return true
   }
-  const elsewhere =
-    scope.viewedBy !== undefined || scope.viewsOwnerList === true || named.person !== undefined
-  if (elsewhere && (MEMBERS_OWN_WORKSPACE.has(name) || writesNamedTabList(name))) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parsed with the method's own schema, whose rule fields these are.
+  if (isAutomationWrite(name) && savesWhatMembersMayNot(params as SavedAutomationFields)) {
+    return true
+  }
+  // Somebody else's tabs; in a list of chats or items, `person` only narrows what they may see.
+  if (named.person !== undefined && !name.startsWith('bots.')) {
     return true
   }
   // The talk is theirs to take back or steer, never the files it changed or what it may do unasked.
@@ -282,10 +337,52 @@ function onlyAnAdminMay(
   ) {
     return true
   }
+  const changesPick =
+    pick && !(name === 'agentSession.send' && picksWhatChatHas(context, scope, pick, chats))
+  return (MEMBERS_OWN_CHAT.has(name) || Boolean(changesPick)) && !ownsChats(context, scope, chats)
+}
+
+function ownsChats(
+  context: RpcContext,
+  scope: BotShareCallerScope,
+  chats: readonly string[]
+): boolean {
   const caller = actingShareScopeOf(scope)
-  const own = (sessionId: string) =>
-    caller !== null && isWorkOf(workPersonOfSession(context.runtime, sessionId), caller)
-  return (MEMBERS_OWN_CHAT.has(name) || Boolean(pick)) && !chats.every(own)
+  return (
+    caller !== null &&
+    chats.every((sessionId) => isWorkOf(workPersonOfSession(context.runtime, sessionId), caller))
+  )
+}
+
+/** Whether the waiting messages a call names, or for a resume all it would send, are the caller's, in a
+ *  chat they see. */
+async function areOwnWaitingMessages(
+  context: RpcContext,
+  scope: BotShareCallerScope,
+  chats: readonly string[],
+  { method, params }: Admitted
+): Promise<boolean> {
+  const resumes = method.name === 'agentSession.queuedMessagesResume'
+  const { messageId, batch } = NamedMessages.safeParse(params).data ?? {}
+  const messageIds = [...(messageId ? [messageId] : []), ...(batch?.messageIds ?? [])]
+  const [sessionId] = chats
+  const host = getStructuredAgentSessionHost()
+  if (
+    (messageIds.length === 0 && !resumes) ||
+    !sessionId ||
+    !host ||
+    !botShareReachesSession(context.runtime, scope, sessionId)
+  ) {
+    return false
+  }
+  const { journal } = await host.conversation(sessionId)
+  const messages = resumes
+    ? await unsettledQueuedMessages(journal)
+    : await Promise.all(messageIds.map((id) => journal.queuedMessages.get(id)))
+  return messages.every((message) => {
+    const typedBy = message?.body.typedBy
+    return typedBy?.by === 'device' && typedBy.accountId === scope.accountId
+  })
 }
 
 async function namesItemOf(context: RpcContext, botId: string, params: unknown): Promise<boolean> {
@@ -305,7 +402,16 @@ async function holdMemberCall(
   { method, params }: Admitted
 ): Promise<{ params: unknown } | { refusal: BotShareRefusal }> {
   const chats = chatsNamed(params)
-  if (onlyAnAdminMay(context, scope, { method, params }, chats)) {
+  if (chats.length > 0) {
+    // What a chat is set to, whose it is after a /clear and what waits in it: its host knows, and opens lazily.
+    await context.runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
+  }
+  if (
+    onlyAnAdminMay(context, scope, { method, params }, chats) ||
+    (MEMBERS_OWN_MESSAGE.has(method.name) &&
+      !ownsChats(context, scope, chats) &&
+      !(await areOwnWaitingMessages(context, scope, chats, { method, params })))
+  ) {
     return { refusal: 'member_refused' }
   }
   const share = MEMBERS_FOLDER_READS.has(method.name) ? SHARE_BY_BOT_FOLDER : method.share
@@ -354,8 +460,12 @@ export async function admitTeammateCall<A extends Admitted>(
     const answer = await admitBotShareCall(context.runtime, scope, method.share, params)
     return 'refusal' in answer ? answer : { ...admitted, params: answer.params }
   }
-  // The shared agent itself, its views, and the caller's own connection: as for any teammate.
-  if (method.share !== 'not-shared' && ['bot', 'scoped', 'self'].includes(method.share.kind)) {
+  // The shared agent itself, its views, their automations and the caller's own connection: as for any
+  // teammate.
+  if (
+    method.share !== 'not-shared' &&
+    ['bot', 'scoped', 'self', 'automation'].includes(method.share.kind)
+  ) {
     const answer = await admitBotShareCall(context.runtime, scope, method.share, params)
     return 'refusal' in answer
       ? answer

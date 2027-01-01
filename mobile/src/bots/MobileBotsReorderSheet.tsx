@@ -7,12 +7,10 @@ import Animated, {
   useAnimatedScrollHandler,
   useSharedValue
 } from 'react-native-reanimated'
-import {
-  sortBotsBySidebarOrder,
-  type BotHomeOwner
-} from '../../../src/shared/bots/workspaces/bot-homes'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { sortBotsBySidebarOrder, type BotHomeOwner } from '#shared/bots/workspaces/bot-homes'
+import { errorMessage } from '#shared/errors/error-message'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
+import { SheetTopFade } from '../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import {
   LIST_FACE_INSET,
@@ -47,7 +45,7 @@ type Entry = Pick<BotHomeOwner, 'sidebarOrder' | 'createdAt'> & {
 }
 
 /** The listing's bots and groups in their saved order, as the Bots section lists them in Manual. */
-export function botsReorderEntries(listing: ListedHostBots): Entry[] {
+function botsReorderEntries(listing: ListedHostBots): Entry[] {
   return sortBotsBySidebarOrder<Entry>([
     ...listing.bots.map((bot) => ({
       ...bot,
@@ -184,8 +182,9 @@ function Content({
     <View style={styles.root}>
       <SheetHeader
         title={t('bots.section.reorderTitle', 'Reorder bots')}
-        trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
       />
+      <SheetTopFade list={scrollRef} />
       <Animated.ScrollView
         ref={scrollRef}
         style={styles.root}

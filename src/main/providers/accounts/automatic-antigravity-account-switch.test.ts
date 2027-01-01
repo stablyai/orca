@@ -1,15 +1,17 @@
 // @orca-isolated-worker -- Isolates fake app paths and AGY_HOST_SELECTION.
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { renameSync } from 'node:fs'
-import { runProcess } from '@orca/process-host'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  createAgyHarness,
+  root,
+  tracked
+} from './automatic-antigravity-account-switch.test-support'
+import { expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
-import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
 import { restoreReplacementModel } from '../../acp/options/acp-new-session-model'
 import { applyAcpSessionOption } from '../../acp/options/acp-session-option-write'
@@ -17,8 +19,6 @@ import { AcpStructuredOptions } from '../../acp/options/acp-structured-options'
 import { acpStructuredAgentDefinition } from '../../acp/session/acp-structured-agent-definitions'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
-import { createAntigravityFileCredentialBackend } from '../../antigravity/credentials/native-file-credentials'
-import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from '../../antigravity/credentials/native-file-credential-stage'
 import { readTestJournalSnapshot } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import {
   HOST_TEST_NOW as NOW,
@@ -29,7 +29,6 @@ import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { claudeAndCodexDeclared } from '../../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
-import type * as telemetryClient from '../../telemetry/client'
 import { validate } from '../../telemetry/validator'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
@@ -39,110 +38,48 @@ import {
   DESTINATION,
   RESET,
   SOURCE,
-  THIRD,
-  createAgyHarness as createHarness,
-  stopAgyHarnessRateLimits,
+  switchDuringShellRefresh,
   storedAccount
 } from './automatic-antigravity-account-switch.test-fixture'
 
-const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
-vi.mock('../../telemetry/client', async (orig) => ({
-  ...(await orig<typeof telemetryClient>()),
-  track: (event: string, props: Record<string, unknown>) => {
-    tracked.push({ event, props })
-    return true
-  }
-}))
-vi.mock('../../antigravity/login/agy-login-change-watch', async (orig) => ({
-  ...(await orig()),
-  followAgyLoginChanges: () => ({ ready: Promise.resolve(), release: () => {} })
-}))
-vi.mock('../../rate-limits/providers/antigravity/antigravity-usage-host-program', async (orig) => ({
-  ...(await orig<Record<string, unknown>>()),
-  prepareHostAntigravityRunner: vi.fn()
-}))
-vi.mock(
-  '../../rate-limits/providers/antigravity/antigravity-inactive-account-usage',
-  async (orig) => ({
-    ...(await orig<Record<string, unknown>>()),
-    fetchInactiveAntigravityAccountUsage: vi.fn()
-  })
-)
-
-const exchangeSupported =
-  process.platform === 'linux' &&
-  (await runProcess({ program: '/usr/bin/mv', args: ['--help'], timeoutMs: 2_000 })
-    .then(
-      ({ code, stdout }) =>
-        code === 0 && stdout.includes('--exchange') && stdout.includes('--no-copy')
-    )
-    .catch(() => false))
-
-let root: string
-const createAgyHarness = (options?: Parameters<typeof createHarness>[1]) =>
-  createHarness(root, options)
-
-beforeEach(async () => {
-  // Match the fixture's file-backed login on hosts with a keyring.
-  vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
-  root = await mkdtemp(join(tmpdir(), 'orca-agy-automatic-'))
-  setAppEnvironment({
-    getPath: () => root,
-    getAppPath: () => root,
-    getVersion: () => '0.0.0',
-    isPackaged: () => false,
-    onWillQuit: () => {},
-    exit: () => {},
-    getAppMetrics: () => []
-  })
-})
-
-afterEach(async () => {
-  tracked.length = 0
-  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
-  stopAgyHarnessRateLimits()
-  vi.unstubAllEnvs()
-  await rm(root, { recursive: true, force: true })
-})
-
-it.runIf(exchangeSupported)(
-  'retains an external login published after the final compare and refuses another automatic write',
-  async () => {
-    const path = join(root, 'token')
-    const foreign = join(root, 'external')
-    const kept = join(`${path}.orca-swap`, 'token')
-    const backend = createAntigravityFileCredentialBackend(path)
-    await writeFile(path, SOURCE, { mode: 0o600 })
-    await writeFile(foreign, THIRD, { mode: 0o600 })
-    await expect(
-      backend.write(DESTINATION, SOURCE, () => renameSync(foreign, path))
-    ).rejects.toThrow()
-    expect(await readFile(path, 'utf8')).toBe(DESTINATION)
-    expect(await readFile(kept, 'utf8')).toBe(THIRD)
-    const publish = vi.fn()
-    await expect(backend.write(SOURCE, DESTINATION, publish)).rejects.toThrow()
-    expect(publish).not.toHaveBeenCalled()
-    expect(await readFile(kept, 'utf8')).toBe(THIRD)
+it.each([
+  ['/bin', 'b', [], 0],
+  ['/other', 'a', ['person_or_newer_work'], 1]
+] as const)(
+  'checks a shell refresh during selection with PATH %s',
+  async (path, selected, stops, delta) => {
+    const result = await switchDuringShellRefresh(root, path)
+    expect(result).toEqual({ selected, stops, delta })
   }
 )
-
-it('rolls back pendingAutomaticSelection, cooldowns, and handled cuts on pre-publish conflict after beforeWrite without emitting switched', async () => {
-  const onSwitched = vi.fn()
-  const h = await createAgyHarness({ conflictAfterBeforeWrite: true, onSwitched })
-  const cut = await h.makeCut('chat-conflict', 'a', 'gemini-4-neon-high')
-  await expect(h.runSwitch([cut])).rejects.toThrow(ANTIGRAVITY_CREDENTIAL_CONFLICT)
-  expect(onSwitched).not.toHaveBeenCalled()
-  expect(h.vault().selectedAccountId).toBe('a')
-  expect(h.vault().pendingAutomaticSelection).toBeUndefined()
-  // Source-only cooldown evidence is preserved even when selection rolls back; handled cuts roll back.
-  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
-  expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
-})
 
 const MODEL = 'gemini-4-neon-high'
+it('moves past a spent selection without charging it for the late chat', async () => {
+  const h = await createAgyHarness({ selectedAccountId: 'b' })
+  const cut = await h.makeCut(THREAD, 'a', MODEL)
+  await h.runSwitch([{ ...cut, spentHost: () => true }])
+  expect(h.vault().selectedAccountId).toBe('c')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
+})
+
+it.each([
+  ['takes the unread account before one read full before its login was renewed', false, 'c'],
+  ['still tries the first one when every old reading was full', true, 'b']
+] as const)('%s', async (_, cFull, selected) => {
+  const h = await createAgyHarness({ selectedAccountId: 'a' })
+  for (const id of cFull ? ['b', 'c'] : ['b']) {
+    await saveAgyReading(h, id, agyReading(NOW - 1, 0, 100, NOW + HOUR, NOW + 6 * DAY))
+  }
+  const now = NOW + 2 * HOUR
+  const cut = await h.makeCut(THREAD, 'a', MODEL, NOW + 5 * DAY)
+  cut.cut.turnEndedAt = now - 1
+  await h.runSwitch([cut], now)
+  expect(h.vault().selectedAccountId).toBe(selected)
+})
+
 type ReplacementInput = Parameters<typeof restoreReplacementModel>[0]
 
-function failReplacementModelOnB(mode: 'missing' | 'timeout') {
+function failReplacementModelOnB(mode: 'missing' | 'timeout', inherited: boolean) {
   const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
   const other = { modelId: 'other-model', name: 'Other' }
   const availableModels = mode === 'timeout' ? [other, { modelId: MODEL, name: MODEL }] : [other]
@@ -153,11 +90,14 @@ function failReplacementModelOnB(mode: 'missing' | 'timeout') {
   return restoreReplacementModel(
     {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel only reads spec, resume, intendedOptions, and connection exited/closed.
-      launch: { spec: ANTIGRAVITY_LAUNCH_SPEC } as unknown as ReplacementInput['launch'],
+      launch: {
+        spec: ANTIGRAVITY_LAUNCH_SPEC,
+        resume: { cursor: JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL }) }
+      } as unknown as ReplacementInput['launch'],
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel only reads exited and closed on connection.
       connection: connection as unknown as ReplacementInput['connection'],
       options,
-      acquire: { options: { model: MODEL } },
+      acquire: { options: inherited ? {} : { model: MODEL } },
       deps: {},
       signal
     },
@@ -172,7 +112,8 @@ function failReplacementModelOnB(mode: 'missing' | 'timeout') {
 }
 
 async function runModelRefusalFallback(
-  scenario: 'fallback-to-c' | 'unconfirmed-refusal' | 'reset-during-prepare'
+  scenario: 'fallback-to-c' | 'unconfirmed-refusal' | 'reset-during-prepare',
+  inherited = false
 ) {
   let [now, vaultReads, prepareFired] = [NOW, 0, false]
   const cutReset = scenario === 'reset-during-prepare' ? NOW + 5_000 : RESET
@@ -223,12 +164,13 @@ async function runModelRefusalFallback(
       agent: 'antigravity',
       provider: 'antigravity',
       accountHome: home,
-      options: { model: MODEL },
+      options: inherited ? {} : { model: MODEL },
       providerHandle: undefined
     },
     hostDeps: { agents, launchAccountHome: async () => home },
     wrapAdapter: (scripted) => ({
       ...scripted,
+      usageLimitWork: () => (selectedId() === 'b' ? { command: true, schedule: false } : undefined),
       acquire: async (input) => {
         const res = await scripted.acquire(input)
         const cursor = JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL })
@@ -238,7 +180,8 @@ async function runModelRefusalFallback(
       },
       open: async (input) => {
         if (selectedId() === 'b') {
-          await failReplacementModelOnB(scenario === 'unconfirmed-refusal' ? 'timeout' : 'missing')
+          const mode = scenario === 'unconfirmed-refusal' ? 'timeout' : 'missing'
+          await failReplacementModelOnB(mode, inherited)
         }
         return scripted.open(input)
       },
@@ -334,10 +277,20 @@ async function runModelRefusalFallback(
       await tick()
       await eventually(() => expect(delivered).toHaveLength(1))
       await rig.settleAccepted(delivered[0].id, delivered[0].id)
+      const events = () => tracked.filter((e) => e.event === 'automatic_account_switch_continued')
+      expect(events().map((e) => e.props.reason)).toEqual(['continue_failed'])
+      const userItemId = agentJournalSubmissionKey(delivered[0].id)
+      const current = store.getRecord(SESSION)!.lease.runtimeFence
+      await journal.appendItem(
+        { ...turn, recordId: 'turn-2' },
+        { kind: 'turn', turnId: 'turn-2', state: 'running', userItemId },
+        { fence: current, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await eventually(() => expect(events()).toHaveLength(2))
       // An extra sweep must not send a second continuation or move away from C.
       await tick()
       expect(delivered.map(({ account, model }) => ({ account, model }))).toEqual([
-        { account: 'c', model: MODEL }
+        { account: 'c', model: inherited ? undefined : MODEL }
       ])
       expect(h.vault().selectedAccountId).toBe('c')
       const findEvent = (event: string) =>
@@ -358,7 +311,7 @@ async function runModelRefusalFallback(
         previous: 'moved'
       })
       expect(onwardContinued).toEqual({
-        commands_running: false,
+        commands_running: true,
         provider: 'antigravity',
         surface: 'chat',
         hop: 2,
@@ -408,6 +361,10 @@ async function runModelRefusalFallback(
 
 it('moves from B to C and continues once with the same model when B refuses the model, leaving B signed in without a cooldown', async () => {
   await runModelRefusalFallback('fallback-to-c')
+})
+
+it('delivers one Continue on C when B lacks the last used model and no model was picked', async () => {
+  await runModelRefusalFallback('fallback-to-c', true)
 })
 
 it('stays on B with zero vault inventories or sends when B fails an option write without confirming the model gone', async () => {

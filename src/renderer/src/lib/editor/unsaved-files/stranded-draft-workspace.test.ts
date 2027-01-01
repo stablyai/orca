@@ -9,7 +9,9 @@ import {
 } from '@/store/host-catalog/host-catalog-fence'
 import { useAppStore } from '@/store/index'
 import { advanceRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { strandedDraftWorkspace } from './stranded-draft-workspace'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { isServerOff, strandedDraftWorkspace } from './stranded-draft-workspace'
 
 afterEach(() => useAppStore.setState(useAppStore.getInitialState(), true))
 
@@ -43,4 +45,35 @@ it('opens the text of a missing project elsewhere only after the paired servers 
 
   serverListsProjects()
   expect(placeOfMovedText()).toBe('active')
+})
+
+it('counts a WSL host nobody will connect as off while WSL hosts are turned off', () => {
+  const switchWslHosts = (experimentalWslHosts: boolean) =>
+    useAppStore.setState({
+      settings: { ...getDefaultSettings('/home'), experimentalWslHosts }
+    })
+  const status = (state: WslHostStatus['state']) =>
+    useAppStore.setState({
+      wslHostStatuses: {
+        server: { environmentId: 'server', distro: 'Ubuntu', state, detail: null }
+      }
+    })
+  const off = () => isServerOff(useAppStore.getState(), 'server')
+  useAppStore.setState({
+    runtimeEnvironments: [
+      {
+        ...runtimeEnvironment('server', 'r1', 1),
+        orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 6768, remotePort: 6768 }
+      }
+    ]
+  })
+
+  switchWslHosts(true)
+  expect(off()).toBe(false)
+  switchWslHosts(false)
+  expect(off()).toBe(true)
+  status('closed')
+  expect(off()).toBe(true)
+  status('connecting')
+  expect(off()).toBe(false)
 })

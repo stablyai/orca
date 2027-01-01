@@ -21,7 +21,7 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   getConnectionExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { HostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginPdfFileLinkTurn } from '@/lib/editor/pdf/pdf-reader-intent'
@@ -191,7 +191,13 @@ export function openDetectedFilePath(
     if (opensWithSystemDefault && canOpenWithSystemDefault && !statResult.isDirectory) {
       // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
       const location = line === null ? undefined : { line, column: column ?? undefined }
-      if (await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID, location)) {
+      const opened = await window.api.shell.openFilePath(
+        mappedFilePath,
+        LOCAL_EXECUTION_HOST_ID,
+        location,
+        pageDestination === 'system' ? deps.htmlHash : undefined
+      )
+      if (opened || !isCurrentRequest()) {
         return
       }
     }
@@ -286,7 +292,9 @@ export function openDetectedFilePath(
       sourceRuntimeOwnerId,
       hostExecutionHostId: hostWorkspaceFile?.executionHostId,
       granted: hostGrant !== null,
-      escapesWorktree: statResult.escapesWorktree
+      escapesWorktree: statResult.escapesWorktree,
+      confined: deps.confineTo !== undefined,
+      explicitSourceGroup: explicitGroupRequest
     })
 
     if (

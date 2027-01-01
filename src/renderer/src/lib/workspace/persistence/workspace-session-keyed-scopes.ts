@@ -1,8 +1,8 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionPatch } from '#shared/workspace-session/workspace-session-state-types'
 import {
   TERMINAL_TITLE_SCOPE,
   TITLE_OUTPUT_FIELDS,

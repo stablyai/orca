@@ -39,14 +39,14 @@ import {
   readAgentSessionRecordStore,
   resolveLineageRunningSession
 } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import {
   isOrcaSessionId,
   parseOrcaSessionAddress
-} from '../../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { lookupOrcaAgentSession } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
-import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
+import { replySubject } from '#shared/orchestration/mailbox/reply-subject'
 
 // Session senders resolve against the session records, which a restart leaves uninstalled until asked.
 export async function ensureSenderRecords(
@@ -121,14 +121,17 @@ export function tellSenderNotStarted(
 export function tellSenderHeld(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  request: MessageRow
+  request: MessageRow,
+  resetReason?: string
 ): 'told' | 'skipped' | 'unverified' | null {
   const record = openRecord(db, request.id)
   if (!record) {
     return null
   }
   return deliverNotice(runtime, db, request, {
-    body: botRequestHeldText(record, request),
+    body: resetReason
+      ? botRequestUnansweredText(record, 'failed-continues', resetReason)
+      : botRequestHeldText(record, request),
     settled: () => {},
     claim: () => claimBotRequestHeldNotice(db, request.id),
     ends: false
@@ -222,6 +225,7 @@ function deliverNotice(
       ...(notice.ends
         ? { threadId, replyTo: request.id, payload: botRequestNoticePayload(request.id) }
         : {}),
+      aboutRequest: request.id,
       runId: sender.runId
     })
   })

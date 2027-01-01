@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { wslStatusRefusals, type WslReadRefusals } from './wsl-status-refusals'
 

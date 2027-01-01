@@ -13,7 +13,7 @@ type VirtualLaneLayoutSnapshot = {
   measurements: readonly Pick<VirtualItem, 'index' | 'start' | 'end'>[]
 }
 
-export type WorkspaceKanbanVirtualLaneItemRect = {
+type WorkspaceKanbanVirtualLaneItemRect = {
   id: string
   index: number
   left: number

@@ -36,7 +36,7 @@ function recordPath(userDataPath: string, distro: string): string {
   )
 }
 
-export function parseWslDistroHolderRecord(text: string): WslDistroHolderRecord | null {
+function parseWslDistroHolderRecord(text: string): WslDistroHolderRecord | null {
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
@@ -65,7 +65,7 @@ export function parseWslDistroHolderRecord(text: string): WslDistroHolderRecord 
   return { version, distro, pid, creationTimeMs, startedAtMs }
 }
 
-export type WslDistroHolderRecordRead =
+type WslDistroHolderRecordRead =
   | { status: 'absent' }
   | { status: 'present'; record: WslDistroHolderRecord }
   /** Present but not ours to parse, or not readable: the holder it named cannot be identified. */

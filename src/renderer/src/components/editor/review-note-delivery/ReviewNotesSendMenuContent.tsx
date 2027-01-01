@@ -16,19 +16,20 @@ import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messagin
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
 import {
   deriveNotesSendAgentTargets,
-  type NotesSendAgentTarget
+  type NotesSendAgentTarget,
+  type PromptForAgent
 } from '@/lib/agent-session/messaging/notes-send-agent-targets'
 import { agentKindForAgentType } from '@/lib/agent-status/aggregation/worktree-agent-status'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
+import { agentRowTimeAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import { useAgentRowConversationName } from '@/components/dashboard/rows/use-agent-row-conversation-name'
-import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
-import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import { agentRowDisplayDotState } from '../../../../../shared/agent-row-dot-state'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import type { AgentDotState } from '#shared/agent-dot-state'
 import type { CrossWindowNotesSendTarget } from '#shared/window-ownership/window-ownership-contracts'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -44,9 +45,10 @@ export function ReviewNotesSendMenuContent({
   worktreeId,
   groupId,
   prompt,
+  promptForAgent,
   placement,
   promptDelivery = 'submit-after-ready',
-  launchSource = 'notes_send',
+  launchSource: source,
   canSendPrompt,
   onPromptDelivered,
   onPromptHandedOff,
@@ -56,8 +58,9 @@ export function ReviewNotesSendMenuContent({
   worktreeId: string
   groupId: string
   prompt: string
+  promptForAgent?: PromptForAgent
   /** The other workspace showing these notes, whose agents get their own spelling of the paths. */
-  placement?: { workspaceId: string; prompt: string } | null
+  placement?: { workspaceId: string; prompt: string; takesNewAgents: boolean } | null
   /** 'add-to-chat' puts the prompt where the picked or new agent takes input, never sending it. */
   mode?: 'send' | 'add-to-chat'
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
@@ -69,7 +72,9 @@ export function ReviewNotesSendMenuContent({
   onUnconfirmed?: (toastId?: string | number) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const memberReason = useWorkspaceMemberReason(worktreeId)
+  const launchSource = source ?? 'notes_send'
+  const newAgent = placement?.takesNewAgents ? placement : { workspaceId: worktreeId, prompt }
+  const memberReason = useWorkspaceMemberReason(newAgent.workspaceId)
   const hasPrompt = prompt.trim().length > 0
 
   const viewActive = useAppStateViewActive()
@@ -202,7 +207,8 @@ export function ReviewNotesSendMenuContent({
       </DropdownMenuLabel>
       {placement ? (
         <WorkspaceSendTargets
-          {...placement}
+          workspaceId={placement.workspaceId}
+          prompt={placement.prompt}
           now={now}
           onSend={sendToAgentTarget}
           onSendCrossWindow={sendToCrossWindowAgentTarget}
@@ -212,8 +218,12 @@ export function ReviewNotesSendMenuContent({
         workspaceId={worktreeId}
         prompt={prompt}
         now={now}
-        onSend={sendToAgentTarget}
-        onSendCrossWindow={sendToCrossWindowAgentTarget}
+        onSend={(target, workspaceId) =>
+          sendToAgentTarget(target, workspaceId, promptForAgent?.(target) ?? prompt)
+        }
+        onSendCrossWindow={(target, workspaceId) =>
+          sendToCrossWindowAgentTarget(target, workspaceId, promptForAgent?.(target) ?? prompt)
+        }
       />
       {memberReason ? null : (
         <>
@@ -222,12 +232,13 @@ export function ReviewNotesSendMenuContent({
             {t('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
           </DropdownMenuLabel>
           <QuickLaunchAgentMenuItems
-            worktreeId={worktreeId}
+            worktreeId={newAgent.workspaceId}
             groupId={groupId}
             onFocusTerminal={focusTerminalTabSurface}
-            prompt={prompt}
+            prompt={newAgent.prompt}
             promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
             launchSource={launchSource}
+            sendingReviewNotes={mode === 'send' && source === 'notes_send' && !!onPromptHandedOff}
             canSendPrompt={canSendPrompt}
             onPromptDelivered={onPromptDelivered}
             onPromptDeliveryUnconfirmed={onUnconfirmed}
@@ -407,12 +418,8 @@ function formatAgentRelativeTime(
   now: number,
   t?: Translate
 ): string | null {
-  const doneAt = lastEnteredDoneAt(agent)
-  if (doneAt !== null) {
-    return `${formatTimeAgo(doneAt, now, t)}`
-  }
-  const startedAt = agent.startedAt > 0 ? agent.startedAt : agent.entry.stateStartedAt
-  return startedAt > 0 ? `${formatTimeAgo(startedAt, now, t)}` : null
+  const at = agentRowTimeAt(agent)
+  return at === null ? null : formatTimeAgo(at, now, t)
 }
 
 function formatTimeAgo(ts: number, now: number, t: Translate = translate): string {

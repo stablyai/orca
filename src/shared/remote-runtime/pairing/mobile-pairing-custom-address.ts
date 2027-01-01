@@ -1,6 +1,6 @@
 import { parseManualNetworkAddress } from './manual-address'
 
-export const MAX_MOBILE_PAIRING_CUSTOM_ADDRESSES = 50
+const MAX_MOBILE_PAIRING_CUSTOM_ADDRESSES = 50
 
 export function normalizeMobilePairingCustomAddress(value: unknown): string | null {
   if (typeof value !== 'string') {

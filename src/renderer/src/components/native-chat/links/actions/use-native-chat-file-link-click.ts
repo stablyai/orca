@@ -24,8 +24,8 @@ import {
   nativeChatFileOpenDeps
 } from './native-chat-link-target-actions'
 import {
+  canOpenNativeChatVideoNotes,
   nativeChatLinkRoot,
-  nativeChatVideoLinkRoute,
   openNativeChatVideoLink,
   withVideoPrimary
 } from '../../media/notes/video/native-chat-video-link'
@@ -43,7 +43,7 @@ export type NativeChatFileOpener = {
   open: (href: string, options: { destination: ExplicitFileOpenDestination }) => void
 }
 
-export function nativeChatExplicitFileDestination(
+function nativeChatExplicitFileDestination(
   state: AppState,
   worktreeId: string,
   absolutePath: string
@@ -156,18 +156,19 @@ export function useNativeChatFileLinkClick(
             terminalLinkWslDistro(undefined, context.runtimeEnvironmentId)
           )
       // A video opens where notes can be made on its frames; Shift keeps the default app.
-      const videoRoute =
-        videoPath && !event.shiftKey && !context.wslMove
-          ? nativeChatVideoLinkRoute(state, {
-              absolutePath: videoPath,
-              worktreeId: context.worktreeId,
-              runtimeEnvironmentId: context.runtimeEnvironmentId
-            })
-          : null
+      const opensInVideoNotes =
+        videoPath !== null &&
+        !event.shiftKey &&
+        !context.wslMove &&
+        canOpenNativeChatVideoNotes(state, {
+          absolutePath: videoPath,
+          worktreeId: context.worktreeId,
+          runtimeEnvironmentId: context.runtimeEnvironmentId
+        })
       const openVideo = (): boolean =>
+        opensInVideoNotes &&
         videoPath !== null &&
         openNativeChatVideoLink({
-          route: videoRoute,
           absolutePath: videoPath,
           root: chatRoot,
           anchor,
@@ -191,7 +192,11 @@ export function useNativeChatFileLinkClick(
         anchorY: keyboardAnchor?.bottom ?? event.clientY,
         restoreFocus: () =>
           (anchor.isConnected ? anchor : rootRef?.current)?.focus({ preventScroll: true }),
-        ...withVideoPrimary(nativeChatFileLinkActions(target, context), videoRoute, openVideo)
+        ...withVideoPrimary(
+          nativeChatFileLinkActions(target, context),
+          opensInVideoNotes,
+          openVideo
+        )
       })
     },
     [context, request, rootRef]

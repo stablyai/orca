@@ -16,13 +16,13 @@ export type PendingRelayedGeneration = {
   readonly replyCanceled: () => void
 }
 
-export function relayedSourceControlGenerationCancelOperation(
+function relayedSourceControlGenerationCancelOperation(
   method: string
 ): 'commitMessage' | 'pullRequest' | undefined {
   return CANCEL_GENERATION_OPERATIONS_BY_METHOD.get(method)
 }
 
-export function relayedGenerationWorktreeKey(
+function relayedGenerationWorktreeKey(
   operation: 'commitMessage' | 'pullRequest',
   frame: string
 ): string | null {

@@ -5,7 +5,7 @@ const OPEN_DELAY_MS = 600
 const CLOSE_GRACE_MS = 100
 const MODIFIER_KEYS = new Set(['Meta', 'Control', 'Shift', 'Alt'])
 
-export type PaneLinkTooltipView = { text: string; left: number; top: number; height: number }
+type PaneLinkTooltipView = { text: string; left: number; top: number; height: number }
 
 type HoveredLink = {
   target: string

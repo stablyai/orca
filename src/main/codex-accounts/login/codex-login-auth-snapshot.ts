@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { isCodexSubscriptionAuth } from '../credentials/codex-account-identity'
 import { readCodexAuthIdentity } from '../credentials/codex-auth-identity'
@@ -24,6 +24,21 @@ export function loginAuthChanged(
 ): boolean {
   // Compare credential bytes so metadata-only touches cannot prematurely end reauthentication.
   return initial !== undefined && current !== undefined && current !== null && current !== initial
+}
+
+// The browser may close after credentials are saved but before Codex finishes its callback.
+export function watchWindowsLoginAuth(authenticated: () => boolean, finish: () => void) {
+  let grace: ReturnType<typeof setTimeout> | undefined
+  const poll = setInterval(() => {
+    if (authenticated()) {
+      clearInterval(poll)
+      grace = setTimeout(finish, 5_000)
+    }
+  }, 500)
+  return () => {
+    clearInterval(poll)
+    clearTimeout(grace)
+  }
 }
 
 type CodexLoginCredentialCheck =

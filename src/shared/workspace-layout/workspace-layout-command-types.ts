@@ -259,7 +259,7 @@ export type DefaultTerminalTab = {
 }
 
 /** Terminals, chats and browser tabs keep their ids; editor tabs take the ids of their new owner. */
-export type WorkspaceTabMove = {
+type WorkspaceTabMove = {
   tabId: string
   newTabId: string
   newEntityId: string

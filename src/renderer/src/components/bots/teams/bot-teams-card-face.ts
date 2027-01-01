@@ -1,6 +1,6 @@
 // How a company's row reads: from the cloud's answer, or what was saved here until it comes.
 import { translate } from '@/i18n/i18n'
-import type { BotTeamsView } from '@/lib/bot-teams-state'
+import type { BotTeamsView } from '@/lib/bots/connectors/bot-teams-state'
 import type { Bot, BotTeamsLink } from '#shared/bot-types'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
@@ -9,7 +9,7 @@ import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
 import { botTeamsErrorMessage, teamsNeedsOwnerNote } from './bot-teams-copy'
 import { teamsOwnerCounts } from './teams-setup-step'
 
-export type TeamsCardFace = {
+type TeamsCardFace = {
   description: string
   status: BotConnectorStatus | null
   /** The row's own button. */

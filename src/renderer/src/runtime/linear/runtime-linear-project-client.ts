@@ -1,10 +1,10 @@
-import type { LinearIssue } from '../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import type {
   LinearCustomViewModel,
   LinearCustomViewSummary,
   LinearProjectDetail,
   LinearProjectSummary
-} from '../../../../shared/linear/project-types'
+} from '#shared/linear/project-types'
 import type {
   LinearCollectionResult,
   LinearLabel,
@@ -12,8 +12,8 @@ import type {
   LinearTeam,
   LinearWorkflowState,
   LinearWorkspaceSelection
-} from '../../../../shared/linear/workspace-types'
-import type { LinearCreateProjectResult } from '../../../../shared/rpc-contract/linear/linear-rpc-results'
+} from '#shared/linear/workspace-types'
+import type { LinearCreateProjectResult } from '#shared/rpc-contract/linear/linear-rpc-results'
 import { isRuntimeProviderSearchQueryWithinLimit } from '../issue-search/runtime-provider-search-bounds'
 import { callRememberedRuntimeWrite } from '../rpc/calls/remembered-runtime-write'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'

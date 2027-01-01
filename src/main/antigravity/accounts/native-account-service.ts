@@ -26,8 +26,12 @@ export class AntigravityAccountService {
   readonly savedAccounts = { loaded: false }
   private mutation: Promise<unknown> = Promise.resolve()
   private pending = 0
+  private selectionBlockers = 0
   // Queued or running operations that may wait on a keychain dialog.
   private prompting = 0
+  // Usage reads of a saved login that agy may be renewing, and the account a switch is writing.
+  private readonly savedReads = new Map<string, Promise<unknown>>()
+  private readonly selecting = new Set<{ id: string | null }>()
   private readonly logins: loginView.AntigravityLoginReader
   private readonly withVaultWrite = createVaultMutationLock()
   /** Sets or clears a saved account's display name atomically without prompting or waiting on a keychain dialog. */
@@ -63,9 +67,11 @@ export class AntigravityAccountService {
   private readonly automaticSelection = commit.antigravityAutomaticSelectionGate(() => ({
     backend: this.backend,
     briefAccessFailed: this.logins.briefAccessFailed,
-    pending: this.pending
+    pending: this.pendingFor
   }))
   readonly automaticSelectionBlock = this.automaticSelection.check
+  private pendingFor = (kind?: commit.AntigravitySelectionKind) =>
+    kind === 'terminal' ? this.selectionBlockers : this.pending
 
   /** Never reads a login whose read could raise a keychain dialog: such a login is named from
    *  the last read while its keychain item is unchanged, else listed as signed in but unread. */
@@ -78,12 +84,16 @@ export class AntigravityAccountService {
     const early = this.prompting > 0 ? await this.backend.readWithoutPrompt?.() : undefined
     return early && 'fingerprint' in early
       ? listKeychain(early.fingerprint, false, early.createdAt)
-      : this.serialize(async () => {
-          const quiet = await this.backend.readWithoutPrompt?.()
-          return quiet && 'fingerprint' in quiet
-            ? listKeychain(quiet.fingerprint, true, quiet.createdAt)
-            : this.state(await this.reconcile(undefined, quiet))
-        }, false)
+      : this.serialize(
+          async () => {
+            const quiet = await this.backend.readWithoutPrompt?.()
+            return quiet && 'fingerprint' in quiet
+              ? listKeychain(quiet.fingerprint, true, quiet.createdAt)
+              : this.state(await this.reconcile(undefined, quiet))
+          },
+          false,
+          'nonblocking'
+        )
   }
 
   /** Reads only Orca's saved accounts, never agy's login, and waits on no other account work. */
@@ -113,8 +123,38 @@ export class AntigravityAccountService {
     }
     return this.serialize(
       async () => (signal?.aborted ? undefined : operation(this.usageReadDeps(), true)),
-      false
+      false,
+      'nonblocking'
     )
+  }
+
+  /** Starts a read of a saved login agy may renew; null while a switch writes that login. */
+  readSavedLogin<T>(id: string, read: () => Promise<T>): Promise<T> | null {
+    // Launch follows the host selection, which can change while the restore is queued.
+    for (const selection of this.selecting) {
+      const target = selection.id ?? this.launchRestore?.current?.()
+      if (target == null || target === id) {
+        return null
+      }
+    }
+    if (this.savedReads.has(id)) {
+      return null
+    }
+    const run = Promise.resolve()
+      .then(read)
+      .finally(() => this.savedReads.delete(id))
+    this.savedReads.set(id, run)
+    return run
+  }
+
+  private async withSelection<T>(id: string | null, run: () => Promise<T>): Promise<T> {
+    const selection = { id }
+    this.selecting.add(selection)
+    try {
+      return await run()
+    } finally {
+      this.selecting.delete(selection)
+    }
   }
 
   private usageReadDeps = (): AntigravityUsageReadDeps => ({
@@ -138,7 +178,11 @@ export class AntigravityAccountService {
       if (!current) {
         throw new Error('Sign in with agy on this execution host, then save the current account.')
       }
-      return this.state(await this.saveCurrentLogin(vault, current, options))
+      return this.state(
+        options?.skipRemoved && isRemovedLogin(vault, current)
+          ? { vault, current }
+          : await this.saveCurrentLogin(vault, current, options)
+      )
     }
     return this.serialize(() => launch.withSwitchWindow(this.launchRestore, null, add))
   }
@@ -180,11 +224,10 @@ export class AntigravityAccountService {
     switched?: commit.AntigravityAccountSwitchedCallback,
     guard?: commit.AntigravitySelectionGuard
   ): Promise<AntigravityAccountState> {
-    const block = guard && this.automaticSelection.now()
-    if (block) {
-      return this.automaticSelection.rejection(block)
-    }
     const runCommit = async () => {
+      if (!guard && this.savedReads.has(id)) {
+        await this.savedReads.get(id)?.catch(() => undefined)
+      }
       const login = guard
         ? { vault: await this.store.read(), current: await this.backend.read() }
         : await this.reconcile(id)
@@ -192,7 +235,7 @@ export class AntigravityAccountService {
         await commit.commitAntigravityAccountSelection(id, login, switched, guard, {
           ...this.usageReadDeps(),
           withVaultWrite: this.withVaultWrite,
-          stillIdle: () => this.pending === 1,
+          stillIdle: () => this.pendingFor(guard?.kind) === 1,
           keepUnsavedLogin: this.keepUnsavedLogin,
           switchNative: this.switchNative,
           updateSnapshot: this.updateSnapshot,
@@ -200,10 +243,20 @@ export class AntigravityAccountService {
         })
       )
     }
-    return this.serialize(
-      () => (guard ? commit.runBriefKeychainSelection(this.logins, runCommit) : runCommit()),
-      !guard || process.platform === 'darwin'
-    )
+    return this.withSelection(id, async () => {
+      // Before the queue: a renewal's save needs that queue unless a person's operation is in it.
+      if (guard && this.savedReads.has(id)) {
+        await this.savedReads.get(id)?.catch(() => undefined)
+      }
+      const block = guard && this.automaticSelection.now(guard.kind)
+      if (block) {
+        return this.automaticSelection.rejection(block)
+      }
+      return this.serialize(
+        () => (guard ? commit.runBriefKeychainSelection(this.logins, runCommit) : runCommit()),
+        !guard || process.platform === 'darwin'
+      )
+    })
   }
 
   removeAccount(id: string): Promise<AntigravityAccountState> {
@@ -213,13 +266,24 @@ export class AntigravityAccountService {
       if (!account) {
         throw new Error('Antigravity account was not found.')
       }
-      const resolved = current ? this.resolveLogin(initial.accounts, current) : null
-      if (
-        (resolved?.status === 'match' && resolved.account.id === id) ||
-        (resolved?.status === 'ambiguous' && resolved.matches.some((entry) => entry.id === id))
-      ) {
-        throw new Error('Switch agy to another account before removing the one it is signed in to.')
+      if (current) {
+        const resolved = this.resolveLogin(initial.accounts, current)
+        // Removing a candidate must never make a shared email prove ownership of another login.
+        if (
+          (resolved.status === 'ambiguous' && resolved.matches.some((entry) => entry.id === id)) ||
+          (resolved.status === 'match' &&
+            resolved.account.id === id &&
+            this.resolveLogin(
+              initial.accounts.filter((entry) => entry.id !== id),
+              current
+            ).status !== 'none')
+        ) {
+          throw new Error(
+            'Switch agy to another account before removing a login with multiple matches.'
+          )
+        }
       }
+      // Forget only Orca's saved copy. agy's native login remains available as an unsaved login.
       const vault = await this.withVaultWrite(() =>
         stateHelpers.removeAntigravityVaultAccount(this.store, id, this.backend.parse)
       )
@@ -239,6 +303,16 @@ export class AntigravityAccountService {
     return launch.prepareAntigravityLoginForLaunch(
       {
         store: this.store,
+        withLaunchSelection: (prepare) =>
+          this.withSelection(null, async () => {
+            if (this.savedReads.size > 0) {
+              const { selectedAccountId } = await this.store.read()
+              if (selectedAccountId) {
+                await this.savedReads.get(selectedAccountId)?.catch(() => undefined)
+              }
+            }
+            return prepare()
+          }),
         readWithoutPrompt: this.backend.readWithoutPrompt?.bind(this.backend),
         logins: this.logins,
         launchRestore: this.launchRestore,
@@ -304,15 +378,17 @@ export class AntigravityAccountService {
     }
     const pending = vault.pendingManualSelection
     const holder = pending && current ? this.resolveLogin(vault.accounts, current) : null
-    await this.logins.syncReconciled(
+    const reconciled = await this.logins.syncReconciled(
       vault,
-      Boolean(current && this.updateSnapshot(vault, current)),
+      current && this.updateSnapshot(vault, current)
+        ? (latest) => this.updateSnapshot(latest, current)
+        : null,
       verified,
       selectedId === undefined || Boolean(pending),
       rewritesBefore,
       holder?.status === 'match' && holder.account.id === pending ? pending : null
     )
-    return { vault, current, fingerprint: verified ? native.fingerprint : null }
+    return { vault: reconciled, current, fingerprint: verified ? native.fingerprint : null }
   }
 
   private readonly updateSnapshot = (
@@ -339,12 +415,19 @@ export class AntigravityAccountService {
     )
   }
 
-  private readonly serialize = <T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> => {
+  private readonly serialize = <T>(
+    operation: () => Promise<T>,
+    mayPrompt = true,
+    selection: 'blocking' | 'nonblocking' = 'blocking'
+  ): Promise<T> => {
     const prompts = Number(mayPrompt)
+    const blocks = Number(selection === 'blocking')
     this.pending += 1
+    this.selectionBlockers += blocks
     this.prompting += prompts
     const next = this.mutation.then(operation, operation).finally(() => {
       this.pending -= 1
+      this.selectionBlockers -= blocks
       this.prompting -= prompts
     })
     this.mutation = next.catch(() => undefined)

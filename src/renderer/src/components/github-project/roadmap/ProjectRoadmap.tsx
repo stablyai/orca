@@ -11,7 +11,8 @@ import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
 import { formatRoadmapTick } from './roadmap-tick-format'
 import { loadRoadmapZoom, saveRoadmapZoom } from './roadmap-zoom-preference'
-import { groupRows, sortRows } from '../../../../../shared/github/projects/project-group-sort'
+import { useCollapsedGroups } from '../collapsed-groups'
+import { groupRows, sortRows } from '#shared/github/projects/project-group-sort'
 import {
   buildRoadmapTicks,
   getRoadmapSpan,
@@ -22,8 +23,8 @@ import {
   type RoadmapSpan,
   type RoadmapTick,
   type RoadmapZoom
-} from '../../../../../shared/github/projects/project-roadmap-timeline'
-import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-roadmap-timeline'
+import type { GitHubProjectRow } from '#shared/github/projects/project-types'
 
 const LABEL_WIDTH_PX = 280
 const LANE_HEIGHT_PX = 36
@@ -65,7 +66,7 @@ export default function ProjectRoadmap({
     return () => clearTimeout(timer)
   }, [todayMs])
   const [zoom, setZoom] = useState<RoadmapZoom>(loadRoadmapZoom)
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  const { collapsed, toggleGroup } = useCollapsedGroups(`${table.project.id}:${view.id}`)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
   const source = useMemo(() => resolveRoadmapDateSource(view, table.rows), [view, table.rows])
@@ -193,15 +194,7 @@ export default function ProjectRoadmap({
                       groupFieldName={view.groupByFields[0].name}
                       expanded={expanded}
                       bandWidth={bandWidth}
-                      onToggle={() =>
-                        setCollapsed((previous) => {
-                          const next = new Set(previous)
-                          if (!next.delete(group.key)) {
-                            next.add(group.key)
-                          }
-                          return next
-                        })
-                      }
+                      onToggle={() => toggleGroup(group.key)}
                     />
                   ) : null}
                   {expanded

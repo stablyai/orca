@@ -4,7 +4,7 @@ import { RESOLVED_WORKTREE_REPO_TIMEOUT_MS } from './repo-worktree-row-resolutio
 export const WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS = 5 * 60_000
 
 // When a repo's native git-common watch is live, watcher events drive refreshes and the forced rescan relaxes to a 30-min backstop.
-export const WORKTREE_SCAN_ADMIN_WATCHED_RECONCILE_INTERVAL_MS = 30 * 60_000
+const WORKTREE_SCAN_ADMIN_WATCHED_RECONCILE_INTERVAL_MS = 30 * 60_000
 
 type WorktreeAdminWatchCoveragePredicate = (repoId: string) => boolean
 

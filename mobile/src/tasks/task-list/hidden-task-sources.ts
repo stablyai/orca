@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { isTaskProvider, type TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import { isTaskProvider, type TaskProvider } from '#shared/work-items/task-providers'
 import { createStoredSetting } from '../../storage/create-stored-setting'
 
 const hiddenTaskSources = createStoredSetting<readonly TaskProvider[]>({

@@ -26,7 +26,7 @@ import {
 export { consumePendingBotOpen, resetBotOpenRoutingState } from './bot-open-pending'
 
 export const OWNERSHIP_BOT_OPEN_CHANNEL = 'ownership:botOpen'
-export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
+const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
 
 function isCrashedWithoutReload(entry: AppWindowEntry): boolean {
   return isAppWindowRendererCrashed(entry) && !entry.window.webContents.isLoadingMainFrame()

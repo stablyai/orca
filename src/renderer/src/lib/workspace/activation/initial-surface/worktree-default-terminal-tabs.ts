@@ -1,11 +1,11 @@
 import type {
   WorktreeDefaultTabsLaunch,
   WorktreeSetupLaunch
-} from '../../../../../../shared/worktree/creation/launch-types'
-import { agentKindToTuiAgent } from '../../../../../../shared/agent-status/identity/agent-kind'
+} from '#shared/worktree/creation/launch-types'
+import { agentKindToTuiAgent } from '#shared/agent-status/identity/agent-kind'
 import { useAppStore } from '@/store/index'
 import { recordLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import { seedNativeChatAppliedSessionOptions } from '../../../../../../shared/native-chat/input/session-options/native-chat-session-option-cache'
+import { seedNativeChatAppliedSessionOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-cache'
 import type {
   InitialTerminalOptions,
   WorktreeActivationStore

@@ -25,7 +25,7 @@ export function isQuickCommandEditorOpen(worktreeId: string): boolean {
 }
 
 /** Returns the matching close; counts per workspace so split groups' dialogs don't clear each other. */
-export function markQuickCommandEditorOpen(worktreeId: string): () => void {
+function markQuickCommandEditorOpen(worktreeId: string): () => void {
   const opened = !openEditorCountByWorktree.has(worktreeId)
   openEditorCountByWorktree.set(worktreeId, (openEditorCountByWorktree.get(worktreeId) ?? 0) + 1)
   if (opened) {

@@ -3,13 +3,13 @@ import { toastHostName } from './host-update-notice/toast-host-name'
 
 // Carry the notice with navigation because the bouncing session screen unmounts before a toast can survive.
 
-export const HOST_ROUTE_NOTICES = {
+const HOST_ROUTE_NOTICES = {
   'worktree-missing': 'That workspace no longer exists on this host.'
 } as const
 
-export type HostRouteNotice = keyof typeof HOST_ROUTE_NOTICES
+type HostRouteNotice = keyof typeof HOST_ROUTE_NOTICES
 
-export function hostRouteNoticeMessage(t: Translate, notice: string | undefined): string | null {
+function hostRouteNoticeMessage(t: Translate, notice: string | undefined): string | null {
   // URL params may name prototype keys such as toString; require an own key before returning banner text.
   if (!notice || !Object.hasOwn(HOST_ROUTE_NOTICES, notice)) {
     return null
