@@ -16,6 +16,7 @@ import { promisify } from 'node:util'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { supportsGitHookRun } from './git-hook-run-support'
 import { addWorktree } from './worktree-add'
+import { seedPreparedCheckoutFromCowTemplate } from './worktree-cow-add'
 import {
   _setWorktreeCowHelperPathForTests,
   cloneWorktreeWithCowHelper,
@@ -96,6 +97,36 @@ describeCow('worktree CoW clone helper and template engine', () => {
   afterEach(async () => {
     await _resetCowTemplatesForTests()
     await rm(root, { recursive: true, force: true })
+  })
+
+  it('seeds a full checkout alongside a sparse sibling but refuses inherited sparse config', async () => {
+    if ((await probeCowSupport(root, root)) === null) {
+      return
+    }
+    const repo = join(root, 'repo')
+    const sibling = join(root, 'sibling')
+    const target = join(root, 'target')
+    const { headOid } = await initRepo(repo)
+    await git(repo, 'worktree', 'add', '--detach', sibling, 'HEAD')
+    await git(sibling, 'sparse-checkout', 'set', 'docs')
+    await expect(lstat(join(sibling, 'src'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await ensureCowTemplateForRepo(repo, root, 'main')).toBe(true)
+
+    await git(repo, 'worktree', 'add', '--detach', '--no-checkout', target, 'HEAD')
+    const dstGitDir = (await git(target, 'rev-parse', '--absolute-git-dir')).trim()
+    expect(
+      await seedPreparedCheckoutFromCowTemplate({
+        repoPath: repo,
+        workspaceRoot: root,
+        worktreePath: target,
+        dstGitDir,
+        materializationBase: headOid,
+        options: {}
+      })
+    ).toBe(true)
+    expect(await readFile(join(target, 'src', 'second.txt'), 'utf8')).toBe('second\n')
+    expect(await git(target, 'status', '--porcelain')).toBe('')
+    expect(await ensureCowTemplateForRepo(sibling, root, 'main')).toBe(false)
   })
 
   it('seeds clean, isolated SHA-1 and SHA-256 worktrees from a CoW template (including diverged commits, tag/branch disambiguation, and post-checkout hooks)', async () => {

@@ -118,6 +118,12 @@ function extractLastConfigValue(nulOutput: string, targetKey: string): string | 
   return value
 }
 
+// A bare key enables sparse checkout. Accept only an absent key or an explicit false value.
+export function isFullCheckoutFingerprint(fingerprint: string): boolean {
+  const sparse = extractLastConfigValue(fingerprint, 'core.sparsecheckout')
+  return sparse === null || /^(false|no|off|0)$/i.test(sparse)
+}
+
 /** A detached checkout cannot stand in for a branch that may load different Git config. */
 export async function hasBranchConditionalConfigInclude(
   worktreePath: string,

@@ -53,19 +53,27 @@ export async function isRepoSparseCheckoutDisabled(
   repoPath: string,
   options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
 ): Promise<boolean> {
+  const config = await readSharedSparseCheckoutConfig(repoPath, options)
+  return config !== null && !config.worktreeConfig && !config.sparseCheckout
+}
+
+export async function readSharedSparseCheckoutConfig(
+  repoPath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'>
+): Promise<{ worktreeConfig: boolean; sparseCheckout: boolean } | null> {
   try {
     const gitDir = await resolveGitDir(repoPath, options)
     const commonDir = await resolveGitCommonDir(gitDir)
     const sharedConfig = await readGitConfigText(join(commonDir, 'config'))
     if (sharedConfig.length === 0) {
-      return false
+      return null
     }
-    return (
-      parseGitConfigFlag(sharedConfig, 'extensions', 'worktreeconfig') !== true &&
-      parseCoreSparseCheckoutFlag(sharedConfig) !== true
-    )
+    return {
+      worktreeConfig: parseGitConfigFlag(sharedConfig, 'extensions', 'worktreeconfig') === true,
+      sparseCheckout: parseCoreSparseCheckoutFlag(sharedConfig) === true
+    }
   } catch {
-    return false
+    return null
   }
 }
 

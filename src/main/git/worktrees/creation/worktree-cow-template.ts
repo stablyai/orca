@@ -10,7 +10,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bumpPreparationWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import {
-  isRepoSparseCheckoutDisabled,
+  readSharedSparseCheckoutConfig,
   resolveGitCommonDir
 } from '../sparse-checkout/worktree-sparse-state'
 import {
@@ -24,6 +24,7 @@ import {
   probeCowSupport,
   resolveWorktreeCowHelperPath
 } from './worktree-cow-clone-helper'
+import { isFullCheckoutFingerprint } from './worktree-cow-config-fingerprint'
 import {
   beginCowTemplateBuild,
   cowTemplateKey,
@@ -80,12 +81,12 @@ async function isCowWorktreeEligible(
   if ((await resolveWorktreeCowHelperPath()) === null) {
     return false
   }
-  // Require non-sparse repo config so the template contains the full working tree.
-  const [cowKind, nonSparse] = await Promise.all([
+  // A sparse sibling can enable worktreeConfig without making new worktrees sparse.
+  const [cowKind, config] = await Promise.all([
     probeCowSupport(workspaceRoot, workspaceRoot),
-    isRepoSparseCheckoutDisabled(repoPath, options)
+    readSharedSparseCheckoutConfig(repoPath, options)
   ])
-  return cowKind !== null && nonSparse
+  return cowKind !== null && config?.sparseCheckout === false
 }
 
 /** Ensure a clean, locked CoW template exists for (repoPath, workspaceRoot) at `baseRef`. */
@@ -181,6 +182,10 @@ export function ensureCowTemplateForRepo(
             )
             if (entry.configFingerprint === null) {
               throw new Error('Could not fingerprint effective Git checkout configuration')
+            }
+            // Seeding requires the destination to match this same full-checkout fingerprint.
+            if (!isFullCheckoutFingerprint(entry.configFingerprint)) {
+              throw new Error('Cannot seed a full checkout from a sparse template')
             }
             // Match `git worktree add`, which always invokes `reset --hard --no-recurse-submodules`.
             await gitExecFileAsync(
