@@ -6,6 +6,7 @@ import type {
   AgentJournalPromptOption
 } from '../../../agent-session/journal/agent-session-journal-types'
 import { isPlanApprovalSubject } from '../../../agent-session/requests/prompts/agent-session-approval-subject'
+import { isCommandToolName } from '../../tools/native-chat-tool-activity'
 
 export type NativeChatApprovalJournalSay = (
   id:
@@ -95,4 +96,18 @@ export function approvalJournalDescription(
   return body.title === 'Apply file changes?' && description?.startsWith(WRITE_ACCESS)
     ? say('writeAccess', { value0: description.slice(WRITE_ACCESS.length) })
     : description
+}
+
+/** True when a journal approval asks to run a command, checked before its title is translated. */
+export function isCommandApproval(
+  body: Pick<AgentJournalApprovalItem, 'title' | 'toolName' | 'subject'>
+): boolean {
+  if (isPlanApprovalSubject(body.subject)) {
+    return false
+  }
+  return (
+    (body.toolName !== undefined && isCommandToolName(body.toolName)) ||
+    TITLE_COPY.get(body.title) === 'runCommandTitle' ||
+    (body.toolName === undefined && isCommandToolName(body.title))
+  )
 }

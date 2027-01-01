@@ -1,11 +1,37 @@
 import { describe, expect, it } from 'vitest'
+import type { NativeChatApprovalJournalSay } from '#shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { chatApprovalFromJournal } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import {
   readNativeChatApprovalChange,
   repeatsApprovalChangeFile
 } from '#shared/native-chat/input/native-chat-approval-change'
+import { KIMI_ACP_DIALECT } from '../../../acp/acp-dialects/kimi-dialect'
+import { acpPermissionPresentation } from '../../../acp/requests/acp-timeline-requests'
+import {
+  CODEX_COMMAND_APPROVAL_METHOD,
+  CODEX_FILE_CHANGE_APPROVAL_METHOD
+} from '../../../codex/structured/prompts/codex-prompt-registry'
+import { codexApprovalItem } from '../../../codex/structured/prompts/codex-structured-prompt-items'
 import { claudeEditApprovalDetail } from './claude-edit-approval-detail'
+import { claudeApprovalItem } from './claude-structured-prompt-items'
 
 const EDIT = { file_path: '/w/a.ts', old_string: 'b\n@@ -9 +9 @@', new_string: 'c\n@@ -9 +9 @@' }
+const DIFF_COMMAND = "echo '\n@@ -1 +1 @@\n-a\n+b'"
+const translatedSay: NativeChatApprovalJournalSay = (id, values) =>
+  values ? `[es:${id}:${values.value0}]` : `[es:${id}]`
+
+const claudePendingApproval = (toolName: string, input: Record<string, unknown>) =>
+  claudeApprovalItem({
+    kind: 'approval',
+    requestId: 'r-1',
+    promptKey: 'p-1',
+    toolUseId: 'tu-1',
+    toolName,
+    input,
+    suggestions: [],
+    questionIds: [],
+    settle: () => {}
+  })
 
 // People allow an edit on this card alone, so what it cannot show whole must not be previewed.
 describe('an edit approval', () => {
@@ -84,5 +110,112 @@ describe('an edit approval', () => {
     ['text between the lines', 'update a\n\n@@ -1 +1 @@\n-x\nalso runs a script\n+y']
   ])('does not preview %s', (_name, detail) => {
     expect(readNativeChatApprovalChange(detail)).toBeNull()
+  })
+
+  it('never parses command approvals containing diff lines as file edits, even with translated titles', () => {
+    const codexCommand = codexApprovalItem({
+      method: CODEX_COMMAND_APPROVAL_METHOD,
+      params: { command: DIFF_COMMAND },
+      detail: null
+    })
+    for (const say of [undefined, translatedSay]) {
+      const approval = chatApprovalFromJournal(codexCommand, say)
+      expect(readNativeChatApprovalChange(approval.detail ?? '', approval)).toBeNull()
+    }
+
+    const claudeBash = {
+      ...claudePendingApproval('Bash', { command: DIFF_COMMAND }),
+      detail: DIFF_COMMAND
+    }
+    const claudeApproval = chatApprovalFromJournal(claudeBash, translatedSay)
+    expect(readNativeChatApprovalChange(claudeApproval.detail ?? '', claudeApproval)).toBeNull()
+    expect(readNativeChatApprovalChange(DIFF_COMMAND, { toolName: 'Bash' })).toBeNull()
+
+    const kimi = KIMI_ACP_DIALECT.request!('session/request_permission', {
+      sessionId: 's-1',
+      toolCall: {
+        toolCallId: 'c-1',
+        kind: 'execute',
+        title: 'Shell',
+        content: [
+          {
+            type: 'content',
+            content: { type: 'text', text: `Requesting approval to ${DIFF_COMMAND}` }
+          }
+        ]
+      },
+      options: [
+        { optionId: 'once', kind: 'allow_once', name: 'Allow once' },
+        { optionId: 'reject', kind: 'reject_once', name: 'Reject' }
+      ]
+    })!
+    expect(kimi.body.kind).toBe('approval')
+    if (kimi.body.kind === 'approval') {
+      const kimiApproval = chatApprovalFromJournal(kimi.body, translatedSay)
+      expect(readNativeChatApprovalChange(kimiApproval.detail ?? '', kimiApproval)).toBeNull()
+    }
+  })
+
+  it('still previews legitimate Claude, Codex, and OpenCode file-edit approvals with translated titles', () => {
+    const claudeEdit = claudePendingApproval('Edit', EDIT)
+    const claudeApproval = chatApprovalFromJournal(claudeEdit, translatedSay)
+    expect(readNativeChatApprovalChange(claudeApproval.detail ?? '', claudeApproval)).toMatchObject(
+      {
+        path: '/w/a.ts',
+        added: 1,
+        removed: 1,
+        lines: [
+          { kind: 'del', text: 'b' },
+          { kind: 'add', text: 'c' }
+        ]
+      }
+    )
+
+    const codexEdit = codexApprovalItem({
+      method: CODEX_FILE_CHANGE_APPROVAL_METHOD,
+      params: {
+        changes: [{ path: 'src/a.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-old\n+new' }]
+      },
+      detail: null
+    })
+    const codexApproval = chatApprovalFromJournal(codexEdit, translatedSay)
+    expect(readNativeChatApprovalChange(codexApproval.detail ?? '', codexApproval)).toMatchObject({
+      path: 'src/a.ts',
+      added: 1,
+      removed: 1,
+      lines: [
+        { kind: 'del', text: 'old' },
+        { kind: 'add', text: 'new' }
+      ]
+    })
+
+    const openCodeEdit = acpPermissionPresentation({
+      sessionId: 's-1',
+      toolCall: {
+        toolCallId: 'c-2',
+        kind: 'edit',
+        title: 'src/a.ts',
+        content: [{ type: 'diff', path: 'src/a.ts', oldText: 'old\n', newText: 'new\n' }]
+      },
+      options: [
+        { optionId: 'once', kind: 'allow_once', name: 'Allow once' },
+        { optionId: 'reject', kind: 'reject_once', name: 'Reject' }
+      ]
+    })
+    expect(openCodeEdit.body.kind).toBe('approval')
+    if (openCodeEdit.body.kind === 'approval') {
+      const openCodeApproval = chatApprovalFromJournal(openCodeEdit.body, translatedSay)
+      expect(
+        readNativeChatApprovalChange(openCodeApproval.detail ?? '', openCodeApproval)
+      ).toMatchObject({
+        path: null,
+        added: 1,
+        removed: 1,
+        lines: [
+          { kind: 'del', text: 'old' },
+          { kind: 'add', text: 'new' }
+        ]
+      })
+    }
   })
 })

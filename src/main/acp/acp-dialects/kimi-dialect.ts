@@ -123,10 +123,12 @@ function approvalRequest(method: string, params: unknown): AcpRequestPresentatio
   if (!action) {
     return undefined
   }
-  const isCommand = isCommandToolName(request?.toolCall.title ?? '')
+  const title = request?.toolCall.title ?? ''
+  const isCommand = isCommandToolName(title)
   const about = isCommand ? undefined : sliceAtCodeUnitLimit(action.trim(), ACTION_MAX_CHARS)
   const presented = acpPermissionPresentation(params, about)
   if (isCommand && presented.body.kind === 'approval') {
+    presented.body.toolName ??= title
     presented.body.detail = truncateToolDetail(action)
   }
   return presented
