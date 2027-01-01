@@ -1,4 +1,4 @@
-import { isWindowBlur } from '@/lib/text-input/focus/is-window-blur'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import type { GitExecutableBitChange } from '#shared/git/status/git-status-types'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useEffect, useRef, useState } from 'react'
@@ -110,11 +110,7 @@ export function EditorPanelHeaderPath({
                 cancelRename()
               }
             }}
-            onBlur={(event) => {
-              if (!isWindowBlur(event.currentTarget)) {
-                commitRename()
-              }
-            }}
+            onBlur={(event) => runOnFieldLeave(event.currentTarget, commitRename)}
           />
         ) : (
           <button

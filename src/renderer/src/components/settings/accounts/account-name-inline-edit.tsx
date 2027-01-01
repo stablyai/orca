@@ -1,4 +1,4 @@
-import { isWindowBlur } from '@/lib/text-input/focus/is-window-blur'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { useRef, useState } from 'react'
 import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '#shared/agent-accounts/managed-account-display-names'
 import { translate } from '@/i18n/i18n'
@@ -110,11 +110,7 @@ export function AccountNameInlineEdit({
         style={{ font: 'inherit' }}
         aria-label={t('accounts.rename.inputLabel', 'Account name')}
         onChange={(event) => setValue(event.target.value)}
-        onBlur={(event) => {
-          if (!isWindowBlur(event.currentTarget)) {
-            commit()
-          }
-        }}
+        onBlur={(event) => runOnFieldLeave(event.currentTarget, commit)}
         onKeyDown={handleKeyDown}
         surface="inline"
         className="col-start-1 row-start-1"

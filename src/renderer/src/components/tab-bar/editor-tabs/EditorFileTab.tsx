@@ -1,4 +1,4 @@
-import { isWindowBlur } from '@/lib/text-input/focus/is-window-blur'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
@@ -309,11 +309,7 @@ export default function EditorFileTab({
                 void restoreEditorFocus()
               }
             }}
-            onBlur={(event) => {
-              if (!isWindowBlur(event.currentTarget)) {
-                void commitRename()
-              }
-            }}
+            onBlur={(event) => runOnFieldLeave(event.currentTarget, () => void commitRename())}
           />
         ) : (
           <span

@@ -1,4 +1,4 @@
-import { isWindowBlur } from '@/lib/text-input/focus/is-window-blur'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { BotChatTabShareMark } from '@/components/bots/chat-tree/BotChatShareMark'
 import { useMemberChatReason } from '@/lib/bots/use-bot-member-limit'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
@@ -278,11 +278,7 @@ export default function SortableTab({
             value0: tabTitle
           })}
           onChange={(event) => setRenameValue(event.target.value)}
-          onBlur={(event) => {
-            if (!isWindowBlur(event.currentTarget)) {
-              commitRename()
-            }
-          }}
+          onBlur={(event) => runOnFieldLeave(event.currentTarget, commitRename)}
           onKeyDown={onRenameKeyDown}
           // Why: stop bubbling so clicking inside the input doesn't activate the tab or start a dnd-kit drag.
           onPointerDown={(event) => event.stopPropagation()}
