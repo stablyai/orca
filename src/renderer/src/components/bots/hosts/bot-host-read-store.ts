@@ -2,6 +2,7 @@
 // that bot. Ordinary reads serialize and may supersede a stalled automatic retry.
 import { documentHidden } from '@/lib/bot-visibility-listener'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { reuseEqualJson } from '#shared/reuse-equal-json'
 import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
