@@ -32855,6 +32855,7 @@
     },
     "row": {
       "runsOn": "{{host}} üzerinde çalışıyor",
+      "noLongerShared": "Artık paylaşılmıyor",
       "disconnected": "Bağlantı kesildi",
       "hostFull": "Bağlantı sınırına ulaşıldı",
       "connecting": "Bağlanıyor…",
@@ -36016,7 +36017,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
-      "unshared": "Bu ajan artık paylaşılmıyor."
+      "unshared": "Bu ajan artık paylaşılmıyor.",
+      "ownerLeft": "{{owner}} artık {{team}} ekibinde değil, bu yüzden {{bot}} artık paylaşılmıyor.",
+      "removeEnded": "{{bot}} botunu kaldır"
     },
     "windowMenu": {
       "busy": "Bot zaten pencereler arasında taşınıyor.",
@@ -36374,7 +36377,8 @@
     "member": {
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
-      "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz."
+      "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz.",
+      "teamOwnerLeft": "{{owner}} artık {{team}} ekibinde değil, bu yüzden {{bot}} şu anda kullanılamıyor."
     },
     "delete": {
       "chats": "{{name}} ve tüm sohbetleri kalıcı olarak silinir.",

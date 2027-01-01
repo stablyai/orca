@@ -35,7 +35,8 @@ import { registerFreshMobileDeviceKey } from './mobile-device-key-registration'
 import {
   assertPairingActive,
   commitDirectPairingResult,
-  commitRelayPairingResult
+  commitRelayPairingResult,
+  named
 } from './pre-profile-pairing-commit'
 import { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { assertMobilePairingOffer } from './mobile-pairing-offer-scope'
@@ -266,6 +267,7 @@ async function runPairing(
     ...journal,
     metadata: {
       ...journal.metadata,
+      host: named(journal.metadata.host, winner.status),
       winner: winner.path,
       authorizationMode: winner.path === 'direct' ? 'authenticated-direct' : 'relay-basis'
     }

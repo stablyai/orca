@@ -34259,6 +34259,7 @@
       "markUnread": "Marcar como no leído",
       "delete": "Eliminar bot",
       "runsOn": "Se ejecuta en {{host}}",
+      "noLongerShared": "Ya no está compartido",
       "disconnected": "Desconectado",
       "hostFull": "Límite de conexiones alcanzado",
       "idle": "Inactivo",
@@ -36927,7 +36928,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
-      "unshared": "Este agente ya no está compartido."
+      "unshared": "Este agente ya no está compartido.",
+      "ownerLeft": "{{owner}} ya no está en {{team}}, así que {{bot}} ya no está compartido.",
+      "removeEnded": "Quitar {{bot}}"
     },
     "windowMenu": {
       "busy": "El bot ya se está moviendo entre ventanas.",
@@ -37297,7 +37300,8 @@
     "member": {
       "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
       "adminOnly": "Solo un administrador puede hacer esto.",
-      "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo."
+      "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo.",
+      "teamOwnerLeft": "{{owner}} ya no está en {{team}}, así que no puedes usar {{bot}} en este momento."
     },
     "delete": {
       "chats": "Esto elimina para siempre a {{name}} y todos sus chats.",
