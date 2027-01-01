@@ -252,12 +252,15 @@ it('refuses offline recovery from a shared chat and explains how to select the r
     expect(step).toContain('profile state exports')
     expect(step).toContain('ORCA_USER_DATA_PATH')
 
+    const now = Date.UTC(2026, 0, 1)
+    vi.useFakeTimers({ toFake: ['Date'], now })
     await writeFile(
       getRuntimeRestartMarkerPath(root),
-      JSON.stringify({ reason: 'update', writtenAt: Date.now() - 60_000, pid: 0 })
+      JSON.stringify({ reason: 'update', writtenAt: now - 60_000, pid: 0 })
     )
     expect((await run()).message).toMatch(/restart/i)
   } finally {
+    vi.useRealTimers()
     process.env = env
     process.exitCode = exitCode
     await rm(root, { recursive: true, force: true })
