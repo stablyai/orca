@@ -40,8 +40,21 @@ async function keptOffers(): Promise<Kept[]> {
   return kept
 }
 
+let line: Promise<unknown> = Promise.resolve()
+
+// Copies come and go one after the other: two never pass the limit together, and none is taken for an old
+// one, or written after a sign-out, while it is being made.
+function inLine<T>(work: () => Promise<T>): Promise<T> {
+  const done = line.then(work)
+  line = done.catch(() => undefined)
+  return done
+}
+
 /** Removes the offers that are over, and those `gone` names: of a deleted bot or chat. */
-export async function dropOffers(gone: (offer: Offer) => boolean = () => false): Promise<void> {
+export const dropOffers = (gone?: (offer: Offer) => boolean): Promise<void> =>
+  inLine(() => drop(gone))
+
+async function drop(gone: (offer: Offer) => boolean = () => false): Promise<void> {
   const over = Date.now() - KEPT_MS
   for (const offer of await keptOffers()) {
     if (offer.at < over || gone(offer)) {
@@ -52,17 +65,12 @@ export async function dropOffers(gone: (offer: Offer) => boolean = () => false):
 
 /** Another account's files never wait under this one. */
 export const dropAllOffers = (): Promise<void> =>
-  rm(offersFolder(), { recursive: true, force: true })
-
-let keeping: Promise<unknown> = Promise.resolve()
+  inLine(() => rm(offersFolder(), { recursive: true, force: true }))
 
 /** Keeps the bytes the person is asked about; why not, where they can't be kept. `file` is as it was before
- *  anything was announced. One at a time, so two never pass the limit together. */
-export function keepOffer(...asked: Parameters<typeof keep>): ReturnType<typeof keep> {
-  const kept = keeping.then(() => keep(...asked))
-  keeping = kept.catch(() => undefined)
-  return kept
-}
+ *  anything was announced. */
+export const keepOffer = (...asked: Parameters<typeof keep>): ReturnType<typeof keep> =>
+  inLine(() => keep(...asked))
 
 async function keep(
   offer: Offer,
@@ -73,7 +81,7 @@ async function keep(
   if (![offer.offerId, offer.botId, offer.sessionId].every((id) => PLAIN_ID.test(id))) {
     return refused
   }
-  await dropOffers()
+  await drop()
   const kept = await keptOffers()
   // Asked again, the first bytes stay: the card is about them.
   if (kept.some(({ offerId }) => offerId === offer.offerId)) {

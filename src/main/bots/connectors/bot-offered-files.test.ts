@@ -1,4 +1,5 @@
 // A wrong step here sends somebody another file than the one they accepted, or leaves a declined one behind.
+import type * as FsPromises from 'node:fs/promises'
 import {
   mkdtemp,
   readdir,
@@ -16,7 +17,18 @@ import { DeliverAgainError } from '../../connector-cloud/connector-deliver-again
 import { sendingFile } from './bot-note-sent-files'
 import { answerOffer, dropAllOffers, dropOffers, keepOffer } from './bot-offered-files'
 
-const place = vi.hoisted(() => ({ root: '' }))
+const place = vi.hoisted(() => ({
+  root: '',
+  copied: async (_copy: string): Promise<void> => {}
+}))
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof FsPromises>()
+  const copyFile: typeof real.copyFile = async (from, to, mode) => {
+    await real.copyFile(from, to, mode)
+    await place.copied(String(to))
+  }
+  return { ...real, copyFile }
+})
 vi.mock('../../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => place.root
 }))
@@ -29,6 +41,7 @@ const open = { origin, isDeleted: () => false }
 let file: string
 
 beforeEach(async () => {
+  place.copied = async () => {}
   place.root = await mkdtemp(join(tmpdir(), 'offered-'))
   file = join(place.root, 'plan.txt')
   await writeFile(file, 'figs')
@@ -96,6 +109,22 @@ it('keeps the file for another try, and leaves none once it is over', async () =
     await end()
     expect(await left()).toBe(0)
   }
+})
+
+it('keeps a fresh copy while old ones are removed', async () => {
+  // On some systems a copy has the age of its file at first.
+  place.copied = async (copy) => {
+    const day = new Date('2026-12-01T00:00:00Z')
+    await utimes(copy, day, day)
+    void dropOffers()
+    // More looks at the disk than a clean-up takes.
+    for (let n = 0; n < 50; n++) {
+      await readdir(place.root)
+    }
+  }
+  expect(await keepOffer(offer, await sendingFile(file), 4)).toBeNull()
+  await dropOffers()
+  expect(await left()).toBe(1)
 })
 
 // Windows makes links only for some users.
