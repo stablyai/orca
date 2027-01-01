@@ -22,7 +22,6 @@ export function isRepoInHostScope(repo: Repo, { target }: SettingsHostScope): bo
 /** The project whose setup script the guide shows: `pickedRepo`, unless unsaved text or a running save holds another. */
 export function useSetupScriptProject(
   pickedRepo: Repo | null,
-  hostScope: SettingsHostScope | undefined,
   savingRepo: Repo | null
 ): {
   repo: Repo | null
@@ -32,7 +31,6 @@ export function useSetupScriptProject(
   isHeld: boolean
   setupScript: string
   hostLabel: string
-  pickedHostLabel: string
   projectLine: string
   type: (text: string) => void
   dropTyped: () => void
@@ -61,13 +59,9 @@ export function useSetupScriptProject(
     repo ? selectExecutionHostDisplayLabel(state, getRepoExecutionHostId(repo), { t }) : ''
   )
   const pickedHostLabel = useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (state) =>
-    selectExecutionHostDisplayLabel(
-      state,
-      pickedRepo
-        ? getRepoExecutionHostId(pickedRepo)
-        : getRuntimeTargetHostId(hostScope?.target ?? { kind: 'local' }),
-      { t }
-    )
+    pickedRepo
+      ? selectExecutionHostDisplayLabel(state, getRepoExecutionHostId(pickedRepo), { t })
+      : ''
   )
   const names = { project: repo?.displayName ?? '', host: hostLabel }
   const projectLine = isGone
@@ -76,13 +70,13 @@ export function useSetupScriptProject(
         'Unsaved script for {{project}}, which is no longer available on {{host}}.',
         names
       )
-    : isHeld && typedText !== null
+    : isHeld && pickedRepo && typedText !== null
       ? t(
           'setupGuide.setupScript.unsavedFor',
           'Unsaved script for {{project}} on {{host}}. {{other}} shows after you save or discard it.',
           {
             ...names,
-            other: pickedRepo ? `${pickedRepo.displayName} (${pickedHostLabel})` : pickedHostLabel
+            other: `${pickedRepo.displayName} (${pickedHostLabel})`
           }
         )
       : t('setupGuide.setupScript.project', 'For {{project}} on {{host}}', names)
@@ -93,7 +87,6 @@ export function useSetupScriptProject(
     isHeld,
     setupScript: typedText ?? storedScript,
     hostLabel,
-    pickedHostLabel,
     projectLine,
     type: (text) => {
       if (repo) {

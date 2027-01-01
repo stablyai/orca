@@ -39,13 +39,10 @@ import { appStoreActions } from '@/store/actions'
 const SETUP_SCRIPT_PROBE_SETTLE_TIMEOUT_MS = 15_000
 
 function orderGitReposForProbe(repos: readonly Repo[], activeRepoId: string | null): Repo[] {
+  const isActive = (repo: Repo): boolean => repo.id === activeRepoId
   const gitRepos = repos.filter(isGitRepoKind)
-  const activeRepo = activeRepoId
-    ? (gitRepos.find((repo) => repo.id === activeRepoId) ?? null)
-    : null
-  return activeRepo
-    ? [activeRepo, ...gitRepos.filter((repo) => repo.id !== activeRepo.id)]
-    : gitRepos
+  // Two hosts can share one id, and either may have the script.
+  return [...gitRepos.filter(isActive), ...gitRepos.filter((repo) => !isActive(repo))]
 }
 
 export function useSetupGuideProgress(

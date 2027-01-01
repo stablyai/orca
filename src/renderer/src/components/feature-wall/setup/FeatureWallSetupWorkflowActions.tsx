@@ -11,7 +11,6 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import { SettingsHostScopeUnavailableNotice } from '@/components/settings/host-scope/SettingsHostScopePicker'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
@@ -109,21 +108,16 @@ export function SetupScriptAction({
   const mountedRef = useMountedRef()
   const [saving, setSaving] = useState(false)
   const [savingRepo, setSavingRepo] = useState<Repo | null>(null)
-  const pickedRepo = getSetupGuideGitRepo(
-    hostScope ? repos.filter((entry) => isRepoInHostScope(entry, hostScope)) : repos,
-    activeRepoId
-  )
-  const {
-    repo,
-    isGone,
-    isHeld,
-    setupScript,
-    hostLabel,
-    pickedHostLabel,
-    projectLine,
-    type,
-    dropTyped
-  } = useSetupScriptProject(pickedRepo, hostScope, saving || message ? savingRepo : null)
+  // The picked host only goes first: a web client has no picker, and every project is on its server.
+  const pickedRepo =
+    (hostScope &&
+      getSetupGuideGitRepo(
+        repos.filter((entry) => isRepoInHostScope(entry, hostScope)),
+        activeRepoId
+      )) ??
+    getSetupGuideGitRepo(repos, activeRepoId)
+  const { repo, isGone, isHeld, setupScript, hostLabel, projectLine, type, dropTyped } =
+    useSetupScriptProject(pickedRepo, saving || message ? savingRepo : null)
   const scriptField = useRequiredField(setupScript)
 
   const openLocalCommandSettings = useCallback(() => {
@@ -193,24 +187,15 @@ export function SetupScriptAction({
     }
   }
 
-  if (!repo && hostScope && !hostScope.available) {
-    return <SettingsHostScopeUnavailableNotice />
-  }
   // Why: disabled inputs with the prerequisite in fine print read as broken; lead with the fix.
   if (!repo) {
     return (
       <div className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          {hostScope
-            ? t(
-                'setupGuide.setupScript.noProjectOnHost',
-                'No Git project on {{host}} yet. Add one first, then set its setup script.',
-                { host: pickedHostLabel }
-              )
-            : t(
-                'auto.components.feature.wall.FeatureWallSetupWorkflowActions.486c2f4d8d',
-                'Add a git project first, then configure the setup script for that repository.'
-              )}
+          {t(
+            'auto.components.feature.wall.FeatureWallSetupWorkflowActions.486c2f4d8d',
+            'Add a git project first, then configure the setup script for that repository.'
+          )}
         </p>
         <AddReposAction />
       </div>
