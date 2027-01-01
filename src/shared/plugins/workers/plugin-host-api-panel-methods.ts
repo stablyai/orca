@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
-import { ALL_SURFACES, FRAMES_ONLY, spec } from './plugin-host-method-spec'
+import { pluginPanelBadgeParams } from '../contributions/plugin-panel-badge'
+import { ALL_SURFACES, FRAMES_ONLY, WORKER_ONLY, spec } from './plugin-host-method-spec'
 import { pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
 import { AGENT_STATUS_STATES } from '../../agent-status/contracts/agent-status-types'
 import { hasUnsafeProviderSessionIdChars } from '../../agent-session/lifecycle/agent-session-resume'
@@ -80,6 +81,17 @@ const eventsSubscribeResult = lazyZodSchema(() => z.object({ ok: z.literal(true)
 
 /** Panels and their own worker; spread into PLUGIN_HOST_API. */
 export const PLUGIN_PANEL_BRIDGE_API = {
+  'panels.setBadge': spec({
+    summary:
+      "Sets a badge on one of the worker's own desktop panel tabs. Use orca.panels.setBadge with its manifest id and an accessible label (up to 160 characters) for a dot. Include a count from 1 to 999999 for a number, displayed as 99+ above 99. The id alone clears it. Check orca.panels.setBadge exists on older hosts. A new badge replaces the previous one until cleared, disabled, updated or restarted.",
+    since: 12,
+    scope: 'plugin-private',
+    capability: null,
+    mutation: false,
+    surfaces: WORKER_ONLY,
+    params: pluginPanelBadgeParams,
+    result: lazyZodSchema(() => z.object({ ok: z.literal(true) }))
+  }),
   'plugin.request': spec({
     summary:
       "Asks the plugin's own worker to run the handler it registered with `orca.panels.handle(name)`, starting the worker if needed; resolves with what the handler returned. `unknown_method` when no handler has that name.",

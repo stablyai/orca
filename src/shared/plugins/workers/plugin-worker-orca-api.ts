@@ -1,4 +1,5 @@
 /** The `orca` object a worker's `activate(orca)` receives; shared so orca/testing hands tests the same one. */
+import type { PluginPanelBadgeParams } from '../contributions/plugin-panel-badge'
 import type { PluginEventName } from '../manifest/plugin-manifest'
 import { PLUGIN_V1_EVENT_ALIASES } from '../contributions/plugin-event-contribution'
 import { isPluginHookName, type PluginHookName } from '../contributions/plugin-hook-contribution'
@@ -51,6 +52,7 @@ export type PluginWorkerOrcaApi = {
   }
   /** The plugin's own panels and custom editors. */
   panels: {
+    setBadge(params: PluginPanelBadgeParams): Promise<void>
     handle(name: string, handler: PluginPanelRequestHandler): PluginDisposable
     post(event: string, payload?: unknown, options?: { panel?: string }): void
   }
@@ -196,6 +198,7 @@ export function createPluginWorkerOrcaApi(input: {
       has: (method: string) => methodNames.has(method)
     }),
     panels: Object.freeze({
+      setBadge: (params: PluginPanelBadgeParams) => ok('panels.setBadge', params),
       handle(name: string, handler: PluginPanelRequestHandler) {
         pluginBridgeNameSchema.parse(name)
         if (typeof handler !== 'function') {

@@ -13,6 +13,9 @@ export function activityItemSpokenName(item: ActivityBarItem): string {
 /** The tooltip text: the spoken name, then the shortcut hint when the item has one. */
 export function activityItemTooltip(item: ActivityBarItem): string {
   const name = activityItemSpokenName(item)
+  if (item.pluginBadge) {
+    return `${name} — ${item.pluginBadge.label}`
+  }
   return item.shortcut ? `${name} (${item.shortcut})` : name
 }
 

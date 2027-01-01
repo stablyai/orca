@@ -13,6 +13,7 @@ import {
   getPluginPanelActivityItems,
   withDistinctPluginPanelNames
 } from '../plugin-panels/plugin-panel-activity-items'
+import { usePluginPanelBadges } from '../plugin-panels/use-plugin-panel-badges'
 import { getDefaultRightSidebarActivityItems } from './right-sidebar-default-activity-items'
 import {
   getPortsPanelOwnerKey,
@@ -135,6 +136,7 @@ export function useRightSidebarActivityItems({
     (settings) => settings?.pluginSystemEnabled === true
   )
   const pluginPanels = usePluginPanels()
+  const panelBadges = usePluginPanelBadges()
   const visiblePluginPanels = useMemo(
     () => (pluginSystemEnabled ? pluginPanels : []),
     [pluginPanels, pluginSystemEnabled]
@@ -172,7 +174,8 @@ export function useRightSidebarActivityItems({
       ...getPluginPanelActivityItems(
         visiblePluginPanels,
         pluginPanelErrors,
-        builtInTabNames(builtInItems, t)
+        builtInTabNames(builtInItems, t),
+        panelBadges
       ).map((item) => ({
         ...item,
         labeledTab: showsHomeTab
@@ -183,6 +186,7 @@ export function useRightSidebarActivityItems({
     checksShortcut,
     explorerShortcut,
     pluginPanelErrors,
+    panelBadges,
     visiblePluginPanels,
     portsShortcut,
     sourceControlShortcut,

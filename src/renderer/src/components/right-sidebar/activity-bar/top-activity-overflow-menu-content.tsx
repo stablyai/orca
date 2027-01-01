@@ -9,6 +9,7 @@ import {
   DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { PluginPanelBadge } from '../plugin-panels/PluginPanelBadge'
 import { ActivityBarPositionMenu } from './activity-bar-position-menu'
 import {
   ACTIVITY_BAR_STATUS_DOT_COLOR,
@@ -91,6 +92,9 @@ export function TopActivityOverflowMenuContent({
               >
                 <Icon size={14} />
                 <span>{item.title}</span>
+                {item.pluginBadge ? (
+                  <PluginPanelBadge badge={item.pluginBadge} className="ml-auto" />
+                ) : null}
                 {status && status !== 'neutral' ? (
                   <span
                     className={cn(

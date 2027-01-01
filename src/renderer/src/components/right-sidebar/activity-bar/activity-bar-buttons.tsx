@@ -1,4 +1,6 @@
 import React, { Suspense, useRef, useState } from 'react'
+import type { PluginPanelBadge as PanelBadge } from '#shared/plugins/contributions/plugin-panel-badge'
+import { PluginPanelBadge } from '../plugin-panels/PluginPanelBadge'
 import { MoreHorizontal } from 'lucide-react'
 import type { ActivityBarPosition, ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
 import type { CheckStatus as CoarseCheckStatus } from '#shared/github/pull-requests/pull-request-types'
@@ -24,6 +26,7 @@ const LazyTopActivityOverflowMenuContent = lazyWithRetry(
 export type ActivityBarItem = {
   id: ActiveRightSidebarTab
   pluginKey?: string
+  pluginBadge?: PanelBadge
   icon: React.ComponentType<{ size?: number; className?: string }>
   title: string
   accessibleTitle?: string
@@ -279,6 +282,20 @@ export function ActivityBarButton({
         </span>
       )}
 
+      {item.pluginBadge ? (
+        <PluginPanelBadge
+          badge={item.pluginBadge}
+          className={
+            showLabel
+              ? undefined
+              : isPill
+                ? 'absolute -right-0.5 top-0'
+                : item.pluginBadge.count
+                  ? 'absolute right-0 top-0'
+                  : 'absolute right-1 top-1'
+          }
+        />
+      ) : null}
       {effectiveStatus && effectiveStatus !== 'neutral' && (
         <div
           className={cn(
@@ -310,13 +327,25 @@ export function ActivityBarButton({
     </button>
   )
 
-  // A visible title names the tab; only icon-only tabs need a tooltip.
-  if (showLabel) {
+  // Preserve the focused button when a plugin adds or clears a badge.
+  if (showLabel && !item.pluginKey) {
     return button
   }
+  // Radix skips its close callback if clearing a badge already forced the tooltip shut.
+  // Reset the pending request on blur/leave so the next badge cannot open it at a distance.
+  const showTooltip = !showLabel || Boolean(item.pluginBadge)
   return (
-    <Tooltip open={tooltipOpen} onOpenChange={setTooltipOpen}>
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
+    <Tooltip
+      open={showTooltip && tooltipOpen}
+      onOpenChange={(open) => setTooltipOpen(showTooltip && open)}
+    >
+      <TooltipTrigger
+        asChild
+        onBlur={() => setTooltipOpen(false)}
+        onPointerLeave={() => setTooltipOpen(false)}
+      >
+        {button}
+      </TooltipTrigger>
       <TooltipContent side={isTop ? 'bottom' : 'left'} sideOffset={6}>
         {activityItemTooltip(item)}
       </TooltipContent>

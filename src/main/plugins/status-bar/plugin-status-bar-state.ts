@@ -1,5 +1,5 @@
 import type { PluginStatusBarItemPatch } from '#shared/plugins/contributions/plugin-status-bar-item-contribution'
-import type { PluginStatusBarOverrides } from '#shared/plugins/contributions/plugin-status-bar-state'
+type Overrides<T> = Readonly<Record<string, Readonly<Record<string, T>>>>
 
 /** Which install of a plugin set the changes: a new folder, manifest (an update) or dev code
  *  edit (a worker restart) starts over. */
@@ -11,23 +11,28 @@ export function pluginStatusBarRevision(plugin: {
   return `${plugin.rootDir}\0${JSON.stringify(plugin.manifest)}\0${plugin.devRevision ?? ''}`
 }
 
-/** What workers set on their status bar items, layered over the manifest's values. Session-only. */
-export class PluginStatusBarState {
-  private overrides: PluginStatusBarOverrides = {}
+/** Per-install display state. Replacing snapshots keeps renderer selectors stable for unchanged items. */
+export class PluginContributionState<T> {
+  private overrides: Overrides<T> = {}
   private readonly revisions = new Map<string, string>()
-  private readonly listeners = new Set<(overrides: PluginStatusBarOverrides) => void>()
+  private readonly listeners = new Set<(overrides: Overrides<T>) => void>()
 
-  update(
-    pluginKey: string,
-    revision: string,
-    itemId: string,
-    patch: PluginStatusBarItemPatch
-  ): void {
-    const items = this.revisions.get(pluginKey) === revision ? this.overrides[pluginKey] : {}
+  protected items(pluginKey: string, revision: string): Readonly<Record<string, T>> {
+    return this.revisions.get(pluginKey) === revision ? this.overrides[pluginKey] : {}
+  }
+
+  replace(pluginKey: string, revision: string, itemId: string, value: T | null): void {
+    const items = { ...this.items(pluginKey, revision) }
+    if (value === null) {
+      if (!Object.hasOwn(items, itemId)) {
+        return
+      }
+      delete items[itemId]
+    } else {
+      items[itemId] = value
+    }
     this.revisions.set(pluginKey, revision)
-    const merged = { ...items?.[itemId], ...patch }
-    // Why replace, not mutate: listeners and the renderer compare snapshots by identity.
-    this.overrides = { ...this.overrides, [pluginKey]: { ...items, [itemId]: merged } }
+    this.overrides = { ...this.overrides, [pluginKey]: items }
     this.emit()
   }
 
@@ -47,11 +52,11 @@ export class PluginStatusBarState {
     this.emit()
   }
 
-  snapshot(): PluginStatusBarOverrides {
+  snapshot(): Overrides<T> {
     return this.overrides
   }
 
-  onChanged(listener: (overrides: PluginStatusBarOverrides) => void): () => void {
+  onChanged(listener: (overrides: Overrides<T>) => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
@@ -60,5 +65,19 @@ export class PluginStatusBarState {
     for (const listener of this.listeners) {
       listener(this.overrides)
     }
+  }
+}
+
+export class PluginStatusBarState extends PluginContributionState<PluginStatusBarItemPatch> {
+  update(
+    pluginKey: string,
+    revision: string,
+    itemId: string,
+    patch: PluginStatusBarItemPatch
+  ): void {
+    this.replace(pluginKey, revision, itemId, {
+      ...this.items(pluginKey, revision)[itemId],
+      ...patch
+    })
   }
 }

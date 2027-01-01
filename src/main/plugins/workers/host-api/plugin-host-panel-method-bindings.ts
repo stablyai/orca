@@ -40,6 +40,19 @@ function requireBridge(
 const api = PLUGIN_HOST_API
 
 export const PLUGIN_PANEL_BRIDGE_HANDLERS = {
+  'panels.setBadge': bind(api['panels.setBadge'], async (params, { services }) => {
+    if (!services.setPanelBadge) {
+      throw new PluginHostCallError('unavailable', 'this Orca has no panel tabs')
+    }
+    const { id, ...badge } = params
+    if (!services.setPanelBadge(id, 'label' in badge ? badge : null)) {
+      throw new PluginHostCallError(
+        'invalid_params',
+        `id: no contributes.panels entry is named ${id}`
+      )
+    }
+    return { ok: true as const }
+  }),
   'plugin.request': bind(
     api['plugin.request'],
     async ({ name, input, timeoutMs }, { pluginId, services, scope }) => {

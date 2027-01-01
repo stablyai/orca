@@ -32,6 +32,7 @@ function fastPathResultWhenPluginRuntimeUnloaded(
     case 'plugins:loadSyntax':
       return { hit: true, value: null }
     case 'plugins:statusBarState':
+    case 'plugins:panelBadgeState':
     case 'plugins:getInstallCounts':
       return { hit: true, value: {} }
     case 'plugins:getAutoUpdateState':

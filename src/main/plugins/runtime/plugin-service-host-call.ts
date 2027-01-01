@@ -25,6 +25,8 @@ import type {
 } from '../../../shared/plugins/frames/plugin-protocol'
 import { getPluginHostRendererActions } from '../view/plugin-host-renderer-actions'
 import { getPluginWslHosts } from '../workers/host-api/plugin-wsl-hosts'
+import type { PluginWorkerSpawnSpec } from '../workers/worker-supervision/plugin-worker-startup'
+import { isApprovedWorkerSpec } from '../workers/worker-admission/plugin-worker-reconciliation'
 import type { PluginServiceOptions } from '../plugin-service-options'
 
 type PluginHostCallRuntime = {
@@ -69,6 +71,8 @@ export type PluginHostCaller = {
   webContentsId?: number
   panel?: PluginPanelCaller
   click?: PluginLinkClick
+  /** Captured by the parent at spawn, never supplied by plugin code. */
+  worker?: PluginWorkerSpawnSpec
   /** Aborts when a worker cancels the call or exits. */
   signal?: AbortSignal
 }
@@ -116,7 +120,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
   desktop: PluginDesktopFrameServices | null | undefined
   panels: PluginPanelBridgeServices | null
   /** The service's desktop sinks; each is absent where this Orca has none. */
-  sinks: Pick<PluginServiceOptions, 'statusBar' | 'appearance' | 'editorTypography'>
+  sinks: Pick<PluginServiceOptions, 'statusBar' | 'panelBadges' | 'appearance' | 'editorTypography'>
   audit: PluginAuditLog
   log?: (pluginKey: string) => (line: string) => void
 }): PluginHostCallPolicy {
@@ -129,6 +133,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
         input.log?.(plugin.pluginKey)
       )
     : undefined
+  const { panelBadges } = input.sinks
   return {
     grantedCapabilities: plugin ? capabilityKinds(plugin.manifest.capabilities) : null,
     allowProposed: plugin?.isDev === true,
@@ -143,6 +148,32 @@ export function resolvePluginServiceHostCallPolicy(input: {
             wslHosts: getPluginWslHosts(),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,
+            setPanelBadge:
+              plugin && panelBadges
+                ? (id, badge) => {
+                    // An old worker can still send calls during shutdown after refresh published a new install.
+                    const worker = input.caller?.worker
+                    if (
+                      !worker ||
+                      !isApprovedWorkerSpec(
+                        worker,
+                        input.findApprovedPlugin(plugin.pluginKey, true)
+                      )
+                    ) {
+                      throw pluginHostCallRevoked()
+                    }
+                    if (!plugin.manifest.contributes.panels.some((panel) => panel.id === id)) {
+                      return false
+                    }
+                    panelBadges.replace(
+                      plugin.pluginKey,
+                      pluginStatusBarRevision(plugin),
+                      id,
+                      badge
+                    )
+                    return true
+                  }
+                : undefined,
             appearance: input.sinks.appearance,
             editorTypography: input.sinks.editorTypography,
             declaredStatusBarItemIds: plugin?.manifest.contributes.statusBarItems.map(
