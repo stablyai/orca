@@ -36676,6 +36676,7 @@
     },
     "wish": {
       "you": "あなた",
+      "about": "{{what}}（{{name}} の依頼）",
       "working": "{{name}} が作業中",
       "saving": "保存されたかどうか、Orca ではまだ確認できません",
       "approvedBy": "{{name}} が承認しました",
