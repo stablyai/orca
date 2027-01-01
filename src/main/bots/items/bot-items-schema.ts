@@ -344,6 +344,8 @@ export type BotItemReassignOptions = {
   expectedVersion?: number
   /** Require the item to still be owned by this chat (and not assigned to the owner) inside the write transaction. */
   expectedChatId?: string
+  /** Operation key stored atomically on the `reassigned` event so restart recovery can replay a committed move. */
+  idempotencyKey?: string
   fromBotId?: string
   fromBotName?: string | null
   fromBotFolder?: string

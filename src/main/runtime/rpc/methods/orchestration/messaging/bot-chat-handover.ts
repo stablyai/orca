@@ -219,7 +219,8 @@ async function deliverHandoverTurn(
   target: ResolvedHandoverTarget,
   text: string,
   operationId: string,
-  cacheKey: string | undefined
+  cacheKey: string | undefined,
+  resumed: boolean
 ) {
   const senderSource = botChatHandoverSenderSource({
     sourceSessionId: source.sessionId,
@@ -229,7 +230,7 @@ async function deliverHandoverTurn(
   })
   const cleanupDefiniteFailure = async () => {
     forgetHandoverOperationId(cacheKey)
-    if (target.createdChat) {
+    if (!resumed && target.createdChat) {
       await closeBotSession(context.runtime, target.sessionId, 'bot-handover-failed').catch(
         (error: unknown) => console.warn('[bots] could not close failed handover chat', error)
       )
@@ -288,6 +289,7 @@ async function settleHandoverItemTransfer(
   item: HandoverCheckpointItem,
   target: ResolvedHandoverTarget,
   subject: string,
+  operationId: string,
   deliveryState: HandoverDeliveryState
 ): Promise<{
   transferredItem?: OrchestrationHandoverTransferredItem
@@ -300,7 +302,7 @@ async function settleHandoverItemTransfer(
         uid: item.uid,
         code: 'delivery_queued',
         reason:
-          'Handover turn is queued behind an active turn in the target chat and not yet accepted, so item ownership remained on the sending chat.'
+          'Handover turn is queued behind an active turn in the target chat and not yet accepted; item ownership is unchanged and will not transfer automatically when accepted. Check the target chat and reassign the item separately once accepted without resending the handover.'
       }
     }
   }
@@ -311,7 +313,7 @@ async function settleHandoverItemTransfer(
         uid: item.uid,
         code: 'delivery_pending',
         reason:
-          'Turn acceptance in the target chat is still pending, so item ownership remained on the sending chat.'
+          'Turn acceptance in the target chat is still pending; item ownership is unchanged and will not transfer automatically when accepted. Check the target chat and reassign the item separately once accepted without resending the handover.'
       }
     }
   }
@@ -321,7 +323,8 @@ async function settleHandoverItemTransfer(
       source,
       item,
       target,
-      subject
+      subject,
+      operationId
     )
     return { transferredItem }
   } catch (error) {
@@ -409,9 +412,18 @@ export async function deliverBotChatHandover(
   params: HandoverParams
 ): Promise<OrchestrationSendResult> {
   const source = await authorizeHandoverSource(context)
+  const resumed = context.pendingMutationCheckpoint !== undefined
   const attempt = await prepareHandoverAttempt(context, source, params)
   const { target, text, operationId, cacheKey, item } = attempt
-  const delivered = await deliverHandoverTurn(context, source, target, text, operationId, cacheKey)
+  const delivered = await deliverHandoverTurn(
+    context,
+    source,
+    target,
+    text,
+    operationId,
+    cacheKey,
+    resumed
+  )
   if (target.createdChat) {
     await showBotSessionTab(context.runtime.parts.chats, source.bot, target.sessionId).catch(
       (error: unknown) => console.warn('[bots] could not show new handover chat tab', error)
@@ -422,7 +434,15 @@ export async function deliverBotChatHandover(
     delivered.outcome.kind === 'sent' && delivered.outcome.submission?.dispatchState !== 'accepted'
   const deliveryState: HandoverDeliveryState = queued ? 'queued' : pending ? 'pending' : 'accepted'
   const itemOutcome = item
-    ? await settleHandoverItemTransfer(context, source, item, target, params.subject, deliveryState)
+    ? await settleHandoverItemTransfer(
+        context,
+        source,
+        item,
+        target,
+        params.subject,
+        operationId,
+        deliveryState
+      )
     : {}
   const handover: OrchestrationHandoverReceipt = {
     delivered: deliveryState === 'accepted',

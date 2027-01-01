@@ -142,8 +142,9 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   chat continues visibly with the owner with no reply loop, send
   `ORCA orchestration send --to bot:<your name> --chat <id|new> --type handover [--item <n>] --subject '<topic>' --body '<brief>'`
   (add `--item <n>` to transfer open item ownership once the target chat confirms
-  accepting the turn; if `queued` or `pending`, ownership stays on the sending
-  chat and the receipt reports `itemNotTransferred`).
+  accepting the turn; if `queued` or `pending`, ownership stays unchanged, the
+  receipt reports `itemNotTransferred`, and Orca does not automatically retry the
+  transfer — verify acceptance and reassign separately without resending).
 
 Never:
 

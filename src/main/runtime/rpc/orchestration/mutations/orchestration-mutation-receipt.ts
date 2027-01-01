@@ -284,13 +284,40 @@ export function isCheckpointResumedMutation(method: string, params: unknown): bo
 }
 
 /** True when a failed mutation proved zero side effects via `{ effectsApplied: false }`. */
-export function isDefiniteNoEffectError(error: unknown): boolean {
+function isDefiniteNoEffectError(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('data' in error)) {
     return false
   }
   const { data } = error
   return Boolean(
     data && typeof data === 'object' && 'effectsApplied' in data && data.effectsApplied === false
+  )
+}
+
+/** True when a failed mutation attempt may safely delete its pending receipt row. Never discards
+ *  a resumed pending checkpoint: the current attempt's `effectsApplied: false` cannot prove that an
+ *  earlier attempt before restart had no side effects. */
+export function shouldDiscardPendingMutationReceipt(args: {
+  recordedResult: boolean
+  isPromptMutation: boolean
+  checkpointResumed: boolean
+  effectPossible: boolean
+  hasPendingCheckpoint: boolean
+  error: unknown
+}): boolean {
+  if (
+    args.recordedResult ||
+    (args.error instanceof Error && 'code' in args.error && args.error.code === 'operation_unknown')
+  ) {
+    return false
+  }
+  return (
+    !(args.isPromptMutation || args.checkpointResumed) ||
+    !args.effectPossible ||
+    (!args.isPromptMutation &&
+      args.checkpointResumed &&
+      !args.hasPendingCheckpoint &&
+      isDefiniteNoEffectError(args.error))
   )
 }
 

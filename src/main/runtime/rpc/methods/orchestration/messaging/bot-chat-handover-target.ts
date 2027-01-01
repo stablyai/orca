@@ -281,7 +281,8 @@ export async function transferHandoverItemAfterDelivery(
   source: AuthorizedHandoverSource,
   validated: HandoverCheckpointItem,
   target: { chatId: string; sessionId: string; title: string | null },
-  subject: string
+  subject: string,
+  operationId: string
 ): Promise<OrchestrationHandoverTransferredItem> {
   const { botItems } = context.runtime.parts.bots
   const store = botItems.store()
@@ -306,6 +307,7 @@ export async function transferHandoverItemAfterDelivery(
     {
       note,
       expectedChatId: validated.chatId,
+      idempotencyKey: operationId,
       fromBotId: source.bot.id,
       fromBotName: source.bot.name,
       suppressMail: true
@@ -320,13 +322,15 @@ export async function transferHandoverItemAfterDelivery(
     console.warn('[bots] could not re-read handed-over item after reassign', error)
   }
   if (!out.unchanged) {
-    try {
-      botItems.numbers.saw(updated?.number ?? validated.number)
-      if (updated) {
-        botItems.changed([updated])
+    if (!out.replayed) {
+      try {
+        botItems.numbers.saw(updated?.number ?? validated.number)
+        if (updated) {
+          botItems.changed([updated])
+        }
+      } catch (error) {
+        console.warn('[bots] could not publish handed-over item change', error)
       }
-    } catch (error) {
-      console.warn('[bots] could not publish handed-over item change', error)
     }
     await itemCommentUploads(store, [validated.uid])
       .then((uploads) =>

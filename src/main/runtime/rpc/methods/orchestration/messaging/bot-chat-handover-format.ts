@@ -138,13 +138,13 @@ export function botChatHandoverReceiptNext(input: {
   const target = chatLabel(input.targetChatId, input.targetChatTitle)
   if (input.queued) {
     const item = input.itemNotTransferred
-      ? ` Item #${input.itemNotTransferred.number} was not transferred while the turn is queued; reassign it after the target chat accepts the turn.`
+      ? ` Item #${input.itemNotTransferred.number} ownership is unchanged and will not transfer automatically when accepted; check the target chat and reassign it separately once accepted.`
       : ''
     return `Queued one-way handover into ${target} (waiting behind its active turn and not yet accepted; do not resend or open another --chat new; no reply will come back to this chat).${item}`
   }
   if (input.pending) {
     const item = input.itemNotTransferred
-      ? ` Item #${input.itemNotTransferred.number} was not transferred while acceptance is pending.`
+      ? ` Item #${input.itemNotTransferred.number} ownership is unchanged and will not transfer automatically when accepted; check the target chat and reassign it separately once accepted.`
       : ''
     return `Handover to ${target} is still pending acceptance (do not resend or open another --chat new before checking that chat; no reply will come back to this chat).${item}`
   }

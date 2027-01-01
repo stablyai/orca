@@ -22,7 +22,6 @@ import {
   getPendingWorkerStartRecovery,
   hashCanonical,
   isCheckpointResumedMutation,
-  isDefiniteNoEffectError,
   isResumablePendingWorkerDone,
   markReplayedPromptIncarnationReplaced,
   readMutationReplayNudge,
@@ -31,6 +30,7 @@ import {
   readPromptBindingPayloadHash,
   readTerminalPromptBindingHash,
   replayStableCallerParams,
+  shouldDiscardPendingMutationReceipt,
   shouldObserveCompletedMutation,
   stripMutationReplayNudge
 } from './orchestration-mutation-receipt'
@@ -290,14 +290,15 @@ export class OrchestrationMutationExecutor {
       }
       return complete(result, resumedPendingMutation, recordedResult?.storedReceipt).publicReceipt
     } catch (error) {
-      const discard =
-        !(isPromptMutation || checkpointResumed) ||
-        !effectPossible ||
-        (!isPromptMutation && checkpointResumed && isDefiniteNoEffectError(error))
       if (
-        !recordedResult &&
-        discard &&
-        !(error instanceof OrchestrationError && error.code === 'operation_unknown')
+        shouldDiscardPendingMutationReceipt({
+          recordedResult: Boolean(recordedResult),
+          isPromptMutation,
+          checkpointResumed,
+          effectPossible,
+          hasPendingCheckpoint: pendingCheckpoint !== undefined,
+          error
+        })
       ) {
         db.mutationReceipts.discardPendingMutationReceipt(callerFingerprint, requestId)
         // A prompt that kept no receipt was refused before any byte could reach its terminal.

@@ -251,10 +251,11 @@ describe('orchestration send --type handover CLI', () => {
           number: 7,
           uid: 'item-uid-7',
           code: 'delivery_queued',
-          reason: 'Handover turn is queued behind an active turn in the target chat.'
+          reason:
+            'Handover turn is queued behind an active turn in the target chat and not yet accepted; item ownership is unchanged and will not transfer automatically when accepted.'
         }
       },
-      next: 'Queued one-way handover into Systems Architecture.'
+      next: 'Queued one-way handover into Systems Architecture. Item #7 ownership is unchanged and will not transfer automatically when accepted; check the target chat and reassign it separately once accepted.'
     }
     const queuedClient = mockClient(
       [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY, ORCHESTRATION_SEND_HANDOVER_RUNTIME_CAPABILITY],
@@ -273,7 +274,7 @@ describe('orchestration send --type handover CLI', () => {
       handedOverTo: '44444444-4444-4444-8444-444444444444',
       delivery: 'queued',
       itemNotTransferred: 7,
-      itemNotTransferredReason: 'Handover turn is queued behind an active turn in the target chat.'
+      itemNotTransferredReason: expect.stringMatching(/unchanged.*will not transfer automatically/i)
     })
 
     await runSend(queuedClient, [
@@ -289,6 +290,7 @@ describe('orchestration send --type handover CLI', () => {
     const queuedFormatted = queuedFormatter(queuedReceipt)
     expect(queuedFormatted).toContain('queued behind active turn')
     expect(queuedFormatted).toContain('item #7 not transferred')
+    expect(queuedFormatted).toContain('will not transfer automatically')
   })
 
   it('documents --type handover in CLI spec notes and flag help', () => {

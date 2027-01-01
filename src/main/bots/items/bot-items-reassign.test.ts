@@ -256,4 +256,68 @@ describe('bot item reassignment', () => {
     ).toThrow(/moved to another chat or owner/i)
     expect(store.get(uid)?.assigneeKind).toBe('owner')
   })
+
+  it('recovers an already-committed reassign for the same idempotencyKey without crediting another actors move', () => {
+    const { store } = openStore()
+    const uid = seedItem(store)
+    const chatB = '55555555-5555-4555-8555-555555555555'
+    const opKey = '1700000000000-0123456789abcdef0123456789abcdef'
+
+    // First call commits the move A -> B under opKey.
+    const first = store.reassign(
+      uid,
+      { kind: 'bot', botId: BOT_A.id, name: BOT_A.name, chatId: chatB },
+      ACTOR_A,
+      {
+        expectedChatId: BOT_A.chatSessionId,
+        idempotencyKey: opKey,
+        fromBotId: BOT_A.id,
+        suppressMail: true
+      },
+      3_000
+    )
+    expect(first.eventId).not.toBeNull()
+    expect(store.get(uid)?.chatId).toBe(chatB)
+
+    // Replaying the same opKey with expectedChatId A recovers the committed eventId without duplicating events.
+    const replayed = store.reassign(
+      uid,
+      { kind: 'bot', botId: BOT_A.id, name: BOT_A.name, chatId: chatB },
+      ACTOR_A,
+      {
+        expectedChatId: BOT_A.chatSessionId,
+        idempotencyKey: opKey,
+        fromBotId: BOT_A.id,
+        suppressMail: true
+      },
+      4_000
+    )
+    expect(replayed.eventId).toBe(first.eventId)
+    expect(replayed.replayed).toBe(true)
+    expect(store.events(uid, 0, 20).filter((e) => e.kind === 'reassigned')).toHaveLength(1)
+
+    // Independent move from A -> B by another actor (no matching opKey) must still fail expectedChatId.
+    const uid2 = seedItem(store)
+    store.reassign(
+      uid2,
+      { kind: 'bot', botId: BOT_A.id, name: BOT_A.name, chatId: chatB },
+      ACTOR_A,
+      {},
+      5_000
+    )
+    expect(() =>
+      store.reassign(
+        uid2,
+        { kind: 'bot', botId: BOT_A.id, name: BOT_A.name, chatId: chatB },
+        ACTOR_A,
+        {
+          expectedChatId: BOT_A.chatSessionId,
+          idempotencyKey: '1700000000001-fedcba9876543210fedcba9876543210',
+          fromBotId: BOT_A.id,
+          suppressMail: true
+        },
+        6_000
+      )
+    ).toThrow(/moved to another chat or owner/i)
+  })
 })
