@@ -670,3 +670,21 @@ it('ends a held compact when Claude drops it and sends no further idle', async (
     ).toEqual(['completed'])
   }
 })
+
+it('ends a compact as cancelled when Stop names no turn', async () => {
+  const { h, uuid, lifecycle } = await openQueuedCompact()
+  lifecycle('started')
+  await h.adapter.cancelTurn({ sessionId: 'chat-1', fence: 1 })
+  h.emit(9, { ...result, uuid: 'own', user_message_uuid: uuid })
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['cancellation'])
+  expect(statusTexts(h)).toEqual([])
+})
+
+it("keeps a compact's failure when a stale Stop is turned away", async () => {
+  const { h, uuid, lifecycle } = await openQueuedCompact()
+  lifecycle('started')
+  await h.adapter.cancelTurn({ sessionId: 'chat-1', fence: 0 })
+  h.emit(9, { ...result, uuid: 'own', user_message_uuid: uuid })
+  expect(h.turnWrites().map((t) => t.outcome)).toEqual(['failure'])
+  expect(statusTexts(h)).toEqual(['Compaction completion is unconfirmed.'])
+})

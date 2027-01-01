@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { agentTurnEndedUncleanly } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { RuntimeTerminalAttention } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { collectHostPtyEvidence } from '../agent-session/hibernation/agent-hibernation-host-evidence'
 import { lastInputBlocksHibernation } from '../agent-session/hibernation/agent-hibernation-input-guard'
@@ -36,7 +37,7 @@ export function classifyPaneLocalIdleState(
   paneKey: string
 ): LocalPaneIdleState {
   const entry = state.agentStatusByPaneKey.get(paneKey)
-  if (!entry || entry.agentType !== agent) {
+  if (!entry || conversationAgentOf(entry.agentType) !== agent) {
     return 'uncertain'
   }
   const localLastInputAt = state.lastTerminalInputAtByPaneKey[paneKey]

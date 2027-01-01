@@ -46,7 +46,7 @@ function readWindowsPathValue(env: NodeJS.ProcessEnv): string {
     .join(pathWin32.delimiter)
 }
 
-export function getPathExecutableCandidates(
+function getPathExecutableCandidates(
   envs: readonly NodeJS.ProcessEnv[],
   executable: string
 ): string[] {
@@ -63,7 +63,7 @@ export function getPathExecutableCandidates(
   return candidates
 }
 
-export type PwshInstallRoots = {
+type PwshInstallRoots = {
   programFiles: string[]
   perUser: string | undefined
   windowsApps: string | undefined

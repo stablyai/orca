@@ -1,7 +1,7 @@
 // Edit a tool from the phone: the desktop's Edit tool dialog (BotToolEditor) as one grouped list whose
 // rows open a page per value, saved with bots.tools.update. Saved header and variable values never
 // reach the phone, only their names.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import type { BotToolDetails } from '#shared/bot-tools'
 import {
   botToolDraftError,
@@ -17,6 +17,7 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { toolChangeErrorText } from '../core/bot-failure-message'
 import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import {
   botToolContextRead,
   botToolDetailsRead,
@@ -63,7 +64,7 @@ export function MobileBotEditToolPage(props: {
     return true
   })
   // Read again when the host comes back if the first read never landed.
-  const needsRead = loaded === null && props.online
+  const needsRead = useContext(BotHostConnectedContext) && loaded === null
   useEffect(() => {
     if (!client || !needsRead) {
       return
@@ -229,7 +230,7 @@ export function MobileBotEditToolPage(props: {
         <BotToolValueRows
           draft={draft}
           typeLabel={url ? urlLabel : commandLabel}
-          editable={!saving && props.online}
+          editable={!saving}
           onOpen={setSub}
         />
         {error || invalid ? (

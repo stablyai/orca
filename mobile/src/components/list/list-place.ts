@@ -3,7 +3,10 @@ import type { SectionList } from 'react-native'
 /** What a FlatList, SectionList and ScrollView share. */
 export type ScrollableList = Pick<SectionList, 'getScrollResponder'>
 
-export type ListPlace = { y: number }
+/** Where rows are in a virtualized list, by key. */
+export type RowFrames = Readonly<Record<string, { offset: number; length: number; index: number }>>
+
+export type ListPlace = { y: number; frames?: RowFrames }
 
 export function readListPlace(list: ScrollableList): ListPlace {
   return { y: list.getScrollResponder()?.getNativeScrollRef()?.scrollTop ?? 0 }

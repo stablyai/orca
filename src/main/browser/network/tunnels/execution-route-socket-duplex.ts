@@ -87,13 +87,20 @@ function wrapConnectedSocket(
       socket.pause()
     }
   }
+  let ended = false
   socket.on('end', () => {
+    ended = true
     duplex.push(null)
   })
   socket.on('error', (error) => {
     duplex.destroy(error)
   })
   socket.on('close', () => {
+    if (ended && !duplex.readableEnded) {
+      // A slow reader may not have taken the last bytes yet; destroy() would drop them.
+      duplex.once('end', () => duplex.destroy())
+      return
+    }
     duplex.destroy()
   })
   return duplex

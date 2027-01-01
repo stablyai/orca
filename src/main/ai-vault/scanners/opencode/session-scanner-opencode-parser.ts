@@ -297,7 +297,7 @@ function shouldReadOpeningOnly(args: {
   )
 }
 
-export async function consumeOpenCodeMessages(
+async function consumeOpenCodeMessages(
   accumulator: SessionAccumulator,
   storageRoot: string | null,
   sessionId: string,

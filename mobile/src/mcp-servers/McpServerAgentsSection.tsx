@@ -1,11 +1,13 @@
 import { Pressable, Text } from 'react-native'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { LoadingSpinner } from '../components/feedback/LoadingSpinner'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { pressedStyle } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { PhoneMcpServer, PhoneMcpServerList } from './mcp-server-operations'
 import { McpStatusDot } from './mcp-server-row-parts'
 import { mcpAgentName, type useMcpServerActions } from './use-mcp-server-actions'
@@ -15,6 +17,7 @@ export function McpServerAgentsSection({
   server,
   agents,
   agentsFailed,
+  onRetry,
   agentProblems,
   locked,
   actions
@@ -22,12 +25,14 @@ export function McpServerAgentsSection({
   server: PhoneMcpServer
   agents: readonly string[]
   agentsFailed: boolean
+  onRetry: (() => void) | null
   agentProblems: PhoneMcpServerList['agentProblems']
   locked: boolean
   actions: Pick<ReturnType<typeof useMcpServerActions>, 'agentOn' | 'setAgents'>
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   if (agentsFailed) {
     return (
       <>
@@ -35,6 +40,20 @@ export function McpServerAgentsSection({
         <SettingsNote error>
           {t('mcpServers.agentsUnread', 'Couldn’t read the agents on this computer.')}
         </SettingsNote>
+        <SettingsSection first>
+          <ListRow
+            title={t('common.retry', 'Retry')}
+            accent
+            busy={onRetry === null}
+            accessory={
+              onRetry === null ? (
+                <LoadingSpinner size={16} color={colors.textSecondary} />
+              ) : undefined
+            }
+            disabled={locked}
+            onPress={() => onRetry?.()}
+          />
+        </SettingsSection>
       </>
     )
   }

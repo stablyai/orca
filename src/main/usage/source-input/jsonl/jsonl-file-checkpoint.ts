@@ -14,7 +14,7 @@ import {
 const CHECKPOINT_WINDOW_BYTES = 4096
 
 // Below this measured crossover, verifying the prefix costs more than rereading it.
-export const MIN_RESUMABLE_PREFIX_BYTES = 3 * CHECKPOINT_WINDOW_BYTES
+const MIN_RESUMABLE_PREFIX_BYTES = 3 * CHECKPOINT_WINDOW_BYTES
 
 export type JsonlFileCheckpoint = {
   parsedBytes: number
@@ -36,7 +36,7 @@ export type JsonlFileReader = {
   prepareRead: (startOffset: number) => Promise<void>
 }
 
-export function isResumablePrefixLength(parsedBytes: number): boolean {
+function isResumablePrefixLength(parsedBytes: number): boolean {
   return parsedBytes > MIN_RESUMABLE_PREFIX_BYTES
 }
 

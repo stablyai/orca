@@ -100,6 +100,7 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
     }
     if (connectResult?.exitedBeforeAttach) {
       // Why: the transport already delivered the dead session's final frame + exit; treat as terminal state, not a failed reattach.
+      session.deps.onPaneStartedRef?.current?.(session.pane.id)
       return true
     }
 

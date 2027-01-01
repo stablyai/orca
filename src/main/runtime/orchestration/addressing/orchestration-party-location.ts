@@ -149,10 +149,12 @@ function locateSession(
   }
   let record
   try {
-    if (records.isSessionUnreadable?.(orcaSessionId)) {
+    const known = records.getRecord(orcaSessionId)
+    // A moved chat's copy can't be written but opens, and then says where the chat goes on.
+    if (records.isSessionUnreadable?.(orcaSessionId) && !known?.chatMove) {
       return { location: null }
     }
-    if (!records.getRecord(orcaSessionId)) {
+    if (!known) {
       return { location: null, lost: 'chat' }
     }
     record = lineageLiveSession(records, orcaSessionId)

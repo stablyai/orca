@@ -262,8 +262,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const sendingTask =
     submittingDraft && submit.busy && !threadStart.starting && !createSubmit.preparing
   const close = () => {
-    if (!threadStart.leave(sendAndLeave)) {
-      createSubmit.abandon()
+    if (!threadStart.leave(sendAndLeave) && !createSubmit.leave()) {
       cancel()
     }
   }
