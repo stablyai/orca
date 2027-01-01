@@ -240,12 +240,13 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
       review(request)
     }
   })
+  const mayReview = linked && !service.loading
   // Again once the list knows its workspace (Slack's install loads after the page).
   useEffect(() => {
-    if (linked) {
+    if (mayReview) {
       reviewLinked()
     }
-  }, [linked, takes?.source, takes?.workspaceId])
+  }, [mayReview, takes?.source, takes?.workspaceId])
 
   // On the host, as a phone's Remove is, so a concurrent edit is kept.
   const takeOff = (updates: Pick<BotUpdateParams['updates'], 'removeMember' | 'removeMembers'>) =>

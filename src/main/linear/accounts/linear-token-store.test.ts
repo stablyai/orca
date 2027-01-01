@@ -38,7 +38,10 @@ const EXPIRED = { accessToken: 'old', refreshToken: 'r1', expiresAt: 1, clientId
 const AUTH_ERROR = 'Linear authentication expired for this workspace.'
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 
-function serve(tokenEndpoint: () => Response | Promise<Response>): void {
+function serve(
+  tokenEndpoint: () => Response | Promise<Response>,
+  meanwhile: () => Promise<void> = async () => {}
+): void {
   setMainHttpClient({
     fetch: async (url, init) => {
       if (url === 'https://api.linear.app/oauth/token') {
@@ -47,6 +50,7 @@ function serve(tokenEndpoint: () => Response | Promise<Response>): void {
       if (new Headers(init?.headers).get('authorization') !== 'Bearer new') {
         return json(401, { errors: [{ message: 'Authentication required' }] })
       }
+      await meanwhile()
       const organization = { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
       return json(200, {
         data: { viewer: { id: 'u1', displayName: 'Ada', organization }, organization }
@@ -134,6 +138,24 @@ describe('a saved Linear login whose expired token cannot be refreshed', () => {
         workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
       }
     )
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Grace', stopped: false })
+  })
+
+  it('keeps the name of a sign-in made while the one before it was being tested', async () => {
+    const signIn = (name: string) =>
+      keepConnectedLinearLogin(
+        { ...EXPIRED, accessToken: 'new', expiresAt: 4_000_000_000_000 },
+        {
+          identity: { userId: name, name, handle: name },
+          workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
+        }
+      )
+    await signIn('Ada')
+    serve(
+      () => json(200, {}),
+      () => signIn('Grace')
+    )
+    expect(await testConnection(WORKSPACE)).toMatchObject({ ok: true })
     expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Grace', stopped: false })
   })
 

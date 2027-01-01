@@ -59,6 +59,8 @@ export type BotWhoCanAskService = {
   kind: BotAccessConnector
   /** The service, e.g. "Linear", while the bot works there under its own name, not as the owner. */
   ownNameIn?: string
+  /** Its state is still being read, so `ownNameIn` isn't known yet: a linked review waits. */
+  loading?: boolean
   /** Named in the access confirmation, e.g. "Slack" and its workspace. */
   connector: string
   workspace: string | null

@@ -27,6 +27,7 @@ export function useLinearWhoCanAsk(
     view.status === 'ready'
       ? view.linear.workspaces.find((entry) => entry.workspaceId === workspaceId)
       : undefined
+  const loading = view.status === 'loading'
   const ownName = linked && botLinearWorksAs(view, bot.id, workspaceId)?.kind === 'bot'
   const ownerId = owner?.userId ?? null
   const ownerName = owner ? owner.userName || owner.userId : null
@@ -58,6 +59,7 @@ export function useLinearWhoCanAsk(
       ownerName,
       kind: 'linear',
       ownNameIn: ownName ? 'Linear' : undefined,
+      loading,
       connector: 'Linear',
       workspace: workspaceName,
       outsiders: linked
@@ -85,6 +87,7 @@ export function useLinearWhoCanAsk(
       ownerId,
       ownerName,
       ownName,
+      loading,
       t
     ]
   )
