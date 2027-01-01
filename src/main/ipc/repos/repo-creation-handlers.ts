@@ -28,6 +28,7 @@ import {
   repoCreateFailure,
   type RepoCreateFailure
 } from '#shared/repository/creation/repo-create-failure-copy'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 import { errorMessage } from '#shared/errors/error-message'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
@@ -48,6 +49,69 @@ export async function probeLocalGitAvailability(): Promise<boolean> {
     cwd: process.cwd(),
     timeout: GIT_AVAILABILITY_TIMEOUT_MS
   })
+}
+
+function refusedProjectLocation(name: string, parentPath: string): RepoCreateFailure | null {
+  if (!name) {
+    return repoCreateFailure('nameEmpty')
+  }
+  // Reject traversal even for direct IPC callers.
+  if (/[\\/]/.test(name) || name === '.' || name === '..') {
+    return repoCreateFailure('nameInvalid')
+  }
+  if (!parentPath) {
+    return repoCreateFailure('parentRequired')
+  }
+  // Absolute parents keep target paths stable across process cwd changes.
+  return isAbsolute(parentPath) ? null : repoCreateFailure('parentNotAbsolute')
+}
+
+const isUncodedEnoent = (error: unknown): boolean =>
+  error instanceof Error &&
+  (!('code' in error) || error.code === undefined) &&
+  /ENOENT/.test(error.message)
+
+/** Makes the project's folder, or accepts an empty one that is there, without overwriting user files. */
+async function takeProjectFolder(
+  parentPath: string,
+  targetPath: string,
+  name: string,
+  findRegistered: () => Repo | undefined
+): Promise<{ created: boolean } | { repo: Repo } | RepoCreateFailure> {
+  let targetExists = false
+  try {
+    // Fresh installs may lack the default project parent.
+    await ensureDirectory(parentPath)
+    await access(targetPath)
+    targetExists = true
+  } catch (err) {
+    // Only ENOENT proves the target is free; uncoded errors retain message-based compatibility.
+    if (!isFileMissing(err) && !isUncodedEnoent(err)) {
+      return repoCreateFailure('targetInaccessible', { detail: errorMessage(err) })
+    }
+  }
+
+  if (targetExists) {
+    try {
+      const entries = await readdir(targetPath)
+      return entries.length > 0 ? repoCreateFailure('targetNotEmpty', { name }) : { created: false }
+    } catch (err) {
+      return repoCreateFailure('readDirectoryFailed', { detail: errorMessage(err) })
+    }
+  }
+
+  try {
+    await mkdir(targetPath, { recursive: false })
+    return { created: true }
+  } catch (err) {
+    // A concurrent create may win mkdir; reuse its registration on EEXIST.
+    const isEexist =
+      hasErrorCode(err, 'EEXIST') || (err instanceof Error && /EEXIST/.test(err.message))
+    const raceWinner = isEexist ? findRegistered() : undefined
+    return raceWinner
+      ? { repo: raceWinner }
+      : repoCreateFailure('createDirectoryFailed', { detail: errorMessage(err) })
+  }
 }
 
 export function registerRepoCreationHandlers(
@@ -96,19 +160,9 @@ export function registerRepoCreationHandlers(
       // Untrusted IPC kinds must not skip Git initialization yet persist as Git projects.
       const repoKind: 'git' | 'folder' = args.kind === 'folder' ? 'folder' : 'git'
 
-      if (!name) {
-        return repoCreateFailure('nameEmpty')
-      }
-      // Reject traversal even for direct IPC callers.
-      if (/[\\/]/.test(name) || name === '.' || name === '..') {
-        return repoCreateFailure('nameInvalid')
-      }
-      if (!parentPath) {
-        return repoCreateFailure('parentRequired')
-      }
-      // Absolute parents keep target paths stable across process cwd changes.
-      if (!isAbsolute(parentPath)) {
-        return repoCreateFailure('parentNotAbsolute')
+      const refusal = refusedProjectLocation(name, parentPath)
+      if (refusal) {
+        return refusal
       }
 
       try {
@@ -130,65 +184,15 @@ export function registerRepoCreationHandlers(
         return { repo: existing }
       }
 
-      // Accept empty preexisting folders without overwriting user files.
-      let createdDir = false
-      let targetExists = false
-      try {
-        // Fresh installs may lack the default project parent.
-        await ensureDirectory(parentPath)
-        await access(targetPath)
-        targetExists = true
-      } catch (err) {
-        // Only ENOENT proves the target is free; uncoded errors retain message-based compatibility.
-        const code =
-          err && typeof err === 'object' && 'code' in err
-            ? (err as NodeJS.ErrnoException).code
-            : undefined
-        const looksLikeEnoent =
-          code === 'ENOENT' ||
-          (code === undefined && err instanceof Error && /ENOENT/.test(err.message))
-        if (!looksLikeEnoent) {
-          const message = errorMessage(err)
-          return repoCreateFailure('targetInaccessible', { detail: message })
-        }
-      }
-
-      if (targetExists) {
-        try {
-          const entries = await readdir(targetPath)
-          if (entries.length > 0) {
-            return repoCreateFailure('targetNotEmpty', { name })
-          }
-        } catch (err) {
-          const message = errorMessage(err)
-          return repoCreateFailure('readDirectoryFailed', { detail: message })
-        }
-      } else {
-        try {
-          await mkdir(targetPath, { recursive: false })
-          createdDir = true
-        } catch (err) {
-          // A concurrent create may win mkdir; reuse its registration on EEXIST.
-          const code =
-            err && typeof err === 'object' && 'code' in err
-              ? (err as NodeJS.ErrnoException).code
-              : undefined
-          const isEexist = code === 'EEXIST' || (err instanceof Error && /EEXIST/.test(err.message))
-          if (isEexist) {
-            const raceWinner = store.getRepos().find(isTargetRepo)
-            if (raceWinner) {
-              return { repo: raceWinner }
-            }
-          }
-          const message = errorMessage(err)
-          return repoCreateFailure('createDirectoryFailed', {
-            detail: message
-          })
-        }
+      const folder = await takeProjectFolder(parentPath, targetPath, name, () =>
+        store.getRepos().find(isTargetRepo)
+      )
+      if ('error' in folder || 'repo' in folder) {
+        return folder
       }
 
       if (repoKind === 'git') {
-        const failure = await initializeCreatedGitRepo(targetPath, createdDir)
+        const failure = await initializeCreatedGitRepo(targetPath, folder.created)
         if (failure) {
           return failure
         }
