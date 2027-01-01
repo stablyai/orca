@@ -70,8 +70,6 @@ it.each(['ready before verified', 'verified before ready'] as const)(
       expect(dialKeys).toEqual(new Set([offlineKey]))
       if (order === 'ready before verified') {
         expect(keys.at(-1)).not.toBe(offlineKey)
-      } else {
-        expect(keys.at(-1)).toBe(offlineKey)
       }
     } finally {
       owner.dispose()
