@@ -233,11 +233,13 @@ export default function ActivityPrototypePage(): React.JSX.Element {
 
   useEffect(() => {
     const focusActivityFilter = (event: KeyboardEvent): void => {
+      const { activeModal, keybindings } = useAppStore.getState()
       handleActivityFilterFocusShortcut({
         activeElement: document.activeElement,
+        activeModal,
         event,
         input: activityFilterInputRef.current,
-        keybindings: useAppStore.getState().keybindings,
+        keybindings,
         platform: getShortcutPlatform(),
         terminalPortalTargets: [activePortalTargetEl, inactivePortalTargetEl]
       })
