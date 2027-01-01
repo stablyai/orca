@@ -202,6 +202,18 @@ export function withBotShareInvites(
   return next
 }
 
+/** The bot with each person's level as `before` has it; who is on the list stays as it is now. */
+export function withShareLevelsOf<T extends { shares?: BotShare[] }>(
+  bot: T,
+  before: { shares?: readonly BotShare[] }
+): T {
+  const shares = bot.shares?.map((share) => {
+    const had = before.shares?.find((entry) => entry.shareId === share.shareId)
+    return had && had.level !== share.level ? { ...share, level: had.level } : share
+  })
+  return shares ? { ...bot, shares } : bot
+}
+
 /** The list with that share at `level`: theirs from now on, also where it stood on the team alone. */
 export function withBotShareLevel(
   shares: readonly BotShare[],
@@ -209,9 +221,7 @@ export function withBotShareLevel(
   level: BotShareLevel
 ): BotShare[] {
   return shares.map((share) =>
-    share.shareId === shareId && (botShareOwnLevel(share) ?? 'member') !== level
-      ? { ...share, level }
-      : share
+    share.shareId === shareId && botShareOwnLevel(share) !== level ? { ...share, level } : share
   )
 }
 

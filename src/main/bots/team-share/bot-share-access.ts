@@ -1,6 +1,6 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
-import { ownerNameFor, withNamesFor } from './name-for-bot'
+import { ownerNameFor, readsNoAddresses, withNamesFor } from './name-for-bot'
 import { isOfAccount } from './teammate-automations'
 import type {
   Bot,
@@ -164,6 +164,7 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
+      ...(readsNoAddresses(scope) ? { googleAccounts: undefined } : {}),
       ...(teammateMayChangeBot(scope) ? botShareSettingsFields(bot) : {}),
       chatSessionId: botHome(bot, viewedHome),
       chatStartedAt: botHomeStartedAt(bot, viewedHome),

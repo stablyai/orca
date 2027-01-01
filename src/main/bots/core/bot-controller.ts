@@ -1,5 +1,5 @@
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
-import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
+import { withBotSharesEmailed, withShareLevelsOf } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
@@ -95,6 +95,8 @@ export class BotController {
   // One change at a time: two creates must never write the same home folder.
   private tail: Promise<unknown> = Promise.resolve()
   private sharesWrite: Promise<void> | null = null
+  /** The bot whose share list `sharesWrite` saves, as it was before. */
+  private beforeSharesWrite: Bot | null = null
   private readonly avatarUploads: BotAvatarUploadGate<BotStore>
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
@@ -111,7 +113,7 @@ export class BotController {
     this.memory = hostBotMemoryRecord(deps.filesystem)
     this.shareRoles = new BotShareRoles({
       file: deps.shareRolesFile,
-      bots: () => this.list(),
+      bots: () => this.listAsSaved(),
       changed: () => deps.notifyBotsWritten(false),
       ...(deps.accountUserId ? { account: deps.accountUserId } : {})
     })
@@ -144,6 +146,14 @@ export class BotController {
 
   list(): Bot[] {
     return this.deps.getStore()?.getBots() ?? []
+  }
+
+  /** The list with the levels that are on the disk: one still being saved gives nobody anything yet. */
+  private listAsSaved(): Bot[] {
+    const { beforeSharesWrite: before } = this
+    return before
+      ? this.list().map((bot) => (bot.id === before.id ? withShareLevelsOf(bot, before) : bot))
+      : this.list()
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
@@ -317,6 +327,7 @@ export class BotController {
   private async persistShares(store: BotStore, before: Bot): Promise<void> {
     const write = Promise.withResolvers<void>()
     this.sharesWrite = write.promise
+    this.beforeSharesWrite = before
     try {
       await persistBotStore(store)
     } catch (error) {
@@ -324,6 +335,7 @@ export class BotController {
       throw error
     } finally {
       this.sharesWrite = null
+      this.beforeSharesWrite = null
       write.resolve()
     }
   }

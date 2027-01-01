@@ -634,6 +634,10 @@ describe('a level of one’s own', () => {
 
     expect(await mate.call('bots.teamShares.setLevel', pick('admin'))).toMatchObject({ ok: false })
     expect(rolesOf(r).accessOf(TEAMMATE)).toBe('member')
+    // Picked for the first time, a Member's level is theirs too, not the team's any more.
+    expect(mates()?.level).toBeUndefined()
+    await set('member')
+    expect(mates()?.level).toBe('member')
     await set('admin')
     expect(rolesOf(r).accessOf(TEAMMATE)).toBe('full')
     // An Admin of it still gives no levels.

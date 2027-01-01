@@ -9,12 +9,15 @@ export function nameForBot(name: string | null | undefined): string | null {
   return known && !known.includes('@') && known !== BOT_TEAMMATE_FALLBACK_NAME ? known : null
 }
 
+type Reader = { member?: true } | null | undefined
+
+/** A Member reads nobody's mail address, the owner's Google accounts included. */
+export const readsNoAddresses = (reader: Reader): boolean =>
+  reader?.member === true && isBotLevelsReleased()
+
 /** The bot as a caller reads its people: one who can't add people reads nobody's mail address. */
-export function withNamesFor<T extends Pick<Bot, 'shares'>>(
-  bot: T,
-  reader: { member?: true } | null | undefined
-): T {
-  return reader?.member && isBotLevelsReleased() && bot.shares
+export function withNamesFor<T extends Pick<Bot, 'shares'>>(bot: T, reader: Reader): T {
+  return readsNoAddresses(reader) && bot.shares
     ? {
         ...bot,
         shares: bot.shares.map((share) =>
@@ -27,10 +30,8 @@ export function withNamesFor<T extends Pick<Bot, 'shares'>>(
 }
 
 /** The owner's name as `withNamesFor` has everyone else's. */
-export const ownerNameFor = (
-  name: string | null,
-  reader: { member?: true } | null | undefined
-): string | null => (reader?.member && isBotLevelsReleased() ? nameForBot(name) : name)
+export const ownerNameFor = (name: string | null, reader: Reader): string | null =>
+  readsNoAddresses(reader) ? nameForBot(name) : name
 
 /** Who decided a request, as `by` keeps them: nobody for the owner. */
 export function deciderForBot(by: string | null, owner: string): string {

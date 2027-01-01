@@ -19,6 +19,7 @@ import {
   type Rig
 } from './team-member-rig.test-support'
 import { botShareTools } from './bot-share-connector-views'
+import { botShareScopedView } from './bot-share-scoped-view'
 import { rig as rigByHand, TEAMMATE } from './teammate-tabs.test-support'
 
 const levels = vi.hoisted(() => ({ released: true }))
@@ -335,5 +336,51 @@ describe("a shared bot's settings", () => {
     expect(await reads()).toContain('@example.com')
     await setLevel(r, 'member')
     expect(await reads()).not.toContain('@example.com')
+
+    const scope = { kind: 'bot-share', ...TEAMMATE, workspaceTier: true } as const
+    const google = (member: boolean) => {
+      const seen = botShareScopedView({
+        callerScope: member ? { ...scope, member } : scope,
+        runtime: r.runtime
+      })!
+      const bots = r.runtime.parts.bots.records.list()
+      const [bot] = seen['bots.list'](
+        bots.map((one) => ({ ...one, google: true, googleAccounts: ['maya@example.com'] }))
+      )
+      const status = seen['google.status'].view({
+        client: null,
+        accounts: [
+          {
+            email: 'maya@example.com',
+            status: 'connected',
+            services: [],
+            checkedAt: 1,
+            connectedAt: 1
+          }
+        ],
+        defaultAccount: 'maya@example.com',
+        bots: [{ id: TEAMMATE.botId, name: 'Scout', accounts: ['maya@example.com'] }]
+      })
+      return JSON.stringify([bot, status])
+    }
+    expect(google(false)).toContain('maya@example.com')
+    expect(google(true)).not.toContain('@')
+  })
+
+  it('counts a level only once it is saved', async () => {
+    const r = await rigByHand()
+    const roles = r.runtime.parts.bots.records.shareRoles
+    await setLevel(r, 'member')
+    const disk = Promise.withResolvers<void>()
+    const save = vi.spyOn(r.profile, 'flushPendingOrThrowAsync').mockReturnValue(disk.promise)
+    const raised = setLevel(r, 'admin')
+    await vi.waitFor(() => expect(save).toHaveBeenCalled())
+    expect(roles.accessOf(TEAMMATE)).toBe('member')
+    disk.reject(new Error('disk is full'))
+    await expect(raised).rejects.toThrow('disk is full')
+    expect(roles.accessOf(TEAMMATE)).toBe('member')
+    save.mockRestore()
+    await setLevel(r, 'admin')
+    expect(roles.accessOf(TEAMMATE)).toBe('full')
   })
 })
