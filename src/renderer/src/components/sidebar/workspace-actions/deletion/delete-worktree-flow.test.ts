@@ -5,8 +5,7 @@ describe('resolveWorktreeDeleteConfirmation', () => {
   const baseArgs = {
     forceConfirm: false,
     hasLineageChildren: false,
-    skipDeleteWorktreeConfirm: true,
-    hasUnsavedFiles: false
+    skipDeleteWorktreeConfirm: true
   }
 
   it('requires confirmation for an unprovenanced linked Git worktree', () => {

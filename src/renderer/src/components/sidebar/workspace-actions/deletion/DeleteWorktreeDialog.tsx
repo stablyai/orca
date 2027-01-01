@@ -8,10 +8,11 @@ import {
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
-import { isGitRepoKind } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import { areRuntimePathsEqual } from '#shared/worktree/visibility/ownership'
 import { isUnprovenancedLinkedGitWorktree } from './delete-worktree-flow'
-import { toWorktreeDeleteIdentities } from './worktree-delete-request'
+import { toWorktreeDeleteIdentities, type WorktreeDeleteIdentity } from './worktree-delete-request'
 import { DeleteWorktreeError } from './DeleteWorktreeError'
 import { catalogRemovalHostId } from '@/lib/workspace/ownership/worktree-operation-route'
 import { useAppStore } from '@/store'
@@ -57,6 +58,59 @@ import { useDeleteWorktreeDialogDismissal } from './use-delete-worktree-dialog-d
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { appStoreActions } from '@/store/actions'
 import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
+
+/** `removable` is set when Orca can forget the worktree and leave its folder on this computer. */
+function resolveKeepFolderRemoval(
+  isSingleDelete: boolean,
+  worktree: Worktree | undefined,
+  repos: readonly Repo[]
+): { isUnprovenanced: boolean; removable: Worktree | null } {
+  if (!isSingleDelete || !worktree) {
+    return { isUnprovenanced: false, removable: null }
+  }
+  const repo = findRepoOfTwinSafeWorktree(repos, worktree)
+  const isUnprovenanced = isUnprovenancedLinkedGitWorktree(worktree, repo)
+  const canKeepFolder =
+    isUnprovenanced &&
+    repo != null &&
+    !isPairedWebClientWindow() &&
+    getWorktreeExecutionHostId(worktree, repo) === LOCAL_EXECUTION_HOST_ID &&
+    !areRuntimePathsEqual(worktree.path, repo.path)
+  return { isUnprovenanced, removable: canKeepFolder ? worktree : null }
+}
+
+function RemoveFromOrcaButton({
+  worktree,
+  confirmedIdentities,
+  disabled
+}: {
+  worktree: Worktree
+  confirmedIdentities: readonly WorktreeDeleteIdentity[]
+  disabled: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const openRemoveFromOrca = (): void =>
+    appStoreActions.openModal('forget-ssh-workspace', {
+      worktreeId: worktree.id,
+      worktreeDeleteIdentities:
+        confirmedIdentities.length === 1
+          ? confirmedIdentities
+          : toWorktreeDeleteIdentities([worktree]),
+      displayName: worktree.displayName,
+      resolution: { kind: 'local-unprovenanced', executionHostId: LOCAL_EXECUTION_HOST_ID }
+    })
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={disabled}
+      onClick={openRemoveFromOrca}
+    >
+      {t('auto.components.sidebar.ForgetSshWorkspaceDialog.forget', 'Remove from Orca')}
+    </Button>
+  )
+}
 
 const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const t = useTranslate()
@@ -178,26 +232,10 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     },
     t
   )
-  const targetRepo = useMemo(
-    () => (!isBatchDelete && worktree ? findRepoOfTwinSafeWorktree(repos, worktree) : undefined),
-    [isBatchDelete, repos, worktree]
-  )
-  const isUnprovenancedLinkedGit =
-    !isBatchDelete && worktree != null && isUnprovenancedLinkedGitWorktree(worktree, targetRepo)
+  const isSingleDelete = !isBatchDelete && !hasLineageReview
+  const { isUnprovenanced, removable } = resolveKeepFolderRemoval(isSingleDelete, worktree, repos)
   const allowSkipConfirm =
-    !isBatchDelete &&
-    !hasLineageReview &&
-    !isUnprovenancedLinkedGit &&
-    modalData.allowSkipConfirm !== false
-  const canRemoveFromOrca =
-    isUnprovenancedLinkedGit &&
-    worktree != null &&
-    !hasLineageReview &&
-    !isPairedWebClientWindow() &&
-    targetRepo != null &&
-    isGitRepoKind(targetRepo) &&
-    getWorktreeExecutionHostId(worktree, targetRepo) === LOCAL_EXECUTION_HOST_ID &&
-    !areRuntimePathsEqual(worktree.path, targetRepo.path)
+    isSingleDelete && !isUnprovenanced && modalData.allowSkipConfirm !== false
   const [isSavingForcePreference, setIsSavingForcePreference] = useState(false)
   const deleteTargets = useMemo(
     () => (deleteAllLineage ? lineageDelete.deleteAllTargets : worktrees),
@@ -349,24 +387,6 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     void detachChildren(() => handleDelete(canForceDelete))
   }
 
-  const handleSwitchToRemoveFromOrca = useCallback(() => {
-    if (!worktree || isDeleting || isSavingForcePreference) {
-      return
-    }
-    appStoreActions.openModal('forget-ssh-workspace', {
-      worktreeId: worktree.id,
-      worktreeDeleteIdentities:
-        worktreeDeleteIdentities.length === 1
-          ? worktreeDeleteIdentities
-          : toWorktreeDeleteIdentities([worktree]),
-      displayName: worktree.displayName,
-      resolution: {
-        kind: 'local-unprovenanced',
-        executionHostId: LOCAL_EXECUTION_HOST_ID
-      }
-    })
-  }, [isDeleting, isSavingForcePreference, worktree, worktreeDeleteIdentities])
-
   const title = getDeleteWorktreeDialogTitle(
     {
       isBatchDelete,
@@ -465,17 +485,15 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
                 disabled={isDeleting || isSavingForcePreference}
                 onCheckedChange={setPreserveChildren}
               />
-            ) : canRemoveFromOrca ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isDeleting || isSavingForcePreference}
-                onClick={handleSwitchToRemoveFromOrca}
-              >
-                {t('auto.components.sidebar.ForgetSshWorkspaceDialog.forget', 'Remove from Orca')}
-              </Button>
-            ) : null
+            ) : (
+              removable && (
+                <RemoveFromOrcaButton
+                  worktree={removable}
+                  confirmedIdentities={worktreeDeleteIdentities}
+                  disabled={isDeleting || isSavingForcePreference}
+                />
+              )
+            )
           }
           isMainWorktree={isMainWorktree}
           isDeleting={isDeleting || isSavingForcePreference}

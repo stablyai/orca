@@ -40,11 +40,9 @@ import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 import { appStoreActions } from '@/store/actions'
 
-type LocalWorkspaceForgetResolution =
-  | { kind: 'local-unprovenanced'; executionHostId: ExecutionHostId }
-  | { kind: 'missing-project'; executionHostId: ExecutionHostId }
-
-type WorkspaceForgetResolution = SshWorkspaceForgetResolution | LocalWorkspaceForgetResolution
+type WorkspaceForgetResolution =
+  | SshWorkspaceForgetResolution
+  | { kind: 'local-unprovenanced' | 'missing-project'; executionHostId: ExecutionHostId }
 
 type ForgetSshWorkspaceModalData = {
   worktreeId: string
@@ -136,6 +134,44 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
     resolution.kind === 'local-unprovenanced' ||
     (resolution.kind === 'missing-project' &&
       resolution.executionHostId === LOCAL_EXECUTION_HOST_ID)
+  const description = goneDistro
+    ? t(
+        'wslMove.offline.removeNotInstalled',
+        'This only removes {{name}} from Orca. Its files were in {{distro}}, which WSL no longer lists as installed.',
+        { name: displayName, distro: goneDistro }
+      )
+    : resolution.kind === 'wsl-offline'
+      ? t(
+          'components.sidebar.ForgetSshWorkspaceDialog.wslOfflineLine',
+          '{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is.',
+          { name: displayName, distro: resolution.distro }
+        )
+      : isLocalFilesStayForget
+        ? t(
+            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
+            'This only removes {{name}} from Orca. It is still on your disk.',
+            { name: displayName }
+          )
+        : resolution.kind === 'missing-project'
+          ? null
+          : resolution.kind !== 'saved'
+            ? t(
+                'components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine',
+                '{{host}} is no longer a saved host. Its files stay on it.',
+                { host: hostLabel }
+              )
+            : // Why only disconnected: other states may still recover, so the copy stays neutral.
+              connectionStatus === 'disconnected'
+              ? t(
+                  'components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine',
+                  '{{host}} isn’t connected. Its files stay on the host.',
+                  { host: hostLabel }
+                )
+              : t(
+                  'components.sidebar.ForgetSshWorkspaceDialog.filesStayLine',
+                  'Its files stay on {{host}}.',
+                  { host: hostLabel }
+                )
   // The workspace's named SSH target, or its own local host, is the host confirmed for removal.
   const removalTarget: WorktreeRemovalTarget = {
     id: worktreeId,
@@ -212,50 +248,7 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
               { name: displayName }
             )}
           </DialogTitle>
-          <DialogDescription>
-            {goneDistro
-              ? t(
-                  'wslMove.offline.removeNotInstalled',
-                  'This only removes {{name}} from Orca. Its files were in {{distro}}, which WSL no longer lists as installed.',
-                  { name: displayName, distro: goneDistro }
-                )
-              : resolution.kind === 'wsl-offline'
-                ? t(
-                    'components.sidebar.ForgetSshWorkspaceDialog.wslOfflineLine',
-                    '{{name}} has files in {{distro}}, which Orca no longer opens from Windows. Orca stops its terminals and forgets it, leaving every file where it is.',
-                    { name: displayName, distro: resolution.distro }
-                  )
-                : isLocalFilesStayForget
-                  ? t(
-                      'components.sidebar.ForgetSshWorkspaceDialog.localFilesStayLine',
-                      'This only removes {{name}} from Orca. Its terminals and agents will be stopped, and its files stay on your disk.',
-                      { name: displayName }
-                    )
-                  : resolution.kind === 'missing-project'
-                    ? t(
-                        'components.sidebar.ForgetSshWorkspaceDialog.missingProjectFilesStayLine',
-                        'This only removes {{name}} from Orca. Its terminals and agents will be stopped, and its files stay where they are.',
-                        { name: displayName }
-                      )
-                    : resolution.kind !== 'saved'
-                      ? t(
-                          'components.sidebar.ForgetSshWorkspaceDialog.ghostHostLine',
-                          '{{host}} is no longer a saved host. Its files stay on it.',
-                          { host: hostLabel }
-                        )
-                      : // Why only disconnected: other states may still recover, so the copy stays neutral.
-                        connectionStatus === 'disconnected'
-                        ? t(
-                            'components.sidebar.ForgetSshWorkspaceDialog.disconnectedHostLine',
-                            '{{host}} isn’t connected. Its files stay on the host.',
-                            { host: hostLabel }
-                          )
-                        : t(
-                            'components.sidebar.ForgetSshWorkspaceDialog.filesStayLine',
-                            'Its files stay on {{host}}.',
-                            { host: hostLabel }
-                          )}
-          </DialogDescription>
+          {description ? <DialogDescription>{description}</DialogDescription> : null}
         </DialogHeader>
 
         {unsavedFiles.length > 0 ? (
