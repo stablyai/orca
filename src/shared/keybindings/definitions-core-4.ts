@@ -292,5 +292,27 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'editor', 'symbol', 'workspace', 'outline', 'jump', 'search'],
     // Why: editor-pane-only shortcut so Mod+T stays `tab.newTerminal` across the app.
     defaultBindings: platformBindings(['Mod+Shift+S'])
+  },
+  {
+    id: 'workspace.deleteActive',
+    title: 'Delete Active Workspace',
+    group: 'Global',
+    scope: 'global',
+    conflictGroups: ['global', 'tabs', 'terminal', 'chat', 'fileExplorer'],
+    searchKeywords: [
+      'shortcut',
+      'global',
+      'workspace',
+      'active workspace',
+      'current workspace',
+      'worktree',
+      'delete',
+      'remove',
+      'trash'
+    ],
+    // Why: opt-in only so active-workspace deletion never fires without an explicit user binding.
+    defaultBindings: platformBindings([]),
+    allowInTerminal: true,
+    runsInChatPrompt: true
   }
 ]

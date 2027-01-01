@@ -29,6 +29,7 @@ import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribut
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
 import { resolveActiveTabRenameTarget } from '@/lib/app-commands/active-tab-rename-target'
+import { createActiveWorkspaceDeleteHandler } from '@/components/sidebar/workspace-actions/deletion/active-workspace-delete-target'
 import { createPluginsSettingsShortcutHandler } from '@/lib/app-commands/plugin-settings-shortcut-handler'
 import type { KeybindingActionId, KeybindingContext } from '../../../../shared/keybindings/types'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
@@ -233,6 +234,15 @@ export function createAppCommandHandlers(
           requestScrollToCurrentWorkspaceRevealAndRename()
         })
       }
+    ],
+    [
+      'workspace.deleteActive',
+      createActiveWorkspaceDeleteHandler({
+        workspaceChromeActive,
+        floatingWorkspaceFocused,
+        activeWorktreeId,
+        claim: (run) => claim('workspace.deleteActive', run)
+      })
     ],
     [
       'workspace.openBoard',
