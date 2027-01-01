@@ -96,6 +96,27 @@ const thought = (text: string) => ({
   content: { type: 'text', text }
 })
 
+it('keeps every change a call made to one file', () => {
+  const diff = (oldText: string, newText: string) => ({
+    type: 'diff',
+    path: '/a.ts',
+    oldText,
+    newText
+  })
+  const { items } = runUpdates([
+    {
+      sessionUpdate: 'tool_call',
+      toolCallId: 't',
+      title: 'Edit',
+      status: 'completed',
+      content: [diff('one\n', 'ONE\n'), diff('two\n', 'TWO\n')]
+    }
+  ])
+  expect(items.flatMap(({ body }) => (body.kind === 'diff' ? [body.patch.head] : []))).toEqual([
+    expect.stringMatching(/^-one\n\+ONE\n@@ .*\n-two\n\+TWO\n$/m)
+  ])
+})
+
 describe('ACP anonymous text channel transitions', () => {
   it('keeps whitespace-only chunks between progress updates for an open tool', () => {
     const progress = { sessionUpdate: 'tool_call_update', toolCallId: 't', status: 'in_progress' }
