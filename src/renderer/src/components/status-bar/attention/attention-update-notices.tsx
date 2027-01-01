@@ -55,12 +55,13 @@ export function appUpdateNotice(
     }
   }
   if (status.state === 'error' && status.installBlock) {
+    const guidance = getUpdateInstallBlockGuidance(status.installBlock, t)
     return {
       id: 'app',
       name,
       icon: <Clock3 className={`${ICON} text-muted-foreground`} />,
       status: t('updates.installBlock.waitingLabel', 'Update waiting'),
-      tooltip: getUpdateInstallBlockGuidance(status.installBlock, t).explainer,
+      tooltip: guidance.explainer ?? guidance.summary,
       attention: true,
       count: 1
     }

@@ -94,11 +94,12 @@ export function buildUpdateCardErrorModel(
     }
   }
   if (status.installBlock && status.retryAction === 'install' && status.retryable !== false) {
+    const guidance = getUpdateInstallBlockGuidance(status.installBlock, t)
     return {
       variant: 'waiting',
-      ...getUpdateInstallBlockGuidance(status.installBlock, t),
+      ...guidance,
       blockers: status.installBlock.instances,
-      detail: message,
+      detail: message === guidance.summary ? undefined : message,
       deferLabel: t('updates.installBlock.later', 'Later'),
       footnote: {
         text: t(
