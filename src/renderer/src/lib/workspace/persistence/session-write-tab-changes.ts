@@ -1,10 +1,10 @@
 import type { AppState } from '../../../store/types'
-import { isDecorativeAgentTitleFrameChange } from '../../../../../shared/agent-status/title/agent-decorative-title-signature'
-import { areInlineFavicons } from '../../../../../shared/browser/browser-favicon-url'
+import { isDecorativeAgentTitleFrameChange } from '#shared/agent-status/title/agent-decorative-title-signature'
+import { areInlineFavicons } from '#shared/browser/browser-favicon-url'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { createWorktreeTabBucketProjection } from '../tabs/worktree-tab-bucket-projection'
 import { readRecordChanges } from '../../../store/record-transitions/keyed-record-change-reads'
 import type {
@@ -37,7 +37,15 @@ const UNIFIED_TAB_METADATA_KEYS: ReadonlySet<string> = new Set([
 const SEAM_GROUP_SELECTION_FIELDS = ['activeTabId', 'recentTabIds'] as const
 const GROUP_SELECTION_KEYS: ReadonlySet<string> = new Set(SEAM_GROUP_SELECTION_FIELDS)
 
-type TabBuckets = Readonly<Record<string, readonly { id: string }[]>>
+export type SessionFields = Pick<AppState, SessionRelevantField>
+
+/** The session fields of the last state a save was decided on. */
+export type SessionWriteBaseline = {
+  /** As the store held them; an unchanged identity means nothing to save. */
+  stored: SessionFields
+  /** With display-only changes, such as spinner titles, held back so they keep their identity. */
+  saved: SessionFields
+}
 
 export type SessionFieldChangeScope = Set<string> | 'global'
 
@@ -174,60 +182,57 @@ function addressedMapChanges(
   return new Set(changes.keys)
 }
 
-export function resolveSessionFieldChangeScope(args: {
+export function resolveSessionFieldChangeScope({
+  field,
+  persistKeyed,
+  previous,
+  next
+}: {
   field: SessionRelevantField
   persistKeyed: boolean
-  prevFields?: Readonly<Record<string, unknown>> | null
-  nextFields?: Readonly<Record<string, unknown>>
-  prevTerminalTabs: TabBuckets | null
-  terminalTabs: TabBuckets
-  prevTabsSource: Keyed | null
-  tabsSource: Keyed
-  prevUnifiedTabs: TabBuckets | null
-  unifiedTabs: TabBuckets
-  prevUnifiedTabsSource: Keyed | null
-  unifiedTabsSource: Keyed
+  previous: SessionWriteBaseline | null
+  next: SessionWriteBaseline
 }): SessionFieldChangeScope | 'whole' {
-  if (!args.persistKeyed) {
+  if (!persistKeyed) {
     return 'whole'
   }
-  if (args.field === TERMINAL_TITLE_SCOPE) {
+  if (field === TERMINAL_TITLE_SCOPE) {
     return changedMetadataBuckets(
       TERMINAL_TAB_TITLE_KEYS,
-      args.prevTerminalTabs,
-      args.terminalTabs,
-      args.prevTabsSource,
-      args.tabsSource
+      previous?.saved[field] ?? null,
+      next.saved[field],
+      previous?.stored[field],
+      next.stored[field]
     )
   }
-  if (args.field === UNIFIED_TITLE_SCOPE) {
+  if (field === UNIFIED_TITLE_SCOPE) {
     return changedMetadataBuckets(
       UNIFIED_TAB_METADATA_KEYS,
-      args.prevUnifiedTabs,
-      args.unifiedTabs,
-      args.prevUnifiedTabsSource,
-      args.unifiedTabsSource
+      previous?.saved[field] ?? null,
+      next.saved[field],
+      previous?.stored[field],
+      next.stored[field]
     )
   }
-  if (args.field === TAB_GROUPS_KEYED_FIELD) {
-    const before = args.prevFields?.[args.field]
-    const after = args.nextFields?.[args.field]
+  if (field === TAB_GROUPS_KEYED_FIELD) {
+    const before = previous?.saved[field]
+    const after = next.saved[field]
     return isKeyedRecord(before) && isKeyedRecord(after)
       ? changedMetadataBuckets(GROUP_SELECTION_KEYS, before, after)
       : 'whole'
   }
-  if (GLOBAL_KEYED_SESSION_FIELDS.has(args.field)) {
-    return args.prevFields ? 'global' : 'whole'
+  if (GLOBAL_KEYED_SESSION_FIELDS.has(field)) {
+    return previous ? 'global' : 'whole'
   }
   if (
-    DIRECT_WORKTREE_KEYED_FIELDS.has(args.field) ||
-    args.field === ACTIVE_TAB_TYPE_KEYED_FIELD ||
-    args.field === ACTIVE_FILE_ID_KEYED_FIELD
+    DIRECT_WORKTREE_KEYED_FIELDS.has(field) ||
+    field === ACTIVE_TAB_TYPE_KEYED_FIELD ||
+    field === ACTIVE_FILE_ID_KEYED_FIELD
   ) {
-    return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], true)
+    return addressedMapChanges(previous?.saved[field], next.saved[field], true)
   }
-  if (args.field === ACTIVE_GROUP_KEYED_FIELD || args.field === TERMINAL_LAYOUTS_KEYED_FIELD) {
-    return addressedMapChanges(args.prevFields?.[args.field], args.nextFields?.[args.field], false)
+  if (field === ACTIVE_GROUP_KEYED_FIELD || field === TERMINAL_LAYOUTS_KEYED_FIELD) {
+    return addressedMapChanges(previous?.saved[field], next.saved[field], false)
   }
   return 'whole'
 }
@@ -256,8 +261,9 @@ function differsOnlyByInlineFavicon<T extends { faviconUrl?: string | null }>(
   )
 }
 
-export function createBrowserSessionTabsProjection() {
-  type BrowserTab = BrowserPage | BrowserWorkspace
+export function createBrowserSessionTabsProjection<
+  BrowserTab extends BrowserPage | BrowserWorkspace
+>() {
   return createWorktreeTabBucketProjection<BrowserTab, BrowserTab>({
     projectTab: (tab) => tab,
     isSameProjectedTab: differsOnlyByInlineFavicon

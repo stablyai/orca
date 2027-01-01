@@ -29,6 +29,7 @@ import type {
   TerminalTurnStopTarget,
   TerminalTurnStops
 } from '../stop/terminal-turn-stops'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { TerminalViews } from '../view/terminal-views-contract'
 import type { TerminalInputHolds } from '../wait/terminal-input-holds'
 import type { WaitBlockedChecks } from '../wait/wait-blocked-checks'
@@ -67,6 +68,8 @@ export type TerminalInput = {
   /** The PTY a handle names right now, read without resolving or refusing the handle. */
   handlePtyId(handle: string): string | undefined
   sendTerminal: PluginHookedTerminalInput['send']
+  /** The bytes that submit the prompt of the agent in this terminal. */
+  readTerminalSubmitInput(ptyId: string): Promise<string>
   getTerminalInteractiveWait(
     handle: string
   ): Promise<RuntimeTerminalInteractiveWait | null | undefined>
@@ -120,6 +123,7 @@ export type TerminalInput = {
 }
 
 export type TerminalInputDeps = {
+  mainSurfaces: MainSurfaces
   host: RuntimeHost
   orchestration: RuntimeOrchestration
   records: TerminalRecords
@@ -148,22 +152,3 @@ export type TerminalInputDeps = {
   resume: Late<AgentResume, 'sleptAgentWakes' | 'sleptAgents'>
   workers: Late<AgentWorkers, 'hasOpenApproval' | 'workerStopInput'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const TERMINAL_INPUT_API = [
-  'composerHoldsUnsentText',
-  'evaluateLaunchDraftPluginHook',
-  'forgetTerminalAgentPromptRequest',
-  'getTerminalInteractiveWait',
-  'getTerminalPromptRequestBinding',
-  'noteRuntimeTerminalInput',
-  'observeTerminalAgentPrompt',
-  'readOpenCodeStartupPromptOwner',
-  'readUnsentText',
-  'registerCarriedLaunchPromptDelivery',
-  'sendTerminal',
-  'sendTerminalAgentPrompt',
-  'terminalLimit',
-  'waitForTerminal',
-  'writeTerminalPreviewInput'
-] as const

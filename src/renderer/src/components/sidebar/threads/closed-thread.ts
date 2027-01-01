@@ -1,5 +1,5 @@
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import type { SavedThread, SidebarThread } from './thread-record'
 
@@ -8,9 +8,9 @@ const closedRows = new WeakMap<SavedThread, SidebarThread>()
 export function closedThread(
   saved: SavedThread,
   worktree: Worktree,
-  store: Pick<ActivityThreadSnapshot['storeData'], 'repos'>
+  store: Pick<ActivityThreadSnapshot['storeData'], 'repos'>,
+  repo = findIndexedRepoOwnerForHost(store.repos, worktree.repoId, saved.host)
 ): SidebarThread {
-  const repo = findIndexedRepoOwnerForHost(store.repos, worktree.repoId, saved.host)
   const cached = closedRows.get(saved)
   if (cached && cached.worktree === worktree && cached.repo === repo) {
     return cached

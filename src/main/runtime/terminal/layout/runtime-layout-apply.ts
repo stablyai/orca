@@ -1,6 +1,6 @@
 import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type {
   CommandOf,
   LayoutApplyReply,
@@ -8,10 +8,11 @@ import type {
   LayoutCommandResult,
   RenameTabsCommand,
   UntitledTab
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
-import type { LayoutEffects } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-outcomes'
-import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspace-layout-commands'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import type { TerminalLeafMoveRequest } from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import type { LayoutEffects } from '#shared/workspace-layout/commands/workspace-layout-pane-outcomes'
+import { movesWholeTab } from '#shared/workspace-layout/commands/workspace-layout-whole-tab-move'
+import { renameTabCommandsOf } from '#shared/workspace-layout/workspace-layout-commands'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
 import { isWslMoveLayoutCommandRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
 import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -72,7 +73,7 @@ export async function applyWindowLayoutCommand(
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
   if (command.type === 'renameTabs') {
-    return renameTabs(store, hostIdsFor, command)
+    return renameTabs(store, hostIdsFor, command, run)
   }
   if (isWslMoveLayoutCommandRefused(command, store)) {
     return { ok: false, code: 'wsl_move_in_progress' }
@@ -182,6 +183,7 @@ export async function applyWindowLayoutCommand(
     workspace,
     tabId,
     leafId,
+    equalize: command.equalize ?? store.getSettings().terminalEqualizeSplits !== false,
     userPaneClose: true as const
   }
   const { onUserPaneClose } = followUps
@@ -204,7 +206,8 @@ export async function applyWindowLayoutCommand(
 async function renameTabs(
   store: RuntimeStore,
   hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
-  command: RenameTabsCommand
+  command: RenameTabsCommand,
+  run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
   const untitled: UntitledTab[] = []
   const byHost = new Map<WorkspaceSessionPartitionId, CommandOf<'renameTab'>[]>()
@@ -222,11 +225,12 @@ async function renameTabs(
     }
   }
   if (byHost.size > 0) {
-    if (!store.parts?.layoutCommands?.applyTabRenames) {
+    if (!store.parts.layoutCommands?.applyTabRenames) {
       throw new Error('layout_store_unavailable')
     }
     const refused = await store.parts.layoutCommands.applyTabRenames(
-      [...byHost].map(([hostId, renames]) => ({ hostId, renames }))
+      [...byHost].map(([hostId, renames]) => ({ hostId, renames })),
+      run?.visibility
     )
     untitled.push(
       ...refused.map(({ rename, code }) => ({
@@ -255,8 +259,11 @@ async function moveTabToWorkspace(
   ) {
     return { ok: false, code: 'host_not_owned' }
   }
+  if (from !== to && movesWholeTab(command)) {
+    return { ok: false, code: 'other_partition' }
+  }
   if (from !== to) {
-    if (!store.parts?.layoutCommands?.moveTabToWorkspaceAcrossPartitions) {
+    if (!store.parts.layoutCommands?.moveTabToWorkspaceAcrossPartitions) {
       throw new Error('layout_store_unavailable')
     }
     return run
@@ -307,7 +314,7 @@ async function renameEditorFilesInWorkspaces(
     }
     return store.applyLayoutCommand(only.command, [only.hostId])
   }
-  if (!store.parts?.layoutCommands?.applyEditorFileRenamesAcrossPartitions) {
+  if (!store.parts.layoutCommands?.applyEditorFileRenamesAcrossPartitions) {
     throw new Error('layout_store_unavailable')
   }
   return store.parts.layoutCommands.applyEditorFileRenamesAcrossPartitions(batches)
@@ -321,8 +328,7 @@ function terminalIdOf(
   tabId: string
 ): string {
   return (
-    store
-      .getWorkspaceSession?.(hostId)
-      ?.unifiedTabs?.[workspace]?.find((entry) => entry.id === tabId)?.entityId ?? tabId
+    store.getWorkspaceSession(hostId).unifiedTabs?.[workspace]?.find((entry) => entry.id === tabId)
+      ?.entityId ?? tabId
   )
 }

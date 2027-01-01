@@ -1,14 +1,14 @@
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   type StructuredAgentSessionOptimisticMessage,
   projectStructuredAgentSessionMessages as projectMessages
-} from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { createStructuredAgentSessionMessageProjection } from '../../../../../shared/agent-session/view/structured-agent-session-message-stream'
-import { createStructuredQuestionProjection } from '../../../../../shared/native-chat/transcript/messages/structured-agent-question-projection'
-import { projectStructuredOrcaCardItem } from '../../../../../shared/structured-automation-saved-projection'
+} from '#shared/agent-session/view/structured-agent-session-message-projection'
+import { createStructuredAgentSessionMessageProjection } from '#shared/agent-session/view/structured-agent-session-message-stream'
+import { createStructuredQuestionProjection } from '#shared/native-chat/transcript/messages/structured-agent-question-projection'
+import { projectStructuredOrcaCardItem } from '#shared/structured-automation-saved-projection'
 
 export const desktopStructuredTranscript = createStructuredQuestionProjection(
   projectStructuredOrcaCardItem

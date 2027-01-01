@@ -54,6 +54,17 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
       session.armHiddenOutputRestoreForegroundDeadline()
       return true
     }
+    if (session.hiddenRestore.isAbandonedRunning(ptyId)) {
+      // One at a time, since each can hold many megabytes; the repaint once quiet asks again. A hidden pane asks at reveal.
+      if (shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)) {
+        session.noteHiddenOutputRestoreFloodBackpressure()
+        session.abandonHiddenOutputRestoreAndDrainPendingForeground(ptyId, {
+          quiet: true,
+          preserveReplayState: !session.hiddenRestoreQueue.overflowed
+        })
+      }
+      return true
+    }
     if (!opts?.bypassScheduler) {
       if (!session.isActiveSplitPane?.()) {
         const scheduledGeneration = session.hiddenRestore.generation
@@ -110,6 +121,7 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         const restoreGeneration = session.hiddenRestore.generation
         // Captured before the fetch: the snapshot can only cover drops main reported by now.
         const coveredDropEpisode: number | null = session.hiddenDropEpisodes.latest
+        session.restoredSnapshot.noteAsked(currentPtyId)
         session.hiddenRestore.beginSnapshot()
         let snapshotResult: HiddenOutputSnapshotResult
         try {
@@ -167,12 +179,15 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
           session.scheduleHiddenOutputRestoreDeferredRetry()
           return
         }
+        session.hiddenRestore.noteSnapshotAnswered()
         const snapshot = snapshotResult.snapshot
         session.hiddenRestoreBudget.reset()
         restoreIterations += 1
-        await session.applyMainBufferSnapshot(snapshot)
+        const newerImageSeq = await session.applyMainBufferSnapshot(snapshot)
+        const paintedSeq = newerImageSeq ?? snapshot.seq
         if (
           session.disposed ||
+          isTerminalWritePipelineCertifiedDead(session.pane.terminal) ||
           session.hiddenRestore.generation !== restoreGeneration ||
           session.hiddenRestore.ptyId !== currentPtyId ||
           session.transport.getPtyId() !== currentPtyId
@@ -182,14 +197,13 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         // Why: everything at/before snapshot.seq is now painted; chunks still draining from main's ACK backlog below it are duplicates to suppress.
         session.restoredSnapshot.set(
           currentPtyId,
-          snapshot,
-          restoredSnapshotPaintsPrintableContent(snapshot)
+          newerImageSeq === undefined ? snapshot : { seq: newerImageSeq },
+          newerImageSeq !== undefined || restoredSnapshotPaintsPrintableContent(snapshot)
         )
         session.ackHiddenOutputRestoreApplied(currentPtyId, coveredDropEpisode)
         const needsFreshSnapshot =
-          session.hiddenRestore.finishReplay(snapshot.seq) ||
-          mustRestoreAgainForInlineImages(session)
-        const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(snapshot.seq)
+          session.hiddenRestore.finishReplay(paintedSeq) || mustRestoreAgainForInlineImages(session)
+        const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(paintedSeq)
         if (drainOutcome === 'drained' && !needsFreshSnapshot) {
           session.hiddenRestore.complete()
           requestInlineImageRedraw(session)

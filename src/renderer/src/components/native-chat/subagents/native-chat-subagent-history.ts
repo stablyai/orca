@@ -1,9 +1,6 @@
-import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
-import {
-  isSubagentGroupBlock,
-  type NativeChatMessage
-} from '../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatSubagentRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
+import type { StructuredAgentSubagentRoster } from '#shared/agent-session/view/structured-agent-session-subagent-roster'
+import { isSubagentGroupBlock, type NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatSubagentRow } from '#shared/native-chat/transcript/native-chat-transcript-projection'
 
 export type NativeChatSubagentHistory = 'landed' | 'page' | 'cleared' | 'stop'
 

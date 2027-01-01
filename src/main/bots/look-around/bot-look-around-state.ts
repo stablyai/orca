@@ -1,7 +1,7 @@
 // What a bot's looks found, and what the owner did with it. Pure: the store persists it.
 import type { BotTidyUpState } from '../soul-memory/bot-memory-tidy-up'
 import { randomUUID } from 'node:crypto'
-import { containsSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+import { containsSecretLike } from '#shared/crash-reporting/contains-secret-like'
 import {
   SUGGESTION_LIMITS,
   suggestionSource,
@@ -9,7 +9,7 @@ import {
   suggestionTitleKey,
   linkCarriesCredential,
   type Suggestion
-} from '../../../shared/bots/look-around/bot-look-around'
+} from '#shared/bots/look-around/bot-look-around'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** A dismissed title is refused this long. */
@@ -76,9 +76,11 @@ function matchesSuggestion(
 
 export const EMPTY_BOT_LOOK: BotLookState = { runs: [], suggestions: [], dismissals: [] }
 
-type SuggestInput = { title: string; why: string; ask: string; link?: string }
+export type SuggestInput = { title: string; why: string; ask: string; link?: string }
 
-type SuggestOutcome = { ok: true; suggestion: StoredSuggestion } | { ok: false; refusal: string }
+export type SuggestOutcome =
+  | { ok: true; suggestion: StoredSuggestion }
+  | { ok: false; refusal: string }
 
 export const SUGGEST_REFUSALS = {
   notALook: 'Only a look-around run can suggest next steps.',

@@ -1,5 +1,6 @@
-import { buildPosixFallbackPathPrelude } from '../../shared/shell/command-resolution/posix-version-manager-bin-dirs'
+import { buildPosixFallbackPathPrelude } from '#shared/shell/command-resolution/posix-version-manager-bin-dirs'
 import { runWslProcess } from '../wsl/execution/wsl-runner'
+import { mayStartPreflightWsl } from './preflight-wsl-stop-check'
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 
 export type PreflightWslCommandResult = { stdout: string; stderr: string }
@@ -15,7 +16,8 @@ export async function runPreflightCommandInWsl(
     loginPath: 'preferred',
     // Append version-manager fallback directories while keeping resolved login PATH authoritative (#9725).
     script: `${buildPosixFallbackPathPrelude()}\n${command}`,
-    timeoutMs
+    timeoutMs,
+    canStart: () => mayStartPreflightWsl(target)
   })
   // Match execFile rejection semantics so callers retain captured output for auth-success fallback.
   if (result.timedOut || result.code !== 0) {

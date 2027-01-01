@@ -17,11 +17,11 @@ import {
   writeFile,
   type FileHandle
 } from 'node:fs/promises'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
-import { isBlankFileContent } from '../../../shared/file-content/blank-file-content'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { isBlankFileContent } from '#shared/file-content/blank-file-content'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-error'
 import { linkWithoutReplacing } from '../../filesystem/link-without-replacing'
 import { isReplaceableReadOnlyBackup } from '../../filesystem/rolling-file-backup'
@@ -32,8 +32,7 @@ import {
   restoreHeldAgentConfigAt
 } from './agent-config-held-recovery'
 import { lstatIfPresent, publishedPath } from './agent-config-published-path'
-
-const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+import { sleep } from '#shared/timers/sleep'
 
 /** Moves `source` over the rolling `.bak`, never through a symlinked one. */
 async function replaceBackup(source: string, backup: string): Promise<void> {
@@ -108,7 +107,7 @@ export async function readAgentConfigText(
         if (attempt >= 5) {
           throw new Error(`${target} is currently being updated by another Orca instance`)
         }
-        await pause(20)
+        await sleep(20)
       }
     }
   })

@@ -3,8 +3,8 @@ import {
   type AgentJournalItemBody,
   type AgentJournalTurnLifecycle,
   type AgentJournalTurnLifecycleState
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   journalLifecycleItemMutation,
   type JournalLifecycleIdentityMutationInput
@@ -22,7 +22,7 @@ import type {
 } from '../session-lifecycle/codex-structured-session-state'
 import { codexCommandOutlivesTurn } from '../items/codex-command-lifecycle'
 import { codexTurnLifecycleIdentity } from './codex-structured-journal-translation-turns'
-import { agentJournalTurnBody as codexTurnLifecycleBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentJournalTurnBody as codexTurnLifecycleBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { appendCodexLifecycleMutations } from './codex-structured-journal-sink'
 import { interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'

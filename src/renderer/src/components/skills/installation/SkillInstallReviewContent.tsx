@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label'
 import type {
   SkillInstallPreview,
   SkillInstallResult
-} from '../../../../../shared/skills/installation/skill-install-contract'
+} from '#shared/skills/installation/skill-install-contract'
 import { SkillPackageChecklist } from './SkillPackageChecklist'
 import { checklistItemsFromVersion } from './skill-package-checklist-items'
 import { SkillInstallRiskNotice } from './SkillInstallRiskNotice'
@@ -126,6 +126,7 @@ export function SkillInstallReview({
   destinationPreview,
   result,
   busy,
+  hostBlocked,
   riskSummary,
   onDiscard,
   children
@@ -134,6 +135,8 @@ export function SkillInstallReview({
   destinationPreview: SkillInstallPreview | null
   result: SkillInstallResult | null
   busy: boolean
+  /** The chosen WSL host can't take an install now. */
+  hostBlocked: boolean
   riskSummary: SkillInstallRiskSummary
   onDiscard: () => void
   children: ReactNode
@@ -197,7 +200,13 @@ export function SkillInstallReview({
               'content and left it untouched. Keep it, or explicitly discard and replace it with this version.'
             )}
           </p>
-          <Button type="button" variant="destructive" size="sm" disabled={busy} onClick={onDiscard}>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={busy || hostBlocked}
+            onClick={onDiscard}
+          >
             {t(
               'auto.components.skills.SkillInstallReviewContent.89e2601162',
               'Discard and replace'

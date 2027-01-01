@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { showLazyDeleteWorktreeFailureToast } from '@/components/sidebar/workspace-actions/deletion/load-delete-worktree-failure-toast'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 import { removeWorkspaceUnreadState } from '../slices/workspace-attention/workspace-unread-removal'
@@ -6,30 +8,46 @@ import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { FolderWorkspaceDeleteOptions } from '../repos/repo-state'
 import type { FolderWorkspaceMutationBodies } from './folder-workspace-mutations'
 import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
+import {
+  flushPurgedWorkspaceEdits,
+  holdConfirmedDiscards,
+  noticeRemovedUnsavedFiles
+} from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
+import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/purge/worktree-purge-closed-files'
 import { launchDraftSource } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
-import { PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/execution-host/execution-host'
+import type { FolderWorkspaceDeleteResult } from '#shared/rpc-contract/projects/project-rpc-results'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
+import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
+  FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
+  PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import {
+  ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR,
+  ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR,
   worktreeRemovalReplyTimeoutMs,
-  isArchiveHookRemovalError,
-  type ArchiveHookOverride,
-  type ArchiveHookSkipped
-} from '../../../../shared/worktree/removal/archive-hook-removal-gate'
+  isArchiveHookRemovalError
+} from '#shared/worktree/removal/archive-hook-removal-gate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
+import {
+  refuseUnreadableArchiveOnce,
+  rememberHostUnreadableRefusal
+} from '@/runtime/repo-hooks/unreadable-archive-refusal'
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import type { HookTrustApproval } from '@/runtime/repo-hooks/hook-script-confirmation'
 import {
+  approvedArchiveHashFor,
   hasEffectiveLocalArchiveScript,
   warnIfArchiveHookDidNotRun,
   type ArchiveHookWarningInput
@@ -39,9 +57,9 @@ import {
   getExecutionHostIdForFolderWorkspace
 } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { folderWorkspaceOwnerTarget } from './folder-workspace-routing'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { wslMovedFolderChatSession } from '../repos/wsl-moved-folder-chats'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-origins'
 
 export function createFolderWorkspaceDeleteAction(
@@ -68,6 +86,7 @@ export function createFolderWorkspaceDeleteAction(
     const chatDraftKeys = chatDrafts.captureWorkspaceChatDraftKeys(state, [
       { workspaceId: workspaceKey, executionHostId: ownerHostId }
     ])
+    const releaseDiscards = holdConfirmedDiscards(options?.confirmedDiscards)
     try {
       // Why no Archive prompt for a bot: its host RPC owns the removal and runs no Archive script.
       const removalOutcome = options?.remove
@@ -111,6 +130,15 @@ export function createFolderWorkspaceDeleteAction(
           ownerHostId === LOCAL_EXECUTION_HOST_ID
             ? null
             : wslMovedFolderChatSession(get(), workspaceKey)
+        if (options?.confirmedDiscards) {
+          const purged = [{ id: workspaceKey, hostId: ownerHostId }]
+          flushPurgedWorkspaceEdits(get(), purged)
+          noticeRemovedUnsavedFiles(
+            get(),
+            worktreePurgeClosedFileIds(get(), purged),
+            options.confirmedDiscards
+          )
+        }
         get().purgeWorktreeTerminalState([workspaceKey])
         if (keptChats) {
           const keys = [workspaceKey]
@@ -120,7 +148,9 @@ export function createFolderWorkspaceDeleteAction(
           })
         }
         forgetNativeChatCliForkOriginsForWorktree(workspaceKey)
-        chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys)
+        chatDrafts.deleteWorkspaceChatDrafts(chatDraftKeys, {
+          preserveUnsentChatDrafts: options?.threadDelete?.preserveUnsentChatDrafts
+        })
       }
       if (removalOutcome.archiveWarning) {
         const warning = removalOutcome.archiveWarning
@@ -142,6 +172,19 @@ export function createFolderWorkspaceDeleteAction(
     } catch (err) {
       console.error('Failed to delete folder workspace:', err)
       const error = readIpcErrorDetail(err) ?? errorMessage(err)
+      if (
+        [ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR, ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR].some(
+          (refusal) => error === readIpcErrorDetail(new Error(refusal))
+        )
+      ) {
+        toast.error(
+          translate(
+            'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
+            'Failed to delete workspace'
+          ),
+          { description: error }
+        )
+      }
       if (!options?.remove && isArchiveHookRemovalError(error)) {
         await showLazyDeleteWorktreeFailureToast({
           error,
@@ -170,6 +213,8 @@ export function createFolderWorkspaceDeleteAction(
         })
       }
       return false
+    } finally {
+      releaseDiscards()
     }
   }
 }
@@ -197,16 +242,21 @@ function checkUnsupportedHostSharedArchiveScript(
   return probe
 }
 
-type FolderDeleteReply = {
-  deleted: boolean
-  archiveHookOverride?: ArchiveHookOverride
-  archiveHookSkipped?: ArchiveHookSkipped
-}
-
 type FolderWorkspaceOwnerRemovalOutcome = {
   deleted: boolean
   archiveWarning?: ArchiveHookWarningInput
   deferredUnsupportedSharedCheck?: { hostId: ExecutionHostId; groupId: string }
+}
+
+function refuseUnreadableFolder(
+  approval: HookTrustApproval,
+  refusalKey: string,
+  startedAt: number,
+  options?: FolderWorkspaceDeleteOptions
+): void {
+  if (approval.unreadable && !options?.automatic && !options?.allowFailedArchiveHook) {
+    refuseUnreadableArchiveOnce(refusalKey, startedAt)
+  }
 }
 
 /** Ordinary folder delete: ask about the group's Archive script when it has one, then remove on the owner host. */
@@ -218,6 +268,7 @@ async function deleteFolderWorkspaceOnOwner(
   ownerHostId: ExecutionHostId,
   options: FolderWorkspaceDeleteOptions | undefined
 ): Promise<FolderWorkspaceOwnerRemovalOutcome> {
+  const startedAt = performance.now()
   const workspace = findFolderWorkspaceOwner(state, folderWorkspaceId, ownerHostId)
   const group =
     workspace &&
@@ -233,24 +284,71 @@ async function deleteFolderWorkspaceOnOwner(
   const archiveApproval: HookTrustApproval = supported
     ? await ensureHooksApproved(get, owner!.id, 'archive', ownerHostId)
     : { decision: 'skip' }
+  // Folders of one group share its orca.yaml, so a group delete is refused once per file.
+  const fileId = options?.deletingGroupId ? owner?.id : folderWorkspaceId
+  const refusalKey = `${ownerHostId}|${fileId}`
+  refuseUnreadableFolder(archiveApproval, refusalKey, startedAt, options)
   const runHooks = supported && archiveApproval.decision === 'run'
+  const thread = options?.threadDelete
+  const proof =
+    thread && target.kind === 'environment'
+      ? await runtimeEnvironmentCapabilityProof(
+          target.environmentId,
+          FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
+          undefined,
+          { wake: true }
+        )
+      : null
+  if (
+    thread &&
+    ((proof && (!proof.supported || (await thread.blocked()))) || !thread.stillValid())
+  ) {
+    return { deleted: false }
+  }
   const request = {
     folderWorkspaceId,
+    ...(thread ? { requireUniqueId: true as const } : {}),
+    ...(options?.deletingGroupId ? { deletingGroupId: options.deletingGroupId } : {}),
     ...(supported
       ? {
           runHooks,
+          approvedArchiveHash: approvedArchiveHashFor(archiveApproval),
           ...(options?.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {})
         }
       : {})
   }
   const hasLocalArchiveScript = hasEffectiveLocalArchiveScript(owner?.hookSettings)
-  const rawReply =
+  const markDeleting = () =>
+    get().markWorktreesDeleting([
+      { id: folderWorkspaceKey(folderWorkspaceId), hostId: ownerHostId }
+    ])
+  if (thread && target.kind === 'local') {
+    markDeleting()
+  }
+  const rawReply = await (
     target.kind === 'local'
-      ? await window.api.folderWorkspaces.delete(request)
-      : await callRuntimeRpc<FolderDeleteReply>(target, 'folderWorkspace.delete', request, {
+      ? window.api.folderWorkspaces.delete(request)
+      : callRuntimeRpc(target, 'folderWorkspace.delete', request, {
+          ...(proof && thread
+            ? {
+                expectedEnvironmentRuntimeId: proof.runtimeId,
+                expectedEnvironmentPairingRevision: proof.pairingRevision,
+                beforeSend: () => {
+                  if (!thread.stillValid()) {
+                    throw new Error('Thread deletion target changed')
+                  }
+                  markDeleting()
+                }
+              }
+            : {}),
           timeoutMs: supported ? worktreeRemovalReplyTimeoutMs(runHooks) : 15_000
         })
-  const reply: FolderDeleteReply = typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
+  ).catch((error: unknown) => {
+    rememberHostUnreadableRefusal(refusalKey, error)
+    throw error
+  })
+  const reply: FolderWorkspaceDeleteResult =
+    typeof rawReply === 'boolean' ? { deleted: rawReply } : rawReply
   const needsDeferredUnsupportedSharedCheck =
     reply.deleted &&
     !supported &&

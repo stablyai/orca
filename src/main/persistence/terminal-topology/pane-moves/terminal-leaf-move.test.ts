@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
-import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import { makeRepo } from '../../persistence-test-harness'
 
 import {

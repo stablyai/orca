@@ -6,16 +6,13 @@ import {
 import { journalDomainDatabasePath } from '../database/journal-host-database'
 import { legacyDestinationMain, legacyFilePresent } from './journal-legacy-retirement-files'
 import { JournalLegacyRetentionError } from './journal-legacy-retention-error'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { isLegacyProofLayout, type LegacySourceHeld } from './journal-legacy-retirement-state'
 import type { JournalLegacyProof, LegacyProofObservation } from './journal-legacy-proof'
 import type { LegacyJournalRetirementOutcome } from './journal-legacy-retirement-outcome'
 import type { JournalSqlMaintenanceResult } from '../journal-sql-maintenance'
 import type { JournalSqlOwner } from '../journal-sql-owner'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type RetirementState = Extract<
   JournalSqlMaintenanceResult,

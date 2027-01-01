@@ -2,7 +2,7 @@ import {
   parseExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { Store } from '../../loading-store/store'
 import {
   appUserDataPath,
@@ -12,7 +12,7 @@ import { getOrcadMigrationJournalRevision } from '../cutover-journals/orcad-migr
 import { getSshTargetsRevision } from '../../leasing-ssh-ptys/ssh-target-state'
 
 /** Batched lookup of frozen/retained SSH target IDs whose session partitions must stay hidden. */
-export function hiddenRetainedSourceSessionTargetIdSet(
+function hiddenRetainedSourceSessionTargetIdSet(
   store: Pick<Store, 'getSshTargets'>,
   getUserDataPath = appUserDataPath
 ): ReadonlySet<string> {

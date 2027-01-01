@@ -2,9 +2,9 @@ import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { readMacOSKeychain, readMistralVibeKeyring } from './mistral-vibe-keyring'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Vibe stores secrets with Python keyring: API keys under (service, env var name), its OIDC sign-in in its own slot.
 const API_KEY_ENV = 'MISTRAL_API_KEY'

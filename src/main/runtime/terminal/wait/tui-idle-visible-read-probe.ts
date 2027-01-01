@@ -1,7 +1,7 @@
 import type { RuntimeProviderSnapshotReadOptions } from '../output/provider-snapshot-read-options'
 import type { TerminalWaiter } from './terminal-waiter'
 import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../output/provider-snapshot-budget'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   detectTuiIdleBlockedReason,
   isKnownReadyPromptBody,
@@ -13,16 +13,17 @@ import {
   buildPtyTerminalWaitBlockedResult,
   buildPtyTerminalWaitResult
 } from './terminal-wait-results'
+import { askingText } from './wait-text-questions'
 import { outputClockOf, type TuiIdleEvidenceSource } from './tui-idle-evidence-source'
 import type { RuntimeTerminalWaiterRegistry } from './terminal-waiter-registry'
-import type { RuntimeTerminalRead } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalRead } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { hasTerminalAgentPainted, isShellInFront } from '../input/terminal-command-paint-record'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 const TUI_IDLE_VISIBLE_PROBE_SETTLE_MARGIN_MS = 10
 
-export type TuiIdleVisibleReadProbeHost = {
+type TuiIdleVisibleReadProbeHost = {
   readTerminal(
     handle: string,
     opts: { screen?: boolean },
@@ -85,7 +86,7 @@ export class TuiIdleVisibleReadProbe {
           hasTerminalAgentPainted(pty, agent) &&
           (screenRule
             ? isKnownReadyPromptBody(
-                snapshotText,
+                askingText(() => snapshotText),
                 agent,
                 () => restoreProjectedComposerDraft(projection.tail, projection.draft),
                 // Why read now: output since the probe started makes the pane clocked.

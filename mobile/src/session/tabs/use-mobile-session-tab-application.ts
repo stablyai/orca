@@ -3,6 +3,7 @@ import {
   followTerminalRows,
   withReplacedTerminalHandles
 } from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
+import { dropClosedDocuments } from '../../files/session-documents/mobile-session-document-read-settlement'
 import { useOrphanedMarkdownDrafts } from '../../files/session-documents/use-orphaned-markdown-drafts'
 import {
   isRecoveringChatReturn,
@@ -12,6 +13,7 @@ import {
   withoutPendingTabId
 } from './pending-session-selection'
 import { hostListedTabs, keepUnlistedCreatedTab, unlistedCreatedTab } from './unlisted-created-tab'
+import { leavingTabScope, waitsForLeavingTab } from './leaving-tab-hold'
 import { settlePendingSelection } from './pending-session-tab-application'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import {
@@ -31,6 +33,7 @@ import type { SessionTabsApplyOutcome } from './mobile-session-tabs-stream-healt
 import { getActiveTabIdForHandle } from './terminal-tab-selection'
 import { rememberClosingTerminalHandles } from './closing-terminal-tab-handles'
 import { resolveActiveSessionTab } from './active-session-tab'
+import { storedTabIsGone } from './notification-pane-tab'
 import { withSessionTabStatusReceipts } from './mobile-session-tab-status-clock'
 import { withRememberedNativeChatIdentity } from '../native-chat/conversation/mobile-native-chat-eligibility'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
@@ -42,7 +45,7 @@ import {
 } from '../native-chat/composer/drafts/mobile-native-chat-draft-tab-ownership'
 import { useMobileSessionSenderSync } from './use-mobile-session-sender-sync'
 import { useAuthoritativeBrowserSnapshot } from './authoritative-browser-snapshot-store'
-import { hostSnapshotAffirmsWorktreeContents } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import {
   applyActiveTabTerminalSelection,
   clearPendingTerminalSelection,
@@ -73,13 +76,22 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
   useLayoutEffect(() => {
     scopeRef.current = scope
   })
+  const applyRef = useRef<
+    ((result: SessionTabsResult, source?: 'list' | 'stream', listFence?: number) => unknown) | null
+  >(null)
   const applySessionTabs = useCallback(
     (
       result: SessionTabsResult,
       source?: 'list' | 'stream',
-      listFence?: number
+      listFence?: number,
+      replay: (streamed: boolean) => void = () => void applyRef.current?.(result, source, listFence)
     ): SessionTabsApplyOutcome<MobileSessionTab> => {
       const s = scopeRef.current
+      const leaving = leavingTabScope(hostId, worktreeId)
+      if (waitsForLeavingTab(leaving, result, source === 'stream', replay)) {
+        return { accepted: false }
+      }
+      const awaitedFirstSnapshot = s.tabState.appliedSnapshotMarkerRef.current.version === -1
       const recovering = isRecoveringChatReturn(pendingSelectionRef.current, result)
       if (!acceptSessionSnapshot(result, s.tabState.appliedSnapshotMarkerRef.current, recovering)) {
         applySenderResult(result, source === 'list' ? 'superseded-list' : source, listFence)
@@ -110,7 +122,9 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
       )
       const currentSessionTabs = sessionTabsRef.current
       // Every snapshot replaces these tabs, one that prunes nothing included.
-      recordMobileNativeChatTabSessions(hostId, worktreeId, [...currentSessionTabs, ...result.tabs])
+      // One list at a time: a closed tab and the one that replaced it were never open together.
+      recordMobileNativeChatTabSessions(hostId, worktreeId, currentSessionTabs)
+      recordMobileNativeChatTabSessions(hostId, worktreeId, result.tabs)
       const orphanedDraftTabs = mergeOrphanedMarkdownTabs(nextTabs, currentSessionTabs)
       if (orphanedDraftTabs.length > 0) {
         nextTabs = [
@@ -143,13 +157,13 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
           ...selectionClaims
         ])
       }
-      const previousTabsById = new Map(currentSessionTabs.map((tab) => [tab.id, tab]))
+      const nextTabsById = new Map(nextTabs.map((tab) => [tab.id, tab]))
       const changedFileTabIds: string[] = []
-      for (const tab of nextTabs) {
-        const previous = previousTabsById.get(tab.id)
+      for (const previous of currentSessionTabs) {
+        const tab = nextTabsById.get(previous.id)
         if (
-          tab.type === 'file' &&
-          previous?.type === 'file' &&
+          tab?.type === 'file' &&
+          previous.type === 'file' &&
           !mobileFileTabsReadSameDocument(previous, tab)
         ) {
           changedFileTabIds.push(tab.id)
@@ -163,6 +177,10 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
           }
           return next
         })
+      }
+      if (fromHost && hostSnapshotAffirmsWorktreeContents(result)) {
+        s.documents.setFileDocs((prev) => dropClosedDocuments(prev, nextTabsById, 'file'))
+        s.documents.setMarkdownDocs((prev) => dropClosedDocuments(prev, nextTabsById, 'markdown'))
       }
       sessionTabsRef.current = nextTabs
       s.selection.initialSessionAutoCreateRef.current.sawSessionTabs ||= nextTabs.length > 0
@@ -200,6 +218,12 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
       s.terminalState.setTerminalsLoaded(true)
       const outcome = { accepted: true as const, effectiveTabs: nextTabs, applicationRevision }
 
+      if (
+        awaitedFirstSnapshot &&
+        storedTabIsGone(selectedSessionTabIdRef.current, currentSessionTabs, nextTabs)
+      ) {
+        selectedSessionTabIdRef.current = null
+      }
       const pending = pendingSelectionRef.current
       if (followsHost) {
         s.tabState.tabSwitchSeqRef.current += 1
@@ -287,7 +311,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
           pendingActiveSessionTabId,
           unsubscribeTerminal
         )
-      } else if (hostSnapshotAffirmsWorktreeContents(result)) {
+      } else if (awaitedFirstSnapshot || hostSnapshotAffirmsWorktreeContents(result)) {
+        // Before the first snapshot only the phone's own copy could have picked one.
         releaseUnlistedActiveTerminal(scopeRef.current, pending, unsubscribeTerminal)
       }
       return outcome
@@ -302,5 +327,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
       setSplitTerminalHandles
     ]
   )
+  useLayoutEffect(() => {
+    applyRef.current = applySessionTabs
+  }, [applySessionTabs])
   return { applySessionTabs, ...orphanedMarkdownDrafts, ...browserAuthority, ...senderSync }
 }

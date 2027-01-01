@@ -1,4 +1,4 @@
-import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
+import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
 import type { ConnectOptions } from './direct-rpc-connect'
 import type { RpcClient } from './rpc-client-contract'
 import { DirectConnectionLog } from '../../diagnostics/connection/direct-connection-log'
@@ -179,9 +179,14 @@ export class DirectRpcClient implements RpcClient {
     if (state === 'connected') {
       if (this.livenessSession && reason === 'app-resume') {
         this.reconnect.noteConnectedAppResume()
+        const minimumMs = this.tailnetEndpoint
+          ? DECISIVE_PROBE_TIMEOUT_MS
+          : LAN_RESUME_PROBE_TIMEOUT_MS
+        const timeoutMs = this.livenessSession.getResumeProbeTimeoutMs(minimumMs)
         this.liveness.probeAfterBackground(
           this.livenessSession,
-          this.tailnetEndpoint ? DECISIVE_PROBE_TIMEOUT_MS : LAN_RESUME_PROBE_TIMEOUT_MS
+          timeoutMs,
+          timeoutMs > minimumMs ? 2 : 1
         )
       } else if (this.livenessSession) {
         const networkChange = reason === 'network-change'
@@ -204,10 +209,16 @@ export class DirectRpcClient implements RpcClient {
   }
 
   private retryConnection(reason: ForegroundNudgeReason, followUp = false): void {
+    if (this.intentionallyClosed) {
+      return
+    }
     const state = this.getState()
     const dialing = this.socketSession
     const dialAgeMs = Date.now() - this.socketFactory.getDialStartedAt()
-    if (this.intentionallyClosed || !this.reconnect.canRetryFromHint(reason, dialAgeMs)) {
+    if (!this.reconnect.canRetryFromHint(reason, dialAgeMs)) {
+      if (reason === 'app-resume' && state === 'reconnecting') {
+        this.reconnect.restoreDormantBackoff()
+      }
       return
     }
     if (reason !== 'focus' && dialing && isStaleForegroundDial(state, dialAgeMs, followUp)) {
@@ -250,6 +261,7 @@ export class DirectRpcClient implements RpcClient {
     negotiateMobileRuntimeCapabilities({
       sendRequest: (m, p) => this.requests.sendAuthenticatedRequest(m, p, 5_000),
       hostId: this.options.hostId,
+      showPass: this.options.showPass,
       current: () => this.socketSession === session && this.authenticationGeneration === generation,
       onReady: () => {
         this.reconnect.authenticated()

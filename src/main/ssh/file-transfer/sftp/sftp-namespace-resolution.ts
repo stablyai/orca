@@ -7,7 +7,7 @@ import {
 } from '../../remote-host/ssh-remote-platform'
 import type { RemoteHostPlatform } from '../../remote-host/ssh-remote-platform'
 import { redactRelayInstallMarkerTokens } from '../../../managed-server/install/remote-install-marker'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type SftpNamespacePathMapping = {
   homeRelativeNamespaceRoot: string
@@ -144,7 +144,7 @@ function logRetainedShellPath(operation: string, detail: string, shellAbsolutePa
 }
 
 /** Redirect only when the owner marker is proven absent at the shell path and present under SFTP start. Uncertain discovery keeps the original path. */
-export async function resolveSftpTransferPath(
+async function resolveSftpTransferPath(
   sftp: SFTPWrapper,
   shellAbsolutePath: string,
   mapping: SftpNamespacePathMapping

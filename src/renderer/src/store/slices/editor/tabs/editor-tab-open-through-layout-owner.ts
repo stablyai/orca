@@ -11,6 +11,7 @@ import {
   isPendingTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
+import { resendDroppedDrafts } from '@/lib/workspace/persistence/open-draft-save'
 import type { AppState } from '../../../types'
 import type { EditorTabSelection, OpenFile } from '../types/open-file'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
@@ -25,6 +26,12 @@ import {
   publishEditorView
 } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
+/** Asked when main's answer draws the tab, by when the user may have moved on. */
+export type LateEditorTabDraw = {
+  isCurrentRequest?: () => boolean
+  staysBehindTyping: () => boolean
+}
+
 type EditorTabOpen = {
   fixedTabId?: string
   fileId: string
@@ -34,6 +41,7 @@ type EditorTabOpen = {
   /** The group the window resolved; a dead or missing one falls back as today's create does. */
   groupId: string | undefined
   selection: EditorTabSelection
+  lateDraw?: LateEditorTabDraw
   index?: number
   /** Today's draw, for a twin main may route to a paired server. */
   drawHere: (tabId: string) => Pick<Tab, 'id'> | undefined
@@ -121,16 +129,21 @@ export function openEditorTabThroughLayoutOwner(
     ...(open.isPreview ? { preview: true } : {}),
     ...(dirtyTabIds.length > 0 ? { dirtyTabIds } : {})
   }
-  const settle = beginPendingTab(tabId, worktreeId, fileId, { kind: 'open', groupId })
+  const isCurrent = (): boolean => open.lateDraw?.isCurrentRequest?.() !== false
+  const willShow = (): boolean => open.selection !== 'none' && isCurrent()
+  const settle = beginPendingTab(tabId, worktreeId, fileId, { kind: 'open', groupId, willShow })
   const show = (shownId: string): void => {
     if (!isPendingTab(tabId)) {
       return
     }
     // A throwing selection must not leave the tab pending: its waiters would never run.
     try {
-      selectDrawnEditorTab(state, worktreeId, shownId, open.selection)
+      if (isCurrent() && !open.lateDraw?.staysBehindTyping()) {
+        selectDrawnEditorTab(state, worktreeId, shownId, open.selection)
+      }
     } finally {
       settle(shownId)
+      resendDroppedDrafts()
     }
   }
   // A tab main already shows under this id is a repeat open: only main's reply names the tab it kept.

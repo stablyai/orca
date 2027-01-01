@@ -11,9 +11,9 @@ import {
   toPosixRelative,
   type DaemonHostSources
 } from './daemon-host-manifest'
-import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import { DAEMON_HOST_FS_CONCURRENCY } from './daemon-host-tree-walk'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type CodeFileSource = { sourcePath: string; destRel: string }
 
@@ -117,7 +117,7 @@ export async function processHostExportsPresentAsync(packageDir: string): Promis
   return exportPaths !== null && (await allExist(exportPaths))
 }
 
-export type DaemonHostInventoryRootsWithClosure = {
+type DaemonHostInventoryRootsWithClosure = {
   roots: CodeFileSource[]
   daemonChunkPaths: string[]
 }

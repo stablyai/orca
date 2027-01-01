@@ -1,10 +1,13 @@
 import type { PtyHookRows } from '../../terminal/query/pty-hook-rows'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
-import { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import {
+  selectFreshExplicitAgentStatus,
+  type HookRowSelectionOptions
+} from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 
 export type FreshHookStatus = ReturnType<typeof selectFreshExplicitAgentStatus>
 
-export type FreshHookStatusesHost = {
+type FreshHookStatusesHost = {
   /** A dialog from before a restart may still stand on this terminal's screen. */
   restoredDialogMayStand(ptyId: string): boolean
   /** Rows no newer than this belong to the process before a respawn. */
@@ -21,18 +24,22 @@ export class FreshHookStatuses {
     private readonly hookRows: PtyHookRows
   ) {}
 
-  ofHandle(handle: string, ptyId: string): FreshHookStatus {
+  ofHandle(handle: string, ptyId: string, options?: HookRowSelectionOptions): FreshHookStatus {
     const join = this.hookRows.read(ptyId, handle)
     return join
-      ? selectFreshExplicitAgentStatus({
-          ...join,
-          screenMayHoldDialog: () => this.host.restoredDialogMayStand(ptyId)
-        })
+      ? selectFreshExplicitAgentStatus(
+          { ...join, screenMayHoldDialog: () => this.host.restoredDialogMayStand(ptyId) },
+          options
+        )
       : null
   }
 
-  ofCurrentProcess(handle: string, ptyId: string): FreshHookStatus {
-    const status = this.ofHandle(handle, ptyId)
+  ofCurrentProcess(
+    handle: string,
+    ptyId: string,
+    options?: HookRowSelectionOptions
+  ): FreshHookStatus {
+    const status = this.ofHandle(handle, ptyId, options)
     const respawnedAt = this.host.getRespawnedAt(ptyId)
     return status && (respawnedAt === undefined || status.updatedAt > respawnedAt) ? status : null
   }

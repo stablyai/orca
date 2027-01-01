@@ -62,6 +62,8 @@ const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   // Antigravity's file reads; Qwen Code and Grok also name theirs read_file.
   ['read_file', 'read'],
   ['view_file', 'read'],
+  // Devin rows saved before its dialect normalized the display title.
+  ['read file', 'read'],
   ['search', 'search'],
   ['list', 'listFiles'],
   // Antigravity's search, listing and web tools. Qwen Code and Gemini CLI also send
@@ -88,6 +90,8 @@ const CATEGORY_BY_ROW_WORD = new Map<string, NativeChatToolCategory>([
   // Antigravity's: it lasts while its subagent answers.
   ['invoke_subagent', 'subAgentActivity'],
   ['webfetch', 'webSearch'],
+  // Grok and GitHub Copilot emit snake_case web_fetch.
+  ['web_fetch', 'webSearch'],
   ['todowrite', 'todoList'],
   ['update_plan', 'todoList'],
   // Antigravity's plan tool; its manage_task and schedule stay uncategorized and get their verbs from the row label.

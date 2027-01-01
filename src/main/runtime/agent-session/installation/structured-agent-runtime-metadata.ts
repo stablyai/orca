@@ -7,7 +7,8 @@ import {
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { applyStructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
-import { ACP_LAUNCH_SPECS } from '../../../acp/launch/acp-launch-registry'
+import { ACP_LAUNCH_SPECS } from '../../../agent-acp/acp-launch-registry'
+import { customAcpLaunchSpecs } from '../../../acp/launch/custom-acp-launch-registry'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import {
@@ -25,6 +26,8 @@ import { followsDesktopClaudeSelection } from '../../../claude/structured/launch
 import { supportsClaudeStructuredLocation } from '../../../claude/structured/launch/claude-structured-location-support'
 import { supportsAcpStructuredLocation } from '../../../acp/session/acp-structured-location-support'
 import { PI_RPC_RUNTIME_METADATA } from '../../../pi/rpc-runtime-metadata'
+import { MUSE_MSP_RUNTIME_METADATA } from './muse-msp-runtime-metadata'
+import { ZCODE_RUNTIME_METADATA } from './zcode-runtime-metadata'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   resolveStructuredClaudeAccountHomePath,
@@ -53,7 +56,7 @@ import type {
 } from './structured-agent-runtime-registration-types'
 
 export type StructuredAgentRuntimeCatalogEntry =
-  | { kind: 'pi' | 'codex' | 'claude'; metadata: StructuredAgentRuntimeMetadata }
+  | { kind: 'pi' | 'muse' | 'codex' | 'claude' | 'zcode'; metadata: StructuredAgentRuntimeMetadata }
   | { kind: 'acp'; metadata: StructuredAgentRuntimeMetadata; spec: AcpLaunchSpec }
 
 // Why the host's data folder: a start runs Orca's installed release before PATH.
@@ -92,7 +95,7 @@ function cliChatProgram(agent: 'claude' | 'codex'): StructuredAgentChatProgram {
   }
 }
 
-function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
+export function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
   const { minimumVersions, sharedToolProcess } = spec
   return {
     ...(spec.hostBackend?.followsSelectionBeforeFirstTurn
@@ -198,6 +201,8 @@ async function resolveCodexAccountHomePath(
 // One roster supplies both metadata readers and the host's synchronous adapter factories.
 export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCatalogEntry[] = [
   { kind: 'pi', metadata: PI_RPC_RUNTIME_METADATA },
+  { kind: 'muse', metadata: MUSE_MSP_RUNTIME_METADATA },
+  { kind: 'zcode', metadata: ZCODE_RUNTIME_METADATA },
   {
     kind: 'codex',
     metadata: {
@@ -247,12 +252,32 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
 export const STRUCTURED_AGENT_RUNTIME_METADATA: readonly StructuredAgentRuntimeMetadata[] =
   STRUCTURED_AGENT_RUNTIME_CATALOG.map(({ metadata }) => metadata)
 
+const customMetadataCache = new WeakMap<AcpLaunchSpec, StructuredAgentRuntimeMetadata>()
+
+function cachedCustomAcpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
+  let metadata = customMetadataCache.get(spec)
+  if (!metadata) {
+    metadata = acpMetadata(spec)
+    customMetadataCache.set(spec, metadata)
+  }
+  return metadata
+}
+
+/** Built-in structured agents followed by currently configured custom ACP agents. */
+export function structuredAgentRuntimeMetadataList(): readonly StructuredAgentRuntimeMetadata[] {
+  const custom = customAcpLaunchSpecs()
+  return custom.length === 0
+    ? STRUCTURED_AGENT_RUNTIME_METADATA
+    : [...STRUCTURED_AGENT_RUNTIME_METADATA, ...custom.map(cachedCustomAcpMetadata)]
+}
+
 /** The metadata of `agent`, without constructing its adapter or installing the host. */
 export function structuredAgentRuntimeMetadata(
   agent: string
 ): StructuredAgentRuntimeMetadata | null {
   return (
-    STRUCTURED_AGENT_RUNTIME_METADATA.find(({ definition }) => definition.agent === agent) ?? null
+    structuredAgentRuntimeMetadataList().find(({ definition }) => definition.agent === agent) ??
+    null
   )
 }
 

@@ -1,4 +1,4 @@
-import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
+import { PLUGIN_IMAGE_RULES } from '#shared/plugins/images/plugin-image-fields'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import {
@@ -24,7 +24,7 @@ export function catalogGitOptions(repository: string): {
 // Keep each ls-tree argv well under the Windows command-line limit.
 export const LS_TREE_PATH_CHUNK_CHARS = 16 * 1024
 // Blobs fetched per request into the blobless clone.
-export const CATALOG_FETCH_ROUND_MAX_OBJECTS = 64
+const CATALOG_FETCH_ROUND_MAX_OBJECTS = 64
 // Extraction's 64 MiB image budget plus one round of reads that budget later refuses; past it, read sequentially.
 export const CATALOG_BLOB_CACHE_MAX_BYTES = 96 * 1024 * 1024
 // One cat-file batch per round; extraction spends its budget between rounds.
@@ -39,7 +39,7 @@ export async function pluginGitFetchesBlobsOnDemand(url: string): Promise<boolea
 
 /** A regular file's size and, when it fit the largest requested limit, its bytes; null when absent. */
 export type CatalogFile = { size: number; bytes: Buffer | null } | null
-export type ListedBlob = { object: string; size: number } | null
+type ListedBlob = { object: string; size: number } | null
 
 export type CatalogFetchState = {
   files: Map<string, CatalogFile>
@@ -136,7 +136,7 @@ async function countCommitBlobs(repository: string, commit: string): Promise<num
 
 /** Picks, in request order, the paths one blob fetch makes readable: paths absent from the tree,
  *  already local, or sharing a picked blob, plus new blobs up to `maxObjects`. The rest wait. */
-export function selectCatalogFetchRound(
+function selectCatalogFetchRound(
   requests: ReadonlyMap<string, number>,
   objects: ReadonlyMap<string, string | null>,
   local: ReadonlySet<string>,

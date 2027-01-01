@@ -1,5 +1,5 @@
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '#shared/agent-session/agent-session-wire'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import {
   measureHistoryItem,
@@ -47,7 +47,7 @@ export async function resumeSubscriber(
  *  bounded page is read on the command lane while the journal is still there. Rows clear unstated
  *  work fields, so batches restate that frame's work; the queue stays as it delivered. `moved`:
  *  the journal or live authority passed the frame, so catch up before correcting notes again. */
-export async function refreshDerivedStopNotes(
+async function refreshDerivedStopNotes(
   port: Pick<SubscriberDeliveryPort, 'emit' | 'isActive'>,
   subscriber: Subscriber,
   journal: AgentSessionJournal,

@@ -1,8 +1,8 @@
 import type { ChildProcess } from 'node:child_process'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { DAEMON_JIT_RUNTIME_NAME } from '../../../shared/runtime/desktop-bun-aot-runtime'
-import { ORCA_INTERNAL_CHILD_FLAG } from '../../../shared/runtime/orcad-internal-child'
-import { classifyDaemonAppVersionMatch } from '../../../shared/telemetry/daemon-adoption-telemetry'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { DAEMON_JIT_RUNTIME_NAME } from '#shared/runtime/desktop-bun-aot-runtime'
+import { ORCA_INTERNAL_CHILD_FLAG } from '#shared/runtime/orcad-internal-child'
+import { classifyDaemonAppVersionMatch } from '#shared/telemetry/daemon-adoption-telemetry'
 import { getKnownLocalDaemonPid } from '../../memory/local-daemon-pid'
 import {
   bunAotDaemonKind,
@@ -12,8 +12,8 @@ import {
   type BunAotHelper,
   type BunAotHelperHealthProbe,
   type HelperExit
-} from '../../runtime/bun-aot-helper-session-health'
-import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
+} from '../../bun-runtime/bun-aot-helper-session-health'
+import { startBunAotHelperHealthProbe } from '../../bun-runtime/bun-aot-runtime-health'
 import { readWindowsProcessTable } from '../../windows/windows-process-table'
 import { readProcessCommandLine } from '../endpoint/identity/daemon-process-inspection'
 import { isNodeXtermFastPathOn } from '../emulation/xterm-fast-path-switch'

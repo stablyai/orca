@@ -8,11 +8,11 @@ import {
 import CloseTerminalDialog from './CloseTerminalDialog'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
-import { resolveTerminalDisplayLabel } from '../../../../../../shared/workspace-layout/tab-groups/terminal-display-label'
+import { resolveTerminalDisplayLabel } from '#shared/workspace-layout/tab-groups/terminal-display-label'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { appStoreActions } from '@/store/actions'
 import { useLiveTabLabel } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 
 function CloseTarget({
   request,
@@ -102,7 +102,7 @@ export default function RunningTerminalCloseDialogSurface(): React.JSX.Element {
       open={request !== null && pinnedRequest === null}
       copyKind={request?.copyKind ?? 'command'}
       // Pass the queued subject so checkbox reset runs even while the dialog stays open.
-      {...(request ? { subjectKey: request.terminalTabId } : {})}
+      {...(request ? { subjectKey: request.paneSubject ?? request.terminalTabId } : {})}
       workspaceName={workspace ? resolveWorktreeDisplayName(workspace) : undefined}
       agentName={formatAgentTypeLabel(request?.agent, '')}
       pendingTabs={pendingTabs.map((target) => (

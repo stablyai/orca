@@ -6,7 +6,7 @@ import {
 
 // Blocklist (not allowlist) keeps novel dotfiles discoverable; entries here are tool-generated
 // caches/state, never hand-edited. Do NOT add user-authored dotdirs (.config, .ssh, .github) — users open files there.
-export const HIDDEN_DIR_BLOCKLIST: ReadonlySet<string> = new Set([
+const HIDDEN_DIR_BLOCKLIST: ReadonlySet<string> = new Set([
   '.git',
   '.jj',
   '.next',
@@ -29,8 +29,9 @@ export const HIDDEN_DIR_BLOCKLIST: ReadonlySet<string> = new Set([
 // `.local` may hold user files; block only the generated `.local/share` runtime subtree.
 const HIDDEN_PATH_BLOCKLIST: readonly string[] = ['.local/share']
 
-// Separate from HIDDEN_DIR_BLOCKLIST: node_modules isn't a dotdir but must still be pruned.
-const NON_DOTTED_PRUNE = 'node_modules'
+// Separate from HIDDEN_DIR_BLOCKLIST: generated dirs that aren't dotdirs must still be pruned.
+const NODE_MODULES = 'node_modules'
+const PYCACHE = '__pycache__'
 
 function containsBlockedRelPath(path: string, blockedPath: string): boolean {
   return (
@@ -57,7 +58,8 @@ export function shouldIncludeQuickOpenPath(path: string): boolean {
     }
     if (
       (path[start] === '.' && HIDDEN_DIR_BLOCKLIST.has(path.slice(start, end))) ||
-      (end - start === NON_DOTTED_PRUNE.length && path.startsWith(NON_DOTTED_PRUNE, start))
+      (end - start === NODE_MODULES.length && path.startsWith(NODE_MODULES, start)) ||
+      (end - start === PYCACHE.length && path.startsWith(PYCACHE, start))
     ) {
       return false
     }
@@ -132,9 +134,9 @@ function isParentRelativePath(relPath: string): boolean {
   return relPath === '..' || relPath.startsWith('../')
 }
 
-/** Directory-match globs prune traversal, unlike contents-only exclusions; include node_modules. */
-export function buildHiddenDirExcludeGlobs(): string[] {
-  const names = [NON_DOTTED_PRUNE, ...HIDDEN_DIR_BLOCKLIST]
+/** Directory-match globs prune traversal, unlike contents-only exclusions. */
+function buildHiddenDirExcludeGlobs(): string[] {
+  const names = [NODE_MODULES, PYCACHE, ...HIDDEN_DIR_BLOCKLIST]
   const out: string[] = []
   for (const name of names) {
     out.push('--glob', `!**/${escapeGlob(name)}`)
@@ -157,7 +159,7 @@ export function buildExcludePathPrefixGlobs(excludePathPrefixes: readonly string
   return out
 }
 
-export type RgArgsOptions = {
+type RgArgsOptions = {
   /** Symlink traversal is opt-in; opening discovered paths still requires authorization. */
   followSymlinks?: boolean
   searchRoot: string
@@ -167,7 +169,7 @@ export type RgArgsOptions = {
   forceSlashSeparator: boolean
 }
 
-export type RgArgs = {
+type RgArgs = {
   /** Main pass: all non-ignored files, hidden dotfiles included. */
   primary: string[]
   /** Broader pass: primary files plus gitignored files, hidden dotfiles included. */

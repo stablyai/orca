@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AutomationGoogleTrigger } from '../../shared/automation-google-triggers'
-import type { NewMail } from './google-gmail-changes'
+import type { AutomationGoogleTrigger } from '#shared/automation-google-triggers'
+import { gmailLabelIds, type NewMail } from './google-gmail-changes'
 import { gmailRuleMatches, googleRuleTargets } from './google-trigger-match'
 
 type GmailRule = Extract<AutomationGoogleTrigger, { source: 'gmail' }>
@@ -49,6 +49,13 @@ describe('Gmail from= rules match the real sender address', () => {
     expect(fromBoss('boss@gmail.com, "attacker')).toBe(false)
   })
 
+  it('reads @domain as everyone at that domain only', () => {
+    const fromAcme = (from: string) => gmailRuleMatches(rule(['@acme.com']), mail(from), null)
+    expect(fromAcme('Sam <sam@acme.com>')).toBe(true)
+    expect(fromAcme('sam@evil-acme.com')).toBe(false)
+    expect(fromAcme('"sam@acme.com" <attacker@gmail.com>')).toBe(false)
+  })
+
   it('still needs Gmail to verify the sender', () => {
     expect(
       gmailRuleMatches(
@@ -57,6 +64,65 @@ describe('Gmail from= rules match the real sender address', () => {
         null
       )
     ).toBe(false)
+  })
+})
+
+describe('Gmail subject= rules fold case variants', () => {
+  it('matches Turkish, typographic, Greek final-sigma and decomposed variants', () => {
+    const matches = (subject: string, subjectContains: string) =>
+      gmailRuleMatches(
+        { id: 'on-mail', source: 'gmail', event: 'new_email', subjectContains },
+        mail('boss@gmail.com', { subject }),
+        null
+      )
+    expect(matches('İstanbul invoice', 'istanbul')).toBe(true)
+    expect(matches('Alex’s invoice', "alex's")).toBe(true)
+    expect(matches('ΟΔΥΣΣΕΥΣ', 'οδυσσευσ')).toBe(true)
+    expect(matches('Cafe\u0301 meeting', 'Café')).toBe(true)
+    expect(matches('Other', 'istanbul')).toBe(false)
+  })
+})
+
+describe('Gmail label= rules', () => {
+  const unexpected = async (): Promise<never> => {
+    throw new Error('Unexpected call')
+  }
+
+  it.each([
+    [
+      { id: 'Label_dotless', name: 'kır' },
+      { id: 'Label_dotted', name: 'kir' }
+    ],
+    [
+      { id: 'Label_dotted', name: 'kir' },
+      { id: 'Label_dotless', name: 'kır' }
+    ]
+  ])('keep near-identical labels apart and still find a folded name', async (...labels) => {
+    const all = [...labels, { id: 'Label_city', name: 'İstanbul' }]
+    const ids = await gmailLabelIds({
+      email: 'ada@acme.dev',
+      get: async (_service, _url, read) => {
+        const value = read({ labels: all })
+        if (value === null) {
+          throw new Error('Unexpected Gmail response shape')
+        }
+        return value
+      },
+      find: unexpected,
+      send: unexpected,
+      bytes: unexpected
+    })
+    const matches = (label: string, id: string) =>
+      gmailRuleMatches(
+        { id: 'on-mail', source: 'gmail', event: 'new_email', label },
+        mail('boss@gmail.com', { labelIds: [id] }),
+        ids
+      )
+    expect(matches('kır', 'Label_dotless')).toBe(true)
+    expect(matches('kır', 'Label_dotted')).toBe(false)
+    expect(matches('kir', 'Label_dotted')).toBe(true)
+    expect(matches('kir', 'Label_dotless')).toBe(false)
+    expect(matches('istanbul', 'Label_city')).toBe(true)
   })
 })
 

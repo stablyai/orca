@@ -8,7 +8,7 @@ Install Node 24 (24.16.0 or later), the pnpm version in `packageManager` in [`pa
 
 The server, its workers, and its packaged dependencies target Node 24. Older builds of `node:sqlite` truncate saved operation keys at the first NUL. If you run the server with your own Node executable, use 24.16.0 or later in the 24.x line, or 26.1.0 or newer.
 
-The compatibility launcher still targets Node 18. It hands off to bundled Node 24 before loading server code. WSL guest programs and host discovery retain their Node 18 minimum. Keep Node 24 APIs and server imports out of these host compatibility paths.
+The launcher (`src/main/orcad/launcher.cjs`) ships as written, without bundling, because old service commands start it with whatever Node the host has, from 18 up. It hands off to bundled Node 24 before loading server code. WSL guest programs that can run on the user's own Node, and host discovery, retain their Node 18 minimum. Keep Node 24 APIs and server imports out of these host compatibility paths.
 
 `corepack enable` needs Corepack 0.34.5 or newer (`npm install -g corepack@latest`). On Windows it fails with `EPERM` outside an elevated shell when Node is in `C:\Program Files\nodejs`; run `npm install -g pnpm@<that version>` instead.
 
@@ -26,6 +26,12 @@ The compatibility launcher still targets Node 18. It hands off to bundled Node 2
 
   ```bash
   sudo zypper install -y gcc gcc-c++ make python3 xorg-x11-server-Xvfb xvfb-run libgtk-3-0 mozilla-nss libgbm1 libasound2
+  ```
+
+  On Arch:
+
+  ```bash
+  sudo pacman -S --needed base-devel python xorg-server-xvfb gtk3 nss mesa alsa-lib
   ```
 
   On openSUSE Leap 15 / SLES 15 (where default `gcc-c++` is GCC 7, too old for Node 24's C++20 requirement), also install `gcc13 gcc13-c++` (or newer) and export the matching compiler variables (for example `export CC=gcc-13 CXX=g++-13`) before running `pnpm install`, `pnpm test`, and `pnpm dev`.
@@ -70,6 +76,7 @@ Run these from the repository root. Scripts for the phone app are in [`mobile/RE
 | `pnpm dev`                                   | Run the desktop app from source                                                                                            |
 | `pnpm dev:web`                               | Serve the web client's UI                                                                                                  |
 | `pnpm dev:fixtures`                          | Browse [component fixtures](./agents-md-refs/component-fixtures.md) in a browser                                           |
+| `pnpm dev:chat-lab`                          | Try the native chat in any state with a [simulated agent](../tests/tools/native-chat-lab/AGENTS.md)                        |
 | `pnpm fixtures:shot <id>`                    | Screenshot one fixture without starting the app                                                                            |
 | `pnpm test <file> --maxWorkers=2`            | Run one test file                                                                                                          |
 | `pnpm test:changed <dir> --maxWorkers=2`     | Run the tests your uncommitted changes affect                                                                              |

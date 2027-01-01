@@ -1,3 +1,4 @@
+import { parseLineColumn, type LineHashLocation } from '../../file-links/file-link-location'
 import { resolveTerminalFileUrlTarget } from './terminal-file-url-target'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
@@ -63,7 +64,7 @@ function toFileUriLink(uriText: string, startIndex: number): ParsedTerminalFileL
   } catch {
     return null
   }
-  const target = resolveTerminalFileUrlTarget(url)
+  const target = resolveTerminalFileUrlTarget(url, { positionAfterQuery: true })
   if (!target) {
     return null
   }
@@ -92,6 +93,27 @@ export function parseTerminalFileUriDestination(
   return toFileUriLink(uriText, 0)
 }
 
+// Node appends :line:column after the whole module URL. Outside stack frames a fragment can hold a time.
+function nodeFramePosition(
+  lineText: string,
+  link: ParsedTerminalFileLink
+): LineHashLocation | null {
+  if (!link.displayText.includes('#')) {
+    return null
+  }
+  const match = /:(\d+):(\d+)$/.exec(link.displayText)
+  if (!match) {
+    return null
+  }
+  const before = lineText.slice(0, link.startIndex)
+  const after = lineText.slice(link.endIndex).trimEnd()
+  const isFrame =
+    after === ')'
+      ? /^\s*at [^(\r\n]+ \($/.test(before)
+      : after === '' && /^\s*at (?:async )?$/.test(before)
+  return isFrame ? parseLineColumn(match[1], match[2]) : null
+}
+
 export function detectTerminalFileUriLinks(lineText: string): ParsedTerminalFileLink[] {
   const links: ParsedTerminalFileLink[] = []
   for (const match of lineText.matchAll(FILE_URI_REGEX)) {
@@ -105,7 +127,8 @@ export function detectTerminalFileUriLinks(lineText: string): ParsedTerminalFile
     }
     const link = toFileUriLink(trimmed, startIndex)
     if (link) {
-      links.push(link)
+      const position = links.length === 0 ? nodeFramePosition(lineText, link) : null
+      links.push(position ? { ...link, ...position } : link)
     }
   }
   return links

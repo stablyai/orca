@@ -16,6 +16,7 @@ export type TabParts = ReturnType<typeof createTabParts>
 /** Browser pages, layouts, tab lists and the chats shown in them. */
 export function createTabParts(
   {
+    mainSurfaces,
     window,
     host,
     orchestration,
@@ -46,6 +47,8 @@ export function createTabParts(
     workspaceCreation: later.workspaceCreation
   })
   const layout = new WorkspaceLayoutsPart({
+    orchestration,
+    mainSurfaces,
     window,
     host,
     records,
@@ -59,9 +62,12 @@ export function createTabParts(
     launches: later.launches,
     resume: later.resume,
     restarts: later.restarts,
-    stops: later.stops
+    stops: later.stops,
+    registry: later.registry,
+    chats: later.chats
   })
   const tabs = new SessionTabListsPart({
+    mainSurfaces,
     window,
     host,
     records,
@@ -69,6 +75,7 @@ export function createTabParts(
     ptyHost,
     sessions,
     agents,
+    bots,
     browser,
     layout,
     chatHost: later.chatHost,
@@ -79,6 +86,7 @@ export function createTabParts(
     graph: later.graph
   })
   const queries = new TerminalQueriesPart({
+    mainSurfaces,
     window,
     host,
     orchestration,
@@ -125,9 +133,11 @@ export function createTabParts(
     chats: later.chats,
     commands: later.commands,
     workers: later.workers,
-    usageLimits: later.usageLimits
+    usageLimits: later.usageLimits,
+    threads: later.threads
   })
   const chats = new ChatTabsPart({
+    mainSurfaces,
     window,
     host,
     records,
@@ -141,9 +151,11 @@ export function createTabParts(
     launches: later.launches,
     mobileTerminals: later.mobileTerminals,
     commands: later.commands,
-    recovery: later.recovery
+    recovery: later.recovery,
+    layout: later.layout
   })
   const tabClose = new SessionTabClosingPart({
+    mainSurfaces,
     window,
     host,
     orchestration,

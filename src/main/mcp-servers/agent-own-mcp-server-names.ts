@@ -3,11 +3,11 @@
 // entries, and others replace or shadow one with the other.
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
-} from '../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   readAgentMcpServerNames,
   type AgentMcpConfigName
@@ -23,7 +23,7 @@ const configAgentOf = (agent: string): McpConfigAgent | null =>
 
 export const hasAgentOwnMcpConfig = (agent: string): boolean => configAgentOf(agent) !== null
 
-export type AgentOwnMcpConfig = {
+type AgentOwnMcpConfig = {
   /** Names the agent's files hold here, readable entries or not; a name may repeat. */
   names: string[]
   /** Host-list servers Orca's own bridge entries in its files already serve. */

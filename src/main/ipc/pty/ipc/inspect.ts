@@ -1,7 +1,7 @@
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { getPtyIpc } from '../pty-host-bindings'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { inspectPtyProviderProcessForRenderer } from '../../../providers/pty/process-inspection'
-import { clientOnlyUnverifiableInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { clientOnlyUnverifiableInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import {
   getProviderForPty,
   hasPtyProviderForInspection,
@@ -10,17 +10,17 @@ import {
   tryGetProviderForPty,
   type ResolvedPtyHost
 } from '../../../providers/pty/registry'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   beforeDeadline,
   DEADLINE_PASSED,
   monotonicNow
-} from '../../../../shared/concurrency/deadline-settle-notifier'
+} from '#shared/concurrency/deadline-settle-notifier'
 import { installPtySessionListingIpcHandler } from './session-listing'
-import { ptySizes } from '../delivery/visibility-state'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 import { isValidPaneKey } from '../../../pty/pane/key-state'
 import {
   declarePendingPaneSerializer,

@@ -1,13 +1,13 @@
 import { JOURNAL_STOP_EVENT_ITEM_ID } from '../context-epochs/journal-stop-and-resume-rows'
 import type Database from '../../../sqlite/sync-database'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentTurnVerdict } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentTurnVerdict } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type { JournalWriterOperation } from './journal-writer-command'
 import type { JournalWriterCoordinate } from '../journal-writer-effects'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
@@ -45,7 +45,7 @@ import {
 
 type Target = { sessionId: string; epoch: string }
 
-export type JournalDomainControlOperation = Extract<
+type JournalDomainControlOperation = Extract<
   JournalWriterOperation,
   {
     kind:
@@ -58,7 +58,7 @@ export type JournalDomainControlOperation = Extract<
   }
 >
 
-export type JournalDomainControlValue =
+type JournalDomainControlValue =
   | AgentJournalCursor
   | JournalStopAcceptance
   | JournalAppendResult
@@ -66,7 +66,7 @@ export type JournalDomainControlValue =
   | null
 
 /** Coordinates are physical; an empty list means the legacy no-op bound no receipt. */
-export type JournalDomainControlCommit = Omit<
+type JournalDomainControlCommit = Omit<
   JournalDomainSubmissionCommit<JournalDomainControlValue>,
   'coordinates'
 > & { coordinates: JournalWriterCoordinate[] }
@@ -76,7 +76,11 @@ export function applyJournalDomainControlCommand(
   db: Database.Database,
   target: Target,
   operation: JournalDomainControlOperation,
-  facts: { stopSettle?: JournalStopSettleFact; reopenFloor?: JournalReopenFloor | null },
+  facts: {
+    stopSettle?: JournalStopSettleFact
+    reopenFloor?: JournalReopenFloor | null
+    releasedMailTurn?: string
+  },
   savedAt: number
 ): JournalDomainControlCommit {
   if (!db.isTransaction) {
@@ -109,35 +113,60 @@ export function applyJournalDomainControlCommand(
   assertJournalFence(operation.fence, Number(head.highest_fence))
   switch (operation.kind) {
     case 'stop':
-      result.value = writeMark(db, target, operation.fence, savedAt, result, (sequence) =>
-        writeStop(db, target, sequence, operation.fence, { ...operation.event, at: savedAt })
-      )
+      result.value = writeMark({
+        db,
+        target,
+        fence: operation.fence,
+        savedAt,
+        result,
+        write: (sequence) =>
+          writeStop(db, target, sequence, operation.fence, { ...operation.event, at: savedAt })
+      })
       return result
     case 'stop-accept':
       return acceptStop(db, target, operation, savedAt, result)
     case 'queue-resume':
       if (operation.onlyRestarted) {
-        const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null)
+        const pauses = readJournalDomainQueuePauses(
+          db,
+          target,
+          facts.reopenFloor ?? null,
+          undefined,
+          facts.releasedMailTurn
+        ).filter((pause) => !pause.released)
         // A group's other pauses stand on their own; one chat's keep the restart with them.
         const held = pauses.filter((pause) => pause.reason === 'restarted').length
         if (!held || (held < pauses.length && !isBotGroupMemberSession(target.sessionId))) {
           return result
         }
       }
-      result.value = writeMark(db, target, operation.fence, savedAt, result, (sequence) => {
-        const mark = operation.onlyRestarted
-          ? 'queue_restart_released_sequence'
-          : 'queue_resumed_sequence'
-        db.prepare(`UPDATE journal_chat_state SET ${mark}=?
+      result.value = writeMark({
+        db,
+        target,
+        fence: operation.fence,
+        savedAt,
+        result,
+        write: (sequence) => {
+          const mark = operation.onlyRestarted
+            ? 'queue_restart_released_sequence'
+            : 'queue_resumed_sequence'
+          db.prepare(`UPDATE journal_chat_state SET ${mark}=?
           WHERE session_id=? AND epoch=?`).run(sequence, target.sessionId, target.epoch)
+        }
       })
       return result
     case 'queue-reopen':
     case 'queue-reopen-mark': {
       const { since, cause } = operation
-      const cursor = writeMark(db, target, operation.fence, savedAt, result, (sequence) =>
-        writeJournalDomainQueueReopenMark(db, target, sequence, since ?? sequence, cause)
-      )
+      const cursor = writeMark({
+        db,
+        target,
+        fence: operation.fence,
+        savedAt,
+        result,
+        write: (sequence) =>
+          writeJournalDomainQueueReopenMark(db, target, sequence, since ?? sequence, cause)
+      })
       result.value = operation.kind === 'queue-reopen' ? cursor : (since ?? cursor.sequence)
       return result
     }
@@ -172,34 +201,43 @@ function acceptStop(
     at: savedAt
   }
   const withdrawn = Array.isArray(settled.value) ? settled.value : []
-  const mark = writeMark(db, target, operation.fence, savedAt, result, (sequence) => {
-    writeStop(db, target, sequence, operation.fence, event)
-    const cards = withdrawStopTakenBackReplies(db, target, withdrawn, savedAt, {
-      covers: operation.coversConnectorFollowUps === true
-    })
-    cards.push(...queueWaitingPersonalSteers(db, target))
-    const ids = new Set(cards.map((card) => card.messageId))
-    // A card the Stop's own withdrawal returned is published once, as the Stop left it.
-    result.cards = [...result.cards.filter((card) => !ids.has(card.messageId)), ...cards]
-    if (retireJournalDomainEditHolds(db, target, [...ids])) {
-      result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
+  const mark = writeMark({
+    db,
+    target,
+    fence: operation.fence,
+    savedAt,
+    result,
+    write: (sequence) => {
+      writeStop(db, target, sequence, operation.fence, event)
+      const cards = withdrawStopTakenBackReplies(db, target, withdrawn, savedAt, {
+        covers: operation.coversConnectorFollowUps === true
+      })
+      cards.push(...queueWaitingPersonalSteers(db, target))
+      const ids = new Set(cards.map((card) => card.messageId))
+      // A card the Stop's own withdrawal returned is published once, as the Stop left it.
+      result.cards = [...result.cards.filter((card) => !ids.has(card.messageId)), ...cards]
+      if (retireJournalDomainEditHolds(db, target, [...ids])) {
+        result.editDeadline = journalDomainEditLeaseDeadline(db, target, savedAt)
+      }
+      return [...ids]
     }
-    return [...ids]
   })
   result.value = { mark, withdrawn, turnId }
   return result
 }
 
-/** One event-only head mark; the receipt binds this command's last coordinate. */
-function writeMark(
-  db: Database.Database,
-  target: Target,
-  fence: number,
-  savedAt: number,
-  result: JournalDomainControlCommit,
+type HeadMark = {
+  db: Database.Database
+  target: Target
+  fence: number
+  savedAt: number
+  result: JournalDomainControlCommit
   /** Returns the cards it changed. */
   write: (sequence: number) => readonly string[] | void
-): AgentJournalCursor {
+}
+
+/** One event-only head mark; the receipt binds this command's last coordinate. */
+function writeMark({ db, target, fence, savedAt, result, write }: HeadMark): AgentJournalCursor {
   const sequence = result.cursor.sequence + 1
   const cards = write(sequence) ?? []
   invalidateJournalDomainQueue(db, target, sequence)
@@ -258,7 +296,14 @@ function writeStop(
     target.sessionId,
     target.epoch
   )
-  observeJournalDomainInputStop(db, target, JOURNAL_STOP_EVENT_ITEM_ID, sequence, fence, event)
+  observeJournalDomainInputStop({
+    db,
+    target,
+    sourceItemKey: JOURNAL_STOP_EVENT_ITEM_ID,
+    sequence,
+    fence,
+    event
+  })
 }
 
 /** Quit explains only a presented interrupted turn; an existing cut writes nothing. */

@@ -1,21 +1,21 @@
 // Keep actionable failures after offers are spent; retire on independent startup, a later accepted message, successful retry or dismissal.
 
-import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
+import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule'
 import {
   NO_RECOVERY_DISMISSAL,
   type AgentSessionResumeFailureInput,
   type AgentSessionResumeFailureRecord,
   type RecoveryDismissal
-} from '../../../runtime/agent-session/records/agent-session-recovery-capsule-entries'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+} from '../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule-entries'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type {
   AgentSessionResumeFailureOutcome,
   AgentSessionResumeMarker
-} from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+} from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   normalizeOptionalField,
   AGENT_MODEL_MAX_LENGTH
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
 
 import type {
   StructuredAgentSessionRestartAudience,
@@ -37,7 +37,7 @@ type FailureCapsule = Pick<
   'listFailed' | 'completeResume' | 'failResume' | 'rollbackResume' | 'dismiss' | 'clearAll'
 >
 
-export type StructuredAgentSessionRestartFailureLedger = {
+type StructuredAgentSessionRestartFailureLedger = {
   read: () => Promise<AgentSessionResumeFailureRecord[]>
   /** Saved failure rows a surface can show; retry eligibility is checked separately. */
   list: () => Promise<StructuredAgentSessionResumeFailure[]>

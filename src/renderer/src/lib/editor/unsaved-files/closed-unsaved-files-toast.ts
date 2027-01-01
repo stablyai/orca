@@ -13,8 +13,8 @@ import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-se
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { reopenFromNotice } from './reopen-from-notice'
 import {
@@ -22,7 +22,7 @@ import {
   SELF_WRITE_REMOTE_TTL_MS
 } from '@/lib/editor/external-changes/editor-self-write-registry'
 
-function closedUnsavedFilesToastTitle(count: number, workspace: string): string {
+export function closedUnsavedFilesToastTitle(count: number, workspace: string): string {
   return translate(
     'components.workspace.delete.unsavedEdits.closedToast',
     'Closed {{count}} files with unsaved edits from {{workspace}}',

@@ -1,7 +1,7 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-export type AgentAvailabilityUpdateQueueOptions = {
+type AgentAvailabilityUpdateQueueOptions = {
   getSettings: () => GlobalSettings | null | undefined
   fallbackSettings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>

@@ -3,12 +3,12 @@ import {
   createRejectedNativeFileDropPayload,
   NATIVE_FILE_DROP_MAX_PATHS,
   type NativeFileDropRejectedPayload
-} from '../../../../../shared/file-import/native-file-drop'
+} from '#shared/file-import/native-file-drop'
 import {
   OS_FILE_DROP_OWNER_ATTRIBUTE,
   type DroppedPathConsumer,
   type PreparedDroppedPaths
-} from '../../../../../shared/file-import/native-file-drop-preparation'
+} from '#shared/file-import/native-file-drop-preparation'
 import { prepareOsFileDropPaths } from './os-file-drop-preparation'
 import { hasOsFileDragTypes } from './os-file-drop-cancellation-guard'
 import {
@@ -41,7 +41,7 @@ type OsFileDropOwnerOptions<Destination> = {
       consumer:
         | DroppedPathConsumer
         | ((destination: Destination | undefined) => DroppedPathConsumer)
-      sequence: OsFileDropSequence
+      sequence: OsFileDropSequence | ((destination: Destination | undefined) => OsFileDropSequence)
       /** Web destinations that upload bytes receive held-file tokens because browser drops have no local paths. */
       acceptsBrowserFiles?: boolean
       /** Replaces root liveness for paths; preparation failures still reach onDrop. */
@@ -117,7 +117,7 @@ export function useOsFileDropOwner<Destination = undefined>(
         ) {
           return
         }
-        // Not stopped: the sidebar, explorer and composer count enters for their highlight.
+        // Not stopped: the sidebar and explorer count enters for their highlight.
         event.preventDefault()
         if (event.dataTransfer) {
           event.dataTransfer.dropEffect = 'copy'
@@ -158,7 +158,11 @@ export function useOsFileDropOwner<Destination = undefined>(
           currentOptions.onFiles(files, context)
           return
         }
-        const { consumer, sequence, onDrop: deliver, isDestinationLive } = currentOptions
+        const { consumer, onDrop: deliver, isDestinationLive } = currentOptions
+        const sequence =
+          typeof currentOptions.sequence === 'function'
+            ? currentOptions.sequence(context.destination)
+            : currentOptions.sequence
         const preparationConsumer =
           typeof consumer === 'function' ? consumer(context.destination) : consumer
         const queueDelivery = (

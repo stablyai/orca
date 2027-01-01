@@ -1,4 +1,4 @@
-import type { BaseRefSearchResult } from '../../../../shared/repository/repo-types'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
 import type { BranchSnapshotIdentity } from './branch-ref-snapshot-identity'
 import {
   BranchSnapshotOwners,
@@ -11,6 +11,7 @@ import { BranchSnapshotMetadata } from './branch-ref-snapshot-metadata'
 import {
   createBranchRefProjection,
   exactBranchRefArgs,
+  exactBranchRefNames,
   isExactBranchRow,
   projectBranchRefs,
   type BranchRef
@@ -19,8 +20,10 @@ import {
   BRANCH_SNAPSHOT_MAX_BYTES,
   readExactBranchRefs,
   readBranchRefSnapshot,
-  readBranchRemoteNames
+  readBranchRemoteNames,
+  type BranchRefSnapshot
 } from './branch-ref-snapshot-read'
+import { haveBranchRefsChanged, readBranchRefsStamp } from './branch-refs-stamp'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 export { BranchSnapshotIdentityChanged } from './branch-ref-snapshot-owners'
 
@@ -31,6 +34,21 @@ export class BranchRefSnapshotStore {
   constructor(signals: BranchSnapshotSignals) {
     this.cache = new BranchSnapshotOwners(signals)
     this.metadata = new BranchSnapshotMetadata(this.cache)
+  }
+
+  /** The owner, without a list that Git has changed outside Orca since. */
+  private async currentOwner(identity: BranchSnapshotIdentity): Promise<Owner | null> {
+    const owner = this.cache.owner(identity)
+    const snapshot = owner?.snapshot
+    if (
+      owner?.refsStamp &&
+      (await haveBranchRefsChanged(owner.refsStamp)) &&
+      !owner.disposed &&
+      owner.snapshot === snapshot
+    ) {
+      this.cache.invalidate(owner)
+    }
+    return owner?.disposed ? this.cache.owner(identity) : owner
   }
 
   private async capture(
@@ -58,17 +76,21 @@ export class BranchRefSnapshotStore {
     }
     const generation = owner?.generation
     const lease = owner ? this.cache.lease(owner, () => owner.generation === generation) : undefined
-    const promise = readBranchRefSnapshot(
-      identity.cwd,
-      identity.git,
-      onRef,
-      !owner || owner.oversized ? 0 : BRANCH_SNAPSHOT_MAX_BYTES,
-      lease
+    const promise = Promise.resolve(
+      owner && !owner.oversized ? readBranchRefsStamp(identity) : null
     )
-      .then(async (result): Promise<Capture> => {
+      .then(async (refsStamp): Promise<Capture> => {
+        const result = await readBranchRefSnapshot(
+          identity.cwd,
+          identity.git,
+          onRef,
+          !owner || owner.oversized ? 0 : BRANCH_SNAPSHOT_MAX_BYTES,
+          lease
+        )
         await this.cache.validate(identity, owner ?? undefined)
         if (owner && !owner.disposed && owner.generation === generation) {
           owner.snapshot = result.snapshot
+          owner.refsStamp = refsStamp
           owner.oversized ||= result.oversized
           if (result.snapshot) {
             owner.snapshotLease = lease
@@ -96,7 +118,7 @@ export class BranchRefSnapshotStore {
   }
 
   async localRefs(identity: BranchSnapshotIdentity): Promise<readonly BranchRef[]> {
-    const owner = this.cache.owner(identity)
+    const owner = await this.currentOwner(identity)
     const locals: BranchRef[] = []
     const collect = (ref: BranchRef): void => {
       if (ref.refName.startsWith('refs/heads/')) {
@@ -134,7 +156,7 @@ export class BranchRefSnapshotStore {
     limit: number,
     remoteOnly = false
   ): Promise<BaseRefSearchResult[]> {
-    const owner = this.cache.owner(identity)
+    const owner = await this.currentOwner(identity)
     const generation = owner?.generation
     const context = owner ? this.metadata.context(owner, identity) : undefined
     const remotes = await (context?.remotes ?? readBranchRemoteNames(identity.cwd, identity.git))
@@ -150,8 +172,8 @@ export class BranchRefSnapshotStore {
       }
       return page.length >= limit
     }
+    const capture = await this.capture(owner, identity, request, collect, page, null)
     const readPage = async (): Promise<BaseRefSearchResult[]> => {
-      const capture = await this.capture(owner, identity, request, collect, page, null)
       if (capture.snapshot) {
         return projectBranchRefs(capture.snapshot.refs, remotes, query, limit, remoteOnly)
       }
@@ -165,10 +187,17 @@ export class BranchRefSnapshotStore {
     const rows = await readPage()
     const name = query.trim()
     let exact = rows.filter((row) => isExactBranchRow(row, name))
+    const { snapshot } = capture
     // Only an owner hears about ref changes, and a change mid-search could mix two fetches in one page.
     if (exact.length === 0 && rows.length >= limit && owner) {
-      const found = await this.exactRows(identity, name, remotes, remoteOnly, project)
-      if (found.length > 0) {
+      const names = exactBranchRefNames(name, remotes, remoteOnly)
+      const refs = await this.exactRefs(identity, names, snapshot)
+      const found = refs
+        .flatMap((ref) => project(ref) ?? [])
+        .filter((row) => isExactBranchRow(row, name))
+      if (snapshot) {
+        exact = found
+      } else if (found.length > 0) {
         await this.cache.validate(identity, owner)
         exact = owner.generation === generation ? found : []
       }
@@ -178,20 +207,19 @@ export class BranchRefSnapshotStore {
       : [...exact, ...rows.filter((row) => !isExactBranchRow(row, name))].slice(0, limit)
   }
 
-  private async exactRows(
+  private async exactRefs(
     identity: BranchSnapshotIdentity,
-    name: string,
-    remotes: readonly string[],
-    remoteOnly: boolean,
-    project: (ref: BranchRef) => BaseRefSearchResult | null
-  ): Promise<BaseRefSearchResult[]> {
-    const args = exactBranchRefArgs(name, remotes, remoteOnly)
-    if (!args) {
+    names: ReadonlySet<string>,
+    snapshot: BranchRefSnapshot | null
+  ): Promise<BranchRef[]> {
+    if (names.size === 0) {
       return []
     }
+    if (snapshot) {
+      return snapshot.refs.filter((ref) => names.has(ref.refName))
+    }
     try {
-      const refs = await readExactBranchRefs(args, identity.cwd, identity.git)
-      return refs.flatMap((ref) => project(ref) ?? []).filter((row) => isExactBranchRow(row, name))
+      return await readExactBranchRefs(exactBranchRefArgs(names), identity.cwd, identity.git)
     } catch {
       // The page still stands without this lookup, unless WSL stopped during the read.
       throwIfWslStopTripped()

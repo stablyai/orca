@@ -24,7 +24,7 @@ type ProfileStateAuthorityFailure = {
   divergence?: unknown
 }
 
-export type ProfileStateStartupFailureClass =
+type ProfileStateStartupFailureClass =
   | 'recovery-required'
   | 'ambiguous-authority'
   | 'revision-conflict'

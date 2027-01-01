@@ -1,7 +1,8 @@
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
+import { isWorkspaceSelectorNotFound } from '../../../../../workspaces/catalog/workspace-selector-candidates'
 
 /** The worker-start flag whose value named nothing. */
-export type WorkerStartFlag = '--worktree' | '--repo' | '--terminal' | '--from'
+type WorkerStartFlag = '--worktree' | '--repo' | '--terminal' | '--from'
 
 export type WorkerStartSelectorLabel = {
   flag: WorkerStartFlag
@@ -94,7 +95,7 @@ export async function refuseUnmatchedWorkerSelector<T>(
   try {
     return await resolve()
   } catch (error) {
-    if (!(error instanceof Error) || error.message !== 'selector_not_found') {
+    if (!isWorkspaceSelectorNotFound(error)) {
       throw error
     }
     if (label.retryOf) {

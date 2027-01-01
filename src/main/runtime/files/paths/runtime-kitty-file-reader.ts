@@ -1,14 +1,14 @@
-import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { getProviderForPty } from '../../../providers/pty/registry'
 import { readTerminalKittyFile } from '../../terminal/output/terminal-kitty-file-read'
 import type {
   TerminalKittyFileRequest,
   TerminalKittyFileResult
-} from '../../../../shared/terminal/images/terminal-kitty-file'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/terminal/images/terminal-kitty-file'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-export type RuntimeKittyFileHost = {
+type RuntimeKittyFileHost = {
   resolveLiveLeafForHandle(handle: string): { ptyId: string | null } | null
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getWslDistro(ptyId: string): string | undefined

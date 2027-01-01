@@ -1,17 +1,17 @@
-import { wslHostMovableDistroOfPath } from '../../../../../shared/file-access/wsl-paths'
+import { wslHostMovableDistroOfPath } from '#shared/file-access/wsl-paths'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   listWslHostWindowsPathAccess,
   type WslHostWindowsPathAccess
 } from '@/lib/files/os-open/windows-path-access'
 import { wslHostsAvailable } from './use-wsl-hosts-enabled'
 import { routeSidebarProjectDrop } from '@/lib/files/drop/sidebar-project-drop'
-import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 export type WslHostOfferGate = {
   /** WSL hosts can take new work here: Windows (or its e2e fake), gate open, server files shipped. */

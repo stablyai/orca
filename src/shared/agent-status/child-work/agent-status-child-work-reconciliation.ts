@@ -27,7 +27,7 @@ import {
   type AgentChildWorkEvidenceScope
 } from './agent-status-child-work-evidence-resolution'
 
-export type AgentChildWorkReconcileInput = AgentChildWorkEvidenceScope & {
+type AgentChildWorkReconcileInput = AgentChildWorkEvidenceScope & {
   admission: AgentChildWorkAdmission
   evidence: readonly AgentChildWorkEvidence[]
   /** Only provider live edges reach it; synthesized operation updates never do. */

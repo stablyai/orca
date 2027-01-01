@@ -4,7 +4,6 @@ import type {
   BrowserLoadError
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
-import '../../../../shared/orca-profiles/constants'
 import type { ManagedBrowserGuestContext } from '../../certificate-trust/browser-certificate-challenge'
 import { BrowserCertificateTrustController } from '../../certificate-trust/browser-certificate-trust-controller'
 import { setLoadedBrowserManager } from '../../loaded-browser-singletons'
@@ -276,6 +275,10 @@ export class BrowserManager {
     return this.parts.listedPages.getPopupPages()
   }
 
+  presentPopupPage(browserPageId: string): void {
+    this.parts.listedPages.presentPopupPage(browserPageId)
+  }
+
   closePopupPage(browserPageId: string): Promise<boolean> {
     return this.parts.listedPages.closePopupPage(browserPageId)
   }
@@ -292,6 +295,10 @@ export class BrowserManager {
 
   reportRouteGuestPopupBlocked(input: { openerWebContentsId: number; url: string }): void {
     this.parts.popups.reportRouteGuestPopupBlocked(input)
+  }
+
+  recordRouteGuestPopupOpened(input: { openerWebContentsId: number; url: string }): void {
+    this.parts.popupWindows.recordOpenedPopup(input)
   }
 
   notifyPermissionDenied(args: {
@@ -334,6 +341,14 @@ export class BrowserManager {
 
   getInFlightNavigationUrl(guest: Electron.WebContents): string | null {
     return this.parts.navigations.getInFlightNavigationUrl(guest)
+  }
+
+  noteCommandedNavigation(guest: Electron.WebContents, url: string): void {
+    this.parts.navigations.noteCommanded(guest, url)
+  }
+
+  awaitedOrigin(guest: Electron.WebContents): string | null {
+    return this.parts.navigations.awaitedOrigin(guest)
   }
 
   readGuestDestination(guest: Electron.WebContents): string | null {

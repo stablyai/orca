@@ -1,11 +1,11 @@
 // Each bot's chats-tree base, kept between reads and changed in place from the record store's commits
 // and the orchestration database's Dispatch changes, so a read costs that bot's chats, not every record
 // on the host. It also names the bot each change concerns, for per-bot `botsChanged` notices.
-import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
-import type { Bot } from '../../../shared/bot-types'
-import type { BotChangeScope } from '../../../shared/bots/core/bot-change-scope'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { structuredAgentSessionIdOfTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import type { Bot } from '#shared/bot-types'
+import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentSessionRecordReader } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { DispatchRowNotice } from '../../runtime/orchestration/db/worker-status-notice'
@@ -36,7 +36,7 @@ import { BotHomeRecords, type RecordWorkspaceChange } from '../workspaces/bot-ho
 import { BotDispatchChanges } from '../work/bot-dispatch-changes'
 import { BotDispatchOwners } from '../work/bot-dispatch-owners'
 
-export type BotChatTreeIndexDeps = {
+type BotChatTreeIndexDeps = {
   bots: () => readonly Bot[]
   records: () => AgentSessionRecordReader | null
   db: () => OrchestrationDb

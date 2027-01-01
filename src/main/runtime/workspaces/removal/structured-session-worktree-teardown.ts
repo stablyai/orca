@@ -8,8 +8,8 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { STILL_LIVE_DETAIL_PREFIX } from '../../../../shared/worktree/removal/removal'
+} from '#shared/execution-host/execution-host'
+import { STILL_LIVE_DETAIL_PREFIX } from '#shared/worktree/removal/removal'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   observeStructuredSession,
@@ -25,8 +25,8 @@ import {
   type StructuredSessionSurfaceRuntime
 } from '../../agent-session/lifecycle/structured-agent-session-close'
 import type { WorktreePtyHostFence } from './worktree-pty-host-fence'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 export type StructuredSessionInWorkspace = {
   sessionId: string
@@ -278,7 +278,7 @@ async function retireCapturedWorkspaceTabs(
   if (!admitted.length || getStructuredAgentSessionHost() !== host) {
     return
   }
-  host.finishHiddenSessionTabs(admitted.map(({ sessionId }) => sessionId))
+  host.tabs.finishHiddenSessionTabs(admitted.map(({ sessionId }) => sessionId))
   for (let i = 0; i < admitted.length; i++) {
     // Each hidden notice can synchronously scan active dispatches.
     if (i > 0) {

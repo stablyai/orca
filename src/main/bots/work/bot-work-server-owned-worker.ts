@@ -1,8 +1,8 @@
 // A worker a paired server runs as its own (worker-start --on): known here only by this Orca's
 // record of it, as worker-show reads it, never by a call there.
-import { buildOrchestrationTaskDisplayMetadata } from '../../../shared/orchestration/orchestration-task-display'
-import type { OrchestrationSessionWorkerState } from '../../../shared/orchestration-session-workers'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { buildOrchestrationTaskDisplayMetadata } from '#shared/orchestration/orchestration-task-display'
+import type { OrchestrationSessionWorkerState } from '#shared/orchestration-session-workers'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import {
   ABANDONED_HERE,
   isRemoteDispatchTerminal,
@@ -14,10 +14,14 @@ import { remoteServerName } from '../../runtime/orchestration/federation/remote-
 import type { ServerOwnedWorkerRow } from './bot-work-server-owned-worker-rows'
 import type { BotWorkWorker } from './bot-work-types'
 
-type ServerOwnedRuntime = Pick<
-  OrcaRuntimeService,
-  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
->
+type ServerOwnedRuntime = {
+  parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
+    >
+  }
+}
 
 function workerState(
   record: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'task_settled_here'>,
@@ -89,21 +93,26 @@ export function projectServerOwnedWorker(
 /** Batch-reads server-owned workers in one state-only query without selecting task or report payloads. */
 export async function readServerOwnedWorkers(
   runtime: ServerOwnedRuntime,
-  dispatchIds: readonly string[]
+  dispatchIds: readonly string[],
+  signal?: AbortSignal
 ): Promise<Map<string, BotWorkWorker | null>> {
   const unique = [...new Set(dispatchIds)]
   const out = new Map<string, BotWorkWorker | null>()
   if (unique.length === 0) {
     return out
   }
+  signal?.throwIfAborted()
   const rows = await orchestrationReader().read(
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     'serverOwnedWorkerRows',
-    { dispatchIds: unique }
+    { dispatchIds: unique },
+    signal
   )
+  signal?.throwIfAborted()
   const byId = new Map(rows.map((row) => [row.dispatch_id, row]))
   const hostNames = new Map<string, Promise<string | null>>()
   for (const id of unique) {
+    signal?.throwIfAborted()
     const row = byId.get(id)
     if (!row) {
       out.set(id, null)

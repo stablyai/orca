@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import { cloneWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import { cloneWindowChromeUIState } from '#shared/ui-chrome/window-chrome-ui-state'
 import {
   isFullAppWindowKind,
   type AppWindowEntry,
@@ -29,6 +29,7 @@ export type TrackedWindowState = {
   display: PersistedWindowDisplay | null
   maximized: boolean
   fullScreen: boolean
+  closingRecord: PersistedWindowRecord | null
   disposeListeners: () => void
   clearBoundsTimer: () => void
   refreshLiveBounds: () => void
@@ -71,10 +72,27 @@ export function disposeTrackedWindowMap(
   trackedByWebContentsId.clear()
 }
 
+function snapshotMainWindowRecord(tracked: TrackedWindowState): PersistedWindowRecord {
+  return {
+    windowKey: tracked.entry.windowKey,
+    kind: 'main',
+    bounds: tracked.bounds,
+    display: tracked.display,
+    ...(tracked.maximized ? { maximized: true } : {}),
+    ...(tracked.fullScreen ? { fullScreen: true } : {})
+  }
+}
+
+/** Capture a main window's last valid record before closing so closing with X preserves placement. */
+export function buildClosedMainWindowRecord(tracked: TrackedWindowState): PersistedWindowRecord {
+  return tracked.closingRecord ?? snapshotMainWindowRecord(tracked)
+}
+
 /** Build the deduplicated persisted record list from live tracked full windows. */
 export function buildWindowListSnapshot(
   trackedWindows: Iterable<TrackedWindowState>,
-  metadataByKey: ReadonlyMap<string, WindowListMetadata>
+  metadataByKey: ReadonlyMap<string, WindowListMetadata>,
+  lastClosedMain?: PersistedWindowRecord | null
 ): PersistedWindowRecord[] {
   const byKey = new Map<string, PersistedWindowRecord>()
   for (const tracked of trackedWindows) {
@@ -98,7 +116,8 @@ export function buildWindowListSnapshot(
         : {})
     })
   }
-  return [...byKey.values()]
+  const live = [...byKey.values()]
+  return lastClosedMain && !byKey.has('main') ? [lastClosedMain, ...live] : live
 }
 
 export function safeReadWindowFlag(read: (() => boolean) | undefined): boolean {
@@ -150,6 +169,26 @@ export function readDisplayOfWindow(window: BrowserWindow): PersistedWindowDispl
   }
 }
 
+/** Keep the offset and size, limited so a smaller display still holds the window. */
+function moveBoundsToDisplay(
+  bounds: WindowRect,
+  from: WindowRect,
+  to: WindowRect,
+  kind: FullAppWindowKind
+): WindowRect {
+  // Restore drops bounds below the minimum size.
+  const { minWidth, minHeight } = minimumSizeForAppWindowKind(kind)
+  const width = Math.max(minWidth, Math.min(bounds.width, to.width))
+  const height = Math.max(minHeight, Math.min(bounds.height, to.height))
+  const limitOffset = (offset: number, room: number): number => Math.max(0, Math.min(offset, room))
+  return {
+    x: to.x + limitOffset(bounds.x - from.x, to.width - width),
+    y: to.y + limitOffset(bounds.y - from.y, to.height - height),
+    width,
+    height
+  }
+}
+
 /** Attach debounced bounds/state listeners for one live full window. */
 export function createTrackedWindowState(options: {
   entry: TrackedWindowEntry
@@ -193,6 +232,7 @@ export function createTrackedWindowState(options: {
     display: initialDisplay,
     maximized,
     fullScreen,
+    closingRecord: null,
     clearBoundsTimer,
     refreshLiveBounds: () => {
       if (
@@ -218,6 +258,7 @@ export function createTrackedWindowState(options: {
       window.off('unmaximize', onUnmaximize)
       window.off('enter-full-screen', onEnterFullScreen)
       window.off('leave-full-screen', onLeaveFullScreen)
+      window.off('close', onClose)
     }
   }
 
@@ -253,6 +294,22 @@ export function createTrackedWindowState(options: {
       return
     }
     tracked.maximized = true
+    // A move debounced just before maximizing never lands; macOS getNormalBounds() can be stale here.
+    const display = readDisplayOfWindow(window)
+    if (
+      tracked.bounds &&
+      tracked.display?.bounds &&
+      display?.bounds &&
+      display.id !== tracked.display.id
+    ) {
+      tracked.bounds = moveBoundsToDisplay(
+        tracked.bounds,
+        tracked.display.bounds,
+        display.bounds,
+        kind
+      )
+      tracked.display = display
+    }
     onChanged()
   }
 
@@ -286,12 +343,21 @@ export function createTrackedWindowState(options: {
     onChanged()
   }
 
+  const onClose = (): void => {
+    if (entry.kind !== 'main' || isFrozen() || window.isDestroyed()) {
+      return
+    }
+    tracked.refreshLiveBounds()
+    tracked.closingRecord = snapshotMainWindowRecord(tracked)
+  }
+
   window.on('move', onBoundsChanged)
   window.on('resize', onBoundsChanged)
   window.on('maximize', onMaximize)
   window.on('unmaximize', onUnmaximize)
   window.on('enter-full-screen', onEnterFullScreen)
   window.on('leave-full-screen', onLeaveFullScreen)
+  window.on('close', onClose)
 
   return tracked
 }

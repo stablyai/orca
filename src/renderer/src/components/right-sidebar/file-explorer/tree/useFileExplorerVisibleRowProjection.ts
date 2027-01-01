@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isDotfileRelativePath } from './file-explorer-entries'
+import { isDotfileRelativePath } from '#shared/file-access/cross-platform-path'
 import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import {
   createFileExplorerRowProjectionFromParts,
   type VisibleExplorerRow,
   type FileExplorerRowProjection
 } from './file-explorer-row-projection'
-import {
-  buildIgnoredSet,
-  isPathIgnored
-} from '../../../../../../shared/git/status/git-path-decoration'
+import { buildIgnoredSet, isPathIgnored } from '#shared/git/status/git-path-decoration'
 import {
   relativePathListsEqual,
   useFileExplorerIgnoredPaths

@@ -5,8 +5,8 @@ import {
   AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY,
   AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
   AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY
-} from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { StructuredAgentSessionStagedTargetSelection } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { StructuredAgentSessionStagedTargetSelection } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import {
   structuredAgentSessionHostSupport,
   type StructuredAgentSessionHostSupport
@@ -57,6 +57,7 @@ describe('useMobileStructuredHarnessSwitch', () => {
 
   function Harness(props: HookProps) {
     current = useMobileStructuredHarnessSwitch({
+      client: null,
       sessionKey: props.sessionKey ?? 'session-key-1',
       sessionId: props.sessionId ?? 'session-1',
       composerScopeKey: DRAFT_SCOPE,
@@ -65,7 +66,8 @@ describe('useMobileStructuredHarnessSwitch', () => {
       connected: props.connected ?? true,
       hostSupport: props.hostSupport === undefined ? V1_HOST : props.hostSupport,
       stagedTargetSelection: props.stagedTargetSelection,
-      mutate: props.mutate ?? noopMutate
+      mutate: props.mutate ?? noopMutate,
+      onSendError: () => {}
     })
     return null
   }

@@ -49,7 +49,7 @@ Use `--precheck <command>` to run a shell command only before scheduled runs. Ex
 orca automations create \
   --name "PR review" \
   --trigger hourly \
-  --precheck "gh pr list --json number -q .[0].number" \
+  --precheck "gh pr list --search review-requested:@me --limit 1 --json number --jq first//error" \
   --prompt "Review requested PRs" \
   --provider codex \
   --repo my-repo \
@@ -82,7 +82,7 @@ Use `--project-host-setup <id>` when you already have a setup id. Optional `--so
 
 The desktop **Automations** page loads schedules from this computer and supported connected Orca hosts into one table. The **Host** column shows where each automation is stored and scheduled; use **Filters → Host** to show one or more hosts, or return to **All hosts**.
 
-When you create an automation in the desktop UI, **Create on** chooses its host before you choose a project. The project picker then shows projects available on that destination. Connected hosts that need a newer Orca server stay visible but disabled, with an **Update server** message, instead of disappearing from the picker.
+When you create an automation in the desktop UI, the **Host** field chooses its host before you choose a project. The project picker then shows projects available on that destination. Connected hosts that need a newer Orca server stay visible but disabled, with an **Update server** message, instead of disappearing from the picker.
 
 ## Missed-run grace
 

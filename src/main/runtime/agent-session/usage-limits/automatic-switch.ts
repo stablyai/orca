@@ -1,10 +1,14 @@
+import { clearDisabledTerminalSwitches } from '../../terminal/recovery/terminal-limit-availability'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { continuesAfterUsageLimit } from '#shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import type { AutomaticAccountSwitchProvider } from '#shared/settings/host-owned-settings'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
+import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { createUnsentTextPaneMover } from '../../session-lifecycle/projection/unsent-text-pane-mover'
 import type { AgentUsageLimitsDeps } from '../agent-usage-limits-contract'
+import { tellPaneHeld } from './held-pane-notice'
 import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
@@ -22,7 +26,11 @@ export type AutomaticSwitch = ReturnType<typeof createAutomaticSwitch>
 
 /** Everything that moves work off an account at its limit: each provider's adapter, the pane mover,
  *  and what is known of the accounts and their cooldowns. */
-export function createAutomaticSwitch(deps: AgentUsageLimitsDeps, moves: AccountPaneMoves) {
+export function createAutomaticSwitch(
+  deps: AgentUsageLimitsDeps,
+  moves: AccountPaneMoves,
+  onDisabled: (provider?: AutomaticSwitchProvider) => void
+) {
   const { host, chatHost, commands } = deps
   const settings = (): AccountSwitchSettings => host.requireStore().getSettings()
   const agyHost = watchAgyHost()
@@ -51,9 +59,10 @@ export function createAutomaticSwitch(deps: AgentUsageLimitsDeps, moves: Account
     ) {
       moves.claude.selectionEpoch += 1
     }
-    if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
-      paneMover.clearHolderSnapshots()
-    }
+    clearDisabledTerminalSwitches(updates, (provider) => {
+      onDisabled(provider)
+      paneMover.clearHolderSnapshots(provider)
+    })
   })
   const adapters = createHostAutomaticSwitchAdapters({
     settings,
@@ -68,7 +77,9 @@ export function createAutomaticSwitch(deps: AgentUsageLimitsDeps, moves: Account
       chatHost.structuredAgentLaunchEnv(provider, value),
     launchHome: (record) => chatHost.structuredAccountHomes.resolveForRecord(record, 'identity'),
     hostLaunchHome: (provider) => chatHost.structuredAccountHomes.resolve(provider, 'read'),
+    // A moved project's chat has no row, or one whose drive letter was reused.
     resolveWorkspacePath: async (id) =>
+      wslMovedChatFolder(host.store, id) ??
       (await commands.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
     requireStore: () => host.requireStore(),
     onAntigravityAccountSwitched: (change) => moves.antigravity.move(change),
@@ -85,14 +96,15 @@ export function createAutomaticSwitch(deps: AgentUsageLimitsDeps, moves: Account
 }
 
 function createPaneMover(
-  { window, agents, input, recovery, restarts }: AgentUsageLimitsDeps,
+  { window, events, agents, input, recovery, restarts, records }: AgentUsageLimitsDeps,
   settings: () => AccountSwitchSettings
 ) {
-  return createUnsentTextPaneMover(input, () => window.notifier, {
+  return createUnsentTextPaneMover(input, (...held) => tellPaneHeld({ window, events }, ...held), {
+    readTypedInputRevision: (ptyId) => records.terminalRunFacts.readTypedInputRevision(ptyId),
     paneRestartDispatchId: (paneKey) => recovery.paneRestartDispatchId(paneKey),
     capturePaneRestartWorker: (pane) => recovery.capturePaneRestartWorker(pane),
-    isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
-    continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
+    isSwitchingEnabled: (provider) => isAutomaticSwitchingOn(settings(), provider),
+    continuesAfterUsageLimit: (provider) => continuesAfterUsageLimit(settings(), provider),
     phaseOf: (paneKey) => agents.agentTransitions.phaseOf(paneKey),
     restartRefusalBeforeStop: (pty) => restarts.paneRestartAdmission.refusalBeforeStop(pty),
     restartAgentPaneInPlace: (...restart) => restarts.restartAgentPaneInPlace(...restart)

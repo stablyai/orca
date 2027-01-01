@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   DAEMON_LIFECYCLE_SESSION_BUCKETS,
+  DAEMON_KEPT_REASONS,
   DAEMON_LIFECYCLE_TRANSITIONS,
   DAEMON_REPLACE_REASONS,
   DAEMON_RESPAWN_REFUSAL_REASONS,
@@ -129,6 +130,24 @@ export const daemonPtyCwdDenialCaptureSchema = lazyZodSchema(() =>
     .strict()
 )
 
+// One start of the macOS terminal daemon. A fork leaves its permissions tied to the app, not to the launchd job.
+export const macDaemonStartSchema = lazyZodSchema(() =>
+  z
+    .object({
+      outcome: z.enum(['launchd', 'fork', 'handover_declined']),
+      // Why launchd was not used; absent for `launchd`.
+      reason: z.enum(FORK_FALLBACK_VALUES).optional(),
+      runtime: z.enum(['node', 'bun', 'node_after_bun']),
+      // Whether Node's checked copy was there before the start; absent when only Bun ran.
+      node_copy: z.enum(['ready', 'made', 'unfinished']).optional(),
+      // Absent when the previous start's version is unknown.
+      first_after_update: z.boolean().optional(),
+      duration_ms: z.number().int().nonnegative(),
+      sample_rate: z.literal(0.1).optional()
+    })
+    .strict()
+)
+
 // Count notice exposure/action/restart outcome against daemon_pty_cwd_denied incidence (STA-7948).
 export const daemonFolderAccessNoticeSchema = lazyZodSchema(() =>
   z
@@ -173,6 +192,12 @@ export const daemonLifecycleSchema = lazyZodSchema(() =>
       .object({
         transition: z.literal(DAEMON_LIFECYCLE_TRANSITIONS[2]),
         reason: z.enum(DAEMON_RESPAWN_REFUSAL_REASONS)
+      })
+      .strict(),
+    z
+      .object({
+        transition: z.literal(DAEMON_LIFECYCLE_TRANSITIONS[3]),
+        reason: z.enum(DAEMON_KEPT_REASONS)
       })
       .strict()
   ])

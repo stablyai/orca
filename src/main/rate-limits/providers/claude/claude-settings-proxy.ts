@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   buildConfiguredProxyEnv,
   buildLaunchProxyEnv,
@@ -10,9 +10,9 @@ import {
   normalizeProxyUrl,
   withDefaultHttpProxyScheme,
   type NetworkProxySettings
-} from '../../../../shared/network/network-proxy'
-import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+} from '#shared/network/network-proxy'
+import { resolveTuiAgentLaunchEnv } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { claudeManagedSettingsFile } from '../../../claude/configuration/claude-managed-settings-file'
 
 const settingsSchema = lazyZodSchema(() =>
@@ -27,7 +27,7 @@ const CLAUDE_PROXY_ENV_KEYS = new Set<string>([...CLAUDE_PROXY_KEYS, 'no_proxy',
 
 type Env = Record<string, string | undefined>
 
-export type ClaudeSettingsFile = { env: Record<string, string>; apiKeyHelper?: unknown }
+type ClaudeSettingsFile = { env: Record<string, string>; apiKeyHelper?: unknown }
 
 export type ClaudeUsageProxySettings = NetworkProxySettings & {
   agentDefaultEnv?: GlobalSettings['agentDefaultEnv']

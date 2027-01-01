@@ -1,6 +1,6 @@
 // SourceBuffer update waiting, buffered range queries, and keyframe-aligned proactive/quota eviction.
 
-import type { Mp4Segment } from '../../../../src/shared/file-preview/mp4/mp4-movie-parser'
+import type { Mp4Segment } from '#shared/file-preview/mp4/mp4-movie-parser'
 import {
   findFirstSegmentEndingAfter,
   findPlayheadSegmentIndex,

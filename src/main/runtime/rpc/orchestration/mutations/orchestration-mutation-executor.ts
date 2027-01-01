@@ -1,7 +1,7 @@
 import {
   isDurableMutation,
   isTerminalPromptMutation
-} from '../../../../../shared/orchestration/orchestration-rpc-contract'
+} from '#shared/orchestration/orchestration-rpc-contract'
 import {
   beginAtomicWorkerReceipt,
   openMutationReceiptAccess
@@ -110,9 +110,14 @@ export class OrchestrationMutationExecutor {
           return await invoke()
         }
         // A slept agent resumes in place first, so the prompt binds to its woken process.
-        await this.runtime.wakeSleptAgentHandle((params as { terminal: string }).terminal, {})
+        await this.runtime.parts.resume.wakeSleptAgentHandle(
+          (params as { terminal: string }).terminal,
+          {}
+        )
         newPromptBindingHash = hashCanonical(
-          this.runtime.getTerminalPromptRequestBinding((params as { terminal: string }).terminal)
+          this.runtime.parts.input.getTerminalPromptRequestBinding(
+            (params as { terminal: string }).terminal
+          )
         )
       } catch (error) {
         // Nothing before the receipt begins can reach the terminal.
@@ -303,7 +308,7 @@ export class OrchestrationMutationExecutor {
   }
 
   getLocalAuthenticatedCallerFingerprint(): string {
-    const { mutationReceipts } = this.runtime.getOrchestrationDbForReceipts()
+    const { mutationReceipts } = this.runtime.parts.orchestration.getOrchestrationDbForReceipts()
     return mutationReceipts.getOrCreateLocalMutationCallerFingerprint()
   }
 }

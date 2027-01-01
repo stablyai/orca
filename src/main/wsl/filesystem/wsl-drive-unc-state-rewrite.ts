@@ -3,21 +3,21 @@
  * that can name one is re-keyed by wsl-drive-unc-identity-rewrite.ts, and the projects switch to
  * Git for Windows with their terminals still in the distro. Pure; the caller writes the result.
  */
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { LocalWindowsRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { LocalWindowsRuntimePreference } from '#shared/execution-host/project-runtime-preference'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { wslMoveDriveLetterOf } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drives'
 import {
   isLocalFolderWorkspace,
   isLocalRepo,
   isOtherHostsRepoId
 } from './wsl-drive-unc-project-scope'
-import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
+import { wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
 import { windowsDrivePathMap } from './rekey-path-map'
 import { collectRewriteRoots, rekeySavedState, type SavedStateRekey } from './saved-state-rekey'
 
-export type WslDriveUncStateScope = {
+type WslDriveUncStateScope = {
   distro: string
   repoIds: readonly string[]
   folderWorkspaceIds: readonly string[]
@@ -63,7 +63,7 @@ export function wslDriveUncRewriteRoots(
  * The projects of the converted repos run Orca's Git on Windows. Terminals stay where they ran:
  * a project inferred its distro from the UNC path, which the drive path no longer carries.
  */
-function withWindowsGit(
+export function withWindowsGit(
   projects: Project[],
   repos: readonly Repo[],
   repoIds: ReadonlySet<string>,

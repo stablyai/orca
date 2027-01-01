@@ -1,4 +1,5 @@
 import { focusOpenedBrowserLink } from './browser-link-focus'
+import { reopenFilePreview } from './reopen-file-preview'
 import { releaseBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import { createBrowserLinkHostMatcher } from './browser-link-owner'
 import { useAppStore } from '@/store/index'
@@ -23,7 +24,7 @@ import { captureBrowserLinkReveal } from './browser-link-reveal'
 import type { AppState } from '@/store/types'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
 
-export class BrowserLinkPlacementRefused extends Error {}
+class BrowserLinkPlacementRefused extends Error {}
 
 export function browserLinkCommitIsValid(
   state: AppState,
@@ -182,6 +183,13 @@ export async function openLocalBrowserLink(params: {
       })
     ) {
       return { status: 'refused' }
+    }
+    if (
+      selection.match &&
+      destination.resource.kind !== 'website' &&
+      context.isCurrentRequest?.() !== false
+    ) {
+      reopenFilePreview(actual.browserPageId, destination.resource)
     }
     focusOpenedBrowserLink(actual)
     retainCreatedTab = true

@@ -1,4 +1,4 @@
-import { decodeWindowOwnershipPayload } from '../../../shared/window-ownership/window-claims'
+import { decodeWindowOwnershipPayload } from '#shared/window-ownership/window-claims'
 import type { ProviderAccountStatusBarVisibilitySource } from '../../providers/accounts/provider-account-services'
 import {
   focusedFullWindow,
@@ -11,7 +11,7 @@ import { appWindowList } from './app-window-list-coordinator'
 import type { WindowListUIStore } from './window-list-metadata'
 
 /** Main, project, and sidebar windows currently holding a bot claim render the status bar. */
-export function windowSupportsStatusBar(kind: AppWindowKind, payload?: unknown): boolean {
+function windowSupportsStatusBar(kind: AppWindowKind, payload?: unknown): boolean {
   if (kind === 'main' || kind === 'project') {
     return true
   }

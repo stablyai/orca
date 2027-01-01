@@ -1,12 +1,12 @@
 import type { HostAccountOptions } from '../operations/structured-agent-session-send-preparation'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult,
   AgentSessionSendResult
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import {
   STRUCTURED_AGENT_SESSION_START_WAIT_MS,
   type SendSettlementWaitOptions
@@ -53,7 +53,7 @@ export const STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER =
   'trusted-local:restart-continuation'
 
 type RestartResumeHostBindings = {
-  revealSession: StructuredAgentSessionRestartResumeSurfaces['revealSession']
+  reads: Pick<StructuredAgentSessionRestartResumeSurfaces, 'revealSession'>
   send: (
     caller: { callerKey: string },
     params: Parameters<StructuredAgentSessionRestartResumeSurfaces['send']>[0]
@@ -71,7 +71,7 @@ export function structuredAgentSessionRestartResumeSurfaces(
   signal?: AbortSignal
 ): Omit<StructuredAgentSessionRestartResumeSurfaces, 'readChildWork' | 'childWorkOpen'> {
   return {
-    revealSession: host.revealSession,
+    revealSession: host.reads.revealSession,
     send: (params) =>
       host.send({ callerKey: STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER }, params),
     // Bound every post-handover verdict wait independently so slow sibling handovers never extend it.

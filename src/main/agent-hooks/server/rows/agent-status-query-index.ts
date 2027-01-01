@@ -1,4 +1,5 @@
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
@@ -7,7 +8,7 @@ export function providerSessionIndexKey(
   session: AgentProviderSessionMetadata
 ): string {
   return JSON.stringify([
-    agent,
+    conversationAgentOf(agent),
     session.key,
     session.id,
     agent === 'pi' || agent === 'prime-agent' ? session.transcriptPath : null

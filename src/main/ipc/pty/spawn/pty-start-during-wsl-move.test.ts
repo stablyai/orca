@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WslMoveCutoverPhase } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveCutoverPhase } from '#shared/wsl-move/wsl-move-cutover'
 import { wslMoveCutoverFixture } from '../../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { removeUncommittedWslMoveCutover } from '../../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
@@ -15,18 +15,20 @@ import {
 } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves'
 import { loadWslMoveFence } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import {
   assertWorkspaceAcceptsNewPty,
   type PtyStartAdmission
 } from '../../../pty/host-env/spawn-cwd'
+import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
+import { WslBridgeOfflineError } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
 import { runPtySpawn } from './spawn-operation'
 
 const WORKTREE = 'repo-1::/home/dev/repo-1'
 const realProvider = getLocalPtyProvider()
-const spawn = vi.fn(async () => ({ id: 'pty-new' }))
+const spawn = vi.fn(async (_options: PtySpawnOptions) => ({ id: 'pty-new' }))
 let userDataPath: string
 let run: RunningWslMove
 
@@ -42,7 +44,9 @@ function undoMove(): void {
 /** `whilePreparing` runs between the start's first check and its shell. */
 function startTerminal(
   whilePreparing: () => void = () => {},
-  admit = () => assertWorkspaceAcceptsNewPty(undefined, WORKTREE)
+  admit: () => ReturnType<typeof assertWorkspaceAcceptsNewPty> = () =>
+    assertWorkspaceAcceptsNewPty(undefined, WORKTREE),
+  place: { worktreeId?: string; cwd?: string } = { worktreeId: WORKTREE }
 ) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a plain start reads only these.
   const deps = {
@@ -50,7 +54,7 @@ function startTerminal(
     resolvePtySpawnStartupCwd: () => '/',
     trustedTerminalHandleEnv: new Set()
   } as unknown as PtyRuntimeControllerDeps
-  const state = createRuntimePtySpawnState(deps, { cols: 80, rows: 24, worktreeId: WORKTREE })
+  const state = createRuntimePtySpawnState(deps, { cols: 80, rows: 24, ...place })
   let prepared = false
   return runPtySpawn({
     state,
@@ -123,6 +127,19 @@ describe.each([
   })
 })
 
+it('holds a terminal that has only a folder inside the project the move takes', async () => {
+  const cwd = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo-1\\src'
+  const started = startTerminal(
+    () => moveReaches('source-fenced'),
+    () => assertWorkspaceAcceptsNewPty(undefined, undefined, undefined, cwd),
+    { cwd }
+  )
+  await turns()
+  expect(spawn).not.toHaveBeenCalled()
+  undoMove()
+  expect((await started).result.id).toBe('pty-new')
+})
+
 it('reattaches a live session at once while the move runs', async () => {
   let looks = 0
   const started = startTerminal(
@@ -136,6 +153,18 @@ it('reattaches a live session at once while the move runs', async () => {
     }
   )
   expect((await started).result.id).toBe('pty-new')
+})
+
+it('opens no new shell when an offline project’s session ends after the check', async () => {
+  spawn.mockImplementationOnce(async ({ attachOnly }) => {
+    if (attachOnly) {
+      throw new SessionNotFoundError('ended')
+    }
+    return { id: 'pty-new' }
+  })
+  const elseRefuse = new WslBridgeOfflineError('Ubuntu')
+  await expect(startTerminal(undefined, async () => ({ elseRefuse }))).rejects.toBe(elseRefuse)
+  expect(spawn).toHaveBeenCalledOnce()
 })
 
 it('refuses at once a start held by a move no run here will end', async () => {

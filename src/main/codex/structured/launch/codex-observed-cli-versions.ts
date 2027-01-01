@@ -1,15 +1,15 @@
 import { resolve } from 'node:path'
-import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   codexFreshnessScopeKey,
   parseCodexInitializeVersion,
   type CodexFreshnessScopeInput
 } from './codex-cli-freshness-probes'
 
-export type ObservedCliVersion = { readonly version: string; readonly sequence: number }
+type ObservedCliVersion = { readonly version: string; readonly sequence: number }
 
-export type ObserveCliVersionEffect =
+type ObserveCliVersionEffect =
   | { readonly kind: 'none' }
   | { readonly kind: 'clear-all' }
   | { readonly kind: 'invalidate-cwd'; readonly scopeKey: string; readonly cwd: string }

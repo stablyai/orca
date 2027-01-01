@@ -1,10 +1,10 @@
-import { readRuntimeRpcStagedReply } from '../../../../src/shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
-import type { RuntimeRpcResponse } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { readRuntimeRpcStagedReply } from '#shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
   RUNTIME_RPC_REPLY_STAGED_CODE,
   type RuntimeRpcStagedReplyPart
-} from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+} from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import type { RpcFailure, RpcResponse } from './rpc-wire-types'
 import type { SendRequestOptions, UnvalidatedRpcRequestPort } from './unvalidated-rpc-request-port'
 

@@ -1,16 +1,14 @@
 import { basename, isAbsolute, join } from 'node:path'
 import { existsSync, accessSync, statSync, chmodSync, constants as fsConstants } from 'node:fs'
 import type * as pty from 'node-pty'
-import {
-  nodePtyNativeBuildEntryDir,
-  usesNodePtySpawnHelper
-} from '../../orcad/native-runtime/node-pty-spawn-helper'
-import { TERMINAL_SPAWN_ISSUE_REQUEST } from '../../../shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { nodePtyNativeBuildEntryDir, usesNodePtySpawnHelper } from '../../pty/node-pty-spawn-helper'
+import { TERMINAL_SPAWN_ISSUE_REQUEST } from '#shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttribution
 } from '../shell-launch/macos/tcc-login-shell'
+import { windowsAttemptEnv } from '../shell-launch/windows/shell-fallback-chain'
 import { formatLocalPtyEnvironmentDiag } from '../working-directory/validation'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 
@@ -24,7 +22,12 @@ function toUnpackedAsarPath(candidate: string): string {
     .replace(/node_modules\.asar([/\\])/, 'node_modules.asar.unpacked$1')
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 export function getNodePtySpawnHelperCandidates(): string[] {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    throw new Error('node-pty is not part of Bun AOT builds')
+  }
   const unixTerminalPath = require.resolve('node-pty/lib/unixTerminal.js')
   const packageRoot =
     basename(unixTerminalPath) === 'unixTerminal.js'
@@ -103,6 +106,8 @@ export type WindowsShellSpawnAttempt = {
   effectiveCwd: string
   validationCwd: string
   startupCommandDeliveredInShellArgs: boolean
+  /** Extra variables shellArgs reads; add them to this shell's spawn only. */
+  spawnEnv?: Record<string, string>
 }
 
 export type ShellSpawnParams = {
@@ -166,7 +171,7 @@ function spawnWindowsFallbackChain(
         cols,
         rows,
         cwd: attempt.effectiveCwd,
-        env
+        env: windowsAttemptEnv(env, attempt)
       })
       console.warn(
         `[pty] Primary shell "${params.shellPath}" failed (${primaryError}), fell back to "${attempt.shellPath}"`
@@ -230,7 +235,7 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
           cols,
           rows,
           cwd,
-          env,
+          env: windowsAttemptEnv(env, params.windowsFallbackAttempts?.[0]),
           ptySpawn
         }),
         shellPath,

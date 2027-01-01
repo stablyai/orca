@@ -1,4 +1,4 @@
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { patchLinearIssueCollectionCache } from './linear-cache'
 import { publishLinearIssuePatch } from './linear-issue-read-lifecycle'
@@ -34,7 +34,8 @@ export function createLinearInvalidationActions(
             // Why: unscoped invalidation must not touch other runtimes' scoped list keys.
             continue
           }
-          delete nextListCache[key]
+          // Expired, not deleted: the rows stay up, and get later edits, until the refetch lands.
+          nextListCache[key] = { ...nextListCache[key], fetchedAt: 0 }
           // The active owned read coalesces its settlement replacement.
           changed = true
         }

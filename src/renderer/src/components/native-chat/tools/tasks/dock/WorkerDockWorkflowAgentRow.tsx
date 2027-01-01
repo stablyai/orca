@@ -5,8 +5,8 @@ import {
   agentToolDisplayName,
   agentToolPreviewInput,
   formatAgentToolPreviewLine
-} from '../../../../../../../shared/agent-status/presentation/agent-tool-preview'
-import type { WorkflowRunAgent } from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
+} from '#shared/agent-status/presentation/agent-tool-preview'
+import type { WorkflowRunAgent } from '#shared/agent-status/presentation/workflow-run-view'
 import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { workflowAgentViewId } from '#shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { SubagentElapsed } from '../../../subagents/NativeChatSubagentRun'

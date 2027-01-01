@@ -6,7 +6,7 @@ type GitCommandRunner = (args: string[]) => Promise<{ stdout: string }>
 
 type RemoteTrackingRefExists = (remoteName: string, branchName: string) => Promise<boolean>
 
-export type ConfiguredBranchRemoteUpstream = {
+type ConfiguredBranchRemoteUpstream = {
   upstreamName: string
   remoteName: string
   branchName: string
@@ -82,7 +82,7 @@ async function readRemoteUrls(
   }
 }
 
-async function readLiveRemoteDefaultBranch(
+export async function readLiveRemoteDefaultBranch(
   runGit: GitCommandRunner,
   repository: string
 ): Promise<string | null> {

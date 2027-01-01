@@ -10,15 +10,15 @@ import { installedManagedAgentCommand } from '../../managed-agent-cli/managed-ag
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
-} from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { normalizeRuntimePathForLocalPlatform } from '../../../shared/file-access/cross-platform-path'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/shell/wsl/wsl-login-shell-command'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { errorMessage } from '#shared/errors/error-message'
 import { resolveWslExecutablePathAsync } from '../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
 import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
-import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 
 const CLI_TIMEOUT_MS = 60_000
 const WSL_CLI_TIMEOUT_MS = 120_000

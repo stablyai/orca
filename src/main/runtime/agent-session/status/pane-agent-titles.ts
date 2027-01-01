@@ -8,7 +8,7 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import { detectExplicitIdleStatusFromTitle } from '../../terminal/wait/terminal-wait-detection'
 
-type PaneTitles = Pick<TerminalRecords, 'leaves' | 'tabs'>
+type PaneTitles = Pick<TerminalRecords, 'leaves' | 'windowTabs'>
 
 /** Keeps a Claude management title on the record until a later title shows an agent's own status. */
 export function recordManagementTitle(
@@ -41,12 +41,15 @@ export function adoptedPtyIdleStatus(
   return title ? detectExplicitIdleStatusFromTitle(title) : null
 }
 
-function paneTitleOf({ leaves, tabs }: PaneTitles, pty: RuntimePtyWorktreeRecord): string | null {
+function paneTitleOf(
+  { leaves, windowTabs }: PaneTitles,
+  pty: RuntimePtyWorktreeRecord
+): string | null {
   for (const leaf of leaves.values()) {
     if (leaf.ptyId !== pty.ptyId) {
       continue
     }
-    const title = leaf.paneTitle ?? tabs.get(leaf.tabId)?.title
+    const title = leaf.paneTitle ?? windowTabs.get(leaf.tabId)?.title
     if (title) {
       return title
     }

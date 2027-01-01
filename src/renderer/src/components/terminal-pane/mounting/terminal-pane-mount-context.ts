@@ -14,7 +14,7 @@ import type { TerminalLinkActionContext } from '../links/terminal-link-action-re
 import type { resolveTerminalHttpLinkSourceOwner } from '../links/http/terminal-http-link-source-owner'
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
 
-export type TerminalPaneMountContext = {
+type TerminalPaneMountContext = {
   deps: UseTerminalPaneLifecycleDeps
   refs: TerminalPaneLifecycleRefs
   ptyDeps: PtyConnectionDeps
@@ -26,9 +26,7 @@ export type TerminalPaneMountContext = {
   terminalHomePath: string | null
   wslDistro: string | null
   linkDeps: LinkHandlerDeps
-  fileOpenLinkHint: string
   getPaneLinkCwd: (paneId: number) => string
-  getUrlOpenLinkHint: (paneId: number) => string
   getHttpLinkSourceOwnerForPane: (
     paneId: number
   ) => ReturnType<typeof resolveTerminalHttpLinkSourceOwner>

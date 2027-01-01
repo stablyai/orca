@@ -1,5 +1,6 @@
+import { createDraftOverlay } from '../../../store/status-transaction/draft-overlay'
 import { publishPresentationRecords } from './presentation-record-drafts'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   WebSessionTabsBatchContext,
   WebSessionTabsSnapshotApplyOptions,
@@ -56,7 +57,7 @@ export function applyWebSessionTabsSnapshots(
   changedAgentPaneKeys?: Set<string>,
   options?: WebSessionTabsSnapshotApplyOptions
 ): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> {
-  const nextState = { ...state }
+  const nextState = createDraftOverlay(state, {})
   const batchContext: WebSessionTabsBatchContext = {
     changedAgentPaneKeys,
     changedRecords: new Set(),
@@ -127,7 +128,7 @@ export function applyWebSessionTabsSnapshotOperations(
   operations: readonly DecidedWebSessionTabsSnapshotOperation[],
   changedAgentPaneKeys?: Set<string>
 ): WebSessionTabsSyncState | Partial<WebSessionTabsSyncState> {
-  const nextState = { ...state }
+  const nextState = createDraftOverlay(state, {})
   const batchContext: WebSessionTabsBatchContext = {
     changedAgentPaneKeys,
     changedRecords: new Set(),

@@ -22,7 +22,11 @@ afterEach(() => {
   read.mockClear()
 })
 
-function installFor(worktreesByRepoPath: Record<string, string[]>, announce = (_id: string) => {}) {
+function installFor(
+  worktreesByRepoPath: Record<string, string[]>,
+  announce = (_id: string) => {},
+  adminFingerprint: string | null = 'listed'
+) {
   const repos = Object.keys(worktreesByRepoPath).map((path): Repo => ({
     id: path,
     path,
@@ -52,7 +56,7 @@ function installFor(worktreesByRepoPath: Record<string, string[]>, announce = (_
           confirmedAt: 0,
           generation: 0,
           revision: 0,
-          adminFingerprint: 'listed',
+          adminFingerprint,
           startedBy: 'runtime',
           witness: undefined
         }
@@ -88,6 +92,18 @@ it('announces a change whose only signal came right after a check', async () => 
   await vi.advanceTimersByTimeAsync(1_000)
   expect(announced).toEqual([])
 
+  notifyWorktreeActivity('C:\\plain::C:\\plain')
+  await vi.advanceTimersByTimeAsync(10_000)
+  stop()
+
+  expect(announced).toEqual(['C:\\plain'])
+})
+
+it('announces one change when a head patch cleared the listed fingerprint', async () => {
+  const announced: string[] = []
+  const stop = installFor({ 'C:\\plain': ['C:\\plain'] }, (repoId) => announced.push(repoId), null)
+  notifyWorktreeActivity('C:\\plain::C:\\plain')
+  await vi.advanceTimersByTimeAsync(1_000)
   notifyWorktreeActivity('C:\\plain::C:\\plain')
   await vi.advanceTimersByTimeAsync(10_000)
   stop()

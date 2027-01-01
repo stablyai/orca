@@ -5,9 +5,9 @@ import {
   canonicalWorktreePath
 } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
-import { mapWithConcurrencyUntilFailure } from '../../../shared/concurrency/map-with-concurrency'
-import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { getPathOps } from './worktree-removal-home-guard'
 
 /** Matches the background removal fs concurrency, so identity checks never hold more than two native calls. */
@@ -123,7 +123,7 @@ function hasUnprovableSpelling(path: string): boolean {
 }
 
 /** Realpath of the nearest existing ancestor plus the missing tail, keeping the input namespace for I/O. */
-export async function resolveForIdentity(path: string, signal: AbortSignal): Promise<ResolvedPath> {
+async function resolveForIdentity(path: string, signal: AbortSignal): Promise<ResolvedPath> {
   const pathOps = getPathOps(path)
   const root = walkRoot(path)
   if (root === '') {
@@ -169,7 +169,7 @@ function isMissingPathError(error: unknown): boolean {
 }
 
 /** The root a parent walk must never climb above, including namespaced and UNC share roots. */
-export function walkRoot(path: string): string {
+function walkRoot(path: string): string {
   const namespacedUnc = /^\\\\\?\\UNC\\[^\\]+\\[^\\]+(?:\\|$)/i.exec(path)
   if (namespacedUnc) {
     return withTrailingBackslash(namespacedUnc[0])

@@ -18,7 +18,7 @@ describe('Claude Agent Teams leader auth', () => {
       })
     })
 
-    const launch = await runtime.claudeTeamLeads.prepareLeaderForHandle({
+    const launch = await runtime.parts.crew.claudeTeamLeads.prepareLeaderForHandle({
       handle: 'term-1',
       baseEnv: { CLAUDE_CODE_OAUTH_TOKEN: 'account-a', ANTHROPIC_AUTH_TOKEN: 'gateway' },
       prepareAuth: true
@@ -27,5 +27,40 @@ describe('Claude Agent Teams leader auth', () => {
     expect(launch.envToDelete).toEqual(['CLAUDE_CODE_OAUTH_TOKEN'])
     expect(launch.env).toMatchObject({ CLAUDE_CONFIG_DIR: '/homes/b' })
     expect(launch.env).not.toHaveProperty('CLAUDE_CODE_OAUTH_TOKEN')
+  })
+
+  it("starts on the account the pane's own claude command would use", async () => {
+    const accountEnv = (paneEnv: Record<string, string>, account: string | null) => {
+      const runtime = new OrcaRuntimeService(null, undefined, {
+        prepareClaudeAuth: async () => ({
+          configDir: account ?? '/home/me/.claude',
+          provenance: account ? 'profile:b' : 'system',
+          envPatch: account ? { CLAUDE_CONFIG_DIR: account } : {}
+        })
+      })
+      return runtime.parts.crew.claudeTeamLeads
+        .prepareLeaderForHandle({ handle: 'term-1', baseEnv: paneEnv, prepareAuth: true })
+        .then(({ env, envToDelete }) => {
+          const started: Record<string, string> = { ...paneEnv }
+          envToDelete.forEach((key) => delete started[key])
+          return { ...started, ...env }.CLAUDE_CONFIG_DIR
+        })
+    }
+    const openedWithA = {
+      CLAUDE_CONFIG_DIR: '/homes/a',
+      ORCA_CLAUDE_INJECTED_CONFIG_DIR: '/homes/a'
+    }
+    const ownFolder = { ...openedWithA, ORCA_CLAUDE_USER_CONFIG_DIR: '/mine' }
+
+    expect(await accountEnv(openedWithA, '/homes/b')).toBe('/homes/b')
+    expect(await accountEnv(openedWithA, null)).toBeUndefined()
+    expect(await accountEnv(ownFolder, null)).toBe('/mine')
+    expect(await accountEnv({ ...ownFolder, CLAUDE_CONFIG_DIR: '/mine/' }, null)).toBe('/mine')
+    expect(await accountEnv({ ...ownFolder, CLAUDE_CONFIG_DIR: '/mine/' }, '/homes/b')).toBe(
+      '/homes/b'
+    )
+    expect(await accountEnv({ ...openedWithA, CLAUDE_CONFIG_DIR: '/pane' }, '/homes/b')).toBe(
+      '/pane'
+    )
   })
 })
