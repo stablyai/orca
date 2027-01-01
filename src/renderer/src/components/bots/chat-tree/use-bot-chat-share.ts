@@ -60,22 +60,12 @@ export function useBotChatSharePeople(
   return people.length > 0 ? people : null
 }
 
-/** The ticks of one open menu, and how to change them. */
-export function useBotChatShare(
-  bot: Bot,
-  chat: BotChatTreeChat,
-  people: readonly BotChatSharePerson[]
-): { share: ChatShare; toggleEveryone: () => void; toggle: (accountId: string) => void } {
+const pickKey = (bot: Bot, chat: BotChatTreeChat): string => `${botRefKey(bot)}:${chat.chatId}`
+
+/** Saves whom a chat is shared with; nobody stops it. */
+export function useSaveChatShare(bot: Bot, chat: BotChatTreeChat): (next: ChatShare) => void {
   const t = useTranslate()
-  const key = `${botRefKey(bot)}:${chat.chatId}`
-  const picked = useSyncExternalStore(subscribeToChatSharePicks, () =>
-    chatSharePick(key, chat.sharedWith)
-  )
-  const share = picked ?? {
-    everyone: chat.sharedWith?.everyone === true,
-    accountIds: chat.sharedWith?.people.map(({ accountId }) => accountId) ?? []
-  }
-  const save = (next: ChatShare): void => {
+  return (next) => {
     const send = () =>
       callBotRpc(bot, 'bots.chats.share', {
         botId: bot.id,
@@ -83,10 +73,27 @@ export function useBotChatShare(
         everyone: next.everyone,
         accountIds: [...next.accountIds]
       })
-    sendChatSharePick(key, next, send, chat.sharedWith).catch((error: unknown) => {
+    sendChatSharePick(pickKey(bot, chat), next, send, chat.sharedWith).catch((error: unknown) => {
       console.error('[bots] could not share a chat:', error)
       toast.error(t('bots.chatShare.failed', "Couldn't change who this chat is shared with"))
     })
+  }
+}
+
+/** The ticks of one open menu, and how to change them. */
+export function useBotChatShare(
+  bot: Bot,
+  chat: BotChatTreeChat,
+  people: readonly BotChatSharePerson[]
+): { share: ChatShare; toggleEveryone: () => void; toggle: (accountId: string) => void } {
+  const key = pickKey(bot, chat)
+  const save = useSaveChatShare(bot, chat)
+  const picked = useSyncExternalStore(subscribeToChatSharePicks, () =>
+    chatSharePick(key, chat.sharedWith)
+  )
+  const share = picked ?? {
+    everyone: chat.sharedWith?.everyone === true,
+    accountIds: chat.sharedWith?.people.map(({ accountId }) => accountId) ?? []
   }
   return {
     share,
