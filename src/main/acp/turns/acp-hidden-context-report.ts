@@ -11,7 +11,7 @@ const OUTPUT_UPDATES = new Set<SessionUpdate['sessionUpdate'] | undefined>([
   'plan'
 ])
 
-type HeldText = { text: string; deliver: () => void }
+type HeldText = { text: string; deliver: () => void; restored?: AcpContextReportCommand }
 
 /** The reply is the text right before the command's answer. Text is held until the next output
  *  or an answer tells which it was, so other output is never lost and no wording leaks. */
@@ -64,23 +64,27 @@ export class AcpHiddenContextReport {
       update?.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text'
         ? update.content.text
         : undefined
-    if (!this.asking && text !== undefined && typed !== 'live' && command?.read(text)) {
+    if (!this.asking) {
       // A kept agent can replay an automatic report just before the typed one.
-      // The manual prompt's answer releases only the last complete report.
-      if (typed === 'restored') {
-        this.held = { text, deliver }
+      // Keep the reader through command updates and pass echoes through until the prompt settles.
+      const reader = this.held?.restored ?? command
+      if (typed === 'live' || text === undefined || !reader?.read(text)) {
+        return false
+      }
+      if (typed === 'restored' || this.held?.restored) {
+        this.held = { text, deliver, restored: reader }
       }
       return true
     }
     this.release()
-    if (!this.asking || text === undefined) {
+    if (text === undefined) {
       return false
     }
     this.held = { text, deliver }
     return true
   }
 
-  /** Shows held text that was not the reply: other output, or another prompt's answer, came next. */
+  /** Releases other output during a live query, or the last complete report for a restored prompt. */
   release(): void {
     const { held } = this
     this.held = null
