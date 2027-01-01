@@ -78,9 +78,11 @@ function workLine(names?: BotOwnNames): string {
           ? `as ${itself} `
           : who === 'stopped'
             ? '(its sign-in no longer works) '
-            : who.stopped
-              ? `(the sign-in of ${who.account} no longer works) `
-              : `as ${who.account} `
+            : who === 'none'
+              ? '(you are not able to work there on this computer yet) '
+              : who.stopped
+                ? `(the sign-in of ${who.account} no longer works) `
+                : `as ${who.account} `
   const linear =
     names?.linear === 'bot'
       ? `\`${LINEAR_OWN_NAME_COMMANDS}\`, nothing else`

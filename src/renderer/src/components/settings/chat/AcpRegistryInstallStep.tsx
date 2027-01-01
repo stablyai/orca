@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   formatAcpRegistryLaunchPreview,
   preferredAcpRegistryDistribution,
@@ -18,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { DialogError } from '@/components/ui/dialog-parts'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { installAcpRegistryAgent } from '@/runtime/native-chat/agent-catalogs/acp-registry-client'
 import { AcpRegistryAgentMark } from './AcpRegistryAgentMark'
@@ -119,6 +121,7 @@ export function AcpRegistryInstallStep({
   const [envText, setEnvText] = useState(() => defaultEnvForDistribution(entry, initialDist))
   const [installing, setInstalling] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const mountedRef = useMountedRef()
 
   const dirty = envText !== defaultEnvForDistribution(entry, distribution)
   useEffect(() => {
@@ -162,13 +165,15 @@ export function AcpRegistryInstallStep({
     })
       .then((result) => onInstalled(result.agent))
       .catch((installError: unknown) => {
-        setError(
-          installError instanceof Error
-            ? installError.message
-            : t('settings.chat.acpRegistry.addFailed', 'Could not add {{name}}.', {
-                name: entry.name
-              })
-        )
+        const failed = t('settings.chat.acpRegistry.addFailed', 'Could not add {{name}}.', {
+          name: entry.name
+        })
+        const reason = installError instanceof Error ? installError.message : undefined
+        if (mountedRef.current) {
+          setError(reason ?? failed)
+        } else {
+          toast.error(failed, { description: reason })
+        }
       })
       .finally(() => {
         setInstalling(false)
