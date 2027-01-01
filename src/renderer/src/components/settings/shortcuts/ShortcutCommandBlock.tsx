@@ -85,6 +85,8 @@ export function ShortcutCommandBlock({
   const isRecording = !clearOnly && recordingBindingIndex !== null
   const showAppendSlot = isRecording && recordingBindingIndex >= effective.length
   const isDigitIndex = isDigitIndexActionId(item.id)
+  // Double taps match as app keys even in a terminal, so an exception does not control them.
+  const hasNonDoubleTapBinding = effective.some((binding) => !isDoubleTapBinding(binding))
   const canEnable = isDisabled && previousBindings.length > 0
   const canAppend = !clearOnly && hasBinding && !showAppendSlot
   const canDisable = !clearOnly && hasBinding
@@ -253,8 +255,8 @@ export function ShortcutCommandBlock({
         </div>
 
         {showTerminalException &&
-        hasBinding &&
         !clearOnly &&
+        hasNonDoubleTapBinding &&
         isKeybindingPotentialTerminalConflict(item) ? (
           <label className="flex w-fit cursor-pointer items-center gap-1.5 ps-2 text-2xs leading-4 text-muted-foreground">
             <Checkbox
