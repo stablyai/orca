@@ -19,6 +19,8 @@ export type LaunchEvidence =
       readonly incarnationId: PtyIncarnationId | null
       /** The launch command's own exit status; absent when main can't tell. */
       readonly exitCode?: number
+      /** Another command has finished since, so an agent may have run again and the last output is not the launch's. */
+      readonly laterCommandFinished?: true
     }
   | {
       readonly kind: 'held'
@@ -162,7 +164,7 @@ export function recordLaunchExitCode(
     return
   }
   if (before.kind === 'gone') {
-    pty.launchEvidence = { ...gone, exitCode: before.exitCode }
+    pty.launchEvidence = { ...gone, exitCode: before.exitCode, laterCommandFinished: true }
   } else if (
     // A mark with no command before it is a first prompt's.
     commandStartSeen &&

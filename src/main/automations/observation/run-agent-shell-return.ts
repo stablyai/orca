@@ -51,48 +51,45 @@ export async function readRunAgentShellReturn(
   }
   const reportsStatus =
     normalizeAgentHookWriteTarget(agent) && isAgentStatusHooksEnabledForAgent(settings, agent)
-  const evidence = pty.launchEvidence
-  const exitCode = evidence?.kind === 'gone' ? evidence.exitCode : undefined
+  const evidence = pty.launchEvidence?.kind === 'gone' ? pty.launchEvidence : undefined
+  const exitCode = evidence?.exitCode
   if (exitCode === undefined || isUserQuitExitStatus(exitCode)) {
     return reportsStatus ? 'quit' : null
   }
   // Finished work can exit 1 too; only the shell's own statuses prove a command it could not run or saw killed.
-  if (!reportsStatus && (exitCode < 126 || exitCode === 128 || exitCode > 159)) {
+  const provesDeath = exitCode >= 126 && exitCode <= 159 && exitCode !== 128
+  // No hook tells a hand-restarted agent from the one that died.
+  if (!reportsStatus && (!provesDeath || evidence?.laterCommandFinished)) {
     return null
   }
   // With no process on record, an agent stopped by Ctrl-Z or under a nested shell looks like a crash.
   return (await agents.confirmTerminalShellAlone(ptyId)) ? 'failed' : null
 }
 
+const SHELL_REFUSAL =
+  /not found|no such file|unknown command|permission denied|cannot execute|is not recognized as (?:the|a) name of a cmdlet/i
+
 /** The line where the shell refused the run's launch command; null once another command has run since. */
 export function readRefusedLaunchLine(
   runtime: OrcaRuntimeService,
   run: AutomationRun,
-  command: string | null
+  command: string
 ): string | null {
   const { output, records } = runtime.parts
-  const ptyId = run.terminalPtyId
-  const evidence = ptyId ? records.ptysById.get(ptyId)?.launchEvidence : undefined
-  const exitCode = evidence?.kind === 'gone' ? evidence.exitCode : undefined
-  const recent = ptyId ? output.readRecentTerminalOutput(ptyId) : undefined
-  const lastFinish = recent?.slice(recent.lastIndexOf('\x1b]133;D;'))
-  if (
-    !command ||
-    !recent ||
-    !exitCode ||
-    Number.parseInt(lastFinish?.slice(8) ?? '') !== exitCode
-  ) {
+  const evidence = records.ptysById.get(run.terminalPtyId ?? '')?.launchEvidence
+  if (evidence?.kind !== 'gone' || evidence.laterCommandFinished) {
     return null
   }
-  const shellRefused = exitCode === 126 || exitCode === 127
+  const { exitCode } = evidence
+  // PowerShell exits 1 for a command it cannot find.
+  const neverRan =
+    exitCode === 126 || exitCode === 127 || (exitCode === 1 && process.platform === 'win32')
+  const printed = readLaunchCommandOutput(
+    output.readRecentTerminalOutput(run.terminalPtyId ?? '') ?? ''
+  )
   return (
-    readLaunchCommandOutput(recent)
-      .split('\n')
-      .find(
-        (line) =>
-          line.includes(command) &&
-          // PowerShell exits 1 for a missing command, as an agent that ran can.
-          (shellRefused || /is not recognized as (?:the|a) name of a cmdlet/i.test(line))
-      ) ?? null
+    (neverRan &&
+      printed.split('\n').find((line) => line.includes(command) && SHELL_REFUSAL.test(line))) ||
+    null
   )
 }

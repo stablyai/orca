@@ -225,55 +225,65 @@ it('never fails a healthy run whose terminal is back at its shell', async () => 
   })
 })
 
+/** A pane whose launched Claude left the shell in front. */
+function paneAtShellPrompt() {
+  const { runtime } = setupLayoutOwnerRuntime()
+  runtime.parts.ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => 'zsh',
+    confirmShellForeground: async () => true,
+    supportsForegroundObservation: () => true,
+    inspectProcess: async (ptyId) => ({
+      foregroundProcess: 'zsh',
+      hasChildProcesses: false,
+      foregroundObservation: {
+        ptyId,
+        ptyIncarnationId: 'incarnation-a',
+        authorityGeneration: 'test',
+        observationEpoch: 1,
+        capturedAgeMs: 0,
+        verdict: 'observed',
+        source: 'pty-master',
+        foregroundKind: 'shell',
+        processName: 'zsh',
+        foregroundPgid: 33
+      }
+    })
+  })
+  const leafId = '22222222-2222-4222-8222-222222222222'
+  const paneKey = `tab-a:${leafId}`
+  registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, {
+    tabId: 'tab-a',
+    leafId,
+    incarnationId: 'incarnation-a',
+    agentLaunchAuthority: {
+      launchToken: 'token',
+      launchAgent: 'claude',
+      launchConfig: { agentArgs: '', agentEnv: {} }
+    }
+  })
+  return { runtime, paneKey }
+}
+
 it.each([
   { exits: [130, 0], reported: true, ends: 'completed' },
   { exits: [0, 1], reported: false, ends: 'completed' },
   // Ctrl-Z, then a failed command: the agent may come back.
   { exits: [146, 1], reported: false, ends: 'completed' },
-  { exits: [1, 0], reported: false, ends: 'dispatch_failed' }
+  { exits: [1, 0], reported: false, ends: 'dispatch_failed' },
+  { exits: [137], reported: false, hooks: false, ends: 'dispatch_failed' },
+  // Without hooks a finished run can exit 1, and an agent restarted by hand can finish after a kill.
+  { exits: [1], reported: false, hooks: false, ends: 'completed' },
+  { exits: [137, 0], reported: false, hooks: false, ends: 'completed' }
 ])(
-  'judges the exit of the agent, not of a later command: $exits, reported: $reported',
-  async ({ exits, reported, ends }) => {
+  'judges the exit of the agent, not of a later command: $exits, reported: $reported, hooks: $hooks',
+  async ({ exits, reported, hooks = true, ends }) => {
     vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
     onTestFinished(() => {
       vi.useRealTimers()
     })
-    const { runtime } = setupLayoutOwnerRuntime()
-    runtime.parts.ptyHost.setPtyController({
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => 'zsh',
-      confirmShellForeground: async () => true,
-      supportsForegroundObservation: () => true,
-      inspectProcess: async (ptyId) => ({
-        foregroundProcess: 'zsh',
-        hasChildProcesses: false,
-        foregroundObservation: {
-          ptyId,
-          ptyIncarnationId: 'incarnation-a',
-          authorityGeneration: 'test',
-          observationEpoch: 1,
-          capturedAgeMs: 0,
-          verdict: 'observed',
-          source: 'pty-master',
-          foregroundKind: 'shell',
-          processName: 'zsh',
-          foregroundPgid: 33
-        }
-      })
-    })
-    const leafId = '22222222-2222-4222-8222-222222222222'
-    const paneKey = `tab-a:${leafId}`
-    registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, {
-      tabId: 'tab-a',
-      leafId,
-      incarnationId: 'incarnation-a',
-      agentLaunchAuthority: {
-        launchToken: 'token',
-        launchAgent: 'claude',
-        launchConfig: { agentArgs: '', agentEnv: {} }
-      }
-    })
+    const { runtime, paneKey } = paneAtShellPrompt()
     if (reported) {
       vi.spyOn(runtime.parts.agents, 'readPaneAgentIdentity').mockReturnValue({
         status: {
@@ -322,7 +332,9 @@ it.each([
         // Only a run still waiting sees the agent's report.
         getAgentStatusRowsForPane: () => (waits > 4 ? finished : []),
         readShellReturn: (judged, handle) =>
-          readRunAgentShellReturn(runtime, judged, handle, 'claude', {})
+          readRunAgentShellReturn(runtime, judged, handle, 'claude', {
+            agentStatusHooksEnabled: hooks
+          })
       }
     ).observeCompletion(runtime.parts.records.getTerminalHandleForPaneKey(paneKey)!, {
       signal: new AbortController().signal,
@@ -417,7 +429,8 @@ it.each([
     command: 'claude-custom',
     refusal:
       "claude-custom : The term 'claude-custom' is not recognized as the name of a cmdlet, function,",
-    exitCode: 1
+    exitCode: 1,
+    platform: 'win32'
   },
   {
     name: 'an agent that ran and exited 1',
@@ -436,58 +449,34 @@ it.each([
   }
 ])(
   'names a launch command the shell refused in a hidden terminal: $name',
-  async ({ command, refusal, exitCode, later = '', expectedCode = 'agentCommandMissing' }) => {
+  async ({
+    command,
+    refusal,
+    exitCode,
+    platform,
+    later = '',
+    expectedCode = 'agentCommandMissing'
+  }) => {
+    if (platform) {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    }
     vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
     onTestFinished(() => {
       vi.useRealTimers()
+      vi.restoreAllMocks()
     })
-    const { runtime } = setupLayoutOwnerRuntime()
-    runtime.parts.ptyHost.setPtyController({
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => 'bash',
-      confirmShellForeground: async () => true,
-      supportsForegroundObservation: () => true,
-      inspectProcess: async (ptyId) => ({
-        foregroundProcess: 'bash',
-        hasChildProcesses: false,
-        foregroundObservation: {
-          ptyId,
-          ptyIncarnationId: 'incarnation-b',
-          authorityGeneration: 'test',
-          observationEpoch: 1,
-          capturedAgeMs: 0,
-          verdict: 'observed',
-          source: 'pty-master',
-          foregroundKind: 'shell',
-          processName: 'bash',
-          foregroundPgid: 44
-        }
-      })
-    })
-    const leafId = '33333333-3333-4333-8333-333333333333'
-    const paneKey = `tab-b:${leafId}`
-    registerBoundPty(runtime, 'pty-b', WORKTREE_ID, null, {
-      tabId: 'tab-b',
-      leafId,
-      incarnationId: 'incarnation-b',
-      agentLaunchAuthority: {
-        launchToken: 'token-b',
-        launchAgent: 'claude',
-        launchConfig: { agentArgs: '', agentEnv: {} }
-      }
-    })
-    runtime.parts.ingestion.setPtyTransientFactDelegation('pty-b', true)
+    const { runtime, paneKey } = paneAtShellPrompt()
+    runtime.parts.ingestion.setPtyTransientFactDelegation('pty-a', true)
     const relay = new BackgroundTransientFactRelay((sessionId, fact) =>
       runtime.parts.ingestion.emitDaemonPtyTransientFact(sessionId, fact)
     )
-    relay.setSessionBackground('pty-b', true)
+    relay.setSessionBackground('pty-a', true)
     for (const chunk of [`\x1b]133;C\x07${refusal}\r\n\x1b]133;D;${exitCode}\x07`, later]) {
-      relay.onSessionData('pty-b', chunk)
-      runtime.parts.ingestion.onPtyData('pty-b', chunk, SENT_AT)
+      relay.onSessionData('pty-a', chunk)
+      runtime.parts.ingestion.onPtyData('pty-a', chunk, SENT_AT)
       await new Promise((settled) => setImmediate(settled))
     }
-    const run = { ...makeRun(), terminalPaneKey: paneKey, terminalPtyId: 'pty-b' }
+    const run = { ...makeRun(), terminalPaneKey: paneKey, terminalPtyId: 'pty-a' }
     const observed = await createRuntimeAutomationRunTerminalObserver(
       {
         parts: {
@@ -513,100 +502,5 @@ it.each([
       run
     })
     expect(observed).toMatchObject({ status: 'dispatch_failed', errorCode: expectedCode })
-  }
-)
-
-it.each([
-  { agent: 'minimax-code' as const, exit: 137, ends: 'dispatch_failed' },
-  { agent: 'minimax-code' as const, exit: 1, ends: 'completed' },
-  { agent: 'claude' as const, exit: 137, ends: 'dispatch_failed' },
-  { agent: 'claude' as const, exit: 1, ends: 'completed' }
-])(
-  'fails hookless runs on signal exit 137 but not plain exit 1: $agent exit $exit',
-  async ({ agent, exit, ends }) => {
-    vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
-    onTestFinished(() => {
-      vi.useRealTimers()
-    })
-    const { runtime } = setupLayoutOwnerRuntime()
-    runtime.parts.ptyHost.setPtyController({
-      write: () => true,
-      kill: () => true,
-      getForegroundProcess: async () => 'bash',
-      confirmShellForeground: async () => true,
-      supportsForegroundObservation: () => true,
-      inspectProcess: async (ptyId) => ({
-        foregroundProcess: 'bash',
-        hasChildProcesses: false,
-        foregroundObservation: {
-          ptyId,
-          ptyIncarnationId: 'incarnation-c',
-          authorityGeneration: 'test',
-          observationEpoch: 1,
-          capturedAgeMs: 0,
-          verdict: 'observed',
-          source: 'pty-master',
-          foregroundKind: 'shell',
-          processName: 'bash',
-          foregroundPgid: 55
-        }
-      })
-    })
-    const leafId = '44444444-4444-4444-8444-444444444444'
-    const paneKey = `tab-c:${leafId}`
-    registerBoundPty(runtime, 'pty-c', WORKTREE_ID, null, {
-      tabId: 'tab-c',
-      leafId,
-      incarnationId: 'incarnation-c',
-      agentLaunchAuthority: {
-        launchToken: 'token-c',
-        launchAgent: agent,
-        launchConfig: { agentArgs: '', agentEnv: {} }
-      }
-    })
-    runtime.parts.ingestion.onPtyData(
-      'pty-c',
-      `\x1b]133;C\x07output\r\n\x1b]133;D;${exit}\x07`,
-      SENT_AT
-    )
-    await new Promise((settled) => setImmediate(settled))
-
-    const finished: Parameters<typeof makeEvidence>[0] = [
-      { state: 'done', stateStartedAt: SENT_AT + 1, lastAssistantMessage: 'Done.' }
-    ]
-    const run = { ...makeRun(), terminalPaneKey: paneKey, terminalPtyId: 'pty-c' }
-    let waits = 0
-    const observed = await createRuntimeAutomationRunTerminalObserver(
-      {
-        parts: {
-          records: runtime.parts.records,
-          input: {
-            waitForTerminal: async () => {
-              waits += 1
-              vi.setSystemTime(Date.now() + 30_000)
-              throw new Error('timeout')
-            }
-          },
-          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
-          window: { canOpenRunTerminals: () => true }
-        }
-      },
-      {
-        ...makeEvidence([]),
-        getAgentStatusRowsForPane: () => (waits > 4 ? finished : []),
-        readShellReturn: (judged, handle) =>
-          readRunAgentShellReturn(runtime, judged, handle, agent, {
-            agentStatusHooksEnabled: false
-          })
-      }
-    ).observeCompletion(runtime.parts.records.getTerminalHandleForPaneKey(paneKey)!, {
-      signal: new AbortController().signal,
-      run
-    })
-    expect(observed).toMatchObject(
-      ends === 'completed'
-        ? { status: 'completed' }
-        : { status: 'dispatch_failed', errorCode: 'agentNoCompletion' }
-    )
   }
 )
