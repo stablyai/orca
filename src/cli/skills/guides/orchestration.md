@@ -32,13 +32,13 @@ place and use it for every command.
 Open a bundled reference with `ORCA skills get orchestration --reference <name>`.
 Reference names are CLI selectors, not installed files.
 
-Single-quote `--body`, `--subject`, `--question` and `--note` to keep backticks and `$()` literal. In fish, double literal backslashes first. Write an apostrophe as `'\''` in Bash, zsh or fish. In PowerShell double each apostrophe, including curly ones (`'I''m ready'` or `'I’’m ready'`). In cmd.exe use double quotes for simple values, as in `--subject "Blocked" --body "Need access"`, `--question "Which host?"` or `--note "In progress"`. For embedded quotes or trailing backslashes in Windows PowerShell 5.1 or cmd.exe, or `%` or `!` in cmd.exe, put the text in a file and pass `--body-file <path>` or `--note-file <path>`. Keep subjects and questions simple.
+Single-quote `--body`, `--subject`, `--question`, `--note`, `--spec` and `--objective` to keep backticks and `$()` literal. In fish, double literal backslashes first. Write an apostrophe as `'\''` in Bash, zsh or fish. In PowerShell double each apostrophe, including curly ones (`'I''m ready'` or `'I’’m ready'`). In cmd.exe use double quotes for simple values, as in `--subject "Blocked" --body "Need access"`, `--question "Which host?"` or `--note "In progress"`. For embedded quotes or trailing backslashes in Windows PowerShell 5.1 or cmd.exe, or `%` or `!` in cmd.exe, put the text in a file and pass `--body-file <path>` or `--note-file <path>`. Keep subjects and questions simple.
 Write multiline text to a file with your file tool, then pass that file: --body-file, --spec-file, git commit -F, gh ... --body-file.
 Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
 
 ```text
-ORCA orchestration worker-start --environment local --spec "<task>" --worktree current --agent <agent>
+ORCA orchestration worker-start --environment local --spec '<task>' --worktree current --agent <agent>
 ```
 
 `--environment local` keeps a command on this machine's Orca whatever
@@ -198,8 +198,8 @@ machine" picked it, a new Task's spec ends with a second line, either a line
 break inside the quotes or the last line of a `--spec-file`:
 
 ```text
---spec "<task>
-Placement: <machine name> (<kind> <id>), <reason>."
+--spec '<task>
+Placement: <machine name> (<kind> <id>), <reason>.'
 ```
 
 This machine is `this machine (local)`; a reason is `the user named it`.
