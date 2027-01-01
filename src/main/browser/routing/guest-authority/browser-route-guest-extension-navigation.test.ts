@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import {
-  isBrowserRouteGuestNavigationAllowed,
-  navigateBrowserRouteGuest
-} from './browser-route-guest-lifecycle'
+import { isBrowserRouteGuestNavigationAllowed } from './browser-route-guest-lifecycle'
 
 const EXT_A = 'eiaeiblijfjekdanodkjadfinkhbfgcd'
 const EXT_B = 'fdjamakpfbbddfjaooikfcpapjohcfmg'
@@ -97,27 +94,4 @@ describe('browser route guest chrome-extension:// navigation boundary', () => {
       )
     ).toBe(false)
   })
-})
-
-it('acknowledges a hosted page open before the caller can answer its HTTP request', async () => {
-  const state = makeRouteGuestState({ currentUrl: 'data:text/html,' })
-  const response = Promise.withResolvers<void>()
-  state.guest.loadURL.mockReturnValue(response.promise)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The guest has only the registration, grant and load operation used for direct navigation.
-  const guest = state as unknown as NonNullable<Parameters<typeof navigateBrowserRouteGuest>[2]>
-  const open = () =>
-    navigateBrowserRouteGuest(
-      state.registration!,
-      'https://example.org/',
-      guest,
-      undefined,
-      'start'
-    )
-  try {
-    await expect(open()).resolves.toBe(true)
-    state.navigationGranted = false
-    await expect(open()).resolves.toBe(false)
-  } finally {
-    response.resolve()
-  }
 })
