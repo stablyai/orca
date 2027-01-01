@@ -8,6 +8,7 @@ import type { NativeChatStructuredComposerTransport } from './submit/native-chat
 import type { NativeChatComposerNotice } from './controls/native-chat-composer-notice'
 import type { LinkedPromptSource } from '@/lib/workspace/creation/linked-prompt-source'
 import type { NativeChatRecallSource } from '../drafts/native-chat-sent-prompt-history'
+import type { NativeChatPtyClearTargetConfig } from './submit/native-chat-pty-clear-command'
 
 /** A room target `@` lists, e.g. a bot group's member or another bot from a bot's chat. */
 export type NativeChatRoomMention = {
@@ -141,4 +142,6 @@ export type NativeChatComposerProps = {
   notices?: readonly NativeChatComposerNotice[]
   /** The conversation Up/Down recalls prompts from. */
   recallSource?: NativeChatRecallSource
+  /** Terminal-backed Native Chat pane root for the `chat.clear` built-in action. */
+  ptyClearTarget?: NativeChatPtyClearTargetConfig
 }

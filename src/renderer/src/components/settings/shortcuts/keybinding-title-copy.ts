@@ -159,6 +159,7 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.chatMoveEarlier', 'Move chat before previous pane'),
   'chat.moveLater': () => translate('keybindings.title.chatMoveLater', 'Move chat after next pane'),
   'chat.find': () => translate('keybindings.title.chatFind', 'Find in chat'),
+  'chat.clear': () => translate('keybindings.title.chatClear', 'Clear chat'),
   'chat.increaseEffort': () =>
     translate('keybindings.title.chatIncreaseEffort', 'Increase reasoning effort'),
   'chat.decreaseEffort': () =>

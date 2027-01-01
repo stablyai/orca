@@ -62,6 +62,16 @@ export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] = [
     searchKeywords: ['chat', 'split', 'move', 'pane'],
     defaultBindings: platformBindings(['Mod+Alt+Shift+BracketRight'])
   },
+  {
+    id: 'chat.clear',
+    title: 'Clear chat',
+    group: 'Chat',
+    scope: 'chat',
+    conflictGroups: ['global', 'tabs', 'chat'],
+    runsInChatPrompt: true,
+    searchKeywords: ['shortcut', 'chat', 'clear', 'reset', 'new', 'conversation', 'context'],
+    defaultBindings: platformBindings([])
+  },
   ...buildAgentTabKeybindingDefinitions()
 ]
 

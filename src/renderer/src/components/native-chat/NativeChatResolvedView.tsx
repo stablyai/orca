@@ -420,6 +420,10 @@ export function NativeChatResolvedView({
               launchSeed={{ ...launchDraftSignal, ownsTabWideLaunchDraft, readTerminalDraft }}
               // Recall uses sent prompts plus commands. Streaming assistant text changes on every update.
               recallSource={{ messages: messagesWithPending, commands: commandMarkers }}
+              ptyClearTarget={{
+                rootRef: surface.rootRef,
+                isActive: isVisible && isFocusedGroup && shownPromptCard === null
+              }}
             />
           </div>
         </NativeChatDock>

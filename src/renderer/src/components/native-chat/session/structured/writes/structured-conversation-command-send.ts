@@ -143,6 +143,7 @@ export function structuredConversationCommandRunner(args: {
     instructions?: string,
     onSent?: () => void
   ) => Promise<CommandOutcome>
+  canClearConversation: () => boolean
   commandRefusalCauses: StructuredConversationCommandCauses
 } {
   const promptPending = args.prompts.length > 0
@@ -156,6 +157,17 @@ export function structuredConversationCommandRunner(args: {
     sending: sendPending,
     retry: false
   }
+  const canClearConversation = (): boolean =>
+    !args.pending.current &&
+    structuredConversationCommandHold({
+      command: 'clear',
+      waitsInLine: false,
+      agentWorking,
+      promptPending,
+      backgroundTasksRunning: args.chat.backgroundTasks.isMonitoring,
+      rewindInFlight: args.rewindInFlight.current,
+      sendPending
+    }) === null
   const run = (
     command: AgentSessionConversationCommand,
     instructions?: string,
@@ -196,5 +208,5 @@ export function structuredConversationCommandRunner(args: {
         )
     })
   }
-  return { runConversationCommand: run, commandRefusalCauses: causes }
+  return { runConversationCommand: run, canClearConversation, commandRefusalCauses: causes }
 }

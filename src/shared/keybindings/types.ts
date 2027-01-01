@@ -91,6 +91,7 @@ export type KeybindingActionId =
   | 'chat.moveEarlier'
   | 'chat.moveLater'
   | 'chat.find'
+  | 'chat.clear'
   | 'chat.increaseEffort'
   | 'chat.decreaseEffort'
   | 'browser.back'

@@ -53,7 +53,7 @@ export const pluginCommandContributionSchema = z
     }),
     action: pluginCommandIdSchema.optional().meta({
       ...pluginFieldDoc(
-        'Built-in Orca action this command runs. A command with an action is declarative and never starts the plugin worker; one without needs `main`.',
+        'Built-in Orca action this command runs. A command with an action is declarative and never starts the plugin worker; one without needs `main`. `chat.clear` (since 1.4.330, no default shortcut) clears the focused Native Chat pane using `/clear` semantics and is unavailable when no eligible Native Chat pane is focused.',
         PLUGIN_SCHEMA_SINCE_V1,
         ['view.tasks']
       ),
@@ -67,7 +67,8 @@ export const pluginCommandContributionSchema = z
         PLUGIN_COMMAND_REPLACES_SINCE,
         ['view.tasks']
       ),
-      enum: [...PLUGIN_COMMAND_ALIAS_ACTION_IDS]
+      enum: [...PLUGIN_COMMAND_ALIAS_ACTION_IDS],
+      [PLUGIN_ENUM_SINCE_KEY]: PLUGIN_COMMAND_ACTION_SINCE
     })
   })
   .strict()
