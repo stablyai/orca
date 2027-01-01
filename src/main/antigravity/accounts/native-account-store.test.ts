@@ -290,7 +290,7 @@ describe('protected Antigravity account snapshots', () => {
       key === 'refresh_token' ? undefined : value
     )
   ])(
-    'forgets active account #%# without changing agy or saving it again on switch',
+    'forgets active account #%# without changing agy or saving it again on switch or sign-in',
     async (login) => {
       const h = harness()
       const a = (await h.service.addCurrentAccount()).activeAccountId!
@@ -305,7 +305,14 @@ describe('protected Antigravity account snapshots', () => {
         currentAccount: { subject: 'b' }
       })
       expect(h.getNative()).toBe(login)
+      const beforeSignIn = { keepUnidentified: true, skipRemoved: true }
+      expect((await h.service.addCurrentAccount(beforeSignIn)).accounts).toMatchObject([{ id: a }])
       expect((await h.service.selectAccount(a)).accounts.map(({ id }) => id)).toEqual([a])
+      h.setNative(credential('c', 3))
+      expect((await h.service.addCurrentAccount(beforeSignIn)).accounts).toMatchObject([
+        { id: a },
+        { subject: 'c' }
+      ])
     }
   )
 
