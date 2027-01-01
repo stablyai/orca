@@ -248,6 +248,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? {
       kind: 'codex-unavailable'
     }
+  helperBackgroundCommand: Adapter['helperBackgroundCommand'] = (sessionId) =>
+    this.liveOwnerOrNull(sessionId)?.helperBackgroundCommand?.(sessionId)
 
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)

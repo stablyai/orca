@@ -1,7 +1,11 @@
 import { existsSync } from 'node:fs'
 import { posix, resolve, win32 } from 'node:path'
 import { runProcessSync } from '@orca/process-host'
-import { CLI_BOOLEAN_FLAGS, findCliCommandIndex } from '#shared/cli/cli-argument-boundary'
+import {
+  CLI_BOOLEAN_FLAGS,
+  cliPositionalWords,
+  findCliCommandIndex
+} from '#shared/cli/cli-argument-boundary'
 import { ELECTRON_NO_SANDBOX_REQUEST_ENV } from '#shared/app-lifecycle/launch/electron-no-sandbox-request'
 import { errorMessage } from '#shared/errors/error-message'
 import { CLI_COMMAND_NAMES } from './cli-command-names'
@@ -128,9 +132,13 @@ export function getDirectServeLaunch(
     }
   }
   const rest = [...leading, ...args.slice(commandIndex)]
+  const stripped = stripDesktopFlags(rest, rest.length)
+  if (cliPositionalWords(stripped).length <= 1) {
+    // Plain serve reads the switches itself; its subcommands, such as serve service status, take none.
+    return { args, userDataPath: null, noSandbox: false }
+  }
   return {
-    // Strip everywhere: serve accepts no desktop flags, though in-process serve once tolerated trailing ones.
-    args: stripDesktopFlags(rest, rest.length),
+    args: stripped,
     userDataPath: userDataPath ? resolve(userDataPath) : null,
     noSandbox: rest.includes('--no-sandbox')
   }

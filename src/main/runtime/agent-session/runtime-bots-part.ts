@@ -26,6 +26,7 @@ import { watchBotSettingsChangeSources } from '../../bots/settings/bot-settings-
 import type { BotShareDownloadPolicy } from '../../bots/sharing/bot-share-receive'
 import type { BotShareService } from '../../bots/sharing/bot-share-service'
 import type { BotInviteCloudCall } from '../../bots/team-share/bot-invite-email'
+import type { BotTeamEveryone } from '../../bots/team-share/bot-team-everyone'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { ConnectorGitHubInstallations } from '../../connector-cloud/connector-github-installations'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
@@ -48,6 +49,8 @@ import type { QuestionReconcilerInstall } from '../orchestration/mailbox/questio
 import { restoredMailNeedsRunningAgent } from '../orchestration/mailbox/structured-pointer/restored-mail-admission'
 import type { RuntimeWorktreeLineageController } from '../workspaces/lineage/runtime-worktree-lineage-controller'
 import { AgentQuestionChecks } from './bots/agent-question-checks'
+import type { BotWishes } from '../../bots/wishes/bot-wishes'
+import { runtimeBotWishes } from '../../bots/wishes/runtime-bot-wishes'
 import { BotAnnouncements } from './bots/bot-announcements'
 import { botAttentionRules } from './bots/bot-attention-rules'
 import { createBotRecords } from './bots/bot-records'
@@ -62,6 +65,8 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   phoneAccess: Pick<PhoneAccountAccess, 'renew' | 'phones' | 'teammates'> | null = null
   /** This host's signed-in Orca Cloud calls, set where its connector installs. */
   botCloudAuth: BotInviteCloudCall | null = null
+  /** "Everyone on the team"; null on a host without Orca Cloud. */
+  botTeamEveryone: Pick<BotTeamEveryone, 'view' | 'set' | 'offers' | 'answered'> | null = null
   /** The host's access requests; null on a host without a connector. */
   botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered'> | null = null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
@@ -86,6 +91,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   readonly botWork: RuntimeBots['botWork']
   readonly botItems: RuntimeBots['botItems']
   readonly botItemDispatchHolds: RuntimeBots['botItemDispatchHolds']
+  readonly botWishes: BotWishes
   readonly botChangeNotices: BotChangeNotices
   readonly botChatTreeWorkers = new BotChatTreeWorkerCache()
   readonly botGroupHomeIds: RuntimeBots['botGroupHomeIds']
@@ -141,6 +147,9 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     this.botWork = this.work.botWork
     this.botItems = this.work.botItems
     this.botItemDispatchHolds = this.work.dispatchHolds
+    this.botWishes = runtimeBotWishes(host.service, this.records, (botId) =>
+      this.notifyBotsChanged({ botIds: [botId], kinds: ['access'] })
+    )
     // Every window's and phone's settings rows re-read on what changes them from outside their settings.
     watchBotSettingsChangeSources((botId) =>
       this.notifyBotsChanged({ kinds: ['settings'], ...(botId ? { botIds: [botId] } : {}) })
@@ -201,6 +210,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
         lookAround: this.lookAround,
         unsettledSessions: this.unsettledBotSessions,
         work: this.work,
+        wishes: this.botWishes,
         messaging: this
       },
       botId
@@ -256,6 +266,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   setBotSessions(hooks: BotSessionHooks): void {
     this.botSessionHooks = hooks
     this.work.catchUp()
+    void this.botWishes.tellOwed()
   }
 
   setBotChatTree(index: BotChatTreeIndex): void {

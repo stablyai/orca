@@ -83,7 +83,13 @@ export function RepositoryWorktreeDefaultsSection({
     if (worktreeBasePath === (repo.worktreeBasePath?.trim() || undefined)) {
       return
     }
-    await updateRepo(repo.id, { worktreeBasePath })
+    if ((await updateRepo(repo.id, { worktreeBasePath })) === false) {
+      const field = t('auto.components.settings.RepositoryPane.5ff7788414', 'Worktree location')
+      // Names both, because the answer can come after its page was left.
+      toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'), {
+        description: `${repo.displayName} · ${field}`
+      })
+    }
   }
   return (
     <>

@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
+import { useIsUnasked } from '../../navigation/open-beside'
 import { sendAgentActivity } from '../../agents/use-agent-activity-writes'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -14,6 +15,7 @@ export function useMarkViewedAgentRead(
   activeTab: MobileSessionTab | null | undefined
 ): void {
   const paneKey = sessionTabPaneKey(activeTab)
+  const unasked = useIsUnasked()
   const unread =
     (activeTab?.type === 'terminal' || activeTab?.type === 'agent-session') &&
     activeTab.unread === true
@@ -23,7 +25,7 @@ export function useMarkViewedAgentRead(
       : undefined
   useFocusEffect(
     useCallback(() => {
-      if (!unread || !client || !paneKey || connState !== 'connected') {
+      if (!unread || unasked || !client || !paneKey || connState !== 'connected') {
         return
       }
       // One view of one unread turn: a new tab, focus, connection or turn starts a new one.
@@ -66,6 +68,6 @@ export function useMarkViewedAgentRead(
         appStateSubscription.remove()
         stopViewing()
       }
-    }, [client, connState, paneKey, unread, unreadAt])
+    }, [client, connState, paneKey, unasked, unread, unreadAt])
   )
 }

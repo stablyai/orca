@@ -4,7 +4,6 @@ import { useCallback, useMemo, useState } from 'react'
 import { ArrowUpRight, Check, Plus, Save, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import {
   Select,
   SelectContent,
@@ -14,6 +13,8 @@ import {
 } from '@/components/ui/select'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { useAppStore } from '@/store'
+import { Textarea } from '@/components/ui/textarea'
+import { getDetectedSetupScriptTextareaRows } from '@/components/script-editor/rows/script-textarea-rows'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRepoRowIdentity, isSameRepoTarget } from '@/store/repos/repo-host-identity'
 import { currentStartPage, shownStartPage, targetHostId } from '@/store/slices/ui/start-page-state'
@@ -243,8 +244,11 @@ export function SetupScriptAction(): React.JSX.Element {
         />
       )}
       <div className="grid max-w-2xl gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <Input
+        <Textarea
           {...scriptField.props}
+          variant="code"
+          rows={getDetectedSetupScriptTextareaRows(setupScript)}
+          spellCheck={false}
           value={setupScript}
           disabled={saving}
           onChange={(event) => {
@@ -259,7 +263,6 @@ export function SetupScriptAction(): React.JSX.Element {
             'auto.components.feature.wall.FeatureWallSetupWorkflowActions.88469e926b',
             'Setup script'
           )}
-          className="font-mono text-sm"
         />
         <Button
           type="button"

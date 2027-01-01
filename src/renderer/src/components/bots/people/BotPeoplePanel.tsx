@@ -28,8 +28,10 @@ import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { useBotTeamShareList, type BotTeamShareList } from '../team-share/use-bot-team-share-list'
 import {
+  teamAccessLabel,
   teamSharePersonName,
   teamSharePersonWaiting,
   type TeamSharePerson
@@ -70,8 +72,9 @@ export default function BotPeoplePanel(): React.JSX.Element | null {
   )
 }
 
-/** When each person's chats were last active, by account; the owner's (no person) by
- *  OWNER_VIEW_ACCOUNT. */
+/** When each person's own chats were last active, by account; the owner's (no person) by
+ *  OWNER_VIEW_ACCOUNT. A viewer's tabs and chats in someone's workspace are the viewer's, so they
+ *  never read as that person's. */
 function useLastActive(bot: Bot): ReadonlyMap<string, number> {
   const tree = useBotOwnChatTree(bot)
   return useMemo(() => {
@@ -120,7 +123,7 @@ function OwnersPeople({ bot }: { bot: Bot }): React.JSX.Element {
       }),
     [bot, lastActive]
   )
-  const list = useBotTeamShareList(bot)
+  const list = useBotTeamShareList(bot, { readsTeam: false })
   const account = useBotHostOrcaAccount(bot.hostId)
   const ownName = account?.state === 'signed-in' ? (botAccountDisplayName(account) ?? '') : ''
   return (
@@ -228,7 +231,7 @@ function PeopleList({
     : null
   const ownerOpens = useCanViewOwner(bot) && ownerKey !== null
   // The owner's list is watched as anyone's is, where his host lets them open it.
-  const changes = useTeammateTabChanges(
+  const fresh = useTeammateTabChanges(
     useMemo(
       () => [...teammates.map(({ key }) => key), ...(ownerOpens && ownerKey ? [ownerKey] : [])],
       [teammates, ownerOpens, ownerKey]
@@ -240,6 +243,7 @@ function PeopleList({
       ? ownerKey
       : teammates.find((person) => person.key === activeWorktreeId)?.key
   const waiting = manage?.waiting ?? []
+  const everyone = manage?.list.everyone
   if (teammates.length === 0 && waiting.length === 0 && !owner) {
     return (
       <div className="@container/connectors-panel bg-sidebar px-2 py-3 text-sidebar-foreground">
@@ -257,12 +261,9 @@ function PeopleList({
   const matches = (...names: string[]): boolean =>
     needle.lower.length === 0 ||
     names.some((name) => includesComposedSearchText(foldSearchText(name), needle))
-  // Their last tab change, as their host stamps it; an older host's lists show their last chat.
-  const changedAt = (person: Teammate): number =>
-    changes.changedAt.get(person.key) ?? person.lastActiveAt
   const shown = teammates
     .filter((person) => matches(person.name, person.email))
-    .sort((a, b) => changedAt(b) - changedAt(a))
+    .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
   const waitingShown = waiting.filter((person) =>
     matches(teamSharePersonName(person), person.email)
   )
@@ -310,8 +311,8 @@ function PeopleList({
               name={owner.name}
               description={owner.name === ownerLabel ? null : ownerLabel}
               selected={viewed === ownerKey}
-              fresh={ownerKey !== null && changes.fresh.has(ownerKey)}
-              changedAt={(ownerKey && changes.changedAt.get(ownerKey)) || owner.lastActiveAt}
+              fresh={ownerKey !== null && fresh.has(ownerKey)}
+              lastActiveAt={owner.lastActiveAt}
               onOpen={
                 ownerOpens
                   ? () => viewTeammateWorkspace(bot, OWNER_VIEW_ACCOUNT, 'people-row')
@@ -336,10 +337,17 @@ function PeopleList({
               key={person.accountId}
               rowKey={person.accountId}
               name={person.name}
-              description={!person.email || person.name === person.email ? null : person.email}
+              description={
+                [
+                  teamAccessLabel(person.shareId, everyone, t),
+                  person.name === person.email ? '' : person.email
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || null
+              }
               selected={viewed === person.key}
-              fresh={changes.fresh.has(person.key)}
-              changedAt={changedAt(person)}
+              fresh={fresh.has(person.key)}
+              lastActiveAt={person.lastActiveAt}
               onOpen={() => viewTeammateWorkspace(bot, person.accountId, 'people-row')}
               actions={[
                 {
@@ -348,7 +356,8 @@ function PeopleList({
                   icon: <ArrowRight />,
                   onSelect: () => viewTeammateWorkspace(bot, person.accountId, 'row-menu')
                 },
-                ...(manage && person.shareId
+                // The team gives it to them, also while it can't be read: nothing to take away here.
+                ...(manage && person.shareId && !isTeamShareId(person.shareId)
                   ? [
                       {
                         key: 'remove',
