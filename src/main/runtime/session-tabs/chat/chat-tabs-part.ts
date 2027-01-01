@@ -119,7 +119,10 @@ export class ChatTabsPart implements ChatTabs {
 
   /** A workspace's chat tabs, from the tab state alone: no PTY inventory, which only terminal tabs need.
    *  Bot reads (chats tree, Activity, Look around) ask this for a bot home, which has no terminals. */
-  async listChatSessionTabs(worktreeId: string): Promise<{ sessionId: string; title: string }[]> {
+  async listChatSessionTabs(
+    worktreeId: string,
+    groupId?: string
+  ): Promise<{ sessionId: string; title: string }[]> {
     const { tabs } = this.deps
     tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
       allowAttachedWindow: true,
@@ -129,8 +132,21 @@ export class ChatTabsPart implements ChatTabs {
     const snapshot = await tabs.getMobileSessionTabsForWorktree(worktreeId, undefined, {
       includeAgentSenders: false
     })
+    const group = groupId ? snapshot.tabGroups?.find((g) => g.id === groupId) : undefined
+    if (groupId && !group) {
+      // An empty split lives only in memory. A stale id keeps workspace-wide reuse.
+      const hostId = this.deps.sessions.findSessionHostId(worktreeId)
+      const held =
+        hostId && this.deps.host.store?.getHeldLayouts?.(hostId)?.[worktreeId]?.emptyGroups
+      if (held?.some((g) => g.groupId === groupId)) {
+        return []
+      }
+    }
+    const ids = group && new Set(group.tabOrder)
     return snapshot.tabs.flatMap((tab) =>
-      tab.type === 'agent-session' ? [{ sessionId: tab.sessionId, title: tab.title }] : []
+      tab.type === 'agent-session' && (!ids || ids.has(tab.id))
+        ? [{ sessionId: tab.sessionId, title: tab.title }]
+        : []
     )
   }
 
