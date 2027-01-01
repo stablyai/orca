@@ -161,14 +161,24 @@ async function batchUpdate(
   )
 }
 
+function linkedTabIdOf(ref: string): string | undefined {
+  const linkedTab = URL.parse(ref.trim().replace(/[\t\r\n].*/s, ''))?.searchParams.get('tab')
+  // Like driveIdOf, stops at the end of an id pasted with the text after it.
+  return /^[\w-]+(?:\.[\w-]+)*/.exec(linkedTab ?? '')?.[0]
+}
+
+function requireLinkedTab(doc: GoogleDocument, linkedTabId: string | undefined): void {
+  if (linkedTabId && !flatTabs(doc).some((entry) => entry.tabProperties?.tabId === linkedTabId)) {
+    throw new GoogleToolError(`No tab ${linkedTabId} in this doc.`)
+  }
+}
+
 /** Markdown added at the end of the linked tab, or the first tab for a document reference. */
 export async function appendDoc(
   api: GoogleApi,
   args: { ref: string; markdown: string }
 ): Promise<DocsWriteView> {
-  const linkedTab = URL.parse(args.ref.trim().replace(/[\t\r\n].*/s, ''))?.searchParams.get('tab')
-  // Like driveIdOf, stops at the end of an id pasted with the text after it.
-  const linkedTabId = /^[\w-]+(?:\.[\w-]+)*/.exec(linkedTab ?? '')?.[0]
+  const linkedTabId = linkedTabIdOf(args.ref)
   const doc = await getDocument(api, args.ref)
   const tab = linkedTabId
     ? flatTabs(doc).find((entry) => entry.tabProperties?.tabId === linkedTabId)
@@ -214,9 +224,12 @@ export async function replaceInDoc(
   api: GoogleApi,
   args: { ref: string; pairs: ReplacePair[]; suggest?: boolean; all?: boolean; matchCase?: boolean }
 ): Promise<DocsWriteView> {
+  const linkedTabId = linkedTabIdOf(args.ref)
   const doc = await getDocument(api, args.ref)
+  requireLinkedTab(doc, linkedTabId)
+  const scope = linkedTabId ? 'the tab' : 'the doc'
   const matchCase = args.matchCase === true
-  const preview = await createDocReplacementPreview(documentTexts(doc), matchCase)
+  const preview = await createDocReplacementPreview(documentTexts(doc, linkedTabId), matchCase)
   const problems: string[] = []
   const requests = []
   for (const [index, pair] of args.pairs.entries()) {
@@ -227,7 +240,7 @@ export async function replaceInDoc(
       problems.push(spansBreak)
       continue
     }
-    const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
+    const notInDoc = `${label} isn't in ${scope}. Copy it exactly from \`orca docs read\`.`
     let target = pair
     let match = await preview.find(pair.old)
     if (match.count === 0 && pair.old.includes('\\|')) {
@@ -247,7 +260,7 @@ export async function replaceInDoc(
       problems.push(notInDoc)
     } else if (count > 1 && !args.all) {
       problems.push(
-        `${label} is in the doc ${count} times. Quote more of the text around it, or pass --all.`
+        `${label} is in ${scope} ${count} times. Quote more of the text around it, or pass --all.`
       )
     } else if (
       // Suggest mode: how Google matches later pairs against pending suggestions is unverified.
@@ -257,12 +270,16 @@ export async function replaceInDoc(
     ) {
       // Later pairs can't be checked without this one.
       problems.push(
-        `${label} makes the doc too large to check the later pairs. Use fewer pairs or shorter text.`
+        `${label} makes ${scope} too large to check the later pairs. Use fewer pairs or shorter text.`
       )
       break
     }
     requests.push({
-      replaceAllText: { containsText: { text: target.old, matchCase }, replaceText: target.new }
+      replaceAllText: {
+        containsText: { text: target.old, matchCase },
+        replaceText: target.new,
+        ...(linkedTabId ? { tabsCriteria: { tabIds: [linkedTabId] } } : {})
+      }
     })
   }
   if (problems.length > 0) {
@@ -285,6 +302,7 @@ export async function commentOnDoc(
   api: GoogleApi,
   args: { ref: string; text: string; on?: string }
 ): Promise<DocsWriteView> {
+  const linkedTabId = linkedTabIdOf(args.ref)
   const doc = await getDocument(api, args.ref)
   if (!args.on) {
     const url = allDrives(new URL(`${DRIVE}/files/${encodeURIComponent(doc.documentId)}/comments`))
@@ -296,13 +314,15 @@ export async function commentOnDoc(
     )
     return written(api, doc, 'Commented on the doc')
   }
-  const found = findQuote(bodyCommentTexts(doc), args.on)
+  requireLinkedTab(doc, linkedTabId)
+  const scope = linkedTabId ? 'the tab' : 'the doc'
+  const found = findQuote(bodyCommentTexts(doc, linkedTabId), args.on)
   const [only] = found
   if (!only || found.length > 1) {
     throw new GoogleToolError(
       found.length === 0
-        ? `"${short(args.on)}" isn't in the doc. Copy it exactly from \`orca docs read\`.`
-        : `"${short(args.on)}" is in the doc ${found.length} times. Quote more of the text around it.`
+        ? `"${short(args.on)}" isn't in ${scope}. Copy it exactly from \`orca docs read\`.`
+        : `"${short(args.on)}" is in ${scope} ${found.length} times. Quote more of the text around it.`
     )
   }
   const startIndex = only.text.at[only.start] ?? 0

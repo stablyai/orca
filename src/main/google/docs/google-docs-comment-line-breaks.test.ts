@@ -417,4 +417,44 @@ describe('commentOnDoc multi-line and overlapping quotes', () => {
       requests: [{ insertComment: { range: { startIndex: 20, endIndex: 52 } } }]
     })
   })
+
+  it('scopes anchored comment lookup to the tab named in the link', async () => {
+    const multiTabDoc = {
+      documentId: DOC_ID,
+      tabs: [
+        {
+          tabProperties: { tabId: 't.tab1', title: 'First' },
+          documentTab: {
+            body: { content: [paragraph('Launch plan\n', 1), paragraph('Only in first\n', 13)] }
+          }
+        },
+        {
+          tabProperties: { tabId: 't.tab2', title: 'Second' },
+          documentTab: { body: { content: [paragraph('Launch plan\n', 1)] } }
+        }
+      ]
+    }
+    const tab2Url = `https://docs.google.com/document/d/${DOC_ID}/edit?tab=t.tab2`
+    const ok = mockDocsApi(multiTabDoc)
+    await commentOnDoc(ok.api, { ref: tab2Url, on: 'Launch plan', text: 'Second tab note' })
+    expect(ok.writes[0]?.json).toMatchObject({
+      requests: [{ insertComment: { range: { startIndex: 1, endIndex: 12, tabId: 't.tab2' } } }]
+    })
+
+    await expect(
+      commentOnDoc(mockDocsApi(multiTabDoc).api, {
+        ref: tab2Url,
+        on: 'Only in first',
+        text: 'Wrong tab'
+      })
+    ).rejects.toThrow("isn't in the tab")
+
+    await expect(
+      commentOnDoc(mockDocsApi(multiTabDoc).api, {
+        ref: `https://docs.google.com/document/d/${DOC_ID}/edit?tab=t.missing`,
+        on: 'Launch plan',
+        text: 'No tab'
+      })
+    ).rejects.toThrow('No tab t.missing in this doc.')
+  })
 })
