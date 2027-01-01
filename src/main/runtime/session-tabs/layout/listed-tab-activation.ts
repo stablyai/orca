@@ -9,6 +9,7 @@ import type {
 import { isAutomaticTabActivation } from '#shared/workspace-layout/tab-groups/tab-activation-intent'
 import { isWorktreeTerminalsSleepingError } from '#shared/workspace/lifecycle/workspace-sleep'
 import { isAgentLaunchHoldingPane } from '../../../agent-launch/agent-launch-pane-attachment'
+import { nextExplicitPickSeq } from '../../client/navigation/client-session-tab-selection'
 import type { ClientTabNavigation } from '../../client/navigation/client-tab-navigation'
 import type { MobileSessionTabActivationOptions } from '../../session-lifecycle/projection/mobile-session-tab-activation-options'
 import { sleptPaneAwaitsWake } from '../../session-lifecycle/projection/slept-workspace-wake'
@@ -82,8 +83,9 @@ export class ListedTabActivation {
     opts: MobileSessionTabActivationOptions
   ): Promise<RuntimeMobileSessionTabActivationResult> {
     const { catalog, tabs, ptyHost, restoredPanes, browser } = this.deps
-    // Prefer the admission timestamp so delayed preparation never outranks a later explicit pick.
+    // Prefer the admission timestamp/sequence so delayed preparation never outranks a later pick.
     const requestedAt = opts.requestedAt ?? Date.now()
+    const requestedSeq = opts.requestedSeq ?? nextExplicitPickSeq()
     const askedWorktreeId =
       catalog.getExplicitSessionWorktreeIdSelector(worktreeSelector) ??
       (await catalog.resolveWorkspaceSelector(worktreeSelector)).id
@@ -127,7 +129,7 @@ export class ListedTabActivation {
         current.tabs.find((candidate) => candidate.id === tab.id),
         current.worktree
       )
-      return this.show(activation, current, tab.id, requestedAt)
+      return this.show(activation, current, tab.id, requestedAt, requestedSeq)
     }
 
     if (!activation.automatic) {
@@ -155,7 +157,13 @@ export class ListedTabActivation {
         }
       }
       this.recordUserOpen(activation, tab.id)
-      const shown = this.show(activation, await this.readList(activation), tab.id, requestedAt)
+      const shown = this.show(
+        activation,
+        await this.readList(activation),
+        tab.id,
+        requestedAt,
+        requestedSeq
+      )
       return startupCwdFallback ? { ...shown, startupCwdFallback } : shown
     }
 
@@ -169,7 +177,13 @@ export class ListedTabActivation {
     if (activation.targetsHost && !heldByRemoval) {
       this.focusTerminal(activation, pane)
     }
-    return this.show(activation, await this.readList(activation), pane.id, requestedAt)
+    return this.show(
+      activation,
+      await this.readList(activation),
+      pane.id,
+      requestedAt,
+      requestedSeq
+    )
   }
 
   private find(
@@ -304,7 +318,8 @@ export class ListedTabActivation {
     { navigation, opts, automatic }: Activation,
     list: RuntimeMobileSessionTabsResult,
     tabId: string,
-    requestedAt: number
+    requestedAt: number,
+    requestedSeq: number
   ): RuntimeMobileSessionTabActivationResult {
     const selectedAt =
       !automatic && opts.person === 'owner' && !opts.watched ? requestedAt : undefined
@@ -315,7 +330,7 @@ export class ListedTabActivation {
       opts.clientNavigationId,
       false,
       undefined,
-      selectedAt !== undefined ? { selectedAt } : undefined
+      selectedAt !== undefined ? { selectedAt, seq: requestedSeq } : undefined
     )
   }
 }

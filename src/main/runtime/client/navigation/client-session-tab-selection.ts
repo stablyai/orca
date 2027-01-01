@@ -42,6 +42,15 @@ import {
 /** Reserved key for the host desktop's own explicit tab pick timestamp; never a paired device id. */
 export const HOST_DESKTOP_SELECTION_ID = '__orca_host_desktop__'
 
+let explicitPickSeq = 0
+
+/** Monotonic in-process entry sequence for ordering explicit picks within the same millisecond. */
+export function nextExplicitPickSeq(): number {
+  return ++explicitPickSeq
+}
+
+type ExplicitPickMark = { selectedAt: number; seq?: number }
+
 /** A workspace's tab list: the host's (everyone's but teammates' in their own Home), or one teammate's. */
 export type SessionTabListName = 'host' | TeammateTabListKey
 
@@ -51,7 +60,7 @@ export function sessionTabListName(owner: TabOwner): SessionTabListName {
 
 export class ClientSessionTabSelectionStore {
   private statesByClient = new Map<string, Map<string, StoredClientSessionTabSelection>>()
-  private latestExplicitSelectedAtByClient = new Map<string, Map<string, number>>()
+  private latestExplicitPickByClient = new Map<string, Map<string, ExplicitPickMark>>()
   private closedIndex = createClosedClientWorktreeIndex()
   private persistListener: ((state: PersistedMobileClientTabSelections) => void) | null = null
   // Whose list each client sees in a workspace (`tabOwnerOf`); a list's change touches only its clients.
@@ -104,23 +113,39 @@ export class ClientSessionTabSelectionStore {
     )
   }
 
-  private getExplicitWatermark(clientNavigationId: string, worktreeId: string): number | undefined {
-    return this.latestExplicitSelectedAtByClient.get(clientNavigationId)?.get(worktreeId)
+  private getExplicitWatermark(
+    clientNavigationId: string,
+    worktreeId: string
+  ): ExplicitPickMark | undefined {
+    return this.latestExplicitPickByClient.get(clientNavigationId)?.get(worktreeId)
+  }
+
+  private isNewerOrEqualPick(
+    incoming: ExplicitPickMark,
+    previous: ExplicitPickMark | undefined
+  ): boolean {
+    if (!previous) {
+      return true
+    }
+    return incoming.seq !== undefined && previous.seq !== undefined
+      ? incoming.seq >= previous.seq
+      : incoming.selectedAt >= previous.selectedAt
   }
 
   private recordExplicitWatermark(
     clientNavigationId: string,
     worktreeId: string,
-    selectedAt: number
+    selectedAt: number,
+    seq?: number
   ): void {
-    let byWorktree = this.latestExplicitSelectedAtByClient.get(clientNavigationId)
+    let byWorktree = this.latestExplicitPickByClient.get(clientNavigationId)
     if (!byWorktree) {
       byWorktree = new Map()
-      this.latestExplicitSelectedAtByClient.set(clientNavigationId, byWorktree)
+      this.latestExplicitPickByClient.set(clientNavigationId, byWorktree)
     }
-    const previous = byWorktree.get(worktreeId)
-    if (previous === undefined || selectedAt > previous) {
-      byWorktree.set(worktreeId, selectedAt)
+    const incoming: ExplicitPickMark = seq !== undefined ? { selectedAt, seq } : { selectedAt }
+    if (this.isNewerOrEqualPick(incoming, byWorktree.get(worktreeId))) {
+      byWorktree.set(worktreeId, incoming)
     }
   }
 
@@ -215,18 +240,29 @@ export class ClientSessionTabSelectionStore {
     snapshot: RuntimeMobileSessionTabsResult,
     clientNavigationId: string,
     activeTabId: string,
-    options?: { selectedAt?: number }
+    options?: { selectedAt?: number; seq?: number }
   ): RuntimeMobileSessionTabsResult {
     const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
     const state = statesByWorktree.get(snapshot.worktree) ?? unpickedClientSessionTabState()
     if (options?.selectedAt !== undefined) {
-      const latest =
+      const incoming: ExplicitPickMark =
+        options.seq !== undefined
+          ? { selectedAt: options.selectedAt, seq: options.seq }
+          : { selectedAt: options.selectedAt }
+      const previous =
         this.getExplicitWatermark(clientNavigationId, snapshot.worktree) ??
-        state.selection.selectedAt
-      if (latest !== undefined && options.selectedAt < latest) {
+        (state.selection.selectedAt !== undefined
+          ? { selectedAt: state.selection.selectedAt }
+          : undefined)
+      if (!this.isNewerOrEqualPick(incoming, previous)) {
         return this.project(snapshot, clientNavigationId)
       }
-      this.recordExplicitWatermark(clientNavigationId, snapshot.worktree, options.selectedAt)
+      this.recordExplicitWatermark(
+        clientNavigationId,
+        snapshot.worktree,
+        options.selectedAt,
+        options.seq
+      )
     }
     const nextSelection = activateClientSessionTabSelection(
       snapshot,
@@ -448,7 +484,7 @@ export class ClientSessionTabSelectionStore {
   }
 
   forgetClient(clientNavigationId: string): void {
-    this.latestExplicitSelectedAtByClient.delete(clientNavigationId)
+    this.latestExplicitPickByClient.delete(clientNavigationId)
     clearClosedClientIndexForClient(this.closedIndex, clientNavigationId)
     if (forgetClientSessionTabClient(this.statesByClient, clientNavigationId)) {
       this.persistNow()
@@ -471,10 +507,10 @@ export class ClientSessionTabSelectionStore {
           oldWorktreeId,
           newWorktreeId,
           (clientId, state) => {
-            const oldMark = this.latestExplicitSelectedAtByClient.get(clientId)?.get(oldWorktreeId)
+            const oldMark = this.latestExplicitPickByClient.get(clientId)?.get(oldWorktreeId)
             if (oldMark !== undefined) {
-              this.latestExplicitSelectedAtByClient.get(clientId)?.delete(oldWorktreeId)
-              this.recordExplicitWatermark(clientId, newWorktreeId, oldMark)
+              this.latestExplicitPickByClient.get(clientId)?.delete(oldWorktreeId)
+              this.recordExplicitWatermark(clientId, newWorktreeId, oldMark.selectedAt, oldMark.seq)
             }
             this.syncClosedWorktree(clientId, oldWorktreeId, false)
             this.syncClosedWorktree(clientId, newWorktreeId, state.closedTabIds.size > 0)
@@ -493,7 +529,7 @@ export class ClientSessionTabSelectionStore {
         worktreeId,
         this.seesList(worktreeId, list),
         (clientId) => {
-          this.latestExplicitSelectedAtByClient.get(clientId)?.delete(worktreeId)
+          this.latestExplicitPickByClient.get(clientId)?.delete(worktreeId)
           this.syncClosedWorktree(clientId, worktreeId, false)
         }
       )

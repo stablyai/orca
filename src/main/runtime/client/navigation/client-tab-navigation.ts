@@ -56,14 +56,17 @@ export class ClientTabNavigation {
     callerFollows = false,
     /** Only listeners now showing this top-level tab follow; the caller always does. */
     showingTabId?: string,
-    options?: { selectedAt?: number }
+    options?: { selectedAt?: number; seq?: number }
   ): RuntimeMobileSessionTabsResult {
     // The caller's own list (the host's without a caller): only its clients follow this activation.
     const list = this.host.tabListOf(clientNavigationId, snapshot.worktree)
     const deliver = this.host.createDelivery(list)
     const callerSelectedAt =
       !callerFollows && options?.selectedAt !== undefined
-        ? { selectedAt: options.selectedAt }
+        ? {
+            selectedAt: options.selectedAt,
+            ...(options.seq !== undefined ? { seq: options.seq } : {})
+          }
         : undefined
     let callerSnapshot: RuntimeMobileSessionTabsResult | null = null
     if (navigationTargetsClients(navigation)) {

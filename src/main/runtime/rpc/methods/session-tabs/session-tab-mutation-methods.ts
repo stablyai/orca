@@ -1,4 +1,5 @@
 import { assertBotLinkOpenAuthority } from '../../../../bots/connectors/bot-link-open-authority'
+import { nextExplicitPickSeq } from '../../../client/navigation/client-session-tab-selection'
 import { resolveRuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import { resolveChatTabActivation } from '../../../session-tabs/chat/agent-session-tab-identity'
 import { commitLeafMoveAndRekey } from '../../../../ipc/pty/ipc/leaf-move'
@@ -31,6 +32,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     params: BotLinkActivateTab,
     handler: async (params, context): Promise<RpcResultByMethod['session.tabs.activate']> => {
       const requestedAt = Date.now()
+      const requestedSeq = nextExplicitPickSeq()
       const { runtime, clientKind, clientCapabilities } = context
       const tabTarget = await resolveSessionTabTarget(params, context)
       const botLinkTarget = params.botLinkTarget
@@ -92,6 +94,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
             clientKind
           }),
           requestedAt,
+          requestedSeq,
           ...(tabTarget.watched ? { watched: true } : {})
         }
       )

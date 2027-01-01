@@ -531,7 +531,10 @@ describe('phone continuation selection state and boundaries', () => {
               return snapshot
             },
             clientTabLists: {
-              readViewed: async () => ({ list: 'host', frame: snapshot })
+              readViewed: async () => {
+                vi.setSystemTime(2000)
+                return { list: 'host', frame: snapshot }
+              }
             }
           },
           tabEdits: {
@@ -559,6 +562,152 @@ describe('phone continuation selection state and boundaries', () => {
       )
       expect(receivedOpts?.requestedAt).toBe(1000)
       expect(receivedOpts?.watched).toBe(true)
+
+      // Own list path exercises listMobileSessionTabs (not readViewed) and moves clock to 2000.
+      vi.setSystemTime(1000)
+      let ownOpts: Record<string, unknown> | undefined
+      runtime.parts.tabEdits.activateMobileSessionTab = async (
+        _wt: string,
+        _tabId: string,
+        _leafId: string | undefined,
+        opts: Record<string, unknown>
+      ) => {
+        ownOpts = opts
+        return snapshot
+      }
+      await activateMethod.handler(
+        activateMethod.params!.parse({
+          worktree: `id:${BOT_WORKTREE}`,
+          tabId: TAB_B,
+          navigation: 'caller'
+        }),
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session.tabs.activate only reads runtime here.
+        { runtime } as unknown as RpcContext
+      )
+      expect(ownOpts?.requestedAt).toBe(1000)
+      expect(ownOpts?.watched).toBeUndefined()
+      expect(typeof ownOpts?.requestedSeq).toBe('number')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the later same-millisecond pick when an earlier RPC completes last (900ms A vs B)', async () => {
+    const store = new ClientSessionTabSelectionStore()
+    const snapshot = makeSnapshot()
+    const nav = new ClientTabNavigation({
+      getSelections: () => store,
+      tabListOf: () => 'host',
+      getListeners: () => [],
+      getListenersOf: () => [],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: emitToClient is mocked and never inspects the delivery token.
+      createDelivery: () => ({}) as never,
+      emitToClient: vi.fn(),
+      withHolds: (frame) => frame,
+      readListOfClient: async () => snapshot,
+      resolveChatRowsKey: (id) => id
+    })
+    const activation = new ListedTabActivation(
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: non-terminal path only reads these fields.
+        window: { notifier: null, hasAuthoritativeWindow: () => false } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused in non-terminal path.
+        host: {} as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused in non-terminal path.
+        records: {} as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: catalog only resolves the explicit worktree selector.
+        catalog: {
+          getExplicitSessionWorktreeIdSelector: (s: string) => s.replace(/^id:/, ''),
+          resolveWorkspaceSelector: async (s: string) => ({ id: s.replace(/^id:/, '') })
+        } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused in non-terminal path.
+        ptyHost: {} as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused in non-terminal path.
+        sessions: {} as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused in non-terminal path.
+        browser: {} as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: non-terminal path only reads tabs listed below.
+        tabs: {
+          personTabListOf: (_person: unknown, wt: string) => wt,
+          hydrateHeadlessMobileSessionTabsFromWorkspaceSession: () => new Set(),
+          refreshMobileSessionPtyRecords: async () => null,
+          readRuns: { read: () => null },
+          mobileSessionTabsByWorktree: new Map([[BOT_WORKTREE, snapshot]]),
+          queueChatTabChanges: { pendingOpenIn: () => undefined },
+          savedHeadlessTabs: { setActiveChat: () => undefined },
+          publishSessionTabs: () => undefined,
+          getMobileSessionTabsForWorktree: async () => snapshot
+        } as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused in non-terminal path.
+        restoredPanes: (() => ({})) as never,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused in non-terminal path.
+        resume: (() => ({})) as never
+      },
+      nav,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unused in non-terminal path.
+      {} as never
+    )
+    const activateMethod = SESSION_TAB_MUTATION_METHODS.find(
+      (m) => m.name === 'session.tabs.activate'
+    )!
+    let releaseA!: () => void
+    const aGate = new Promise<void>((resolve) => {
+      releaseA = resolve
+    })
+    let calls = 0
+    const runtime = {
+      parts: {
+        layout: {
+          answerLayoutWrite: async (fn: () => Promise<object>) => ({ ...(await fn()), frameSeq: 0 })
+        },
+        catalog: {
+          getExplicitSessionWorktreeIdSelector: (s: string) => s.replace(/^id:/, ''),
+          resolveWorkspaceSelector: async (s: string) => ({ id: s.replace(/^id:/, '') })
+        },
+        browser: {},
+        tabs: {
+          callerTabLists: { selectorOf: async (s: string) => s },
+          listMobileSessionTabs: async () => {
+            if (++calls === 1) {
+              await aGate
+            }
+            return snapshot
+          },
+          clientTabLists: { readViewed: async () => ({ list: 'host', frame: snapshot }) }
+        },
+        tabEdits: {
+          activateMobileSessionTab: (
+            wt: string,
+            tabId: string,
+            leafId: string | undefined,
+            opts: Parameters<ListedTabActivation['activate']>[3]
+          ) => activation.activate(wt, tabId, leafId, opts)
+        }
+      }
+    }
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(900)
+      const callRpc = (tabId: string) =>
+        activateMethod.handler(
+          activateMethod.params!.parse({
+            worktree: `id:${BOT_WORKTREE}`,
+            tabId,
+            navigation: 'caller'
+          }),
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session.tabs.activate only reads runtime, pairedDeviceId, and clientKind here.
+          { runtime, pairedDeviceId: 'phone-1', clientKind: 'mobile' } as unknown as RpcContext
+        )
+
+      const pendingA = callRpc(TAB_A)
+      await callRpc(TAB_B)
+      releaseA()
+      await pendingA
+
+      expect(store.serialize()['phone-1']?.[BOT_WORKTREE]).toMatchObject({
+        activeTabId: TAB_B,
+        selectedAt: 900
+      })
     } finally {
       vi.useRealTimers()
     }
