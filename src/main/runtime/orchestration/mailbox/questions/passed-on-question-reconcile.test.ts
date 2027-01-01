@@ -493,7 +493,7 @@ it.each([true, false])(
   'tells the asker once that the bot hit its limit, also with mail queued, then passes the answer: time known %s',
   async (timed) => {
     const harness = new Harness()
-    const resetsAt = Date.now() + 3_600_000
+    const resetsAt = Date.UTC(2100, 0, 1)
     const host = {
       deps: {
         store: {
