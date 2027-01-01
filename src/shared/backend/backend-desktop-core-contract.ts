@@ -109,6 +109,14 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       args: z.object({ key: z.enum(APPEARANCE_MENU_KEYS) })
     }),
     z.object({
+      call: z.literal('verifyLocalEditorSave'),
+      args: z.object({
+        path: z.string().min(1),
+        userFile: z.boolean(),
+        sha256: z.string().regex(/^[0-9a-f]{64}$/)
+      })
+    }),
+    z.object({
       call: z.literal('setPluginShortcuts'),
       args: BackendPluginShortcutsSchema
     }),
@@ -131,6 +139,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       call: z.literal('prepareRestart'),
       reason: z.literal('windows-administrator').optional()
     }),
+    z.object({ call: z.literal('getUpdateBlockers') }),
     z.object({ call: z.literal('settleCloudSessions') }),
     z.object({ call: z.literal('flushDiagnostics'), cutoffMs: z.number().int().nonnegative() }),
     z.object({
@@ -171,6 +180,16 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   ])
 )
 export type BackendDesktopCoreCall = z.infer<typeof BackendDesktopCoreCallSchema>
+
+export const UpdateBlockersSchema = lazyZodSchema(() =>
+  z.object({
+    runningWork: z.boolean(),
+    workingAgents: z.boolean(),
+    chatMove: z.boolean(),
+    wslMove: z.enum(['move', 'undo']).nullable()
+  })
+)
+export type UpdateBlockers = z.infer<typeof UpdateBlockersSchema>
 
 export const AuthorizeLocalPathResultSchema = lazyZodSchema(() => z.string().min(1))
 export type AuthorizeLocalPathResult = z.infer<typeof AuthorizeLocalPathResultSchema>

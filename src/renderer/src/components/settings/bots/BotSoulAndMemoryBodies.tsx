@@ -1,11 +1,14 @@
 // A bot's SOUL.md editor and MEMORY.md panel, read from its home on the computer that runs it.
+import { useCallback } from 'react'
 import { Loader2 } from 'lucide-react'
+import { readBotSoulHistory } from '@/lib/bot-catalog'
 import type { BotRef } from '@/lib/bot-hosts'
 import { Button } from '@/components/ui/button'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotHostLabel } from '../../bots/hosts/use-bot-host-label'
+import { BotMemoryHistory } from './BotMemoryHistory'
 import { BotMemoryPanel } from './BotMemoryPanel'
 import { BotSoulEditor } from './BotSoulEditor'
 import type { BotHome } from './bot-home-files'
@@ -58,11 +61,35 @@ function BotHomeFileBody({
   )
 }
 
+const nothingToUndo = async (): Promise<boolean> => false
+
+/** What approved requests changed, with who asked and who approved. */
+function BotSoulHistory({
+  bot: { id, hostId },
+  file
+}: {
+  bot: BotRef
+  file: BotHomeFile & { disk: string }
+}) {
+  const load = useCallback(() => readBotSoulHistory({ id, hostId }), [id, hostId])
+  return (
+    <BotMemoryHistory
+      soul
+      load={load}
+      undo={nothingToUndo}
+      version={file.disk}
+      onChanged={file.refresh}
+    />
+  )
+}
+
 export function BotSoulBody({
+  bot,
   home,
   onOpenAsFile,
   footer
 }: {
+  bot: BotRef
   home: BotHome
   onOpenAsFile?: () => void
   /** Under the editor, such as Open as file. */
@@ -83,6 +110,7 @@ export function BotSoulBody({
             label={t('settings.bots.soul', 'Soul')}
             onOpenAsFile={onOpenAsFile}
           />
+          <BotSoulHistory bot={bot} file={file} />
           {footer}
         </>
       )}

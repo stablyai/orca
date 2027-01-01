@@ -20,6 +20,7 @@ import {
 } from '../../../../../bots/requests/bot-request-policy'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -152,14 +153,21 @@ export function creatorSession(
   db: OrchestrationDb,
   sender: OrchestrationCallerIdentity
 ): { sessionId: string | null; dispatchId: string | null; terminalCreated: boolean } {
-  let dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
+  const dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
     sender.address,
     sender.paneKey ?? undefined
   )
-  if (!dispatch) {
-    return { sessionId: null, dispatchId: null, terminalCreated: false }
-  }
-  const dispatchId = dispatch.id
+  return dispatch
+    ? { ...dispatchCreator(db, dispatch), dispatchId: dispatch.id }
+    : { sessionId: null, dispatchId: null, terminalCreated: false }
+}
+
+/** The chat at the top of the line of workers that started a Dispatch, or that a terminal did. */
+export function dispatchCreator(
+  db: OrchestrationDb,
+  started: DispatchContextRow
+): { sessionId: string | null; terminalCreated: boolean } {
+  let dispatch = started
   for (let hop = 0; hop < MAX_CREATOR_HOPS && dispatch.creator_dispatch_id; hop += 1) {
     const creator = db.dispatches.getDispatchContextById(dispatch.creator_dispatch_id)
     if (!creator) {
@@ -169,7 +177,6 @@ export function creatorSession(
   }
   return {
     sessionId: dispatch.creator_orca_session_id,
-    dispatchId,
     terminalCreated: dispatch.creator_orca_session_id === null && dispatch.creator_handle !== null
   }
 }

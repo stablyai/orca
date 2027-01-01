@@ -62,17 +62,17 @@ export type PluginViewDesktop = {
   shotChrome(params: z.infer<typeof PluginShotChromeParams>): Promise<PluginChromeShotResult>
 }
 
+type ShotLogs = { lines: readonly { level: string; line: string }[]; cursor: string }
 export type PluginViewDesktopDeps = {
+  assertActive?(): void
+  bindGuest?(guest: WebContents | undefined, url: string | null): void
   /** The main window's renderer, or null when Orca has no window open. */
   rendererContents(): WebContents | null
   editorContents(filePath: string, alias?: string): Promise<WebContents>
   /** The main window is on screen: visible and not minimized. */
   windowShown(): boolean
   source: PluginViewSource
-  logsSince(
-    pluginKey: string,
-    cursor?: string
-  ): { lines: readonly { level: string; line: string }[]; cursor: string }
+  logsSince(pluginKey: string, cursor?: string): ShotLogs | Promise<ShotLogs>
   guestsOf(pluginKey: string): WebContents[]
   /** `nativeImage.createFromBitmap`, to draw an html panel's guest over the window capture. */
   imageFromBitmap: BitmapImageFactory
@@ -104,6 +104,7 @@ function failed(reply: PluginViewReply): PluginCliError | null {
 
 export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginViewDesktop {
   const requireContents = (): WebContents => {
+    deps.assertActive?.()
     const contents = deps.rendererContents()
     if (!contents || contents.isDestroyed()) {
       throw new Error('Orca has no open window to show the plugin in; open one, then try again.')
@@ -170,7 +171,8 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
       }
       const actsTimeoutMs = (acts?.length ?? 0) * ACT_TIMEOUT_MS
       const { colorScheme, themeReason } = pluginShotThemeDecision(requested, deps.windowShown())
-      const { cursor } = deps.logsSince(pluginKey)
+      const { cursor } = await deps.logsSince(pluginKey)
+      deps.assertActive?.()
       const captureId = randomUUID()
       return withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
         let restored: boolean | undefined
@@ -214,7 +216,11 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
               drawn.ui === 'html'
                 ? deps.guestsOf(pluginKey).find((each) => each.getURL() === drawn.guestUrl)
                 : undefined
+            if (drawn.ui === 'html') {
+              deps.bindGuest?.(guest, drawn.guestUrl)
+            }
             await settlePluginFrameGuest(guest)
+            deps.assertActive?.()
             const image = await capturePluginPanelPng(
               contents,
               drawn.rect,
@@ -222,9 +228,8 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
                 ? { contents: guest, rect: drawn.guestRect, fromBitmap: deps.imageFromBitmap }
                 : undefined
             )
-            const logged = deps
-              .logsSince(pluginKey, cursor)
-              .lines.filter((line) => line.level === 'error')
+            const logged = (await deps.logsSince(pluginKey, cursor)).lines
+              .filter((line) => line.level === 'error')
               .map((line) => line.line)
             return {
               pluginKey,

@@ -35,6 +35,8 @@ export type PagerScroll = {
   scrollTo: (y: number) => void
   /** Lets what is taller than the scroll view show past its end, in a sheet still easing down to it. */
   setOverflows?: (overflows: boolean) => void
+  /** While a bar stays at the top of the scroll view, which then draws the fade under itself. */
+  holdTop?: () => () => void
 }
 export const PagerScrollContext = createContext<PagerScroll | null>(null)
 

@@ -4,7 +4,7 @@ import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-sa
 import { getDiffCommentLineLabel } from '../../../source-control/review/comments/diff-comment-compat'
 import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
 
-const MAX_EXCERPT_LINES = 8
+export const MAX_EXCERPT_LINES = 8
 const MAX_CARD_QUOTE_LENGTH = 60
 
 export type MarkdownReviewNote = DiffComment & { source: 'markdown' }
@@ -121,6 +121,20 @@ export function getMarkdownReviewHighlightedText(
   }
   const excerpt = getMarkdownReviewExcerpt(content, note)
   return excerpt.replace(/^> ?/gm, '').trim()
+}
+
+/** A note on a whole quote keeps its source lines; a card shows them without their `>`. */
+export function getMarkdownReviewCardText(
+  content: string,
+  note: Pick<DiffComment, 'lineNumber' | 'selectedText' | 'startLine'>
+): string | undefined {
+  const text = note.selectedText
+  // A selection may hold a typed `>`, such as from a code block: only a quote's own lines lose theirs.
+  return text?.startsWith('>') &&
+    !/\n(?![ \t]*>)/.test(text) &&
+    getReviewExcerptLines(content, note)[0]?.trimStart().startsWith('>')
+    ? text.replace(/^(?:[ \t]*>)+/gm, '')
+    : text
 }
 
 export function formatMarkdownReviewCardQuote(text: string | null | undefined): string | undefined {

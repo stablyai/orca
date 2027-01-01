@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { canonicalJson } from '#shared/json/canonical-json'
 import {
   durableDraftRow,
   durableDraftRowKey,
@@ -42,13 +43,20 @@ type Slot = {
   closed: boolean
   // The open editor, told whenever a read (the first or a retried one) brings saved edits.
   onRestore: ((edits: AutomationDraftEdits) => void) | null
+  // The same editor, told when another page changed the edits it shows.
+  onReplace: ((edits: AutomationDraftEdits, before: AutomationDraftEdits) => void) | null
   row: DurableDraftRow
 }
 const slots = new Map<string, Slot>()
 
 /** One row per authority (the paired host, or a server) and automation, `new` for a create. */
-export function automationEditorDraftKey(executionHost?: string, automationId?: string): string {
+export function automationEditorDraftKey(
+  hostId: string,
+  executionHost?: string,
+  automationId?: string
+): string {
   return durableDraftRowKey(
+    hostId,
     'automation',
     '',
     `${executionHost ?? 'paired'}:${automationId ?? 'new'}`
@@ -75,6 +83,7 @@ function slotFor(key: string): Slot {
       dropped: false,
       closed: false,
       onRestore: null,
+      onReplace: null,
       row: durableDraftRow(key, {
         backend: () => pageDraftRowBackend(key),
         snapshot: () => created.edits,
@@ -86,6 +95,14 @@ function slotFor(key: string): Slot {
           // Fields typed before the read landed win over the saved copy.
           created.edits = { ...parsed.data, ...created.edits }
           created.onRestore?.(created.edits)
+        },
+        // As a whole: a setup from one page and a workspace from the other wouldn't fit together.
+        adopt: (saved, before) => {
+          if (canonicalJson(created.edits) === canonicalJson(before)) {
+            const replaced = created.edits ?? {}
+            created.edits = editsSchema.safeParse(saved).data ?? null
+            created.onReplace?.(created.edits ?? {}, replaced)
+          }
         }
       })
     }
@@ -103,15 +120,18 @@ export function readAutomationEditorDraft(key: string): AutomationDraftEdits | n
 /** Opens the row for an editor: reads it if it hasn't been, and hands saved edits to `onRestore`. */
 export function watchAutomationEditorDraft(
   key: string,
-  onRestore: (edits: AutomationDraftEdits) => void
+  onRestore: (edits: AutomationDraftEdits) => void,
+  onReplace: (edits: AutomationDraftEdits, before: AutomationDraftEdits) => void
 ): () => void {
   const slot = slotFor(key)
   slot.closed = false
   slot.onRestore = onRestore
+  slot.onReplace = onReplace
   void slot.row.load()
   return () => {
     if (slot.onRestore === onRestore) {
       slot.onRestore = null
+      slot.onReplace = null
     }
   }
 }
@@ -133,6 +153,8 @@ export function discardAutomationEditorDraft(key: string): void {
   slot.closed = true
 }
 
-export function dropAutomationEditorDraft(executionHost?: string, automationId?: string): void {
-  discardAutomationEditorDraft(automationEditorDraftKey(executionHost, automationId))
+export function dropAutomationEditorDraft(
+  ...row: Parameters<typeof automationEditorDraftKey>
+): void {
+  discardAutomationEditorDraft(automationEditorDraftKey(...row))
 }

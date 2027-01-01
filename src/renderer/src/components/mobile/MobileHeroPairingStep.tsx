@@ -19,6 +19,7 @@ import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile
 import { i18n, translate } from '@/i18n/i18n'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { usePhoneSignInEmail } from './use-phone-sign-in-email'
 
 /** Why: one full sentence per device kind so translators own word order and punctuation. */
 function pairDeviceHeading(t: Translate = translate): string {
@@ -143,6 +144,7 @@ export function MobileHeroPairingStep({
   const networkDisclosurePinned = selectedAddressIsCustom
   // A browser client has no interface list; the server it is paired to picks the address.
   const showNetworkRow = !isPairedWebClientWindow()
+  const signInEmail = usePhoneSignInEmail()
   const emptyQrMessage =
     !pairLoading && pairQrDataUrl == null
       ? emptyPairingQrMessage(
@@ -210,14 +212,22 @@ export function MobileHeroPairingStep({
         </div>
         <h2 className="mp-h2">{pairDeviceHeading(t)}</h2>
         <p className="mp-lead-sm">
-          <Trans
-            i18n={i18n}
-            defaults={t(
-              'auto.components.mobile.MobileHero.openAppAndScan',
-              'Open Orca Mobile, tap <strong>Pair Desktop</strong>, and scan the code.'
-            )}
-            components={{ strong: <strong /> }}
-          />
+          {signInEmail ? (
+            <Trans
+              i18n={i18n}
+              defaults={t(
+                'auto.components.mobile.MobileHero.openAppAndSignIn',
+                'Open Orca Mobile and sign in as <strong>{{email}}</strong>, or scan this code.'
+              )}
+              values={{ email: signInEmail }}
+              components={{ strong: <strong className="wrap-anywhere" /> }}
+            />
+          ) : (
+            t(
+              'auto.components.mobile.MobileHero.scanWithApp',
+              'Open Orca Mobile and scan this code.'
+            )
+          )}
         </p>
         <MachineNameField id="mobile-hero-machine-name" className="mp-pairing-machine" />
       </div>
@@ -226,7 +236,7 @@ export function MobileHeroPairingStep({
           value={connectionMode}
           onChange={onConnectionModeChange}
           compact
-          relayMintFailed={relayMintFailure != null}
+          relayMintFailure={relayMintFailure}
           relayMintRetrying={relayMintFailure != null && pairLoading}
         />
         <MobileRelayBetaNotice className="mt-1.5" />

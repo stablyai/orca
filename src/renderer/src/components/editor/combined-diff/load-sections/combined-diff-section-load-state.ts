@@ -17,6 +17,11 @@ export function hasUnsavedEdit(section: DiffSection | undefined): boolean {
   return Boolean(section?.dirty || section?.saveConflict)
 }
 
+/** A loaded diff or typed text, which goes away with its row. */
+export function holdsDiffReview(section: DiffSection | undefined): boolean {
+  return Boolean(section?.diffResult) || hasUnsavedEdit(section)
+}
+
 type ReloadedDiffSectionContent = Pick<
   DiffSection,
   'diffResult' | 'error' | 'largeDiffRenderLimit' | 'originalContent' | 'modifiedContent'

@@ -1,5 +1,5 @@
 // What a workspace teammate (a share caller whose Orca works in the agent's workspaces) is listed: the
-// one place that scopes every list and stream to `agentWorkspaceSet`, the agent's home and its workers'
+// one place that scopes every list and stream to the `AgentWorkspaceSet`, the agent's home and its workers'
 // worktrees. It narrows what the host lists, never what it lets them do there; the owner gets null.
 import {
   agentHasWorkspace,

@@ -1,6 +1,7 @@
 import {
   HORIZONTAL_SPACE,
   QUOTED_LINE_VALUE,
+  isCredentialName,
   isShortPasswordName,
   redactCredentialAssignments,
   redactShortPasswordAssignments
@@ -75,6 +76,11 @@ const URL_USERINFO = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
 const URL_PASSWORD =
   /(\b(?!file:)[a-z][a-z0-9+.-]{1,31}:\/\/)(?:\[redacted[\w:-]*\]|[^\s/:?#"<>[\]]*):(?!\d{1,5}[,;'`)\]}|&?#\\])(?:(?:[^\s/?#"<>]*@)?[^\s/?#"<>@:=]*[?#][^\s/:="<>]*|[^\s/?#"<>]*|[^\s/@"<>]+)@(?!sha\d+:(?!\d{1,5}(?:[^0-9a-f]|$)))/gi
 
+// `--token value` has no = or : for the rules above. Precision first: only a token-shaped value is
+// hidden, and only when an argument can end right after it. Short, dotted or unusual ones stay.
+const FLAG_ARGUMENT =
+  /(?<![\w-])(--(?!no-|with-)([a-z][\w-]*)[ \t]+((?:\\?["'])?))((?:(?<=["'])-)?[a-z0-9_~+][a-z0-9_~+-]*={0,2})(?=\3(?:$|[\s)\]};,|&><]|(?<=["']):(?:\s|$)|(?:\\?"|['`])(?=$|[\s)\]};,|&><"'`:])))/gi
+
 // Only a closed quote, an explicit separator or a prior environment pass can delimit log fields.
 const MARKED_FIELD = String.raw`(?:(?<quote>\\?["'])\[redacted:labeled-kv\]\k<quote>|\[redacted:env-value\])(?=(?:[ \t]+[a-z][\w-]*=[\w.-]+)+[ \t]*$)`
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
@@ -126,7 +132,9 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
   if (
     isShortPasswordName(key) ||
     /\b(api[-_]?key|token|secret|password|bearer|authorization|private[-_]?key)\b/i.test(key) ||
-    /(apikey|token|secret|password|authorization|bearer|privkey|privatekey)/.test(normalized)
+    /(apikey|token|secret|password|passphrase|authorization|bearer|privkey|privatekey)/.test(
+      normalized
+    )
   ) {
     return true
   }
@@ -173,7 +181,17 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
   // Labeled redaction wins over coincidental .env-shaped substrings.
   out = redactShortPasswordAssignments(redactEnvironmentLines(out))
 
-  return mode === 'server' ? redactServerPaths(out) : out
+  return redactFlagArguments(mode === 'server' ? redactServerPaths(out) : out)
+}
+
+function redactFlagArguments(input: string): string {
+  return input.replace(
+    FLAG_ARGUMENT,
+    (match, flag: string, name: string, _quote: string, value: string) =>
+      isCredentialName(name) && value.length >= 16 && /[a-z]/i.test(value) && /\d/.test(value)
+        ? `${flag}[redacted:labeled-kv]`
+        : match
+  )
 }
 
 /** Scan horizontal ASCII whitespace directly; defer non-ASCII semantics to the regex engine. */

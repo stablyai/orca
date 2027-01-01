@@ -52,3 +52,49 @@ it('persists failed draft edits and clears when storage recovers before hide', a
   await hide()
   expect(stored).toBeNull()
 })
+
+it('never saves over another page’s text it could not read, nor takes its own save for another’s', async () => {
+  vi.useFakeTimers()
+  let stored: unknown = null
+  let reads = true
+  let replies = true
+  let current: string | null = null
+  const row = durableDraftRow('draft:chat:fixture:shared', {
+    backend: () => ({
+      followOtherPages: () => () => {},
+      read: async () => (reads ? { ok: true, value: stored } : { ok: false }),
+      write: async (value) => {
+        stored = value
+        return replies
+      }
+    }),
+    snapshot: () => current,
+    restore: () => {},
+    adopt: (saved, before) => {
+      current = current === before ? String(saved) : current
+    }
+  })
+  await row.load()
+
+  // The save lands, but its reply is lost; then the text is sent.
+  replies = false
+  current = 'sent later'
+  row.save('immediate')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(stored).toBe('sent later')
+  replies = true
+  current = null
+  row.save('immediate')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(current).toBeNull()
+  expect(stored).toBeNull()
+
+  stored = 'typed on the other page'
+  reads = false
+  row.save('immediate')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(stored).toBe('typed on the other page')
+  reads = true
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(current).toBe('typed on the other page')
+})

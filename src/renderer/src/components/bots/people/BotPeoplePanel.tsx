@@ -28,7 +28,10 @@ import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { useBotTeamShareList, type BotTeamShareList } from '../team-share/use-bot-team-share-list'
+import { teamAccessNow } from '#shared/bots/sharing/bot-team-everyone'
+import type { BotTeamEveryoneRow } from '../team-share/use-bot-team-everyone'
 import {
   teamSharePersonName,
   teamSharePersonWaiting,
@@ -120,7 +123,7 @@ function OwnersPeople({ bot }: { bot: Bot }): React.JSX.Element {
       }),
     [bot, lastActive]
   )
-  const list = useBotTeamShareList(bot)
+  const list = useBotTeamShareList(bot, { readsTeam: false })
   const account = useBotHostOrcaAccount(bot.hostId)
   const ownName = account?.state === 'signed-in' ? (botAccountDisplayName(account) ?? '') : ''
   return (
@@ -240,6 +243,7 @@ function PeopleList({
       ? ownerKey
       : teammates.find((person) => person.key === activeWorktreeId)?.key
   const waiting = manage?.waiting ?? []
+  const everyone = manage?.list.everyone
   if (teammates.length === 0 && waiting.length === 0 && !owner) {
     return (
       <div className="@container/connectors-panel bg-sidebar px-2 py-3 text-sidebar-foreground">
@@ -336,7 +340,14 @@ function PeopleList({
               key={person.accountId}
               rowKey={person.accountId}
               name={person.name}
-              description={!person.email || person.name === person.email ? null : person.email}
+              description={
+                [
+                  teamAccessLabel(person.shareId, everyone, t),
+                  person.name === person.email ? '' : person.email
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || null
+              }
               selected={viewed === person.key}
               fresh={changes.fresh.has(person.key)}
               changedAt={changedAt(person)}
@@ -348,7 +359,8 @@ function PeopleList({
                   icon: <ArrowRight />,
                   onSelect: () => viewTeammateWorkspace(bot, person.accountId, 'row-menu')
                 },
-                ...(manage && person.shareId
+                // The team gives it to them: nothing to take away here.
+                ...(manage && person.shareId && !(everyone && isTeamShareId(person.shareId))
                   ? [
                       {
                         key: 'remove',
@@ -381,6 +393,23 @@ function PeopleList({
       {manage?.dialog}
     </div>
   )
+}
+
+/** With the team's switch on, who only uses the bot and who has all of it; else everybody has all. */
+function teamAccessLabel(
+  shareId: string | undefined,
+  everyone: BotTeamEveryoneRow | null | undefined,
+  t: ReturnType<typeof useTranslate>
+): string {
+  if (!shareId || !everyone?.on) {
+    return ''
+  }
+  const access = teamAccessNow(everyone, shareId)
+  return access === 'member'
+    ? t('bots.teamShare.member', 'Member')
+    : access === 'full'
+      ? t('bots.teamShare.fullAccess', 'Full access')
+      : ''
 }
 
 /** Built like the Connectors tab's empty state: marks, one line, one button. */

@@ -196,14 +196,18 @@ export function BotRow({
           ) : null
         }
         line={
-          isMarker ? null : line || description || fold || upNextNew > 0 || hostPill || offline ? (
+          (
+            isMarker
+              ? bot.paused && !offline
+              : line || description || fold || upNextNew > 0 || hostPill || offline
+          ) ? (
             <BotRowLineView
               line={line?.kind === 'needYouElsewhere' && line.count <= needsYou ? quietLine : line}
               fallback={description}
               unread={isUnread}
               now={now}
               down={down}
-              leading={hostPill}
+              leading={isMarker ? null : hostPill}
             />
           ) : null
         }

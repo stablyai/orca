@@ -86,6 +86,7 @@ export function SkillInstallManagementDialog({
       setInstalls(operation.value)
       setSelectedKey('')
       setDetails(null)
+      setBundleResult(null)
       setNotice(null)
     } catch (cause) {
       if (generation !== loadGeneration.current) {
@@ -172,6 +173,9 @@ export function SkillInstallManagementDialog({
     setMutating(true)
     setError(null)
     setNotice(null)
+    setResult(null)
+    setBundleResult(null)
+    const generation = detailGeneration.current
     const operationId = createBrowserUuid()
     setInstallingSkills(selectedSkills)
     installProgress.begin(operationId)
@@ -210,8 +214,13 @@ export function SkillInstallManagementDialog({
               }
             : {})
         })
-        if (operation.status === 'cancelled') {
-          setBundleResult(null)
+        if (
+          operation.status === 'ok' &&
+          !['failed', 'cancelled'].includes(operation.value.status)
+        ) {
+          notifyInstalledAgentSkillsChanged()
+        }
+        if (generation !== detailGeneration.current || operation.status === 'cancelled') {
           return
         }
         if (operation.status !== 'ok') {
@@ -226,11 +235,8 @@ export function SkillInstallManagementDialog({
           return
         }
         setBundleResult(operation.value)
-        if (!['failed', 'cancelled'].includes(operation.value.status)) {
-          notifyInstalledAgentSkillsChanged()
-          if (operation.value.status === 'complete') {
-            await load()
-          }
+        if (operation.value.status === 'complete') {
+          await load()
         }
         return
       }
@@ -267,6 +273,9 @@ export function SkillInstallManagementDialog({
         }
       }
     } catch (cause) {
+      if (generation !== detailGeneration.current) {
+        return
+      }
       console.warn('[skills] version installation failed:', cause)
       setError(
         t(
@@ -309,6 +318,7 @@ export function SkillInstallManagementDialog({
     setMutating(true)
     setError(null)
     setNotice(null)
+    setBundleResult(null)
     try {
       const targets = selected.installs
       const removals = targets.map((install) =>
@@ -424,7 +434,11 @@ export function SkillInstallManagementDialog({
           close()
           useAppStore.getState().openSkillShare(shareId)
         }}
-        onVersionChange={setVersionId}
+        onVersionChange={(next) => {
+          detailGeneration.current += 1
+          setBundleResult(null)
+          setVersionId(next)
+        }}
       />
     </Dialog>
   )

@@ -28,7 +28,7 @@ export function settleActiveDispatchesForTask(
         `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE task_id = ? AND status IN ('pending', 'dispatched')`
       )
       .all(taskId)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The existing complete Dispatch projection is pinned to this table's schema by row-column-lists.test.ts.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DISPATCH_CONTEXT_COLUMN_LIST names every column of DispatchContextRow.
     const rows = rawRows as DispatchContextRow[]
     for (const row of rows) {
       transitionLifecycleWithDb(db.db, {

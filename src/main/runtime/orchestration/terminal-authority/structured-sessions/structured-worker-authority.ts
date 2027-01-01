@@ -10,6 +10,7 @@ import {
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import type { RuntimeTerminalState } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { keptAgentMayStillRun } from '../../../../native-chat/agent-session-wire/termination/structured-agent-session-kept-agent-stop'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerTerminalStore } from '../../db/worker-terminal/worker-terminal-resource-store'
@@ -259,7 +260,10 @@ export function structuredSessionCloseSettled(sessionId: string): boolean {
   return (
     status === 'exited' ||
     (status === 'unverifiable' &&
-      readStructuredAgentSessionRecord(sessionId)?.ownerObservation.claimStatus === 'released')
+      readStructuredAgentSessionRecord(sessionId)?.ownerObservation.claimStatus === 'released' &&
+      !keptAgentMayStillRun(
+        getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null
+      ))
   )
 }
 

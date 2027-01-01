@@ -50,6 +50,14 @@ describe('redactPostText', () => {
     expect(redactPostText(marker)).toBe(marker)
   })
 
+  it('takes out a webhook key whose underscores are escaped or encoded', () => {
+    const key = `orcawh_${'made_up-'.repeat(6).slice(0, 43)}`
+    for (const underscore of ['\\_', '%5F', '\\u005f']) {
+      const written = key.replaceAll('_', underscore)
+      expect(redactPostText(`key ${written} ok`)).toBe('key [orca webhook key] ok')
+    }
+  })
+
   it('counts "-", "_" and "~" as part of a Bearer token, also as its last character', () => {
     for (const last of '-_~') {
       const of = (length: number) => `Bearer ${'a1b2c3d4e5f6g7h8i9j0'.slice(0, length - 1)}${last}`
@@ -80,6 +88,23 @@ describe('redactPostText', () => {
       expect(redactPostText(`Call ${written}.`)).toBe('Call [orca webhook URL].')
     }
     expect(redactPostText('src/hooks/wh_handler/index.ts')).toBe('src/hooks/wh_handler/index.ts')
+  })
+
+  it('keeps Chinese, Japanese or Korean text right after a webhook address, but no part of its key', () => {
+    const key = `orcawh_${'madeup'.repeat(8).slice(0, 43)}`
+    const url = `https://hooks.example.com/hooks/wh_a1B2c3D4e5F6g7H8/${key}`
+    for (const after of ['，填进GitHub仓库设置。', 'です。古い方は削除。', '을 지우세요']) {
+      expect(redactPostText(`${url}${after}`)).toBe(`[orca webhook URL]${after}`)
+    }
+    expect(redactPostText(`${url}和${url}。`)).toBe('[orca webhook URL]和[orca webhook URL]。')
+
+    const broken = [url.replace(/.{9}$/, '…$&'), url.replace(/.{9}$/, '，$&')]
+    const queries = ['？key=madeup', '?名字=madeup', '？名字=madeup'].map(
+      (query) => `${url}${query}`
+    )
+    for (const written of [...broken, ...queries]) {
+      expect(redactPostText(`${written}。`)).toBe('[orca webhook URL]。')
+    }
   })
 
   it('takes out a private key that was cut off before its end', () => {

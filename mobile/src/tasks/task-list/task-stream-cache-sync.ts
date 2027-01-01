@@ -116,7 +116,7 @@ export function useTaskStreamCacheSync({
     (update: SetStateAction<TaskItem[]>) => {
       setItems(update)
       if (typeof update === 'function') {
-        patchCachedTaskStreams(queryClient, hostId, update)
+        patchCachedTaskLists(queryClient, hostId, update)
       }
     },
     [hostId, queryClient, setItems]
@@ -270,14 +270,16 @@ function dropRemovedFromCacheFamily(
   }
 }
 
-/** Applies an in-place item patch to cached streams without resetting freshness or invalidation. */
-function patchCachedTaskStreams(
+/** Applies an in-place item patch to cached lists without resetting freshness or invalidation. */
+function patchCachedTaskLists(
   queryClient: QueryClient,
   hostId: string,
   update: (items: TaskItem[]) => TaskItem[]
 ): void {
-  const streamPrefix = [...hostScopeKey(hostId), taskStreamStorage.family]
-  for (const query of queryClient.getQueryCache().findAll({ queryKey: streamPrefix })) {
+  const cached = [taskStreamStorage.family, taskListStorage.family].flatMap((family) =>
+    queryClient.getQueryCache().findAll({ queryKey: [...hostScopeKey(hostId), family] })
+  )
+  for (const query of cached) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only readTaskList and the schema-checked store write these keys.
     const snapshot = query.state.data as TaskListSnapshot | undefined
     if (!snapshot) {
