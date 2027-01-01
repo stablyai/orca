@@ -2,7 +2,8 @@
 // the owner's a turn hears, and who it is told is asking.
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { BotAgent } from '#shared/bot-types'
-import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { accountOf, actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { BOT_TEAMMATE_FALLBACK_NAME } from '#shared/bots/chats/bot-home-of'
 import { inlineUntrusted, quotedFor } from '#shared/quoted-text-fence'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
@@ -10,6 +11,7 @@ import {
   type BotConversationActsForSources
 } from '../access/bot-conversation-acts-for'
 import type { BotLookAroundStore } from '../look-around/bot-look-around-store'
+import { nameForBot } from '../team-share/name-for-bot'
 
 export type BotTurnTeammate = { accountId: string; name: string }
 
@@ -64,7 +66,7 @@ export function botTurnAskerLine(
       ? `[Orca: this message is from your owner, in ${quotedNames(audience.people, agent)}'s chat.]`
       : chatLine
   }
-  const teammate = typist ? teammateOf(typist) : null
+  const teammate = typist ? teammateOf(typist, false) : null
   const chatIsTheirs =
     audience.kind === 'teammates' &&
     audience.people.length === 1 &&
@@ -78,15 +80,16 @@ function quotedNames(people: readonly BotTurnTeammate[], agent: BotAgent | undef
   return people.map(({ name }) => quotedFor(agent, inlineUntrusted(name, NAME_CHARS))).join(', ')
 }
 
-/** The teammate an asker is, by Orca account: in Orca, or through a Slack login linked to it (as
- *  `shareOwnsChat` reads them); null for the owner or anyone else. */
-export function teammateOf(asker: BotRequestAsker): BotTurnTeammate | null {
+/** The teammate an asker is, by Orca account (`accountOf`); null for the owner or anyone else. `onTeam`:
+ *  for what a bot's team lets them change; whose a chat is never asks with it. */
+export function teammateOf(asker: BotRequestAsker, onTeam: boolean): BotTurnTeammate | null {
   if (asker.kind !== 'person' || asker.role === 'owner') {
     return null
   }
-  const accountId =
-    asker.source === 'orca' ? asker.userId : asker.source === 'slack' ? asker.viaAccount : undefined
-  return accountId ? { accountId, name: asker.name ?? accountId } : null
+  const accountId = accountOf(asker, onTeam)
+  return accountId
+    ? { accountId, name: nameForBot(asker.name) ?? BOT_TEAMMATE_FALLBACK_NAME }
+    : null
 }
 
 /** From a chat's acting-for record, the same for every channel; undefined when Orca hasn't
@@ -101,7 +104,7 @@ export function botTurnAudienceOf(
     return { kind: 'owner' }
   }
   const people = new Map<string, BotTurnTeammate>()
-  for (const teammate of actsFor.map(teammateOf)) {
+  for (const teammate of actsFor.map((asker) => teammateOf(asker, false))) {
     if (teammate && !people.has(teammate.accountId)) {
       people.set(teammate.accountId, teammate)
     }

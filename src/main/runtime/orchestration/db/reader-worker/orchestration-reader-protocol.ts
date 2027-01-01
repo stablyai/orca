@@ -85,9 +85,14 @@ export type OrchestrationReads = {
     args: { dispatchIds: readonly string[] }
     value: WorkerLineageRows
   }
+  unsettledDispatchChains: { args: { limit: number }; value: string[] }
   serverOwnedWorkerRows: {
     args: { dispatchIds: readonly string[] }
     value: ServerOwnedWorkerRow[]
+  }
+  unreadReportDispatches: {
+    args: { dispatchIds: readonly string[] }
+    value: string[]
   }
   workerAttentionInputs: {
     args: { dispatchIds: readonly string[] }

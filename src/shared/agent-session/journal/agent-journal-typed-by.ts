@@ -7,7 +7,7 @@
  *  `computer` names the computer the claim came from, and `phone` the relayed phone it was typed on.
  *  `share`: by someone a bot with a team is shared with, so `accountId` is still theirs, and no
  *  owner's, once they lost it.
- *  An agent's orca CLI on a paired device keeps that device and its `own` the same way. */
+ *  An agent's orca CLI on a paired device keeps that device, its `own` and `share` the same way. */
 export type AgentJournalTypedBy =
   | { by: 'host' }
   | {
@@ -20,7 +20,7 @@ export type AgentJournalTypedBy =
       phone?: string
       share?: true
     }
-  | { by: 'agent'; deviceId?: string; own?: boolean }
+  | { by: 'agent'; deviceId?: string; own?: boolean; share?: true }
 
 /** A person's message typed on a paired computer, as its sender line draws it: `accountId` is whose,
  *  `own` the host's comparison of it with the host's account (see `AgentJournalTypedBy`). */

@@ -286,8 +286,8 @@ export async function startDesktopBackendRuntimeHost(args: {
           awaitAfterProfileSave
         })
       },
-      helperRuntime: createBackendBunRuntime((path, held) => {
-        void notifyHost({ op: 'bunAotRuntime', path, held })
+      helperRuntime: createBackendBunRuntime((path, held, proven) => {
+        void notifyHost({ op: 'bunAotRuntime', path, held, proven })
       }),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
@@ -400,6 +400,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     telemetry: backendTelemetry,
     awaitAfterProfileSave
   })
+  coreIpcHost.reportMissingHandlers()
   const upkeep = createDesktopCoreUpkeep({ runtime, store, userDataPath: config.paths.userData })
   registerCleanup(() => upkeep.dispose())
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
