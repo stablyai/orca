@@ -86,9 +86,7 @@ function formatAutomaticWorkStatus({ automaticWork }: AutomaticWorkStatusRespons
 
 export const SERVE_RESTORE_HANDLERS: Record<string, CommandHandler> = {
   'serve restore status': async ({ client, json }) => {
-    const response = await client.call<{ automaticWork: AutomaticWorkStatus | null }>(
-      'runtime.automaticWork.status'
-    )
+    const response = await client.call('runtime.automaticWork.status')
     const work = response.result.automaticWork
     const automaticWork = work ? { admission: work.admission, mode: work.mode } : null
     printResult({ ...response, result: { automaticWork } }, json, formatAutomaticWorkStatus)
