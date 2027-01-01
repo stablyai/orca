@@ -132,7 +132,7 @@ function readHost(url: string): { host: string | null; isDevHost: boolean } {
     }
     const isDevHost =
       isWildcardBindHost(hostname) ||
-      /\.(?:local|test|internal|lan)$/i.test(hostname) ||
+      /\.(?:local|test|internal|lan)\.?$/i.test(hostname) ||
       classifyRemotePairingHostname(hostname) !== 'public'
     return { host, isDevHost }
   } catch {
