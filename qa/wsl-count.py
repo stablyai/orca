@@ -14,7 +14,7 @@ def sample():
     me = os.getpid(); own = set()
     while me in o and me > 1: own.add(me); me = o[me]['ppid']
     return {p: x for p, x in o.items() if p not in own}
-KINDS = [('holder shell', r'orca-wsl-distro-holder|wsl-holder-release'), ('terminal daemon', r'orca-terminal-host'), ('orcad worker', r'worker-thread-chil'), ('folder watcher', r'parcel-watcher'), ('hook relay', r'wsl-agent-hook-relay'), ('command loop', r'orca-wsl-exec-loop'), ('agent keeper', r'orca-provider-exec'), ('terminal shell', r'shell-ready'), ('bridge', r'orca_node_bridge|stdio-bridge|set \+o posix; relay_cat'), ('qa hold', r'sleep infinity'), ('hung git', r'^sleep 181'), ('orcad', r'\.orca[^ ]*/orcad-|orcad[^ ]*\.js')]
+KINDS = [('holder shell', r'orca-wsl-distro-holder|wsl-holder-release'), ('terminal daemon', r'orca-terminal-host'), ('orcad worker', r'worker-thread-chil'), ('folder watcher', r'parcel-watcher'), ('hook relay', r'wsl-agent-hook-relay'), ('command loop', r'orca-wsl-exec-loop'), ('agent keeper', r'orca-provider-exec'), ('terminal shell', r'shell-ready'), ('bridge', r'orca_node_bridge|stdio-bridge|set \+o posix; relay_cat'), ('qa hold', r'sleep infinity'), ('hung git', r'^sleep 181'), ('hung command', r'sleep 9999'), ('orcad', r'\.orca[^ ]*/orcad-|orcad[^ ]*\.js')]
 def kind(x):
     a = x['args']
     if a.startswith('/init') or (not a and re.match(r'Relay|SessionLeader|init|plan9', x['comm'])): return '/init ' + re.sub(r'[\d()]+', '', x['comm'])

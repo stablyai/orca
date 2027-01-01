@@ -1,0 +1,10 @@
+diff --git a/src/main/wsl/execution/wsl-runner.ts b/src/main/wsl/execution/wsl-runner.ts
+index 7975bce5edf..ac526c24a2f 100644
+--- a/src/main/wsl/execution/wsl-runner.ts
++++ b/src/main/wsl/execution/wsl-runner.ts
+@@ -355,3 +355,5 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
+     outputTruncated: result.outputTruncated ?? false
+   }
+ }
++
++Object.assign(globalThis, { __qaRunWslProcess: runWslProcess })
