@@ -33,21 +33,27 @@ export async function steerCodexTurn(
   try {
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
     const enqueue = (mode: Parameters<Parameters<StructuredAgentSessionAdmitFreshInput>[0]>[0]) => {
-      const state = host.permissions
-      if (state && mode !== (state.appliedMode ?? state.acquiredMode)) {
-        return { kind: 'acquire' as const, reason: 'permission' as const }
+      const canWrite = () => {
+        const state = host.permissions
+        if (state && mode !== (state.appliedMode ?? state.acquiredMode)) {
+          return false
+        }
+        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+        if (
+          input.liveTurnId !== undefined &&
+          (!host.activeTurnIds?.has(expectedTurnId) || host.abortedTurnIds?.has(expectedTurnId))
+        ) {
+          refuseLiveInput()
+        }
+        return true
       }
-      checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
-      if (
-        input.liveTurnId !== undefined &&
-        (!host.activeTurnIds?.has(expectedTurnId) || host.abortedTurnIds?.has(expectedTurnId))
-      ) {
-        refuseLiveInput()
+      if (!canWrite()) {
+        return { kind: 'acquire' as const, reason: 'permission' as const }
       }
       return {
         kind: 'write' as const,
+        canWrite,
         send: () => {
-          checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
           host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
           return requestCodexTurn(
             host,
