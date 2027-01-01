@@ -124,16 +124,18 @@ function joinWorkerLinksToStarts(
       id,
       start: startsById.get(id)?.find((start) => !linkCommand || nearby(start))
     }))
-    if (joined.some(({ start }) => start === undefined)) {
-      out[index] = linkCommand ? message : hidden(message)
+    if (linkCommand && joined.some(({ start }) => start === undefined)) {
       return
     }
     for (const { id, start } of joined) {
+      if (start === undefined) {
+        continue
+      }
       const items = linkedItems(message.botItemNote!, `${DISPATCH_REF}${id}`)
-      const kept = (joins.get(start!) ?? []).filter(
+      const kept = (joins.get(start) ?? []).filter(
         (item) => !items.some((linked) => linked.uid === item.uid)
       )
-      joins.set(start!, [...kept, ...items])
+      joins.set(start, [...kept, ...items])
     }
     out[index] = hidden(message)
   })

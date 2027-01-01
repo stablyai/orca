@@ -159,12 +159,17 @@ describe('bot chat fold stability across painted cuts', () => {
 
   it('keeps a link command in the fold, gives a late start its item, and never draws an automatic link alone', () => {
     const item = { uid: 'i1', number: 1, title: 'Sign', status: 'working' as const }
-    const link = (id: string, seq: number, d: string) => {
-      const entries = [{ ...item, event: 'linked' as const, refs: [`dispatch:${d}`] }]
+    const link = (id: string, seq: number, ...d: string[]) => {
+      const entries = [{ ...item, event: 'linked' as const, refs: d.map((x) => `dispatch:${x}`) }]
       const botItemNote = { noteId: id, by: 'bot' as const, entries }
       return msg(id, seq, { role: 'system', botItemNote })
     }
-    const auto = [link('auto', 1, 'd1'), upd('u-1', 2), upd('late', 3, 'd1'), link('more', 4, 'd9')]
+    const auto = [
+      link('auto', 1, 'd0', 'd1'),
+      upd('u-1', 2),
+      upd('late', 3, 'd1'),
+      link('more', 4, 'd9')
+    ]
     const rows = [...auto, upd('u-2', 5), link('link-w6', 6, 'd1')]
     const slots = msgSlots(build([...rows, upd('u-3', 7)]).slots).filter((s) => s.drawsMessage)
     eq(slots.length, 1)
