@@ -39,6 +39,8 @@ type Recording = {
   remainingCloudSamples?: number
 }
 const recordings = new Map<string, Recording>()
+const retiredRecordingEvents = new WeakSet<SpeechErrorEvent | SpeechLifecycleEvent>()
+
 function retire(sessionId: string, run = recordings.get(sessionId)): void {
   if (run && recordings.get(sessionId) === run) {
     recordings.delete(sessionId)
@@ -49,10 +51,14 @@ function retire(sessionId: string, run = recordings.get(sessionId)): void {
   }
 }
 function failRecording(sessionId: string): void {
-  dispatchStream('speech:error', [{ sessionId, error: STT_WORKER_EXITED_ERROR }])
+  const error = { sessionId, error: STT_WORKER_EXITED_ERROR }
+  retiredRecordingEvents.add(error)
+  dispatchStream('speech:error', [error])
   // Skip synthetic stopped if a listener synchronously started a replacement on the same id.
   if (!recordings.has(sessionId)) {
-    dispatchStream('speech:stopped', [{ sessionId }])
+    const stopped = { sessionId }
+    retiredRecordingEvents.add(stopped)
+    dispatchStream('speech:stopped', [stopped])
   }
 }
 if (documentIpcEnabled) {
@@ -293,6 +299,9 @@ export const speechApi = {
       }
       if (!sendStream({ t: 'speech', c: 'speech:feedAudio', p: [bytes, sampleRate, sessionId] })) {
         retire(sessionId, run)
+        if (backendUsageTransport.isConnected()) {
+          void coreIpc.invoke('speech:cancelDictation', sessionId).catch(() => {})
+        }
         failRecording(sessionId)
       } else if (run.remainingCloudSamples !== undefined) {
         // The document stream accepts only 16 kHz PCM, so this is also the upload sample count.
@@ -359,12 +368,16 @@ export const speechApi = {
     subscribeCore('speech:ready', callback),
   onStopped: (callback: (data: SpeechLifecycleEvent) => void) =>
     subscribeCore<SpeechLifecycleEvent>('speech:stopped', (data) => {
-      retire(data.sessionId)
+      if (!retiredRecordingEvents.has(data)) {
+        retire(data.sessionId)
+      }
       callback(data)
     }),
   onError: (callback: (data: SpeechErrorEvent) => void) =>
     subscribeCore<SpeechErrorEvent>('speech:error', (data) => {
-      retire(data.sessionId)
+      if (!retiredRecordingEvents.has(data)) {
+        retire(data.sessionId)
+      }
       callback(data)
     })
 } satisfies PreloadApi['speech']
