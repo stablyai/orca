@@ -23,6 +23,7 @@ export function callRuntimeUploadFileMutation(
         signal: call.signal,
         wake: call.wake,
         personAsked: call.personAsked,
+        onDispatched: call.onDispatched,
         background: call.background
       }
     )

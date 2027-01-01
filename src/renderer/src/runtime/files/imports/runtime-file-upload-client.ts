@@ -6,6 +6,7 @@ import {
   type RuntimeUploadFileStreamRequest,
   type StagedRuntimeUploadFileIdentity
 } from '#shared/file-import/runtime-upload-staging-contract'
+import { isAbortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   DROP_STAGING_GITIGNORE_CONTENT,
@@ -57,6 +58,7 @@ export async function uploadRuntimeFileWithoutClobber(
   const tempRelativePath = runtimeSiblingTempPath(relativePath, 'upload')
   const contactAtStart = readRuntimeHostContact(session.target.environmentId)
   let hostRemovedTemp = false
+  let cancelledFile = false
   try {
     session.assertCurrent()
     // Main owns file/socket handles and streams slices; renderer never loads the whole body.
@@ -99,6 +101,10 @@ export async function uploadRuntimeFileWithoutClobber(
     )
     // The commit removes the temp file; older servers could fail to over SSH without saying so.
     hostRemovedTemp = !expectedSshTargetId
+  } catch (error) {
+    // A folder's rollback also removes its temp files, and reports its own failure.
+    cancelledFile = !source.entryRelativePath && isAbortSignalReason(transfer?.signal, error)
+    throw error
   } finally {
     const temp = {
       worktree: toRuntimeWorktreeSelector(worktreeId),
@@ -109,8 +115,15 @@ export async function uploadRuntimeFileWithoutClobber(
       expectedExecutionHostId
     }
     if (!hostRemovedTemp) {
-      await removeRuntimeTempFile(session, temp, contactAtStart, () =>
-        callRuntimeFileImportMutation(session, 'files.delete', temp, 15_000, { background: true })
+      await removeRuntimeTempFile(
+        session,
+        temp,
+        contactAtStart,
+        () =>
+          callRuntimeFileImportMutation(session, 'files.delete', temp, 15_000, {
+            background: true
+          }),
+        cancelledFile
       )
     }
   }

@@ -166,7 +166,11 @@ async function importDrop(
         params?: { relativePath?: string; finalRelativePath?: string }
       }) => {
         const path = call.params?.relativePath ?? call.params?.finalRelativePath ?? ''
-        await request(call.method, path)
+        try {
+          await request(call.method, path)
+        } catch (error) {
+          return { id: call.method, ok: false, error }
+        }
         if (call.method === 'files.stat' && !host.has(path)) {
           return { id: 'stat', ok: false, error: { code: 'not_found', message: 'ENOENT' } }
         }
@@ -283,11 +287,34 @@ it('reports a folder whose commit fails after the cancel stopped an earlier file
       cancel(0)
       stopped.resolve()
       await new Promise((resolve) => setTimeout(resolve))
-      throw new Error('No space left on device')
+      throw Object.assign(new Error('No space left on device'), { code: 'runtime_error' })
     }
   })
   expect([...host]).toEqual([])
   expect(results).toEqual([
     { sourcePath: '/local/photos', status: 'failed', reason: 'No space left on device' }
+  ])
+})
+
+it('reports a cancelled file the host refuses to remove, not one it will be asked for again', async () => {
+  const refusals = [
+    Object.assign(new Error('EACCES: permission denied'), { code: 'runtime_error' }),
+    Object.assign(new Error('Could not connect.'), { code: 'remote_runtime_unavailable' })
+  ]
+  const { results } = await importDrop(
+    [droppedFile('refused.bin'), droppedFile('offline.bin')],
+    (request, cancel) => {
+      if (request.startsWith('upload')) {
+        cancel(request.endsWith('refused.bin') ? 0 : 1)
+        throw canceledInMain()
+      }
+      if (request.startsWith('files.delete')) {
+        throw refusals.shift()
+      }
+    }
+  )
+  expect(refusals).toEqual([])
+  expect(results).toEqual([
+    { sourcePath: '/local/refused.bin', status: 'failed', reason: 'EACCES: permission denied' }
   ])
 })

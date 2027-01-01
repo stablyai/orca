@@ -32,14 +32,14 @@ it('cancels only the starting window’s running upload and never remembers a ca
   later.end()
 })
 
+const answered = { ok: true, result: {} }
+const diskFull = { ok: false, error: { code: 'ENOSPC', message: 'No space left on device' } }
+
 it.each([
-  ['stops as cancelled', { ok: true, result: {} }, 'Upload canceled'],
-  [
-    'keeps its failure',
-    { ok: false, error: { code: 'ENOSPC', message: 'No space left on device' } },
-    'No space left on device'
-  ]
-])('waits for the slice in flight when cancelled, then %s', async (_, reply, reason) => {
+  ['withdraws a slice still queued here', false, answered, 'Upload canceled'],
+  ['waits for a slice already sent', true, answered, 'Upload canceled'],
+  ['keeps the failure of a slice already sent', true, diskFull, 'No space left on device']
+])('on cancel, %s and sends no other', async (_, sent, reply, reason) => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-upload-cancel-'))
   onTestFinished(() => rm(dir, { recursive: true, force: true }))
   const sourceRootPath = join(dir, 'clip.bin')
@@ -54,11 +54,22 @@ it.each([
     { handle: (channel, handler) => handlers.set(channel, handler as never) }
   )
   const event = { sender: Object.assign(new EventEmitter(), sender(1)) }
-  const slice = Promise.withResolvers<unknown>()
-  callRuntimeEnvironment.mockReset().mockReturnValue(slice.promise)
+  // Like the transport: an abort ends the call at once, and a sent slice is answered after the cancel.
+  const stoppedByCancel: boolean[] = []
+  callRuntimeEnvironment.mockReset().mockImplementation((...call) => {
+    const { signal, onDispatched }: { signal: AbortSignal; onDispatched: () => void } = call.at(-1)
+    return new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason))
+      if (sent) {
+        onDispatched()
+      }
+      handlers.get('fs:cancelRuntimeUpload')!(event, { uploadId: 'upload-c' })
+      stoppedByCancel.push(signal.aborted)
+      resolve(reply)
+    })
+  })
 
-  let settled = false
-  const upload = Promise.resolve(
+  await expect(
     handlers.get('fs:uploadExternalFileToRuntime')!(event, {
       environmentId: 'env-1',
       sourceRootPath,
@@ -73,18 +84,6 @@ it.each([
       relativePath: '.upload.tmp',
       uploadId: 'upload-c'
     })
-  ).finally(() => {
-    settled = true
-  })
-  upload.catch(() => {})
-  await vi.waitFor(() => expect(callRuntimeEnvironment).toHaveBeenCalledOnce())
-
-  handlers.get('fs:cancelRuntimeUpload')!(event, { uploadId: 'upload-c' })
-  await new Promise((resolve) => setTimeout(resolve, 20))
-  expect(callRuntimeEnvironment.mock.calls[0]?.at(-1).signal.aborted).toBe(false)
-  expect(settled).toBe(false)
-
-  slice.resolve(reply)
-  await expect(upload).rejects.toThrow(reason)
-  expect(callRuntimeEnvironment).toHaveBeenCalledOnce()
+  ).rejects.toThrow(reason)
+  expect(stoppedByCancel).toEqual([!sent])
 })

@@ -114,6 +114,7 @@ export async function streamExternalFileSlices(
     }
     const createMode = process.platform === 'win32' ? undefined : openedStat.mode & 0o777
     if (totalBytes === 0) {
+      args.cancelSignal?.throwIfAborted()
       // Empty sources still need a temporary destination for commitUpload to rename.
       await args.writeSlice(Buffer.alloc(0), 0, createMode)
     } else {
@@ -203,6 +204,11 @@ async function sendChunk(
   if (isRuntimeEnvironmentManuallyDisconnected(args.environmentId)) {
     throw new Error(RUNTIME_MANUALLY_DISCONNECTED_MESSAGE)
   }
+  // A cancel withdraws a chunk that is still queued here; once sent, its reply is awaited.
+  const queued = new AbortController()
+  const withdraw = (): void => queued.abort(args.cancelSignal?.reason)
+  const keep = (): void => args.cancelSignal?.removeEventListener('abort', withdraw)
+  args.cancelSignal?.addEventListener('abort', withdraw, { once: true })
   const response = await callRuntimeUploadFileMutation(args.userDataPath, {
     selector: args.environmentId,
     method: 'files.writeBase64Chunk',
@@ -219,12 +225,13 @@ async function sendChunk(
     timeoutMs: RUNTIME_UPLOAD_CHUNK_TIMEOUT_MS,
     expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
     expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
-    signal: args.signal,
+    signal: args.signal ? AbortSignal.any([args.signal, queued.signal]) : queued.signal,
+    onDispatched: keep,
     // An upload is the user's own act: it may wake an idle-stopped WSL host (#46567).
     wake: true,
     // Later chunks only follow the first.
     personAsked: !append
-  })
+  }).finally(keep)
   if (response.ok !== true) {
     throw new Error(response.error.message || response.error.code)
   }
