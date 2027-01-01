@@ -134,7 +134,6 @@ async function agentDiscoveries(
       directoryPredicate: source.directoryPredicate,
       excludeFile: archives?.excludeFile,
       onDirectoryEntries: archives?.onDirectoryEntries,
-      onOmittedPath: options.onOmittedPath,
       keepScopeFiles: scopeWalksAgentFiles(agent, options.scopePaths),
       overflow,
       statCache: options.statCache,

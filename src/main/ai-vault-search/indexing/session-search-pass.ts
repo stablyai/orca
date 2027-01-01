@@ -96,21 +96,11 @@ export async function runSessionSearchPass(
     await store.purgeOlderThan(store.retentionCutoff, signal)
   }
   return withCursorChatMetaScan(args.roots, async () => {
-    const indexed = args.full ? undefined : new Set(store.files().map((row) => row.path))
-    const present = indexed?.size ? new Set<string>() : undefined
     const swept = await discoverSessionSearchCandidates(args.roots, {
       limitPerAgent: args.full ? Number.POSITIVE_INFINITY : args.recentPerAgent,
       statCache: args.statCache,
-      onOmittedPath: present
-        ? (path) => {
-            if (indexed?.has(path)) {
-              present.add(path)
-            }
-          }
-        : undefined,
       signal
     })
-    indexed?.clear()
     const issues: AiVaultScanIssue[] = [...swept.issues]
 
     let completed = true
@@ -223,7 +213,7 @@ export async function runSessionSearchPass(
     const retirement = completed
       ? await retireDeletedSessionSearchSources({
           store,
-          paths: retirementCandidates(rows, discovered, roots, args.full, present),
+          paths: retirementCandidates(rows, discovered, roots, args.full),
           roots,
           discovered,
           // Only unlimited discovery can prove a synthetic session is absent from its container.
@@ -241,7 +231,6 @@ export async function runSessionSearchPass(
           signal
         })
       : { retired: [], unverifiable: [], unchecked: [], degradedRoots: [] }
-    present?.clear()
 
     for (const refusal of cursorChatMetaRefusals()) {
       recordSessionScanIssue(issues, {
@@ -279,12 +268,9 @@ function retirementCandidates(
   rows: ReadonlyMap<string, SessionSearchFileRow>,
   discovered: ReadonlySet<string>,
   roots: readonly string[],
-  full: boolean,
-  present?: ReadonlySet<string>
+  full: boolean
 ): string[] {
-  const undiscovered = [...rows.values()].filter(
-    (row) => !discovered.has(row.path) && !present?.has(row.path)
-  )
+  const undiscovered = [...rows.values()].filter((row) => !discovered.has(row.path))
   if (full) {
     return undiscovered.map((row) => row.path)
   }

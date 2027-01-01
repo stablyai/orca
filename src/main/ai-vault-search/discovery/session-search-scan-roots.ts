@@ -12,10 +12,9 @@ import type {
 type SessionSearchRootListing = { root: string; files: number }
 
 /** Use session-list roots; the indexer owns scan limits, scope and cancellation. */
-type ScanPassOption = 'signal' | 'limit' | 'unlimited' | 'limitPerAgent' | 'scopePaths'
 export type SessionSearchScanRoots = Omit<
   AiVaultScanOptions,
-  ScanPassOption | 'statCache' | 'onOmittedPath'
+  'signal' | 'limit' | 'unlimited' | 'limitPerAgent' | 'scopePaths' | 'statCache'
 >
 
 export type SessionSearchDiscovery = {
@@ -34,14 +33,19 @@ function searchDiscoveryRoots(roots: SessionSearchScanRoots): AiVaultScanOptions
 /** Infinity sweeps every candidate; finite limits use the sidebar’s newest-per-root rule. */
 export async function discoverSessionSearchCandidates(
   roots: SessionSearchScanRoots,
-  args: Pick<AiVaultScanOptions, 'statCache' | 'onOmittedPath' | 'signal'> & {
+  args: {
     limitPerAgent: number
+    statCache?: AiVaultScanOptions['statCache']
+    signal?: AbortSignal
   }
 ): Promise<SessionSearchDiscovery> {
   const issues: AiVaultScanIssue[] = []
-  const { limitPerAgent, ...scanOptions } = args
-  const options = { ...searchDiscoveryRoots(roots), ...scanOptions }
-  const discoveries = await discoverAiVaultSessionSources({ options, limitPerAgent, issues })
+  const options = { ...searchDiscoveryRoots(roots), statCache: args.statCache, signal: args.signal }
+  const discoveries = await discoverAiVaultSessionSources({
+    options,
+    limitPerAgent: args.limitPerAgent,
+    issues
+  })
   const candidates = await sessionCandidatesFromDiscoveries(discoveries, options)
   return { candidates, discoveries, issues }
 }

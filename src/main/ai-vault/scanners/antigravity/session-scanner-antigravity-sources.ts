@@ -89,7 +89,6 @@ export function antigravityDiscoveries(
         recordAntigravityArtifactPath(antigravityArtifactPaths, rootDir, dirPath, entries)
         recordChunkOnlyAntigravityLogsDir(chunkOnlyLogsDirs, rootDir, dirPath, entries)
       },
-      onOmittedPath: options.onOmittedPath,
       keepScopeFiles,
       statCache: options.statCache,
       signal: options.signal

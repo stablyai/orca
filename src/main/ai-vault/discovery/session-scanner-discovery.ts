@@ -59,7 +59,6 @@ export async function discoverFiles(args: {
   excludeFile?: (file: Omit<FileWithMtime, 'modifiedAt'>, signal?: AbortSignal) => Promise<boolean>
   // Sees each listing the walk already made, so callers can read layout without another readdir.
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
-  onOmittedPath?: (path: string) => void
   // A scoped scan walks every file this agent has, not only the newest `limit`.
   keepScopeFiles?: boolean
   // Unlimited scans stream files past `limit` here instead of keeping them.
@@ -116,8 +115,6 @@ export async function discoverFiles(args: {
               modifiedAt: modifiedAt.toISOString()
             })
           )
-        } else {
-          args.onOmittedPath?.(observation.file.path)
         }
       } catch (err) {
         recordSessionScanIssue(args.issues, {
@@ -133,10 +130,8 @@ export async function discoverFiles(args: {
   function keepOverflow(left: FileWithMtime | null): void {
     if (left && args.overflow) {
       args.overflow.add(left)
-    } else if (left && scopeFiles) {
-      scopeFiles.push(left)
     } else if (left) {
-      args.onOmittedPath?.(left.path)
+      scopeFiles?.push(left)
     }
   }
 
@@ -183,9 +178,10 @@ export async function discoverFiles(args: {
 
   // Sidecars can change without their transcript, so agents with one always restat.
   const statCache = args.contentDependencyPath ? undefined : args.statCache
+  const allowZeroDevice = args.agent !== 'codex'
 
   async function observe(path: string): Promise<SessionFileObservation[]> {
-    const reused = statCache?.reusable(path)
+    const reused = statCache?.reusable(path, allowZeroDevice)
     const seen = reused ?? (await observeSessionFile(path, args.contentDependencyPath, args.signal))
     if (!reused) {
       statCache?.observed(path, 'file' in seen ? seen : null)
@@ -198,7 +194,7 @@ export async function discoverFiles(args: {
     const entries = native
       ? await withNativeDiscoverySlot(() => wslGatedReaddir(path, 'scan', args.signal))
       : await wslGatedReaddir(path, 'scan', args.signal)
-    if (statCache?.wantsDirectoryMtime(path, entries)) {
+    if (statCache?.wantsDirectoryMtime(path, entries, allowZeroDevice)) {
       const mtimeMs = native
         ? await withNativeDiscoverySlot(() => directoryMtime(path, args.signal))
         : await directoryMtime(path, args.signal)
@@ -262,8 +258,6 @@ export async function discoverFiles(args: {
       if (files.wouldRetain(file.mtimeMs) || scopeFiles || args.overflow) {
         keepOverflow(files.add(file))
         await args.overflow?.settle()
-      } else {
-        args.onOmittedPath?.(file.path)
       }
     }
   }

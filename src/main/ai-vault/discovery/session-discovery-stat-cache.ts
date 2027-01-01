@@ -78,13 +78,13 @@ export class SessionDiscoveryStatCache {
   }
 
   /** Probe a directory only when it can save more file stats than the probe costs. */
-  wantsDirectoryMtime(path: string, entries: readonly Dirent[]): boolean {
+  wantsDirectoryMtime(path: string, entries: readonly Dirent[], allowDev0 = false): boolean {
     if (!this.reuse || (this.directories.get(directoryKey(path))?.skip ?? 0) > 0) {
       return false
     }
     let quiet = 0
     for (const entry of entries) {
-      if (entry.isFile() && this.quietRow(join(path, entry.name)) && ++quiet >= 2) {
+      if (entry.isFile() && this.quietRow(join(path, entry.name), allowDev0) && ++quiet >= 2) {
         return true
       }
     }
@@ -124,14 +124,15 @@ export class SessionDiscoveryStatCache {
     }
   }
 
-  reusable(path: string): SessionDiscoveredFile | undefined {
+  reusable(path: string, allowDev0 = false): SessionDiscoveredFile | undefined {
     if (!this.reuse || this.unchanged.size === 0 || !this.unchanged.has(dirname(path))) {
       return undefined
     }
-    const row = this.quietRow(path)
+    const row = this.quietRow(path, allowDev0)
     if (!row) {
       return undefined
     }
+    const id = row.identity
     return {
       file: {
         path,
@@ -139,11 +140,7 @@ export class SessionDiscoveryStatCache {
         sizeBytes: row.sizeBytes,
         sidecar: 'none',
         // Rows lack link counts; only a nonzero device proves same-volume hardlinks.
-        ...(row.identity
-          ? row.identity.dev !== 0
-            ? { dev: row.identity.dev, ino: row.identity.ino, nlink: 2 }
-            : { dev: 0, ino: row.identity.ino }
-          : {})
+        ...(id ? { dev: id.dev, ino: id.ino, ...(id.dev !== 0 ? { nlink: 2 } : {}) } : {})
       }
     }
   }
@@ -162,13 +159,13 @@ export class SessionDiscoveryStatCache {
     }
   }
 
-  private quietRow(path: string): QuietStat | undefined {
+  private quietRow(path: string, allowDev0: boolean): QuietStat | undefined {
     if (this.unsettled.has(path)) {
       return undefined
     }
     const row = this.committed(path)
-    // Device 0 with inode 0 cannot prove file identity; a nonzero inode (e.g. WSL 9P) can.
-    const validId = row?.identity?.dev !== 0 || row?.identity?.ino !== 0
+    // Device 0 (e.g. WSL 9P) reuses stats when inode is nonzero and the caller does not need nlink proof.
+    const validId = row?.identity?.dev !== 0 || (allowDev0 && row.identity.ino !== 0)
     return row && isQuiet(row, this.quietBeforeMs) && validId ? row : undefined
   }
 }
