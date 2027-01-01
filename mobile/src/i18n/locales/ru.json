@@ -316,7 +316,8 @@
       "addressPlaceholder": "Поиск или адрес"
     },
     "pageMenu": {
-      "desktopSite": "Версия для компьютера"
+      "desktopSite": "Версия для компьютера",
+      "livePage": "Страница с компьютера в реальном времени"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",

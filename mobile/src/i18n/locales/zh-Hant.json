@@ -308,7 +308,8 @@
       "addressPlaceholder": "搜尋或輸入網址"
     },
     "pageMenu": {
-      "desktopSite": "電腦版網站"
+      "desktopSite": "電腦版網站",
+      "livePage": "電腦上的即時頁面"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",

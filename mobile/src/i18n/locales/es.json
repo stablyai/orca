@@ -387,7 +387,8 @@
       "addressPlaceholder": "Busca o introduce una dirección"
     },
     "pageMenu": {
-      "desktopSite": "Sitio de escritorio"
+      "desktopSite": "Sitio de escritorio",
+      "livePage": "Página en vivo desde el equipo"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",

@@ -308,7 +308,8 @@
       "addressPlaceholder": "Arayın veya adres girin"
     },
     "pageMenu": {
-      "desktopSite": "Masaüstü sitesi"
+      "desktopSite": "Masaüstü sitesi",
+      "livePage": "Bilgisayardan canlı sayfa"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",

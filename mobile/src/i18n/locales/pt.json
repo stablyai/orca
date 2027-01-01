@@ -387,7 +387,8 @@
       "addressPlaceholder": "Pesquise ou digite um endereço"
     },
     "pageMenu": {
-      "desktopSite": "Site para computador"
+      "desktopSite": "Site para computador",
+      "livePage": "Página ao vivo do computador"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",

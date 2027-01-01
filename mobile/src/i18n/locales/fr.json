@@ -387,7 +387,8 @@
       "addressPlaceholder": "Rechercher ou saisir une adresse"
     },
     "pageMenu": {
-      "desktopSite": "Version pour ordinateur"
+      "desktopSite": "Version pour ordinateur",
+      "livePage": "Page en direct de l'ordinateur"
     },
     "pageKeys": {
       "modified": "{{modifier}} {{key}}",
