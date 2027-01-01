@@ -1512,6 +1512,9 @@
       "defaultSaveFailed": "无法为你的 bots 保存此设置",
       "trackTasksDescription": "Bots 会将任务和问题列在“需要你”和“进行中”下。关闭后，它们只会出现在聊天中。",
       "onlyForBot": "仅适用于 {{name}}",
+      "moreBots": "另外 {{count}} 个",
+      "keepOwnSetting_one": "{{names}} 保留自己的设置。",
+      "keepOwnSetting_other": "{{names}} 保留自己的设置。",
       "permissionDefaultTooltipTeamDisabled": "你的团队已关闭“{{configured}}”，因此 bot 会以“{{mode}}”模式启动",
       "tidyUp": {
         "readChats_other": "读取了 {{count}} 个聊天",
@@ -6914,7 +6917,11 @@
                 "label": "登录已过期",
                 "message": "请在运行 Orca 的电脑上的终端中运行 cursor-agent login，然后重新刷新用量"
               },
-              "plan": "套餐"
+              "plan": "套餐",
+              "permission": {
+                "label": "尚未读取",
+                "message": "请在 Mac 上的 Orca 中刷新 Cursor 用量以读取。macOS 可能会询问是否允许访问 Cursor 的钥匙串条目。选择“始终允许”后只会询问一次。"
+              }
             },
             "zcode": {
               "mcp": "MCP"
@@ -7010,7 +7017,8 @@
             "refreshing": "正在刷新…",
             "apiSpendTokens": "{{tokens}} tok",
             "apiKeyEstimate": "API 密钥 · 估算",
-            "apiSpendToday": "今日 {{value}}"
+            "apiSpendToday": "今日 {{value}}",
+            "clickToRead": "点击读取用量"
           },
           "RemoteServerUpdateStatusSegment": {
             "updating": "正在更新 {{value0}}/{{value1}}",
@@ -14881,6 +14889,8 @@
             "keyring": "Linux 密钥环（cursor-agent）"
           },
           "staleUsage": "上次已知用量 — 最近一次刷新失败：{{reason}}",
+          "permissionNeeded": "点击“刷新用量”以读取 Cursor 用量",
+          "permissionNeededHelp": "macOS 可能会询问是否允许访问 Cursor 的钥匙串条目。选择“始终允许”后只会询问一次。",
           "subtitle": "Orca 从本地 Cursor 登录读取套餐用量，不会更改登录信息。",
           "title": "Cursor",
           "usageDescription": "Cursor 按两个随账单周期重置的额度池计费，用完后按需计费",
@@ -16020,7 +16030,8 @@
           "cursorSignedOut": "在 {{server}} 上未找到 Cursor 登录信息",
           "cursorSignedOutHelp": "在 {{server}} 上使用 Cursor IDE 登录或运行 cursor-agent login，然后点击此处的“刷新用量”。",
           "copilotSignedOut": "在 {{server}} 上未找到 GitHub Copilot CLI 登录信息",
-          "copilotSignedOutHelp": "在 {{server}} 上运行 copilot login，然后点击此处的“刷新用量”。"
+          "copilotSignedOutHelp": "在 {{server}} 上运行 copilot login，然后点击此处的“刷新用量”。",
+          "permissionNeededHelp": "{{server}} 上的 macOS 可能会询问是否允许访问 Cursor 的钥匙串条目。请在那台电脑上回答，选择“始终允许”后只会询问一次。"
         },
         "TerminalConfigImport": {
           "applyFailed": "应用设置失败"
@@ -24698,7 +24709,10 @@
           "switchToChatView": "在聊天中继续",
           "allowAutoClose": "允许自动关闭",
           "scrollColorsLeft": "向左滚动颜色",
-          "scrollColorsRight": "向右滚动颜色"
+          "scrollColorsRight": "向右滚动颜色",
+          "regenerateTitle": "重新生成标题",
+          "regeneratingTitle": "正在重新生成标题…",
+          "regenerateTitleFailed": "无法重新生成标签页标题"
         },
         "BrowserTab": {
           "closeOthers": "关闭其他",
@@ -29855,7 +29869,7 @@
       "regenerating": "正在重新生成…",
       "regenerate": "重新生成名称",
       "title": "无法为此聊天命名",
-      "description": "聊天命名智能体因错误而停止，因此聊天将保留其第一条消息作为名称",
+      "description": "聊天命名智能体因错误而停止，因此聊天将保留当前名称。",
       "viewError": "查看错误",
       "settings": "设置",
       "dialogTitle": "聊天自动命名失败",
