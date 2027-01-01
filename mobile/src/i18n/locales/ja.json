@@ -2220,6 +2220,7 @@
       "pairingTemporarilyUnavailable": "ペアリングが一時的に利用できません",
       "unlockHint": "スマートフォンのロックを解除してから、タップして再試行してください。",
       "worktreeAccessibilitySummary": "{{summary}}、{{activeCount}} 件がアクティブ",
+      "tapToConnect": "タップして接続",
       "tapToPairAgain": "タップして再ペアリング",
       "serverTooLarge": "{{name}}: ワークスペースが多すぎて一覧表示できません"
     },
@@ -10392,6 +10393,7 @@
       "turnOnShort": "オンにする"
     },
     "google": {
+      "cleanupUnconfirmed": "ボットを削除しました。Google の設定情報の一部がホストに残っている可能性があります。",
       "isOn": "{{name}} の Google がオンになりました",
       "continuesInChat": "Google のセットアップは {{name}} のチャットで続きます。",
       "file": {
@@ -10488,6 +10490,7 @@
     },
     "list": {
       "updateOrcaOn": "{{host}} の Orca を更新",
+      "openInFeed": "接続するには、フィードで {{host}} を開いてください。",
       "cantReach": "{{host}} に接続できません。オンラインに戻るとボットが表示されます。",
       "waitingFor": "{{host}} の接続待ち…",
       "notConnected": "{{host}} は接続されていません。コンピュータで確認してください。",

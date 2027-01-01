@@ -1,8 +1,8 @@
 import { hasActiveTraceSink, startSpan } from './tracer'
 
 export const SLOW_RPC_THRESHOLD_MS = 2_000
-export const SLOW_RPC_RATE_LIMIT_MS = 15_000
-export const MAX_SLOW_RPC_RATE_LIMIT_ENTRIES = 64
+const SLOW_RPC_RATE_LIMIT_MS = 15_000
+const MAX_SLOW_RPC_RATE_LIMIT_ENTRIES = 64
 const MAX_SLOW_RPC_PER_METHOD_PER_WINDOW = 8
 const MAX_SLOW_RPC_GLOBAL_PER_WINDOW = 64
 
@@ -10,8 +10,8 @@ const OPAQUE_REQUEST_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 type GapReader = (start: number, end: number) => Record<string, number>
 
-export type SlowRpcScope = 'remote' | 'remote-server' | 'local'
-export type SlowRpcOutcome = 'ok' | 'error' | 'aborted'
+type SlowRpcScope = 'remote' | 'remote-server' | 'local'
+type SlowRpcOutcome = 'ok' | 'error' | 'aborted'
 type SlowRpcDetails = { requestId?: string; attributes?: Record<string, number> }
 type TrackedRpcCall = {
   scope: SlowRpcScope

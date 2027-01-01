@@ -145,7 +145,7 @@ function tidyUpDue(
 }
 
 /** The bot's fixed start within the night, from its id: the same every night and on every host. */
-export function tidyUpStartOffset(botId: string): number {
+function tidyUpStartOffset(botId: string): number {
   return createHash('sha256').update(botId).digest().readUInt32BE(0) % TIDY_UP_START_SPREAD_MS
 }
 

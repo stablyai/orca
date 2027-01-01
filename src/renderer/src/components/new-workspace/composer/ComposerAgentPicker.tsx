@@ -12,7 +12,7 @@ import {
 import { useComposerCustomChatChoices } from './use-composer-custom-chat-choices'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useAgentPickerDraftScope } from '@/components/agent/agent-launch-picker-drafts'
-import { withShownTerminalEffort } from '@/components/agent/agent-picker-shown-effort'
+import { withShownTerminalEffort } from '@/components/agent/launch-setup/agent-picker-shown-effort'
 import { useTranslate } from '@/i18n/use-translate'
 import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page-composer-props'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
