@@ -27511,7 +27511,9 @@
         "setAsideMoveFailed": "Orca 无法检查 {{distro}}：无法移动旧文件。未做任何更改。请确认其磁盘未满且不是只读，然后重试。",
         "setAsideUnfinished": "Orca 无法检查 {{distro}}：检查期间发生了变化。未做任何更改。请重试。",
         "unrecordedServer": "{{distro}} 中正在运行另一个 Orca 服务器，Orca 无法确认使用它是否安全。如果 Orca 在其他位置连接到了 {{distro}}，请在那里关闭 Orca，然后重试。如果问题仍然存在，请保存你在 {{distro}} 中的工作，在 PowerShell 中运行 `{{command}}`，然后重试。这会结束 {{distro}} 中正在运行的所有内容。",
-        "unrecordedServerBusy": "Orca 尝试连接时，{{distro}} 中的 Orca 服务器正在发生变化。请稍等片刻，然后重试。"
+        "unrecordedServerBusy": "Orca 尝试连接时，{{distro}} 中的 Orca 服务器正在发生变化。请稍等片刻，然后重试。",
+        "removeChatsRunning_one": "Orca 未移除该主机，也未结束任何内容：该主机仍有 {{count}} 个正在运行的聊天。请关闭这些聊天，然后再次移除该主机。如果主机已断开连接，请先连接。已关闭的聊天会保留在历史记录中。关闭标签页后，bot 的聊天仍会继续运行；它会按照“空闲多久后停止智能体”的设置在空闲时停止。如果该设置为“从不”，请先更改。",
+        "restartChatsRunning_one": "未结束任何内容：此主机仍有 {{count}} 个正在运行的聊天。请先关闭这些聊天，然后重试。已关闭的聊天会保留在历史记录中。关闭标签页后，bot 的聊天仍会继续运行；它会按照“空闲多久后停止智能体”的设置在空闲时停止。如果该设置为“从不”，请先更改。"
       },
       "setAside": {
         "button": "将旧服务器文件移到一旁…",
@@ -28621,7 +28623,8 @@
       "description": "此聊天曾在 {{folder}} 中运行。其工作区之后可能已移到 Windows 驱动器。如果已移动，在那里启动的智能体会更改你在工作区中看不到的文件。",
       "handOff": "要在你的工作区中继续，请使用“{{action}}”。",
       "confirm": "在原始文件夹中恢复"
-    }
+    },
+    "childSessions_one": "{{count}} 个子会话"
   },
   "common": {
     "new": "新建",
@@ -31112,7 +31115,8 @@
       "tooLargeDetailsStep": "其中大部分是工作区详情，例如笔记和评审评论。请每次少移动一些项目，或先删除不再需要的工作区",
       "tooLargeTabsStep": "请每次少移动一些项目，或先关闭未使用的标签页并清除旧的终端历史记录",
       "tooLargeStep": "请每次少移动一些项目",
-      "notMainWindow": "移到 WSL 主机的操作需要在 Orca 的主窗口中开始。如果此项目在独立窗口中打开，请先将它移回主窗口"
+      "notMainWindow": "移到 WSL 主机的操作需要在 Orca 的主窗口中开始。如果此项目在独立窗口中打开，请先将它移回主窗口",
+      "tooLargeProjects_one": "这 {{count}} 个项目的已保存状态过大，无法一次移动（{{size}}，上限为 {{limit}}）。"
     },
     "step": {
       "preparing": "准备中",
@@ -31255,7 +31259,9 @@
       "showChats_one": "显示聊天",
       "autoMovedNoticeChats_other": "你打开的聊天仍在此电脑上。可在侧边栏的“已移至 WSL 主机”下找到。",
       "showChats_other": "显示聊天",
-      "unlistedWorkspaces_other": "Git 已不再列出以下工作区，因此在 {{distro}} 主机上也不会显示：{{names}}。其文件夹仍在该发行版中。"
+      "unlistedWorkspaces_other": "Git 已不再列出以下工作区，因此在 {{distro}} 主机上也不会显示：{{names}}。其文件夹仍在该发行版中。",
+      "autoMovedPartNoticeNext_one": "下次你离开时，Orca 会尝试移动其余 {{count}} 个项目。",
+      "unlistedWorkspaces_one": "Git 已不再列出以下工作区，因此在 {{distro}} 主机上也不会显示：{{names}}。其文件夹仍在该发行版中。"
     },
     "bridgePrompt": {
       "label": "将项目移至 {{distro}} 主机",
@@ -37707,7 +37713,8 @@
       "woke": "暂缓结束",
       "section": "已暂缓",
       "wokeFrom": "暂缓已结束",
-      "quarterHour": "15 分钟"
+      "quarterHour": "15 分钟",
+      "forHours_one": "{{count}} 小时"
     }
   },
   "repoBaseRefPicker": {
@@ -37776,7 +37783,8 @@
       "gitTooOld": "此项目有工作区位于其 WSL 发行版内。要将它们移到 Windows 驱动器，Orca 需要 Git for Windows 2.33 或更高版本，而此电脑上的版本为 {{version}}。请更新 Git for Windows，然后重新检查",
       "onWindowsGit_other": "此项目有 {{count}} 个工作区位于 {{distro}} 中，Git for Windows 无法在那里使用它们。Orca 可以在你的 Windows 驱动器上重新创建它们。旧文件夹会保留在磁盘上；Orca 不会删除其中的任何内容",
       "driveBlocked": "Git for Windows 还无法接管你 Windows 驱动器上的这些工作区，因此无法移动任何内容：",
-      "onDrive": "这些工作区已经位于你的 Windows 驱动器上。移动时会切换到 Git for Windows：{{paths}}"
+      "onDrive": "这些工作区已经位于你的 Windows 驱动器上。移动时会切换到 Git for Windows：{{paths}}",
+      "onWindowsGit_one": "此项目有 {{count}} 个工作区位于 {{distro}} 中，Git for Windows 无法在那里使用它们。Orca 可以在你的 Windows 驱动器上重新创建它们。旧文件夹会保留在磁盘上；Orca 不会删除其中的任何内容"
     },
     "failed": "Orca 无法移动这些工作区",
     "confirm": {
@@ -38008,7 +38016,9 @@
       "copyFailed": "无法复制步骤",
       "copied": "已复制",
       "copySteps": "复制步骤",
-      "notSent": "{{host}} 上的 Orca 已更新，但任务未发送，请检查任务输入框下方的选项后再发送"
+      "notSent": "{{host}} 上的 Orca 已更新，但任务未发送，请检查任务输入框下方的选项后再发送",
+      "disconnects_one": "该主机上的 Orca 会重启，已打开的 {{count}} 个终端可能会短暂断开连接",
+      "firstDisconnects_one": "{{host}} 上的 {{count}} 个终端可能会断开连接"
     },
     "alwaysStartNew": "始终从新工作区开始？",
     "alwaysStartLast": "始终从上次工作区开始？"
