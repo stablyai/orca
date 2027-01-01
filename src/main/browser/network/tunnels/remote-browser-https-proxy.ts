@@ -1,7 +1,9 @@
+import { once } from 'node:events'
 import { Agent, request, type IncomingMessage, type ServerResponse } from 'node:http'
 import { createServer } from 'node:https'
 import { Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
+import { BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS } from './browser-network-tunnel-stream-state'
 import { browserProxyCertificate } from './browser-proxy-certificate'
 import {
   normalizeListenerWildcard,
@@ -24,7 +26,7 @@ export function createRemoteBrowserHttpsProxy(open: Open): {
     }
     return stream
   }
-  const agents = new WeakMap<Socket, Agent>()
+  const clients = new WeakMap<Socket, ReturnType<typeof httpClient>>()
   const server = createServer(
     {
       key,
@@ -34,23 +36,18 @@ export function createRemoteBrowserHttpsProxy(open: Open): {
       headersTimeout: 0,
       keepAliveTimeout: 60_000
     },
-    (req, res) => {
-      try {
-        const url = new URL(req.url ?? '')
-        if (url.protocol !== 'http:') {
-          res.destroy()
-          return
-        }
-        // Connection-bound authentication must never cross browser sockets.
-        let agent = agents.get(req.socket)
-        if (!agent) {
-          agent = tunnelAgent(openUpstream, req.socket)
-          agents.set(req.socket, agent)
-        }
-        forward(req, res, url, agent)
-      } catch {
-        res.destroy()
+    function handle(req, res) {
+      // A pipelined request waits for the preceding response to release the socket.
+      if (!res.socket) {
+        res.once('socket', () => handle(req, res))
+        return
       }
+      let send = clients.get(req.socket)
+      if (!send) {
+        send = httpClient(openUpstream, req.socket)
+        clients.set(req.socket, send)
+      }
+      void send(req, res).catch(() => res.destroy())
     }
   )
   server.setTimeout(0)
@@ -99,30 +96,51 @@ async function connect(
   pipeUpstreamToClient(upstream, socket)
 }
 
-function tunnelAgent(open: Open, client: Socket): Agent {
-  const agent = new Agent({ keepAlive: true })
-  client.once('close', () => agent.destroy())
-  // Tunnel duplexes have no OS socket to ref or configure TCP keepalive on.
-  agent.keepSocketAlive = (stream) => !stream.destroyed
-  agent.createConnection = ({ host, port }, done) => {
-    void open({ host: String(host), port: Number(port) }).then(
-      (stream) => {
-        if (client.destroyed) {
-          stream.destroy()
-        }
-        // A pooled stream must close on remote EOF. CONNECT stays half-open.
-        stream.allowHalfOpen = false
-        if (!('ref' in stream)) {
-          Object.assign(stream, { ref: () => stream })
-        }
-        done!(null, stream)
-      },
-      (error: unknown) =>
-        done!(error instanceof Error ? error : new Error('browser_proxy_open_failed'), client)
-    )
-    return undefined
+function httpClient(open: Open, client: Socket) {
+  let site: { origin: string; stream: Duplex; agent: Agent } | undefined
+  let response: ServerResponse
+  const end = (): void => {
+    if (response.writableFinished) {
+      client.destroySoon()
+    } else {
+      response.once('finish', () => client.destroySoon())
+    }
   }
-  return agent
+  client.once('close', () => site?.stream.destroy())
+
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const url = new URL(req.url ?? '')
+    if (url.protocol !== 'http:' || site?.stream.destroyed) {
+      res.destroy()
+      return
+    }
+    response = res
+    if (site?.origin !== url.origin) {
+      if (site) {
+        const signal = AbortSignal.timeout(BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS)
+        await once(site.stream.off('close', end).end(), 'close', { signal })
+        if (client.destroyed) {
+          return
+        }
+      }
+      const stream = await open({ host: hostname(url), port: Number(url.port || 80) })
+      if (client.destroyed) {
+        stream.destroy()
+        return
+      }
+      // A browser connection owns one origin at a time, including its authentication.
+      const agent = new Agent({ keepAlive: true, maxSockets: 1 })
+      agent.createConnection = () => stream
+      agent.keepSocketAlive = () => !stream.destroyed
+      if (!('ref' in stream)) {
+        Object.assign(stream, { ref: () => stream })
+      }
+      stream.allowHalfOpen = false
+      site = { origin: url.origin, stream, agent }
+      stream.once('close', end)
+    }
+    forward(req, res, url, site.agent)
+  }
 }
 
 function endToEndHeaders(message: IncomingMessage): string[] {
@@ -174,6 +192,7 @@ function forward(req: IncomingMessage, res: ServerResponse, url: URL, agent: Age
         return
       }
       try {
+        res.shouldKeepAlive &&= outgoing.shouldKeepAlive
         res.writeHead(reply.statusCode, reply.statusMessage, endToEndHeaders(reply))
         res.flushHeaders()
         reply.pipe(res)
