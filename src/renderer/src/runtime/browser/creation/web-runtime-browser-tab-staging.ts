@@ -8,6 +8,7 @@ import {
   markRemoteBrowserPendingInitialOpen,
   transferRemoteBrowserPendingInitialOpen
 } from '@/lib/browser/navigation/remote-browser-initial-open'
+import { findPage, normalizeUrl } from '@/store/slices/browser/pages/browser-page-records'
 
 /** Local rows minted for a browser tab whose host create RPC has not answered yet. */
 export type StagedWebRuntimeBrowserTab = {
@@ -92,6 +93,21 @@ export function stageWebRuntimeBrowserTab(args: {
     console.warn('[web-runtime-session] failed to stage browser tab:', errorMessage(error))
     return null
   }
+}
+
+/** A tab left in the background is named by this address; one entered there meanwhile stays. */
+export function updateStagedWebRuntimeBrowserTabUrl(
+  staged: StagedWebRuntimeBrowserTab,
+  stagedUrl: string | undefined,
+  url: string
+): void {
+  const state = useAppStore.getState()
+  const shown = findPage(state.browserPagesByWorkspace, staged.pageId)
+  if (shown?.url !== normalizeUrl(stagedUrl ?? '')) {
+    return
+  }
+  state.setBrowserPageUrl(staged.pageId, url)
+  state.updateBrowserPageState(staged.pageId, { title: url, loading: false })
 }
 
 /** The create was abandoned because the user closed the staged tab while it was still in flight. */

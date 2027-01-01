@@ -7,7 +7,8 @@ import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-brows
 import {
   isStagedWebRuntimeBrowserTabLive,
   resolveStagedWebRuntimeBrowserTabGroupId,
-  StagedWebRuntimeBrowserTabCancelledError
+  StagedWebRuntimeBrowserTabCancelledError,
+  updateStagedWebRuntimeBrowserTabUrl
 } from './web-runtime-browser-tab-staging'
 import {
   completeWebRuntimeBrowserCreation,
@@ -109,6 +110,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       throw new Error('browser_client_host_unavailable')
     }
     const page = await resolvingPage
+    if (page && context.staged) {
+      updateStagedWebRuntimeBrowserTabUrl(context.staged, args.url, page.url)
+    }
     await awaitFrameDrawnTargetGroup(context, targetGroup)
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true
