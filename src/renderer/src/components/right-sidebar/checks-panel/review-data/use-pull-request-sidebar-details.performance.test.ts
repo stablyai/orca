@@ -207,7 +207,7 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
   const unknown = card('unknown')
   const newer = card('newer', 4)
   it.each([
-    // Latest known card, newcomer, first reply, final card, reads.
+    // Latest card, other reader, first reply, final card, reads, already open.
     [start, older, start, start, 1],
     [start, middle, start, middle, 2],
     [start, card('equal', 1), start, card('equal', 1), 2],
@@ -215,15 +215,17 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     [start, newer, start, newer, 2],
     [push, older, older, push, 2],
     [push, middle, middle, push, 2],
+    [push, middle, middle, push, 2, true],
     [push, card('equal', 3), push, card('equal', 3), 2],
     [push, unknown, push, unknown, 2],
     [push, newer, push, newer, 2]
-  ] as const)('keeps the latest revision (%#)', (latest, join, reply, final, rpc) =>
+  ] as const)('keeps the latest revision (%#)', (latest, join, reply, final, rpc, open?: boolean) =>
     budget(rpc, async (size) => {
       const first = detailsDriver(() => makeDetails(final)).hold()
-      show(1, [start])
+      const prior = open ? Array<PRInfo>(size - 1).fill(start) : []
+      show(1, [start, ...prior])
       await tick()
-      show(2, [latest])
+      show(2, [latest, ...prior])
       const readers = show(3, [latest, ...Array<PRInfo>(size - 1).fill(join)])
       await settle(() => first.resolve(makeDetails(reply)))
       expect(readers.map((r) => r.current?.details?.headSha)).toEqual(

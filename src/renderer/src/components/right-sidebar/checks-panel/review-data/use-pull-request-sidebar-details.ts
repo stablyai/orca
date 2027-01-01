@@ -309,7 +309,7 @@ export function usePullRequestSidebarDetails(
       const pendingMeta = pendingReadRevisions.get(current.pending)
       if (cardChanged && pendingMeta && pendingMeta.dispatchedRevision !== currentRevision) {
         const latest = (pendingMeta.followUpPR ?? pendingMeta).updatedAt
-        if (isNewEntry && Date.parse(p.updatedAt ?? '') < Date.parse(latest ?? '')) {
+        if (Date.parse(p.updatedAt ?? '') < Date.parse(latest ?? '')) {
           return
         }
         pendingMeta.followUpPR = p
