@@ -2,6 +2,7 @@
 
 import type { Automation } from '../automation-definition'
 import type { AutomationUsageSummary } from '../history/automation-usage-summary'
+import type { AutomationWeeklyUsage } from '../history/automation-weekly-usage'
 import type { FolderWorkspaceHost } from '../../folder-workspaces/folder-workspace-execution-host'
 import { getAutomationRunRepoId } from '../history/automation-run-identity'
 import { parseExecutionHostId } from '../../execution-host/execution-host'
@@ -16,6 +17,7 @@ export type AutomationListScopeSelector =
 export type AutomationListParams = {
   /** Omitted, like `null` or `{}`, requests the authority's complete list. */
   selector?: AutomationListScopeSelector
+  includeWeeklyUsage?: boolean
 }
 
 export type AutomationListItemSelector =
@@ -27,6 +29,8 @@ export type AutomationListItem = {
   automationId: string
   selector: AutomationListItemSelector
   usageSummary?: AutomationUsageSummary | null
+  /** Requested by the JSON CLI. Older hosts omit it. */
+  weeklyUsage?: AutomationWeeklyUsage
 }
 
 export type AutomationListResult = {

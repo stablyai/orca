@@ -7,6 +7,7 @@ import type {
 } from '../remote-runtime/ssh/ssh-types'
 import type { Automation } from '../automations/automation-definition'
 import type { AutomationRun } from '../automations/history/automation-run'
+import type { AutomationRunArchive } from '../automations/history/automation-weekly-usage'
 import type { Bot } from '../bot-types'
 import type { BotShareStore } from '../bots/sharing/bot-share-store'
 import type { MigrationUnsupportedPtyEntry } from '../agent-status/contracts/agent-status-ipc-payload'
@@ -122,6 +123,7 @@ export type PersistedState = {
   legacyPaneKeyAliasEntries: LegacyPaneKeyAliasEntry[]
   automations: Automation[]
   automationRuns: AutomationRun[]
+  automationRunArchives?: AutomationRunArchive[]
   /** Absent until the first bot is created, so profiles without bots save unchanged. */
   bots?: Bot[]
   /** Bots on agents an older build cannot read, kept apart so a rollback's save leaves them be. */

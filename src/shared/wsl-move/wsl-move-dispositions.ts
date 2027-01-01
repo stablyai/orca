@@ -103,6 +103,10 @@ export const PERSISTED_STATE_DISPOSITIONS = {
   automationRuns: moveDisposition(19, {
     note: "An in-flight run in scope blocks the move. The desktop's history stays as written, beside its automation."
   }),
+  automationRunArchives: notApplicableDisposition(
+    19,
+    'Counts of runs evicted on this host stay with its history.'
+  ),
   bots: notApplicableDisposition(
     62,
     "A bot's hidden project group is never offered for a move; the bot stays with its host."

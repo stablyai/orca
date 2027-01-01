@@ -137,6 +137,14 @@ orca automations show <automationId> --json
 orca automations edit <automationId> --enabled --json
 ```
 
+To find frequent checks that rarely use a model, read `result.items[].weeklyUsage` in the JSON list. Join each item to its automation by `automationId`. Older hosts omit this field. The window covers today and the previous six UTC dates. `windowStart` is inclusive and `windowEnd` is exclusive, both in Unix milliseconds.
+
+- `runs` counts runs created in the window, including skips and reruns. Events folded into one run count once.
+- `modelStarts` counts runs with positive recorded token usage, once per run. A skipped check or a message handled in an existing turn starts no separate model. `unknownModelStarts` counts runs where Orca cannot tell, such as a session that opened but failed to deliver its prompt.
+- `totalTokens` sums the reported totals. Check `unknownTokenRuns` before treating zero as no usage. For example, an SSH run can have no usage report.
+
+Orca keeps daily counts when it drops older run details. The existing `usageSummary` still covers retained runs. If `historyIncomplete` is true, Orca detected missing history, for example after an upgrade. Only classify a check as never starting a model when it ran, both start counts are zero, and its history is complete.
+
 In the desktop automations list, use the search field to filter by **name**, **project**, or **prompt** text when you have many schedules. External automations that live on an SSH host still appear as jobs you can manage (including delete) when that host is disconnected — you do not need an active SSH session just to remove a schedule.
 
 Use **Filters** to narrow the list by **Host**, **Enabled** or **Paused** state, last-run outcome (**Failed**, **Succeeded**, or **Never ran**), or one or more **Agents**. Search inside the agent submenu when the list is long; active filters appear as removable pills above the table. The table shows the host, last-run result, and relative time for each automation. Click the **Name** or **Last run** column to sort; name sorts alphabetically, while last run defaults to newest first.
