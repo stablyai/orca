@@ -41,6 +41,7 @@ export type LaunchEvidence =
     }
 
 export type PtyLaunchFacts = {
+  readonly isWsl?: boolean | null
   incarnationId: PtyIncarnationId | null
   launchEvidence?: LaunchEvidence
   launchConfig?: SleepingAgentLaunchConfig | null
@@ -65,8 +66,8 @@ export function heldLaunchConfig(
     : undefined
 }
 
-function hasOwnClaudeLogin(config: SleepingAgentLaunchConfig | undefined): boolean {
-  return !!config && isClaudeCopy(config.agentCopy) && claudeCopyHasOwnLogin(config.agentEnv)
+function hasOwnClaudeLogin(config: SleepingAgentLaunchConfig | undefined, isWsl: boolean): boolean {
+  return !!config && isClaudeCopy(config.agentCopy) && claudeCopyHasOwnLogin(config.agentEnv, isWsl)
 }
 
 /** The terminal keeps its launch environment even while the foreground check is pending. */
@@ -74,7 +75,7 @@ export function terminalUsesClaudeCopyLogin(pty: PtyLaunchFacts | null | undefin
   const evidence = pty?.launchEvidence
   return evidence?.kind === 'unknown'
     ? evidence.claudeCopyOwnLogin === true
-    : hasOwnClaudeLogin(heldLaunchConfig(pty, 'claude'))
+    : hasOwnClaudeLogin(heldLaunchConfig(pty, 'claude'), pty?.isWsl === true)
 }
 
 /** Past this, a shell without command marks may be back in front of an exited agent. */
@@ -259,7 +260,7 @@ export function recordReattachedLaunch(
   const pending: LaunchEvidence = {
     kind: 'unknown',
     token: note?.launchToken,
-    claudeCopyOwnLogin: hasOwnClaudeLogin(note?.launchConfig),
+    claudeCopyOwnLogin: hasOwnClaudeLogin(note?.launchConfig, pty.isWsl === true),
     handedOver: source === 'pane' && note?.handoverPgid !== undefined
   }
   pty.launchEvidence = pending

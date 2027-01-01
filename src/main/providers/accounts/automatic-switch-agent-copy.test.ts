@@ -1,4 +1,8 @@
 import { createClaudeAutomaticTerminalAdapter } from '../../runtime/session-lifecycle/projection/automatic-terminal-adapters'
+import {
+  recordReattachedLaunch,
+  terminalUsesClaudeCopyLogin
+} from '../../runtime/terminal/launch/launch-evidence'
 import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import { makeMoverTestDouble } from '../../runtime/terminal/recovery/terminal-usage-limit-gate.test-fixture'
 import {
@@ -136,6 +140,26 @@ it.each([
     )
   }
 )
+
+it('counts only absolute guest folders as separate WSL logins before and after reattach', () => {
+  for (const folder of ['~/work', 'C:\\work', '/home/user/work']) {
+    const config = {
+      agentCopy: 'claude.work',
+      agentArgs: '',
+      agentEnv: { CLAUDE_CONFIG_DIR: folder }
+    }
+    const pty = { ...makeClaudePty(config, false, 'claude'), isWsl: true }
+    expect(terminalUsesClaudeCopyLogin(pty)).toBe(folder === '/home/user/work')
+    const restored = { ...pty, launchEvidence: undefined }
+    recordReattachedLaunch(
+      restored,
+      'process',
+      { launchToken: 'launch', launchConfig: config },
+      'main'
+    )
+    expect(terminalUsesClaudeCopyLogin(restored)).toBe(folder === '/home/user/work')
+  }
+})
 
 it.each(
   ['token', 'gateway', 'teams gateway', 'shared', 'standard'].flatMap((kind) => [

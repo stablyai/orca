@@ -19,9 +19,12 @@ export function claudeNonSubscriptionEnv(env: NodeJS.ProcessEnv): boolean {
   return CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => isNonSubscriptionEnvInUse(name, env[name]))
 }
 
-export function claudeCopyHasOwnLogin(env: Readonly<Record<string, string>>): boolean {
+export function claudeCopyHasOwnLogin(
+  env: Readonly<Record<string, string>>,
+  isWsl = false
+): boolean {
   return (
-    !!claudeCopyAccountEnv(env, undefined) ||
+    !!claudeCopyAccountEnv(env, undefined, isWsl) ||
     claudeNonSubscriptionEnv(overlayEnvironmentVariables({}, env, process.platform))
   )
 }
