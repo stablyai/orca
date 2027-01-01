@@ -58,6 +58,6 @@ it('takes the bot from a team at work only after a yes', async () => {
   expect(switched).toEqual([])
 
   act(() => result.current.everyone?.onSwitch(false))
-  fireEvent.click(await screen.findByRole('button', { name: 'Remove access' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Turn off' }))
   await waitFor(() => expect(switched).toEqual([false]))
 })

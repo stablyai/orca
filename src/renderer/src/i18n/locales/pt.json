@@ -36404,6 +36404,9 @@
       },
       "teammate": "Colega de equipe",
       "everyone": {
+        "offTitle": "Desativar o acesso de todos da equipe {{team}}?",
+        "offBody": "Eles perdem o acesso a {{agent}}. Os espaços de trabalho deles no seu computador são fechados, e as automações criadas para eles são pausadas. Os chats deles permanecem. As pessoas que você adicionou manualmente mantêm o acesso.",
+        "offConfirm": "Desativar",
         "title": "Todos da equipe",
         "tooMany": "{{team}} tem pessoas demais. Um bot pode ser compartilhado com até {{max}}.",
         "paused": "Em pausa, porque o Orca não consegue verificar agora quem está em {{team}}.",

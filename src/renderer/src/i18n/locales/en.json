@@ -35822,6 +35822,9 @@
       },
       "teammate": "Teammate",
       "everyone": {
+        "offTitle": "Turn off access for everyone at {{team}}?",
+        "offBody": "They lose access to {{agent}}. Their workspaces on your computer close, and automations made for them are paused. Their chats stay. People you added by hand keep their access.",
+        "offConfirm": "Turn off",
         "title": "Everyone on the team",
         "tooMany": "{{team}} has too many people. A bot can be shared with up to {{max}}.",
         "paused": "Paused, because Orca can’t check who is on {{team}} right now.",

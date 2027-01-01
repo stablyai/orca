@@ -81,9 +81,8 @@ export function useBotTeamShareList(
   const account = useBotHostOrcaAccount(bot.hostId)
   const everyone = useBotTeamEveryone(bot, readsTeam)
   const removal = useRemoveTeammateAccess(bot, everyone?.roles)
-  // Like Remove for one person: once somebody is in, turning the team off ends their work, so it asks.
+  // Once somebody from the team is in, turning it off ends their work, so it asks.
   const switchTeam = async (on: boolean): Promise<void> => {
-    const team = everyone?.teamName ?? ''
     const ends =
       !on &&
       bot.shares?.some(
@@ -93,7 +92,15 @@ export function useBotTeamShareList(
     if (
       !ends ||
       (await confirm({
-        ...removal.copy({ shareId: '', name: team }, team),
+        title: t('bots.teamShare.everyone.offTitle', 'Turn off access for everyone at {{team}}?', {
+          team: everyone?.teamName
+        }),
+        description: t(
+          'bots.teamShare.everyone.offBody',
+          'They lose access to {{agent}}. Their workspaces on your computer close, and automations made for them are paused. Their chats stay. People you added by hand keep their access.',
+          { agent: bot.name }
+        ),
+        confirmLabel: t('bots.teamShare.everyone.offConfirm', 'Turn off'),
         confirmVariant: 'destructive'
       }))
     ) {
