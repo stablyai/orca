@@ -189,6 +189,21 @@ export function CursorAccountsSection(): React.JSX.Element {
                     )}
               </p>
             </>
+          ) : status.keychainPermissionNeeded ? (
+            <>
+              <p className="text-xs font-medium">
+                {t(
+                  'auto.components.settings.CursorAccountsSection.permissionNeeded',
+                  'Click Refresh usage to read your Cursor usage'
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'auto.components.settings.CursorAccountsSection.permissionNeededHelp',
+                  "macOS may ask about Cursor's Keychain entry. Choose Always Allow to be asked only once."
+                )}
+              </p>
+            </>
           ) : status.error ? null : (
             <>
               <p className="text-xs font-medium">
@@ -205,7 +220,9 @@ export function CursorAccountsSection(): React.JSX.Element {
               </p>
             </>
           )}
-          {status?.error ? <p className="text-xs text-destructive">{status.error}</p> : null}
+          {status?.error && !status.keychainPermissionNeeded ? (
+            <p className="text-xs text-destructive">{status.error}</p>
+          ) : null}
         </div>
         <Button
           variant="outline"

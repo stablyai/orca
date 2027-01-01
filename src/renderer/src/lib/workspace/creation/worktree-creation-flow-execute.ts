@@ -1,4 +1,5 @@
 import { prepareWorktreeCreationHooks, setupCreateArgs } from './worktree-creation-hook-preparation'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import {
@@ -40,6 +41,7 @@ import {
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isDirectUserPairedRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/worktree-creation-cross-window-launch'
+import { whenOrcaIsHere } from '@/runtime/orca-away/orca-away-status'
 import { launchCreatedWorktreeInWindow } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 
@@ -48,6 +50,12 @@ export async function executeWorktreeCreation(
   request: WorktreeCreationRequest,
   originView: UISlice['activeView'] = 'terminal'
 ): Promise<void> {
+  await new Promise<void>((resolve) => {
+    whenOrcaIsHere(resolve)
+  })
+  if (!useAppStore.getState().pendingWorktreeCreations[creationId]) {
+    return
+  }
   const trustedRequest = request.hookPreparation
     ? await prepareWorktreeCreationHooks(creationId, request)
     : request
@@ -79,7 +87,7 @@ export async function executeWorktreeCreation(
       linkedIssue: preparedRequest.linkedIssue,
       linkedPR: preparedRequest.linkedPR,
       pushTarget: preparedRequest.pushTarget,
-      createdWithAgent: preparedRequest.agent ?? undefined,
+      createdWithAgent: isTuiAgent(preparedRequest.agent) ? preparedRequest.agent : undefined,
       linkedLinearIssue: preparedRequest.linkedLinearIssue,
       branchNameOverride: preparedRequest.branchNameOverride,
       workspaceStatus: preparedRequest.workspaceStatus,
@@ -157,22 +165,10 @@ export async function executeWorktreeCreation(
     }
     return
   }
+  // The workspace exists and owns its VM now; dismissing the pending card must not destroy it.
+  appStoreActions.updatePendingWorktreeCreation(creationId, { workspaceCreated: true })
   // The VM's checkout is now this workspace (or its project), so the sidebar may list it.
   releaseVmCreateCheckout(creationId)
-  // The composer's bot pick is applied before the workspace appears under Projects, so the owner
-  // finds it under the bot exactly as if Hand to bot… had moved it after creation.
-  if (preparedRequest.handToBot) {
-    const handOver = await handOverCreatedWorktree(worktree, preparedRequest.handToBot)
-    if (!handOver.ok) {
-      toast.error(
-        translate(
-          'components.newWorkspace.handToBotFailed',
-          '{{name}} was created, but handing it to the bot failed. Use Hand to bot from its menu.',
-          { name: worktree.displayName }
-        )
-      )
-    }
-  }
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
 
   // Remote/paired-server creates bypass local IPC claiming; claim into this workspace window before checking owner.
@@ -193,6 +189,23 @@ export async function executeWorktreeCreation(
     return
   }
   const launchRequest = preparedRequest.canSwitchToChat ? pending.request : preparedRequest
+  // Hand over only after the launch started the agent: the bot's notice says its agents keep
+  // running, and the pending card is gone so a cancel can no longer drop the launch.
+  const handOverCreatedWorktreeToBot = async (): Promise<void> => {
+    if (!preparedRequest.handToBot) {
+      return
+    }
+    const handOver = await handOverCreatedWorktree(worktree, preparedRequest.handToBot)
+    if (!handOver.ok) {
+      toast.error(
+        translate(
+          'components.newWorkspace.handToBotFailed',
+          '{{name}} was created, but handing it to the bot failed. Use Hand to bot from its menu.',
+          { name: worktree.displayName }
+        )
+      )
+    }
+  }
   if (launchRequest.canSwitchToChat) {
     appStoreActions.updatePendingWorktreeCreation(creationId, {
       request: { ...launchRequest, canSwitchToChat: false }
@@ -238,6 +251,9 @@ export async function executeWorktreeCreation(
       ownedElsewhere: true,
       keepsStartPageDraft: !launched
     })
+    if (launched) {
+      await handOverCreatedWorktreeToBot()
+    }
     return
   }
 
@@ -248,13 +264,16 @@ export async function executeWorktreeCreation(
     worktree.id,
     originView
   )
-  await launchCreatedWorktreeInWindow({
+  const launch = await launchCreatedWorktreeInWindow({
     creationId,
     request: launchRequest,
     result,
     creationHostId,
     shouldActivateOnCompletion
   })
+  if (launch.completed) {
+    await handOverCreatedWorktreeToBot()
+  }
 }
 
 /** A refused request may beat host status there; one forced check lets the failed card offer Re-pair. */

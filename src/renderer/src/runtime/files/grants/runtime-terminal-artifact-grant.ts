@@ -2,6 +2,7 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import { TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY } from '#shared/file-access/files-runtime-capabilities'
 import {
   SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE,
+  TERMINAL_ARTIFACT_CLASSIFIED_MAX_BYTES,
   TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES,
   TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY,
   TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY
@@ -160,6 +161,27 @@ export function grantServesInPlace(grant: { byteLength?: number; binary?: true }
     grant.byteLength !== undefined &&
     grant.byteLength <= TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES &&
     !grant.binary
+  )
+}
+
+/**
+ * Whether a grant can page larger text into the clicked workspace, read-only past the grant's save
+ * limit. Rejects when the host doesn't answer, so a lost connection never switches workspaces.
+ */
+export async function grantPagesTextInPlace(
+  environmentId: string,
+  grant: { byteLength?: number; binary?: true }
+): Promise<boolean> {
+  return (
+    grant.byteLength !== undefined &&
+    // Why: past the size a host classifies, a binary may carry no flag.
+    grant.byteLength <= TERMINAL_ARTIFACT_CLASSIFIED_MAX_BYTES &&
+    !grant.binary &&
+    (await runtimeEnvironmentSupportsCapability(
+      environmentId,
+      TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY,
+      15_000
+    ))
   )
 }
 

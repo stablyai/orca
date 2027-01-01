@@ -4,30 +4,31 @@ import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-
 
 export const SHELL_PATH_DELIMITER = '__ORCA_SHELL_PATH__'
 
-export function parseCapturedPath(stdout: string, pathDelimiter: string): string[] {
+export function parseCapturedPath(
+  stdout: string,
+  pathDelimiter: string
+): { segments: string[]; rawPath?: string } {
   // Why: rc-file banners and colored prompts can leak escapes into the captured output.
   const cleaned = stripAnsiEscapeSequences(stdout)
   const first = cleaned.indexOf(SHELL_PATH_DELIMITER)
   if (first === -1) {
-    return []
+    return { segments: [] }
   }
   const second = cleaned.indexOf(SHELL_PATH_DELIMITER, first + SHELL_PATH_DELIMITER.length)
   if (second === -1) {
-    return []
+    return { segments: [] }
   }
-  const value = cleaned.slice(first + SHELL_PATH_DELIMITER.length, second).trim()
-  if (!value) {
-    return []
-  }
-  // Preserve first-match-wins shell order while deduplicating.
-  return [
+  const rawPath = cleaned.slice(first + SHELL_PATH_DELIMITER.length, second)
+  const segments = [
     ...new Set(
-      value
+      rawPath
         .split(pathDelimiter)
         .map((s) => s.trim())
         .filter(Boolean)
     )
   ]
+  // CLI status needs the original order, including empty entries that cannot enter the app PATH.
+  return process.platform === 'linux' ? { segments, rawPath } : { segments }
 }
 
 /** Own session on POSIX so an `-i` probe can't take the launching terminal's foreground; Windows `detached` opens a console. */

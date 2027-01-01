@@ -17,7 +17,7 @@ import {
   formatWorkspaceCreateError,
   getWorkspaceCreateErrorToastMessage
 } from '@/lib/workspace/creation/workspace-create-error-format'
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   useManageHostsSettingsAction,
   useManageProjectsSettingsAction
@@ -47,6 +47,8 @@ import { getFolderWorkspacePrimaryActionLabel } from '@/lib/workspace/creation/f
 import { useComposerQuickAgent } from '../new-workspace/composer/use-composer-quick-agent'
 import { ComposerHandToBotPicker } from '@/components/new-workspace/composer/ComposerHandToBotPicker'
 import type { HandToBotPick } from '@/lib/workspace/creation/hand-over-created-worktree'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 type ComposerBodyProps = {
   modalData: ComposerModalData
@@ -133,7 +135,40 @@ function useComposerLaunch(
     startInChat
   })
   const agent = useComposerQuickAgent(cardProps, modalData, noProject)
-  const { quickAgent, readAgentPick, pickerDraft, readPickerInputs, launchSelection } = agent
+  const botsEnabled = useBotsEnabled()
+  const listedBots = useBots(botsEnabled)
+  const handToBotHostId =
+    agent.observation.model.state === 'settled'
+      ? agent.observation.model.pickerContext?.executionHostId
+      : agent.launchWorkspace.executionHostId
+  // Why: the stored pick can outlive its bot or target host; only an eligible pick is submitted.
+  const eligibleHandToBot = useMemo(() => {
+    if (!handToBot || !botsEnabled) {
+      return null
+    }
+    return listedBots.some(
+      (bot) =>
+        bot.id === handToBot.botId &&
+        bot.hostId === handToBot.hostId &&
+        (bot.hostId === LOCAL_EXECUTION_HOST_ID ||
+          (handToBotHostId != null && bot.hostId === handToBotHostId))
+    )
+      ? handToBot
+      : null
+  }, [handToBot, botsEnabled, listedBots, handToBotHostId])
+  useEffect(() => {
+    if (handToBot && !eligibleHandToBot) {
+      setHandToBot(null)
+    }
+  }, [handToBot, eligibleHandToBot])
+  const {
+    quickAgent,
+    readAgentPick,
+    pickerDraft,
+    readPickerInputs,
+    rememberPick,
+    launchSelection
+  } = agent
   const hostUpdate = useStartPageHostUpdate({
     enabled: renderPage !== undefined,
     hostId: noProject.selected
@@ -175,9 +210,9 @@ function useComposerLaunch(
   const { startsThread, terminalCommand, readCreateOptions, readResume } = page
   const addProject = useComposerHostedAddProject({
     nameInputRef,
-    selectAddedProjectRepo: useLatestHandler((repoId) => {
+    selectAddedProjectRepo: useLatestHandler((repoId, hostId) => {
       noProject.choose(false)
-      selectAddedProjectRepo(repoId)
+      selectAddedProjectRepo(repoId, hostId)
     }),
     selectAddedProjectGroup: useLatestHandler((groupId) => {
       noProject.choose(false)
@@ -221,7 +256,8 @@ function useComposerLaunch(
       setupOnly: quickAgent === null && !terminalCommand,
       ...(terminalCommand ? { terminalCommand } : {}),
       launchChoice: launchSelection.choice,
-      handToBot: handToBot ?? undefined,
+      preferChat: launchSelection.wantsChat,
+      handToBot: eligibleHandToBot ?? undefined,
       ...createOptions,
       openForm,
       onLegacyPreparationFailure: (error) => {
@@ -251,17 +287,24 @@ function useComposerLaunch(
     quickAgent,
     terminalCommand,
     launchSelection.choice,
-    handToBot,
+    launchSelection.wantsChat,
+    eligibleHandToBot,
     submitQuick,
     readPickerInputs,
     readCreateOptions,
     isSubmissionCancelled,
     readResume
   ])
+  const start = startsThread ? page.start : createNow
   const submission = useCreateAfterEmojiShortcodes(
     cardProps,
     createDisabled,
-    startsThread ? page.start : createNow,
+    useCallback(async () => {
+      if (!createDisabled && !page.talksToContact) {
+        rememberPick(page.chatModel)
+      }
+      await start()
+    }, [createDisabled, page.chatModel, page.talksToContact, rememberPick, start]),
     modalData.prefilledNameShortcodes,
     () => {
       const sent = taskBox?.submitted?.current
@@ -287,7 +330,7 @@ function useComposerLaunch(
     addingProject,
     folder,
     setFolder,
-    handToBot,
+    handToBot: eligibleHandToBot,
     setHandToBot,
     runOn: noProject.runOn
   }
@@ -335,8 +378,19 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false)
   const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
   const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
-  const { agent, typed, page, submission, addProject, addingProject, folder, setFolder, handToBot, setHandToBot, runOn } =
-    useComposerLaunch(props, composer)
+  const {
+    agent,
+    typed,
+    page,
+    submission,
+    addProject,
+    addingProject,
+    folder,
+    setFolder,
+    handToBot,
+    setHandToBot,
+    runOn
+  } = useComposerLaunch(props, composer)
   // Placement depends on the form. Re-render before committing any workspace effects.
   if (preparingWorkspace !== !page.startsThread) {
     setPreparingWorkspace(!page.startsThread)
@@ -363,6 +417,11 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     !page.composerProps?.noProject?.selected &&
     cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
       'project-group'
+  useEffect(() => {
+    if (renderPage || page.composerProps?.noProject?.selected || isFolderWorkspaceTarget) {
+      setHandToBot(null)
+    }
+  }, [renderPage, page.composerProps?.noProject?.selected, isFolderWorkspaceTarget, setHandToBot])
   const primaryActionLabel = isFolderWorkspaceTarget
     ? getFolderWorkspacePrimaryActionLabel(t)
     : cardProps.selectedRepoIsGit
@@ -456,7 +515,9 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
         agentSurfaceRows={agentSurfaceRows}
         primaryActionLabel={primaryActionLabel}
         handToBotPicker={
-          renderPage || page.composerProps?.noProject?.selected ? undefined : (
+          renderPage ||
+          page.composerProps?.noProject?.selected ||
+          isFolderWorkspaceTarget ? undefined : (
             <ComposerHandToBotPicker
               value={handToBot}
               onChange={setHandToBot}

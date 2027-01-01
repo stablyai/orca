@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
@@ -21,6 +22,8 @@ import type { OwnershipWorktreeCreationLaunchPayload } from '#shared/window-owne
 type CreatedWorktreeLaunchOutcome = {
   readonly ok: boolean
   readonly message?: string
+  /** The launch reached completion: the agent/session start was initiated and the pending card closed. */
+  readonly completed?: boolean
 }
 
 /**
@@ -98,7 +101,7 @@ export async function launchCreatedWorktreeInWindow(args: {
         try {
           ensureWebRuntimeWorktreeTerminalAfterWake(worktree.id, {
             startup: startupOpt,
-            agent: windowStartup.agent,
+            agent: isTuiAgent(windowStartup.agent) ? windowStartup.agent : null,
             unknownHostCountIsEmpty: true
           })
         } catch (recoveryError) {
@@ -153,7 +156,7 @@ export async function launchCreatedWorktreeInWindow(args: {
       activation = structuredSession.activation
       primaryTabId = structuredSession.primaryTabId
       if (structuredSession.cancelled || structuredSession.retainedInput) {
-        return { ok: true }
+        return { ok: true, completed: false }
       }
       if (crossWindowHandoff && !structuredSession.accepted) {
         return { ok: false }
@@ -179,7 +182,7 @@ export async function launchCreatedWorktreeInWindow(args: {
     focusOnCompletion: shouldActivateOnCompletion,
     ...(crossWindowHandoff ? { skipRemovePending: true } : {})
   })
-  return { ok: true }
+  return { ok: true, completed: true }
 }
 
 /** Reconstruct the WorktreeCreationRequest shape from a cross-window payload and run the same launch flow. */
@@ -243,7 +246,7 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
       isPinned: false,
       sortOrder: 0,
       lastActivityAt: 0,
-      ...(payload.agent ? { createdWithAgent: payload.agent } : {})
+      ...(isTuiAgent(payload.agent) ? { createdWithAgent: payload.agent } : {})
     },
     ...(payload.setup ? { setup: payload.setup } : {}),
     ...(payload.defaultTabs ? { defaultTabs: payload.defaultTabs } : {})

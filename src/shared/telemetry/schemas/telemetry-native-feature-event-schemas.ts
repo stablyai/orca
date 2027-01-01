@@ -98,6 +98,22 @@ const managedAgentUpdateSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+const modelCatalogRelistSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent_kind: agentKindSchema,
+      outcome: z.enum([
+        'succeeded',
+        'not_signed_in',
+        'cli_missing',
+        'command_not_runnable',
+        'wait_expired',
+        'unfinished',
+        'failed'
+      ])
+    })
+    .strict()
+)
 export const nativeChatEventSchemas = {
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
@@ -107,7 +123,8 @@ export const nativeChatEventSchemas = {
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
   native_chat_switch_outcome: nativeChatSwitchOutcomeSchema,
   claude_added_model_refused: claudeAddedModelRefusedSchema,
-  managed_agent_update: managedAgentUpdateSchema
+  managed_agent_update: managedAgentUpdateSchema,
+  model_catalog_relist: modelCatalogRelistSchema
 } as const
 
 export const botItemRestoreOutcomeSchema = lazyZodSchema(() =>

@@ -132,7 +132,9 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
   if (
     isShortPasswordName(key) ||
     /\b(api[-_]?key|token|secret|password|bearer|authorization|private[-_]?key)\b/i.test(key) ||
-    /(apikey|token|secret|password|authorization|bearer|privkey|privatekey)/.test(normalized)
+    /(apikey|token|secret|password|passphrase|authorization|bearer|privkey|privatekey)/.test(
+      normalized
+    )
   ) {
     return true
   }

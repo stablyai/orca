@@ -130,7 +130,13 @@ export function createRemovePendingWorktreeCreation(
         .cancelProvision({ provisionId: creationId })
         .catch(() => undefined)
     }
-    if (!removedEntry.request.ephemeralVmRuntimeId || !window.api?.ephemeralVm?.cleanup) {
+    // Once the workspace exists it owns the VM; cancelling the card must not destroy it.
+    if (
+      removedEntry.workspaceCreated ||
+      removedEntry.chatInputHandedOff ||
+      !removedEntry.request.ephemeralVmRuntimeId ||
+      !window.api?.ephemeralVm?.cleanup
+    ) {
       return
     }
     void cleanupFailedEphemeralVmWorkspace(removedEntry.request, {

@@ -29,7 +29,7 @@ export function getGrokAccountStatus(): GrokAccountStatus {
     signedIn: true,
     email: session.email,
     teamId: session.teamId,
-    tokenFresh: isGrokAccessTokenFresh(session),
+    tokenFresh: isGrokAccessTokenFresh(session, readResult.cursorIssued),
     usageSupported: !readResult.cursorIssued,
     error: null
   }

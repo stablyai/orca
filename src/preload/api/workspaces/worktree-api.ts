@@ -254,6 +254,7 @@ export type FolderWorkspacesApi = {
   delete: (args: {
     folderWorkspaceId: string
     runHooks?: boolean
+    approvedArchiveHash?: string
     allowFailedArchiveHook?: boolean
     deletingGroupId?: string
     /** Unsaved texts the user confirmed discarding; main refuses while it holds any other. */

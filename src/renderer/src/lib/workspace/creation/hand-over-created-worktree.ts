@@ -1,5 +1,5 @@
 // Hands a worktree to the bot picked in the composer: the same move-then-tell sequence as
-// Hand to bot…, run as soon as checkout exists so the owner does not have to move it afterwards.
+// Hand to bot…, run after the launch starts the agent so the owner does not have to move it afterwards.
 import { readBots, takeOverWorkspace } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
 import {
@@ -46,10 +46,8 @@ export async function handOverCreatedWorktree(
   const computer = environment
     ? state.runtimeEnvironments.find((entry) => entry.id === environment)?.name
     : undefined
-  // The agent chosen for the new workspace starts right after this; tell the bot it is coming.
-  const agents = worktree.createdWithAgent
-    ? [formatAgentTypeLabel(worktree.createdWithAgent)]
-    : []
+  // The agent chosen for the new workspace has already started; the notice says it keeps running.
+  const agents = worktree.createdWithAgent ? [formatAgentTypeLabel(worktree.createdWithAgent)] : []
   return handOverWorkspace({
     move: () => moveUnderParent(worktree, home),
     notify: () =>
