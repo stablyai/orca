@@ -4,20 +4,16 @@ import type { DiffSection } from '@/components/editor/diff/sections/diff-section
 import { addPRReviewCommentForRepo } from '@/components/github/github-work-item-comment-mutations'
 import type { PRComment } from '#shared/github/comments/comment-types'
 import { removeDiffSectionMeasuredHeight } from '@/components/editor/diff/sections/diff-section-height-cache'
+import { getPRFileDiffResult } from '@/components/github/pr-file-diff-mapping'
 import {
-  getStoredTextDiffContent,
-  getStoredTextDiffResult
-} from '@/components/editor/diff/large-files/large-diff-section-content'
-import {
-  getPRFileContentsRenderLimit,
-  getPRFileDiffResult
-} from '@/components/github/pr-file-diff-mapping'
-import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+  binaryPRFileDiff,
+  failedPRFileDiff,
+  settledDiffSectionFields,
+  withDiffSectionReloading,
+  type PRFileDiffOutcome
+} from '@/components/github/pr-file-diff-section'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
-import type {
-  GitHubPRFile,
-  GitHubPRFileContents
-} from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -72,36 +68,17 @@ export function loadPRFilesCombinedDiffSection({
   loadingIndicesRef.current.add(index)
   const wakeWslDistro = wakeIndicesRef.current.delete(index)
 
-  const load = async (): Promise<{
-    result: GitDiffResult
-    resultContents?: GitHubPRFileContents
-    error?: string
-  }> => {
+  const load = async (): Promise<PRFileDiffOutcome> => {
     if (file.isBinary) {
-      return {
-        result: {
-          kind: 'binary',
-          originalContent: '',
-          modifiedContent: '',
-          originalIsBinary: true,
-          modifiedIsBinary: true
-        }
-      }
+      return binaryPRFileDiff()
     }
     if (!headSha || !baseSha) {
-      return {
-        result: {
-          kind: 'text',
-          originalContent: '',
-          modifiedContent: '',
-          originalIsBinary: false,
-          modifiedIsBinary: false
-        },
-        error: translate(
+      return failedPRFileDiff(
+        translate(
           'auto.components.GitHubItemDialog.829674460a',
           'Diff unavailable because the PR commit SHAs are missing.'
         )
-      }
+      )
     }
     const contents = await loadPRFileContents({
       repoPath,
@@ -118,41 +95,19 @@ export function loadPRFilesCombinedDiffSection({
   }
 
   load()
-    .catch((error) => ({
-      result: {
-        kind: 'text',
-        originalContent: '',
-        modifiedContent: '',
-        originalIsBinary: false,
-        modifiedIsBinary: false
-      } as GitDiffResult,
-      resultContents: undefined,
-      error:
+    .catch((error) =>
+      failedPRFileDiff(
         readIpcErrorDetail(error) ??
-        translate('auto.components.GitHubItemDialog.d9fa90b625', 'Failed to load diff.')
-    }))
-    .then(({ result, resultContents, error }) => {
+          translate('auto.components.GitHubItemDialog.d9fa90b625', 'Failed to load diff.')
+      )
+    )
+    .then((outcome) => {
       loadingIndicesRef.current.delete(index)
-      const largeDiffRenderLimit =
-        !error && result.kind === 'text' && resultContents
-          ? getPRFileContentsRenderLimit(resultContents)
-          : null
-      const storedContent = getStoredTextDiffContent(result, largeDiffRenderLimit)
-      const storedResult = getStoredTextDiffResult(result, largeDiffRenderLimit)
+      const settled = settledDiffSectionFields(outcome)
       loadedIndicesRef.current.add(index)
       setSections((prev) =>
         prev.map((current, currentIndex) =>
-          currentIndex === index
-            ? {
-                ...current,
-                diffResult: storedResult,
-                originalContent: storedContent.originalContent,
-                modifiedContent: storedContent.modifiedContent,
-                loading: false,
-                error,
-                largeDiffRenderLimit
-              }
-            : current
+          currentIndex === index ? { ...current, ...settled } : current
         )
       )
     })
@@ -176,21 +131,7 @@ export function retryPRFilesCombinedDiffSection({
   loadedIndicesRef.current.delete(index)
   loadingIndicesRef.current.delete(index)
   setSectionHeights((prev) => removeDiffSectionMeasuredHeight(prev, index))
-  setSections((prev) =>
-    prev.map((section, sectionIndex) =>
-      sectionIndex === index
-        ? {
-            ...section,
-            diffResult: null,
-            originalContent: '',
-            modifiedContent: '',
-            loading: true,
-            error: undefined,
-            largeDiffRenderLimit: null
-          }
-        : section
-    )
-  )
+  setSections((prev) => withDiffSectionReloading(prev, index))
   loadSection(index)
 }
 
