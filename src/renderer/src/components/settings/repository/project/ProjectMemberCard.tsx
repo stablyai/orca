@@ -112,7 +112,10 @@ export function ProjectMemberCard({
   const remoteText = draft.defaultRemote ?? member.defaultRemote ?? ''
   const baseBranchText = draft.defaultBaseBranch ?? member.defaultBaseBranch ?? ''
   const remote = recognizeGitRemote(remoteIdentity)
-  const commitDefaults = async (automatic?: boolean): Promise<boolean> => {
+  const commitDefaults = async (
+    automatic?: boolean,
+    closeWaits?: () => boolean
+  ): Promise<boolean> => {
     const { defaultRemote, defaultBaseBranch } = draft
     if (!onUpdateDefaults || (defaultRemote === undefined && defaultBaseBranch === undefined)) {
       return true
@@ -137,7 +140,7 @@ export function ProjectMemberCard({
           ? current
           : next
       })
-    } else if (automatic === false && stoppedDraft.current !== draft) {
+    } else if (automatic === false && closeWaits?.() && stoppedDraft.current !== draft) {
       stoppedDraft.current = draft
       return false
     }
