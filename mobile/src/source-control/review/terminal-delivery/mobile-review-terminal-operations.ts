@@ -2,6 +2,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import { sendRememberedWrite } from '../../../transport/rpc/remembered-write'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { TERMINAL_HIDDEN } from '#shared/terminal/input/terminal-question'
 import { waitForRpcClientReconnected } from '../../../transport/rpc/rpc-client-reconnect-wait'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
@@ -58,8 +59,14 @@ export async function sendReviewTerminalText(
     (host, clientWriteId) =>
       reviewTerminalSendRun.request(
         host,
-        // Sent from another page, where no question of its agent is shown.
-        { terminal, text, enter: true, clientWriteId, interactivePromptSeen: null },
+        {
+          terminal,
+          text,
+          enter: true,
+          clientWriteId,
+          interactivePromptSeen: null,
+          screenQuestionSeen: TERMINAL_HIDDEN
+        },
         options
       )
   )

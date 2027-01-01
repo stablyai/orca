@@ -53,6 +53,7 @@ import { registerLazyPluginHandlers } from '../plugins/lazy-plugins-ipc'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
 import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame, registerUIHandlers } from '../ui'
 import { registerLazyEmulatorHandlers } from '../emulator/lazy-emulator-handlers'
+import { registerDictationScreenAwakeHandler } from '../dictation-screen-awake'
 import { registerLazySpeechHandlers } from '../lazy-speech-handlers'
 import { scheduleProfileRelaunch } from '../profiles/orca-profile-relaunch'
 import { registerDesktopOrcaProfileHandlers } from '../profiles/orca-profiles'
@@ -347,6 +348,7 @@ export async function registerCoreHandlers({
     })
     registerUpdaterHandlers()
     registerLazySpeechHandlers(store, commitMessageAgentEnv)
+    registerDictationScreenAwakeHandler()
     void hostsReady.catch((error: unknown) =>
       console.warn('[startup] Host initialization failed:', error)
     )

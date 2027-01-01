@@ -60,8 +60,10 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
         // Ask again on the next key while the relist still runs.
         incomplete: markMarkdownDocumentListUsed(documents),
         suggestions: getMarkdownDocCompletionMatches(documents, context.partial).map(
-          ({ document, filterText }) => ({
+          ({ document, filterText }, index) => ({
             label: document.name,
+            // Monaco re-sorts equal matches by plain label unless each item carries its rank.
+            sortText: String(index).padStart(6, '0'),
             filterText,
             kind: monaco.languages.CompletionItemKind.File,
             detail: document.relativePath,

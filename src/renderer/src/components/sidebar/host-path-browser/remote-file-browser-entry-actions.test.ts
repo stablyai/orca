@@ -5,6 +5,7 @@ import {
   resolveSegmentStep,
   typedBrowsePath
 } from './remote-file-browser-entry-actions'
+import { committedPrefix } from './remote-file-browser-path-preview-resolver'
 
 describe('parsePathInput', () => {
   it.each([
@@ -28,7 +29,8 @@ describe('parsePathInput', () => {
   it.each([
     ['~\\\\Projects', 'win32'],
     ['~/Projects\\/app', 'win32'],
-    ['\\\\server\\share', 'win32'],
+    ['\\\\server\\share\\\\folder', 'win32'],
+    ['\\\\server\\\\\\share\\folder', 'win32'],
     ['C:\\\\Projects', 'win32'],
     ['~//Projects', 'posix'],
     ['//srv', 'posix']
@@ -36,6 +38,35 @@ describe('parsePathInput', () => {
     expect(parsePathInput(raw, pathFlavor)).toEqual(
       expect.objectContaining({ mode: 'path', invalid: expect.any(String) })
     )
+  })
+
+  it('accepts Windows UNC share paths', () => {
+    expect(parsePathInput('\\\\server\\share\\folder', 'win32')).toEqual(
+      expect.objectContaining({
+        mode: 'path',
+        base: 'drive',
+        driveRoot: '//server/share/',
+        committedSegments: [],
+        trailingFilter: 'folder'
+      })
+    )
+    expect(typedBrowsePath('\\\\server\\share\\folder', null, 'win32')).toBe(
+      '//server/share/folder'
+    )
+    expect(typedBrowsePath('"\\\\server\\share\\folder"', null, 'win32')).toBe(
+      '//server/share/folder'
+    )
+  })
+
+  it('rejects control characters in a UNC share name', () => {
+    expect(parsePathInput('\\\\server\\sh\nare\\folder', 'win32')).toEqual(
+      expect.objectContaining({ mode: 'path', invalid: expect.any(String) })
+    )
+  })
+
+  it('does not reuse one UNC share listing for another share', () => {
+    expect(committedPrefix('\\\\nas\\data')).not.toBe(committedPrefix('\\\\nas\\data2'))
+    expect(committedPrefix('\\\\nas\\data\\a')).toBe(committedPrefix('\\\\nas\\data\\b'))
   })
 
   it('keeps backslash as a filename character on a POSIX host', () => {
