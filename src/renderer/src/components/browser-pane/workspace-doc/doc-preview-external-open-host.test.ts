@@ -9,7 +9,7 @@ import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/run
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { openDocPreviewExternally } from './doc-preview-document-actions'
 
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() } }))
 
 const HOST = 'host-1'
 const ATTACHMENT = '/srv/attachments/report.html'

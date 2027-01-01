@@ -10,8 +10,12 @@ let nextDownloadToastId = 0
 /** One loading toast per download, updated in place, whose Cancel aborts `signal`. */
 export function showDownloadProgressToast(
   fileName: string,
-  totalBytes: Promise<number | null>
-): { signal: AbortSignal; update: (receivedBytes: number) => void; close: () => void } {
+  totalBytes?: Promise<number | null>
+): {
+  signal: AbortSignal
+  update: (receivedBytes: number, currentTotalBytes?: number) => void
+  close: () => void
+} {
   const id = `runtime-file-download:${nextDownloadToastId++}`
   const controller = new AbortController()
   let total: number | null = null
@@ -47,15 +51,17 @@ export function showDownloadProgressToast(
   }
 
   render()
-  void totalBytes.then((bytes) => {
+  void totalBytes?.then((bytes) => {
     total = bytes
     render()
   })
 
   return {
     signal: controller.signal,
-    update: (receivedBytes) => {
+    update: (receivedBytes, currentTotalBytes) => {
       received = receivedBytes
+      // Why: a file can grow while it downloads.
+      total = currentTotalBytes ?? total
       const wait = RENDER_INTERVAL_MS - (performance.now() - renderedAt)
       if (wait <= 0) {
         render()

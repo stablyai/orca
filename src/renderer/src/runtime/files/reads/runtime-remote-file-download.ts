@@ -69,15 +69,8 @@ export async function downloadRemoteRuntimeFile(
   const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
     remoteArgs.target.environmentId
   )
-  return streamDownloadedFile(
-    suggestedName,
-    (offset) => readRemoteDownloadChunk(remoteArgs, offset, expectedEnvironmentPairingRevision),
-    callRuntimeRpc(
-      remoteArgs.target,
-      'files.stat',
-      { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },
-      { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
-    )
+  return streamDownloadedFile(suggestedName, (offset) =>
+    readRemoteDownloadChunk(remoteArgs, offset, expectedEnvironmentPairingRevision)
   )
 }
 
@@ -105,10 +98,14 @@ export function downloadGrantedRuntimeFile(
         { ...file, offset, length: REMOTE_DOWNLOAD_CHUNK_BYTES },
         { timeoutMs: 60_000, expectedEnvironmentPairingRevision }
       ),
+    // Why: granted chunks carry no size; a failed stat only hides the total.
     callRuntimeRpc(grant.target, 'files.statTerminalArtifact', file, {
       timeoutMs: 15_000,
       expectedEnvironmentPairingRevision
-    })
+    }).then(
+      (stat) => stat.size,
+      () => null
+    )
   )
 }
 
@@ -116,13 +113,8 @@ export function downloadGrantedRuntimeFile(
 export async function streamDownloadedFile(
   suggestedName: string,
   readChunk: (offset: number) => Promise<RuntimeFileReadChunkResult>,
-  stat?: Promise<{ size: number }>
+  totalBytes?: Promise<number | null>
 ): Promise<RuntimeFileDownloadResult> {
-  // Why: a failed stat only hides the total; it must never fail the download.
-  const totalBytes = Promise.resolve(stat).then(
-    (result) => result?.size ?? null,
-    () => null
-  )
   const download = await window.api.fs.startDownloadedFile({ suggestedName })
   if (download.canceled) {
     return download
@@ -156,7 +148,7 @@ export async function streamDownloadedFile(
       // Why: checked after every write, so a cancel during the last one never saves the file.
       progress.signal.throwIfAborted()
       offset = end
-      progress.update(offset)
+      progress.update(offset, size)
       if (chunk.eof) {
         break
       }
