@@ -125,11 +125,12 @@ export function BotTeamShareDialog({
   const { onSetLevel } = list
   const setLevel = onSetLevel
     ? async (person: TeamSharePerson, level: BotShareLevel): Promise<boolean> => {
+        if (level === 'member') {
+          return onSetLevel(person, level)
+        }
         pin()
         const saved = await onSetLevel(person, level)
-        if (level === 'admin') {
-          backToForm()
-        }
+        backToForm()
         return saved
       }
     : undefined

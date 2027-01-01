@@ -43,7 +43,7 @@ export function WaitingPersonRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const declined = person.kind === 'account' && person.answer === 'declined'
-  const level = personLevel(t, agent, person, list.onSetLevel)
+  const level = personLevel(t, agent, person, list)
   const remove: PersonAction = {
     key: 'remove',
     label: t('bots.teamShare.remove', 'Remove'),

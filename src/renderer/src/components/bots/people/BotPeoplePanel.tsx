@@ -389,7 +389,7 @@ function PeopleList({
               }
               level={
                 manage && person.listed
-                  ? personLevel(t, bot.name, person.listed, manage.list.onSetLevel)
+                  ? personLevel(t, bot.name, person.listed, manage.list)
                   : null
               }
               actions={

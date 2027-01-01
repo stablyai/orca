@@ -82,13 +82,18 @@ function RowShell({
         <div
           className={cn(
             'text-[13px] leading-5 font-medium',
-            !wrap && 'truncate',
+            wrap ? 'wrap-anywhere' : 'truncate',
             muted && 'text-muted-foreground'
           )}
         >
           {name}
         </div>
-        <div className={cn('text-xs leading-4 text-muted-foreground', !wrap && 'truncate')}>
+        <div
+          className={cn(
+            'text-xs leading-4 text-muted-foreground',
+            wrap ? 'wrap-anywhere' : 'truncate'
+          )}
+        >
           {subline}
         </div>
       </div>
@@ -334,6 +339,7 @@ export function TeamSharePeopleList({
   owner,
   people,
   onSetLevel,
+  savingLevels,
   onRemove,
   onResend,
   onShareAgain,
@@ -358,6 +364,7 @@ export function TeamSharePeopleList({
           person={person}
           label={teamSharePersonLabel(person, people)}
           onSetLevel={onSetLevel}
+          savingLevels={savingLevels}
           onRemove={onRemove}
           onResend={onResend}
           onShareAgain={onShareAgain}

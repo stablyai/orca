@@ -34,6 +34,7 @@ const BOT: Bot = {
   updatedAt: 1
 }
 
+const NOBODY: ReadonlySet<string> = new Set()
 const OWNER: TeamShareOwner = { name: 'Jinwoo Hong', email: 'jinwoo@stably.ai' }
 
 const PEOPLE = {
@@ -145,6 +146,7 @@ function Scene({
         everyone={levels ? EVERYONE : null}
         people={people}
         beyondTeam={false}
+        savingLevels={NOBODY}
         query={query}
         onQueryChange={setQuery}
         suggestions={teamShareSuggestions(query, [])}

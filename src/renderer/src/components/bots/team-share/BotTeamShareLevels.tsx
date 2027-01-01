@@ -37,11 +37,12 @@ type LevelChoice = {
   value: Choice
   choices: readonly Choice[]
   onPick: (value: string) => void
+  saving?: boolean
 }
 
 /** The choices in a row's menu, under ⋯ or on right-click. */
 export function LevelChoices({
-  level: { value, choices, onPick },
+  level: { value, choices, onPick, saving },
   menu = 'dropdown'
 }: {
   level: LevelChoice
@@ -54,7 +55,7 @@ export function LevelChoices({
   return (
     <Group value={value.value} onValueChange={(next) => next !== value.value && onPick(next)}>
       {choices.map((choice) => (
-        <Item key={choice.value} value={choice.value} indicator="check">
+        <Item key={choice.value} value={choice.value} indicator="check" disabled={saving}>
           <span className="min-w-0 wrap-anywhere">
             <span className="block">{choice.name}</span>
             {choice.line ? (
@@ -128,7 +129,7 @@ export function personLevel(
   t: Translate,
   agent: string,
   person: TeamSharePerson,
-  onSetLevel: TeamSharePersonActions['onSetLevel']
+  { onSetLevel, savingLevels }: Pick<TeamSharePersonActions, 'onSetLevel' | 'savingLevels'>
 ): LevelChoice | null {
   if (!onSetLevel || (person.kind === 'account' && person.answer === 'declined')) {
     return null
@@ -137,7 +138,8 @@ export function personLevel(
   return {
     value: levels[person.level ?? 'member'],
     choices: BOT_SHARE_LEVELS.map((level) => levels[level]),
-    onPick: (next) => onSetLevel(person, next === 'admin' ? 'admin' : 'member')
+    onPick: (next) => onSetLevel(person, next === 'admin' ? 'admin' : 'member'),
+    saving: savingLevels.has(person.key)
   }
 }
 
@@ -174,10 +176,7 @@ export function PersonLevelMenu({
   agent,
   person,
   label,
-  onSetLevel,
-  onRemove,
-  onResend,
-  onShareAgain
+  ...actions
 }: TeamSharePersonActions & {
   agent: string
   person: TeamSharePerson
@@ -185,11 +184,12 @@ export function PersonLevelMenu({
   label: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const { onRemove, onResend, onShareAgain } = actions
   const declined = person.kind === 'account' && person.answer === 'declined'
   return (
     <LevelMenu
       label={t('bots.teamShare.personActions', 'Actions for {{name}}', { name: label })}
-      level={personLevel(t, agent, person, onSetLevel)}
+      level={personLevel(t, agent, person, actions)}
     >
       {declined || person.fromTeam ? null : <DropdownMenuSeparator />}
       {teamShareResendable(person) ? (

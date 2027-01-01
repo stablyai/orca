@@ -67,6 +67,8 @@ export type BotTeamShareList = {
   beyondTeam: boolean
   /** Makes somebody a Member, or an Admin once asked; absent while the host knows no levels. */
   onSetLevel?: (person: TeamSharePerson, level: BotShareLevel) => Promise<boolean>
+  /** Whose level is being saved, by share id: it can't be changed until that is through. */
+  savingLevels: ReadonlySet<string>
 }
 
 export function useBotTeamShareList(
@@ -87,7 +89,10 @@ export function useBotTeamShareList(
   const answerRef = useRef<((give: boolean) => void) | null>(null)
   const [query, setQuery] = useState('')
   const [staged, setStaged] = useState<TeamShareSuggestion[]>([])
-  const [sharing, setSharing] = useState(false)
+  // Grants being saved: on Settings › Sharing a second one can start before the first is through.
+  const [granting, setGranting] = useState(0)
+  const sharing = granting > 0
+  const [savingLevels, setSavingLevels] = useState<ReadonlySet<string>>(new Set())
   const account = useBotHostOrcaAccount(bot.hostId)
   const everyone = useBotTeamEveryone(bot, readsTeam)
   const levels = useBotShareLevels(bot)
@@ -165,7 +170,7 @@ export function useBotTeamShareList(
     if (!(await askGive(ask))) {
       return false
     }
-    setSharing(true)
+    setGranting((count) => count + 1)
     const saved = await save().then(
       () => true,
       (error: unknown) => {
@@ -173,7 +178,7 @@ export function useBotTeamShareList(
         return false
       }
     )
-    setSharing(false)
+    setGranting((count) => count - 1)
     setGiveAsk(null)
     return saved
   }
@@ -197,7 +202,12 @@ export function useBotTeamShareList(
     return saved
   }
   const setLevel = (person: TeamSharePerson, level: BotShareLevel): Promise<boolean> => {
-    const save = () => setBotTeamShareLevel(bot, person.key, level)
+    const save = () => {
+      setSavingLevels((current) => new Set(current).add(person.key))
+      return setBotTeamShareLevel(bot, person.key, level).finally(() =>
+        setSavingLevels((current) => new Set([...current].filter((key) => key !== person.key)))
+      )
+    }
     return level === 'admin'
       ? grant({ names: [teamSharePersonLabel(person, people)], level, makesAdmin: true }, save)
       : save().then(
@@ -247,9 +257,7 @@ export function useBotTeamShareList(
     onShare: share,
     giveAsk,
     answerGive: (give) => {
-      if (give) {
-        setSharing(true)
-      } else {
+      if (!give) {
         setGiveAsk(null)
       }
       answerRef.current?.(give)
@@ -284,6 +292,7 @@ export function useBotTeamShareList(
         },
         () => resendBotTeamShare(bot, person.key, false)
       ),
+    savingLevels,
     ...(levels ? { onSetLevel: setLevel } : {})
   }
 }

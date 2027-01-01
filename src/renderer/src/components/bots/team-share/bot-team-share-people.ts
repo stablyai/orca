@@ -49,6 +49,8 @@ export type TeamSharePerson = {
 export type TeamSharePersonActions = {
   /** Absent while the agent's computer knows no levels. */
   onSetLevel?: (person: TeamSharePerson, level: BotShareLevel) => void
+  /** Share ids whose level is being saved. */
+  savingLevels: ReadonlySet<string>
   onRemove: (person: TeamSharePerson) => void
   onResend: (person: TeamSharePerson) => void
   /** A declined account's row alone offers it. */
