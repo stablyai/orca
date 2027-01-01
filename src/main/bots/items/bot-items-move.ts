@@ -29,6 +29,9 @@ const TABLES: Record<Table, { of: string; json: string[]; events: string[] }> = 
 const NAMES = Object.keys(TABLES) as Table[]
 /** What names a chat or the computer, as a column and in the JSON; no other text is ever changed for one. */
 const IDS = 'chat_id root_chat_id chatId rootChatId hostId sessionId askedInConversation'.split(' ')
+/** What people and agents write, where links to items are; never a file's name, which may look like one. */
+const PROSE =
+  'description done_means doneMeans close_note note text answeredText prompt from to'.split(' ')
 /** A link to an item, as an agent writes one. */
 const ITEM_LINK = /\]\(item:(\d+)\)/g
 /** Numbers in the JSON that name an event; `ask` is a card's question. */
@@ -113,14 +116,15 @@ export function writeMovedItems(
     if (IDS.includes(key)) {
       return Object.hasOwn(ids, text) ? ids[text]! : text
     }
+    if (PROSE.includes(key)) {
+      return text.replace(ITEM_LINK, (_link, number: string) => {
+        const here = numbers.get(Number(number))
+        // Another bot's item, which stayed there.
+        return here === undefined ? ']' : `](item:${here})`
+      })
+    }
     const event = key === 'answers' ? parseBotItemEventId(text) : null
-    return event === null
-      ? text.replace(ITEM_LINK, (_link, number: string) => {
-          const here = numbers.get(Number(number))
-          // Another bot's item, which stayed there.
-          return here === undefined ? ']' : `](item:${here})`
-        })
-      : botItemEventId(eventHere(event))
+    return event === null ? text : botItemEventId(eventHere(event))
   }
   const inJson = (value: unknown, key = ''): unknown => {
     if (typeof value === 'string') {

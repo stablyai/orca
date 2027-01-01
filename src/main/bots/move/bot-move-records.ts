@@ -15,7 +15,7 @@ const Records = lazyZodSchema(() =>
     /** The chats that come along, and the id the bot's items name each by. */
     chats: z.record(z.string(), z.string()),
     /** The old computer, as its items name it. */
-    host: z.string().nullable()
+    host: z.string()
   })
 )
 type Records = z.infer<typeof Records>
@@ -23,6 +23,15 @@ type Items = Pick<
   RuntimeBotsPart['botItems'],
   'existingStore' | 'store' | 'chatRootOf' | 'numbers' | 'eachCardDrain'
 >
+
+/** Never without it: a card that says another computer's is answered and drawn by none. */
+async function hostHere(): Promise<string> {
+  const id = await resolveBotItemRuntimeHostId()
+  if (!id) {
+    throw new Error('bot_move_no_host')
+  }
+  return id
+}
 
 export async function readMovingRecords(
   botItems: Items,
@@ -34,7 +43,7 @@ export async function readMovingRecords(
   return {
     items: store ? await store.readMovingItems(botId, [home, await realpath(home)]) : null,
     chats: Object.fromEntries(sessionIds.map((id) => [id, botItems.chatRootOf(id)])),
-    host: await resolveBotItemRuntimeHostId()
+    host: await hostHere()
   }
 }
 
@@ -60,24 +69,18 @@ export async function writeMovedRecords(
   if (!items) {
     return
   }
-  const here = await resolveBotItemRuntimeHostId()
   const ids = Object.entries(chats).flatMap(([id, root]) =>
     moved[id] ? [id, root].map((old) => [old, moved[id]]) : []
   )
-  if (host && here) {
-    ids.push([host, here])
-  }
+  ids.push([host, await hostHere()])
   const store = botItems.store(false)
   botItems.numbers.saw(await store.writeMovedItems(move, items, Object.fromEntries(ids)))
 }
 
 export async function openMovedCards(botItems: Items, botId: string): Promise<void> {
-  const [store, here] = await Promise.all([
-    botItems.existingStore(false),
-    resolveBotItemRuntimeHostId()
-  ])
-  if (store && here) {
-    await store.openMovedCards(botId, here)
+  const store = await botItems.existingStore(false)
+  if (store) {
+    await store.openMovedCards(botId, await hostHere())
     botItems.eachCardDrain((drain) => drain.nudge())
   }
 }

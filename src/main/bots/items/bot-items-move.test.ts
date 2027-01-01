@@ -224,7 +224,10 @@ describe('the items of a bot that moves', () => {
     store.comment(first, 'old-chat', scout('old-chat'), [], 2000)
     store.link(
       first,
-      ['old-chat', 'new-chat'].map((ref) => ({ kind: 'file' as const, ref })),
+      ['old-chat', 'new-chat', '[plan](item:3)', '[plan](item:2)', '[plan]'].map((ref) => ({
+        kind: 'file' as const,
+        ref
+      })),
       scout('old-chat')
     )
     const there = computer()
@@ -242,7 +245,7 @@ describe('the items of a bot that moves', () => {
         .links(first)
         .map(({ ref }) => ref)
         .sort()
-    ).toEqual(['new-chat', 'old-chat'])
+    ).toEqual(['[plan]', '[plan](item:2)', '[plan](item:3)', 'new-chat', 'old-chat'])
     // One that was given to another bot there stays there, and leaves here too.
     there.store.reassign(third, { kind: 'bot', botId: 'robin', name: 'Robin' }, OWNER)
     const back = { moveId: 'move-2', botId: 'scout' }
