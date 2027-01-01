@@ -32,7 +32,9 @@ const CONTEXT_FULL_MESSAGES = [
 ]
 
 /** A gateway answers the provider's input-token refusal with a 500; only that refusal matches. */
-const GATEWAY_INPUT_TOKEN_LIMIT = /\binput token limit is \d+/i
+// A limit per time unit (per minute, TPM, /min) is a rate limit, not the context window.
+const GATEWAY_INPUT_TOKEN_LIMIT =
+  /\binput token limit is \d+\b(?!\s*(?:tokens?\s+)?(?:per\b|\/|tpm\b))/i
 
 /** Only provider error fields belong here, never transcript text, usage reports or stderr. */
 export function providerInputTokenLimitFailure(

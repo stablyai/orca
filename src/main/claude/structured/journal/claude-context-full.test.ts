@@ -5,7 +5,8 @@ import { createClaudeJournalTranslator } from './claude-structured-journal-trans
 function failuresAfterCompaction(
   compactError: string | null,
   result: string,
-  fields?: { terminal_reason?: string; api_error_status?: number }
+  fields?: { terminal_reason?: string; api_error_status?: number },
+  syntheticReply?: true
 ): string[] {
   const bodies: AgentJournalItemBody[] = []
   const journal = createClaudeJournalTranslator({
@@ -34,6 +35,16 @@ function failuresAfterCompaction(
       status: null,
       compact_result: 'failed',
       compact_error: compactError
+    })
+  }
+  if (syntheticReply) {
+    // Claude Code also writes the error as a synthetic assistant message before its result.
+    send({
+      type: 'assistant',
+      uuid: 'reply',
+      is_api_error_message: true,
+      api_error_status: 500,
+      message: { role: 'assistant', model: '<synthetic>', content: text(result) }
     })
   }
   send({
@@ -145,13 +156,34 @@ it('identifies full context for a gateway input-token refusal without a held com
       api_error_status: 500
     })
   ).toEqual(['contextFull'])
+  expect(
+    failuresAfterCompaction(
+      null,
+      `API Error: 500 ${gatewayRefusal}. This is a server-side issue, usually temporary`,
+      {
+        api_error_status: 500
+      }
+    )
+  ).toEqual(['contextFull'])
+  expect(
+    failuresAfterCompaction(
+      null,
+      `API Error: 500 ${gatewayRefusal}`,
+      { api_error_status: 500 },
+      true
+    )
+  ).toEqual(['contextFull'])
 })
 
-it('leaves other 500s, overloads, rate limits and per-minute token limits as they read today', () => {
+it('leaves other 500s, overloads, rate limits and per-time-unit token limits as they read today', () => {
   const texts = [
     'API Error: 500 Internal server error',
     'API Error: 529 Overloaded',
     'API Error: 429 input token limit is 1048576 per minute',
+    'API Error: 500 input token limit is 1048576 per minute',
+    'API Error: 500 input token limit is 1048576 TPM',
+    'API Error: 500 input token limit is 1048576/min',
+    'API Error: 500 input token limit is 1048576 tokens per day',
     'API Error: 500 rate limit: input tokens per minute exceeded'
   ]
   for (const text of texts) {
