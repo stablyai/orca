@@ -587,6 +587,11 @@ ENDS 2  Added before its run, because of that control. Same signed app, its own 
           Controls: the same program is refused (EPERM) the com.apple.TCC folder in both states, and the Desktop once denied. A control that isn't refused = nothing proven.
           Recorded: what launchd and the crash report say when macOS kills a program over its signature, as against a force quit; the second user's domain once more.
           On macOS 15 also the TERM and KILL rows once more, only to see the terminal count file (/tmp/.orca-daemon-<uid>/terminals) after the end.
+          Run 53154380893 (1f5447f2a0cd), macOS 15.8.3 (164600635459) and 26.7.3 (164600635464): both red, stays so. Every control failed on both: the same program listed com.apple.TCC
+          in both states and the Desktop although denied, and tccd logged nothing. These runners don't enforce folder permissions for it, so CI can't prove anything here. By the rule the
+          crash report field is left out. On 26.7.3 also "reads a report, undecided" failed: the folder held no Orca report yet; it read one in the next row.
+          Signature kill: shows nothing, the changed program ran on, so how launchd reports such a kill is unknown. Second user's domain: refused again (error 5), shows nothing.
+          Terminal count file: after KILL it stays with the count and the time of its last write, after TERM it is gone.
 
 ENDS BUILD  Added before its run, asked for by the coordinator. PR #101747 at a105ce3d4ab3, its signed adhoc build (run 53155291219), arm64, one CI Mac, each case on Bun and on Node.
           Read from the app's log line "The last macOS terminal service ended". Each case has a new profile. Judged, all of them, nothing loosened:
