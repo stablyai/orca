@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { ProviderCheckSummary } from '../../../../../../shared/github/pull-requests/pull-request-types'
+import type { ProviderCheckSummary } from '#shared/github/pull-requests/pull-request-types'
 import type { ConflictReview } from './conflict-summary'
 import {
   summarizeProviderChecks,
@@ -262,24 +262,28 @@ export function ConflictTriageStrip({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <TriageStripRow
-      icon={<AlertTriangle className="size-3.5 shrink-0 text-amber-500" />}
-      title={
-        reviewKind === 'MR'
-          ? t(
-              'auto.components.right.sidebar.checks.panel.content.conflictsBlockThisMr',
-              'Conflicts block this MR'
-            )
-          : t(
-              'auto.components.right.sidebar.checks.panel.content.conflictsBlockThisPr',
-              'Conflicts block this PR'
-            )
-      }
-      hint={t(
-        'auto.components.right.sidebar.checks.panel.content.3a71a6ed0b',
-        'Resolve conflicts before checks and merge can complete.'
-      )}
-      action={
+    <div className="border-b border-border px-3 py-2">
+      <div className="flex min-w-0 items-center gap-2">
+        <AlertTriangle className="size-3.5 shrink-0 text-amber-500" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[11px] font-medium text-foreground">
+            {reviewKind === 'MR'
+              ? t(
+                  'auto.components.right.sidebar.checks.panel.content.conflictsBlockThisMr',
+                  'Conflicts block this MR'
+                )
+              : t(
+                  'auto.components.right.sidebar.checks.panel.content.conflictsBlockThisPr',
+                  'Conflicts block this PR'
+                )}
+          </div>
+          <div className="truncate text-[10px] text-muted-foreground">
+            {t(
+              'auto.components.right.sidebar.checks.panel.content.3a71a6ed0b',
+              'Resolve conflicts before checks and merge can complete.'
+            )}
+          </div>
+        </div>
         <AgentActionButton
           variant="default"
           label={t('auto.components.right.sidebar.checks.panel.content.0c96cd25e5', 'Resolve')}
@@ -288,12 +292,12 @@ export function ConflictTriageStrip({
           disabledReason={resolveConflictsDisabled ? resolveConflictsDisabledReason : undefined}
           onClick={onResolveConflictsWithAI}
         />
-      }
-    />
+      </div>
+    </div>
   )
 }
 
-/** The strip's one layout: an icon, two lines of text and at most one action. */
+/** The layout of every strip about checks: an icon, two lines of text and at most one action. */
 function TriageStripRow({
   icon,
   title,
