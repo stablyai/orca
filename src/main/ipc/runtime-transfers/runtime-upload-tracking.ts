@@ -4,7 +4,7 @@ import {
   type RuntimeUploadProgressEvent
 } from '#shared/file-import/runtime-upload-staging-contract'
 
-export const RUNTIME_UPLOAD_PROGRESS_CHANNEL = 'fs:runtimeUploadProgress'
+const RUNTIME_UPLOAD_PROGRESS_CHANNEL = 'fs:runtimeUploadProgress'
 
 const PROGRESS_SEND_INTERVAL_MS = 100
 
