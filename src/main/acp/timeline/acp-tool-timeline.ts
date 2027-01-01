@@ -32,7 +32,8 @@ function outputText(update: ToolCallUpdate): string | undefined {
   if (text?.length) {
     return text.join('\n')
   }
-  if (update.rawOutput === undefined) {
+  // An agent with nothing to report may send null rather than leave the field out.
+  if (update.rawOutput == null) {
     return undefined
   }
   if (typeof update.rawOutput === 'string') {
@@ -185,7 +186,7 @@ export class AcpToolTimeline {
     const update = dialect.normalizeToolUpdate?.(raw) ?? raw
     const previous = this.tools.get(update.toolCallId)
     const held = this.whole.get(update.toolCallId)
-    const input = update.rawInput === undefined ? held?.input : update.rawInput
+    const input = update.rawInput ?? held?.input
     const suppliedOutput = outputText(update)
     const output = suppliedOutput ?? held?.output
     const state = toolCallState(update.status, previous)
@@ -204,7 +205,7 @@ export class AcpToolTimeline {
         update.title ??
         update.kind ??
         'tool',
-      input: toolCallInput(input, update.rawInput !== undefined, state, previous),
+      input: toolCallInput(input, update.rawInput != null, state, previous),
       state,
       ...toolCallExitCode(update.rawOutput),
       ...toolCallOutput(output, suppliedOutput !== undefined, state, previous)

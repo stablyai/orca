@@ -37,6 +37,7 @@ import {
 import type { RpcContext } from '../../../core'
 import type { BotOthersWork } from '#shared/bots/sharing/bot-others-work'
 import type { BotChatHostWork } from '../../../../../bots/team-share/bot-share-chats'
+import { withNewSharedChats } from '../../../../../bots/team-share/bot-chat-shares'
 import { MEMBER_FILTERED, MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** Each Home's person and every Dispatch under each chat, by host chat id, as the host tree has them. */
@@ -140,8 +141,11 @@ export const BOT_CHAT_TREE_METHODS = [
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
       const parts = await readSharedBotChatTreeParts(runtime, read, botShareMemberOf(context))
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
+      const tree = withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts))
+      // Not in a look at somebody else's list, whose marks are theirs.
+      const member = botShareScopeOf(context)?.viewedBy ? undefined : botShareMemberOf(context)
       return botChatOriginsForClient(
-        withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts)),
+        member ? withNewSharedChats(runtime, tree, member) : tree,
         context
       )
     }
