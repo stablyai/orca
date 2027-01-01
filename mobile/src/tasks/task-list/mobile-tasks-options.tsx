@@ -150,5 +150,6 @@ export const EMPTY_GITHUB_PROJECT_SETTINGS: GitHubProjectSettings = {
   pinned: [],
   recent: [],
   lastViewByProject: {},
+  viewOrderByProject: {},
   activeProject: null
 }

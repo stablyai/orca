@@ -29773,6 +29773,12 @@
     },
     "columns": {
       "type": "Type"
+    },
+    "tabs": {
+      "moveLeft": "Move left",
+      "moveRight": "Move right",
+      "resetOrder": "Reset to GitHub order",
+      "reorderHint": "Drag to reorder, or press {{modifier}} with the Left and Right arrow keys."
     }
   },
   "projectField": {

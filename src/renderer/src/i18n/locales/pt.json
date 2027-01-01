@@ -30314,6 +30314,12 @@
     },
     "columns": {
       "type": "Tipo"
+    },
+    "tabs": {
+      "moveLeft": "Mover para a esquerda",
+      "moveRight": "Mover para a direita",
+      "resetOrder": "Redefinir para a ordem do GitHub",
+      "reorderHint": "Arraste para reordenar ou pressione {{modifier}} com as teclas de seta esquerda e direita."
     }
   },
   "projectField": {

@@ -20,6 +20,12 @@ import {
   githubProjectIdentityKey,
   type GitHubProjectIdentity
 } from '../../../../../shared/github/projects/project-identity'
+import {
+  hasCustomProjectViewOrder,
+  orderProjectViews,
+  sameProjectViewOrderRecord,
+  withProjectViewOrderUpdate
+} from '#shared/github/projects/project-view-order'
 import type { ResolvedProjectSelection } from '../picker/project-picker-selection'
 import { listProjectViewsForRuntime } from '../picker/project-picker-runtime'
 import { filterProjectTableRowsBySelectedRepos } from './project-row-filtering'
@@ -31,6 +37,10 @@ import {
 } from './project-visible-table-cache'
 import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
 import { appStoreActions } from '@/store/actions'
+import {
+  createSerializedGitHubProjectSettingsWriter,
+  omitViewOrderFromGitHubProjectSettings
+} from './github-project-settings-write-queue'
 
 export function projectViewQueryKey(
   sourceScope: string,
@@ -112,6 +122,9 @@ export function useProjectViewTable(
 
   const projectIdentity = activeProject ? githubProjectIdentityKey(activeProject) : null
   const viewId = projectIdentity ? lastViewByProject[projectIdentity]?.viewId : undefined
+  const savedViewOrder = projectIdentity
+    ? settings?.githubProjects?.viewOrderByProject?.[projectIdentity]
+    : undefined
   const currentProjectViewKey =
     activeProject && viewId ? projectViewQueryKey(sourceScope, activeProject, viewId) : null
   const currentAppliedOverride = currentProjectViewKey
@@ -247,17 +260,14 @@ export function useProjectViewTable(
       if (!activeProject || viewId === nextViewId) {
         return
       }
-      const freshSettings = useAppStore.getState().settings
-      const previous = freshSettings?.githubProjects ?? EMPTY_PROJECT_SETTINGS
-      await useAppStore.getState().updateSettings({
-        githubProjects: {
-          ...previous,
-          lastViewByProject: {
-            ...previous.lastViewByProject,
-            [githubProjectIdentityKey(activeProject)]: { viewId: nextViewId }
-          }
+      const projectKey = githubProjectIdentityKey(activeProject)
+      await githubProjectSettingsWriter.enqueue((previous) => ({
+        ...omitViewOrderFromGitHubProjectSettings(previous),
+        lastViewByProject: {
+          ...previous.lastViewByProject,
+          [projectKey]: { viewId: nextViewId }
         }
-      })
+      }))
       await doFetch(
         {
           owner: activeProject.owner,
@@ -273,6 +283,20 @@ export function useProjectViewTable(
     [activeProject, appliedQueryByView, doFetch, sourceScope, viewId]
   )
 
+  const projectViewsCacheKey = activeProject
+    ? `${sourceScope}:${githubProjectIdentityKey(activeProject)}`
+    : null
+  const apiViews = useMemo(
+    () =>
+      projectViewsCacheKey ? (viewListByProject[projectViewsCacheKey] ?? EMPTY_VIEWS) : EMPTY_VIEWS,
+    [projectViewsCacheKey, viewListByProject]
+  )
+  const { views, hasCustomViewOrder, reorderViews, resetViewOrder } = useProjectViewOrder(
+    activeProject,
+    apiViews,
+    savedViewOrder
+  )
+
   return {
     sourceTarget,
     activeProject,
@@ -285,21 +309,79 @@ export function useProjectViewTable(
     visibleTable,
     loading,
     error,
-    views: activeProject
-      ? (viewListByProject[`${sourceScope}:${githubProjectIdentityKey(activeProject)}`] ?? [])
-      : [],
+    views,
+    hasCustomViewOrder,
     appliedQueryByView,
     setAppliedQueryByView,
     doFetch,
-    switchView
+    switchView,
+    reorderViews,
+    resetViewOrder
   }
 }
+
+function useProjectViewOrder(
+  activeProject: GitHubProjectIdentity | null,
+  apiViews: readonly GitHubProjectViewSummary[],
+  savedViewOrder: readonly string[] | undefined
+) {
+  const views = useMemo(
+    () => orderProjectViews(apiViews, savedViewOrder),
+    [apiViews, savedViewOrder]
+  )
+  const hasCustomViewOrder = useMemo(
+    () => hasCustomProjectViewOrder(apiViews, savedViewOrder),
+    [apiViews, savedViewOrder]
+  )
+
+  const updateViewOrder = useCallback(
+    async (nextOrderedViewIds: readonly string[] | null) => {
+      if (!activeProject) {
+        return
+      }
+      const projectKey = githubProjectIdentityKey(activeProject)
+      await githubProjectSettingsWriter.enqueue((previous) => {
+        const nextViewOrderByProject = withProjectViewOrderUpdate(
+          previous.viewOrderByProject,
+          projectKey,
+          nextOrderedViewIds,
+          apiViews
+        )
+        if (sameProjectViewOrderRecord(previous.viewOrderByProject, nextViewOrderByProject)) {
+          return null
+        }
+        return {
+          ...previous,
+          viewOrderByProject: nextViewOrderByProject
+        }
+      })
+    },
+    [activeProject, apiViews]
+  )
+
+  const reorderViews = useCallback(
+    (nextOrderedViewIds: readonly string[]) => updateViewOrder(nextOrderedViewIds),
+    [updateViewOrder]
+  )
+
+  const resetViewOrder = useCallback(() => updateViewOrder(null), [updateViewOrder])
+
+  return { views, hasCustomViewOrder, reorderViews, resetViewOrder }
+}
+
+const EMPTY_VIEWS: GitHubProjectViewSummary[] = []
 
 const EMPTY_PROJECT_SETTINGS: GitHubProjectSettings = {
   pinned: [],
   recent: [],
   lastViewByProject: {},
+  viewOrderByProject: {},
   activeProject: null
 }
+
+const githubProjectSettingsWriter = createSerializedGitHubProjectSettingsWriter({
+  readCurrent: () => useAppStore.getState().settings?.githubProjects ?? EMPTY_PROJECT_SETTINGS,
+  writeSettings: (next) => appStoreActions.updateSettings({ githubProjects: next })
+})
 
 export type ProjectViewTableState = ReturnType<typeof useProjectViewTable>

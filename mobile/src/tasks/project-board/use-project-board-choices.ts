@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { githubProjectIdentityKey as githubProjectKey } from '../../../../src/shared/github/projects/project-identity'
 import { filterGitHubProjectPickerProjects } from '../../../../src/shared/github/projects/project-picker-filter'
+import { orderProjectViews } from '../../../../src/shared/github/projects/project-view-order'
 import type { PickerOption } from '../../components/sheets/PickerModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { PROJECT_VIEW_DEFAULT_SORT } from '../task-list/mobile-tasks-options'
@@ -69,19 +70,31 @@ export function useProjectBoardChoices(
     ],
     [githubProjectFields, githubProjectSortOverride, githubProjectViewSort, t]
   )
-  const githubProjectViewOptions = useMemo<PickerOption<string>[]>(
-    () =>
-      (pendingGitHubProjectViewSelection?.views ?? githubProjectViews).map((view) => ({
-        value: view.id,
-        label: view.name,
-        subtitle:
-          view.layout === 'TABLE_LAYOUT'
-            ? t('tasks.pickerProjection.viewNumber', 'View #{{number}}', { number: view.number })
-            : t('tasks.pickerProjection.unsupportedLayout', 'Unsupported layout on mobile'),
-        disabled: view.layout !== 'TABLE_LAYOUT'
-      })),
-    [githubProjectViews, pendingGitHubProjectViewSelection, t]
-  )
+  const githubProjectViewOptions = useMemo<PickerOption<string>[]>(() => {
+    const viewProject = pendingGitHubProjectViewSelection?.project ?? activeGitHubProject
+    const savedViewOrder = viewProject
+      ? githubProjectSettings.viewOrderByProject?.[githubProjectKey(viewProject)]
+      : undefined
+    const orderedViews = orderProjectViews(
+      pendingGitHubProjectViewSelection?.views ?? githubProjectViews,
+      savedViewOrder
+    )
+    return orderedViews.map((view) => ({
+      value: view.id,
+      label: view.name,
+      subtitle:
+        view.layout === 'TABLE_LAYOUT'
+          ? t('tasks.pickerProjection.viewNumber', 'View #{{number}}', { number: view.number })
+          : t('tasks.pickerProjection.unsupportedLayout', 'Unsupported layout on mobile'),
+      disabled: view.layout !== 'TABLE_LAYOUT'
+    }))
+  }, [
+    activeGitHubProject,
+    githubProjectSettings.viewOrderByProject,
+    githubProjectViews,
+    pendingGitHubProjectViewSelection,
+    t
+  ])
   const activeProjectLabel = githubProjectTable
     ? githubProjectTable.project.title
     : activeGitHubProject

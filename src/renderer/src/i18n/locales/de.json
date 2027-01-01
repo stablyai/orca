@@ -29741,6 +29741,12 @@
     },
     "columns": {
       "type": "Typ"
+    },
+    "tabs": {
+      "moveLeft": "Nach links verschieben",
+      "moveRight": "Nach rechts verschieben",
+      "resetOrder": "Auf GitHub-Reihenfolge zurücksetzen",
+      "reorderHint": "Zum Neuanordnen ziehen oder {{modifier}} zusammen mit der linken und rechten Pfeiltaste drücken."
     }
   },
   "projectField": {

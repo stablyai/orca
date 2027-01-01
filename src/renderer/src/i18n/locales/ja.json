@@ -29674,6 +29674,12 @@
     },
     "columns": {
       "type": "タイプ"
+    },
+    "tabs": {
+      "moveLeft": "左に移動",
+      "moveRight": "右に移動",
+      "resetOrder": "GitHub の順序にリセット",
+      "reorderHint": "ドラッグして並べ替えるか、{{modifier}} キーと左右の矢印キーを押します。"
     }
   },
   "projectField": {

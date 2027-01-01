@@ -1,7 +1,10 @@
 import { useCallback } from 'react'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
 import type { ClientSettingsActionsModel } from '../screen-state/use-mobile-tasks-client-settings-actions'
-import type { GitHubProjectSettings } from './github-project-reference'
+import {
+  toMobileGitHubProjectSettingsWrite,
+  type GitHubProjectSettings
+} from './github-project-reference'
 import type { ProjectBoardState } from './use-project-board-state'
 
 /** Saves the board's pinned, recent and active projects, and the fields hidden per view. */
@@ -50,9 +53,12 @@ export function useProjectBoardSettings(
         return
       }
       keepSettings({ githubProjects: nextSettings })
-      void taskSettingsWrite.request(client, { githubProjects: nextSettings }).catch(() => {
-        // Project selection remains usable in this session.
-      })
+      // Mobile does not edit tab order; omit it so stale hydrated state never overwrites desktop order.
+      void taskSettingsWrite
+        .request(client, { githubProjects: toMobileGitHubProjectSettingsWrite(nextSettings) })
+        .catch(() => {
+          // Project selection remains usable in this session.
+        })
     },
     [client, keepSettings, taskUiReady]
   )

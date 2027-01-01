@@ -8,7 +8,16 @@ export type GitHubProjectSettings = {
   pinned: GitHubProjectRef[]
   recent: Array<GitHubProjectRef & { lastOpenedAt: string }>
   lastViewByProject: Record<string, { viewId: string }>
+  viewOrderByProject?: Record<string, string[]>
   activeProject: GitHubProjectRef | null
+}
+
+/** Strips desktop-owned tab order before mobile writes project/view selection to the host. */
+export function toMobileGitHubProjectSettingsWrite(
+  settings: GitHubProjectSettings
+): Omit<GitHubProjectSettings, 'viewOrderByProject'> {
+  const { viewOrderByProject: _omittedViewOrder, ...rpcGithubProjects } = settings
+  return rpcGithubProjects
 }
 export type GitHubProjectSummary = GitHubProjectRef & {
   id: string

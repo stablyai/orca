@@ -29688,6 +29688,12 @@
     },
     "columns": {
       "type": "유형"
+    },
+    "tabs": {
+      "moveLeft": "왼쪽으로 이동",
+      "moveRight": "오른쪽으로 이동",
+      "resetOrder": "GitHub 순서로 초기화",
+      "reorderHint": "드래그하여 순서를 바꾸거나 {{modifier}} 키와 왼쪽/오른쪽 화살표 키를 누르세요."
     }
   },
   "projectField": {

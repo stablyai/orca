@@ -29741,6 +29741,12 @@
     },
     "columns": {
       "type": "Tür"
+    },
+    "tabs": {
+      "moveLeft": "Sola taşı",
+      "moveRight": "Sağa taşı",
+      "resetOrder": "GitHub sıralamasına sıfırla",
+      "reorderHint": "Yeniden sıralamak için sürükleyin veya {{modifier}} ile Sol ve Sağ ok tuşlarına basın."
     }
   },
   "projectField": {
