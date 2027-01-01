@@ -139,11 +139,7 @@ export async function runSessionSearchIndexPass(
         readPaths.add(path)
       } catch (error) {
         throwIfAiVaultScanCancelled(options.signal)
-        console.warn(
-          '[ai-vault-search] indexing skipped',
-          candidate.agent,
-          error instanceof Error ? error.name : 'ParseError'
-        )
+        warnIndexingSkipped(candidate, error, 'ParseError')
         if (isTranscriptSourceFailure(error)) {
           continue
         }
@@ -154,11 +150,7 @@ export async function runSessionSearchIndexPass(
         await store.flush?.()
       } catch (error) {
         throwIfAiVaultScanCancelled(options.signal)
-        console.warn(
-          '[ai-vault-search] indexing skipped',
-          candidate.agent,
-          error instanceof Error ? error.name : 'FlushError'
-        )
+        warnIndexingSkipped(candidate, error, 'FlushError')
       }
       break
     }
@@ -167,6 +159,18 @@ export async function runSessionSearchIndexPass(
     }
   }
   return { stats, outOfTime, left, retired: retirement.retired, readPaths }
+}
+
+function warnIndexingSkipped(
+  candidate: SessionFileCandidate,
+  error: unknown,
+  fallbackName: string
+): void {
+  console.warn(
+    '[ai-vault-search] indexing skipped',
+    candidate.agent,
+    error instanceof Error ? error.name : fallbackName
+  )
 }
 
 type AliasRetirement = {
