@@ -155,7 +155,26 @@ export async function runCliMain(
     // A local client only: the token names a session on this host.
     await adoptSessionToolCaller(process.env, async (token) =>
       tradeSessionToolToken(await loadLocalRuntimeClient(), token)
-    )
+    ).catch(async (error: unknown) => {
+      const command = parsed.commandPath.join(' ')
+      const code = cliErrorCode(error)
+      if (
+        (command === 'profile state exports' || command === 'profile state rollback') &&
+        (code === 'session_tool_caller_unavailable' || code === 'session_tool_caller_missing')
+      ) {
+        const status = await loadLocalRuntimeClient()
+          .then((client) => client.getOfflineRuntimeAdmission())
+          .catch(() => undefined)
+        if (status && !status.reachable && !status.legacyPidRunning) {
+          const message =
+            'This terminal belongs to an Orca chat, and Orca is closed, so it ran nothing.'
+          const nextStep =
+            "Run the same command in your system's terminal app. If Orca keeps its data in a custom folder, set ORCA_USER_DATA_PATH to that folder first."
+          throw new RuntimeClientError(code, message, { nextSteps: [nextStep] })
+        }
+      }
+      throw error
+    })
     // Every client below uses the default profile; a foreign pane handle must not reach it.
     if (process.env.ORCA_TERMINAL_HANDLE) {
       const fence = await import('./runtime/connection/runtime-source-fence.js')
