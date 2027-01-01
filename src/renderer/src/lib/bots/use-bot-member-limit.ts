@@ -1,6 +1,8 @@
 // `bot-member-limit` for screens, followed as the person's role changes.
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { shallow } from '@/store/shallow'
 import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { botHostHasCapability } from '@/lib/bot-host-capability'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
 import {
@@ -11,7 +13,13 @@ import {
   type AgentPlace
 } from '@/lib/workspace/ownership/bot-member-limit'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  readSharedBotHosts,
+  sharedBotHostOf,
+  subscribeSharedBotHosts,
+  useSharedBotHostOf
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import { BOTS_SHARE_SETTINGS_CAPABILITY } from '#shared/bot-runtime-capabilities'
@@ -20,13 +28,40 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 
 /** What this person may change of a bot: its owner everything; somebody with full access all but who has
  *  it and what reaches the owner's other bots; a team Member, or anyone on a host too old for it, nothing. */
-export function useBotAccess(bot: Pick<Bot, 'hostId' | 'shareViewer'>): 'owner' | 'full' | 'use' {
+export function useBotAccess(bot: BotOnHost): BotAccess {
   const shared = useSharedBotHostOf(bot.hostId) !== null
   const hostLets = useBotHostHas(bot.hostId, BOTS_SHARE_SETTINGS_CAPABILITY)
+  return botAccessOf(bot, shared, hostLets)
+}
+
+type BotAccess = 'owner' | 'full' | 'use'
+type BotOnHost = Pick<Bot, 'hostId' | 'shareViewer'>
+
+function botAccessOf(bot: BotOnHost, shared: boolean, hostLets: boolean): BotAccess {
   if (!shared) {
     return 'owner'
   }
   return hostLets && bot.shareViewer && botMemberReason(bot) === null ? 'full' : 'use'
+}
+
+/** Those of `bots` this person may change at all. */
+export function useBotsToChange(bots: readonly Bot[]): readonly Bot[] {
+  const sharedHosts = useSyncExternalStore(subscribeSharedBotHosts, readSharedBotHosts)
+  // oxlint-disable-next-line app-store-performance/no-whole-hot-map-selector -- one yes or no per bot, compared by value.
+  const mayChange = useAppStoreWithHostStatuses(
+    (_state, statuses) =>
+      bots.map((bot) => {
+        const shared = sharedHosts.length > 0 && sharedBotHostOf(bot.hostId) !== null
+        const hostLets =
+          shared && botHostHasCapability(bot.hostId, BOTS_SHARE_SETTINGS_CAPABILITY, statuses)
+        return botAccessOf(bot, shared, hostLets) !== 'use'
+      }),
+    shallow
+  )
+  return useMemo(
+    () => (mayChange.includes(false) ? bots.filter((_bot, at) => mayChange[at]) : bots),
+    [bots, mayChange]
+  )
 }
 
 export function useWorkspaceMemberReason(workspaceId: string | null): string | null {

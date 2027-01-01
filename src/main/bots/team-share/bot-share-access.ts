@@ -30,7 +30,7 @@ import type {
 } from '../../../shared/bots/sharing/bot-share-phone'
 import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
 import {
-  teammateHasSettings,
+  teammateMayChangeBot,
   type BotShareCallerScope
 } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { BotShareOfferMint } from '../sharing/bot-team-share-deliveries'
@@ -163,7 +163,7 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
-      ...(teammateHasSettings(scope) ? botShareSettingsFields(bot) : {}),
+      ...(teammateMayChangeBot(scope) ? botShareSettingsFields(bot) : {}),
       chatSessionId: botHome(bot, viewedHome),
       chatStartedAt: botHomeStartedAt(bot, viewedHome),
       shareViewer: {

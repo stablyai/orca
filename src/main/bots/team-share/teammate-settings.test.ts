@@ -1,21 +1,55 @@
 // Somebody with full access changes a shared bot's settings; a Member and a connection that only chats
 // do not, and what reaches the owner stays the owner's. Through the host's real sockets and stores.
 import { mkdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { updateBot } from '../../runtime/rpc/methods/bots-update'
 import { skillScanWithoutPaths } from '../skills/skill-scan-without-paths'
 import { botHomeFolder } from '../workspaces/bot-home'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
-import { matesComputer, refusedAsMember, rig, saveTeam, team } from './team-member-rig.test-support'
+import {
+  matesComputer,
+  refusedAsMember,
+  rig,
+  saveTeam,
+  team,
+  type Rig
+} from './team-member-rig.test-support'
 import { TEAMMATE } from './teammate-tabs.test-support'
 
 withTeamSharingOn()
 
+/** The owner's project and repo on this computer, and one of each on a computer they reach over SSH. */
+function withOwnersProjects(r: Rig): void {
+  const on = (hostId: string, at: string) => ({
+    project: { id: `project-${at}`, displayName: `Shop ${at}`, sourceRepoIds: [] },
+    setup: { id: `setup-${at}`, projectId: `project-${at}`, hostId },
+    repo: {
+      id: `repo-${at}`,
+      displayName: `shop-${at}`,
+      path: join(tmpdir(), 'owners-own', at),
+      ...(hostId === 'local' ? {} : { connectionId: 'target-1', executionHostId: hostId })
+    }
+  })
+  const all = [on('local', '1'), on('ssh:target-1', 'ssh')]
+  const repos = all.map(({ repo }) => repo)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the choices and the scan read.
+  const as = <T>(value: unknown) => value as T
+  vi.spyOn(r.runtime, 'listProjects').mockReturnValue(as(all.map(({ project }) => project)))
+  vi.spyOn(r.runtime, 'listVisibleProjectHostSetups').mockReturnValue(
+    as(all.map(({ setup }) => setup))
+  )
+  vi.spyOn(r.runtime.parts.catalog, 'listVisibleRepos').mockReturnValue(as(repos))
+  vi.spyOn(r.runtime.parts.catalog, 'listRepos').mockReturnValue(as(repos))
+}
+afterEach(() => vi.restoreAllMocks())
+
 describe("a shared bot's settings", () => {
   it('changes and reads none of the settings somebody with full access does', async () => {
     const r = await rig()
+    withOwnersProjects(r)
     await saveTeam(r, team('admin'))
     const mate = await matesComputer(r)
     const { botId } = TEAMMATE
@@ -100,6 +134,35 @@ describe("a shared bot's settings", () => {
     )
   })
 
+  it('offers and takes only projects on this computer, and names no others', async () => {
+    const r = await rig()
+    withOwnersProjects(r)
+    await saveTeam(r, team('admin'))
+    const mate = await matesComputer(r)
+    const { botId } = TEAMMATE
+    const { records } = r.runtime.parts.bots
+    await mkdir(botHomeFolder(records.list().find(({ id }) => id === botId)!), { recursive: true })
+    const update = (updates: object) => mate.call('bots.update', { botId, updates })
+    const scan = async () =>
+      JSON.stringify(
+        await mate.call('bots.skillProjects.scan', { botId, repoIds: ['repo-1', 'repo-ssh'] })
+      )
+    expect(JSON.stringify(await mate.call('bots.projectChoices', { botId }))).not.toMatch(/ssh/i)
+    for (const updates of [
+      { projectId: 'project-ssh' },
+      { skillProjects: ['repo-1', 'repo-ssh'] }
+    ]) {
+      expect(await update(updates)).toMatchObject({ ok: false })
+    }
+    expect(await scan()).toContain('shop-1')
+    expect(await scan()).not.toContain('shop-ssh')
+    // What the owner gave the bot stays choosable.
+    await records.update(botId, { projectId: 'project-ssh', skillProjects: ['repo-ssh'] })
+    expect(await update({ skillProjects: ['repo-ssh', 'repo-1'] })).toMatchObject({ ok: true })
+    expect(await scan()).toContain('shop-ssh')
+    expect(await scan()).not.toContain('owners-own')
+  })
+
   it('names folders and skills without where the owner keeps them', async () => {
     const r = await rig()
     await saveTeam(r, team('admin'))
@@ -134,17 +197,26 @@ describe("a shared bot's settings", () => {
     const { records } = r.runtime.parts.bots
     const projects = { projectId: 'project-1', skillProjects: ['repo-1'] }
     await records.update(botId, { permissionMode: 'ask', lookAround: { on: false }, ...projects })
+    const before = records.list().find(({ id }) => id === botId)
     for (const updates of [
       { permissionMode: 'full-access' },
+      { lookAround: { on: true } },
+      { tidyUp: { on: false } },
+      { itemsStale: 'never' },
+      { agent: 'codex' },
+      { avatarColor: '#112233' },
       { projectId: null },
       { projectSecretGrants: ['DEPLOY'] },
-      { skillProjects: [] }
+      { skillProjects: [] },
+      // With something they may change, all of it is refused.
+      { name: 'Two', lookAround: { on: true } }
     ]) {
-      const sent = { botId, forProjectId: 'project-1', updates }
-      expect(await mate.call('bots.update', sent)).toMatchObject({ ok: false })
+      expect(
+        await mate.call('bots.update', { botId, forProjectId: 'project-1', updates }),
+        JSON.stringify(updates)
+      ).toMatchObject({ ok: false, error: { message: expect.stringMatching(/^(Only|Update)/) } })
     }
-    expect(records.list().find(({ id }) => id === botId)).toMatchObject(projects)
-    expect(records.list().find(({ id }) => id === botId)?.permissionMode).toBe('ask')
+    expect(records.list().find(({ id }) => id === botId)).toEqual(before)
     // What they could change before stays, and its answer shows no more than the list.
     const renamed = await mate.call('bots.update', { botId, updates: { name: 'Two' } })
     expect(renamed.ok).toBe(true)

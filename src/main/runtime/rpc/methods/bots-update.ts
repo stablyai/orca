@@ -6,7 +6,6 @@ import { ownerOnly } from './bots/access/caller-gates'
 import { withoutOlderAppPeople } from './bots/connectors/older-app-disconnect'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
-import { teammateHasSettings } from '../callers/rpc-caller-scope'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { changedBotAnswer } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -14,6 +13,11 @@ import { stopPausedBot } from '../../../bots/chats/bot-pause-stop'
 import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import {
+  choosesOfferedProjects,
+  teammateProjectChoices
+} from '../../../bots/workspaces/bot-project-choices'
+import { refuseTeammateBotUpdate } from '../../../bots/team-share/teammate-bot-update'
 import { syncBotHomePermission } from '../../../bots/workspaces/bot-home-permission-sync'
 import { relinkBotSkills } from '../../../bots/skills/bot-skill-projects'
 import {
@@ -32,9 +36,6 @@ import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
-const NOT_A_TEAMMATES =
-  'Only the owner changes who can ask this bot, its permissions and what the owner is notified about.'
-
 type BotUpdateField = keyof BotUpdateParams['updates']
 
 const OWNERS_ALONE: readonly BotUpdateField[] = [
@@ -50,17 +51,6 @@ const PROJECT_FIELDS: readonly BotUpdateField[] = [
   'projectId',
   'projectSecretGrants',
   'skillProjects'
-]
-
-const CONNECTOR_BINDINGS: readonly BotUpdateField[] = [
-  'slack',
-  'slackApps',
-  'linear',
-  'linearWorkspaces',
-  'github',
-  'discordServers',
-  'telegramBots',
-  'larkApps'
 ]
 
 const changesAny = (updates: BotUpdateParams['updates'], fields: readonly BotUpdateField[]) =>
@@ -112,21 +102,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (changesAny(u, OWNERS_ALONE) || changesAny(u, PROJECT_FIELDS)) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
-  if (share && !teammateHasSettings(share) && changesAny(u, PROJECT_FIELDS)) {
-    throw new InvalidArgumentError(
-      'Only somebody with full access changes this, on their computer.'
-    )
-  }
-  if (isTeammate) {
-    // What stays the owner's for somebody with full access too.
-    if (changesAny(u, OWNERS_ALONE) || u.notifications !== undefined) {
-      throw new InvalidArgumentError(NOT_A_TEAMMATES)
-    }
-    if (changesAny(u, CONNECTOR_BINDINGS)) {
-      throw new InvalidArgumentError(
-        'Only the owner can change connector bindings through bots.update.'
-      )
-    }
+  if (share) {
+    refuseTeammateBotUpdate(share, u)
   }
   const hasSetupMutation =
     u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined
@@ -155,6 +132,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const updatePromise = context.runtime.parts.bots.records.update(params.botId, (current) => {
     refuseMisplacedEdit(params, current, isTeammate)
+    if (
+      isTeammate &&
+      changesAny(u, PROJECT_FIELDS) &&
+      !choosesOfferedProjects(u, current, teammateProjectChoices(context.runtime, current))
+    ) {
+      throw new InvalidArgumentError('This project can’t be chosen from your computer.')
+    }
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (

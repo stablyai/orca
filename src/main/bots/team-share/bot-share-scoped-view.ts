@@ -14,7 +14,7 @@ import { botShareListedBots, type BotShareViewerRole } from './bot-share-access'
 import type { BotShareRoles } from './bot-share-roles'
 import { actingShareScopeOf } from './teammate-view-caller'
 import {
-  teammateHasSettings,
+  teammateMayChangeBot,
   type BotShareCallerScope
 } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
@@ -135,7 +135,7 @@ function botShareViewerRole(
     ...(role ? { role } : {}),
     ...(onlyOwnerConnects(shareRoles, scope) ? { ownerConnects: true } : {}),
     ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {}),
-    ...(teammateHasSettings(scope) ? { agentPermission: newChatPermission(runtime) } : {})
+    ...(teammateMayChangeBot(scope) ? { agentPermission: newChatPermission(runtime) } : {})
   }
 }
 

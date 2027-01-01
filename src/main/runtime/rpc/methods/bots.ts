@@ -47,7 +47,10 @@ import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/skills/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/skills/bot-own-skills'
 import { skillScanWithoutPaths } from '../../../bots/skills/skill-scan-without-paths'
-import { botProjectChoices } from '../../../bots/workspaces/bot-project-choices'
+import {
+  teammateProjectChoices,
+  teammateSkillRepoIds
+} from '../../../bots/workspaces/bot-project-choices'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { startBotSessionForCaller } from '../../../bots/team-share/bot-share-session-start'
@@ -162,12 +165,7 @@ export const BOT_METHODS = [
     params: BotChat,
     handler: ({ botId }, { runtime }) => {
       const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
-      return botProjectChoices(
-        bot ?? {},
-        runtime.listProjects(),
-        runtime.listVisibleProjectHostSetups(),
-        runtime.parts.catalog.listVisibleRepos()
-      )
+      return teammateProjectChoices(runtime, bot ?? {})
     }
   }),
   defineMethod({
@@ -180,14 +178,23 @@ export const BOT_METHODS = [
       const bot = params.botId
         ? runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
         : undefined
+      const teammate = botShareScopeOf(context) !== null
+      // A teammate hears only of the projects they are offered, and those the bot has.
+      const offered = teammate
+        ? teammateSkillRepoIds(teammateProjectChoices(runtime, bot ?? {}), bot)
+        : null
+      const repos = runtime.parts.catalog.listRepos()
       const [projects, own] = await Promise.all([
-        botSkillProjectViews(params.repoIds, runtime.parts.catalog.listRepos()),
+        botSkillProjectViews(
+          params.repoIds,
+          offered ? repos.filter(({ id }) => offered.has(id)) : repos
+        ),
         bot ? botOwnSkillsView(botHomeFolder(bot)) : undefined
       ])
       const scan: RpcResultByMethod['bots.skillProjects.scan'] = own
         ? { projects, own }
         : { projects }
-      return botShareScopeOf(context) ? skillScanWithoutPaths(scan) : scan
+      return teammate ? skillScanWithoutPaths(scan) : scan
     }
   }),
   defineMethod({

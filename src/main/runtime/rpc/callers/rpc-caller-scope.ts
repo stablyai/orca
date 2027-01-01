@@ -42,9 +42,9 @@ export type BotShareCallerScope = {
   viewsOwnerList?: true
 }
 
-/** Whether a teammate has the shared agent's settings: full access, on a connection that works in its
+/** Whether this person may change the shared agent, its settings with it: full access, on a connection that works in its
  *  workspaces. A Member, a phone and a chats-only Orca don't, whatever a method lets them name. */
-export function teammateHasSettings(
+export function teammateMayChangeBot(
   scope: Pick<BotShareCallerScope, 'workspaceTier' | 'member' | 'paused'>
 ): boolean {
   return scope.workspaceTier === true && !scope.member && !scope.paused
