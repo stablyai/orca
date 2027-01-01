@@ -8,9 +8,9 @@ import {
   countSavedTerminalLeavesUpToTwo,
   rendererTerminalBinding,
   isWebOnlyMirroredTerminalTab
-} from '../sync-runtime-graph/mobile-session-surfaces'
-import { mobilePublicationEpoch } from '../sync-runtime-graph/graph-state'
-import { RendererStatusSender } from './renderer-status-sender'
+} from './mobile-session-surfaces'
+import { mobilePublicationEpoch } from './graph-state'
+import { RendererStatusSender } from '../agent-status/renderer-status-sender'
 
 const publicationCursor = { seq: 0 }
 let sender: RendererStatusSender | undefined
