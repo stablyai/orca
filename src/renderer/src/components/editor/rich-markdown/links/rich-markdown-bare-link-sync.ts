@@ -114,7 +114,11 @@ function keepsDestinations(transaction: Transaction): boolean {
   )
 }
 
-function isBareLink({ text, mark }: LinkRun, options: BareLinkOptions): boolean {
+function isBareLink(
+  doc: ProseMirrorNode,
+  { from, to, text, mark }: LinkRun,
+  options: BareLinkOptions
+): boolean {
   const isOwnAddress = (label: string): boolean => {
     const [link] = linksInWord(label, options)
     return link?.from === 0 && link.to === label.length && link.href === mark.attrs.href
@@ -122,7 +126,8 @@ function isBareLink({ text, mark }: LinkRun, options: BareLinkOptions): boolean 
   return (
     !mark.attrs.title &&
     // Undoing the code shortcut puts its closing backtick back inside the link.
-    (isOwnAddress(text) || (text.endsWith('`') && isOwnAddress(text.slice(0, -1))))
+    (isOwnAddress(text) ||
+      (text.endsWith('`') && closesCodeAround(doc, from, to) && isOwnAddress(text.slice(0, -1))))
   )
 }
 
@@ -154,7 +159,7 @@ export function createBareLinkSyncPlugin(options: BareLinkOptions): Plugin {
         const before = oldDoc.textBetween(searchFrom, oldRange.from, ' ', ' ')
         const wordFrom = oldRange.from - (before.split(/\s/).at(-1) ?? '').length
         for (const run of linkRuns(oldDoc, searchFrom, searchTo, type)) {
-          if (run.to < wordFrom || run.from > oldRange.to || !isBareLink(run, options)) {
+          if (run.to < wordFrom || run.from > oldRange.to || !isBareLink(oldDoc, run, options)) {
             continue
           }
           staleStoredLink ||= storedLink?.eq(run.mark) === true
@@ -226,11 +231,12 @@ export function createCodeUrlPlugin(options: BareLinkOptions): Plugin {
       )
       const transform = combineTransactionSteps(oldDoc, [...transactions])
       for (const { newRange } of getChangedRangesOrBounds(transform)) {
-        for (const run of linkRuns(doc, newRange.from, newRange.to, type)) {
+        // One more character on each side tells a URL inside a longer label from a bare one.
+        for (const run of linkRuns(doc, newRange.from - 1, newRange.to + 1, type)) {
           const { from, to } = run
           const splitsCode = isInsideCode(doc, from) || isInsideCode(doc, to)
           const isCode = doc.rangeHasMark(from, to, doc.type.schema.marks.code)
-          if (isCode && (fromBackticks || splitsCode) && isBareLink(run, options)) {
+          if (isCode && (fromBackticks || splitsCode) && isBareLink(doc, run, options)) {
             tr.removeMark(from, to, type)
           }
         }

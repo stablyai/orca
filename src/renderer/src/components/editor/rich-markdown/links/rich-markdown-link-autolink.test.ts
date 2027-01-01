@@ -234,6 +234,18 @@ describe('rich markdown typed urls left unlinked', () => {
       type(editor, '"`, then')
     })
     expect(pastedUrl).toBe(`Run \`curl "${url}"\`, then`)
+
+    // A link with its own label keeps its destination.
+    const closedInLabel = saved((editor) => {
+      editor.commands.setTextSelection(1 + `See \`${url}`.length)
+      type(editor, '`')
+    }, `[See \\\`${url} here](${url})`)
+    expect(closedInLabel).toBe(`[See \`${url}\` here](${url})`)
+    const editedLabel = saved((editor) => {
+      editor.commands.setTextSelection({ from: url.length, to: url.length + 1 })
+      type(editor, 'd')
+    }, `[${url}\\\`](${url})`)
+    expect(editedLabel).toBe(`[https://a.b/d\\\`](${url})`)
   })
 
   it('keeps text typed beside a link out of it, and a replaced label in it', () => {
