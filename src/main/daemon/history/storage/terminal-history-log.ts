@@ -150,7 +150,7 @@ export function decodeTerminalHistoryLog(buffer: Buffer): TerminalHistoryLogCont
   }
 
   const batches: TerminalHistoryLogBatch[] = []
-  let current: TerminalHistoryLogBatch | null = null
+  let current: TerminalHistoryLogBatch | undefined
   let offset = LOG_HEADER_BYTES
   let cut: CutTail | undefined
 
