@@ -418,7 +418,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             end = unavailable('unread')
           }
           if (end === 'unverifiable') {
-            if (unprovenExpired) {
+            if (unprovenExpired && before === changes) {
               return { outcome: 'failure', message: '', interrupted: true }
             }
             end = null

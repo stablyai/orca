@@ -313,6 +313,17 @@ async function quittingBotRuns(runsIn: 'chat' | 'new' = 'chat', waitForReset = f
     runNotes,
     delivery,
     firstPost,
+    holdNextRead: (release: Promise<void>) => {
+      const read = journal.reads.operationWindow
+      const captured = Promise.withResolvers<void>()
+      vi.spyOn(journal.reads, 'operationWindow').mockImplementationOnce(async (...args) => {
+        const result = await read(...args)
+        captured.resolve()
+        await release
+        return result
+      })
+      return captured.promise
+    },
     watchWithoutDeadline: async () => {
       const turns = watchBotTurnEnds(host)
       try {
@@ -542,6 +553,34 @@ describe('a launch counts as taken once its agent has the prompt', () => {
       }
     }
   )
+
+  it('posts the bot answer that arrives while an unproven read spans the deadline', async () => {
+    const fixture = await quittingBotRuns('new')
+    const release = Promise.withResolvers<void>()
+    try {
+      const saved = await fixture.startRun()
+      fixture.firstPost.resolve(true)
+      fixture.turn('unverifiable')
+      const deadline = saved().dispatchedAt! + 6 * 60 * 60 * 1000
+      await vi.advanceTimersByTimeAsync(deadline - Date.now() - 310)
+
+      const captured = fixture.holdNextRead(release.promise)
+      fixture.turn('unverifiable')
+      await vi.advanceTimersByTimeAsync(309)
+      await captured
+      fixture.answer()
+      await vi.advanceTimersByTimeAsync(1)
+      release.resolve()
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      expect(saved().status).toBe('completed')
+      expect(fixture.posted).toEqual(['All clear.'])
+      expect(fixture.alerts).toEqual([])
+    } finally {
+      release.resolve()
+      fixture.cleanup()
+    }
+  })
 
   it('uses the run’s follow-up answer when its first turn becomes proven', async () => {
     const fixture = await quittingBotRuns('new')
