@@ -1,6 +1,7 @@
 import type { ReactTestRenderer } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   type TerminalAskWait,
   captureMobileNativeChatAskAnswer,
@@ -265,4 +266,34 @@ it('shows every question of a chat whose device store stopped replying', async (
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('sends dictated words to the clipboard once the question is over in Terminal view', async () => {
+  const { createElement } = await import('react')
+  const { act, create } = await import('react-test-renderer')
+  const page = await import('./mobile-native-chat-prompt-drafts')
+  const key = page.mobileNativeChatPromptDraftKey('chat', 'session', 'terminal question')
+  const words = page.captureMobileNativeChatAskAnswer(key, '0', null, '', {
+    source: 'lead',
+    startedAt: 100
+  })
+  const status: AgentStatusEntry = {
+    state: 'working',
+    prompt: '',
+    updatedAt: 200,
+    stateStartedAt: 200,
+    paneKey: 'pane',
+    stateHistory: []
+  }
+  function Terminal() {
+    page.useClaimTerminalAskDraft('chat', status)
+    return null
+  }
+  let rendered!: ReactTestRenderer
+  await act(async () => {
+    rendered = create(createElement(Terminal))
+  })
+  expect(words.insert('staging')).toBe(false)
+  act(() => rendered.unmount())
+  page.dropMobileNativeChatPromptDraft(key)
 })

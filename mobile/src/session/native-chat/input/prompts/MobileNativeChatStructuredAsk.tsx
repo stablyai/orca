@@ -38,7 +38,7 @@ export function MobileNativeChatStructuredAsk({
   /** Where the unsent answer is kept while the card is away or the app is closed. */
   draftKey?: string
 }): React.JSX.Element | null {
-  const { drafts, ready, keep } = useMobileStructuredAskDrafts(draftKey, questions)
+  const { drafts, ready, keepLate } = useMobileStructuredAskDrafts(draftKey, questions)
   if (!ready) {
     return null
   }
@@ -77,7 +77,7 @@ export function MobileNativeChatStructuredAsk({
                 insert: (text) => {
                   const landed = writer.insert(text)
                   if (landed && draftKey !== undefined) {
-                    keep(draftKey)
+                    keepLate(draftKey)
                   }
                   return landed
                 }

@@ -309,8 +309,8 @@ export function useMobileStructuredAskDrafts(
 ): {
   drafts: MobileNativeChatAskDrafts | undefined
   ready: boolean
-  /** Saves an answer that changed without its card. */
-  keep: (key: string) => void
+  /** Saves an answer that changed after its card closed, unless a later question holds the row. */
+  keepLate: (key: string) => void
 } {
   const [settledKey, setSettledKey] = useState<string>()
   // Picks are positions, so they come back only to the very same questions.
@@ -350,7 +350,7 @@ export function useMobileStructuredAskDrafts(
       clearTimeout(timer)
     }
   }, [key, prefix, loaded])
-  const keep = (draftKey: string): void => {
+  const keep = (draftKey: string, late = false): void => {
     const { saved = {}, step } = drafts.get(draftKey) ?? {}
     const begun =
       step ||
@@ -360,14 +360,18 @@ export function useMobileStructuredAskDrafts(
           other !== (questions[Number(question)]?.freeTextInput?.initialValue ?? '')
       )
     updateDurableDraftField(promptRowOf(draftKey), 'answers', (kept) =>
-      begun ? prefix + JSON.stringify({ saved, step }) : kept.startsWith(prefix) ? '' : kept
+      begun && !(late && kept && !kept.startsWith(`${draftKey}\0`))
+        ? prefix + JSON.stringify({ saved, step })
+        : !begun && kept.startsWith(prefix)
+          ? ''
+          : kept
     )
   }
-  const kept = mobileNativeChatAskDrafts(key, null, keep)
+  const kept = mobileNativeChatAskDrafts(key, null, (draftKey) => keep(draftKey))
   return {
     drafts: kept && restored ? { ...kept, ...restored } : kept,
     ready: settled || loaded || drafts.has(key),
-    keep
+    keepLate: (draftKey) => keep(draftKey, true)
   }
 }
 
@@ -472,6 +476,15 @@ export function useTerminalAskWait(
   )
 }
 
+/** The question is over, so words still on their way go to the clipboard. */
+function releaseTerminalAskDictation(chat: string): void {
+  for (const [key, draft] of drafts) {
+    if (draft.recording && draft.wait && key.startsWith(`${chat}\0`)) {
+      drafts.set(key, { ...draft, recording: undefined })
+    }
+  }
+}
+
 /** In Terminal view the chat observer is off, but a live ask can still confirm the wait. */
 export function useClaimTerminalAskDraft(
   chat: string | null,
@@ -491,6 +504,7 @@ export function useClaimTerminalAskDraft(
     }
     if (!wait || !sessionId || !prompt) {
       if (ended) {
+        releaseTerminalAskDictation(chat)
         last.current = { chat }
       }
       return

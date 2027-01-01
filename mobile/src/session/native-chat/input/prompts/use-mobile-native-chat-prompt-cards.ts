@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { retireMobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
 import type { MobileNativeChatController } from '../../mobile-native-chat-controller-contract'
+import { dropMobileNativeChatPromptDraft } from './mobile-native-chat-prompt-drafts'
 import { mobileChatQuestionKey } from './mobile-native-chat-question'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
 import { approvalHoldsComposer } from '#shared/native-chat/input/native-chat-interactive-prompt'
@@ -63,6 +64,7 @@ export function useMobileNativeChatPromptCards({
   const [collapsedKey, setCollapsedKey] = useState<string | null>(null)
   const shownTitle = shown?.questions?.[0]?.question ?? shown?.question ?? ''
   const shownPrompt = shown?.prompt
+  const shownDraftKey = shown?.draftKey
   // Answered elsewhere, stopped from the strip or the tab closed: its files' drafts go with it.
   const filesSession = structured?.visualSource?.sessionId
   const filesScope = shownPrompt && `${shownPrompt.itemId}:${shownPrompt.expectedRevision}`
@@ -83,10 +85,20 @@ export function useMobileNativeChatPromptCards({
             expand: () => setCollapsedKey(null),
             holdsInput: true,
             // The folded question keeps the composer away, so its Stop rides on the strip.
-            ...(turnId ? { stop: () => cancel(shownPrompt) } : {})
+            ...(turnId
+              ? {
+                  stop: async () => {
+                    const accepted = await cancel(shownPrompt)
+                    if (accepted) {
+                      dropMobileNativeChatPromptDraft(shownDraftKey)
+                    }
+                    return accepted
+                  }
+                }
+              : {})
           }
         : null,
-    [collapsedKey, shownKey, shownTitle, shownPrompt, turnId, cancel]
+    [collapsedKey, shownKey, shownTitle, shownPrompt, shownDraftKey, turnId, cancel]
   )
   const presentation = useMobileNativeChatPromptPresentation({
     ...terminal,
