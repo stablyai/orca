@@ -125,7 +125,9 @@ function httpClient(open: Open, client: Socket) {
         }
       }
       const stream = await open({ host: hostname(url), port: Number(url.port || 80) })
-      stream.on('error', () => client.destroy())
+      // Until the agent takes the stream and brings its own listener.
+      const failOpening = (): void => void client.destroy()
+      stream.on('error', failOpening)
       if (stream.destroyed) {
         res.destroy()
         return
@@ -144,6 +146,9 @@ function httpClient(open: Open, client: Socket) {
       stream.allowHalfOpen = false
       site = { origin: url.origin, stream, agent }
       stream.once('close', end)
+      forward(req, res, url, agent)
+      stream.off('error', failOpening)
+      return
     }
     forward(req, res, url, site.agent)
   }
