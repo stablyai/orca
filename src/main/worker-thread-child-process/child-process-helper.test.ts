@@ -1,9 +1,14 @@
+import { on, once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
+import { createRuntimePipeTransport } from '#shared/runtime/runtime-ipc-pipes'
+import { Worker } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { launchCopiesPageTables } from './child-process-helper'
 import { ChildProcessHelperTransport } from './child-process-helper-transport'
 import { WorkerThreadChildProcessHost } from './worker-thread-child-process'
+import type { RuntimeIpcEvent } from './runtime-ipc-server'
 import type { WorkerThreadChildProcess } from './worker-thread-child-stdin'
 import { createWorkerThreadChildProcessTestEntry } from './worker-thread-child-process-worker.test-fixtures'
 
@@ -168,3 +173,73 @@ it.runIf(process.platform === 'linux')(
     }
   }
 )
+
+it('drops a late send between IPC children on the same launcher thread', async () => {
+  const worker = new Worker(entry.entryPath, { workerData: 'runtime-ipc' })
+  const threadId = worker.threadId
+  async function run(value: string) {
+    worker.postMessage({
+      type: 'launch',
+      program: process.execPath,
+      args: [
+        '-e',
+        "process.once('message', m => { console.error(m.value); process.send(m.value); process.disconnect() })"
+      ],
+      cwd: process.cwd(),
+      env: {},
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc']
+    })
+    worker.postMessage({ type: 'send', message: { value } })
+    const messages: unknown[] = []
+    let stderr = ''
+    for await (const [event] of on(worker, 'message', { close: ['exit'] })) {
+      const reply: RuntimeIpcEvent = event
+      if (reply.type === 'message') {
+        messages.push(reply.message)
+      }
+      if (reply.type === 'stderr') {
+        stderr += Buffer.from(reply.chunk).toString()
+      }
+      if (reply.type === 'error') {
+        throw new Error(reply.error.message)
+      }
+      if (reply.type === 'idle') {
+        return { messages, stderr }
+      }
+    }
+    throw new Error('Launcher exited before idle')
+  }
+  try {
+    expect(await run('first')).toEqual({ messages: ['first'], stderr: 'first\n' })
+    worker.postMessage({ type: 'send', message: { value: 'late' } })
+    expect(await run('second')).toEqual({ messages: ['second'], stderr: 'second\n' })
+    expect(worker.threadId).toBe(threadId)
+  } finally {
+    await worker.terminate()
+  }
+})
+
+it('reads a split UTF-8 IPC frame and the next frame in the same chunk', () => {
+  const input = new PassThrough()
+  const messages: unknown[] = []
+  const transport = createRuntimePipeTransport(input, new PassThrough())
+  transport.on('message', (message: unknown) => messages.push(message))
+  const bytes = Buffer.from('{"text":"🙂"}\n{"id":2}\n')
+  input.write(bytes.subarray(0, 11))
+  input.end(bytes.subarray(11))
+  expect(messages).toEqual([{ text: '🙂' }, { id: 2 }])
+})
+
+it('delivers finished replies after a launcher write fails', async () => {
+  const input = new PassThrough()
+  const output = new PassThrough()
+  const messages: unknown[] = []
+  const transport = createRuntimePipeTransport(input, output, () => {})
+  transport.on('message', (message: unknown) => messages.push(message))
+  const failed = once(output, 'error')
+  output.end()
+  transport.send({ ack: 1 })
+  await failed
+  input.end('{"reply":1}\n')
+  expect(messages).toEqual([{ reply: 1 }])
+})

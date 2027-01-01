@@ -47,22 +47,11 @@ export async function activateBackendServices<T>(options: {
   supervised: boolean
   watchdog?: boolean
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-  activate: (
-    registerCleanup: (cleanup: BackendServiceCleanup) => void,
-    startProbe: (userDataPath: string) => Promise<void>
-  ) => Promise<T>
+  activate: (registerCleanup: (cleanup: BackendServiceCleanup) => void) => Promise<T>
 }): Promise<T> {
-  const watchdog =
-    options.watchdog === false
-      ? null
-      : startOrcadEventLoopWatchdog({ supervised: options.supervised })
-  if (watchdog) {
-    options.registerCleanup(watchdog.stop)
+  if (options.watchdog !== false) {
+    const watchdog = startOrcadEventLoopWatchdog({ supervised: options.supervised })
+    options.registerCleanup(() => watchdog?.stop())
   }
-  return options.activate(options.registerCleanup, async (userDataPath) => {
-    if (watchdog) {
-      const { startEventLoopDelayProbe } = await import('../diagnostics/event-loop-delay-probe')
-      startEventLoopDelayProbe(watchdog, userDataPath)
-    }
-  })
+  return options.activate(options.registerCleanup)
 }

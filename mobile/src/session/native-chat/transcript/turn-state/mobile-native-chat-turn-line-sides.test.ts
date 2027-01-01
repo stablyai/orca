@@ -23,6 +23,7 @@ function failedTurnLine(notice: Partial<NativeChatTextBlock>) {
     turnKeys,
     receipts: null,
     markerAnswers: undefined,
+    stoppedTurnKeys: new Set(),
     botAnswers: false
   })
   const sides = mobileNativeChatTurnLineSides({

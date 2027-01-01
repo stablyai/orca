@@ -2,8 +2,6 @@ import { appendFile } from 'node:fs/promises'
 import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
-import type { OrcadEventLoopWatchdog } from '../orcad/diagnostics/orcad-event-loop-watchdog'
-import { setBeforeObservabilityShutdown } from '../observability/index'
 import { setSlowRpcEventLoopGapReader } from '../observability/slow-rpc-trace'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
 import { createLayoutFallbackWindowTracker } from '#shared/workspace-layout/layout-fallback-counters'
@@ -24,6 +22,7 @@ import {
   recordSyncCallsOnThisThread,
   resetSyncCalls
 } from './main-sync-calls'
+import type { EventLoopPowerContext } from '../power/read-main-power-context'
 
 export { createEventLoopStallSummary }
 
@@ -59,11 +58,6 @@ export type EventLoopDelayWindow = {
   p99: number
   max: number
   samples: number
-}
-
-export type EventLoopPowerContext = {
-  systemIdleState?: string
-  onBatteryPower?: boolean
 }
 
 function isEventLoopDelayProbeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -151,7 +145,7 @@ function createDelayReport(
   let ticks = 0
   return (now) => {
     ticks += 1
-    if (processKind === 'main' && ticks % REPORT_EVERY_TICKS !== 0) {
+    if (ticks % REPORT_EVERY_TICKS !== 0) {
       return
     }
     const windowMs = Math.round(now - lastReport)
@@ -173,65 +167,61 @@ function createDelayReport(
   }
 }
 
-/** The opt-in histogram uses a fixed tick. Server sampling ends with the watchdog. */
+/**
+ * Main and orcad trace a once-a-minute stall summary so a support capture shows their stalls;
+ * the per-second histogram file stays opt-in for perf runs and keeps a fixed tick.
+ */
 export function startEventLoopDelayProbe(
-  source: 'main' | OrcadEventLoopWatchdog,
+  processKind: EventLoopDelayWindow['process'],
   userDataPath: string,
   env: NodeJS.ProcessEnv = process.env,
   readPowerContext?: () => EventLoopPowerContext | null
 ): void {
-  const processKind = source === 'main' ? 'main' : 'orcad'
   const startedAt = performance.now()
   const startedWallAt = Date.now()
   const delayReport = isEventLoopDelayProbeEnabled(env)
     ? createDelayReport(processKind, userDataPath, startedAt)
     : null
   const fallbacks = processKind === 'main' ? createLayoutFallbackWindowTracker() : null
-  const stallSummary = createEventLoopStallSummary(
-    startedAt,
-    {
-      ...MAIN_STALL_SUMMARY,
-      ...(source === 'main'
-        ? {
-            idle: delayReport ? undefined : MAIN_IDLE_TICKS,
+  // orcad installs its trace sink before this, so without one nothing would read the summary.
+  const stallSummary =
+    processKind === 'main' || hasActiveTraceSink()
+      ? createEventLoopStallSummary(
+          startedAt,
+          {
+            ...MAIN_STALL_SUMMARY,
+            canConfirmAwake: processKind === 'main',
+            ...(delayReport ? {} : { idle: MAIN_IDLE_TICKS }),
             syncCalls: { longest: longestSyncCall, reset: resetSyncCalls },
             onWindowReset: fallbacks?.reset,
-            power: { suspendCount: systemSuspendCount, timestamps: getSystemPowerTimestamps }
-          }
-        : // A two-second block can start a full beat before its first missed deadline.
-          { tickMs: source.beatIntervalMs, immediateReportGapMs: 2_000 - source.beatIntervalMs })
-    },
-    traceStallWindow(processKind, readPowerContext, fallbacks?.readSpanAttributes),
-    startedWallAt
-  )
-  const tick = (): number => {
-    const now = performance.now()
-    const delay = stallSummary.tick(now, mainThreadCpuMs(), Date.now())
-    delayReport?.(now)
-    return delay
+            power: {
+              suspendCount: systemSuspendCount,
+              timestamps: getSystemPowerTimestamps
+            }
+          },
+          traceStallWindow(processKind, readPowerContext, fallbacks?.readSpanAttributes),
+          startedWallAt
+        )
+      : null
+  if (!delayReport && !stallSummary) {
+    return
   }
-  setSlowRpcEventLoopGapReader(stallSummary.overlap)
-  const flush = (): void => {
-    setSlowRpcEventLoopGapReader(null)
-    stallSummary.flush(performance.now(), mainThreadCpuMs(), Date.now())
-  }
-  if (source === 'main') {
-    recordSyncCallsOnThisThread(true)
-    const unsubPower = subscribeSystemPowerLifecycle({
+  if (stallSummary) {
+    setSlowRpcEventLoopGapReader(stallSummary.overlap)
+    // Most of the recording cost is the per-call CPU read; orcad skips it and keeps maxGapCpuMs.
+    recordSyncCallsOnThisThread(true, processKind === 'main')
+    subscribeSystemPowerLifecycle({
       onSuspend: stallSummary.pause,
       onResume: () => stallSummary.resume(performance.now(), mainThreadCpuMs(), Date.now())
     })
-    let timer: NodeJS.Timeout
-    const schedule = (ms: number): void => {
-      timer = setTimeout(() => schedule(tick()), ms).unref()
-    }
-    schedule(TICK_MS)
-    setBeforeObservabilityShutdown(() => {
-      clearTimeout(timer)
-      unsubPower()
-      flush()
-    })
-  } else {
-    source.probe = { tick, flush }
   }
+  const schedule = (delayMs: number): void => {
+    setTimeout(() => {
+      const now = performance.now()
+      const nextDelayMs = stallSummary?.tick(now, mainThreadCpuMs(), Date.now()) ?? TICK_MS
+      delayReport?.(now)
+      schedule(nextDelayMs)
+    }, delayMs).unref?.()
+  }
+  schedule(TICK_MS)
 }

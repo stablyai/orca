@@ -186,3 +186,24 @@ it.each([
 ])('reads the refusal in %j', (stderr, refusal) => {
   expect(parseCheckoutOverwriteRefusal(stderr)).toBe(refusal)
 })
+
+it.each([
+  ['its name is taken by another branch', () => git('branch', 'release')],
+  ['the config is locked', () => writeFileSync(join(repo, '.git', 'config.lock'), '')]
+])('leaves the checkout alone when a remote branch cannot be created: %s', async (_name, block) => {
+  git('remote', 'add', 'origin', repo)
+  git('update-ref', 'refs/remotes/origin/release/2.0', 'feat')
+  block()
+
+  await expect(
+    checkoutBranch(
+      repo,
+      'release/2.0',
+      {},
+      { kind: 'remote', startPoint: 'refs/remotes/origin/release/2.0' }
+    )
+  ).rejects.toThrow()
+
+  expect(git('status', '--porcelain')).toBe('')
+  expect(git('branch', '--list', 'release/2.0')).toBe('')
+})
