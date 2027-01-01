@@ -24989,7 +24989,10 @@
       "modeLatestStatus": "最新状态（推荐）",
       "modeFullTranscript": "完整记录",
       "modeFullCost": "速度较慢，并会消耗更多套餐额度或 API 额度",
-      "startSessionSentence": "开始会话"
+      "startSessionSentence": "开始会话",
+      "sentShort": "已将上下文发送给 {{agent}}",
+      "openWorkspaceNamed": "打开 {{workspace}}",
+      "openWorkspace": "打开"
     },
     "terminalPane": {
       "TerminalContextMenu": {

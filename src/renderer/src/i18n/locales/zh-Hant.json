@@ -26442,7 +26442,10 @@
       "modeLatestStatus": "最新狀態（建議）",
       "modeFullTranscript": "完整記錄",
       "modeFullCost": "速度較慢，且會使用較多的方案額度或 API 額度。",
-      "startSessionSentence": "開始工作階段"
+      "startSessionSentence": "開始工作階段",
+      "sentShort": "已將上下文傳送給 {{agent}}",
+      "openWorkspaceNamed": "開啟 {{workspace}}",
+      "openWorkspace": "開啟"
     },
     "status": {
       "bar": {

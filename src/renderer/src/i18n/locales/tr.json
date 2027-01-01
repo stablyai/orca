@@ -26445,7 +26445,10 @@
       "modeLatestStatus": "Son durum (önerilen)",
       "modeFullTranscript": "Tam döküm",
       "modeFullCost": "Daha yavaştır ve planınızdan ya da API kredilerinizden daha fazla kullanır.",
-      "startSessionSentence": "Oturumu başlat"
+      "startSessionSentence": "Oturumu başlat",
+      "sentShort": "Bağlam şuraya gönderildi: {{agent}}",
+      "openWorkspaceNamed": "Aç: {{workspace}}",
+      "openWorkspace": "Aç"
     },
     "status": {
       "bar": {

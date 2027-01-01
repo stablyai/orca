@@ -25103,7 +25103,10 @@
       "modeLatestStatus": "최신 상태(권장)",
       "modeFullTranscript": "전체 기록",
       "modeFullCost": "더 느리고 요금제나 API 크레딧을 더 많이 사용합니다.",
-      "startSessionSentence": "세션 시작"
+      "startSessionSentence": "세션 시작",
+      "sentShort": "{{agent}}에 컨텍스트를 보냈습니다",
+      "openWorkspaceNamed": "{{workspace}} 열기",
+      "openWorkspace": "열기"
     },
     "terminalPane": {
       "TerminalContextMenu": {

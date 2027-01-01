@@ -25412,7 +25412,10 @@
       "modeLatestStatus": "Último estado (recomendado)",
       "modeFullTranscript": "Transcripción completa",
       "modeFullCost": "Más lento y consume más de tu plan o créditos de API.",
-      "startSessionSentence": "Iniciar sesión nueva"
+      "startSessionSentence": "Iniciar sesión nueva",
+      "sentShort": "Contexto enviado a {{agent}}",
+      "openWorkspaceNamed": "Abrir {{workspace}}",
+      "openWorkspace": "Abrir"
     },
     "terminalPane": {
       "TerminalContextMenu": {
