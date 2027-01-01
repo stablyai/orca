@@ -1,3 +1,4 @@
+import { PaneExpandMenuItem, type PaneExpansion } from '@/components/pane-header/PaneExpandAndClose'
 import { CopyX, Pencil, Pin, PinOff, RefreshCw, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
@@ -6,7 +7,7 @@ import {
   ContextMenuContent
 } from '@/components/ui/context-menu'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatShortcutLabel, useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,6 +26,7 @@ type SortableTabContextMenuProps = {
   unifiedTabId: string
   groupId: string
   isActive: boolean
+  expansion?: PaneExpansion
   open: boolean
   tabCount: number
   hasTabsToRight: boolean
@@ -63,6 +65,7 @@ export function SortableTabContextMenu({
   unifiedTabId,
   groupId,
   isActive,
+  expansion,
   open,
   tabCount,
   isPinned,
@@ -90,6 +93,7 @@ export function SortableTabContextMenu({
   const splitRightShortcut = formatShortcutLabel('terminal.splitRight', keybindings)
   const splitDownShortcut = formatShortcutLabel('terminal.splitDown', keybindings)
 
+  const splitTerminal = useAppStoreEntry('canExpandPaneByTabId', open && expansion ? tab.id : null)
   const closeShortcut = useOptionalShortcutLabel('tab.close')
   const renameShortcut = useOptionalShortcutLabel('tab.rename')
   // Keep the route back from chat even while switching terminals into chat is disabled.
@@ -177,6 +181,9 @@ export function SortableTabContextMenu({
         }}
       />
       <ContextMenuSeparator />
+      {expansion && (onCloseSplitPane || splitTerminal) ? (
+        <PaneExpandMenuItem menuKind="context" expansion={expansion} />
+      ) : null}
       <ContextMenuItem onSelect={() => closable && onClose(tab.id)} disabled={!closable}>
         <X className="size-3.5" />
         {t('auto.components.tab.bar.SortableTabContextMenu.89359a36f7', 'Close')}

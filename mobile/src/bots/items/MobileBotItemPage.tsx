@@ -5,6 +5,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { ScrollView, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
+import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { usePageSurface } from '../../components/bottom-drawer/use-page-surface'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { Bot } from '../../../../src/shared/bot-types'
@@ -358,6 +359,7 @@ export function MobileBotItemPage({
           below={(roomBelow ?? 0) + covered}
         >
           <View style={styles.scroll}>
+            <SheetTopFade list={titleScroll.list} />
             <ScrollView
               ref={titleScroll.ref}
               style={styles.scroll}

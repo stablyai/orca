@@ -111,15 +111,22 @@ export function parseBotItemMailOwnerSourced(payload: string | null | undefined)
   return parsed !== null && 'ownerSourced' in parsed && parsed.ownerSourced === true
 }
 
-/** The uids of the items an item-mail JSON payload changed. */
-export function parseBotItemMailUids(payload: string | null | undefined): string[] {
+/** The changes an item-mail JSON payload tells of. */
+function botItemMailChanges(payload: string | null | undefined): object[] {
   const parsed = botItemMailPayload(payload, 'botItems')
   const items: unknown = parsed && 'botItems' in parsed ? parsed.botItems : null
   return Array.isArray(items)
-    ? items.flatMap((item: unknown) =>
-        item && typeof item === 'object' && 'uid' in item && typeof item.uid === 'string'
-          ? [item.uid]
-          : []
-      )
+    ? items.filter((item: unknown) => item !== null && typeof item === 'object')
     : []
 }
+
+/** The uids of the items an item-mail JSON payload changed. */
+export const parseBotItemMailUids = (payload: string | null | undefined): string[] =>
+  botItemMailChanges(payload).flatMap((item) =>
+    'uid' in item && typeof item.uid === 'string' ? [item.uid] : []
+  )
+
+/** Whether an item-mail JSON payload tells of a change a person made, the owner or a teammate, or of a
+ *  close that items waited for. */
+export const isBotItemMailToActOn = (payload: string | null | undefined): boolean =>
+  botItemMailChanges(payload).some((item) => 'byPerson' in item || 'closed' in item)

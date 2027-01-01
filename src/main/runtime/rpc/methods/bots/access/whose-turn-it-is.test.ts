@@ -34,7 +34,7 @@ import {
 import { createOrchestrationRpcHarness } from '../../orchestration/rpc-test-harness'
 import { askForBotChange } from '../wishes/ask-for-bot-change'
 import { readBotTurn } from '../../orchestration/messaging/bot-recipient'
-import { memberTurnRefuses } from './member-turn'
+import { chatsOfMembersTurn, memberTurnRefuses } from './member-turn'
 import { readBotWriteTurn } from './write-turn'
 
 vi.mock('../../../../../bots/chats/bot-session-tabs', async (original) => ({
@@ -71,7 +71,8 @@ beforeEach(async () => {
       acceptedAt: 2
     })
   )
-  const list = () => [makeTestBot({ id: 'ranger', name: 'Scout', shares })]
+  const bots = ['ranger', 'docs'].map((id) => makeTestBot({ id, name: 'Scout', shares }))
+  const list = () => bots
   vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(list)
   const file = () => join(folder, 'roles.json')
   const shareRoles = new BotShareRoles({ file, bots: list, now: () => NOW, changed: () => {} })
@@ -81,7 +82,7 @@ beforeEach(async () => {
     { accountId: 'ben', role: 'admin' as const }
   ]
   const team = { key: 't1', orgId: 'acme', teamName: 'Acme', ownerId: 'maya', readAt: NOW, people }
-  await shareRoles.saveTeams(new Map([['ranger', team]]))
+  await shareRoles.saveTeams(new Map(bots.map(({ id }) => [id, team])))
   mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
     actsFor: [{ kind: 'owner' }]
   })
@@ -114,14 +115,15 @@ const typed = (accountId?: string) =>
   accountId
     ? { typedBy: { by: 'device', deviceId: `d-${accountId}`, accountId, own: false, share: true } }
     : { typedBy: { by: 'host' } }
-const slack = (userId: string, viaAccount?: string) => ({
+const slack = (userId: string, viaAccount?: string, more: object = {}) => ({
   origin: 'connector',
   asker: {
     source: 'slack',
     userId,
     role: 'member',
     place: { kind: 'public_channel', id: 'C1' },
-    ...(viaAccount ? { viaAccount } : {})
+    ...(viaAccount ? { viaAccount } : {}),
+    ...more
   }
 })
 
@@ -134,6 +136,10 @@ const LEA = {
   workspaceId: null,
   role: 'member'
 } as const
+/** A Member by the login they linked on GitHub, and somebody there whom Orca doesn't know. */
+const ON_GITHUB = { ...LEA, source: 'github', userId: '77', workspaceId: 'acme' } as const
+const LEA_ON_GITHUB = { ...ON_GITHUB, viaAccount: 'lea' } as const
+const DANA_ON_GITHUB = { ...ON_GITHUB, userId: 'U_DANA', name: 'Dana' } as const
 const ANA = { ...LEA, userId: 'ana', name: 'Ana' }
 const OWNER = { kind: 'owner' } as const
 const onPhone = (accountId: string, own: boolean) => ({
@@ -222,7 +228,7 @@ const fromLeasComputer = () =>
     })
   })
 
-type Owns = 'owner' | 'Lea' | 'Ben' | 'Ana' | 'Dana' | 'nobody known'
+type Owns = 'owner' | 'Lea' | 'Ben' | 'Ana' | 'Dana' | 'somebody unknown' | 'nobody known'
 // Each way a turn can start, after a turn of somebody else, and whose it is.
 it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: string]>([
   ['the owner at this computer', () => typed(), 'owner'],
@@ -238,12 +244,26 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
   ],
   ['a Member in Slack', () => slack('U_LEA', 'lea'), 'Lea'],
   ['somebody in Slack without Orca', () => slack('U_DANA'), 'Dana'],
-  ['a chat app’s message that names nobody', () => ({ origin: 'connector' }), 'nobody known'],
+  ['a Member on GitHub', () => slack('77', 'lea', { source: 'github' }), 'Lea'],
+  ['an Admin on GitHub', () => slack('78', 'ben', { source: 'github' }), 'Ben'],
+  [
+    'a Member in Slack who was added by hand',
+    () => slack('U_LEA', undefined, { sharedAccount: 'lea' }),
+    'Lea'
+  ],
+  [
+    'somebody on GitHub without Orca',
+    () => slack('U_DANA', undefined, { source: 'github' }),
+    'Dana'
+  ],
+  ['a chat app’s message that names nobody', () => ({ origin: 'connector' }), 'somebody unknown'],
   ['a computer of an account Orca can’t place', () => unplaced, 'nobody known', 'first ask who'],
   ['an agent by command line', () => ({ typedBy: { by: 'agent' } }), 'nobody known', ''],
   ['an automation of the owner', () => automation({}), 'owner'],
   ['an automation of a Member', () => automation({ home: 'lea' }), 'Lea'],
   ['one a Member’s helper made', () => automation({ isFor: LEA }), 'Lea'],
+  ['one made for a Member on GitHub', () => automation({ isFor: LEA_ON_GITHUB }), 'Lea'],
+  ['one made for somebody without Orca', () => automation({ isFor: DANA_ON_GITHUB }), 'Dana'],
   [
     'one of a Member that several people asked for',
     () => automation({ home: 'lea', isFor: { kind: 'unknown', notOwner: true } }),
@@ -252,13 +272,15 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
   [
     'one that several people’s helper made',
     () => automation({ isFor: { kind: 'unknown', notOwner: true } }),
-    'nobody known',
-    'first ask who'
+    'somebody unknown'
   ],
   ['a report of the owner’s worker', () => report(OWNER), 'owner'],
   ['a report of a Member’s worker', () => report(LEA), 'Lea'],
+  ['a report of a worker of a Member on GitHub', () => report(LEA_ON_GITHUB), 'Lea'],
+  ['a report of a worker of somebody without Orca', () => report(DANA_ON_GITHUB), 'Dana'],
   ['another bot’s request for the owner', () => request(OWNER), 'owner'],
   ['another bot’s request for a Member', () => request(LEA), 'Lea'],
+  ['another bot’s request for a Member on GitHub', () => request(LEA_ON_GITHUB), 'Lea'],
   [
     'one an automation there sent, made for a Member',
     () => requestOf({ askers: [ANA], askedBy: [OWNER], isFor: [askedBy(LEA)] }),
@@ -277,8 +299,22 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
   [
     'one an automation there sent, made by several people’s helper',
     () => requestFrom(automation({ isFor: { kind: 'unknown', notOwner: true } })),
-    'nobody known',
-    'first ask who'
+    'somebody unknown'
+  ],
+  [
+    'one sent there for a chat app’s message that names nobody',
+    () => requestFrom({ origin: 'connector' }),
+    'somebody unknown'
+  ],
+  [
+    'that one, handed on by a second bot',
+    async () => requestFrom(await requestFrom({ origin: 'connector' })),
+    'somebody unknown'
+  ],
+  [
+    'one sent there by a Member on GitHub',
+    () => requestFrom(slack('77', 'lea', { source: 'github' })),
+    'Lea'
   ],
   [
     'one the owner sent from a Member’s chat there',
@@ -288,6 +324,7 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
   ['mail from a Member’s computer', fromLeasComputer, 'Lea'],
   ['an answer to what was asked for the owner', () => answer(OWNER), 'owner'],
   ['an answer to what was asked for a Member', () => answer(LEA), 'Lea'],
+  ['an answer to what was asked for somebody without Orca', () => answer(DANA_ON_GITHUB), 'Dana'],
   ['Orca going on for the owner', () => goesOn, 'owner'],
   ['Orca going on for a Member', () => goesOn, 'Lea']
 ])('knows whose turn it is: %s', async (_start, opens, whose, says) => {
@@ -312,12 +349,21 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
   journals[RANGER_THREAD].push(...turnOf(opening, 1))
   const { turn } = (await readBotWriteTurn(runtime, RANGER_THREAD, undefined))!
   const nameOf = (one: BotRequestAsker): Owns | undefined => {
-    const id = one.kind === 'person' && one.role !== 'owner' && (one.viaAccount ?? one.userId)
+    const id =
+      one.kind === 'person' &&
+      one.role !== 'owner' &&
+      (one.viaAccount ?? one.sharedAccount ?? one.userId)
     const known: Record<string, Owns> = { lea: 'Lea', ben: 'Ben', ana: 'Ana', U_DANA: 'Dana' }
-    return id ? known[id] : one.kind === 'unknown' ? 'nobody known' : 'owner'
+    return id
+      ? known[id]
+      : one.kind !== 'unknown'
+        ? 'owner'
+        : one.notOwner
+          ? 'somebody unknown'
+          : 'nobody known'
   }
   expect(new Set((turn.wrote ?? []).map(nameOf))).toEqual(new Set([whose]))
-  expect(await refused()).toBe(whose === 'Lea')
+  expect(await refused()).toBe(['Lea', 'Dana', 'somebody unknown'].includes(whose))
   expect(await savedFor()).toBe(whose === 'Lea' ? 'lea' : undefined)
   // Their own words may change the soul at once; what Orca passes on for them waits for a yes.
   const make = vi.spyOn(runtime.parts.bots.botWishes, 'make')
@@ -337,11 +383,31 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
     Ben: 'an Admin writes here',
     Ana: 'They have full access',
     Dana: 'know from your team writes here',
+    'somebody unknown': 'know from your team writes here',
     'nobody known': 'this message is from somebody else'
   }
   // Told once: who Orca goes on for heard it before.
   const heard = says ?? (goingOn ? '' : rules[whose])
   expect(rule).toEqual(heard && expect.stringContaining(heard))
+})
+
+it.each<[string, BotRequestAsker[], boolean]>([
+  ['two people without Orca', [DANA_ON_GITHUB], true],
+  ['a Member and somebody else', [LEA_ON_GITHUB], true],
+  ['an Admin and somebody else', [{ ...ON_GITHUB, viaAccount: 'ben' }], false],
+  ['the owner and somebody else', [OWNER], false]
+])('reads a report of work that several people asked for: %s', async (_who, people, isRefused) => {
+  const body = report(
+    ...people.map((one) =>
+      one.kind === 'person' ? { ...askedBy(one), relayed: true as const } : one
+    ),
+    { kind: 'unknown', notOwner: true }
+  )
+  journals[RANGER_THREAD] = [
+    message('u0', body),
+    message('t0', { kind: 'turn', turnId: 'p0', state: 'running', userItemId: 'u0' })
+  ]
+  expect(await refused()).toBe(isRefused)
 })
 
 it('goes on for whose the mail was, and leaves mail nobody is known for to whoever wrote before', async () => {
@@ -360,4 +426,49 @@ it('goes on for whose the mail was, and leaves mail nobody is known for to whoev
     expect(await savedFor()).toBe(home)
     expect(await refused()).toBe(isRefused)
   }
+})
+
+it('lists every chat in a turn of somebody who sees them all, else this one and the Member’s', async () => {
+  const row = { title: null, lastActivityAt: 1, lastAsked: null, lastSaid: null, closed: false }
+  const rows = [
+    { ...row, id: RANGER_THREAD, self: true, home: false },
+    { ...row, id: DOCS_CHAT, self: false, home: true, homeOf: { accountId: 'lea' } },
+    { ...row, id: WORKER, self: false, home: false }
+  ]
+  const listed = async (body: Body) => {
+    journals[RANGER_THREAD] = [message('m1', body)]
+    const keeps = await chatsOfMembersTurn(runtime, RANGER_THREAD, 'ranger')
+    return keeps && rows.map(keeps)
+  }
+  expect(await listed(typed('lea'))).toEqual([true, true, false])
+  expect([await listed(typed()), await listed(typed('ben'))]).toEqual([null, null])
+  // Nobody can be read: no message opened a turn.
+  journals[RANGER_THREAD] = []
+  const keeps = await chatsOfMembersTurn(runtime, RANGER_THREAD, 'ranger')
+  expect(keeps && rows.map(keeps)).toEqual([true, false, false])
+})
+
+it('lists for a helper outside the bot’s home what whoever it works for sees', async () => {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const dispatch = dispatchWorker(db)
+  const terminal = { terminalHandle: `orca_session_id:${WORKER}` }
+  const chat = { title: null, lastActivityAt: 1, lastAsked: null, lastSaid: null, closed: false }
+  const rows = ['lea', 'ben'].map((accountId) => ({
+    ...chat,
+    id: DOCS_CHAT,
+    self: false,
+    home: true,
+    homeOf: { accountId }
+  }))
+  const listed = async (accountId: string) => {
+    const actsFor = JSON.stringify([askedBy({ ...LEA, userId: accountId })])
+    db.db
+      .prepare(
+        'UPDATE dispatch_contexts SET acts_for = ?, creator_orca_session_id = ? WHERE id = ?'
+      )
+      .run(actsFor, RANGER_THREAD, dispatch.id)
+    const keeps = await chatsOfMembersTurn(runtime, undefined, undefined, terminal)
+    return keeps && rows.map(keeps)
+  }
+  expect([await listed('lea'), await listed('ben')]).toEqual([[true, false], null])
 })
