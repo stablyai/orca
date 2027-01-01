@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
+import { readWorkerTranscript } from '../../runtime/orchestration/workers/transcripts/worker-transcript-read'
 import { resolveSessionFilePath } from '../session-file-resolver'
 import { nativeChatLineDecoderForAgent } from '../transcript-decoding/transcript-line-decoder-for-agent'
 import { readZstdNativeChatTranscriptTailFile } from '../transcript-streaming/transcript-zstd-tail-reader'
@@ -52,6 +53,25 @@ describe('Codex compressed rollout reads and resolution', () => {
       maxDecompressedBytes: 256
     })
     await expect(cap).rejects.toThrow(ZstdTranscriptSizeLimitError)
+  })
+
+  it('reports a finished turn from a compressed rollout read without its tool calls', async () => {
+    const file = join(mkDir(), `rollout-2026-12-06T12-00-00-${ID}.jsonl.zst`)
+    const start = 1_796_558_401_000
+    const lines = [
+      ev(start, { type: 'task_started', turn_id: 't-0' }),
+      turn(0).trimEnd(),
+      ev(start + 1_000, { type: 'task_complete', turn_id: 't-0' })
+    ]
+    write(file, z(`${lines.join('\n')}\n`))
+    const read = await readWorkerTranscript({
+      agent: 'codex',
+      sessionId: ID,
+      transcriptPath: file,
+      textOnly: true
+    })
+    expect(read.ok && csv(read.messages)).toBe('q-0,a-0')
+    expect(read.ok && read.turn).toEqual({ state: 'completed', replyIndex: 1 })
   })
 
   it('prefers live plain rollouts across homes and normalizes Windows/WSL paths', async () => {

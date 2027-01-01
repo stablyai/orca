@@ -50,7 +50,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'agent show': { id: AGENT_ID_FLAG_HELP },
   'agent read': {
     id: AGENT_ID_FLAG_HELP,
-    limit: '--limit <n>            Newest entries to return (default 20, at most 100)'
+    limit: '--limit <n>            Newest entries to return (default and maximum 100)',
+    'no-tools': '--no-tools             Leave out tool calls, before --limit counts',
+    before: '--before <cursor>      Read the entries before this `nextCursor` (chats only)'
   },
   'agent send': {
     id: AGENT_ID_FLAG_HELP,

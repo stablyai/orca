@@ -72,9 +72,12 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
         `--limit can be at most ${AGENT_READ_MAX_LIMIT}.`
       )
     }
+    const before = flags.has('before') ? getRequiredStringFlag(flags, 'before') : undefined
     const result = await callAgentMethod(client, 'agent.read', {
       id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
-      ...(limit !== undefined ? { limit } : {})
+      ...(limit !== undefined ? { limit } : {}),
+      ...(flags.get('no-tools') === true ? { includeTools: false } : {}),
+      ...(before !== undefined ? { before } : {})
     })
     printResult(result, json, formatAgentRead)
   }
@@ -176,6 +179,9 @@ function formatAgentRead(result: AgentReadResult): string {
     lines.push('[Some conversation content was omitted or shortened; open it in Orca to see more.]')
   } else if (lines.length === 0) {
     lines.push('Nothing new.')
+  }
+  if (result.nextCursor) {
+    lines.push(`[Older entries: add --before ${result.nextCursor}]`)
   }
   if (result.state) {
     lines.unshift(`state: ${result.state}`)

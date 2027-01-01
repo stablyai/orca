@@ -10,6 +10,10 @@ import type {
   AgentSendResult,
   AgentWaitResult
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -725,4 +729,87 @@ it('agent.read skips a refused send returned to a waiting card after a restart w
     limited: false,
     state: 'done'
   })
+})
+
+it('agent.read pages back past tool runs and split batches without a gap or repeat, never past /clear', async () => {
+  const { dispatch, rig: current } = await start()
+  await liveTurn(current, 'person-turn')
+  let ordinal = 0
+  const identity = () => ({
+    provider: 'codex' as const,
+    threadId: HOST_TEST_THREAD,
+    turnId: 'person-turn',
+    ordinal: ++ordinal
+  })
+  const message = (text: string) => ({
+    kind: 'message' as const,
+    role: 'assistant' as const,
+    blocks: [{ type: 'text' as const, text }]
+  })
+  const append = (body: AgentJournalItemBody) =>
+    current.providerEvents().appendItem(identity(), body, { turnScope: AGENT_JOURNAL_THREAD_SCOPE })
+  const tools = (count: number) => {
+    for (let index = 0; index < count; index++) {
+      append({ kind: 'tool-call', name: 'Bash', input: {}, state: 'completed' })
+    }
+  }
+  append(message('secret'))
+  await current.host.flushStreamedEvents(CHAT)
+  const stale = resultOf<AgentReadResult>(await dispatch('agent.read', { id: ADDRESS, limit: 1 }))
+  append({
+    kind: 'status',
+    text: 'Context cleared',
+    contextClear: { operationId: 'clear-1', afterFence: 1, clearedAt: HOST_TEST_NOW }
+  })
+  append(message('one'))
+  tools(230)
+  // One journal write, so these three share a sequence and a page can end between them.
+  current.providerEvents().appendLifecycleBatch!(
+    'batch',
+    ['two', 'three', 'four'].map((text) => ({
+      kind: 'item',
+      identity: identity(),
+      body: message(text),
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    })),
+    { lifecycle: true }
+  )
+  tools(230)
+  await current.host.flushStreamedEvents(CHAT)
+
+  const read = async (params: Record<string, unknown>) =>
+    resultOf<AgentReadResult>(await dispatch('agent.read', { id: ADDRESS, ...params }))
+  const texts = ({ entries }: AgentReadResult) =>
+    entries.map((entry) => (entry.kind === 'message' ? entry.text : entry.kind))
+
+  const all = await read({ includeTools: false })
+  expect(texts(all)).toEqual(['Context cleared', 'one', 'two', 'three', 'four'])
+  expect(all).toMatchObject({ limited: false })
+  expect(all.nextCursor).toBeUndefined()
+
+  const pages = [await read({ includeTools: false, limit: 2 })]
+  while (pages.at(-1)?.nextCursor && pages.length < 5) {
+    pages.push(await read({ includeTools: false, limit: 2, before: pages.at(-1)?.nextCursor }))
+  }
+  expect(pages.map(texts)).toEqual([['three', 'four'], ['one', 'two'], ['Context cleared']])
+  expect(pages.toReversed().flatMap(({ entries }) => entries)).toEqual(all.entries)
+  expect(new Set(all.entries.map(({ id }) => id)).size).toBe(5)
+  expect(all.entries.every(({ timestamp }) => Number.isSafeInteger(timestamp))).toBe(true)
+
+  const withTools = [await read({})]
+  while (withTools.at(-1)?.nextCursor && withTools.length < 10) {
+    withTools.push(await read({ before: withTools.at(-1)?.nextCursor }))
+  }
+  expect(withTools.map(({ entries }) => entries.length)).toEqual([100, 100, 100, 100, 65])
+  const ids = withTools.flatMap(({ entries }) => entries.map(({ id }) => id))
+  expect(new Set(ids).size).toBe(465)
+
+  expect(stale.nextCursor).toBeDefined()
+  expect(pages[0]?.nextCursor).toBeDefined()
+  for (const before of [stale.nextCursor, 'not-a-cursor', `${pages[0]?.nextCursor}!`]) {
+    expect(await dispatch('agent.read', { id: ADDRESS, before })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument' }
+    })
+  }
 })
