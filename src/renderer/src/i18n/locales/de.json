@@ -5070,6 +5070,7 @@
           "registerForWindowsShell": "{{path}} registrieren, um Orca aus der Eingabeaufforderung oder PowerShell zu verwenden.",
           "devLauncherOnly": "Der Entwicklungsmodus verwendet einen generierten Launcher nur zur Validierung.",
           "differentLauncher": "{{path}} verweist auf einen anderen Launcher.",
+          "failedUpdateCopy": "Orca läuft aus einem temporären Ordner, der von einem fehlgeschlagenen Update zurückgeblieben ist. Installiere Orca neu, um die CLI in anderen Terminals zu verwenden.",
           "launcherMissing": "Der gebündelte CLI-Launcher fehlt in diesem Orca-Build.",
           "noWslDistro": "Es ist keine WSL-Distribution verfügbar.",
           "notOrcaLauncherScript": "{{path}} existiert, ist aber kein Orca-Launcher-Skript.",
@@ -32337,6 +32338,14 @@
         "title": "Von {{workspace}} abmelden?",
         "one": "{{bots}} antwortet dort jetzt. Der Bot stoppt, bis du dich wieder in diesem Arbeitsbereich anmeldest.",
         "many": "{{bots}} antworten dort jetzt. Sie stoppen, bis du dich wieder in diesem Arbeitsbereich anmeldest."
+      },
+      "worksAs": {
+        "account": "Arbeitet als {{name}}, deine Linear-Anmeldung auf diesem Computer.",
+        "accountOnHost": "Arbeitet als {{name}}, deine Linear-Anmeldung auf {{host}}.",
+        "stopped": "Die Anmeldung von {{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in Linear, bis sie wieder verbunden ist.",
+        "bot": "Arbeitet als {{bot}} (via Orca).",
+        "stoppedConnect": "Die Anmeldung von {{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in Linear, bis sie wieder verbunden ist. <action>Erneut verbinden</action>",
+        "botSignIn": "Arbeitet als {{bot}} (via Orca). <action>Bei Linear anmelden</action>, um als du selbst zu arbeiten."
       }
     },
     "github": {
@@ -34277,7 +34286,10 @@
       "reachTelegram": "Als {{name}} in Telegram posten",
       "reachLark": "Als {{name}} in Feishu / Lark posten",
       "reachChatApp": "In dieser Chat-App als {{name}} posten",
-      "reachTeams": "Als {{name}} in Microsoft Teams posten"
+      "reachTeams": "Als {{name}} in Microsoft Teams posten",
+      "controlBriefOwnName": "Sie können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
+      "controlBriefIfAddedOwnName": "Alle, die du hinzufügst, können {{name}} in {{service}} arbeiten lassen, unter seinem eigenen Namen.",
+      "reachOwnName": "Als {{name}} in {{service}} arbeiten"
     },
     "accessRequest": {
       "toast": "{{person}} hat um Zugriff auf {{name}} gebeten",
@@ -34312,6 +34324,7 @@
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "credentialsUnreadable": "Anmeldedaten konnten nicht gelesen werden",
       "credentialsUnreadableOwner": "Die gespeicherten Anmeldedaten auf {{host}} konnten nicht gelesen werden. Der Eigentümer muss die Verbindung auf diesem Computer erneut einrichten.",
+      "ownerConnects": "Nur der Eigentümer dieses Bots kann diese App verbinden.",
       "failedToStart": "Start fehlgeschlagen"
     },
     "webhooks": {
@@ -35699,6 +35712,10 @@
       },
       "teammate": "Teammitglied",
       "everyone": {
+        "offTitle": "Zugriff für alle bei {{team}} ausschalten?",
+        "offTitleUnnamed": "Zugriff für alle in deinem Team ausschalten?",
+        "offBody": "Sie verlieren den Zugriff auf {{agent}}. Ihre Arbeitsbereiche auf deinem Computer werden geschlossen, und für sie erstellte Automatisierungen werden pausiert. Ihre Chats bleiben erhalten. Personen, die du einzeln hinzugefügt hast, behalten ihren Zugriff.",
+        "offConfirm": "Ausschalten",
         "title": "Alle im Team",
         "tooMany": "{{team}} hat zu viele Personen. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "paused": "Pausiert, weil Orca gerade nicht prüfen kann, wer zu {{team}} gehört.",
@@ -35851,7 +35868,11 @@
       "viewing": "Ansicht des Arbeitsbereichs von {{name}}",
       "back": "Zurück",
       "backTip": "Zurück (Esc)",
-      "title": "Personen"
+      "title": "Personen",
+      "workspaceFailed": "Der Arbeitsbereich von {{name}} konnte nicht geladen werden. Geh zurück und öffne ihn erneut.",
+      "workspaceLoading": "Arbeitsbereich von {{name}} wird geladen…",
+      "workspaceNoHome": "{{name}} hat noch keinen Home-Chat. Er beginnt, wenn diese Person {{bot}} öffnet.",
+      "workspaceNoTabs": "{{name}} hat keine offenen Tabs."
     },
     "offline": "Offline",
     "telegram": {
