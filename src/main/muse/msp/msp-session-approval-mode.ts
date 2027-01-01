@@ -88,6 +88,16 @@ export class MuseMspSessionApprovalMode {
     return 'ready'
   }
 
+  guardTurn(mode: AgentChatPermissionChoice, checkTarget: () => void) {
+    const sequence = this.sequence
+    const check = () => {
+      checkTarget()
+      return this.checkReadyForTurn(mode)
+    }
+    // An unsolicited observation can change the confirmed mode without a local write.
+    return { readiness: check(), canWrite: () => check() === 'ready' && this.sequence === sequence }
+  }
+
   observe(mode: string | undefined): void {
     const parsed = parseMspApprovalMode(mode)
     this.observedWireMode = parsed

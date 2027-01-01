@@ -98,18 +98,26 @@ export async function admitCodexTurnPermission(
     if (mode === 'auto' && !prepared) {
       return { kind: 'prepare' }
     }
-    if (
-      mode === 'own' &&
-      session.permissions &&
-      (session.permissions.appliedMode ?? session.permissions.acquiredMode) !== 'own'
-    ) {
-      return { kind: 'acquire', reason: 'permission' }
+    const requiredAcquisition = () => {
+      const state = session.permissions
+      if (mode === 'own' && state && (state.appliedMode ?? state.acquiredMode) !== 'own') {
+        return 'permission' as const
+      }
+      return codexPermissionRequiresAcquisition(session, mode) ? ('auto' as const) : undefined
     }
-    if (codexPermissionRequiresAcquisition(session, mode)) {
-      return { kind: 'acquire', reason: 'auto' }
+    const reason = requiredAcquisition()
+    if (reason) {
+      return { kind: 'acquire', reason }
     }
     return {
       kind: 'write',
+      canWrite: () => {
+        const changed = requiredAcquisition()
+        if (changed) {
+          throw new StructuredAgentSessionInputNotAdmitted(undefined, changed)
+        }
+        return true
+      },
       send: () => write(codexTurnPermission(session, mode), body, mode).response
     }
   }
