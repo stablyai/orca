@@ -116,6 +116,49 @@ function codexOpenedLinkOrigin(
   return { resumed: resumeThreadId !== null }
 }
 
+/** When this start may go on in a copy of a thread another app holds, and who cleans one up. */
+function codexCopyPolicy(
+  { launch, sessions, acquisitions, attempt, sharedServer, deps }: CodexOpenContext,
+  sessionId: string
+): Partial<Parameters<typeof codexBotTools.openCodexThreadFitted>[1]> {
+  return {
+    heldByOtherSession: () =>
+      codexSessionHeldByOther(sessions, acquisitions, attempt, launch.resumeThreadId),
+    // A shared server's late reply can't be cleaned up without racing its other chats.
+    copyBlocked: launch.rewindPending === true || sharedServer,
+    rolloutHome: codexSessionRolloutHome(launch),
+    onForkSent: (discard) => {
+      attempt.discardFork = discard
+    },
+    onForkLeft: (forkThreadId, error) =>
+      deps.logger?.warn('deleting an unused copy of a Codex thread failed', {
+        scope: 'codex-lock-fork',
+        sessionId,
+        threadId: forkThreadId,
+        error
+      })
+  }
+}
+
+/** The session cleans its copy up until the host starts saving it as the chat's own. */
+function handCopyToSession(
+  attempt: sessionState.CodexAcquisitionAttempt,
+  session: sessionState.CodexSession
+): Pick<StructuredAgentSessionProviderOpenResult, 'linkNotice' | 'unsavedCopy'> {
+  const discard = attempt.discardFork
+  attempt.discardFork = undefined
+  session.discardCopy = discard
+  return {
+    linkNotice: 'continued-in-copy',
+    unsavedCopy: {
+      claim: () => {
+        session.discardCopy = undefined
+      },
+      discard: async () => discard?.()
+    }
+  }
+}
+
 /** The host owns the open promise and closes the spawned child if this rejects. */
 export async function openCodexStructuredSession(
   start: CodexOpenContext,
@@ -157,29 +200,13 @@ export async function openCodexStructuredSession(
     ...launch.commandEnv,
     ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
-  const heldByOtherSession = () =>
-    codexSessionHeldByOther(sessions, acquisitions, attempt, launch.resumeThreadId)
-  const rolloutHome = codexSessionRolloutHome(launch)
   const opened = await wait(
     codexBotTools.openCodexThreadFitted(
       connection,
       {
         ...prepared.launch,
         commandEnv,
-        heldByOtherSession,
-        // A shared server's late reply can't be cleaned up without racing its other chats.
-        copyBlocked: launch.rewindPending === true || start.sharedServer,
-        rolloutHome,
-        onForkSent: (discard) => {
-          attempt.discardFork = discard
-        },
-        onForkLeft: (forkThreadId, error) =>
-          deps.logger?.warn('deleting an unused copy of a Codex thread failed', {
-            scope: 'codex-lock-fork',
-            sessionId,
-            threadId: forkThreadId,
-            error
-          })
+        ...codexCopyPolicy(start, sessionId)
       },
       { timeoutMs: deps.requestTimeoutMs ?? null, signal: openInput.signal },
       log
@@ -339,9 +366,7 @@ export async function openCodexStructuredSession(
   }
   current()
   sessions.set(sessionId, session)
-  const discardCopy = attempt.discardFork
-  attempt.discardFork = undefined
-  session.discardCopy = opened.forkedFromThreadId ? discardCopy : undefined
+  const copy = opened.forkedFromThreadId ? handCopyToSession(attempt, session) : {}
   for (const event of attempt.window.drain()) {
     event()
   }
@@ -382,17 +407,7 @@ export async function openCodexStructuredSession(
       linkId: deps.mintLinkId?.(),
       observedAt: deps.now?.() ?? Date.now()
     }),
-    ...(opened.forkedFromThreadId
-      ? {
-          linkNotice: 'continued-in-copy' as const,
-          unsavedCopy: {
-            claim: () => {
-              session.discardCopy = undefined
-            },
-            discard: async () => discardCopy?.()
-          }
-        }
-      : {}),
+    ...copy,
     reportedOptions: codexSessionOptions.reportedCodexSessionOptions(session),
     // A compaction restores this launch's instructions, but a thread already loaded keeps older ones.
     ...(!resumed || !(keptRunning || rebuilt || start.sharedServer)
