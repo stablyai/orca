@@ -26,6 +26,8 @@ export async function rerunPRChecks(
   prNumber: number,
   options: {
     headSha?: string
+    /** The commit whose checks the user saw. Older phones send only the worktree HEAD as headSha. */
+    expectedHeadSha?: string
     failedOnly?: boolean
     prRepo?: GitHubApiRepository | null
   } = {},
@@ -43,11 +45,11 @@ export async function rerunPRChecks(
       return codeHostFailure('github.repoUnresolved')
     }
 
-    const expected = normalizePRCheckHeadSha(options.headSha)
+    const expected = normalizePRCheckHeadSha(options.expectedHeadSha)
     const checks = await getPRChecks(
       repoPath,
       prNumber,
-      expected,
+      options.headSha,
       ownerRepo,
       { noCache: true },
       connectionId,

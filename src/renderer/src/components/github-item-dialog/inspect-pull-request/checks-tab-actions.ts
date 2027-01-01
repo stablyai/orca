@@ -175,6 +175,7 @@ export async function rerunGitHubChecksTab(
             repo: getGitHubRuntimeRepoId(ctx.sourceContext, ctx.repoId ?? ctx.itemRepoId),
             prNumber: ctx.itemNumber,
             headSha: ctx.headSha,
+            expectedHeadSha: ctx.headSha,
             failedOnly,
             prRepo: ctx.prRepo
           },
@@ -186,6 +187,7 @@ export async function rerunGitHubChecksTab(
           sourceContext: ctx.sourceContext,
           prNumber: ctx.itemNumber,
           headSha: ctx.headSha,
+          expectedHeadSha: ctx.headSha,
           failedOnly,
           prRepo: ctx.prRepo
         })

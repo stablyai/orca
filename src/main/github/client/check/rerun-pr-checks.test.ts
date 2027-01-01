@@ -121,9 +121,9 @@ const headA = 'a'.repeat(40)
 const headB = 'b'.repeat(40)
 const rerunFailed = 'repos/acme/widgets/actions/runs/101/rerun-failed-jobs'
 
-async function rerunAtHeadA() {
+async function rerunAtHeadA(expected: { expectedHeadSha?: string } = { expectedHeadSha: headA }) {
   const gh = vi.mocked(ghExecFileAsync).mockClear()
-  const result = await rerunPRChecks('/repo', 7, { failedOnly: true, headSha: headA })
+  const result = await rerunPRChecks('/repo', 7, { failedOnly: true, headSha: headA, ...expected })
   const posts = gh.mock.calls.flatMap(([args]) => (args.includes('POST') ? [args[3]] : []))
   return { result, posts }
 }
@@ -155,6 +155,11 @@ it('finds no failed checks to rerun when the PR moved from A to B', async () => 
     },
     posts: []
   })
+})
+
+it('reruns for an older phone that sends only its worktree HEAD', async () => {
+  mockFailedCheckAt(headB)
+  expect(await rerunAtHeadA({})).toEqual({ result: { ok: true, count: 1 }, posts: [rerunFailed] })
 })
 
 it('reruns the failed workflow when the displayed and observed heads match', async () => {

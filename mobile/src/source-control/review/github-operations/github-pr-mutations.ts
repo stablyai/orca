@@ -193,6 +193,7 @@ export function fetchRerunPRChecks(
   }
   if (args.headSha) {
     params.headSha = args.headSha
+    params.expectedHeadSha = args.headSha
   }
   return settleGithubPrMutation(githubPrChecksRerun, () =>
     githubPrChecksRerun.request(
