@@ -14,14 +14,14 @@ import { browseRuntimeServerDirectory } from '@/runtime/files/reads/runtime-serv
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { hostAbsentRefusal } from '@/lib/files/open/host-file-refusal'
-import { exactHostBrowsePath, isUncBrowsePath } from '#shared/file-access/host-browse-paths'
+import { exactHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type HostBrowseSource = { kind: 'local' } | { kind: 'runtime'; environmentId: string }
 
 /** A host's verdict on a clicked entry; `grantId` is the host's single-file read grant. */
-export type HostEntryResolution = HostBrowseEntryResolution & { grantId?: string }
+type HostEntryResolution = HostBrowseEntryResolution & { grantId?: string }
 
 /** Null when Host mode cannot browse this workspace's host from this client. */
 export function getHostBrowseSource(
@@ -157,18 +157,14 @@ export async function resolveHostEntry(
 export function hostFileToOpen(
   source: HostBrowseSource,
   workspace: { worktreeId: string; worktreePath: string },
-  entry: { path: string; throughLink: boolean },
+  mayBeLinked: boolean,
   { workspaceRelativePath, realPath, grantId }: HostEntryResolution
 ): Parameters<AppState['openFile']>[0] {
   const { worktreeId, worktreePath } = workspace
-  // A link can be repointed, so read the resolved path, but not a mapped drive's share: that name needs approval.
-  const outsidePath =
-    !grantId && isUncBrowsePath(realPath) && !isUncBrowsePath(entry.path) ? entry.path : realPath
-  const filePath = workspaceRelativePath
-    ? joinPath(worktreePath, workspaceRelativePath)
-    : outsidePath
+  // A link can be repointed, so an outside tab reads the resolved path.
+  const filePath = workspaceRelativePath ? joinPath(worktreePath, workspaceRelativePath) : realPath
   // A server judges a path as spelled, so a link in the workspace may lead out of it.
-  const mayBeOutside = !workspaceRelativePath || (source.kind === 'runtime' && entry.throughLink)
+  const mayBeOutside = !workspaceRelativePath || (source.kind === 'runtime' && mayBeLinked)
   return {
     filePath,
     worktreeId,

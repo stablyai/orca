@@ -120,7 +120,10 @@ it('a Host file and its Markdown preview leave nothing in a whole or keyed save,
   await main?.settle()
   const state = store.getState()
   expect(state.unifiedTabsByWorktree[WORKTREE_ID]).toHaveLength(3)
-  // Main saves the preview's tab too, but cannot rebuild a view from its id.
+  // Main saves the preview's tab too, but has neither a view nor an id to rebuild it from.
+  const model = layoutApplyTestTransport.mainModel
+  expect(model?.workspaces[WORKTREE_ID]?.editorViews ?? {}).toEqual({})
+  expect(state.openFiles.at(-1)).toMatchObject({ mode: 'markdown-preview', hostBrowse: true })
   const noWorktrees = { rootOf: () => undefined, idAt: () => undefined }
   expect(restoreSavedMarkdownPreviews(savedByMain()!, 'local', noWorktrees).views).toEqual({})
   // Orca Web keeps group places it has no tab for.
@@ -189,6 +192,31 @@ it('a Host file reopened writable is saved again, by the window and by main', as
   expect(filesSavedByMain()).toEqual([WORKSPACE_FILE, HOST_FILE])
 })
 
+it('a preview asked for after the source became editable, or a Host file, is saved as its source is', async () => {
+  const store = prepareStore()
+  await openWorkspaceAndHostFiles(store)
+  const source = {
+    filePath: HOST_FILE,
+    relativePath: HOST_FILE,
+    worktreeId: WORKTREE_ID,
+    language: 'markdown',
+    runtimeEnvironmentId: null
+  }
+  const noWorktrees = { rootOf: () => undefined, idAt: () => undefined }
+  const restoredPreviews = () =>
+    Object.keys(restoreSavedMarkdownPreviews(savedByMain()!, 'local', noWorktrees).views).length
+
+  // As the project tree asks: without naming the open source.
+  store.getState().openMarkdownPreview(source)
+  await main?.settle()
+  expect(restoredPreviews()).toBe(0)
+
+  store.getState().openFile({ ...source, mode: 'edit' })
+  store.getState().openMarkdownPreview(source, { sourceFileId: HOST_FILE })
+  await main?.settle()
+  expect(restoredPreviews()).toBe(1)
+})
+
 it('a Host file renamed from another workspace stays out of the save', async () => {
   const store = prepareStore()
   await openWorkspaceAndHostFiles(store)
@@ -238,7 +266,11 @@ it('a Host file reopened writable is saved by the paired server that holds its t
       }
     }
   })
-  // From here main stands in for the server.
+  // From here main stands in for the server, whose frames the local stream never draws.
+  const serverModel = layoutApplyTestTransport.mainModel!
+  main?.close()
+  layoutApplyTestTransport.answerWith('apply')
+  layoutApplyTestTransport.useMainModel(serverModel)
   const stopRoutes = provideServerLayoutApplyRoutes('env-1', () => ({
     environmentId: 'env-1',
     serverTabId: (id) => id,

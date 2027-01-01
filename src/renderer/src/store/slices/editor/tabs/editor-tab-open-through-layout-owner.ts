@@ -19,6 +19,7 @@ import { restorableEditorFile } from './editor-tab-layout-owner'
 import { previewHoldsDraft } from './replaceable-preview-tab'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
 import { layoutFrameWorkspace } from '@/runtime/workspace-layout/frames/layout-frame-workspaces'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { editorTabFile } from '../../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import { sameJson } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import {
@@ -222,13 +223,17 @@ export function sendReusedEditorTabToLayoutOwner(
     return
   }
   const keep = (): void => {}
-  const shown = layoutFrameWorkspace(tab.worktreeId)
+  const server = file.runtimeEnvironmentId
+    ? serverLayoutApplyRoute(file.runtimeEnvironmentId, tab.worktreeId)
+    : null
+  const serverLayout = server?.serverLayout?.()
+  const serverTab = serverLayout?.tabs.find((entry) => entry.id === server?.serverTabId(tab.id))
   if (
-    file.runtimeEnvironmentId &&
     content.file &&
     !content.view &&
-    shown?.tabs.some((entry) => entry.id === tab.id) &&
-    !editorTabFile(shown, tab.entityId)
+    serverLayout &&
+    serverTab &&
+    !editorTabFile(serverLayout, serverTab.entityId)
   ) {
     // A server names a file by its record, so a tab opened without one must take the record's id too.
     const record = { fromFilePath: file.filePath, file: content.file }

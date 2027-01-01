@@ -6,7 +6,8 @@ import type { Store } from '../../persistence/loading-store/store'
 import { isPathAllowed } from '../../filesystem/access/filesystem-auth'
 import {
   registerFilesystemHostBrowseHandlers,
-  resolveHostBrowseEntry
+  resolveHostBrowseEntry,
+  withMappedDriveLetter
 } from './filesystem-host-browse-handlers'
 
 vi.mock('electron', () => ({ ipcMain: {} }))
@@ -36,6 +37,13 @@ afterEach(async () => {
 it('rejects relative and null-byte paths', async () => {
   await expect(resolveHostBrowseEntry('outside/notes.txt')).rejects.toThrow(/absolute/)
   await expect(resolveHostBrowseEntry(`${root}\0x`)).rejects.toThrow(/null bytes/)
+})
+
+it("keeps a drive letter only for the drive's own share, so a link to another share needs approval", () => {
+  const notes = '\\\\nas\\team\\notes.txt'
+  expect(withMappedDriveLetter(notes, 'Z:\\', '\\\\nas\\team\\')).toBe('Z:\\notes.txt')
+  expect(withMappedDriveLetter(notes, 'Z:\\', '\\\\nas\\other\\')).toBe(notes)
+  expect(withMappedDriveLetter(notes, 'C:\\', 'C:\\')).toBe(notes)
 })
 
 it('browses outside the workspace, through a workspace link too, without granting access', async () => {
