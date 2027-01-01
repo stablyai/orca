@@ -171,6 +171,7 @@ export class AgentStatusProjection {
     this.data.fullRows.set(worktreeId, { revision, rows })
     return rows
   }
+  /** Cached by revision alone, so `statuses` must be this projection's own map. */
   entries(worktreeId: string, statuses: ReadonlyMap<string, AgentStatusEntry>): AgentStatusEntry[] {
     const keys = this.keys(worktreeId)
     if (keys.length === 0) {

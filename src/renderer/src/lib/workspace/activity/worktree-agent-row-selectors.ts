@@ -64,7 +64,8 @@ export function selectLiveAgentStatusEntriesForWorktree(
   state: WorktreeAgentRowsState,
   worktreeId: string
 ): AgentStatusEntry[] {
-  return state.agentStatusByPaneKey.projection.entries(worktreeId, state.agentStatusByPaneKey)
+  const statuses = state.agentStatusByPaneKey
+  return statuses.projection.entries(worktreeId, statuses)
 }
 
 export const selectTerminalLayoutsForWorktree = createWorktreeRecordSelector<
