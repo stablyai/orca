@@ -24,6 +24,7 @@ import { runQuickCommandInNewTab } from '@/lib/terminal/quick-commands/run-quick
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
+import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 import { TabBarQuickCommandsMenu } from './TabBarQuickCommandsMenu'
 import { useQuickCommandEditorPresence } from './quick-command-editor-presence'
 import { useTabBarQuickCommandsShortcut } from './tab-bar-quick-commands-shortcut'
@@ -222,6 +223,7 @@ export function TabBarQuickCommandsButton({
             agentPromptMaxLength={editorPromptMaxLength}
             onOpenChange={(open) => !open && setEditor(null)}
             onSave={handleSaveCommand}
+            onCloseAutoFocus={() => focusFrontPane(worktreeId)}
           />
         </React.Suspense>
       ) : null}

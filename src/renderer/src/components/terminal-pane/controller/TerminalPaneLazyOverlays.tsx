@@ -12,7 +12,10 @@ import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-
 import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
-import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import {
+  focusPaneIfFocusUnclaimed,
+  focusPanePreservingOverlays
+} from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import {
@@ -302,6 +305,7 @@ export function TerminalPaneLazyOverlays({
             hostId={quickCommandEditorHostId}
             onOpenChange={setQuickCommandEditorOpen}
             onSave={saveQuickCommand}
+            onCloseAutoFocus={() => focusPaneIfFocusUnclaimed(activePane ?? null)}
           />
         </Suspense>
       )}

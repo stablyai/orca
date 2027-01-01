@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
 import {
   copyAgentSessionForkContext,
   startAgentSessionFork,
@@ -48,6 +49,8 @@ export function TerminalAgentSessionForkDialog({
   const t = useTranslate()
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
+  // A started fork opens its own agent, which takes the keyboard.
+  const { markCancelled, focusProps } = useCancelledDialogFocus()
 
   const handleCopyContext = async (): Promise<void> => {
     if (!fork || busyRef.current) {
@@ -72,12 +75,13 @@ export function TerminalAgentSessionForkDialog({
     if (busyRef.current && !nextOpen) {
       return
     }
+    markCancelled()
     onOpenChange(nextOpen)
   }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="gap-4 sm:max-w-[520px]">
+      <DialogContent className="sm:max-w-[520px]" {...focusProps}>
         <DialogHeader>
           <DialogTitle className="text-base">
             {t(
