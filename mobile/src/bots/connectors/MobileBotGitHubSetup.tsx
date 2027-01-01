@@ -134,7 +134,7 @@ export function MobileBotGitHubSetup(props: {
         }}
         footer={
           worksAs
-            ? gitHubWorksAsText(worksAs, hostName, t)
+            ? gitHubWorksAsText(worksAs, hostName, bot.name, t)
             : t(
                 'bots.github.setup.pushesOnHost',
                 '{{name}} pushes code from {{host}} with its git login.',

@@ -70,6 +70,7 @@ export function BotAccessControlLine({
   brief: briefProp,
   outsiders,
   ownNameIn,
+  gitHubAs,
   className
 }: {
   bot: Bot
@@ -79,6 +80,7 @@ export function BotAccessControlLine({
   outsiders?: string | null
   /** The service the bot works in under its own name; see BotWhoCanAskService. */
   ownNameIn?: string
+  gitHubAs?: string
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -90,7 +92,8 @@ export function BotAccessControlLine({
     const ownName = ownNameIn
       ? copy(t, ownNameCopy(ownNameIn)[conditional ? 'ifAdded' : 'brief'], {
           name: bot.name,
-          service: ownNameIn
+          service: ownNameIn,
+          account: gitHubAs
         })
       : null
     if (ownName || place.local) {
