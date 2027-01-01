@@ -67,6 +67,11 @@ const normalizeHex = (v: string): string => (v.startsWith('#') ? v : `#${v}`)
 
 type FieldParser = (value: string, rawValue: string | string[]) => FieldResult
 
+const ghosttyColorField =
+  (key: keyof TerminalColorOverrides): FieldParser =>
+  (v) =>
+    HEX_COLOR_RE.test(v) ? { colorOverrides: { [key]: normalizeHex(v) } } : null
+
 const ghosttyBooleanField =
   (key: keyof GlobalSettings): FieldParser =>
   (v) => {
@@ -94,25 +99,134 @@ const GHOSTTY_BLANK_RESETS_TO_DEFAULT: ReadonlySet<string> = new Set([
   'unfocused-split-opacity'
 ])
 
-export function mapGhosttyToOrca(
-  parsed: Record<string, string | string[]>,
-  platform: NodeJS.Platform = process.platform
-): {
-  diff: Partial<GlobalSettings>
-  unsupportedKeys: string[]
-} {
-  const diff: Partial<GlobalSettings> = {}
-  const unsupportedKeys: string[] = []
-  const colorOverrides: TerminalColorOverrides = {}
+/** Ghostty repeats `palette = index=color`; lines it cannot read are skipped. */
+function mapGhosttyPalette(rawValue: string | string[]): FieldResult {
+  const entries = Array.isArray(rawValue) ? rawValue : [rawValue]
+  const overrides: Partial<TerminalColorOverrides> = {}
+  for (const entry of entries) {
+    const eqIdx = entry.indexOf('=')
+    if (eqIdx === -1) {
+      continue
+    }
+    const idxStr = entry.slice(0, eqIdx).trim()
+    const color = entry.slice(eqIdx + 1).trim()
+    const indexMatch = PALETTE_INDEX_RE.exec(idxStr)
+    if (!indexMatch || !HEX_COLOR_RE.test(color)) {
+      continue
+    }
+    const index = Number(indexMatch[2].replaceAll('_', ''))
+    // u8 parsing rejects every negative value except zero.
+    if (indexMatch[1] === '-' && index !== 0) {
+      continue
+    }
+    const mapped = PALETTE_INDEX_MAP[index]
+    if (mapped) {
+      overrides[mapped] = normalizeHex(color)
+    }
+  }
+  if (Object.keys(overrides).length === 0 && entries.length > 0) {
+    return null
+  }
+  return { colorOverrides: overrides }
+}
 
-  function pointField(key: PointSetting, points: number | null): FieldAssignment | null {
+/**
+ * Settings that mean the same on every platform. Left out on purpose: `selection-word-chars`, which
+ * lists word members where xterm lists separators, and `bold-color`, which xterm themes lack.
+ */
+const GHOSTTY_FIELD_PARSERS: Record<string, FieldParser> = {
+  ...GHOSTTY_BOOLEAN_FIELD_PARSERS,
+
+  background: ghosttyColorField('background'),
+  foreground: ghosttyColorField('foreground'),
+  'cursor-color': ghosttyColorField('cursor'),
+  'cursor-text': ghosttyColorField('cursorAccent'),
+  'selection-background': ghosttyColorField('selectionBackground'),
+  'selection-foreground': ghosttyColorField('selectionForeground'),
+  palette: (_v, rawValue) => mapGhosttyPalette(rawValue),
+
+  'background-opacity': (v) => {
+    const num = v.trim() ? Number(v) : 1
+    return Number.isFinite(num) && num >= 0 && num <= 1
+      ? { key: 'terminalBackgroundOpacity', value: num }
+      : null
+  },
+
+  'unfocused-split-opacity': (v) => {
+    const num = v.trim() ? Number(v) : 0.7
+    return Number.isFinite(num)
+      ? { key: 'terminalInactivePaneOpacity', value: Math.min(1, Math.max(0.15, num)) }
+      : null
+  },
+
+  'split-divider-color': (v) => {
+    if (!HEX_COLOR_RE.test(v)) {
+      return null
+    }
+    return [
+      { key: 'terminalDividerColorDark', value: normalizeHex(v) },
+      { key: 'terminalDividerColorLight', value: normalizeHex(v) }
+    ]
+  },
+
+  // Pixel offsets need rendered cell height; accept percentages only within Orca's [1, 3] line-height range.
+  'adjust-cell-height': (v) => {
+    const match = /^\+?(\d+(?:\.\d+)?)%$/.exec(v.trim())
+    if (!match) {
+      return null
+    }
+    const percent = Number(match[1])
+    const rawLineHeight = 1 + percent / 100
+    if (rawLineHeight > 3) {
+      return null
+    }
+    const lineHeight = Math.round(100 + percent) / 100
+    return { key: 'terminalLineHeight', value: lineHeight }
+  },
+
+  'cursor-opacity': (v) => {
+    const num = Number(v)
+    if (!Number.isFinite(num) || num < 0 || num > 1) {
+      return null
+    }
+    return { key: 'terminalCursorOpacity', value: num }
+  },
+
+  'font-family': (_v, rawValue) => {
+    const primary = activeGhosttyFontFamilies(rawValue)[0]
+    return primary ? { key: 'terminalFontFamily', value: primary } : null
+  },
+
+  'font-weight': (v) => {
+    const num = Number(v)
+    if (!Number.isFinite(num) || num < 100 || num > 900) {
+      return null
+    }
+    return { key: 'terminalFontWeight', value: num }
+  },
+
+  'cursor-style': (v) => {
+    if (v !== 'bar' && v !== 'block' && v !== 'underline') {
+      return null
+    }
+    return { key: 'terminalCursorStyle', value: v }
+  },
+
+  'middle-click-action': (v) => {
+    if (v !== 'primary-paste' && v !== 'ignore') {
+      return null
+    }
+    return { key: 'primarySelectionMiddleClickPaste', value: v === 'primary-paste' }
+  }
+}
+
+/** Settings whose meaning or size depends on the platform. */
+function platformFieldParsers(platform: NodeJS.Platform): Record<string, FieldParser> {
+  const pointField = (key: PointSetting, points: number | null): FieldAssignment | null => {
     const value = pointsToCssPx(key, points, platform)
     return value === null ? null : { key, value }
   }
-
-  const FIELD_PARSERS: Record<string, FieldParser> = {
-    ...GHOSTTY_BOOLEAN_FIELD_PARSERS,
-
+  return {
     'macos-option-as-alt': (v) => {
       if (platform !== 'darwin') {
         return null
@@ -129,186 +243,34 @@ export function mapGhosttyToOrca(
       return null
     },
 
-    'background-opacity': (v) => {
-      const num = v.trim() ? Number(v) : 1
-      return Number.isFinite(num) && num >= 0 && num <= 1
-        ? { key: 'terminalBackgroundOpacity', value: num }
-        : null
-    },
-
-    background: (v) => {
-      if (!HEX_COLOR_RE.test(v)) {
-        return null
-      }
-      return { colorOverrides: { background: normalizeHex(v) } }
-    },
-
-    foreground: (v) => {
-      if (!HEX_COLOR_RE.test(v)) {
-        return null
-      }
-      return { colorOverrides: { foreground: normalizeHex(v) } }
-    },
-
-    'cursor-color': (v) => {
-      if (!HEX_COLOR_RE.test(v)) {
-        return null
-      }
-      return { colorOverrides: { cursor: normalizeHex(v) } }
-    },
-
-    'selection-background': (v) => {
-      if (!HEX_COLOR_RE.test(v)) {
-        return null
-      }
-      return { colorOverrides: { selectionBackground: normalizeHex(v) } }
-    },
-
-    'selection-foreground': (v) => {
-      if (!HEX_COLOR_RE.test(v)) {
-        return null
-      }
-      return { colorOverrides: { selectionForeground: normalizeHex(v) } }
-    },
-
-    palette: (_v, rawValue) => {
-      const entries = Array.isArray(rawValue) ? rawValue : [rawValue]
-      const overrides: Partial<TerminalColorOverrides> = {}
-      for (const entry of entries) {
-        const eqIdx = entry.indexOf('=')
-        if (eqIdx === -1) {
-          continue
-        }
-        const idxStr = entry.slice(0, eqIdx).trim()
-        const color = entry.slice(eqIdx + 1).trim()
-        const indexMatch = PALETTE_INDEX_RE.exec(idxStr)
-        if (!indexMatch || !HEX_COLOR_RE.test(color)) {
-          continue
-        }
-        const index = Number(indexMatch[2].replaceAll('_', ''))
-        // u8 parsing rejects every negative value except zero.
-        if (indexMatch[1] === '-' && index !== 0) {
-          continue
-        }
-        const mapped = PALETTE_INDEX_MAP[index]
-        if (mapped) {
-          overrides[mapped] = normalizeHex(color)
-        }
-      }
-      if (Object.keys(overrides).length === 0 && entries.length > 0) {
-        return null
-      }
-      return { colorOverrides: overrides }
-    },
-
-    'split-divider-color': (v) => {
-      if (!HEX_COLOR_RE.test(v)) {
-        return null
-      }
-      return [
-        { key: 'terminalDividerColorDark', value: normalizeHex(v) },
-        { key: 'terminalDividerColorLight', value: normalizeHex(v) }
-      ]
-    },
-
-    'unfocused-split-opacity': (v) => {
-      const num = v.trim() ? Number(v) : 0.7
-      return Number.isFinite(num)
-        ? { key: 'terminalInactivePaneOpacity', value: Math.min(1, Math.max(0.15, num)) }
-        : null
-    },
-
-    'window-padding-x': (v) => pointField('terminalPaddingX', parsePaddingValue(v)),
-
-    'window-padding-y': (v) => pointField('terminalPaddingY', parsePaddingValue(v)),
-
-    // Pixel offsets need rendered cell height; accept percentages only within Orca's [1, 3] line-height range.
-    'adjust-cell-height': (v) => {
-      const match = /^\+?(\d+(?:\.\d+)?)%$/.exec(v.trim())
-      if (!match) {
-        return null
-      }
-      const percent = Number(match[1])
-      const rawLineHeight = 1 + percent / 100
-      if (rawLineHeight > 3) {
-        return null
-      }
-      const lineHeight = Math.round(100 + percent) / 100
-      return { key: 'terminalLineHeight', value: lineHeight }
-    },
-
-    'cursor-text': (v) => {
-      if (!HEX_COLOR_RE.test(v)) {
-        return null
-      }
-      return { colorOverrides: { cursorAccent: normalizeHex(v) } }
-    },
-
-    'cursor-opacity': (v) => {
-      const num = Number(v)
-      if (!Number.isFinite(num) || num < 0 || num > 1) {
-        return null
-      }
-      return { key: 'terminalCursorOpacity', value: num }
-    },
-
-    'font-family': (_v, rawValue) => {
-      const primary = activeGhosttyFontFamilies(rawValue)[0]
-      return primary ? { key: 'terminalFontFamily', value: primary } : null
-    },
-
     'font-size': (v) => pointField('terminalFontSize', Number(v)),
+    'window-padding-x': (v) => pointField('terminalPaddingX', parsePaddingValue(v)),
+    'window-padding-y': (v) => pointField('terminalPaddingY', parsePaddingValue(v))
+  }
+}
 
-    'font-weight': (v) => {
-      const num = Number(v)
-      if (!Number.isFinite(num) || num < 100 || num > 900) {
-        return null
-      }
-      return { key: 'terminalFontWeight', value: num }
-    },
+export function mapGhosttyToOrca(
+  parsed: Record<string, string | string[]>,
+  platform: NodeJS.Platform = process.platform
+): {
+  diff: Partial<GlobalSettings>
+  unsupportedKeys: string[]
+} {
+  const diff: Partial<GlobalSettings> = {}
+  const unsupportedKeys: string[] = []
+  const colorOverrides: TerminalColorOverrides = {}
 
-    'cursor-style': (v) => {
-      if (v !== 'bar' && v !== 'block' && v !== 'underline') {
-        return null
-      }
-      return { key: 'terminalCursorStyle', value: v }
-    },
-
-    'middle-click-action': (v) => {
-      if (v !== 'primary-paste' && v !== 'ignore') {
-        return null
-      }
-      return { key: 'primarySelectionMiddleClickPaste', value: v === 'primary-paste' }
-    }
+  const fieldParsers: Partial<Record<string, FieldParser>> = {
+    ...GHOSTTY_FIELD_PARSERS,
+    ...platformFieldParsers(platform)
   }
 
   for (const [key, rawValue] of Object.entries(parsed)) {
     const value = Array.isArray(rawValue) ? (rawValue.at(-1) ?? '') : rawValue
 
-    // Ghostty lists word members; xterm lists separators, so importing unchanged would invert the meaning.
-    if (key === 'selection-word-chars') {
-      unsupportedKeys.push(key)
-      continue
-    }
-
-    // xterm has no bold-color theme slot, so report this unsupported rather than implying success.
-    if (key === 'bold-color') {
-      unsupportedKeys.push(key)
-      continue
-    }
-
-    if (!value.trim() && !GHOSTTY_BLANK_RESETS_TO_DEFAULT.has(key)) {
-      unsupportedKeys.push(key)
-      continue
-    }
-
-    const parser = FIELD_PARSERS[key]
-    if (!parser) {
-      unsupportedKeys.push(key)
-      continue
-    }
-
-    const result = parser(value, rawValue)
+    const parser = fieldParsers[key]
+    const isBlank = !value.trim() && !GHOSTTY_BLANK_RESETS_TO_DEFAULT.has(key)
+    const result = parser && !isBlank ? parser(value, rawValue) : null
     if (result === null) {
       unsupportedKeys.push(key)
       continue

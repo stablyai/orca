@@ -28,7 +28,10 @@ import {
 } from '../../../pty/environment/windows-path-segment-merge'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
-import { stripInheritedAgentSessionEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
+import {
+  removeOrcaVirtualDisplayEnv,
+  stripInheritedAgentSessionEnv
+} from '#shared/agent-launch/startup/parent-agent-session-env'
 import {
   nativeChatShellEnvironmentPolicy,
   type NativeChatShellEnvironmentPolicy
@@ -75,13 +78,18 @@ export function structuredAgentBaseEnvironment(input: {
   platform?: NodeJS.Platform
 }): Record<string, string> {
   const platform = input.platform ?? process.platform
-  const base = input.policy.inheritAll
-    ? definedEnv(input.shellEnv)
-    : overlayEnvironmentVariables(
-        definedEnv(input.processEnv ?? process.env),
-        pickShellVariables(input.shellEnv, input.policy.names, platform),
-        platform
-      )
+  let base: Record<string, string>
+  if (input.policy.inheritAll) {
+    base = definedEnv(input.shellEnv)
+  } else {
+    const inherited = definedEnv(input.processEnv ?? process.env)
+    removeOrcaVirtualDisplayEnv(inherited)
+    base = overlayEnvironmentVariables(
+      inherited,
+      pickShellVariables(input.shellEnv, input.policy.names, platform),
+      platform
+    )
+  }
   // Windows keeps PATH's saved spelling (e.g. `path`), but launch lookups read only PATH or Path.
   const pathKey = resolvePathEnvKey(base, platform, {})
   if (pathKey !== 'PATH' && pathKey !== 'Path') {

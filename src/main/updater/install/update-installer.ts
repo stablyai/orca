@@ -171,8 +171,11 @@ export class UpdateInstaller {
           this.recordOutcome('failed', 'prepare_failed')
           return
         }
-        if (process.platform === 'win32') {
-          await prepareWindowsUpdateRelaunch(feed.autoUpdater())
+        if (process.platform === 'win32' && feed.loadedUpdater) {
+          await prepareWindowsUpdateRelaunch(feed.loadedUpdater)
+        }
+        if (trigger === 'after-staging') {
+          await preparation.renewRenderer()
         }
         if (!canProceed()) {
           return

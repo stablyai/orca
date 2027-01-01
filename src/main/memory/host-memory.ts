@@ -56,7 +56,7 @@ async function readHostMemory(): Promise<{
   }
 }
 
-export function parseDarwinAvailableMemory(stdout: string, total: number): number | null {
+function parseDarwinAvailableMemory(stdout: string, total: number): number | null {
   const match = /System-wide memory free percentage:\s*(\d+)%/.exec(stdout)
   const percentage = Number.parseInt(match?.[1] ?? '', 10)
   if (!Number.isFinite(percentage) || percentage < 0 || percentage > 100 || total <= 0) {

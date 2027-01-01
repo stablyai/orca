@@ -22,7 +22,7 @@ import {
 } from '../observability/diagnostic-upload-endpoint'
 import { openPathWithSystemDefault } from '../system-default-open-path'
 
-export type DiagnosticsBundlePreview = Omit<CollectedBundle, 'payload'>
+type DiagnosticsBundlePreview = Omit<CollectedBundle, 'payload'>
 type UploadBundleIpcResult = UploadBundleResult | { canceled: true }
 
 const PENDING_BUNDLE_TTL_MS = 15 * 60 * 1000

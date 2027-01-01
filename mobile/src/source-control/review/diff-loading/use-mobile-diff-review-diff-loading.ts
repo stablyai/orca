@@ -356,6 +356,7 @@ const NO_DIFF: MobileReviewDiffInput = {
   filePath: '',
   oldPath: null,
   deleted: false,
+  changedSinceStaged: false,
   contentId: null,
   baseRef: null,
   baseOid: null,
