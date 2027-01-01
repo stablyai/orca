@@ -71,6 +71,8 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
   // When a chunk arrives with no i=, this key is used to find the pending upload.
   private _lastPendingKey: number | undefined;
 
+  private _reloads: Promise<void> = Promise.resolve();
+
   constructor(
     private readonly _opts: IImageAddonOptions,
     private readonly _renderer: ImageRenderer,
@@ -81,7 +83,11 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
     this._maxEncodedBytes = Math.ceil(this._opts.kittySizeLimit * 4 / 3);
     // ensure we preallocate more than configured limit while using 4mb initial size.
     this._initialEncodedBytes = Math.min(Constants.DECODER_INITIAL_DATA, this._maxEncodedBytes);
-    this._kittyStorage.onPlacementNeedsPixels = (image, placement) => void this._reloadVirtual(image, placement);
+    this._kittyStorage.onPlacementNeedsPixels = (image, placement) => {
+      placement.loading = true;
+      // One at a time: each decodes at full size before it shrinks.
+      this._reloads = this._reloads.then(() => this._reloadVirtual(image, placement));
+    };
   }
 
   public reset(): void {
@@ -749,9 +755,9 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
   /** Orca: decodes a placement again once its cells show and its pixels are gone or too coarse. */
   private async _reloadVirtual(image: IKittyImageData, placement: IVirtualPlacement): Promise<void> {
     const generation = this._generation;
-    placement.loading = true;
     let bitmap: ImageBitmap | undefined;
     try {
+      if (this._kittyStorage.getImage(image.id) !== image) return;
       bitmap = await this._createBitmap(image);
       if (generation !== this._generation || this._kittyStorage.getImage(image.id) !== image) throw new Error('image decode canceled');
       const scale = this._kittyStorage.virtualScale(placement);
