@@ -8,6 +8,7 @@ import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
+  getOptionalStringFlag,
   getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
@@ -232,9 +233,9 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   'bot item list': async ({ flags, client, cwd, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const status = getPresentStringFlag(flags, 'status')
+    const status = getOptionalStringFlag(flags, 'status')
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const link = getPresentStringFlag(flags, 'link')
+    const link = getOptionalStringFlag(flags, 'link')
     const result = await callBots(client, 'bots.items.list', {
       ...callerChat(),
       ...(botId ? { botId } : {}),
@@ -242,11 +243,11 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(flags.has('all') ? { all: true } : {}),
       ...(flags.has('here') ? { here: true } : {}),
       ...(flags.has('everyone') ? { everyone: true } : {}),
-      ...optional('chat', getPresentStringFlag(flags, 'chat')),
+      ...optional('chat', getOptionalStringFlag(flags, 'chat')),
       ...optional('link', link),
       ...optional('linkPath', link && linkFilePath(link, cwd)),
       ...(limit !== undefined ? { limit } : {}),
-      ...optional('cursor', getPresentStringFlag(flags, 'cursor'))
+      ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
     })
     print(result, json, (value) => formatBotItemList(value, Date.now()))
   },
@@ -254,7 +255,7 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
     const result = await callBots(client, 'bots.items.show', {
       ...callerChat(),
       item: itemId(flags),
-      ...optional('after', getPresentStringFlag(flags, 'after'))
+      ...optional('after', getOptionalStringFlag(flags, 'after'))
     })
     // `item:<n>` opens on the chat's own computer, where another computer's number is another item.
     const localId = tryReadMetadata(client.userDataPath)?.runtimeId
