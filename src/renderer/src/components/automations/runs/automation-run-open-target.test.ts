@@ -14,7 +14,9 @@ const LEAF = '11111111-1111-4111-8111-111111111111'
 const OTHER_LEAF = '22222222-2222-4222-8222-222222222222'
 const MIRRORED_TAB = 'web-terminal-host-tab'
 const MOVED_MIRRORED_TAB = 'web-terminal-host-tab-2'
+const DUPLICATE_MIRRORED_TAB = 'web-terminal-host-tab-3'
 const MIRRORED_PTY = 'remote:env-1@@term-1'
+const NEW_MIRRORED_PTY = 'remote:env-1@@term-2'
 const OTHER_PTY = 'remote:env-1@@term-old'
 const AUTHORITY: AutomationAuthorityRef = {
   kind: 'runtime',
@@ -129,6 +131,58 @@ const movedMirroredPane = {
   ptyId: MIRRORED_PTY
 }
 
+const movedPairedStateNewHandle: Parameters<typeof resolveAutomationRunTarget>[0] = {
+  ...movedPairedState,
+  terminalLayoutsByTabId: {
+    [MIRRORED_TAB]: movedPairedState.terminalLayoutsByTabId[MIRRORED_TAB],
+    [MOVED_MIRRORED_TAB]: {
+      root: { type: 'leaf', leafId: LEAF },
+      activeLeafId: LEAF,
+      expandedLeafId: null,
+      ptyIdsByLeafId: { [LEAF]: NEW_MIRRORED_PTY }
+    }
+  },
+  ptyIdsByTabId: {
+    [MIRRORED_TAB]: [OTHER_PTY],
+    [MOVED_MIRRORED_TAB]: [NEW_MIRRORED_PTY]
+  }
+}
+
+const duplicateMovedPairedState: Parameters<typeof resolveAutomationRunTarget>[0] = {
+  ...movedPairedState,
+  unifiedTabsByWorktree: {
+    [WORKTREE]: [
+      ...(movedPairedState.unifiedTabsByWorktree[WORKTREE] ?? []),
+      {
+        id: DUPLICATE_MIRRORED_TAB,
+        entityId: DUPLICATE_MIRRORED_TAB,
+        groupId: 'group-1',
+        worktreeId: WORKTREE,
+        executionHostId: HOST,
+        contentType: 'terminal',
+        label: 'Run duplicate',
+        customLabel: null,
+        color: null,
+        sortOrder: 2,
+        createdAt: 3
+      }
+    ]
+  },
+  terminalLayoutsByTabId: {
+    ...movedPairedState.terminalLayoutsByTabId,
+    [DUPLICATE_MIRRORED_TAB]: {
+      root: { type: 'leaf', leafId: LEAF },
+      activeLeafId: LEAF,
+      expandedLeafId: null,
+      ptyIdsByLeafId: { [LEAF]: NEW_MIRRORED_PTY }
+    }
+  },
+  ptyIdsByTabId: {
+    ...movedPairedState.ptyIdsByTabId,
+    [DUPLICATE_MIRRORED_TAB]: [NEW_MIRRORED_PTY]
+  }
+}
+
 let stopRoutes: (() => void) | undefined
 
 /** The server's frames draw the workspace and bind the run's pane to `ptyId`, in the server's own ids. */
@@ -173,7 +227,7 @@ afterEach(() => {
 })
 
 /** The server's frames show the run's pane in a second tab while the old tab keeps only another pane. */
-function serverMovesRunPaneToAnotherTab(movedPtyId = 'host-pty-run'): void {
+function serverMovesRunPaneToAnotherTab(movedPtyId = 'host-pty-run', movedHandle = 'term-1'): void {
   const layout: PublishedWorkspaceLayout = {
     worktreeId: WORKTREE,
     groups: [{ id: 'group-1', tabIds: ['host-tab', 'host-tab-2'] }],
@@ -201,7 +255,7 @@ function serverMovesRunPaneToAnotherTab(movedPtyId = 'host-pty-run'): void {
         color: null,
         terminal: {
           root: { type: 'leaf', leafId: LEAF },
-          panes: [{ leafId: LEAF, ptyId: movedPtyId, terminalHandle: 'term-1' }]
+          panes: [{ leafId: LEAF, ptyId: movedPtyId, terminalHandle: movedHandle }]
         }
       }
     ],
@@ -291,6 +345,30 @@ describe('paired automation run terminal identity', () => {
       terminalTarget: null,
       paneRebound: true,
       viewState: { availability: 'workspace', canOpen: true }
+    })
+  })
+
+  it('rejects a moved mirror pane rebound to another PTY with a new handle', () => {
+    serverMovesRunPaneToAnotherTab('host-pty-other', 'term-2')
+
+    expect(
+      resolveAutomationRunTarget(movedPairedStateNewHandle, pairedRun, AUTHORITY)
+    ).toMatchObject({
+      terminalTarget: null,
+      paneRebound: true,
+      viewState: { availability: 'workspace', canOpen: true }
+    })
+  })
+
+  it('does not pick a moved mirror when two mirror tabs match the run pane', () => {
+    serverMovesRunPaneToAnotherTab()
+
+    expect(
+      resolveAutomationRunTarget(duplicateMovedPairedState, pairedRun, AUTHORITY)
+    ).toMatchObject({
+      terminalTarget: null,
+      paneRebound: false,
+      viewState: { availability: 'terminal', canOpen: true }
     })
   })
 })
