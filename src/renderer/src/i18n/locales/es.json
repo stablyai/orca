@@ -28652,8 +28652,7 @@
       "switch": "Cambiar",
       "usageOnly": "Solo uso",
       "openBrowser": "Abrir navegador",
-      "approveAccess": "Orca añade la cuenta cuando autorizas el acceso.",
-      "googleCode": "Introduce el código de Google"
+      "approveAccess": "Orca añade la cuenta cuando autorizas el acceso."
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
