@@ -19,6 +19,7 @@ import { mobileTerminalTabPaneKey } from '../../session-lifecycle/projection/mob
 import { editorOpenGroup } from '../layout/editor-open-group'
 import type { CallerTabLists } from '../person/caller-tab-lists'
 import { ClientReadRuns } from '../person/client-read-runs'
+import { ViewedHomeRow } from '../person/viewed-home-row'
 import { personTabListOf } from '../person/person-workspace-target'
 import { wirePageHolders } from '../person/tab-list-client-wiring'
 import { ClosedTabReopenStack } from '../reopen/closed-tab-reopen-stack'
@@ -45,6 +46,7 @@ export class SessionTabListsPart implements Lists {
   readonly acceptedWindowSnapshots: Lists['acceptedWindowSnapshots'] = new Map()
   readonly clientSessionTabSelections = new ClientSessionTabSelectionStore()
   readonly readRuns: ClientReadRuns
+  readonly viewedHome: ViewedHomeRow
   // #7587: hidden renderer graph-sync can time out after a live PTY spawns.
   // In-flight mobile creates let the spawn publish main-side; ordinary renderer spawns must not.
   readonly pendingTerminalCreates: Lists['pendingTerminalCreates'] = new Map()
@@ -90,10 +92,10 @@ export class SessionTabListsPart implements Lists {
   private readonly wired: TabListCollaborators
 
   constructor(private readonly deps: SessionTabListsDeps) {
-    this.readRuns = new ClientReadRuns(
-      () => deps.bots.lookAround,
-      (paneKey) => deps.host.inputs.getAgentProviderSessionRowsForPane?.(paneKey) ?? []
-    )
+    const statusRows = (paneKey: string) =>
+      deps.host.inputs.getAgentProviderSessionRowsForPane?.(paneKey) ?? []
+    this.readRuns = new ClientReadRuns(() => deps.bots.lookAround, statusRows)
+    this.viewedHome = new ViewedHomeRow(() => deps.host.store?.getBots() ?? [], statusRows)
     const titleAuthority = () => this.activeScopedTitleAuthority
     this.lists = new HeldTabLists(deps, {
       titleAuthority,

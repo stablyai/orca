@@ -48,6 +48,7 @@ export function MobileNativeChatAskOptionRow({
       <Pressable
         accessibilityRole={multi ? 'checkbox' : 'radio'}
         accessibilityState={{ checked: selected, disabled }}
+        aria-checked={selected}
         style={({ pressed }) => [
           card.row,
           description ? card.rowTwoLine : null,
