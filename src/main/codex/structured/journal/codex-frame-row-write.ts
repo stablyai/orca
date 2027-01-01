@@ -128,24 +128,14 @@ export function writeCodexFailureRow(
   )
 }
 
-// Stops at a quote or backslash, so it can run on JSON.
-const ADDRESS_SECRETS =
-  /((?:http|ws)s?:\/\/)(?:[^\s"<>\\/?#]*@)?([^\s"<>\\?]*)(?:\?[^\s"<>\\]*[^\s"<>\\,;:.)\]}])?/gi
-
-/** An error names the address Codex called; its user, password and query can hold a key. */
-function withoutAddressSecrets(body: AgentJournalStatusItem): AgentJournalStatusItem {
-  return body.failure ? JSON.parse(JSON.stringify(body).replace(ADDRESS_SECRETS, '$1$2')) : body
-}
-
 /** Writes a Codex frame's row; a terminal error row is a failure row of its journal turn, judged at
  *  the frame's receipt time, the time its turn's end uses. */
 export function writeCodexFrameRow(
   sink: StructuredAgentSessionEventSink,
   attribution: AgentJournalRowAttribution,
-  { body: reported, observedAt, ifAbsent, identity: named }: CodexFrameRow,
+  { body, observedAt, ifAbsent, identity: named }: CodexFrameRow,
   place: CodexFrameRowPlace
 ): CodexJournalTranslationAdmission {
-  const body = withoutAddressSecrets(reported)
   const terminalTurnId = codexTerminalTurnId(body, place.frameTurnId)
   if (!terminalTurnId) {
     const identity = named ?? {
